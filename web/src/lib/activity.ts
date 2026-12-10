@@ -1,0 +1,77 @@
+/**
+ * What the owner is in the middle of, so pop-ups (the update pop-up, the welcome card) never interrupt:
+ * a Plan gesture or an unfinished Plan drawing, typing in a field, a pending layout save, an open dialog.
+ */
+import { useEffect, useState } from 'react';
+
+let gesture = false;
+let drawing = false;
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((l) => l());
+
+/** The Plan reports a press-drag-release here (PlanCanvas onGesture). */
+export function setPlanGesture(on: boolean): void {
+  if (gesture === on) return;
+  gesture = on;
+  tell();
+}
+
+/** The Plan reports an unfinished drawing here (a wall or a room being placed click by click). */
+export function setPlanDraft(on: boolean): void {
+  if (drawing === on) return;
+  drawing = on;
+  tell();
+}
+
+/** A press-drag in the Plan, or a drawing made of several clicks that isn't finished yet. */
+export function planGestureActive(): boolean {
+  return gesture || drawing;
+}
+
+/** Focus is in a text field, number field, list box or editable text: the owner is typing. */
+export function typingNow(): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag !== 'INPUT') return false;
+  const type = (el as HTMLInputElement).type;
+  return !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image'].includes(type);
+}
+
+/** Nothing has focus (the page itself): moving focus to a pop-up takes nothing away from the owner. */
+export function focusIsFree(): boolean {
+  if (typeof document === 'undefined') return true;
+  const el = document.activeElement;
+  return !el || el === document.body || el === document.documentElement;
+}
+
+export function subscribeActivity(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** A modal dialog is open anywhere on the page (confirm dialogs, the Plan's alert dialog). */
+export function dialogOpenNow(): boolean {
+  if (typeof document === 'undefined') return false;
+  return !!document.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]');
+}
+
+/**
+ * Re-reads `check` whenever an edit starts or ends and every half second, so a pop-up appears as soon as
+ * the coast is clear.
+ */
+export function useClear(check: () => boolean, active = true): boolean {
+  const [clear, setClear] = useState(() => (active ? check() : false));
+  useEffect(() => {
+    if (!active) { setClear(false); return; }
+    const read = () => setClear(check());
+    read();
+    const off = subscribeActivity(read);
+    const t = setInterval(read, 500);
+    return () => { off(); clearInterval(t); };
+  }, [check, active]);
+  return clear;
+}

@@ -30,17 +30,25 @@ When a new version of Lumen has been deployed, the owner sees a small pop-up:
     stored per version in `localStorage` (`lumen.update.snooze` = `{ version, until }`).
   - The new version also takes over by itself the next time every Lumen window is closed. That is
     normal service-worker behaviour; nothing is forced.
-- **Never interrupt an edit.** While a Plan gesture is in progress, an unsaved layout save is pending, or
-  a dialog is open, the pop-up waits until it is clear.
+- **Never interrupt an edit.** While a Plan gesture or an unfinished Plan drawing is in progress, the
+  owner is typing in a field, an unsaved layout save is pending, or a dialog is open, the pop-up waits
+  until it is clear. It also waits while the Plan page is open, so it never covers the Plan's sheet or
+  inspector. It appears only once the build's version is known, so Later always snoozes that version.
+  It never shows together with the welcome card: the card steps aside while the pop-up is up.
+- **More than one Lumen window.** If another window already updated, Update now here simply reloads
+  this window onto the new version.
 - **Look.**
   - A glass card, bottom-centre above the tab bar on phones and bottom-right on desktop.
   - It doesn't block the 3D view.
   - Text is at a 7-year-old's reading level.
   - Both buttons are at least 48 px. **Update now** is primary, **Later** is secondary.
-  - Focus moves to **Update now**. Escape means Later. It is announced politely (`role="status"`).
+  - Focus moves to **Update now**, but only when nothing else has focus, so a key meant for the page
+    never presses it. Escape means Later while focus is in the pop-up (an Escape the Plan uses never
+    counts). It is announced politely (`role="status"`).
   - The cursor stays the default arrow.
-- **Settings → Help** gains a **Check for updates** button. It says either "You have the newest version"
-  or shows the same pop-up. Settings → Me shows the version, using the build stamp from `vite.config.ts`.
+- **Settings → Help** gains a **Check for updates** button. It says "You have the newest version"
+  (success sound), shows the same pop-up, or, when it could not check (offline, or no service worker in
+  this window), "Couldn't check right now. Are you online? Try again later." (error sound). Settings → Me shows the version, using the build stamp from `vite.config.ts`.
 - **Demo and dev.** No service worker in dev, so no pop-up. Tests drive it with a fake registration.
 
 ## Tests

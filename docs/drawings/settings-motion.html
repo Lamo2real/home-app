@@ -441,6 +441,35 @@ at(7.6, 1.5, 0.3);
   ]);
 })();
 
+/* ---------- coda (rev C): the location card from settings.html sheet 3, drawn beside the sheet ---------- */
+(() => {
+  const s = 0.62, ox = 1800, oy = 150, cy0 = 305.4;
+  const X = (x) => ox + (x - 688) * s, Y = (y) => oy + (y - cy0) * s;
+  at(10.7, .2, .5); vtitle(ox, oy - 60, 'Where is your home · location card', 'SEE SHEET 3 · 1512 measured · address search, map, pin, save');
+  at(10.9, 0, .9); R(X(688), Y(305.4), 788 * s, 1157.6 * s, 22 * s, 'ol-f');
+  at(11.3, .25, .5);
+  R(X(707), Y(383.7), 750 * s, 74 * s, 12 * s, 'inset');
+  R(X(707), Y(497.1), 630 * s, 48 * s, 12 * s, 'inset');
+  R(X(1345), Y(497.1), 112 * s, 48 * s, 12 * s, 'hug');
+  R(X(707), Y(607.3), 750 * s, 360 * s, 12 * s, 'inset');
+  R(X(718), Y(618.3), 50 * s, 98 * s, 12 * s, 'hug');
+  P(`M${X(1082)},${Y(787.3)} l${-24 * s},${-32 * s} a${24 * s},${24 * s} 0 1 1 ${48 * s},0 z`, 'hug');
+  R(X(707), Y(1008.1), 173.3 * s, 48 * s, 12 * s, 'hug');
+  R(X(707), Y(1068.1), 422.6 * s, 48 * s, 12 * s, 'thin');
+  at(12.2, .15, .4);
+  T(X(712), Y(383.7) + 26, 'CURRENT HOME · FILL', 'sl');
+  T(X(712) + 4, Y(497.1) + 18, 'ADDRESS FIELD · FLEX', 'sl');
+  T(X(1401), Y(497.1) + 18, 'SEARCH', 'sl', 'middle');
+  T(X(1080), Y(607.3) + 70, 'MAP · FILL × H9', 'sl', 'middle');
+  T(X(712), Y(1008.1) + 18, 'THIS IS MY HOME', 'sl');
+  T(X(712), Y(1068.1) + 18, 'DEVICE LOCATION · GHOST', 'sl');
+  at(12.6, .12, .4);
+  dimV(Y(497.1), Y(545.1), X(1476) + 16, X(1457), X(1457), 'H5 = T1 = 48', { side: 'r' });
+  dimV(Y(607.3), Y(967.3), X(1476) + 16, X(1457), X(1457), 'H9 = 360 (P 300)', { side: 'r' });
+  dimH(X(1337), X(1345), Y(497.1) - 10, Y(497.1), Y(497.1), 'S12 = 8', { dy: -2 });
+  dimV(Y(1008.1), Y(1056.1), X(1476) + 16, X(1457), X(1457), 'T1 = 48', { side: 'r' });
+})();
+
 
 at(99, 0, 0);
 
@@ -455,9 +484,11 @@ const CAM = [
   { t: 6.6, cx: 1209, cy: 566, z: 2.0 },
   { t: 7.4, cx: 1209, cy: 606, z: 1.9 },
   { t: 9.2, cx: 950, cy: 530, z: 1.0 },
-  { t: 10.5, cx: 950, cy: 530, z: 0.988 },
+  { t: 10.4, cx: 950, cy: 530, z: 0.988 },
+  { t: 11.4, cx: 2045, cy: 480, z: 1.25 },
+  { t: 13.8, cx: 2045, cy: 484, z: 1.22 },
 ];
-const END = 10.5;
+const END = 13.8;
 const camG = document.querySelector('#s1 > .dw-cam');
 const outer = document.getElementById('s1');
 function camAt(t) {

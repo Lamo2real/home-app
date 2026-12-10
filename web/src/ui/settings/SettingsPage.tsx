@@ -46,7 +46,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
   const home = useApp((s) => s.home);
   const layout = useApp((s) => s.layout);
   const northConfirmed = useApp((s) => s.northConfirmed);
-  const { platform } = useInstall();
+  const { platform, downloaded } = useInstall();
   const lights = home?.lights.length ?? 0;
   const rooms = layout.rooms.length;
   return {
@@ -55,7 +55,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
       : { tone: 'warn', text: 'Not connected yet — tap to connect' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
-    app: { tone: 'info', text: putOnLine(platform) },
+    app: downloaded ? { tone: 'ok', text: 'Lumen is on this computer' } : { tone: 'info', text: putOnLine(platform) },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
   };

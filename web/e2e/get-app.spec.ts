@@ -15,6 +15,11 @@ function expected(project: string): { device: string; line: RegExp; label: strin
   return { device: 'mac', line: /Your Mac · Chrome/, label: 'Mac' };
 }
 
+// The page asks GitHub whether the desktop download exists (docs/DESKTOP-APP.md): say yes, never the real API.
+test.beforeEach(async ({ page }) => {
+  await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"tag_name":"desktop-latest"}' }));
+});
+
 async function openGetApp(page: Page) {
   await page.goto('/get-app?demo=1');
   await expect(page.getByRole('heading', { name: 'Get the app', level: 1 })).toBeVisible();
@@ -53,9 +58,11 @@ test('This device is highlighted and matches the device; other devices have step
     await expect(page.locator('nav.tabbar .tab')).toHaveCount(5);
     await expect(page.locator('nav.tabbar .tab[aria-current="page"]')).toHaveText(/Settings/);
   } else {
-    // No install dialog from the browser yet: the menu steps instead.
+    // A computer: the download leads, then its first-open steps. Never the browser's File menu.
+    await expect(card.locator('a.getapp-download')).toBeVisible();
     await expect(card.locator('.getapp-step').first()).toBeVisible();
-    await expect(page.locator('.side-getapp')).toHaveText(`Get the app for ${want.label}`);
+    await expect(card).not.toContainText('Add to Dock');
+    await expect(page.locator('.side-getapp')).toHaveText(`Download Lumen for ${want.label}`);
     await expect(page.locator('.side-getapp')).toHaveAttribute('aria-current', 'page');
   }
 
@@ -64,7 +71,9 @@ test('This device is highlighted and matches the device; other devices have step
   await page.locator(`.getapp-tile[data-device="${other}"]`).click();
   await expect(page.locator(`.getapp-tile[data-device="${other}"]`)).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId(`getapp-steps-${other}`)).toBeVisible();
-  await expect(page.getByTestId(`getapp-steps-${other}`).getByRole('button', { name: 'Copy link' })).toBeVisible();
+  // A desktop tile has the download; a phone tile has the link to open there.
+  if (other === 'windows') await expect(page.getByTestId(`getapp-steps-${other}`).locator('a.getapp-download')).toBeVisible();
+  else await expect(page.getByTestId(`getapp-steps-${other}`).getByRole('button', { name: 'Copy link' })).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -72,26 +81,37 @@ test('This device is highlighted and matches the device; other devices have step
   await page.screenshot({ path: `${SHOTS}/getapp-${info.project.name}.png`, fullPage: true });
 });
 
-test('the browser install dialog: one button shows it; dismissed keeps the button and adds the menu steps', async ({ page }, info) => {
+test('the browser install dialog (Windows): a quiet second way next to the download', async ({ page }, info) => {
   test.skip(phone(info.project.name), 'iPhone installs from the Share menu; there is no install dialog');
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', configurable: true });
+    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: 'Windows', mobile: false, brands: [{ brand: 'Google Chrome', version: '131' }] }), configurable: true });
+  });
   await page.goto('/?demo=1');
   await expect(page.locator('.side-getapp')).toBeVisible();
   await offerInstall(page, 'dismissed');
   await page.locator('.side-getapp').click();
   await expect(page).toHaveURL(/\/get-app$/);
-  const install = page.getByRole('button', { name: 'Install Lumen' });
+  const card = page.getByTestId('getapp-this');
+  await expect(card.locator('a.getapp-download')).toBeVisible();
+  // One small closed link, under the download.
+  const instead = card.getByRole('button', { name: 'or install from the browser instead' });
+  await expect(instead).toHaveAttribute('aria-expanded', 'false');
+  await expect(card.getByRole('button', { name: 'Install from the browser', exact: true })).toHaveCount(0);
+  await instead.click();
+  const install = card.getByRole('button', { name: 'Install from the browser', exact: true });
   await expect(install).toBeVisible();
-  await expect(page.getByTestId('getapp-this').locator('.getapp-step')).toHaveCount(0);
   await install.click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __prompted: number }).__prompted)).toBe(1);
-  await expect(install).toBeVisible();
-  await expect(page.getByTestId('getapp-this').locator('.getapp-fallback .getapp-step').first()).toBeVisible();
+  // Dismissed: the browser can't show it again until it offers again; the download stays.
+  await expect(install).toHaveCount(0);
+  await expect(card.locator('a.getapp-download')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/getapp-${info.project.name}-dismissed.png` });
 
   // Accepting the next offer means installed: the offer goes away.
   await offerInstall(page, 'accepted');
-  await install.click();
-  await expect(page.getByTestId('getapp-this')).toContainText('Lumen is on this');
+  await card.getByRole('button', { name: 'Install from the browser', exact: true }).click();
+  await expect(card).toContainText('Lumen is on this');
   await expect(page.locator('.side-getapp')).toHaveCount(0);
 });
 

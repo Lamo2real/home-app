@@ -18,8 +18,19 @@ self.addEventListener('install', (e) => {
     await shell.addAll(['/manifest.webmanifest', '/icons/icon.svg']);
     // So an offline launch right after an update still has the new bundles.
     await (await caches.open(ASSETS)).addAll(assetRefs(html));
-    await self.skipWaiting();
+    // No skipWaiting here: a new build waits until the owner presses Update now (docs/UPDATES.md), or
+    // every Lumen window is closed. The very first install has nothing to wait for and activates at once.
   })());
+});
+
+// The page talks to the waiting worker: Update now (SKIP_WAITING), and which build it is (GET_VERSION).
+self.addEventListener('message', (e) => {
+  const type = e.data && e.data.type;
+  if (type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (type === 'GET_VERSION' && e.ports && e.ports[0]) {
+    e.ports[0].postMessage({ version: VERSION });
+  }
 });
 
 self.addEventListener('activate', (e) => {

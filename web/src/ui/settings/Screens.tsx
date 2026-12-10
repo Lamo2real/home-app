@@ -4,8 +4,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { matchRooms } from '../../lib/placement';
-import { useInstall } from '../../lib/install';
+import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
+import { checkForUpdates } from '../../lib/update';
+import { APP_VERSION } from '../../lib/version';
 import { navigate, useApp, useAppStore } from '../context';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
@@ -283,6 +285,7 @@ export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
         <p className="set-lead">Sign in to use your own home and your own lights.</p>
         {onSignIn && <div className="set-actions"><button className="btn primary large" onClick={onSignIn}><LogIn size={18} /> Sign in</button></div>}
         <SoundSettings />
+        <VersionInfo />
       </>
     );
   }
@@ -308,7 +311,21 @@ export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
         </ConfirmDialog>
       )}
       <SoundSettings />
+      <VersionInfo />
     </>
+  );
+}
+
+/** Which Lumen this is: "Lumen for Mac 1.0.0" in the desktop app, and this build's stamp. */
+function VersionInfo() {
+  const { desktop, platform } = useInstall();
+  const H = useHeading();
+  return (
+    <section className="set-version" aria-labelledby="set-version-h">
+      <H className="set-sub" id="set-version-h">Version</H>
+      {desktop && <p className="set-label" data-testid="desktop-version">{desktopAppName(desktop, platform.os)}</p>}
+      <p className="set-help num" data-testid="app-version">This version: {APP_VERSION}</p>
+    </section>
   );
 }
 
@@ -361,6 +378,35 @@ export function HelpScreen() {
           {button && <button className="btn" onClick={button.go}>{button.label === 'Check again' && <RefreshCw size={16} />}{button.label}</button>}
         </section>
       ))}
+      <CheckUpdates />
     </div>
+  );
+}
+
+/** Help → Check for updates: "You have the newest version", or the new-version pop-up. */
+function CheckUpdates() {
+  const H = useHeading();
+  const [state, setState] = useState<'idle' | 'busy' | 'latest' | 'available' | 'failed'>('idle');
+  const run = async () => {
+    setState('busy');
+    const r = await checkForUpdates();
+    setState(r);
+    if (r === 'latest') playSound('success');
+    else if (r === 'failed') playSound('error');
+  };
+  const q = 'Is Lumen up to date?';
+  return (
+    <section className="panel help-card" aria-label={q}>
+      <H className="help-q"><RefreshCw size={20} aria-hidden="true" /> {q}</H>
+      <p className="help-a">Lumen gets new versions by itself. You can also check now.</p>
+      <button className="btn" onClick={() => void run()} disabled={state === 'busy'}>
+        <RefreshCw size={16} aria-hidden="true" /> {state === 'busy' ? 'Checking…' : 'Check for updates'}
+      </button>
+      <p className="help-a" role="status" data-testid="update-check">
+        {state === 'latest' ? 'You have the newest version.'
+          : state === 'available' ? 'A new version is ready. Press Update now.'
+          : state === 'failed' ? "Couldn't check right now. Are you online? Try again later." : ''}
+      </p>
+    </section>
   );
 }

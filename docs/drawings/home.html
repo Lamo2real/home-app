@@ -55,13 +55,13 @@
 
 <div class="tb">
   <div class="tb-row tb-top">
-    <div><div class="title">Home · 3D overlays</div><div class="scope">Top bar, time-of-day control, live-sky readout and card, scene bar, lamp inspector (panel and sheet). Measured from the rendered UI at 402 and 1512 px.</div></div>
+    <div><div class="title">Home · 3D overlays</div><div class="scope">Top bar, time-of-day dropdown (closed and open), live-sky readout and card, scene bar, lamp inspector (panel and sheet). Measured from the rendered UI at 402 and 1512 px.</div></div>
     <div><div class="lbl">Dwg no.</div><div class="val">UI-HOME-001</div></div>
-    <div><div class="lbl">Rev</div><div class="val">B · fixes applied</div></div>
-    <div><div class="lbl">Sheets</div><div class="val">2</div></div>
+    <div><div class="lbl">Rev</div><div class="val">C · time dropdown</div></div>
+    <div><div class="lbl">Sheets</div><div class="val">3</div></div>
     <div><div class="lbl">Units</div><div class="val">CSS px</div></div>
     <div><div class="lbl">Scale</div><div class="val">As noted</div></div>
-    <div><div class="lbl">Source</div><div class="val">app.css · Stage · Inspector · SkyReadout</div></div>
+    <div><div class="lbl">Source</div><div class="val">app.css · Stage · TimeOfDayMenu · Inspector · SkyReadout</div></div>
   </div>
   <div class="tb-row notes">
     <h4>NOTES: (UNLESS OTHERWISE SPECIFIED)</h4>
@@ -73,12 +73,12 @@
       <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
       <li>[TBD] = not defined by the source; drawn as a proportional schematic.</li>
       <li>Grayscale only. Hatching marks keep-outs; dash-dot marks envelopes and centrelines.</li>
-      <li>Rev A marked ✕ where values broke the system. Rev B: all fixed in app.css and re-measured at 402 / 1512 px; fixed values read ✓.</li>
+      <li>Rev A marked ✕ where values broke the system. Rev B: all fixed in app.css and re-measured at 402 / 1512 px; fixed values read ✓. Rev C: the 6-segment time group became one dropdown pill (SHEET 3); the top bar wraps instead of truncating.</li>
     </ol>
   </div>
   <div class="tb-row keys">
     <div><b>T1 · touch-min</b><span>48 (owner rule)</span></div>
-    <div><b>H3 · --ctl-h</b><span>2·(S4+B)+H2 = 48</span></div>
+    <div><b>H3 · --ctl-h</b><span>= T1 = 48</span></div>
     <div><b>H6 · scenebar-h</b><span>2·(S7+B)+H5 = 60</span></div>
     <div><b>R4 · pill</b><span>h ÷ 2</span></div>
     <div><b>R2 · r-inner</b><span>R1−B−S10 = 5</span></div>
@@ -91,6 +91,8 @@
 <div class="foot"><span>2026-12-10 | UI component reference</span><span>Home overlays, architecture | 1</span></div>
 <div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div class="foot"><span>2026-12-10 | UI component reference</span><span>Home overlays, architecture | 2</span></div>
+<div class="frame"><svg id="s3" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Home overlays, architecture | 3</span></div>
 
 <script>
 let O = [], ID = '';
@@ -165,8 +167,8 @@ begin('s1');
 text(30, 40, 'NOTES', 'th', 'start');
 let ny = notes(30, 62, [
   [0, 'All overlays sit in the stage (the 3D view), absolutely positioned; pointer-events pass through to the canvas except on controls.'],
-  [1, 'Top bar: align-items centre, every control H3 = --ctl-h 48. Desktop one row; below 480 px the time group wraps to its own full-width row.'],
-  [2, 'Time group: 6 segments (Live + 5 moods). Labels show at ≥1200 px only; below that each segment is icon-only.'],
+  [1, 'Top bar: align-items centre, every control H3 = --ctl-h 48 and HUG (flex none): nothing shrinks or truncates. When a row is full the bar wraps (justify end) and --topbar-h follows the measured height.'],
+  [2, 'Time of day: one dropdown pill, HUG; its menu opens under it (SEE SHEET 3).'],
   [3, 'Live readout chip: right-aligned under the top bar; opens the live-sky card below it (SEE DETAIL C).'],
   [4, 'Scene bar: centred pill ≥768; on phone it becomes a full-width scroller of separate glass chips.'],
   [5, 'Lamp inspector replaces the readout and the scene bar while a lamp is selected (SEE SHEET 2).'],
@@ -181,12 +183,11 @@ rect(D(0), DY(0), 1224 * d.s, 982 * d.s, 0, 'ol');
 line(D(612), DY(0) - 8, D(612), DY(982) + 8, 'cl');
 // top bar
 rect(D(14), DY(12), 119 * d.s, 48 * d.s, 99, 'hug'); circ(D(32), DY(36), 2.2, '', 'fill="#000"'); rect(D(44), DY(27), 76 * d.s, 18 * d.s, 0, 'slot');
-rect(D(588.6), DY(12), 509.4 * d.s, 48 * d.s, 99, 'hug');
-{ let x = 592.6; for (const w of [63.5, 83.5, 97.8, 80.1, 95.1, 71.4]) { rect(D(x), DY(16), w * d.s, 40 * d.s, 99, x === 592.6 ? 'inset' : 'slot'); x += w + 2; } }
+rect(D(980.5), DY(12), 117.5 * d.s, 48 * d.s, 99, 'hug'); rect(D(1018.5), DY(26.6), 27.5 * d.s, 18.8 * d.s, 0, 'slot');
 rect(D(1106), DY(12), 48 * d.s, 48 * d.s, 99, 'hug'); rect(D(1162), DY(12), 48 * d.s, 48 * d.s, 99, 'hug');
-nb(D(14) - 12, DY(36), 1); nb(D(588.6) - 12, DY(36) + 16, 2);
+nb(D(14) - 12, DY(36), 1); nb(D(980.5) - 12, DY(36) + 16, 2);
 // live sky chip + card
-rect(D(830.3), DY(68), 379.7 * d.s, 48 * d.s, 99, 'hug'); nb(D(830.3) - 12, DY(92), 3);
+rect(D(1019.7), DY(68), 190.3 * d.s, 48 * d.s, 99, 'hug'); nb(D(1019.7) - 12, DY(92), 3);
 rect(D(890), DY(124), 320 * d.s, 485 * d.s, 22 * d.s, 'ol2');
 text(D(1050), DY(360), 'LIVE-SKY CARD · HUG', 'sl');
 detailRef(D(1040), DY(200), 34, 'DETAIL C', D(1040) - 150, DY(200) + 10);
@@ -195,7 +196,7 @@ rect(D(264.1), DY(910), 695.8 * d.s, 60 * d.s, 99, 'hug');
 { let x = 270.1; for (const w of [100.2, 82.1, 86.8, 98.9, 90.8, 114.4, 86.6]) { rect(D(x), DY(916), w * d.s, 48 * d.s, 99, 'slot'); circ(D(x + 19), DY(940), 18 * d.s / 2, 'ol2'); x += w + 4; } }
 nb(D(264.1) - 12, DY(940), 4);
 detailRef(D(612), DY(940), 26, 'DETAIL B', D(612) + 20, DY(880));
-detailRef(D(860), DY(36), 26, 'DETAIL A', D(780), DY(130));
+detailRef(D(1040), DY(36), 26, 'DETAIL A', D(880), DY(30));
 // lamp hotspots (phantom)
 for (const [x, y] of [[420, 420], [560, 470], [700, 380], [640, 560], [480, 600]]) circ(D(x), DY(y), 24 * d.s, 'phantom');
 text(D(560), DY(660), 'LAMP HOTSPOTS · Z4 · POSITION FROM 3D', 'sl');
@@ -208,8 +209,8 @@ dimV(DY(60), DY(68), D(1224) + 22, D(1210), D(1210), 'S14 = 8 ✓', { side: 'r' 
 dimV(DY(116), DY(124), D(1224) + 22, D(1210), D(1210), 'S6', { side: 'r' });
 dimV(DY(970), DY(982), D(1224) + 22, D(960), D(1224), 'S9 = 12 ✓', { side: 'r' });
 dimV(DY(0), DY(982), D(0) - 22, D(0), D(0), 'STAGE H = VH = 982 · FILL');
-dimH(D(830.3), D(1210), DY(124) + 300 * d.s, DY(116), DY(124), '');
-text(D(1020), DY(124) + 300 * d.s + 12, 'W3 · ≤ min(520, FILL)', 'dt');
+dimH(D(1019.7), D(1210), DY(124) + 300 * d.s, DY(116), DY(124), '');
+text(D(1115), DY(124) + 300 * d.s + 12, 'W3 · ≤ min(520, FILL)', 'dt');
 dimH(D(890), D(1210), DY(609) + 18, DY(609), DY(609), 'W2 = W1 = 320 ✓', { below: true });
 
 // ---------- phone plan (402 × 810 stage at 0.6) ----------
@@ -218,49 +219,46 @@ const P = (x) => p.ox + x * p.s, PY = (y) => p.oy + y * p.s;
 title(1190, 40, 'Plan · stage, phone', 'SCALE 0.5:1 · P 402×874 · TAB BAR 64 BELOW');
 rect(P(0), PY(0), 402 * p.s, 810 * p.s, 0, 'ol');
 rect(P(0), PY(810), 402 * p.s, 64 * p.s, 0, 'phantom'); text(P(201), PY(846), 'TAB BAR · H 64 + SAFE-B', 'sl');
-rect(P(12), PY(12), 111 * p.s, 48 * p.s, 99, 'hug'); text(P(67), PY(39), 'FLEX', 'sl');
+rect(P(12), PY(12), 110 * p.s, 48 * p.s, 99, 'hug'); text(P(67), PY(39), 'HUG', 'sl');
+rect(P(164.5), PY(12), 117.5 * p.s, 48 * p.s, 99, 'hug'); text(P(223), PY(39), 'TIME', 'sl');
 rect(P(288), PY(12), 48 * p.s, 48 * p.s, 99, 'hug'); rect(P(342), PY(12), 48 * p.s, 48 * p.s, 99, 'hug');
-rect(P(12), PY(68), 378 * p.s, 48 * p.s, 99, 'hug');
-for (let i = 0; i < 6; i++) rect(P(16 + i * 62), PY(72), 60 * p.s, 40 * p.s, 99, i ? 'slot' : 'inset');
-
-rect(P(12), PY(124), 378 * p.s, 48 * p.s, 99, 'hug');
+rect(P(199.7), PY(68), 190.3 * p.s, 48 * p.s, 99, 'hug');
+rect(P(12), PY(124), 378 * p.s, 48 * p.s, 99, 'phantom'); text(P(201), PY(152), 'ROW 2 ONLY IF ROW 1 IS FULL · WRAP', 'sl');
 { let x = 12; for (const w of [102.2, 84.1, 88.8, 100.9]) { rect(P(x), PY(750), w * p.s, 48 * p.s, 99, 'hug'); x += w + 6; } }
 rect(P(0), PY(750), 402 * p.s, 48 * p.s, 0, 'phantom');
 dimH(P(0), P(12), PY(0) - 22, PY(12), PY(0), 'S2ᴾ = 12', { dx: -10 });
 dimH(P(0), P(12), PY(750) + 40, PY(798), PY(798), 'S2ᴾ = 12 ✓ (scroll-padding)', { below: true, dx: 40 });
 dimV(PY(798), PY(810), P(402) + 18, P(392), P(402), 'S9ᴾ = 12', { side: 'r' });
-dimV(PY(116), PY(124), P(402) + 18, P(390), P(390), 'S14ᴾ = 8 ✓', { side: 'r' });
+dimV(PY(60), PY(68), P(402) + 14, P(390), P(390), 'S14ᴾ', { side: 'r' });
 dimV(PY(0), PY(810), P(0) - 20, P(0), P(0), 'STAGE H = VH − 64 = 810');
 dimH(P(0), P(402), PY(874) + 30, PY(874), PY(874), 'VW = 402 · FILL', { below: true });
-text(P(54), PY(12) - 6, 'DOT 7×7 ✓', 'tt');
+text(P(201), PY(0) - 34, 'BRIDGE CHIP: DOT 7×7 ✓ · NEVER CUT OFF', 'tt');
 
 // ---------- DETAIL A · top bar cluster 2:1 ----------
 const a = { ox: 470, oy: 760, s: 2 };
 const AX = (x) => a.ox + x * a.s, AY = (y) => a.oy + y * a.s;
-title(450, 712, 'Detail A · top bar row', 'SCALE 2:1 · ROW ALIGN CENTRE · CENTRELINE Y = S1 + H3 ÷ 2 = 36');
+title(450, 712, 'Detail A · top bar row', 'SCALE 2:1 · ROW ALIGN CENTRE · CENTRELINE Y = S1 + H3 ÷ 2 = 36 · ALL HUG');
 line(AX(-8), AY(36), AX(240), AY(36), 'cl');
 // status chip (schematic width)
 rect(AX(0), AY(12), 70 * a.s, 48 * a.s, 99, 'hug'); circ(AX(17.5), AY(36), 7, '', 'fill="#000"'); rect(AX(30), AY(26.6), 28 * a.s, 18.8 * a.s, 0, 'slot');
-text(AX(44), AY(36) + 3, 'LABEL · FLEX', 'sl');
-// segmented: 2 segs shown
+text(AX(44), AY(36) + 3, 'LABEL · HUG', 'sl');
+// time pill (HUG): lead icon, label, weather glyph, chevron
 rect(AX(78), AY(12), 90 * a.s, 48 * a.s, 99, 'hug');
-rect(AX(82), AY(16), 40 * a.s, 40 * a.s, 99, 'inset'); xbox(AX(94), AY(28), 16 * a.s, 16 * a.s);
-rect(AX(124), AY(16), 40 * a.s, 40 * a.s, 99, 'slot'); xbox(AX(136), AY(28), 16 * a.s, 16 * a.s);
-rect(AX(124), AY(12), 40 * a.s, 48 * a.s, 0, 'phantom');
+xbox(AX(92), AY(28), 16 * a.s, 16 * a.s); rect(AX(115), AY(26.6), 26 * a.s, 18.8 * a.s, 0, 'slot');
+xbox(AX(147), AY(29), 14 * a.s, 14 * a.s);
 // icon chip
 rect(AX(176), AY(12), 48 * a.s, 48 * a.s, 99, 'hug'); xbox(AX(192), AY(28), 16 * a.s, 16 * a.s);
 // dims A
 dimV(AY(12), AY(60), AX(0) - 16, AX(0), AX(0), 'H1 = --ctl-h 48 ✓');
 dimV(AY(12), AY(60), AX(78) - 10, AX(78), AX(78), 'H3');
-dimV(AY(16), AY(56), AX(168) + 12, AX(164), AX(164), 'H2 = 40 · HIT 48 ✓', { side: 'r' });
-dimH(AX(78), AX(82), AY(12) - 18, AY(16), AY(12), 'S4+B', { dx: -14 });
-dimH(AX(122), AX(124), AY(60) + 18, AY(56), AY(56), 'S5', { below: true });
+dimH(AX(78), AX(92), AY(12) - 18, AY(28), AY(12), 'S17 = 14', { dx: -14 });
+dimH(AX(161), AX(168), AY(60) + 18, AY(43), AY(56), 'S18 = 12', { below: true, dx: 14 });
 dimH(AX(70), AX(78), AY(60) + 40, AY(60), AY(60), 'S3', { below: true });
 dimH(AX(192), AX(208), AY(12) - 18, AY(28), AY(28), 'I1');
 dimH(AX(176), AX(224), AY(60) + 40, AY(60), AY(60), 'Z3 = 48 ✓', { below: true });
 callout(AX(176), AY(12), AX(160), AY(12) - 36, 'R4 = h÷2', 'l');
 text(AX(41), AY(12) - 10, 'ALL TOPS 12 ✓', 'tt');
-text(AX(110), AY(60) + 72, 'R4 seg = R4 group − S4 − B = 24 − 3 − 1 = 20 ✓ CONCENTRIC', 'tt');
+text(AX(110), AY(60) + 72, 'TIME PILL · HUG · R4 = 24 · SEE SHEET 3', 'tt');
 
 // ---------- DETAIL B · scene bar 2:1 ----------
 const b = { ox: 1000, oy: 760, s: 2 };
@@ -306,12 +304,12 @@ rad(CX(320), CY(485), 22 * c.s, 'br', 'R1', 18);
 let ty = 40;
 ty = table(1460, ty + 0, 'Spacing', [
   ['S1', 'topbar-top', '12 + safe-t'], ['S2', '--gutter D', '14'], ['S2ᴾ', '--gutter-p P', '12 ✓'], ['S3', 'topbar-gap', '8 · P 6 (row 8)'],
-  ['S4', 'seg-group-pad', '3'], ['S5', 'seg-gap', '2'], ['S6', 'sky-row-gap', '8'], ['S7', 'scenebar-pad', '5'],
+  ['S17', 'pill pad-l', '14'], ['S18', 'pill pad-r', '12 (chevron)'], ['S6', 'sky-row-gap', '8'], ['S7', 'scenebar-pad', '5'],
   ['S8', 'scene-gap', '4 · P 6'], ['S9', 'stage-bottom', '12 · P 12 ✓'], ['S10', 'card-pad', '16 (sky + insp) ✓'],
-  ['S13ᶜ', 'chip-lead-pad', '10'], ['S14', '--below-bar gap', '8 (D 68 · P 124) ✓'],
+  ['S13ᶜ', 'chip-lead-pad', '10'], ['S14', '--below-bar gap', '8 (D 68 · P 68) ✓'],
 ]);
 ty = table(1460, ty, 'Size', [
-  ['T1', '--tap', '48'], ['H1', 'chip-h', '--ctl-h 48 ✓'], ['H2', 'seg-h', '40 + hit 48 ✓'], ['H3', '--ctl-h', '2·(S4+B)+H2 = 48'],
+  ['T1', '--tap', '48'], ['H1', 'chip-h', '--ctl-h 48 ✓'], ['H3', '--ctl-h', '48 (= T1)'],
   ['H4', 'sky-chip-h', '48 ✓'], ['H5', 'scene-chip-h', '48 ✓'], ['H6', 'scenebar-h', '2·(S7+B)+H5 = 60'],
   ['H9', 'card btn-h', '48 ✓'], ['Z2', 'close', '48 ✓'], ['Z3', 'icon-chip', '48 ✓'],
   ['Z4', 'hotspot', '48 ✓'], ['Z6', 'scene-swatch', '18'], ['I1', 'icon', '16 (close 16 ✓)'],
@@ -451,8 +449,122 @@ t2 = table(1460, t2, 'Shadow', [
   ['Y', 'offset-y', '12'], ['BL', 'blur', '32'], ['SP', 'spread', '−8'], ['E1', 'top', 'BL+SP−Y = 12'], ['E2', 'side', 'BL+SP = 24'], ['E3', 'bottom', 'BL+SP+Y = 36'],
 ]);
 t2 = table(1460, t2, 'Touch audit (T1 = 48)', [
-  ['Z3', 'icon chips', '36 → 48 ✓'], ['H2', 'time segment', '30 → 40 + hit 48 ✓'], ['H4', 'sky chip', '32 → 48 ✓'], ['Z2', 'card close', '32 → 48 ✓'],
+  ['Z3', 'icon chips', '36 → 48 ✓'], ['H2', 'time segment', 'rev C: removed'], ['H10', 'time row', '48 / Now 56 ✓'], ['H4', 'sky chip', '32 → 48 ✓'], ['Z2', 'card close', '32 → 48 ✓'],
   ['H5', 'scene chip', '38 → 48 ✓'], ['H9', 'Close · Location', '32 → 48 ✓'], ['W8×H8', 'switch', '51×31 → hit 48 ✓'], ['Z4', 'hotspot', '44 → 48 ✓'], ['Z5', 'colour swatch', '34 → 48 ✓'], ['—', 'scope-note', '22 → hit 48 ✓'],
+]);
+end();
+
+/* ===================== SHEET 3 · time-of-day dropdown, closed and open ===================== */
+begin('s3');
+text(30, 40, 'NOTES', 'th', 'start');
+let n3 = notes(30, 62, [
+  [0, 'One pill replaces the 6-segment group. It shows the current choice; the menu lists Now (live) first, then the five fixed moods.'],
+  [1, 'Closed: lead icon (sun or moon for Now, else the mood icon), label slot, weather glyph (Now only, when there is weather), chevron.'],
+  [2, 'Open: glass menu under the pill, right edges aligned, top = pill bottom + S6. It overlays the sky chip (z above).'],
+  [3, 'Now row: name + subtitle slot (time · weather · at home), H11 = 56; a hairline divider sits 4 below it, inset S21.'],
+  [4, 'Mood rows: icon, name slot FLEX, check (selected row only; the slot keeps its 16 when empty).'],
+  [5, 'Keyboard: Enter / Space / ↓ open on the chosen row, ↑ ↓ Home End move, Enter picks, Esc closes; focus returns to the pill.'],
+  [6, 'Tap outside: a transparent full-stage scrim under the menu closes it and swallows the tap (no lamp is pressed).'],
+  [0, 'Cursor is the default arrow everywhere. Reduced motion: no rise, no chevron turn.'],
+  [0, 'Phone: pill right 282 − W4 270 = 12 = S2ᴾ, so the menu never crosses the gutter ✓ (rev C fix: was 272 → left 10 ✕).'],
+]);
+
+// ---------- closed pill, 3:1 ----------
+const kk = { ox: 470, oy: 120, s: 3 };
+const KX3 = (x) => kk.ox + x * kk.s, KY3 = (y) => kk.oy + y * kk.s;
+title(470, 40, 'View A · pill, closed', 'SCALE 3:1 · HUG · H3 = 48 · R4 = H3 ÷ 2 = 24');
+rect(KX3(0), KY3(0), 117.5 * kk.s, 48 * kk.s, 99, 'hug');
+line(KX3(-8), KY3(24), KX3(126), KY3(24), 'cl');
+xbox(KX3(15), KY3(16), 16 * kk.s, 16 * kk.s);
+rect(KX3(38), KY3(14.6), 27.5 * kk.s, 18.8 * kk.s, 0, 'slot'); text(KX3(51.75), KY3(24) + 3, 'LABEL · HUG', 'sl');
+xbox(KX3(70.5), KY3(17.5), 13 * kk.s, 13 * kk.s);
+xbox(KX3(90.5), KY3(17), 14 * kk.s, 14 * kk.s);
+nb(KX3(23), KY3(0) - 34, 1);
+dimH(KX3(0), KX3(15), KY3(0) - 16, KY3(16), KY3(0), 'S17 = 14', { dx: -18 });
+dimH(KX3(31), KX3(38), KY3(0) - 16, KY3(16), KY3(14.6), 'S19 = 7', { dx: 0, dy: -12 });
+dimH(KX3(104.5), KX3(117.5), KY3(0) - 16, KY3(17), KY3(0), 'S18 = 12', { dx: 20 });
+dimH(KX3(15), KX3(31), KY3(48) + 18, KY3(32), KY3(48), 'I1 = 16', { below: true });
+dimH(KX3(70.5), KX3(83.5), KY3(48) + 18, KY3(30.5), KY3(48), 'I4 = 13', { below: true });
+dimH(KX3(90.5), KX3(104.5), KY3(48) + 18, KY3(31), KY3(48), 'I5 = 14', { below: true, dx: 6 });
+dimH(KX3(65.5), KX3(70.5), KY3(48) + 44, KY3(33.4), KY3(30.5), 'S19 − 2 = 5', { below: true });
+dimH(KX3(0), KX3(117.5), KY3(48) + 72, KY3(48), KY3(48), 'W5 · pill-w · HUG (117.5 for "Now")', { below: true });
+dimV(KY3(0), KY3(48), KX3(117.5) + 22, KX3(117.5), KX3(117.5), 'H3 = 48', { side: 'r' });
+rad(KX3(0), KY3(48), 24 * kk.s, 'bl', 'R4 = 24', 22);
+
+// ---------- open menu, 1.2:1 ----------
+const mm = { ox: 520, oy: 578, s: 1.2 };
+const MX3 = (x) => mm.ox + x * mm.s, MY3 = (y) => mm.oy + y * mm.s;
+title(470, 470, 'View B · menu, open', 'SCALE 1.2:1 · D 1512 AND P 402 IDENTICAL · W4 = 270 · LISTBOX');
+// pill above (phantom offset): pill right edge = menu right edge
+rect(MX3(152.5), MY3(-56), 117.5 * mm.s, 48 * mm.s, 99, 'hug'); text(MX3(211), MY3(-32) + 3, 'PILL · EXPANDED', 'sl');
+line(MX3(270), MY3(-64), MX3(270), MY3(332), 'cl'); text(MX3(270) + 4, MY3(-64), 'RIGHT EDGES ALIGNED', 'tt', 'start');
+rect(MX3(0), MY3(0), 270 * mm.s, 324 * mm.s, 22 * mm.s, 'ol');
+// Now row
+rect(MX3(7), MY3(7), 256 * mm.s, 56 * mm.s, 15 * mm.s, 'inset');
+xbox(MX3(19), MY3(26), 18 * mm.s, 18 * mm.s);
+rect(MX3(51), MY3(15.9), 172 * mm.s, 18.8 * mm.s, 0, 'slot'); text(MX3(51) + 4, MY3(15.9) + 14, 'NAME SLOT · FLEX', 'sl', 'start');
+rect(MX3(51), MY3(36.7), 172 * mm.s, 17.4 * mm.s, 0, 'slot'); text(MX3(51) + 4, MY3(36.7) + 14, 'SUBTITLE SLOT · FLEX · ELLIPSIS', 'sl', 'start');
+xbox(MX3(235), MY3(27), 16 * mm.s, 16 * mm.s);
+line(MX3(19), MY3(65), MX3(251), MY3(65), 'thin');
+nb(MX3(-16), MY3(35), 3);
+// mood rows
+for (let i = 0; i < 5; i++) {
+  const y = 69 + i * 50;
+  rect(MX3(7), MY3(y), 256 * mm.s, 48 * mm.s, 15 * mm.s, 'slot');
+  xbox(MX3(19), MY3(y + 15), 18 * mm.s, 18 * mm.s);
+  rect(MX3(51), MY3(y + 14.6), 172 * mm.s, 18.8 * mm.s, 0, 'slot');
+  rect(MX3(235), MY3(y + 16), 16 * mm.s, 16 * mm.s, 0, 'phantom');
+}
+text(MX3(137), MY3(69 + 24) + 3, 'NAME SLOT · FLEX', 'sl');
+nb(MX3(-16), MY3(93), 4);
+// dims menu
+dimV(MY3(-8), MY3(0), MX3(152.5) - 20, MX3(152.5), MX3(152.5), 'S6 = 8', { side: 'l' });
+dimH(MX3(0), MX3(7), MY3(324) + 18, MY3(324), MY3(317), 'B+S20 = 7', { below: true, dx: -26 });
+dimH(MX3(7), MX3(19), MY3(324) + 18, MY3(317), MY3(310), 'S21 = 12', { below: true, dx: 6 });
+dimH(MX3(37), MX3(51), MY3(324) + 42, MY3(278), MY3(278), 'S22 = 12 + col 2', { below: true });
+dimH(MX3(0), MX3(270), MY3(324) + 62, MY3(324), MY3(324), 'W4 · menu-w = 270 (max 100vw − 2·S2ᴾ)', { below: true });
+dimV(MY3(7), MY3(63), MX3(270) + 26, MX3(263), MX3(263), 'H11 = 56', { side: 'r' });
+dimV(MY3(63), MY3(69), MX3(270) + 26, MX3(263), MX3(263), '4 + gap 2', { side: 'r' });
+dimV(MY3(69), MY3(117), MX3(270) + 26, MX3(263), MX3(263), 'H10 = T1 = 48 ✓', { side: 'r' });
+dimV(MY3(117), MY3(119), MX3(270) + 26, MX3(263), MX3(263), 'S5ᵐ = 2', { side: 'r', dy: 10 });
+dimV(MY3(0), MY3(324), MX3(270) + 110, MX3(270), MX3(270), 'MENU H = 2B + 2·S20 + H11 + 4 + 5·H10 + 5·S5ᵐ = 324', { side: 'r' });
+rad(MX3(270), MY3(324), 22 * mm.s, 'br', 'R1 = 22', 18);
+callout(MX3(9), MY3(318), MX3(-30), MY3(360), 'R2 = R1 − B − S20 = 15 ✓ (rev C: 12 ✕)', 'l');
+text(MX3(243), MY3(43) + 18, '✓', 'tt');
+
+// ---------- phone placement mini plan ----------
+const qq = { ox: 1020, oy: 120, s: 0.75 };
+const QX3 = (x) => qq.ox + x * qq.s, QY3 = (y) => qq.oy + y * qq.s;
+title(1020, 40, 'View C · placement, phone', 'SCALE 0.75:1 · P 402 · TOP BAR ONE ROW · BRIDGE CHIP NEVER CUT OFF');
+rect(QX3(0), QY3(0), 402 * qq.s, 420 * qq.s, 0, 'ol');
+rect(QX3(12), QY3(12), 110 * qq.s, 48 * qq.s, 99, 'hug'); text(QX3(67), QY3(36) + 3, 'BRIDGE · HUG', 'sl');
+rect(QX3(164.5), QY3(12), 117.5 * qq.s, 48 * qq.s, 99, 'hug'); text(QX3(223), QY3(36) + 3, 'PILL', 'sl');
+rect(QX3(288), QY3(12), 48 * qq.s, 48 * qq.s, 99, 'hug'); rect(QX3(342), QY3(12), 48 * qq.s, 48 * qq.s, 99, 'hug');
+rect(QX3(199.7), QY3(68), 190.3 * qq.s, 48 * qq.s, 99, 'phantom'); text(QX3(340), QY3(96) + 3, 'SKY CHIP', 'sl');
+rect(QX3(12), QY3(68), 270 * qq.s, 324 * qq.s, 22 * qq.s, 'ol2'); text(QX3(147), QY3(230), 'MENU · W4', 'sl');
+line(QX3(282), QY3(4), QX3(282), QY3(400), 'cl');
+dimH(QX3(0), QX3(12), QY3(420) + 20, QY3(392), QY3(420), 'S2ᴾ = 12 ✓', { below: true, dx: -6 });
+dimH(QX3(12), QX3(282), QY3(420) + 44, QY3(392), QY3(60), 'W4 = 270', { below: true });
+dimH(QX3(122), QX3(164.5), QY3(0) - 14, QY3(12), QY3(12), 'SPACER · FLEX', {});
+dimH(QX3(282), QX3(288), QY3(0) - 14, QY3(12), QY3(12), 'S3ᴾ = 6', { dx: 24 });
+dimV(QY3(60), QY3(68), QX3(0) - 16, QX3(12), QX3(12), 'S6', { side: 'l' });
+text(QX3(201), QY3(440) + 56, 'FALLBACK: IF ROW 1 IS FULL, THE BAR WRAPS (JUSTIFY END); THE PILL GOES TO ROW 2, RIGHT 390.', 'tt');
+
+// ---------- tables (sheet 3) ----------
+let t3 = 40;
+t3 = table(1460, t3, 'Spacing (time)', [
+  ['S6', 'pill→menu', '8'], ['S17', 'pill pad-l', '14'], ['S18', 'pill pad-r', '12'], ['S19', 'pill gap', '7'],
+  ['S20', 'menu pad', '6'], ['S5ᵐ', 'row gap', '2'], ['S21', 'row pad-x', '12 · pad-y 8'], ['S22', 'row col gap', '12'],
+]);
+t3 = table(1460, t3, 'Size (time)', [
+  ['H3', 'pill-h', '48 = T1'], ['W5', 'pill-w', 'HUG'], ['W4', 'menu-w', '270 ✓'], ['H10', 'row-h', '48 = T1 ✓'], ['H11', 'Now row-h', '56'],
+  ['I1', 'pill icon', '16'], ['I4', 'weather glyph', '13'], ['I5', 'chevron', '14'], ['I6', 'row icon', '18 (col 20)'], ['I7', 'check', '16'],
+]);
+t3 = table(1460, t3, 'Radius (time)', [
+  ['R4', 'pill', 'H3 ÷ 2 = 24'], ['R1', 'menu (--radius-l)', '22'], ['R2', 'row (derived)', 'R1−B−S20 = 15 ✓'], ['B', 'border', '1'],
+]);
+t3 = table(1460, t3, 'ARIA / keys', [
+  ['—', 'pill', 'aria-haspopup listbox'], ['—', 'pill', 'aria-expanded'], ['—', 'menu', 'role listbox'], ['—', 'row', 'option · aria-selected'], ['—', 'keys', '↵ ␣ ↑ ↓ Home End Esc'],
 ]);
 end();
 </script>

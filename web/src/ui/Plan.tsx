@@ -6,9 +6,11 @@ import type { FurnitureCategory } from '../lib/catalog';
 import {
   deleteElement, duplicateElement, elementBounds, newId, nudge, validate, type ElementRef, type NudgeDirection,
 } from '../lib/layout-edit';
+import { setPlanDraft, setPlanGesture } from '../lib/activity';
 import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
+import { useTouch } from './plan/input';
 import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
@@ -54,15 +56,21 @@ export function PlanPage() {
   const history = useApp((s) => s.layoutHistory);
 
   const [tool, setToolState] = useState<Tool>('select');
+  // Leaving the Plan mid-gesture must not leave pop-ups waiting forever.
+  useEffect(() => () => setPlanGesture(false), []);
   const [options, setOptions] = useState<ToolOptions>({ furnitureKind: 'sofa', lampKind: 'ceiling', lampLight: null });
   const [category, setCategory] = useState<FurnitureCategory>('living');
   const [snapStep, setSnapStep] = useState<number>(readSnap);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // An unfinished wall or room holds pop-ups back too, like a press-drag does.
+  useEffect(() => { setPlanDraft(!!draft); }, [draft]);
+  useEffect(() => () => setPlanDraft(false), []);
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
   const [confirm, setConfirm] = useState<'empty' | 'sample' | null>(null);
   const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const touch = useTouch();
   // Whether the tool bar shows its last button (on the phone it scrolls, and fades while it can).
   const barRef = useRef<HTMLDivElement>(null);
   const [barEnd, setBarEnd] = useState(true);
@@ -152,6 +160,7 @@ export function PlanPage() {
   }, [selKey, phone, revealSelection]);
   const onGesture = useCallback((active: boolean) => {
     pressing.current = active;
+    setPlanGesture(active);
     if (!active && panWaiting.current) {
       panWaiting.current = false;
       setTimeout(revealSelection, 60);
@@ -255,7 +264,7 @@ export function PlanPage() {
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
   // While drawing, a one-line prompt says what the next tap does (touch has no hover preview).
-  const verb = phone ? 'Tap' : 'Click';
+  const verb = touch ? 'Tap' : 'Click';
   const corners = draft?.kind === 'polygon' ? draft.points.length : 0;
   const drawing: { text: string; action: 'cancel' | 'done' | 'close' } | null =
     tool === 'wall' ? (draft?.kind === 'wall'

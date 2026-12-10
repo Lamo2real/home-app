@@ -1095,6 +1095,11 @@ export class Store {
     });
   }
 
+  /** A layout edit not yet saved (waiting for the debounce, or on its way). The update pop-up waits for it. */
+  layoutSavePending(): boolean {
+    return !!this.saveTimer || this.saving;
+  }
+
   /** Debounced 800 ms. Saves run one at a time, each carrying the version the last one returned. */
   private queueLayoutSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer);

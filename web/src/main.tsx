@@ -4,6 +4,7 @@ import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
 import { startSoundUnlock } from './lib/sound';
+import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
 import { HueApiProvider } from './providers/hue-api';
 import { Store } from './state/store';
@@ -120,6 +121,9 @@ boot().then((ctx) => {
   );
 });
 
+// The service worker, and the new-version pop-up (docs/UPDATES.md): checks on launch, on coming back to
+// the foreground, and every 30 minutes. Production only: no worker (and no pop-up) in dev.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js'); });
+  const start = () => startUpdates(navigator.serviceWorker);
+  if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 }

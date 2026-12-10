@@ -59,10 +59,10 @@
 
 <div class="tb">
   <div class="tb-row tb-head">
-    <div class="tb-cell"><div class="big">Settings</div><div class="scope">List rows · sub-screen header · master-detail · confirm dialog · sound controls · this-device card · step blocks · device tiles</div></div>
+    <div class="tb-cell"><div class="big">Settings</div><div class="scope">List rows · sub-screen header · master-detail · confirm dialog · sound controls · this-device card · step blocks · device tiles · where is your home (address search, map, pin)</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-SET-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · fixes applied</div></div>
-    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">C · home location</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">3</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
     <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered UI, 402 / 1512 vw · app.css</div></div>
@@ -94,6 +94,9 @@
 
 <div class="frame"><svg id="s2" viewBox="0 0 1700 1060"></svg></div>
 <div class="foot"><span>2026-12-10 | UI component reference</span><span>Settings, architecture | 2</span></div>
+
+<div class="frame"><svg id="s3" viewBox="0 0 1700 1060"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Settings, architecture | 3</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -622,6 +625,124 @@ notes(30, 40, [
     ['E1', 'envelope top', 'BL + SP − Y = 12'],
     ['E2', 'envelope side', 'BL + SP = 24'],
     ['E3', 'envelope bottom', 'BL + SP + Y = 36'],
+  ]);
+})();
+
+/* =================================================================== SHEET 3 · where is your home */
+begin('s3');
+notes(30, 40, [
+  [1, 'Card "Where is your home?": pad S9 18, R1 22. Children stack in one FILL column; every control is T1 48 or taller.'],
+  [2, 'Address search: label, then field FLEX + Search HUG on one row (D); below 480 the button wraps to its own FILL row (P). Both H 48, both R3 12 ✓ (rev C fix: field was 10 ✕).'],
+  [3, 'Search runs on submit only (Enter or Search), ≤ 1 request / s. Attribution line "Search by …" sits S10 6 under the row.'],
+  [4, 'Results: up to 5 rows, H8 ≥ 56 (60.6 measured with two lines), gap 4; pin icon, title + detail FLEX (wraps), chevron. Picking one closes the list and opens the map.'],
+  [5, 'Map: FILL × H9 (P 300 · D 360), R3 12, B 1. Zoom stack 48 × 48 ×2 inset S11 10; inner corners R − B = 11 ✓. Credit line bottom-right.'],
+  [6, 'Pin: 48 × 56, anchor at the point (24, 52). Drag it, tap the map, or arrow keys (6 px, Shift 24 px). Cursor stays the default arrow.'],
+  [7, 'Save "This is my home": primary, HUG, disabled until the pin differs from the saved home. Saves lat/lon at 4 decimals; north kept.'],
+  [8, 'Device location: small ghost button, FILL on P (wraps to 2 lines), HUG on D, R3 12 ✓ pad-x 16 ✓ (rev C fix: R 10 / pad 14 ✕). Asks first when a home is saved.'],
+  [0, 'Typed coordinates live in a disclosure "Or type the two numbers" (summary H 48).'],
+  [0, 'No address is ever stored; only the two numbers. All places shown are made up.'],
+], 410);
+
+(() => {
+  // Desktop column, measured at 1512 (card x 688, content x 707, w 750). Scale 0.62.
+  const s = 0.62, ox = 500, oy = 110, cy0 = 305.4;
+  const X = (x) => ox + (x - 688) * s, Y = (y) => oy + (y - cy0) * s;
+  vtitle(ox, 40, 'Plan · location card, desktop', 'Scale 0.62:1 · 1512 measured · list and map drawn together');
+  R(X(688), Y(305.4), 788 * s, 1157.6 * s, 22 * s, 'ol-f');
+  R(X(707), Y(323.4), 300 * s, 22 * s, 0, 'slot'); T(X(707) + 4, Y(323.4) + 11, 'TITLE SLOT', 'sl');
+  R(X(707), Y(352), 600 * s, 19 * s, 0, 'slot'); T(X(707) + 4, Y(352) + 10, 'HELP SLOT · FILL', 'sl');
+  R(X(707), Y(383.7), 750 * s, 74 * s, 12 * s, 'inset'); T(X(712), Y(383.7) + 26, 'CURRENT HOME · STATUS · FILL', 'sl');
+  R(X(707), Y(473.7), 220 * s, 17.4 * s, 0, 'slot'); T(X(707) + 4, Y(473.7) + 9, 'LABEL', 'sl');
+  R(X(707), Y(497.1), 630 * s, 48 * s, 12 * s, 'inset'); T(X(712) + 4, Y(497.1) + 18, 'ADDRESS FIELD · FLEX', 'sl');
+  R(X(1345), Y(497.1), 112 * s, 48 * s, 12 * s, 'hug'); T(X(1401), Y(497.1) + 18, 'SEARCH', 'sl', 'middle');
+  R(X(707), Y(551.1), 190 * s, 17.4 * s, 0, 'slot'); T(X(707) + 4, Y(551.1) + 9, 'ATTRIBUTION', 'sl');
+  nb(X(707) - 14, Y(521), 2); nb(X(707) - 14, Y(560), 3);
+  // results (drawn at their measured y)
+  for (const y of [607.3, 671.9]) { R(X(707), Y(y), 750 * s, 60.6 * s, 12 * s, 'slot'); xbox(X(720), Y(y + 21.3), 18 * s, 18 * s); R(X(750), Y(y + 9), 666 * s, 42.6 * s, 0, 'slot'); }
+  T(X(760), Y(607.3) + 22, 'TITLE + DETAIL · FLEX · WRAPS', 'sl');
+  nb(X(707) - 14, Y(637), 4);
+  // map block (offset below the results so both show)
+  const my = 750;
+  R(X(707), Y(my), 750 * s, 360 * s, 12 * s, 'inset'); T(X(1080), Y(my) + 70, 'MAP · FILL × H9', 'sl', 'middle');
+  R(X(718), Y(my + 11), 50 * s, 98 * s, 12 * s, 'hug'); L(X(718), Y(my + 60), X(768), Y(my + 60), 'thin');
+  P(`M${X(1082)},${Y(my + 180)} l${-24 * s},${-32 * s} a${24 * s},${24 * s} 0 1 1 ${48 * s},0 z`, 'hug');
+  R(X(1273.4), Y(my + 338.5), 182.6 * s, 20.5 * s, 0, 'slot'); T(X(1277), Y(my + 338.5) + 10, 'CREDIT', 'sl');
+  nb(X(707) - 14, Y(my + 180), 5); nb(X(1082) + 30, Y(my + 150), 6);
+  R(X(707), Y(my + 370), 450 * s, 18.8 * s, 0, 'slot'); T(X(711), Y(my + 370) + 10, 'HELP', 'sl');
+  R(X(707), Y(my + 410.8), 173.3 * s, 48 * s, 12 * s, 'hug'); T(X(712), Y(my + 410.8) + 18, 'THIS IS MY HOME', 'sl');
+  R(X(707), Y(my + 470.8), 422.6 * s, 48 * s, 12 * s, 'slot'); T(X(712), Y(my + 470.8) + 18, 'DEVICE LOCATION · GHOST · HUG', 'sl');
+  nb(X(707) - 14, Y(my + 435), 7); nb(X(707) - 14, Y(my + 495), 8);
+  // dims
+  dimV(Y(305.4), Y(323.4), X(1476) + 16, X(1476), X(1457), 'S9 = 18', { side: 'r' });
+  dimH(X(1337), X(1345), Y(497.1) - 10, Y(497.1), Y(497.1), 'S12 = 8', { dy: -2 });
+  dimV(Y(497.1), Y(545.1), X(1476) + 16, X(1457), X(1457), 'H5 = T1 = 48 ✓', { side: 'r' });
+  dimV(Y(545.1), Y(551.1), X(1476) + 16, X(1457), X(1457), 'S10 = 6', { side: 'r', dy: 8 });
+  dimV(Y(607.3), Y(667.9), X(1476) + 16, X(1457), X(1457), 'H8 ≥ 56', { side: 'r' });
+  dimV(Y(667.9), Y(671.9), X(1476) + 16, X(1457), X(1457), 'S13 = 4', { side: 'r', dy: 8 });
+  dimV(Y(my), Y(my + 360), X(1476) + 16, X(1457), X(1457), 'H9 = 360 (P 300)', { side: 'r' });
+  dimV(Y(my + 370), Y(my + 410.8), X(1476) + 16, X(1457), X(1457), 'S6 = 8 + help + 14', { side: 'r', dy: 6 });
+  dimV(Y(my + 410.8), Y(my + 458.8), X(1476) + 16, X(1457), X(1457), 'T1 = 48', { side: 'r' });
+  dimH(X(707), X(1457), Y(305.4) - 12, Y(323.4), Y(323.4), 'CONTENT W · FILL = card − 2·(S9+B) = 750', {});
+})();
+
+(() => {
+  // Detail: map corner, zoom stack and pin, 2:1.
+  const s = 2, ox = 1100, oy = 120;
+  const X = (x) => ox + x * s, Y = (y) => oy + y * s;
+  vtitle(1100, 40, 'Detail D · map controls and pin', 'Scale 2:1 · zoom R3 12, inner R − B = 11 · pin 48 × 56');
+  P(`M${X(0)},${Y(130)} L${X(0)},${Y(12)} Q${X(0)},${Y(0)} ${X(12)},${Y(0)} L${X(150)},${Y(0)}`, 'ol');
+  R(X(11), Y(11), 50 * s, 98 * s, 12 * s, 'hug'); L(X(12), Y(60), X(60), Y(60), 'thin');
+  T(X(36), Y(40), '+', 'vt', 'middle'); T(X(36), Y(90), '−', 'vt', 'middle');
+  dimH(X(0), X(11), Y(0) - 14, Y(0), Y(11), 'S11 = 10 + B', { dx: -40 });
+  dimV(Y(12), Y(60), X(61) + 14, X(61), X(61), 'Z7 = 48 ✓', { side: 'r' });
+  dimV(Y(60), Y(108), X(61) + 14, X(61), X(61), 'Z7 = 48 ✓', { side: 'r' });
+  callout(X(3.5), Y(3.5), X(40), Y(-22), 'R3 = 12', 'r');
+  // pin
+  const px = 110, py = 40;
+  P(`M${X(px + 24)},${Y(py + 54)} C${X(px + 22.6)},${Y(py + 54)} ${X(px + 8)},${Y(py + 36.7)} ${X(px + 8)},${Y(py + 24)} A${16 * s},${16 * s} 0 0 1 ${X(px + 40)},${Y(py + 24)} C${X(px + 40)},${Y(py + 36.7)} ${X(px + 25.4)},${Y(py + 54)} ${X(px + 24)},${Y(py + 54)} z`, 'hug');
+  C(X(px + 24), Y(py + 24), 6 * s, 'ol');
+  R(X(px), Y(py), 48 * s, 56 * s, 0, 'phantom');
+  L(X(px + 24), Y(py - 6), X(px + 24), Y(py + 62), 'cl');
+  C(X(px + 24), Y(py + 52), 2.2, 'hug');
+  dimH(X(px), X(px + 48), Y(py) - 12, Y(py), Y(py), 'Z8 = 48', {});
+  dimV(Y(py), Y(py + 56), X(px + 48) + 16, X(px + 48), X(px + 48), 'H10 = 56', { side: 'r' });
+  callout(X(px + 24), Y(py + 52), X(px + 80), Y(py + 76), 'ANCHOR (24, 52) = THE BUILDING', 'r');
+})();
+
+(() => {
+  // Phone column, measured at 402 (card x 16 w 370, content 35 w 332). Scale 0.55.
+  const s = 0.55, ox = 1110, oy = 470;
+  const X = (x) => ox + (x - 16) * s, Y = (y) => oy + (y - 312.8) * s;
+  vtitle(1110, 440, 'Plan · phone', 'Scale 0.55:1 · 402 measured · search button wraps to its own row');
+  R(X(16), Y(290), 370 * s, 860 * s, 22 * s, 'ol-f');
+  R(X(35), Y(312.8), 332 * s, 73.7 * s, 12 * s, 'inset');
+  R(X(35), Y(425.8), 332 * s, 48 * s, 12 * s, 'inset'); T(X(40), Y(425.8) + 15, 'FIELD · FILL', 'sl');
+  R(X(35), Y(481.8), 332 * s, 48 * s, 12 * s, 'hug'); T(X(201), Y(481.8) + 15, 'SEARCH · FILL', 'sl', 'middle');
+  R(X(35), Y(567.2), 332 * s, 300 * s, 12 * s, 'inset'); T(X(201), Y(700), 'MAP · H9ᴾ 300', 'sl', 'middle');
+  R(X(35), Y(936.9), 173.3 * s, 48 * s, 12 * s, 'hug'); T(X(40), Y(936.9) + 15, 'THIS IS MY HOME', 'sl');
+  R(X(35), Y(996.9), 332 * s, 65.5 * s, 12 * s, 'slot'); T(X(40), Y(996.9) + 15, 'DEVICE · FILL · 2 LINES', 'sl');
+  R(X(35), Y(1081.4), 332 * s, 48 * s, 0, 'slot'); T(X(40), Y(1081.4) + 15, 'OR TYPE THE TWO NUMBERS', 'sl');
+  dimV(Y(473.8), Y(481.8), X(386) + 12, X(367), X(367), 'S12 = 8', { side: 'r' });
+  dimH(X(16), X(35), Y(1140) + 14, Y(1129), Y(1129), 'S9+B', { below: true, dx: -10 });
+  dimH(X(35), X(367), Y(1140) + 30, Y(1129), Y(1129), '332 · FILL', { below: true });
+})();
+
+(() => {
+  let x = 30, y = 600;
+  y = table(x, y, 'Location · spacing / size / radius', [
+    ['S9', 'card pad', '18'],
+    ['S10', 'attribution gap', '6'],
+    ['S11', 'map control inset', '10 (+ B)'],
+    ['S12', 'field ↔ Search', '8'],
+    ['S13', 'result gap', '4'],
+    ['H5', 'field · Search', '48 = T1 ✓'],
+    ['H8', 'result row', '≥ 56 (two lines 60.6)'],
+    ['H9', 'map', 'P 300 · D 360'],
+    ['Z7', 'zoom button', '48 ✓'],
+    ['Z8·H10', 'pin', '48 × 56'],
+    ['R1', 'card', '22'],
+    ['R3', 'field · buttons · map · rows', '12 ✓'],
+    ['R3ᶻ', 'zoom inner corners', 'R3 − B = 11 ✓'],
   ]);
 })();
 </script>

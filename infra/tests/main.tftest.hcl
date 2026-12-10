@@ -179,6 +179,19 @@ run "plan" {
     condition     = strcontains(aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy, "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com")
     error_message = "CSP must allow the Cognito domain"
   }
+  # The home's location (docs/TIME-AND-LOCATION.md) and the desktop release check (docs/DESKTOP-APP.md):
+  # exactly these hosts, and scripts from the site only.
+  assert {
+    condition = alltrue([
+      for d in split("; ", aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy) :
+      startswith(d, "connect-src ") ? d == "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com" : (
+        startswith(d, "img-src ") ? d == "img-src 'self' data: blob: https://tile.openstreetmap.org" : (
+          startswith(d, "script-src ") ? d == "script-src 'self'" : true
+        )
+      )
+    ])
+    error_message = "CSP: connect-src adds only Nominatim and the GitHub API, img-src only the OpenStreetMap tiles, script-src stays 'self'"
+  }
 
   # ---- Outputs
   assert {
