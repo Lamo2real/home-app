@@ -42,10 +42,79 @@ AWS_PROFILE=awslab scripts/bootstrap-aws.sh
 Runs `infra/bootstrap` with local state: the Terraform state bucket (versioned, encrypted, TLS only,
 S3 native locking), the GitHub OIDC provider (reused if the account already has one) and the role
 `home-app-github-deploy`, which only the `production` environment of this repo (deploys from `main`)
-can assume and which can only manage `home-app-*` resources. It then sets the repo variables
+can assume and which can only manage `home-app-*` (and `lumen/*` secret) resources (see
+[What the deploy role may manage](#what-the-deploy-role-may-manage)). It then sets the repo variables
 `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET`, creates the `production` environment (deployments from
 `main` only) and writes `infra/backend.hcl`. Keep `infra/bootstrap/terraform.tfstate` somewhere safe
 (git-ignored, no secrets). `ASSUME_YES=1` skips the confirmations.
+
+**Re-run it once after the prefix-scoped permissions land (December 2026).** Before that change the
+deploy role and the service-role boundary listed every resource by hand, so each new feature needed this
+script again with admin and MFA. After one more run, a feature that adds `home-app-*` resources in the
+service families below deploys purely through CI/CD (push to `main`); no admin step.
+
+### What the deploy role may manage
+
+Allowed by name prefix, in this account and region (`infra/bootstrap/main.tf`):
+
+| Service | What CI may create, change and delete |
+| --- | --- |
+| S3 | buckets `home-app-<purpose>-<account id>` (configuration, CORS, lifecycle, public access block); object data only in the site bucket; a bucket policy, ACL, replication or inventory only on the site bucket |
+| Lambda | functions and layers `home-app-*`, with their versions, aliases, invoke configs and event source mappings; invoke permissions only for AWS services (API Gateway, EventBridge, SNS, S3); never function URLs, never invoking a function |
+| DynamoDB | tables `home-app` and `home-app-*` (never items) |
+| Secrets Manager | `home-app/*`, `home-app-*`, `lumen/*`: create, describe, update, tag, delete (never the value, never a resource policy) |
+| CloudWatch Logs | log groups `/aws/lambda/home-app-*`, `/aws/vendedlogs/home-app-*`, `/home-app/*`, `home-app-*` |
+| API Gateway | HTTP APIs tagged `app=home-app`; a new API must carry the tag when it is created (the default tags do this), and the tag can never be added or removed later |
+| CloudFront | distributions tagged `app=home-app` (a new one must carry it); functions `home-app-*`; this account's OACs, cache, origin request and response headers policies (they cannot carry tags, see below) |
+| Cognito | configuration and app clients of pools tagged `app=home-app`; new pools must carry the tag (never users) |
+| SQS, SNS, EventBridge | queues, topics, rules and buses `home-app-*` |
+| IAM | roles and managed policies `home-app-*`, **only** with the boundary `home-app-svc-boundary` attached; `iam:PassRole` of those roles to Lambda and API Gateway only |
+
+Every role CI creates is capped by `home-app-svc-boundary`: logs, table items, `home-app/*` secrets (read
+and write), `lumen/*` secrets (read only), S3 objects in `home-app-*-<account id>` buckets, invoking
+`home-app-*` functions, `home-app-*` queues, topics and buses, and looking up one user by name in pools
+tagged `app=home-app`. Nothing else. Secrets, table items, user lookups and invokes work only from code
+running in a `home-app-*` function (Lambda's `lambda:SourceFunctionArn`), so a role whose trust policy names
+someone else gets none of them; S3 objects additionally allow presigned URLs, which the import photos use.
+
+Hard rules, written as explicit Denies (the attached `home-app-github-deploy-guardrails` policy), so no
+Allow or resource policy can undo them: the deploy role never changes itself, its guardrails, the boundary
+or any `home-app-github-*` role; never creates or edits a role without the boundary, and never removes one;
+never reads secret values, table items, log events or the owner's files (`home-app-import-*` objects);
+never invokes a function or gives it a URL or a non-AWS invoker; never opens a bucket other than the site to
+anyone else (bucket policy, ACL, replication, inventory); never assumes a role; never touches IAM users,
+groups, access keys or identity providers; uses the state bucket only for the Terraform state file; and
+never touches a CloudFront distribution, Cognito user pool or HTTP API (or its stages) that is not tagged
+`app=home-app`, including tagging one (`home-app-github-deploy-tag-guardrails`). The OIDC trust (only this repo's `production` environment) is unchanged.
+`terraform -chdir=infra/bootstrap test` pins these rules offline, and CI runs it on every pull request.
+
+Naming rules for new resources in `infra/`: `home-app-*` for everything (buckets end in `-<account id>`),
+Lambda secrets under `home-app/`, owner-set keys under `lumen/`, and every role with
+`permissions_boundary = ".../policy/home-app-svc-boundary"`. Keep `home-app-github-*` for admin-made
+roles only.
+
+**What still needs the owner (admin + MFA, `scripts/bootstrap-aws.sh`):** a service family not in the
+table (for example ACM certificates and custom domains, KMS keys, Step Functions, EventBridge Scheduler,
+or passing a role to any service other than Lambda or API Gateway); a runtime permission the boundary
+does not have; any change to the deploy role, its trust, the guardrails or the boundary themselves; and
+anything outside the naming rules above.
+
+Limits worth knowing:
+
+- CloudFront OACs, cache, origin request and response headers policies cannot carry tags and have random
+  ids, so the deploy role can change any of them in the account (as before this change). Keep other apps'
+  CloudFront in another account if that matters.
+- A brand-new CloudFront distribution is created with its tags in one call; if AWS checks the tagging part
+  against the new, still untagged distribution, the deny above refuses it and the first apply of that
+  distribution needs the owner. Changes to the existing one are unaffected.
+- HTTP API routes and integrations cannot be tagged. AWS documents tag inheritance for them only for REST
+  APIs, so they are denied only when they carry another app's tag; on an untagged API of another app in this
+  region the deploy role could still add routes. The API itself and its stages are fully protected.
+- Bucket policies on new non-site buckets (and changes to the import bucket's policy) need the owner.
+
+Note what the deploy role can still do by design: it deploys Lambda code, and that code runs with its
+service role, so a change merged to `main` could use whatever the boundary allows (for example reading
+`home-app/*` secrets). The boundary is the limit; review is the protection, as for any deploy.
 
 ## 3. Deploy: push to `main`
 
@@ -93,12 +162,12 @@ picks them up within 5 minutes.
 ## 5b. Connect the AI for "Use my own floor plan" (optional)
 
 ```bash
-AWS_PROFILE=awslab scripts/bootstrap-aws.sh        # once after this feature lands: the service-role boundary
-                                                   # now allows the import bucket, worker and key secret
 AWS_PROFILE=awslab scripts/set-anthropic-key.sh
 ```
 
-Prompts for the Anthropic API key (hidden, never an argument) and writes `lumen/anthropic-api-key`. It
+(Run the one-time bootstrap re-run from section 2 first if you have not since December 2026: the
+boundary then covers the import bucket, worker and key secret.) Prompts for the Anthropic API key (hidden,
+never an argument) and writes `lumen/anthropic-api-key`. It
 never reaches shell history, process arguments, logs, the browser or Terraform state. Without it the
 import screen says "Ask the owner to connect the AI" and tracing over the plan still works
 (docs/LAYOUT-IMPORT.md).
