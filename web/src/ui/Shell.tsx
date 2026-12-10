@@ -141,8 +141,8 @@ function SideRooms() {
 }
 
 /**
- * "Download Lumen for Mac", on one line, until Lumen is installed; then, once, a quiet line saying so.
- * After a download from this browser: "Lumen is on this computer", with a small "Download again" link on
+ * "Download for Mac", on one line, until Lumen is installed; then, once, a quiet line saying so.
+ * After a download from this browser: "On this computer", with a small "Download again" link on
  * the same row (docs/DESKTOP-APP.md).
  */
 function SideGetApp({ active }: { active: boolean }) {
@@ -159,7 +159,7 @@ function SideGetApp({ active }: { active: boolean }) {
     return (
       <div className="side-downloaded" data-testid="side-downloaded">
         <CircleCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span className="side-downloaded-text">Lumen is on this computer</span>
+        <span className="side-downloaded-text">On this computer</span>
         <a href={d.url} download={d.file} className="side-again" onClick={() => playSound('success')}>Download again</a>
       </div>
     );

@@ -139,11 +139,11 @@ export function deviceLine(p: Platform): string {
 }
 
 /**
- * The sidebar item: "Download Lumen for Mac" on a computer that has a download (docs/DESKTOP-APP.md),
+ * The sidebar item: "Download for Mac" on a computer that has a download (docs/DESKTOP-APP.md),
  * "Get the app for Chromebook" elsewhere, or just "Get the app".
  */
 export function getAppLabel(p: Platform): string {
-  if (p.os === 'mac' || p.os === 'windows' || p.os === 'linux') return `Download Lumen for ${OS_NAME[p.os]}`;
+  if (p.os === 'mac' || p.os === 'windows' || p.os === 'linux') return `Download for ${OS_NAME[p.os]}`;
   return p.os === 'unknown' ? 'Get the app' : `Get the app for ${OS_NAME[p.os]}`;
 }
 

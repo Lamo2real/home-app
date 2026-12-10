@@ -91,9 +91,9 @@ for (const os of Object.keys(UAS) as Desk[]) {
     await expect(card.getByRole('button', { name: 'Install from the browser', exact: true })).toBeVisible();
     await instead.click();
 
-    // The sidebar: "Download Lumen for <OS>" with its icon, on one line, not cut off.
+    // The sidebar: "Download for <OS>" with its icon, on one line, not cut off.
     const side = page.locator('.side-getapp');
-    await expect(side).toHaveText(`Download Lumen for ${name}`);
+    await expect(side).toHaveText(`Download for ${name}`);
     const fits = await side.evaluate((b) => ({ h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth }));
     expect(fits.h).toBeLessThanOrEqual(48);
     expect(fits.sw).toBeLessThanOrEqual(fits.cw);
@@ -116,7 +116,7 @@ for (const os of Object.keys(UAS) as Desk[]) {
     await expect(card).not.toContainText('Download again');
     await expect(card.getByTestId('getapp-started')).toHaveText("Your download has started. Can't find it? Look in your Downloads folder, or click the button again.");
     const row = page.getByTestId('side-downloaded');
-    await expect(row).toContainText('Lumen is on this computer');
+    await expect(row).toContainText('On this computer');
     const again = row.getByRole('link', { name: 'Download again' });
     await expect(again).toHaveAttribute('href', `${RELEASE}/${file}`);
     await expect(page.locator('.side-getapp')).toHaveCount(0);
