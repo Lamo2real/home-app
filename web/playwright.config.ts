@@ -6,7 +6,9 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 2,
+  // GitHub's runners draw the 3D home with software WebGL at retina sizes: one browser at a time
+  // there, or two starve each other and confirmations arrive late.
+  workers: process.env.CI ? 1 : 2,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   // Service workers are blocked so network stubs see every request (WebKit routes SW traffic past them).

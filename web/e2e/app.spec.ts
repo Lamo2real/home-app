@@ -20,7 +20,7 @@ async function snapshot(page: Page): Promise<Snapshot> {
 
 async function settled(page: Page) {
   try {
-    await expect.poll(async () => (await snapshot(page)).pending, { timeout: 8000 }).toBe(0);
+    await expect.poll(async () => (await snapshot(page)).pending, { timeout: process.env.CI ? 20_000 : 8000 }).toBe(0);
   } catch (e) {
     // Say why: the store's view of the world when lamps never settled.
     const state = await page.evaluate(() => {

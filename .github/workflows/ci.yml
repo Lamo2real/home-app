@@ -20,7 +20,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -37,6 +37,13 @@ jobs:
         working-directory: web
       - name: Browser tests (iPhone 17, MacBook 14/16, 32-inch)
         run: npm run test:e2e
+      - name: Upload browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: always()
         with:
