@@ -2,11 +2,16 @@ name: Check
 
 # Runs on every pull request and branch push, and is called by Deploy (deploy.yml) before every
 # deploy, so the same checks gate production. Make the "check" job required in branch protection for main.
+# Pull requests only (a push to a PR branch already triggers pull_request, so a push trigger ran every
+# check twice). Deploy calls it with browser-tests off: main is protected with this check required and
+# strict, so the exact code being deployed already passed the browser tests on its pull request.
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
   workflow_call:
+    inputs:
+      browser-tests:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ jobs:
   # slow, and one machine for all four sizes passed the time limit.
   e2e:
     name: e2e (${{ matrix.project }})
+    if: ${{ inputs.browser-tests != false }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -153,4 +159,5 @@ jobs:
       - name: All checks passed
         run: |
           echo "e2e: ${{ needs.e2e.result }}  static: ${{ needs.static.result }}  desktop: ${{ needs.desktop.result }}"
-          test "${{ needs.e2e.result }}" = success && test "${{ needs.static.result }}" = success
+          case "${{ needs.e2e.result }}" in success) ;; skipped) test "${{ inputs.browser-tests }}" = false ;; *) exit 1 ;; esac
+          test "${{ needs.static.result }}" = success && test "${{ needs.desktop.result }}" = success

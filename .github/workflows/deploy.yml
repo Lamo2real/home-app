@@ -19,10 +19,12 @@ env:
   TF_INPUT: "false"
 
 jobs:
-  # The same Check workflow pull requests run: web typecheck and unit tests, browser tests at the
-  # owner's screen sizes, API lint/format/types/tests, offline Terraform checks. Nothing deploys unless it passes.
+  # The same Check workflow pull requests run, minus the browser tests that already passed on the
+  # pull request (main requires them, strict): web typecheck and unit tests, API lint/format/types/tests, offline Terraform checks. Nothing deploys unless it passes.
   check:
     uses: ./.github/workflows/ci.yml
+    with:
+      browser-tests: false
     permissions:
       contents: read
 
