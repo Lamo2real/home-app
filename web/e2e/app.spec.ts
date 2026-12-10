@@ -111,7 +111,15 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
 
 test('idle draws nothing', async ({ page }) => {
   await settled(page);
-  await page.waitForTimeout(1500);
+  // Let the opening camera ease and lamp fades finish (slow on software WebGL): wait for a
+  // full second with no new frame, then a quiet page must draw nothing at all.
+  let last = -1;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => window.__lumen!.frames());
+    const still = now === last;
+    last = now;
+    return still;
+  }, { intervals: [1000], timeout: 20_000 }).toBe(true);
   const a = await page.evaluate(() => window.__lumen!.frames());
   await page.waitForTimeout(2000);
   const b = await page.evaluate(() => window.__lumen!.frames());
