@@ -13,6 +13,7 @@ import {
   setFurnitureKind, setWallAngle, setWallLength, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning,
 } from '../../lib/layout-edit';
+import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField, DegField, IntField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
@@ -118,11 +119,11 @@ export function PlanPanel(p: Props) {
             {/* On the phone the actions sit here, not at the end of a long form. */}
             {canDuplicate && (
               <button className="plan-icon-btn plan-head-action" onClick={p.onDuplicate} aria-label={`Duplicate this ${what}`} title="Duplicate">
-                <Copy size={17} />
+                <Copy size={18} />
               </button>
             )}
             <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
-              <Trash2 size={17} />
+              <Trash2 size={18} />
             </button>
             <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
           </div>
@@ -139,8 +140,8 @@ export function PlanPanel(p: Props) {
 function Actions({ onDelete, onDuplicate, what }: { onDelete: () => void; onDuplicate?: () => void; what: string }) {
   return (
     <div className="plan-actions">
-      {onDuplicate && <button className="btn" onClick={onDuplicate}><Copy size={15} /> Duplicate</button>}
-      <button className="btn danger" onClick={onDelete} aria-label={`Delete this ${what}`}><Trash2 size={15} /> Delete</button>
+      {onDuplicate && <button className="btn" onClick={onDuplicate}><Copy size={16} /> Duplicate</button>}
+      <button className="btn danger" onClick={onDelete} aria-label={`Delete this ${what}`}><Trash2 size={16} /> Delete</button>
     </div>
   );
 }
@@ -225,9 +226,10 @@ function WallInspector(p: Props & { index: number }) {
             <button key={kind} className="btn small" onClick={() => {
               let index = -1;
               if (p.store.editLayout((l) => { const n = addOpening(l, i, kind, len / 2); index = (n.walls[i]?.openings?.length ?? 0) - 1; return n; })) {
+                playSound('success');
                 p.onSelect({ type: 'opening', wall: i, index });
-              }
-            }}><Plus size={14} /> {kind === 'door' ? 'Door' : 'Window'}</button>
+              } else playSound('error');
+            }}><Plus size={16} /> {kind === 'door' ? 'Door' : 'Window'}</button>
           ))}
         </div>
       </section>
@@ -325,13 +327,13 @@ function RoomInspector(p: Props & { id: string }) {
               <CmField label={`Corner ${i + 1} x`} value={pt[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [v, corner(l, i)[1]]))} />
               <CmField label={`Corner ${i + 1} y`} value={pt[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [corner(l, i)[0], v]))} />
               <button className="plan-icon-btn" data-danger disabled={r.polygon.length <= 3} aria-label={`Remove corner ${i + 1}`}
-                onClick={() => p.store.editLayout((l) => removeVertex(l, id, i))}><Eraser size={15} /></button>
+                onClick={() => p.store.editLayout((l) => removeVertex(l, id, i))}><Eraser size={16} /></button>
             </li>
           ))}
         </ol>
         <div className="plan-inline-actions">
           <button className="btn small" disabled={r.polygon.length >= LIMITS.roomCorners}
-            onClick={() => p.store.editLayout((l) => insertVertex(l, id, r.polygon.length - 1))}><Plus size={14} /> Add a corner</button>
+            onClick={() => p.store.editLayout((l) => insertVertex(l, id, r.polygon.length - 1))}><Plus size={16} /> Add a corner</button>
         </div>
       </section>
       <p className="plan-note plan-note-end">{furniture} {furniture === 1 ? 'piece' : 'pieces'} of furniture and {lamps} {lamps === 1 ? 'lamp' : 'lamps'} in this room. Deleting the room keeps them.</p>
@@ -481,7 +483,7 @@ function ShadeSection({ store, id, shade }: { store: Store; id: string; shade: S
         <>
           <p className="plan-note">No shade: the bulb shows bare.</p>
           <div className="plan-inline-actions">
-            <button className="btn small" onClick={() => store.editLayout((l) => addShade(l, id))}><Plus size={14} /> Add shade</button>
+            <button className="btn small" onClick={() => store.editLayout((l) => addShade(l, id))}><Plus size={16} /> Add shade</button>
           </div>
         </>
       ) : (
@@ -507,7 +509,7 @@ function ShadeSection({ store, id, shade }: { store: Store; id: string; shade: S
               onCommit={commit((l, v: number) => updateShade(l, id, { height: v }))} />
           </div>
           <div className="plan-inline-actions">
-            <button className="btn small" onClick={() => store.editLayout((l) => removeShade(l, id))}><Eraser size={14} /> Remove shade</button>
+            <button className="btn small" onClick={() => store.editLayout((l) => removeShade(l, id))}><Eraser size={16} /> Remove shade</button>
           </div>
         </>
       )}
@@ -589,7 +591,7 @@ function LampPicker(p: Props) {
                   onClick={() => p.onOptions(p.options.lampLight === l.id
                     ? { lampLight: null }
                     : { lampLight: l.id, lampKind: fixtureKindForArchetype(l.archetype) })}>
-                  <Lightbulb size={15} aria-hidden="true" />
+                  <Lightbulb size={16} aria-hidden="true" />
                   <span>{l.name}</span>
                   <span>{rooms.get(l.roomId ?? '') ?? 'No room'}</span>
                 </button>
@@ -624,7 +626,7 @@ function Overview(p: Props) {
             {p.warnings.map((w, i) => (
               <li key={i}>
                 <button className="plan-list-btn" onClick={() => p.onSelect(w.ref)}>
-                  <AlertTriangle size={15} aria-hidden="true" />
+                  <AlertTriangle size={16} aria-hidden="true" />
                   <span>{named(w.ref)}</span>
                   <span>{w.message}</span>
                 </button>
@@ -643,7 +645,7 @@ function Overview(p: Props) {
           <>
             <p className="plan-note">For the Live sky: the sun comes in through the windows that face it. Drag the compass, or type the angle clockwise from the top of the plan.</p>
             <div className="plan-fields">
-              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => p.store.editLayout((x) => setNorth(x, v), o)} help="0° means the top of the plan is north." />
+              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => { p.store.editLayout((x) => setNorth(x, v), o); p.store.confirmNorth(); }} help="0° means the top of the plan is north." />
             </div>
           </>
         ) : (
@@ -700,8 +702,8 @@ function Overview(p: Props) {
         <h3 className="plan-group-title">Start over</h3>
         <p className="plan-note">Both can be undone.</p>
         <div className="plan-start">
-          <button className="btn" onClick={() => p.onConfirm('empty')}><Eraser size={15} /> Start from an empty plan</button>
-          <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={15} /> Restore the sample home</button>
+          <button className="btn" onClick={() => p.onConfirm('empty')}><Eraser size={16} /> Start from an empty plan</button>
+          <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={16} /> Restore the sample home</button>
         </div>
       </section>
       <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">

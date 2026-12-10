@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-SET-001 · Settings architecture</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light; --ink:#000; --g1:#555; --g2:#8a8a8a; --g3:#c4c4c4; --g4:#e6e6e6; --g5:#f3f3f3; --paper:#fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; min-width: 1100px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-head { grid-template-columns: 1fr 150px 80px 80px 90px 90px 260px; }
+  .tb-cell { padding: 9px 12px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 26px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #555; margin-top: 4px; letter-spacing: .03em; }
+  .notes { grid-template-columns: 1fr 1fr; padding: 10px 12px; gap: 4px 40px; font-size: 11px; line-height: 1.5; }
+  .notes h4 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 10px; letter-spacing: .1em; font-weight: 700; }
+  .notes div { display: grid; grid-template-columns: 20px 1fr; }
+  .keys { grid-template-columns: repeat(7, 1fr); }
+  .keys .tb-cell { font-size: 11px; }
+  .keys b { display: block; font-size: 12px; margin-bottom: 2px; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 1.2px solid #000; border-radius: 16px; margin-bottom: 6px; }
+  .frame svg { display: block; width: 100%; min-width: 1100px; height: auto; background: #fff; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #000; margin: 0 4px 26px; min-width: 1100px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .ol { fill: none; stroke: #000; stroke-width: 1.6; }
+  .ol-f { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: .8; }
+  .slot { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 4 3; }
+  .hug { fill: #e6e6e6; stroke: #000; stroke-width: .9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: .9; }
+  .phantom { fill: none; stroke: #555; stroke-width: .8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 10 3 2 3; }
+  .cl { stroke: #555; stroke-width: .6; stroke-dasharray: 14 3 2 3; fill: none; }
+  .dim { stroke: #000; stroke-width: .7; fill: none; }
+  .ext { stroke: #000; stroke-width: .55; fill: none; }
+  .ldr { stroke: #000; stroke-width: .7; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #000; }
+  .sl2 { font-size: 8px; letter-spacing: .06em; text-transform: uppercase; fill: #555; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #555; }
+  .nt { font-size: 10.5px; }
+  .nb { fill: #fff; stroke: #000; stroke-width: .8; }
+  .nbt { font-size: 9px; font-weight: 700; }
+  .th { font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .tc { font-size: 9.5px; }
+  .tl { stroke: #000; stroke-width: .5; }
+  .dref { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 5 3; }
+  .nss { vector-effect: non-scaling-stroke; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-head">
+    <div class="tb-cell"><div class="big">Settings</div><div class="scope">List rows · sub-screen header · master-detail · confirm dialog · sound controls · this-device card · step blocks · device tiles</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-SET-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · fixes applied</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered UI, 402 / 1512 vw · app.css</div></div>
+  </div>
+  <div class="tb-row notes">
+    <h4>NOTES: (UNLESS OTHERWISE SPECIFIED)</h4>
+    <div><span>1.</span><span>Do not scale drawing. Dimensions are CSS px at 1×; phone = 402 vw, desktop = 1512 vw.</span></div>
+    <div><span>5.</span><span>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</span></div>
+    <div><span>2.</span><span>Every dimension is a code; values live in the tables on each sheet.</span></div>
+    <div><span>6.</span><span>[TBD] = not defined in source; drawn as proportional schematic.</span></div>
+    <div><span>3.</span><span>Slots are placeholders for content; no copy or text widths are specified.</span></div>
+    <div><span>7.</span><span>Grayscale only: weight, dash, hatch and fill separate elements, not colour.</span></div>
+    <div><span>4.</span><span>Derived values are formulas with their result; all chains close.</span></div>
+    <div><span>8.</span><span>T1 touch minimum = 48 applies on every breakpoint, desktop included.</span></div>
+  </div>
+  <div class="tb-row keys">
+    <div class="tb-cell"><b>T1 · touch-min</b>48</div>
+    <div class="tb-cell"><b>H1 · row-min</b>max(72, 2·S5 + 2·B + Z1)</div>
+    <div class="tb-cell"><b>W1 · list-col</b>minmax(260, 340) · 380 ≥ BP2</div>
+    <div class="tb-cell"><b>S4 · split-gap</b>20 · 24 · 32</div>
+    <div class="tb-cell"><b>R1 · panel</b>22 = --radius-l</div>
+    <div class="tb-cell"><b>R2n · nested</b>r1 − b − s9</div>
+    <div class="tb-cell"><b>BP1 · wide</b>768 (list + screen)</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Settings, architecture | 1</span></div>
+
+<div class="frame"><svg id="s2" viewBox="0 0 1700 1060"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Settings, architecture | 2</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT;
+function el(tag, a, parent) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || S).appendChild(e); return e; }
+function begin(id) {
+  S = document.getElementById(id); AR = 'ar-' + id; HT = 'ht-' + id;
+  const d = el('defs', {});
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.5 L10,5 L0,8.5 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: '#000', 'stroke-width': .6 }, p);
+  el('rect', { x: 8, y: 8, width: 1684, height: 1044, rx: 14, class: 'thin' });
+}
+const L = (x1, y1, x2, y2, c = 'ol') => el('line', { x1, y1, x2, y2, class: c });
+const R = (x, y, w, h, r = 0, c = 'ol') => el('rect', { x, y, width: w, height: h, rx: r, class: c });
+const C = (cx, cy, r, c = 'ol') => el('circle', { cx, cy, r, class: c });
+const P = (d, c = 'ol') => el('path', { d, class: c });
+function T(x, y, s, c = 'dt', a = 'start', extra = {}) { const t = el('text', { x, y, class: c, 'text-anchor': a, ...extra }); t.textContent = s; return t; }
+function arrowLine(x1, y1, x2, y2, both = true) { const e = L(x1, y1, x2, y2, 'dim'); e.setAttribute('marker-end', `url(#${AR})`); if (both) e.setAttribute('marker-start', `url(#${AR})`); return e; }
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  const s1 = e1 < y ? 1 : -1, s2 = e2 < y ? 1 : -1;
+  if (e1 != null) L(x1, e1 + 3 * s1, x1, y + 5 * s1, 'ext');
+  if (e2 != null) L(x2, e2 + 3 * s2, x2, y + 5 * s2, 'ext');
+  const span = Math.abs(x2 - x1);
+  if (span < 28) { const a = L(x1 - 16, y, x1, y, 'dim'); a.setAttribute('marker-end', `url(#${AR})`); const b = L(x2 + 16, y, x2, y, 'dim'); b.setAttribute('marker-end', `url(#${AR})`); L(x1, y, x2, y, 'dim'); }
+  else arrowLine(x1, y, x2, y);
+  T((x1 + x2) / 2 + (o.dx || 0), y + (o.below ? 13 : -4) + (o.dy || 0), label, 'dt', 'middle');
+}
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  const s1 = e1 < x ? 1 : -1, s2 = e2 < x ? 1 : -1;
+  if (e1 != null) L(e1 + 3 * s1, y1, x + 5 * s1, y1, 'ext');
+  if (e2 != null) L(e2 + 3 * s2, y2, x + 5 * s2, y2, 'ext');
+  const span = Math.abs(y2 - y1);
+  if (span < 28) { const a = L(x, y1 - 14, x, y1, 'dim'); a.setAttribute('marker-end', `url(#${AR})`); const b = L(x, y2 + 14, x, y2, 'dim'); b.setAttribute('marker-end', `url(#${AR})`); L(x, y1, x, y2, 'dim'); }
+  else arrowLine(x, y1, x, y2);
+  const my = (y1 + y2) / 2 + 4 + (o.dy || 0);
+  if (o.side === 'l') T(x - 5, my, label, 'dt', 'end');
+  else if (o.side === 'r') T(x + 5, my, label, 'dt', 'start');
+  else { const t = T(x - 4, (y1 + y2) / 2, label, 'dt', 'middle'); t.setAttribute('transform', `rotate(-90 ${x - 4} ${(y1 + y2) / 2})`); }
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  C(px, py, 1.8, 'hug'); const sx = dir === 'r' ? ex + 14 : ex - 14;
+  P(`M${px},${py} L${ex},${ey} L${sx},${ey}`, 'ldr');
+  T(dir === 'r' ? sx + 3 : sx - 3, ey + 3, label, 'sl', dir === 'r' ? 'start' : 'end');
+}
+function rad(cx, cy, r, q, label, len = 26) {
+  const dx = q.includes('l') ? 1 : -1, dy = q.includes('t') ? 1 : -1;
+  const ox = cx + dx * r, oy = cy + dy * r; const a = Math.SQRT1_2;
+  const px = ox - dx * r * a, py = oy - dy * r * a;
+  const e = L(px - dx * len * a, py - dy * len * a, px, py, 'dim'); e.setAttribute('marker-end', `url(#${AR})`);
+  T(px - dx * (len * a + 3), py - dy * (len * a + 3) + (dy > 0 ? 0 : 8), label, 'dt', dx > 0 ? 'end' : 'start');
+}
+function nb(x, y, n) { R(x - 7, y - 7, 14, 14, 0, 'nb'); T(x, y + 3.2, String(n), 'nbt', 'middle'); }
+function detailRef(cx, cy, r, label, lx, ly) { C(cx, cy, r, 'dref'); const a = Math.atan2(ly - cy, lx - cx); L(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr'); T(lx + (lx > cx ? 3 : -3), ly + 4, label, 'sl', lx > cx ? 'start' : 'end'); }
+function vtitle(x, y, t, sub) { T(x, y, t, 'vt'); T(x, y + 13, sub, 'vs'); }
+function table(x, y, title, rows, w = [40, 132, 182]) {
+  const W = w[0] + w[1] + w[2];
+  R(x, y, W, 17, 0, 'thin'); T(x + 6, y + 12, title, 'th');
+  let yy = y + 17;
+  for (const r of rows) {
+    R(x, yy, W, 15, 0, 'thin');
+    L(x + w[0], yy, x + w[0], yy + 15, 'tl'); L(x + w[0] + w[1], yy, x + w[0] + w[1], yy + 15, 'tl');
+    T(x + 5, yy + 11, r[0], 'tc', 'start', { 'font-weight': 700 }); T(x + w[0] + 5, yy + 11, r[1], 'tc'); T(x + w[0] + w[1] + 5, yy + 11, r[2], 'tc');
+    yy += 15;
+  }
+  return yy + 12;
+}
+function notes(x, y, list, w = 400) {
+  T(x, y, 'NOTES', 'th'); let yy = y + 18;
+  for (const [n, t] of list) {
+    if (n) nb(x + 7, yy - 4, n);
+    const words = t.split(' '); let line = '', lines = [];
+    for (const wd of words) { if ((line + ' ' + wd).length * 5.6 > w - 24) { lines.push(line); line = wd; } else line = line ? line + ' ' + wd : wd; }
+    lines.push(line);
+    lines.forEach((l, i) => T(x + 22, yy + i * 13, l, 'nt'));
+    yy += lines.length * 13 + 5;
+  }
+  return yy;
+}
+function xbox(x, y, w, h) { R(x, y, w, h, 0, 'thin'); L(x, y, x + w, y + h, 'thin'); L(x + w, y, x, y + h, 'thin'); }
+
+/* =================================================================== SHEET 1 */
+begin('s1');
+notes(30, 40, [
+  [1, 'Row is a single button: lead tile Z1, title + status stack FLEX, chevron I1 HUG. Grid auto / minmax(0,1fr) / auto.'],
+  [2, 'Row height H1 is set by min-height (72), not content: 2·S5 + 2·B + Z1 = 70 < 72. Content is centred in the leftover 1 px per side.'],
+  [3, 'Master-detail from BP1 = 768: list column W1 sticky, detail FLEX. Below BP1 the list or the screen is shown, never both.'],
+  [4, 'Back control (T1 tall) on every opened sub-screen; on desktop an empty T1 slot is kept when nothing is open, so the title sits at Y0 + T1 + S8 either way (y 203.1 both). Rev B: view geometry is the rev A schematic, the tables are current.'],
+  [5, 'Sounds card: switch row H3, volume head, slider H4 with thumb Z3 inset (H4 − Z3) ÷ 2, sample actions. Off state: subtree inert, 40 % opacity.'],
+  [6, 'Status line = dot Z5 + S13 + text; dot is never the only signal.'],
+  [0, 'Settings buttons: min-height T1, height auto (wraps). Inputs and selects H = T1.'],
+], 410);
+
+// ---- Plan view: desktop master-detail, scale 0.5
+(() => {
+  const s = .45, ox = 480, oy = 100;
+  vtitle(ox, oy - 52, 'Plan · master-detail', 'Scale 0.45:1 · viewport ≥ BP1 · page area right of sidebar');
+  const W = 1224 * s, H = 690 * s;
+  R(ox, oy, W, H, 0, 'phantom');
+  const px = ox + 36 * s, py = oy + 48 * s, iw = 1152 * s;
+  // page head
+  R(px, py, 210 * s, 52 * s, 0, 'slot'); T(px + 4, py + 16, 'TITLE SLOT · HUG', 'sl');
+  R(px, py + 58 * s, 260 * s, 22 * s, 0, 'slot'); T(px + 4, py + 58 * s + 9, 'SUB SLOT', 'sl2');
+  const ty = py + 102 * s; // split top
+  const lw = 340 * s, gx = 24 * s, dx = px + lw + gx, dw = iw - lw - gx;
+  // list rows
+  for (let i = 0; i < 6; i++) {
+    const y = ty + i * 80 * s; R(px, y, lw, 72 * s, 16 * s, i === 0 ? 'hug' : 'ol-f');
+    R(px + 15 * s, y + 14 * s, 44 * s, 44 * s, 12 * s, 'inset'); xbox(px + 15 * s + 6, y + 14 * s + 6, 44 * s - 12, 44 * s - 12);
+    R(px + 73 * s, y + 15 * s, 120 * s, 10, 0, 'slot'); R(px + 73 * s, y + 39 * s, 90 * s, 8, 0, 'slot');
+    P(`M${px + lw - 20} ${y + 31 * s} l4 5 l-4 5`, 'thin');
+  }
+  T(px + lw / 2, ty + 6 * 80 * s + 14, 'LIST · W1 · STICKY', 'sl', 'middle');
+  // detail column
+  R(dx, ty, dw, 192 * s, 0, 'phantom');
+  R(dx, ty, 120 * s, 25 * s, 0, 'slot'); T(dx + 4, ty + 9, 'SCREEN TITLE', 'sl2');
+  R(dx, ty + 41 * s, 586 * s, 45 * s, 0, 'slot'); T(dx + 4, ty + 41 * s + 13, 'CONTENT SLOT · FILL · STACK S8', 'sl');
+  R(dx, ty + 102 * s, 120 * s, 48 * s, 14 * s, 'hug'); T(dx + 6, ty + 102 * s + 15, 'ACTION · HUG', 'sl2');
+  T(dx + dw / 2, ty + 210 * s, 'SCREEN · FLEX · min-width 0', 'sl', 'middle');
+  // dims top
+  dimH(ox, px, oy - 6, oy, py, 'S1d', { dy: 0 });
+  dimH(px, px + lw, ty - 10, ty, ty, 'W1');
+  dimH(px + lw, dx, ty - 30, ty, ty, 'S4');
+  dimH(dx, dx + dw, ty - 10, ty, ty, 'W2 · FLEX');
+  dimH(px, px + iw, oy + H + 18, oy + H, oy + H, 'W0 · max 1280 · FILL', { below: true });
+  // dims left
+  dimV(oy, py, ox - 14, ox, px, 'S2d', { side: 'l' });
+  dimV(ty, ty + 72 * s, ox - 14, px, px, 'H1', { side: 'l' });
+  dimV(ty + 72 * s, ty + 80 * s, ox - 14, px, px, 'S3', { side: 'l' });
+  dimV(py + 80 * s, ty, ox - 40, px, px, 'M1h · 22', { side: 'l', dy: 0 });
+  // right chain: detail
+  dimV(ty, ty + 25 * s, dx + dw + 14, dx + 120 * s, dx + 586 * s, 'TITLE', { side: 'r' });
+  dimV(ty + 25 * s, ty + 41 * s, dx + dw + 14, dx + 120 * s, dx + 586 * s, 'S8', { side: 'r' });
+  dimV(ty + 86 * s, ty + 102 * s, dx + dw + 14, dx + 586 * s, dx + 120 * s, 'S8', { side: 'r' });
+  rad(px + lw, ty + 72 * s * 1, 16 * s, 'br', 'R2', 22);
+  nb(px - 12, ty + 18, 1); nb(dx + dw - 12, ty + 6, 3); nb(dx + 130 * s + 8, ty + 6, 4);
+  L(dx - gx / 2, ty - 40, dx - gx / 2, ty + 6 * 80 * s, 'cl');
+  detailRef(px + lw / 2, ty + 36 * s, 26, 'DETAIL A', px + lw / 2 + 20, ty + 220 * s + 120);
+  detailRef(dx + 60 * s, ty + 12 * s, 18, 'DETAIL B', dx + 210, ty - 44);
+})();
+
+// ---- Phone list view, scale 0.5
+(() => {
+  const s = .5, ox = 36, oy = 380;
+  vtitle(ox, oy - 22, 'Plan · phone list', 'Scale 0.5:1 · viewport < BP1');
+  const W = 402 * s, H = 874 * s;
+  R(ox, oy, W, H, 22, 'ol');
+  R(ox, oy + H - 64 * s, W, 64 * s, 0, 'inset'); T(ox + W / 2, oy + H - 64 * s + 18, 'TAB BAR · [EXTERNAL]', 'sl2', 'middle');
+  const px = ox + 16 * s, py = oy + 28 * s;
+  R(px, py, 210 * s, 40 * s, 0, 'slot'); R(px, py + 46 * s, 210 * s, 22 * s, 0, 'slot');
+  const ty = oy + 118 * s;
+  for (let i = 0; i < 6; i++) { const y = ty + i * 80 * s; R(px, y, 370 * s, 72 * s, 16 * s, 'ol-f'); R(px + 15 * s, y + 14 * s, 22, 22, 6, 'inset'); R(px + 73 * s, y + 15 * s, 70, 7, 0, 'slot'); R(px + 73 * s, y + 39 * s, 55, 6, 0, 'slot'); }
+  dimH(ox, px, oy + H + 14, oy + H - 64 * s, null, 'S1', { below: true });
+  dimH(px, px + 370 * s, oy + H + 30, oy + H, oy + H, 'W = vw − 2·S1 · FILL', { below: true });
+  dimV(oy, py, ox + W + 14, ox + W, px + 210 * s, 'S2', { side: 'r' });
+  dimV(ty, ty + 72 * s, ox + W + 14, px + 370 * s, px + 370 * s, 'H1', { side: 'r' });
+  dimV(ty + 72 * s, ty + 80 * s, ox + W + 14, px + 370 * s, px + 370 * s, 'S3', { side: 'r', dy: 0 });
+  T(ox, oy + H + 60, 'S2 = 20 + safe-t · S1 = 16 · safe-l/r [TBD]', 'sl2');
+})();
+
+// ---- DETAIL A: list row, scale 1.5
+(() => {
+  const s = 1.5, ox = 300, oy = 640;
+  vtitle(ox, oy - 62, 'Detail A · list row', 'Scale 1.5:1 · W1 = 340 shown');
+  const W = 340 * s, H = 72 * s;
+  R(ox, oy, W, H, 16 * s, 'ol');
+  const ix = ox + 15 * s, iy = oy + 14 * s, Z = 44 * s;
+  R(ix, iy, Z, Z, 12 * s, 'inset'); const ic = 22 * s; xbox(ix + (Z - ic) / 2, iy + (Z - ic) / 2, ic, ic);
+  const tx = ox + 73 * s;
+  R(tx, oy + 14.5 * s, 218 * s, 21.3 * s, 0, 'slot'); T(tx + 4, oy + 14.5 * s + 18, 'TITLE SLOT · FLEX', 'sl');
+  C(tx + 4.5 * s, oy + 43.7 * s, 4.5 * s, 'hug');
+  R(tx + 17 * s, oy + 38.7 * s, 201 * s, 18.8 * s, 0, 'slot'); T(tx + 17 * s + 4, oy + 38.7 * s + 17, 'STATUS SLOT · FLEX · ELLIPSIS', 'sl');
+  const gx = ox + W - 15 * s - 20 * s; R(gx, oy + 26 * s, 20 * s, 20 * s, 0, 'slot'); P(`M${gx + 12} ${oy + 26 * s + 9} l8 9 l-8 9`, 'thin');
+  L(ox - 10, oy + H / 2, ox + W + 10, oy + H / 2, 'cl');
+  // top chain
+  const yt = oy - 14;
+  dimH(ox, ix, yt, oy + 20, iy, 'S6+B', { dy: -10 });
+  dimH(ix, ix + Z, yt, iy, iy, 'Z1');
+  dimH(ix + Z, tx, yt, iy, oy + 14.5 * s, 'S7');
+  dimH(tx, gx - 14 * s, yt, oy + 14.5 * s, oy + 14.5 * s, 'TEXT · FLEX');
+  dimH(gx - 14 * s, gx, yt, oy + 26 * s, oy + 26 * s, 'S7');
+  dimH(gx, gx + 20 * s, yt, oy + 26 * s, oy + 26 * s, 'I1', { dy: -10 });
+  dimH(gx + 20 * s, ox + W, yt, oy + 26 * s, oy + 20, 'S6+B', { dy: 0, dx: 14 });
+  dimH(ox, ox + W, oy + H + 22, oy + H, oy + H, 'W1 · FILL of list column', { below: true });
+  // left chain
+  dimV(oy, iy, ox - 16, ox + 20, ix, 'S5+B+1', { side: 'l' });
+  dimV(iy, iy + Z, ox - 16, ix, ix, 'Z1', { side: 'l' });
+  dimV(iy + Z, oy + H, ox - 16, ix, ox + 20, 'S5+B+1', { side: 'l' });
+  dimV(oy, oy + H, ox - 70, ox, ox, 'H1 (REF 72)', { side: 'l' });
+  // right chain
+  dimV(oy + 14.5 * s, oy + 35.8 * s, ox + W + 16, tx + 218 * s, gx + 20 * s, 'LH1', { side: 'r' });
+  dimV(oy + 35.8 * s, oy + 38.7 * s, ox + W + 16, gx, gx, 'S13b', { side: 'r' });
+  dimV(oy + 38.7 * s, oy + 57.5 * s, ox + W + 16, gx, gx, 'LH2', { side: 'r' });
+  rad(ox, oy, 16 * s, 'tl', 'R2', 22); rad(ix + Z, iy + Z, 12 * s, 'br', 'R4', 18);
+  callout(tx + 4.5 * s, oy + 43.7 * s, tx - 30, oy + H + 44, 'DOT Z5 · gap S13', 'l');
+  nb(ox + W + 80, oy + 8, 2); nb(tx + 7 * s, oy + H + 44, 6);
+})();
+
+// ---- DETAIL B: sub-screen header, scale 1
+(() => {
+  const ox = 320, oy = 880;
+  vtitle(ox - 20, oy - 26, 'Detail B · sub-screen header', 'Scale 1:1 · back control is a ghost button');
+  const bx = ox - 8;
+  R(bx, oy, 112, 48, 12, 'slot'); T(bx + 2, oy - 3, 'HIT AREA', 'sl2');
+  xbox(bx + 9, oy + 14, 20, 20); R(bx + 37, oy + 13, 62, 22, 0, 'slot'); T(bx + 40, oy + 27, 'LABEL', 'sl2');
+  R(ox, oy + 64, 260, 25, 0, 'slot'); T(ox + 4, oy + 64 + 16, 'SCREEN TITLE SLOT · FLEX', 'sl');
+  L(ox, oy - 12, ox, oy + 100, 'cl');
+  dimH(bx, ox, oy + 110, oy + 48, oy + 100, '−S14', { below: true });
+  dimH(ox, bx + 9, oy + 126, oy + 100, oy + 34, 'S14+B−S14', { below: true, dx: 34 });
+  dimV(oy, oy + 48, ox + 280, bx + 112, bx + 112, 'T1', { side: 'r' });
+  dimV(oy + 48, oy + 64, ox + 280, bx + 112, ox + 260, 'S8', { side: 'r' });
+  dimV(oy + 64, oy + 89, ox + 280, ox + 260, ox + 260, 'H-T', { side: 'r' });
+  nb(ox + 230, oy + 8, 4);
+})();
+
+// ---- Nested corner detail (sounds card → switch row)
+(() => {
+  const cx = 640, cy = 880, k = 3;
+  vtitle(cx - 10, cy - 26, 'Detail C · nested corner', 'Scale 3:1 · sounds card → switch row');
+  const R1 = 22 * k, B = 1 * k, S9 = 18 * k;
+  P(`M${cx} ${cy + 105} L${cx} ${cy + R1} A${R1} ${R1} 0 0 1 ${cx + R1} ${cy} L${cx + 140} ${cy}`, 'ol');
+  P(`M${cx + B} ${cy + 105} L${cx + B} ${cy + R1} A${R1 - B} ${R1 - B} 0 0 1 ${cx + R1} ${cy + B} L${cx + 140} ${cy + B}`, 'thin');
+  const ix = cx + B + S9, iy = cy + B + S9, r2 = 3 * k, rm = 16 * k;
+  P(`M${ix} ${cy + 105} L${ix} ${iy + r2} A${r2} ${r2} 0 0 1 ${ix + r2} ${iy} L${cx + 140} ${iy}`, 'phantom');
+  P(`M${ix} ${cy + 105} L${ix} ${iy + rm} A${rm} ${rm} 0 0 1 ${ix + rm} ${iy} L${cx + 140} ${iy}`, 'ol');
+  C(cx + R1, cy + R1, 2, 'hug'); L(cx + R1, cy + R1, cx + R1 - R1 * .7, cy + R1 - R1 * .7, 'dim');
+  T(cx + R1 + 4, cy + R1 + 12, 'SHARED CENTRE', 'sl2');
+  dimH(cx, cx + B, cy + 118, cy + 105, cy + 105, 'B', { below: true });
+  dimH(cx + B, ix, cy + 132, cy + 105, cy + 105, 'S9', { below: true });
+  rad(cx, cy, R1, 'tl', 'R1', 18);
+  T(cx + 60, cy + 96, 'R2n = R1 − B − S9 = 3 (phantom)', 'sl2');
+  T(cx + 60, cy + 105, 'MEASURED R2 = 16 (solid)', 'sl2');
+})();
+
+// ---- DETAIL D: sounds card, scale 0.75
+(() => {
+  const s = .75, ox = 970, oy = 470;
+  vtitle(ox, oy - 26, 'Detail D · sounds card', 'Scale 0.75:1 · phone 370 wide shown · card is FILL');
+  const W = 370 * s, H = 414 * s;
+  R(ox, oy, W, H, 22 * s, 'ol'); const px = ox + 19 * s, pw = 332 * s;
+  let y = oy + 19 * s;
+  R(px, y, 120 * s, 20.4 * s, 0, 'slot'); T(px + 3, y + 11, 'HEADING SLOT', 'sl2'); const yh = y;
+  y += 36.4 * s; R(px, y, pw, 37.7 * s, 0, 'slot'); T(px + 3, y + 12, 'HELP SLOT · WRAPS', 'sl2'); const yhelp = y;
+  y += 51.7 * s; const yt = y; R(px, y, pw, 64 * s, 16 * s, 'inset');
+  xbox(px + 17 * s, y + 21 * s, 22 * s, 22 * s); R(px + 53 * s, y + 11 * s, 110 * s, 42 * s, 0, 'slot'); T(px + 53 * s + 3, y + 30, 'NAME/STATE', 'sl2');
+  R(px + pw - 17 * s - 56 * s, y + 16 * s, 56 * s, 32 * s, 16 * s, 'hug'); C(px + pw - 17 * s - 16 * s, y + 32 * s, 14 * s, 'ol-f');
+  y += 78 * s; const yv = y; R(px, y, 70 * s, 21.8 * s, 0, 'slot'); R(px + pw - 42 * s, y, 42 * s, 21.8 * s, 0, 'slot'); T(px + 3, y + 11, 'LABEL', 'sl2'); T(px + pw - 3, y + 11, 'VALUE', 'sl2', 'end');
+  y += 31.8 * s; const ys = y; R(px, y, pw, 48 * s, 24 * s, 'inset'); R(px, y, pw * .7, 48 * s, 24 * s, 'hug'); C(px + 20 * s + (pw - 40 * s) * .7, y + 24 * s, 20 * s, 'ol-f');
+  y += 72 * s; const yb = y; R(px, y, 228 * s, 48 * s, 12 * s, 'hug'); R(px, y + 58 * s, 197 * s, 48 * s, 12 * s, 'hug'); T(px + 4, y + 20, 'ACTION · HUG', 'sl2'); T(px + 4, y + 58 * s + 20, 'ACTION · HUG', 'sl2');
+  // left chain
+  const lx = ox - 14;
+  dimV(oy, yh, lx, ox, px, 'S9+B', { side: 'l' });
+  dimV(yh + 20.4 * s, yhelp, lx, px, px, 'S10+2', { side: 'l' });
+  dimV(yhelp + 37.7 * s, yt, lx, px, px, 'S10', { side: 'l' });
+  dimV(yt, yt + 64 * s, lx, px, px, 'H3', { side: 'l' });
+  dimV(yt + 64 * s, yv, lx, px, px, 'S10', { side: 'l' });
+  dimV(yv + 21.8 * s, ys, lx, px, px, 'S11', { side: 'l' });
+  dimV(ys, ys + 48 * s, lx, px, px, 'H4', { side: 'l' });
+  dimV(ys + 48 * s, yb, lx, px, px, 'S11+S12m', { side: 'l' });
+  dimV(yb, yb + 48 * s, lx, px, px, 'T1', { side: 'l' });
+  dimV(oy, oy + H, lx - 62, ox, ox, 'HUG (REF 414)');
+  // right
+  const rx = ox + W + 14;
+  dimV(ys, ys + 4 * s, rx, px + pw, px + pw, 'S15', { side: 'r' });
+  dimV(ys + 4 * s, ys + 44 * s, rx, px + pw, px + pw, 'Z3', { side: 'r', dy: 0 });
+  dimV(yt + 16 * s, yt + 48 * s, rx, px + pw - 17 * s, px + pw - 17 * s, 'Z2h', { side: 'r' });
+  dimH(px + pw - 17 * s - 56 * s, px + pw - 17 * s, yt - 6, yt + 16 * s, yt + 16 * s, 'Z2w', { dy: 0 });
+  dimH(px + pw - 17 * s, px + pw, yt + 64 * s + 9, yt + 48 * s, yt + 64 * s, 'S16+B', { below: true, dx: 44 });
+  dimH(ox, px, oy + H + 16, oy + H, oy + H, 'S9+B', { below: true });
+  dimH(px, px + pw, oy + H + 32, oy + H, oy + H, 'FILL', { below: true });
+  rad(ox + W, oy, 22 * s, 'tr', 'R1', 20); rad(px + pw, yt, 16 * s, 'tr', 'R2', 16);
+  nb(ox + W - 10, ys + 60 * s, 5);
+  callout(px + pw * .7, ys + 24 * s, px + pw * .7 + 30, oy + H + 52, 'FILL = 20 + (W − 40)·v = THUMB CENTRE');
+})();
+
+// ---- Radius details
+(() => {
+  const ox = 900, oy = 862;
+  vtitle(ox, oy, 'Radius details', 'Scale 2:1 · quarter arcs · one per radius');
+  const list = [['R1', 22], ['R2', 16], ['R3L', 14], ['R3', 12], ['R6', 10]];
+  let x = ox; const y0 = oy + 34, k = 2;
+  for (const [n, r] of list) {
+    const rr = r * k; P(`M${x} ${y0 + 60} L${x} ${y0 + rr} A${rr} ${rr} 0 0 1 ${x + rr} ${y0} L${x + 56} ${y0}`, 'ol');
+    rad(x, y0, rr, 'tl', '', 10); T(x + 4, y0 + 80, n, 'th'); T(x + 4, y0 + 92, String(r), 'tc');
+    x += 72;
+  }
+  T(ox, y0 + 112, 'At T1 every Settings button is R3 12, pad-x 16', 'sl2');
+})();
+
+// ---- Tables, sheet 1
+(() => {
+  let x = 1318, y = 30;
+  y = table(x, y, 'Spacing', [
+    ['S1', 'page-pad-x (phone)', '16'],
+    ['S1d', 'page-pad-x (desktop)', '36 · 56 ≥ BP2'],
+    ['S2', 'page-pad-top (phone)', '20 + safe-t'],
+    ['S2d', 'page-pad-top (desktop)', '40 · 48 ≥ BP2'],
+    ['S3', 'list-gap', '8'],
+    ['S4', 'split-gap', '20 · 24 · 32 ≥ BP2'],
+    ['S5', 'row-pad-y', '12'],
+    ['S6', 'row-pad-x', '14'],
+    ['S7', 'row-col-gap', '14'],
+    ['S8', 'screen-stack-gap', '16'],
+    ['S9', '--pad-card', '18'],
+    ['S10', 'card-stack-gap', '14'],
+    ['S11', 'sound-more-gap', '10'],
+    ['S12m', 'samples margin-top', '4 (slider→buttons 14)'],
+    ['S13', 'status dot gap', '8'],
+    ['S13b', 'row-text gap', '3'],
+    ['S14', 'back −margin = pad + B', '9'],
+    ['S15', 'thumb inset', '(H4 − Z3) ÷ 2 = 4'],
+    ['S16', 'switch-row pad-x', '14 = S6'],
+    ['M1h', 'page-head margin-bottom', '22'],
+  ]);
+  y = table(x, y, 'Size', [
+    ['T1', 'touch-min', '48'],
+    ['Y0', 'page top (content start)', 'title y − T1 − S8 = 203.1 − 48 − 16 = 139.1'],
+    ['H1', 'row-min', 'max(72, 2·S5+2·B+Z1 = 70) = 72'],
+    ['H3', 'switch-row min', '64 ≥ 2·10+2·B+42.1'],
+    ['H4', 'slider track', '48 = T1'],
+    ['H-T', 'title line-height', '1.15 for .page-title and screen title'],
+    ['LH1', 'row name line', '17 × 1.25 = 21.3'],
+    ['LH2', 'status line', '13 × 1.45 = 18.8'],
+    ['Z1', 'row lead tile', '44'],
+    ['Z2w×h', 'switch (sounds)', '56 × 32 · knob 28'],
+    ['Z3', 'slider thumb', '40'],
+    ['Z5', 'status dot', '9'],
+    ['I1', 'chevron / back icon', '20'],
+    ['I2', 'row / switch icon', '22'],
+    ['W0', 'page-inner max', '1280'],
+    ['W1', 'list column', 'minmax(260,340) · 380 ≥ BP2'],
+    ['W2', 'screen column', '1fr · FLEX'],
+    ['BP1', 'master-detail', '768'],
+    ['BP2', 'wide desktop', '1600'],
+  ]);
+  y = table(x, y, 'Radius / border', [
+    ['B', 'border', '1'],
+    ['R1', 'panel · --radius-l', '22 · sound card 35'],
+    ['R2', 'row · switch row · --radius', '16'],
+    ['R2n', 'outer = R2 + B + S9', 'sound card 16+1+18 = 35'],
+    ['R3', 'button', '12'],
+    ['R3L', 'button.large', '12 at T1 (confirm safe 56: 14)'],
+    ['R4', 'row lead tile', '12'],
+    ['R5', 'slider / pill', 'h ÷ 2 = 24'],
+    ['R6', 'input', '10'],
+  ]);
+})();
+
+/* =================================================================== SHEET 2 */
+begin('s2');
+notes(30, 40, [
+  [1, 'Confirm dialog: centred on both axes over a full-bleed scrim; width W3 = min(460, vw − 2·V1). Safe choice is the larger action H5, risky choice T1, wrap-reverse so the safe one is on top when stacked.'],
+  [2, 'Shadow envelope from --shadow layer 2: Y = 12, BL = 32, SP = −8.'],
+  [3, 'This-device card: border B 1 plus ring of 4 outside, pad S9 18, R = 16 + 1 + 18 = 35; header wraps (kicker + device FLEX, badge HUG).'],
+  [4, 'Step block = picture H7 FILL, then number Z4 in a column C1 = 26 and text FLEX, number centred on the first line. Steps auto-fit columns ≥ 200.'],
+  [5, 'Device tiles: 2 / 3 / 6 columns; rows 26 / auto / 18 (mark track reserved on every tile), H6 112 all, icons on one centreline'],
+  [0, 'Confirm margin V1 = max(20, safe-area inset) per side. Actions always stacked: safe 56 above risky 48.'],
+], 410);
+
+// ---- Confirm plan, 1:1
+(() => {
+  const ox = 520, oy = 80, W = 460, H = 213;
+  vtitle(ox, oy - 58, 'Plan · confirm dialog', 'Scale 1:1 · desktop 1512 measured · centred both axes');
+  R(ox - 40, oy - 16, W + 80, H + 40, 0, 'phantom'); T(ox - 36, oy - 20, 'VIEWPORT · SCRIM FILL', 'sl2');
+  L(ox + W / 2, oy - 16, ox + W / 2, oy + H + 24, 'cl'); L(ox - 40, oy + H / 2, ox + W + 40, oy + H / 2, 'cl');
+  R(ox, oy, W, H, 22, 'ol-f');
+  const px = ox + 23, pw = 414;
+  R(px, oy + 23, pw, 26.4, 0, 'slot'); T(px + 4, oy + 23 + 17, 'TITLE SLOT · WRAPS', 'sl');
+  R(px, oy + 61.4, pw, 45, 0, 'slot'); T(px + 4, oy + 61.4 + 18, 'BODY SLOT · FLEX · WRAPS', 'sl');
+  R(px, oy + 124.4, 202, 65.5, 12, 'hug'); T(px + 6, oy + 124.4 + 18, 'RISKY · T1 MIN', 'sl2');
+  R(px + 212, oy + 124.4, 202, 65.5, 14, 'hug'); T(px + 218, oy + 124.4 + 18, 'SAFE · H5 MIN', 'sl2');
+  dimH(ox, px, oy - 26, oy, oy + 23, 'S17+B', { dy: 0 });
+  dimH(px, px + pw, oy - 8, oy + 23, oy + 23, 'FILL');
+  dimH(ox, ox + W, oy + H + 34, oy + H, oy + H, 'W3 = min(460, vw − 2·V1)', { below: true });
+  dimH(px + 202, px + 212, oy + H + 12, oy + 190, oy + 190, 'S12', { below: true });
+  const rx = ox + W + 56;
+  dimV(oy, oy + 23, rx, ox + W, px + pw, 'S17+B', { side: 'r' });
+  dimV(oy + 23, oy + 49.4, rx, px + pw, px + pw, 'TITLE', { side: 'r' });
+  dimV(oy + 49.4, oy + 61.4, rx, px + pw, px + pw, 'S18', { side: 'r' });
+  dimV(oy + 61.4, oy + 106.4, rx, px + pw, px + pw, 'BODY', { side: 'r' });
+  dimV(oy + 106.4, oy + 124.4, rx, px + pw, px + pw, 'S18+6', { side: 'r' });
+  dimV(oy + 124.4, oy + 189.9, rx, px + pw, px + pw, 'ACTIONS · HUG', { side: 'r' });
+  dimV(oy + 189.9, oy + H, rx, px + pw, ox + W, 'S17+B', { side: 'r' });
+  dimV(oy, oy + H, ox - 60, ox, ox, 'HUG (REF 213)');
+  rad(ox, oy, 22, 'tl', 'R1', 20); rad(px + 414, oy + 124.4, 14, 'tr', 'R3L', 16); rad(px, oy + 189.9, 12, 'bl', 'R3', 16);
+  nb(ox + W - 14, oy + 14, 1);
+  callout(px + 101, oy + 157, px + 240, oy + H + 62, 'STACKED: SAFE 56 · RISKY 48, ONE LINE', 'r');
+})();
+
+// ---- Envelope (under notes)
+(() => {
+  const ox = 70, oy = 360, W = 230, H = 106;
+  vtitle(30, oy - 40, 'Shadow envelope', 'Scale 0.5:1 · confirm dialog · --shadow');
+  const E1 = 12 * .5, E2 = 24 * .5, E3 = 36 * .5;
+  el('rect', { x: ox - E2, y: oy - E1, width: W + 2 * E2, height: H + E1 + E3, rx: 18, fill: `url(#${HT})`, stroke: 'none' });
+  R(ox - E2, oy - E1, W + 2 * E2, H + E1 + E3, 18, 'env');
+  R(ox, oy, W, H, 11, 'ol-f'); T(ox + W / 2, oy + H / 2 + 3, 'DIALOG', 'sl', 'middle');
+  dimV(oy - E1, oy, ox + W + 40, ox + W, ox + W, 'E1 = BL+SP−Y = 12', { side: 'r' });
+  dimH(ox + W, ox + W + E2, oy + H + 34, oy + H, oy + H, 'E2 = BL+SP = 24', { below: true, dx: 50 });
+  dimV(oy + H, oy + H + E3, ox + W + 40, ox + W, ox + W, 'E3 = BL+SP+Y = 36', { side: 'r' });
+  nb(ox - 24, oy - 14, 2);
+})();
+
+// ---- Exploded stack
+(() => {
+  vtitle(30, 560, 'Exploded view · layer stack', 'Axonometric · not to scale');
+  const layers = [['CANVAS · PAGE', 'inset', 0], ['SCRIM · FILL', 'hug', 46], ['SHADOW ENVELOPE', 'env', 92], ['DIALOG · R1 · B', 'ol-f', 138], ['TEXT SLOTS', 'slot', 184], ['ACTIONS · RISKY / SAFE', 'hug', 230]];
+  const tx = 230, ty = 880, s = 1;
+  for (const [name, cls, z] of layers) {
+    const g = el('g', { transform: `matrix(${.94 * s},${.17 * s},${-.34 * s},${.47 * s},${tx},${ty - z})` });
+    if (name.startsWith('CANVAS') || name.startsWith('SCRIM')) { const r = el('rect', { x: 0, y: 0, width: 240, height: 200, class: cls + ' nss' }, g); if (cls === 'hug') r.setAttribute('style', 'fill:#e6e6e6;fill-opacity:.55'); }
+    else if (name.startsWith('SHADOW')) { el('rect', { x: 52, y: 40, width: 136, height: 130, rx: 14, fill: `url(#${HT})`, class: 'env nss' }, g); }
+    else if (name.startsWith('DIALOG')) el('rect', { x: 60, y: 50, width: 120, height: 100, rx: 11, class: 'ol-f nss' }, g);
+    else if (name.startsWith('TEXT')) { el('rect', { x: 72, y: 60, width: 96, height: 12, class: 'slot nss' }, g); el('rect', { x: 72, y: 80, width: 96, height: 22, class: 'slot nss' }, g); }
+    else { el('rect', { x: 72, y: 112, width: 46, height: 28, rx: 6, class: 'hug nss' }, g); el('rect', { x: 122, y: 112, width: 46, height: 28, rx: 7, class: 'hug nss' }, g); }
+    const ly = ty - z + 30; P(`M${tx + 10} ${ly} L${tx - 60} ${ly} `, 'ldr'); T(tx - 64, ly + 3, name, 'sl', 'end');
+  }
+})();
+
+// ---- This-device card plan, 0.5
+(() => {
+  const s = .5, ox = 520, oy = 420;
+  vtitle(ox, oy - 48, 'Plan · this-device card + tiles', 'Scale 0.5:1 · desktop screen column 788');
+  const W = 788 * s, H = 369.6 * s;
+  R(ox - 4 * s, oy - 4 * s, W + 8 * s, H + 8 * s, 26 * s, 'phantom');
+  R(ox, oy, W, H, 22 * s, 'ol');
+  const px = ox + 21 * s, pw = 746 * s;
+  R(px, oy + 21 * s, 188 * s, 15.6 * s, 0, 'slot'); R(px, oy + 40.6 * s, 188 * s, 27.5 * s, 0, 'slot'); T(px + 3, oy + 40.6 * s + 10, 'DEVICE SLOT · FLEX', 'sl2');
+  R(px + pw - 157 * s, oy + 21 * s, 157 * s, 30.8 * s, 15.4 * s, 'hug'); T(px + pw - 4, oy + 21 * s + 11, 'BADGE · HUG', 'sl2', 'end');
+  R(px, oy + 82 * s, 567 * s, 21.8 * s, 0, 'slot');
+  for (let i = 0; i < 2; i++) { const x = px + i * 380 * s; R(x, oy + 118 * s, 366 * s, 112 * s, 16 * s, 'inset'); T(x + 4, oy + 118 * s + 12, 'PICTURE · FILL', 'sl2'); C(x + 13 * s, oy + 253 * s, 13 * s, 'hug'); R(x + 38 * s, oy + 240 * s, 328 * s, 60 * s, 0, 'slot'); }
+  dimH(ox, px, oy - 8, oy, oy + 21 * s, 'S19+B2', { dy: -8 });
+  dimH(px, px + 366 * s, oy + H + 14, oy + 300 * s, oy + 300 * s, 'STEP · auto-fit ≥ 200', { below: true });
+  dimH(px + 366 * s, px + 380 * s, oy + H + 30, oy + 300 * s, oy + 300 * s, 'S20', { below: true });
+  dimV(oy + 103.8 * s, oy + 118 * s, ox + W + 14, px + pw, px + pw, 'S21', { side: 'r' });
+  dimV(oy + 118 * s, oy + 230 * s, ox + W + 14, px + pw, px + pw, 'H7', { side: 'r' });
+  dimV(oy + 230 * s, oy + 240 * s, ox + W + 14, px + pw, px + pw, 'S22', { side: 'r' });
+  rad(ox + W, oy, 22 * s, 'tr', 'R1', 18);
+  nb(ox + 12, oy + H - 12, 3);
+  detailRef(px + 13 * s, oy + 260 * s, 16, 'DETAIL F', px - 40, oy + H + 40);
+  // tiles strip
+  const ty = oy + H + 70;
+  for (let i = 0; i < 6; i++) { const x = ox + i * 133 * s; R(x, ty, 123 * s, 111 * s, 16 * s, i === 1 ? 'hug' : 'ol-f'); }
+  dimH(ox, ox + 123 * s, ty + 111 * s + 14, ty + 111 * s, ty + 111 * s, 'COL · 1fr', { below: true });
+  dimH(ox + 123 * s, ox + 133 * s, ty + 111 * s + 30, ty + 111 * s, ty + 111 * s, 'S20b', { below: true });
+  detailRef(ox + 133 * s + 30, ty + 28, 30, 'DETAIL E', ox + 133 * s + 120, ty - 14);
+  nb(ox + W + 20, ty + 20, 5);
+})();
+
+// ---- DETAIL E: tiles, 1.5:1, normal vs current
+(() => {
+  const s = 1.5, oy = 760; let ox = 960;
+  vtitle(ox, oy - 26, 'Detail E · device tile', 'Scale 1.5:1 · normal vs current (with mark)');
+  for (const cur of [false, true]) {
+    const W = 123 * s, H = 112 * s; // H6: every tile 112, the mark track (18) is reserved on all
+    R(ox, oy, W, H, 16 * s, cur ? 'hug' : 'ol');
+    const contentH = 26 + 8 + 21.8 + 8 + 18; const top = oy + (H - contentH * s) / 2;
+    xbox(ox + W / 2 - 13 * s, top, 26 * s, 26 * s);
+    R(ox + W / 2 - 30 * s, top + 34 * s, 60 * s, 21.8 * s, 0, 'slot'); T(ox + W / 2, top + 34 * s + 19, 'NAME', 'sl2', 'middle');
+    if (cur) { R(ox + W / 2 - 25 * s, top + 63.8 * s, 50 * s, 17.4 * s, 0, 'slot'); T(ox + W / 2, top + 63.8 * s + 16, 'MARK', 'sl2', 'middle'); }
+    L(ox - 6, top + 13 * s, ox + W + 6, top + 13 * s, 'cl');
+    dimV(oy, top, ox - 12, ox, ox + W / 2 - 13 * s, 'S23', { side: 'l' });
+    dimV(top, top + 26 * s, ox - 12, ox + W / 2 - 13 * s, ox + W / 2 - 13 * s, 'I3', { side: 'l' });
+    dimV(oy, oy + H, ox + W + 14, ox + W, ox + W, 'H6 112', { side: 'r' });
+    ox += W + 110;
+  }
+  T(960, oy + 190, 'EVERY TILE 112 · ICON CENTRELINES SHARED', 'sl2');
+  rad(960, oy, 16 * s, 'tl', 'R2', 16);
+})();
+
+// ---- DETAIL F: step block 2:1
+(() => {
+  const s = 2, ox = 560, oy = 860;
+  vtitle(ox - 40, oy - 44, 'Detail F · step number', 'Scale 2:1 · number vs first text line');
+  R(ox, oy, 28 * s, 60, 0, 'phantom'); T(ox, oy + 72, 'COL C1', 'sl2');
+  C(ox + 13 * s, oy + 13 * s, 13 * s, 'hug');
+  R(ox + 38 * s, oy, 160, 21.75 * s, 0, 'slot'); T(ox + 38 * s + 4, oy + 26, 'TEXT LINE 1', 'sl2');
+  L(ox - 10, oy + 13 * s, ox + 38 * s + 170, oy + 13 * s, 'cl'); L(ox - 10, oy + 10.9 * s, ox + 38 * s + 170, oy + 10.9 * s, 'phantom');
+  dimH(ox, ox + 26 * s, oy - 8, oy, oy, 'Z4', { dy: 0 });
+  dimH(ox + 28 * s, ox + 38 * s, oy + 70, oy + 60, oy + 26, 'S24', { below: true, dx: 20 });
+  dimV(oy + 10.9 * s, oy + 13 * s, ox + 38 * s + 190, ox + 38 * s + 170, ox + 38 * s + 170, 'Δ 0', { side: 'r' });
+  nb(ox - 22, oy + 8, 4);
+})();
+
+// ---- Tables, sheet 2
+(() => {
+  let x = 1318, y = 30;
+  y = table(x, y, 'Spacing', [
+    ['V1', 'viewport margin', 'max(20, safe-area) ✓'],
+    ['S12', 'confirm action gap', '10'],
+    ['S17', 'confirm pad', '--pad-card 18 ✓'],
+    ['S18', 'confirm stack gap', '12 (+6 before actions)'],
+    ['S19', 'this-device pad', '--pad-card 18 ✓'],
+    ['S20', 'step column gap', '14'],
+    ['S20b', 'tile gap', '10'],
+    ['S21', 'lead → steps', '14'],
+    ['S22', 'picture → text', '10'],
+    ['S23', 'tile inset top', '(H6 − content) ÷ 2'],
+    ['S24', 'number → text', '10 (C1 = Z4) ✓'],
+  ]);
+  y = table(x, y, 'Size', [
+    ['W3', 'confirm width', 'min(460, vw − 2·V1)'],
+    ['H5', 'confirm safe', '56'],
+    ['T1', 'touch-min', '48'],
+    ['H6', 'tile min', '112 every tile ✓'],
+    ['H7', 'step picture', '112'],
+    ['Z4', 'step number', '26'],
+    ['C1', 'step number column', '26 (.getapp-step, .steps.big) ✓'],
+    ['I3', 'tile icon', '26'],
+    ['B2', 'this-device border', '1 + ring 4 ✓'],
+    ['BPt', 'tile columns', '2 · 3 ≥ 560 · 6 ≥ 1100'],
+  ]);
+  y = table(x, y, 'Radius', [
+    ['R1', 'dialog', 'R3 + B + S17 = 31 ✓'],
+    ['R2', 'tile / picture', '16'],
+    ['R3', 'risky button', '12'],
+    ['R3L', 'safe button (.large)', '14'],
+    ['R2n', 'actions in dialog', 'R3 12 (safe 14)'],
+    ['R5', 'badge pill', 'h ÷ 2'],
+  ]);
+  y = table(x, y, 'Shadow', [
+    ['Y', 'offset-y', '12'],
+    ['BL', 'blur', '32'],
+    ['SP', 'spread', '−8'],
+    ['E1', 'envelope top', 'BL + SP − Y = 12'],
+    ['E2', 'envelope side', 'BL + SP = 24'],
+    ['E3', 'envelope bottom', 'BL + SP + Y = 36'],
+  ]);
+})();
+</script>
+</body>
+</html>

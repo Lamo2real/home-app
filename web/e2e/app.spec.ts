@@ -304,3 +304,13 @@ test('topbar buttons keep a full tap target with a room focused', async ({ page 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('room tags on the 3D home are full 48 px tap targets', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('iphone'), 'room tags are hidden on the phone');
+  const tags = page.locator('.room-tag');
+  await expect(tags.first()).toBeVisible();
+  for (const b of await tags.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, h: r.height, w: r.width }; }))) {
+    expect(b.h, `${b.t}`).toBeGreaterThanOrEqual(47.5);
+    expect(b.w, `${b.t}`).toBeGreaterThanOrEqual(47.5);
+  }
+});

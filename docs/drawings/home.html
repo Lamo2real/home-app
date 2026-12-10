@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-HOME-001 · Home 3D overlays · dimensional drawing</title>
+<style>
+  :root { color-scheme: light; --ink: #000; --g1: #555; --g2: #8a8a8a; --g3: #c4c4c4; --g4: #e6e6e6; --g5: #f3f3f3; --paper: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: var(--paper); color: var(--ink); font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid var(--ink); border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid var(--ink); }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-top { grid-template-columns: 1fr 130px 70px 80px 80px 90px 220px; }
+  .tb-top > div { padding: 10px 12px; border-right: 0.8px solid var(--ink); }
+  .tb-top > div:last-child { border-right: 0; }
+  .lbl { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--g1); }
+  .val { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-top: 4px; }
+  .title { font-size: 26px; font-weight: 300; letter-spacing: .18em; text-transform: uppercase; }
+  .scope { font-size: 11px; letter-spacing: .04em; color: var(--g1); margin-top: 4px; }
+  .notes { padding: 12px 14px; font-size: 10.5px; line-height: 1.55; }
+  .notes h4 { margin: 0 0 6px; font-size: 10px; letter-spacing: .1em; font-weight: 700; }
+  .notes ol { margin: 0; padding-left: 18px; columns: 2; column-gap: 40px; }
+  .keys { grid-template-columns: repeat(7, 1fr); }
+  .keys > div { padding: 8px 12px; border-right: 0.8px solid var(--ink); font-size: 10.5px; }
+  .keys > div:last-child { border-right: 0; }
+  .keys b { letter-spacing: .06em; }
+  .keys span { display: block; color: var(--g1); margin-top: 2px; font-size: 10px; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--g1); margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .ol { fill: none; stroke: #000; stroke-width: 1.6; }
+  .ol2 { fill: none; stroke: #000; stroke-width: 1.1; }
+  .thin { fill: none; stroke: #000; stroke-width: .7; }
+  .ext { fill: none; stroke: #000; stroke-width: .55; }
+  .slot { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 4 3; }
+  .hug { fill: #e6e6e6; stroke: #000; stroke-width: 1.1; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: .9; }
+  .phantom { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 14 4; }
+  .env { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 10 3 2 3; }
+  .cl { fill: none; stroke: #8a8a8a; stroke-width: .6; stroke-dasharray: 12 3 2 3; }
+  .keep { stroke: #000; stroke-width: .7; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #333; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #555; }
+  .nt { font-size: 10.5px; }
+  .tt { font-size: 9.5px; letter-spacing: .04em; }
+  .th { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .bad { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-top">
+    <div><div class="title">Home · 3D overlays</div><div class="scope">Top bar, time-of-day control, live-sky readout and card, scene bar, lamp inspector (panel and sheet). Measured from the rendered UI at 402 and 1512 px.</div></div>
+    <div><div class="lbl">Dwg no.</div><div class="val">UI-HOME-001</div></div>
+    <div><div class="lbl">Rev</div><div class="val">B · fixes applied</div></div>
+    <div><div class="lbl">Sheets</div><div class="val">2</div></div>
+    <div><div class="lbl">Units</div><div class="val">CSS px</div></div>
+    <div><div class="lbl">Scale</div><div class="val">As noted</div></div>
+    <div><div class="lbl">Source</div><div class="val">app.css · Stage · Inspector · SkyReadout</div></div>
+  </div>
+  <div class="tb-row notes">
+    <h4>NOTES: (UNLESS OTHERWISE SPECIFIED)</h4>
+    <ol>
+      <li>Do not scale the drawing. Use the codes and the tables.</li>
+      <li>Units are CSS px at 1×; measured with getBoundingClientRect at 402×874 (P) and 1512×982 (D).</li>
+      <li>Slots are placeholders; no copy is specified. Text widths are never dimensioned.</li>
+      <li>Every dimension is a code; derived values are formulas with the result.</li>
+      <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+      <li>[TBD] = not defined by the source; drawn as a proportional schematic.</li>
+      <li>Grayscale only. Hatching marks keep-outs; dash-dot marks envelopes and centrelines.</li>
+      <li>Rev A marked ✕ where values broke the system. Rev B: all fixed in app.css and re-measured at 402 / 1512 px; fixed values read ✓.</li>
+    </ol>
+  </div>
+  <div class="tb-row keys">
+    <div><b>T1 · touch-min</b><span>48 (owner rule)</span></div>
+    <div><b>H3 · --ctl-h</b><span>2·(S4+B)+H2 = 48</span></div>
+    <div><b>H6 · scenebar-h</b><span>2·(S7+B)+H5 = 60</span></div>
+    <div><b>R4 · pill</b><span>h ÷ 2</span></div>
+    <div><b>R2 · r-inner</b><span>R1−B−S10 = 5</span></div>
+    <div><b>W1 · --panel-w</b><span>320 · 344 ≥1600</span></div>
+    <div><b>E3 · env-bottom</b><span>BL+SP+Y = 36</span></div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Home overlays, architecture | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Home overlays, architecture | 2</span></div>
+
+<script>
+let O = [], ID = '';
+const f = (n) => +n.toFixed(1);
+function begin(id) { ID = id; O = [];
+  O.push(`<defs><marker id="ar-${id}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,1.5 L10,5 L0,8.5z" fill="#000"/></marker>
+  <pattern id="ha-${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#000" stroke-width=".6"/></pattern></defs>`);
+  O.push(`<rect x="8" y="8" width="1684" height="1044" rx="16" fill="#fff" stroke="#000" stroke-width="1.2"/>`);
+}
+function end() { document.getElementById(ID).innerHTML = O.join(''); }
+const A = () => `marker-start="url(#ar-${ID})" marker-end="url(#ar-${ID})"`;
+function line(x1, y1, x2, y2, c = 'thin', extra = '') { O.push(`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" class="${c}" ${extra}/>`); }
+function rect(x, y, w, h, r, c = 'ol', extra = '') { O.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(Math.min(r, h / 2, w / 2))}" class="${c}" ${extra}/>`); }
+function text(x, y, s, c = 'dt', anchor = 'middle', extra = '') { O.push(`<text x="${f(x)}" y="${f(y)}" class="${c}" text-anchor="${anchor}" ${extra}>${s}</text>`); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'ext'); line(x + w, y, x, y + h, 'ext'); }
+function circ(cx, cy, r, c = 'ol', extra = '') { O.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" class="${c}" ${extra}/>`); }
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  const s1 = e1 < y ? 1 : -1, s2 = e2 < y ? 1 : -1;
+  line(x1, e1 + 3 * s1, x1, y + 5 * s1, 'ext'); line(x2, e2 + 3 * s2, x2, y + 5 * s2, 'ext');
+  if (Math.abs(x2 - x1) < 28) { line(x1 - 16, y, x1, y, 'thin', `marker-end="url(#ar-${ID})"`); line(x2 + 16, y, x2, y, 'thin', `marker-end="url(#ar-${ID})"`); line(x1, y, x2, y); }
+  else line(x1, y, x2, y, 'thin', A());
+  text((x1 + x2) / 2 + (o.dx || 0), y + (o.below ? 13 : -4) + (o.dy || 0), label);
+}
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  const s1 = e1 < x ? 1 : -1, s2 = e2 < x ? 1 : -1;
+  line(e1 + 3 * s1, y1, x + 5 * s1, y1, 'ext'); line(e2 + 3 * s2, y2, x + 5 * s2, y2, 'ext');
+  if (Math.abs(y2 - y1) < 28) { line(x, y1 - 14, x, y1, 'thin', `marker-end="url(#ar-${ID})"`); line(x, y2 + 14, x, y2, 'thin', `marker-end="url(#ar-${ID})"`); line(x, y1, x, y2); }
+  else line(x, y1, x, y2, 'thin', A());
+  const my = (y1 + y2) / 2 + 4 + (o.dy || 0);
+  if (o.side === 'l') text(x - 5, my, label, 'dt', 'end');
+  else if (o.side === 'r') text(x + 5, my, label, 'dt', 'start');
+  else text(x - 4, (y1 + y2) / 2, label, 'dt', 'middle', `transform="rotate(-90 ${f(x - 4)} ${f((y1 + y2) / 2)})"`);
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', 'fill="#000"'); line(px, py, ex, ey);
+  const sx = dir === 'r' ? ex + 14 : ex - 14; line(ex, ey, sx, ey);
+  text(dir === 'r' ? sx + 3 : sx - 3, ey + 3.5, label, 'dt', dir === 'r' ? 'start' : 'end');
+}
+function rad(cx, cy, r, q, label, len = 30) {
+  const k = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] }[q], d = Math.SQRT1_2;
+  const ccx = cx - k[0] * r, ccy = cy - k[1] * r; // arc centre
+  const px = ccx + k[0] * r * d, py = ccy + k[1] * r * d;
+  line(ccx, ccy, px + k[0] * len * d, py + k[1] * len * d, 'thin', `marker-end="url(#ar-${ID})"`.replace('marker-end', 'marker-start'));
+  const ex = px + k[0] * len * d, ey = py + k[1] * len * d;
+  line(ex, ey, ex + k[0] * 12, ey); text(ex + k[0] * 15, ey + 3.5, label, 'dt', k[0] > 0 ? 'start' : 'end');
+}
+function nb(x, y, n) { rect(x - 7, y - 7, 14, 14, 0, 'thin', 'fill="#fff"'); text(x, y + 3.5, n, 'tt'); }
+function bad(x, y, s, a = 'middle') { text(x, y, '✕ ' + s, 'bad', a); }
+function detailRef(cx, cy, r, label, lx, ly) { circ(cx, cy, r, 'slot'); const a = Math.atan2(ly - cy, lx - cx); line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ext'); text(lx, ly + (ly > cy ? 11 : -4), label, 'vs', 'middle', 'style="fill:#000;font-weight:700"'); }
+function title(x, y, t, s) { text(x, y, t, 'vt', 'start'); text(x, y + 13, s, 'vs', 'start'); }
+function table(x, y, ttl, rows) {
+  text(x, y, ttl, 'th', 'start'); y += 6; line(x, y, x + 224, y, 'ol2');
+  for (const [c, v, val] of rows) {
+    text(x + 3, y + 11.5, c, 'tt', 'start', 'style="font-weight:700"'); text(x + 40, y + 11.5, v, 'tt', 'start'); text(x + 221, y + 11.5, val, 'tt', 'end');
+    y += 16; line(x, y, x + 224, y, 'ext');
+  }
+  line(x + 37, y - rows.length * 16, x + 37, y, 'ext'); line(x + 126, y - rows.length * 16, x + 126, y, 'ext');
+  return y + 20;
+}
+function notes(x, y, list, w = 380) {
+  for (const [n, t] of list) {
+    if (n) nb(x + 7, y - 3.5, n);
+    const words = t.split(' '); let ln = '', yy = y; const tx = x + (n ? 20 : 0), max = n ? 62 : 66;
+    for (const wd of words) { if ((ln + ' ' + wd).length > max) { text(tx, yy, ln.trim(), 'nt', 'start'); yy += 13; ln = ''; } ln += ' ' + wd; }
+    text(tx, yy, ln.trim(), 'nt', 'start'); y = yy + 18;
+  }
+  return y;
+}
+
+/* ===================== SHEET 1 · stage plans, top bar, scene bar, live sky ===================== */
+begin('s1');
+text(30, 40, 'NOTES', 'th', 'start');
+let ny = notes(30, 62, [
+  [0, 'All overlays sit in the stage (the 3D view), absolutely positioned; pointer-events pass through to the canvas except on controls.'],
+  [1, 'Top bar: align-items centre, every control H3 = --ctl-h 48. Desktop one row; below 480 px the time group wraps to its own full-width row.'],
+  [2, 'Time group: 6 segments (Live + 5 moods). Labels show at ≥1200 px only; below that each segment is icon-only.'],
+  [3, 'Live readout chip: right-aligned under the top bar; opens the live-sky card below it (SEE DETAIL C).'],
+  [4, 'Scene bar: centred pill ≥768; on phone it becomes a full-width scroller of separate glass chips.'],
+  [5, 'Lamp inspector replaces the readout and the scene bar while a lamp is selected (SEE SHEET 2).'],
+  [0, 'Sibling controls in one row share --ctl-h = T1 = 48; panels below sit at --below-bar = S1 + H3 + S6. ✓'],
+]);
+
+// ---------- desktop plan (stage 1224 × 982 at 0.55) ----------
+const d = { ox: 450, oy: 100, s: 0.5 };
+const D = (x) => d.ox + x * d.s, DY = (y) => d.oy + y * d.s;
+title(450, 40, 'Plan · stage, desktop', 'SCALE 0.5:1 · D 1512×982 · STAGE = VIEWPORT − SIDEBAR 288');
+rect(D(0), DY(0), 1224 * d.s, 982 * d.s, 0, 'ol');
+line(D(612), DY(0) - 8, D(612), DY(982) + 8, 'cl');
+// top bar
+rect(D(14), DY(12), 119 * d.s, 48 * d.s, 99, 'hug'); circ(D(32), DY(36), 2.2, '', 'fill="#000"'); rect(D(44), DY(27), 76 * d.s, 18 * d.s, 0, 'slot');
+rect(D(588.6), DY(12), 509.4 * d.s, 48 * d.s, 99, 'hug');
+{ let x = 592.6; for (const w of [63.5, 83.5, 97.8, 80.1, 95.1, 71.4]) { rect(D(x), DY(16), w * d.s, 40 * d.s, 99, x === 592.6 ? 'inset' : 'slot'); x += w + 2; } }
+rect(D(1106), DY(12), 48 * d.s, 48 * d.s, 99, 'hug'); rect(D(1162), DY(12), 48 * d.s, 48 * d.s, 99, 'hug');
+nb(D(14) - 12, DY(36), 1); nb(D(588.6) - 12, DY(36) + 16, 2);
+// live sky chip + card
+rect(D(830.3), DY(68), 379.7 * d.s, 48 * d.s, 99, 'hug'); nb(D(830.3) - 12, DY(92), 3);
+rect(D(890), DY(124), 320 * d.s, 485 * d.s, 22 * d.s, 'ol2');
+text(D(1050), DY(360), 'LIVE-SKY CARD · HUG', 'sl');
+detailRef(D(1040), DY(200), 34, 'DETAIL C', D(1040) - 150, DY(200) + 10);
+// scene bar
+rect(D(264.1), DY(910), 695.8 * d.s, 60 * d.s, 99, 'hug');
+{ let x = 270.1; for (const w of [100.2, 82.1, 86.8, 98.9, 90.8, 114.4, 86.6]) { rect(D(x), DY(916), w * d.s, 48 * d.s, 99, 'slot'); circ(D(x + 19), DY(940), 18 * d.s / 2, 'ol2'); x += w + 4; } }
+nb(D(264.1) - 12, DY(940), 4);
+detailRef(D(612), DY(940), 26, 'DETAIL B', D(612) + 20, DY(880));
+detailRef(D(860), DY(36), 26, 'DETAIL A', D(780), DY(130));
+// lamp hotspots (phantom)
+for (const [x, y] of [[420, 420], [560, 470], [700, 380], [640, 560], [480, 600]]) circ(D(x), DY(y), 24 * d.s, 'phantom');
+text(D(560), DY(660), 'LAMP HOTSPOTS · Z4 · POSITION FROM 3D', 'sl');
+// dims (desktop)
+dimH(D(0), D(14), DY(0) - 22, DY(12), DY(0), 'S2', { dx: -12 });
+dimH(D(1210), D(1224), DY(0) - 22, DY(12), DY(0), 'S2', { dx: 12 });
+dimH(D(0), D(1224), DY(982) + 34, DY(982), DY(982), 'STAGE W = VW − SIDEBAR = 1224 · FILL', { below: true });
+dimV(DY(0), DY(12), D(1224) + 22, D(1210), D(1224), 'S1', { side: 'r' });
+dimV(DY(60), DY(68), D(1224) + 22, D(1210), D(1210), 'S14 = 8 ✓', { side: 'r' });
+dimV(DY(116), DY(124), D(1224) + 22, D(1210), D(1210), 'S6', { side: 'r' });
+dimV(DY(970), DY(982), D(1224) + 22, D(960), D(1224), 'S9 = 12 ✓', { side: 'r' });
+dimV(DY(0), DY(982), D(0) - 22, D(0), D(0), 'STAGE H = VH = 982 · FILL');
+dimH(D(830.3), D(1210), DY(124) + 300 * d.s, DY(116), DY(124), '');
+text(D(1020), DY(124) + 300 * d.s + 12, 'W3 · ≤ min(520, FILL)', 'dt');
+dimH(D(890), D(1210), DY(609) + 18, DY(609), DY(609), 'W2 = W1 = 320 ✓', { below: true });
+
+// ---------- phone plan (402 × 810 stage at 0.6) ----------
+const p = { ox: 1190, oy: 100, s: 0.5 };
+const P = (x) => p.ox + x * p.s, PY = (y) => p.oy + y * p.s;
+title(1190, 40, 'Plan · stage, phone', 'SCALE 0.5:1 · P 402×874 · TAB BAR 64 BELOW');
+rect(P(0), PY(0), 402 * p.s, 810 * p.s, 0, 'ol');
+rect(P(0), PY(810), 402 * p.s, 64 * p.s, 0, 'phantom'); text(P(201), PY(846), 'TAB BAR · H 64 + SAFE-B', 'sl');
+rect(P(12), PY(12), 111 * p.s, 48 * p.s, 99, 'hug'); text(P(67), PY(39), 'FLEX', 'sl');
+rect(P(288), PY(12), 48 * p.s, 48 * p.s, 99, 'hug'); rect(P(342), PY(12), 48 * p.s, 48 * p.s, 99, 'hug');
+rect(P(12), PY(68), 378 * p.s, 48 * p.s, 99, 'hug');
+for (let i = 0; i < 6; i++) rect(P(16 + i * 62), PY(72), 60 * p.s, 40 * p.s, 99, i ? 'slot' : 'inset');
+
+rect(P(12), PY(124), 378 * p.s, 48 * p.s, 99, 'hug');
+{ let x = 12; for (const w of [102.2, 84.1, 88.8, 100.9]) { rect(P(x), PY(750), w * p.s, 48 * p.s, 99, 'hug'); x += w + 6; } }
+rect(P(0), PY(750), 402 * p.s, 48 * p.s, 0, 'phantom');
+dimH(P(0), P(12), PY(0) - 22, PY(12), PY(0), 'S2ᴾ = 12', { dx: -10 });
+dimH(P(0), P(12), PY(750) + 40, PY(798), PY(798), 'S2ᴾ = 12 ✓ (scroll-padding)', { below: true, dx: 40 });
+dimV(PY(798), PY(810), P(402) + 18, P(392), P(402), 'S9ᴾ = 12', { side: 'r' });
+dimV(PY(116), PY(124), P(402) + 18, P(390), P(390), 'S14ᴾ = 8 ✓', { side: 'r' });
+dimV(PY(0), PY(810), P(0) - 20, P(0), P(0), 'STAGE H = VH − 64 = 810');
+dimH(P(0), P(402), PY(874) + 30, PY(874), PY(874), 'VW = 402 · FILL', { below: true });
+text(P(54), PY(12) - 6, 'DOT 7×7 ✓', 'tt');
+
+// ---------- DETAIL A · top bar cluster 2:1 ----------
+const a = { ox: 470, oy: 760, s: 2 };
+const AX = (x) => a.ox + x * a.s, AY = (y) => a.oy + y * a.s;
+title(450, 712, 'Detail A · top bar row', 'SCALE 2:1 · ROW ALIGN CENTRE · CENTRELINE Y = S1 + H3 ÷ 2 = 36');
+line(AX(-8), AY(36), AX(240), AY(36), 'cl');
+// status chip (schematic width)
+rect(AX(0), AY(12), 70 * a.s, 48 * a.s, 99, 'hug'); circ(AX(17.5), AY(36), 7, '', 'fill="#000"'); rect(AX(30), AY(26.6), 28 * a.s, 18.8 * a.s, 0, 'slot');
+text(AX(44), AY(36) + 3, 'LABEL · FLEX', 'sl');
+// segmented: 2 segs shown
+rect(AX(78), AY(12), 90 * a.s, 48 * a.s, 99, 'hug');
+rect(AX(82), AY(16), 40 * a.s, 40 * a.s, 99, 'inset'); xbox(AX(94), AY(28), 16 * a.s, 16 * a.s);
+rect(AX(124), AY(16), 40 * a.s, 40 * a.s, 99, 'slot'); xbox(AX(136), AY(28), 16 * a.s, 16 * a.s);
+rect(AX(124), AY(12), 40 * a.s, 48 * a.s, 0, 'phantom');
+// icon chip
+rect(AX(176), AY(12), 48 * a.s, 48 * a.s, 99, 'hug'); xbox(AX(192), AY(28), 16 * a.s, 16 * a.s);
+// dims A
+dimV(AY(12), AY(60), AX(0) - 16, AX(0), AX(0), 'H1 = --ctl-h 48 ✓');
+dimV(AY(12), AY(60), AX(78) - 10, AX(78), AX(78), 'H3');
+dimV(AY(16), AY(56), AX(168) + 12, AX(164), AX(164), 'H2 = 40 · HIT 48 ✓', { side: 'r' });
+dimH(AX(78), AX(82), AY(12) - 18, AY(16), AY(12), 'S4+B', { dx: -14 });
+dimH(AX(122), AX(124), AY(60) + 18, AY(56), AY(56), 'S5', { below: true });
+dimH(AX(70), AX(78), AY(60) + 40, AY(60), AY(60), 'S3', { below: true });
+dimH(AX(192), AX(208), AY(12) - 18, AY(28), AY(28), 'I1');
+dimH(AX(176), AX(224), AY(60) + 40, AY(60), AY(60), 'Z3 = 48 ✓', { below: true });
+callout(AX(176), AY(12), AX(160), AY(12) - 36, 'R4 = h÷2', 'l');
+text(AX(41), AY(12) - 10, 'ALL TOPS 12 ✓', 'tt');
+text(AX(110), AY(60) + 72, 'R4 seg = R4 group − S4 − B = 24 − 3 − 1 = 20 ✓ CONCENTRIC', 'tt');
+
+// ---------- DETAIL B · scene bar 2:1 ----------
+const b = { ox: 1000, oy: 760, s: 2 };
+const BX = (x) => b.ox + x * b.s, BY = (y) => b.oy + y * b.s;
+title(990, 712, 'Detail B · scene bar (desktop)', 'SCALE 2:1 · PILL GROUP · H6 = 2·(S7+B)+H5 = 60');
+rect(BX(0), BY(0), 150 * b.s, 60 * b.s, 99, 'hug');
+rect(BX(6), BY(6), 70 * b.s, 48 * b.s, 99, 'inset'); circ(BX(25), BY(30), 9 * b.s, 'ol2'); rect(BX(40), BY(20.6), 26 * b.s, 18.8 * b.s, 0, 'slot');
+rect(BX(80), BY(6), 64 * b.s, 48 * b.s, 99, 'slot'); circ(BX(99), BY(30), 9 * b.s, 'ol2');
+line(BX(-6), BY(30), BX(156), BY(30), 'cl');
+dimV(BY(0), BY(60), BX(0) - 16, BX(0), BX(0), 'H6 = 60');
+dimV(BY(6), BY(54), BX(150) + 14, BX(144), BX(144), 'H5 = 48 ✓', { side: 'r' });
+dimH(BX(0), BX(6), BY(0) - 16, BY(6), BY(0), 'S7+B', { dx: -14 });
+dimH(BX(76), BX(80), BY(60) + 16, BY(54), BY(54), 'S8', { below: true });
+dimH(BX(6), BX(16), BY(60) + 40, BY(54), BY(30), 'S13ᶜ = 10', { below: true, dx: -10 });
+dimH(BX(16), BX(34), BY(0) - 16, BY(21), BY(21), 'Z6');
+
+text(BX(75), BY(60) + 72, 'R4 chip = 30 − S7 − B = 24 ✓ CONCENTRIC', 'tt');
+
+// ---------- DETAIL C · live-sky card 0.8:1 ----------
+const c = { ox: 50, oy: 560, s: 0.8 };
+const CX = (x) => c.ox + x * c.s, CY = (y) => c.oy + y * c.s;
+title(30, ny + 10, 'Detail C · live-sky card', 'SCALE 0.8:1 · D · CARD HUG, ROWS FILL');
+c.oy = ny + 60;
+rect(CX(0), CY(0), 320 * c.s, 485 * c.s, 22 * c.s, 'ol');
+rect(CX(17), CY(15), 264 * c.s, 20.4 * c.s, 0, 'slot'); text(CX(17) + 4, CY(15) + 12, 'TITLE SLOT · FLEX', 'sl', 'start');
+rect(CX(17), CY(38.4), 264 * c.s, 36.4 * c.s, 0, 'slot'); text(CX(17) + 4, CY(38.4) + 14, 'META SLOT · FLEX · WRAPS', 'sl', 'start');
+circ(CX(287), CY(33), 24 * c.s, 'hug'); xbox(CX(279), CY(25), 16 * c.s, 16 * c.s);
+for (let i = 0; i < 7; i++) { const y = 86.8 + i * 33.85; line(CX(17), CY(y), CX(323), CY(y), 'ext'); rect(CX(17), CY(y + 7), 80 * c.s, 18.8 * c.s, 0, 'slot'); rect(CX(253), CY(y + 7), 70 * c.s, 18.8 * c.s, 0, 'slot'); }
+text(CX(57), CY(86.8 + 21), 'LABEL', 'sl'); text(CX(288), CY(86.8 + 21), 'VALUE', 'sl');
+rect(CX(17), CY(333.7), 306 * c.s, 32.8 * c.s, 10 * c.s, 'inset'); text(CX(170), CY(353), 'NOTE SLOT · FILL', 'sl');
+rect(CX(5), CY(376.5), 98.6 * c.s, 48 * c.s, 12 * c.s, 'hug'); text(CX(54), CY(404), 'ACTION · HUG', 'sl');
+rect(CX(17), CY(432.5), 286 * c.s, 33.6 * c.s, 0, 'slot'); text(CX(160), CY(453), 'SOURCE SLOT · FILL', 'sl');
+dimV(CY(0), CY(17), CX(320) + 14, CX(303), CX(320), 'S10+B = 17 ✓', { side: 'r' });
+dimH(CX(303), CX(320), CY(0) - 12, CY(17), CY(0), 'S10+B', { dx: 16 });
+dimH(CX(0), CX(17), CY(485) + 14, CY(485), CY(485), 'S10+B', { below: true, dx: -14 });
+dimV(CY(9), CY(57), CX(320) + 14, CX(311), CX(311), 'Z2 = 48 (−8 MARGIN) ✓', { side: 'r' });
+dimV(CY(86.8), CY(120.65), CX(320) + 14, CX(303), CX(303), 'ROW', { side: 'r' });
+dimV(CY(376.5), CY(424.5), CX(320) + 14, CX(103.6), CX(320), 'H9 = 48 ✓', { side: 'r' });
+dimH(CX(0), CX(320), CY(485) + 36, CY(485), CY(485), 'W2 = min(--panel-w, FILL) = 320 ✓', { below: true });
+rad(CX(320), CY(485), 22 * c.s, 'br', 'R1', 18);
+
+// ---------- tables (sheet 1) ----------
+let ty = 40;
+ty = table(1460, ty + 0, 'Spacing', [
+  ['S1', 'topbar-top', '12 + safe-t'], ['S2', '--gutter D', '14'], ['S2ᴾ', '--gutter-p P', '12 ✓'], ['S3', 'topbar-gap', '8 · P 6 (row 8)'],
+  ['S4', 'seg-group-pad', '3'], ['S5', 'seg-gap', '2'], ['S6', 'sky-row-gap', '8'], ['S7', 'scenebar-pad', '5'],
+  ['S8', 'scene-gap', '4 · P 6'], ['S9', 'stage-bottom', '12 · P 12 ✓'], ['S10', 'card-pad', '16 (sky + insp) ✓'],
+  ['S13ᶜ', 'chip-lead-pad', '10'], ['S14', '--below-bar gap', '8 (D 68 · P 124) ✓'],
+]);
+ty = table(1460, ty, 'Size', [
+  ['T1', '--tap', '48'], ['H1', 'chip-h', '--ctl-h 48 ✓'], ['H2', 'seg-h', '40 + hit 48 ✓'], ['H3', '--ctl-h', '2·(S4+B)+H2 = 48'],
+  ['H4', 'sky-chip-h', '48 ✓'], ['H5', 'scene-chip-h', '48 ✓'], ['H6', 'scenebar-h', '2·(S7+B)+H5 = 60'],
+  ['H9', 'card btn-h', '48 ✓'], ['Z2', 'close', '48 ✓'], ['Z3', 'icon-chip', '48 ✓'],
+  ['Z4', 'hotspot', '48 ✓'], ['Z6', 'scene-swatch', '18'], ['I1', 'icon', '16 (close 16 ✓)'],
+  ['W2', 'sky-card-w', 'min(--panel-w, FILL) ✓'], ['W3', 'sky-chip-max', 'min(520, FILL)'],
+]);
+ty = table(1460, ty, 'Viewport', [
+  ['VW', 'D / P', '1512 / 402'], ['SB', 'sidebar ≥1440', '288'], ['V1', 'safe-t', 'env() · [TBD] device'], ['V2', 'safe-b', 'env() · [TBD] device'],
+]);
+end();
+
+/* ===================== SHEET 2 · inspector, radii, envelope, layers, audit ===================== */
+begin('s2');
+text(30, 40, 'NOTES', 'th', 'start');
+let ny2 = notes(30, 62, [
+  [6, 'Inspector panel ≥768: right S2ᴵ, top S15, width W1. Phone: bottom sheet over the stage, full width, top corners R1.'],
+  [7, 'Head row: lead orb Z1 · title + meta FLEX · trailing switch HUG. Row centres on one centreline (✓ measured).'],
+  [8, 'Fields: label/value row, gap S12, slider track H7 = hit area. Colour swatches only for colour lamps.'],
+  [9, 'Footer: status META FLEX, ghost action HUG pushed to the end with margin-right −12, so its visible label ends on the content edge. ✓'],
+  [0, 'Text and icons were checked for vertical centring in every chip, segment and button: all within 0.1 px.'],
+  [0, 'SEE SHEET 1 for the stage plans, top bar and scene bar.'],
+]);
+
+// ---------- inspector desktop 1.3:1 ----------
+const i = { ox: 470, oy: 112, s: 1.3 };
+const IX = (x) => i.ox + x * i.s, IY = (y) => i.oy + y * i.s;
+title(450, 40, 'Inspector · panel (desktop)', 'SCALE 1.3:1 · D · W1 = 320 · HUG HEIGHT');
+rect(IX(0), IY(0), 320 * i.s, 312.7 * i.s, 22 * i.s, 'ol');
+rect(IX(17), IY(17), 44 * i.s, 44 * i.s, 5 * i.s, 'hug'); xbox(IX(29), IY(29), 20 * i.s, 20 * i.s);
+rect(IX(73), IY(19.4), 167 * i.s, 20.4 * i.s, 0, 'slot'); text(IX(73) + 4, IY(19.4) + 16, 'TITLE SLOT · FLEX', 'sl', 'start');
+rect(IX(73), IY(39.8), 167 * i.s, 18.8 * i.s, 0, 'slot'); text(IX(73) + 4, IY(39.8) + 15, 'META SLOT · FLEX', 'sl', 'start');
+rect(IX(252), IY(23.5), 51 * i.s, 31 * i.s, 99, 'hug'); circ(IX(287.5), IY(39), 13.5 * i.s, 'ol2'); rect(IX(252), IY(15), 51 * i.s, 48 * i.s, 0, 'phantom');
+line(IX(5), IY(39), IX(315), IY(39), 'cl');
+for (const fy of [79, 163.8]) {
+  rect(IX(17), IY(fy), 90 * i.s, 18.8 * i.s, 0, 'slot'); text(IX(62), IY(fy) + 15, 'LABEL', 'sl');
+  rect(IX(243), IY(fy), 60 * i.s, 18.8 * i.s, 0, 'slot'); text(IX(273), IY(fy) + 15, 'VALUE', 'sl');
+  rect(IX(17), IY(fy + 26.8), 286 * i.s, 48 * i.s, 12 * i.s, 'inset'); rect(IX(150), IY(fy + 36.8), 6 * i.s, 28 * i.s, 3 * i.s, 'hug');
+}
+line(IX(17), IY(248.7), IX(303), IY(248.7), 'ol2');
+rect(IX(17), IY(269), 140 * i.s, 17.4 * i.s, 0, 'slot'); text(IX(87), IY(269) + 15, 'META SLOT · FLEX', 'sl');
+rect(IX(233.8), IY(255.7), 81.2 * i.s, 48 * i.s, 12 * i.s, 'slot'); xbox(IX(246.8), IY(272.7), 14 * i.s, 14 * i.s); text(IX(287), IY(279.7) + 4, 'ACTION', 'sl');
+nb(IX(0) - 14, IY(39), 7); nb(IX(0) - 14, IY(140), 8); nb(IX(0) - 14, IY(280), 9);
+// dims
+dimH(IX(0), IX(17), IY(0) - 14, IY(17), IY(0), 'S10+B', { dx: -18 });
+dimH(IX(61), IX(73), IY(0) - 14, IY(17), IY(19), 'S11', { dx: 0 });
+dimH(IX(17), IX(61), IY(0) - 34, IY(17), IY(17), 'Z1 = 44');
+dimH(IX(252), IX(303), IY(0) - 14, IY(23.5), IY(23.5), 'W8 = 51');
+dimH(IX(0), IX(320), IY(312.7) + 44, IY(312.7), IY(312.7), 'W1 = 320 (344 ≥1600) · FIXED', { below: true });
+dimV(IY(15), IY(63), IX(320) + 14, IX(303), IX(303), 'H8 31 · HIT 48 ✓', { side: 'r' });
+dimV(IY(61), IY(79), IX(320) + 14, IX(303), IX(303), 'S12', { side: 'r' });
+dimV(IY(97.8), IY(105.8), IX(320) + 14, IX(303), IX(303), 'S12ʰ', { side: 'r', dy: 2 });
+dimV(IY(105.8), IY(153.8), IX(320) + 14, IX(303), IX(303), 'H7 = 48 ✓', { side: 'r' });
+dimV(IY(230.7), IY(248.7), IX(320) + 14, IX(303), IX(303), 'S12', { side: 'r' });
+dimV(IY(248.7), IY(263.7), IX(320) + 14, IX(303), IX(303), 'S10ᶠ = 14', { side: 'r', dy: 2 });
+dimV(IY(255.7), IY(303.7), IX(320) + 14, IX(303), IX(303), 'H9 = 48 ✓', { side: 'r' });
+dimV(IY(0), IY(312.7), IX(0) - 34, IX(0), IX(0), 'HUG (REF · 493.5 WITH COLOUR)');
+text(IX(240), IY(312.7) + 20, 'LABEL EDGE = CONTENT EDGE ✓', 'tt');
+rad(IX(0), IY(0), 22 * i.s, 'tl', 'R1', 16);
+callout(IX(17) + 3, IY(17) + 3, IX(-10), IY(92), 'R2 = R1−B−S10 = 5 ✓', 'l');
+detailRef(IX(30), IY(30), 26, 'DETAIL D', IX(-62), IY(110));
+rad(IX(303), IY(145.8), 12 * i.s, 'br', 'R3', 14);
+
+// ---------- phone sheet 0.85:1 ----------
+const q = { ox: 1010, oy: 90, s: 0.85 };
+const QX = (x) => q.ox + x * q.s, QY = (y) => q.oy + y * q.s;
+title(990, 40, 'Inspector · sheet (phone)', 'SCALE 0.85:1 · P · FILL WIDTH · MAX-H 78 %');
+rect(QX(0), QY(0), 402 * q.s, 322.7 * q.s, 0, 'phantom');
+O.push(`<path d="M${QX(0)},${QY(322.7)} V${QY(22 * 1)} Q${QX(0)},${QY(0)} ${QX(22)},${QY(0)} H${QX(380)} Q${QX(402)},${QY(0)} ${QX(402)},${QY(22)} V${QY(322.7)}" class="ol"/>`);
+rect(QX(183), QY(9), 36 * q.s, 5 * q.s, 3, 'hug');
+rect(QX(19), QY(26), 44 * q.s, 44 * q.s, 5 * q.s, 'hug'); rect(QX(75), QY(28), 245 * q.s, 39 * q.s, 0, 'slot'); text(QX(197), QY(52), 'TITLE + META · FLEX', 'sl');
+rect(QX(332), QY(32.5), 51 * q.s, 31 * q.s, 99, 'hug');
+rect(QX(19), QY(114.8), 364 * q.s, 48 * q.s, 12 * q.s, 'inset'); rect(QX(19), QY(199.7), 364 * q.s, 48 * q.s, 12 * q.s, 'inset');
+line(QX(19), QY(257.7), QX(383), QY(257.7), 'ol2'); rect(QX(313.8), QY(264.7), 81.2 * q.s, 48 * q.s, 12 * q.s, 'slot');
+rect(QX(0), QY(322.7), 402 * q.s, 20, 0, 'phantom'); text(QX(201), QY(322.7) + 14, 'TAB BAR (CARRIES SAFE-B)', 'sl');
+dimH(QX(0), QX(19), QY(0) - 14, QY(26), QY(0), 'S10ᴾ+B = 19', { dx: -30 });
+dimH(QX(183), QX(219), QY(0) - 14, QY(9), QY(9), 'GRAB 36×5');
+dimV(QY(0), QY(9), QX(402) + 14, QX(219), QX(402), '8+B', { side: 'r' });
+dimV(QY(304.7), QY(322.7), QX(402) + 14, QX(383), QX(402), '18 ✓', { side: 'r' });
+dimH(QX(0), QX(402), QY(322.7) + 50, QY(342), QY(342), 'FILL = VW', { below: true });
+rad(QX(0), QY(0), 22 * q.s, 'tl', 'R1', 14);
+text(QX(0), QY(322.7) + 84, 'BOTTOM PAD 18 ✓ · THE TAB BAR BELOW CARRIES V2', 'tt', 'start');
+
+// ---------- DETAIL D · nested corner 4:1 ----------
+const k = { ox: 1010, oy: 540, s: 4 };
+const KX = (x) => k.ox + x * k.s, KY = (y) => k.oy + y * k.s;
+title(990, 492, 'Detail D · nested corner', 'SCALE 4:1 · SHARED CENTRE · R2 = R1 − B − S10');
+O.push(`<path d="M${KX(0)},${KY(48)} V${KY(22)} A${22 * k.s},${22 * k.s} 0 0 1 ${KX(22)},${KY(0)} H${KX(60)}" class="ol"/>`);
+O.push(`<path d="M${KX(1)},${KY(48)} V${KY(22)} A${21 * k.s},${21 * k.s} 0 0 1 ${KX(22)},${KY(1)} H${KX(60)}" class="thin"/>`);
+// expected inner corner (R2 = 5) concentric
+O.push(`<path d="M${KX(17)},${KY(48)} V${KY(22)} A${5 * k.s},${5 * k.s} 0 0 1 ${KX(22)},${KY(17)} H${KX(60)}" class="ol2"/>`);
+// measured orb corner (14)
+circ(KX(22), KY(22), 2, '', 'fill="#000"'); line(KX(22), KY(22), KX(22) - 22 * k.s * Math.SQRT1_2, KY(22) - 22 * k.s * Math.SQRT1_2, 'ext');
+dimH(KX(0), KX(1), KY(48) + 16, KY(48), KY(48), 'B', { below: true });
+dimH(KX(1), KX(17), KY(48) + 16, KY(48), KY(48), 'S10', { below: true, dx: 10 });
+text(KX(62), KY(10), 'R1 = 22', 'dt', 'start'); text(KX(62), KY(18), 'R2 EXP = R1−B−S10 = 5 (DASH)', 'dt', 'start');
+text(KX(62), KY(26), 'R2 MEASURED = 5 ✓', 'dt', 'start');
+
+// ---------- radius details ----------
+title(990, 790, 'Radius details', 'SCALE 2:1 · ONE QUARTER-ARC PER RADIUS');
+{ let x = 1000; for (const [r, lab] of [[22, 'R1 card 22'], [5, 'R2 orb 5 ✓'], [12, 'R3 slider 12'], [10, 'R5 note/btn 10']]) {
+  const s = 2, y0 = 830; O.push(`<path d="M${x},${y0 + 50} V${y0 + r * s} A${r * s},${r * s} 0 0 1 ${x + r * s},${y0} H${x + 54}" class="ol"/>`);
+  circ(x + r * s, y0 + r * s, 1.6, '', 'fill="#000"'); text(x + 27, y0 + 70, lab, 'dt'); x += 100; } }
+text(1000, 930, 'R4 pill = h ÷ 2 on every chip, segment, group and switch.', 'tt', 'start');
+
+// ---------- exploded layers ----------
+title(30, ny2 + 6, 'Layer stack · exploded', 'AXONOMETRIC · NOT TO SCALE');
+{ const tx = 260, ty0 = ny2 + 330; const layers = [['canvas (3D) · FILL', 0, 'inset'], ['hotspots + room tags · overlay', 70, 'slot'], ['top bar · sky row · scene bar · z10/11', 140, 'hug'], ['inspector · z20', 210, 'ol2']];
+  for (const [lab, z, cls] of layers) { const s = 0.9;
+    O.push(`<g transform="matrix(${.94 * s},${.17 * s},${-.34 * s},${.47 * s},${tx},${ty0 - z})"><rect x="-120" y="-90" width="240" height="180" class="${cls}" style="vector-effect:non-scaling-stroke"/></g>`);
+    line(40, ty0 - z, tx - 40, ty0 - z, 'ext'); text(40, ty0 - z - 4, lab, 'sl', 'start'); }
+}
+
+// ---------- shadow envelope ----------
+title(470, 640, 'Shadow envelope · glass', 'SCALE 1:1 · --shadow 0 12 32 −8 · Y 12 · BL 32 · SP −8');
+{ const x = 560, y = 700, w = 200, h = 120;
+  rect(x - 24, y - 12, w + 48, h + 48, 22 + 24, 'env');
+  rect(x, y, w, h, 22, 'ol', `fill="url(#ha-s2)"`); rect(x, y, w, h, 22, 'ol');
+  dimV(y - 12, y, x + w + 40, x + w, x + w, 'E1 = BL+SP−Y = 12', { side: 'r' });
+  dimH(x + w, x + w + 24, y + h / 2, x + w, x + w, 'E2 = BL+SP = 24', { dx: 60 });
+  dimV(y + h, y + h + 36, x + w + 40, x + w, x + w, 'E3 = BL+SP+Y = 36', { side: 'r' });
+  text(x + w / 2, y + h / 2 + 4, 'GLASS SURFACE · R1 OR R4', 'sl');
+}
+
+// ---------- tables (sheet 2) ----------
+let t2 = 40;
+t2 = table(1460, t2, 'Spacing (inspector)', [
+  ['S2ᴵ', 'insp-right', '--gutter 14 ✓'], ['S15', 'insp-top', '--below-bar 68 ✓'], ['S10', 'card-pad', '16'], ['S10ᴾ', 'sheet-pad', '8 / 18 / 18 ✓'],
+  ['S11', 'head-gap', '12'], ['S12', 'field-gap', '18'], ['S12ʰ', 'label→track', '8'], ['S10ᶠ', 'foot-pad-top', '14'],
+]);
+t2 = table(1460, t2, 'Size (inspector)', [
+  ['W1', '--panel-w', '320 · 344'], ['Z1', 'lamp-orb', '44'], ['I3', 'orb-icon', '20'], ['W8×H8', 'switch', '51 × 31 · hit 48 ✓'],
+  ['H7', 'slider-track', '48 ✓'], ['Z5', 'colour-swatch', '48, gap 8 ✓'], ['H9', 'foot btn', '48 ✓'],
+]);
+t2 = table(1460, t2, 'Radius', [
+  ['R1', 'card (--radius-l)', '22'], ['R2', 'orb (derived)', 'R1−B−S10 = 5 ✓'], ['R3', 'slider (--radius-m)', '12'], ['R4', 'pill', 'h ÷ 2'], ['R5', 'note · btn-small', '10'], ['B', 'border', '1'],
+]);
+t2 = table(1460, t2, 'Shadow', [
+  ['Y', 'offset-y', '12'], ['BL', 'blur', '32'], ['SP', 'spread', '−8'], ['E1', 'top', 'BL+SP−Y = 12'], ['E2', 'side', 'BL+SP = 24'], ['E3', 'bottom', 'BL+SP+Y = 36'],
+]);
+t2 = table(1460, t2, 'Touch audit (T1 = 48)', [
+  ['Z3', 'icon chips', '36 → 48 ✓'], ['H2', 'time segment', '30 → 40 + hit 48 ✓'], ['H4', 'sky chip', '32 → 48 ✓'], ['Z2', 'card close', '32 → 48 ✓'],
+  ['H5', 'scene chip', '38 → 48 ✓'], ['H9', 'Close · Location', '32 → 48 ✓'], ['W8×H8', 'switch', '51×31 → hit 48 ✓'], ['Z4', 'hotspot', '44 → 48 ✓'], ['Z5', 'colour swatch', '34 → 48 ✓'], ['—', 'scope-note', '22 → hit 48 ✓'],
+]);
+end();
+</script>
+</body>
+</html>

@@ -244,14 +244,16 @@ test('a failed return from Philips says what to do next', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Connect my lights' })).toBeEnabled();
 });
 
-test('the browser’s back and forward move between the list and a screen', async ({ page }) => {
+test('the browser’s back and forward move between the list and a screen', async ({ page }, info) => {
   await page.goto('/settings?demo=1');
   await row(page, 'Sun and weather').click();
   await expect(title(page, 'Sun and weather')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\?demo=1$|\/settings$/);
   await expect(list(page)).toBeVisible();
-  await expect(page.locator('#set-screen-h')).toHaveCount(0);
+  // The phone shows the list alone; a computer opens the first row (My lights) beside it.
+  if (isPhone(info.project.name)) await expect(page.locator('#set-screen-h')).toHaveCount(0);
+  else await expect(page.locator('#set-screen-h')).toHaveText('My lights');
   await page.goForward();
   await expect(page).toHaveURL(/\/settings\/sun$/);
   await expect(title(page, 'Sun and weather')).toBeVisible();

@@ -5,12 +5,14 @@ import {
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { matchRooms } from '../../lib/placement';
 import { useInstall } from '../../lib/install';
+import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 import { settingsPath } from './routes';
+import { SoundSettings } from './Sounds';
 
 export type SettingsProps = { email?: string; onSignOut?: () => void; onSignIn?: () => void };
 export type Tone = 'ok' | 'warn' | 'idle' | 'info';
@@ -68,20 +70,22 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
   const hueResult = params.get('hue');
 
   // Back from Philips: the boot in main.tsx already ran on this load and saw the link. Only tidy the URL.
+  // The Hue connection completed (or didn't): say so with a sound, once.
   useEffect(() => {
-    if (hueResult === 'linked') history.replaceState(null, '', settingsPath('lights'));
+    if (hueResult === 'linked') { playSound('success'); history.replaceState(null, '', settingsPath('lights')); }
+    if (hueResult === 'error') playSound('error');
   }, [hueResult]);
 
   const connect = async () => {
     setBusy(true); setError(null);
     try { location.assign(await store.provider.hueAuthorizeUrl()); }
-    catch (e) { setError({ text: 'Connecting didn’t start. Check that you are online, then press Connect my lights again.', detail: detailOf(e) }); setBusy(false); }
+    catch (e) { playSound('error'); setError({ text: 'Connecting didn’t start. Check that you are online, then press Connect my lights again.', detail: detailOf(e) }); setBusy(false); }
   };
 
   const disconnect = async () => {
     setBusy(true); setAskError(null);
     try { await store.provider.unlinkHue(); location.reload(); }
-    catch (e) { setAskError({ text: 'Disconnecting didn’t work. Check that you are online, then try again.', detail: detailOf(e) }); setBusy(false); }
+    catch (e) { playSound('error'); setAskError({ text: 'Disconnecting didn’t work. Check that you are online, then try again.', detail: detailOf(e) }); setBusy(false); }
   };
 
   if (mode === 'demo') {
@@ -212,7 +216,7 @@ export function HomeScreen() {
               <div className="set-pick" key={lr.id}>
                 <label className="set-label" htmlFor={`${pick}-${lr.id}`}>{lr.name}</label>
                 <select id={`${pick}-${lr.id}`} className="select big" value={current} aria-label={`Hue room shown as ${lr.name}`}
-                  onChange={(e) => store.linkRoom(lr.id, e.target.value || null)}>
+                  onChange={(e) => { store.linkRoom(lr.id, e.target.value || null); playSound('success'); }}>
                   <option value="">Not matched yet</option>
                   {home!.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
@@ -278,6 +282,7 @@ export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
         <StatusText tone="info">You are trying the demo. Nobody is signed in.</StatusText>
         <p className="set-lead">Sign in to use your own home and your own lights.</p>
         {onSignIn && <div className="set-actions"><button className="btn primary large" onClick={onSignIn}><LogIn size={18} /> Sign in</button></div>}
+        <SoundSettings />
       </>
     );
   }
@@ -302,6 +307,7 @@ export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
           <p>You will need your email and password to come back in. Your lights and your home stay just as they are.</p>
         </ConfirmDialog>
       )}
+      <SoundSettings />
     </>
   );
 }

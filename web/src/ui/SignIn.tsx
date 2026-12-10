@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { AuthError, PASSWORD_RULES, type Auth, type Step } from '../auth/auth';
+import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 
 type Notice = { text: string; tone: 'ok' | 'info' };
@@ -23,6 +24,7 @@ export function SignIn({ auth, onSignedIn, reason }: { auth: Auth; onSignedIn: (
     setBusy(true);
     setError(null);
     try { await work(); } catch (e) {
+      playSound('error');
       // A challenge step that timed out can't be retried: start the sign-in again.
       if (e instanceof AuthError && e.code === 'SessionExpired') setView({ kind: 'sign_in' });
       setError(e instanceof AuthError ? e.message : 'Something went wrong. Try again.');

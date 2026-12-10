@@ -8,6 +8,7 @@ import {
   removeVertex, rotateFurniture, sameRef, setFixtureRotation, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
   WALL_DEFAULTS, WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
+import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
@@ -170,6 +171,8 @@ export function PlanCanvas(p: Props) {
   const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  /** An invalid placement: say why, with the error sound. */
+  const refuse = (text: string) => { setHint(text); playSound('error'); };
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
 
   // Latest props for the listeners that are bound once.
@@ -262,7 +265,7 @@ export function PlanCanvas(p: Props) {
     gesture.current = null;
     store.endLayoutGesture();
     setMoving(null);
-    setHint('The plan changed while you were dragging. Drag again.');
+    refuse('The plan changed while you were dragging. Drag again.');
   };
 
   const localOf = (e: { clientX: number; clientY: number }): Point => {
@@ -298,7 +301,7 @@ export function PlanCanvas(p: Props) {
         let index = -1;
         const ok = edit((x) => { const n = addWall(x, from, q); index = n.walls.length - 1; return n; });
         if (!ok) {
-          setHint(distance(from, q) > LIMITS.size ? 'A wall can be at most 50 m long.' : l.walls.length >= LIMITS.walls ? 'The plan has the most walls it can hold.' : 'That wall is too short to draw.');
+          refuse(distance(from, q) > LIMITS.size ? 'A wall can be at most 50 m long.' : l.walls.length >= LIMITS.walls ? 'The plan has the most walls it can hold.' : 'That wall is too short to draw.');
           return;
         }
         p.onCreated({ type: 'wall', index });
@@ -315,7 +318,7 @@ export function PlanCanvas(p: Props) {
         if (pts.length >= 3 && distance(first, q) * view.scale <= PICK_PX) {
           const ref = commitPolygon(store, pts);
           p.onDraft(null);
-          if (ref) p.onCreated(ref); else setHint("That outline can't be drawn. Try again with corners further apart.");
+          if (ref) p.onCreated(ref); else refuse("That outline can't be drawn. Try again with corners further apart.");
           return;
         }
         const last = pts[pts.length - 1]!;
@@ -325,7 +328,7 @@ export function PlanCanvas(p: Props) {
       }
       case 'door': case 'window': {
         const hitWall = wallUnder(l, at, view.scale);
-        if (!hitWall) { setHint(`Tap on a wall to put a ${tool} in it.`); return; }
+        if (!hitWall) { refuse(`Tap on a wall to put a ${tool} in it.`); return; }
         // Snap the near edge (what the fields show and take), not the centre.
         const width = tool === 'door' ? DOOR_DEFAULTS.width : WINDOW_DEFAULTS.width;
         const pos = r6(snapLen(hitWall.at - width / 2) + width / 2);
@@ -336,13 +339,13 @@ export function PlanCanvas(p: Props) {
           return n;
         });
         if (ok) p.onCreated({ type: 'opening', wall: hitWall.wall, index });
-        else setHint('That wall has no room for another opening.');
+        else refuse('That wall has no room for another opening.');
         return;
       }
       case 'furniture': {
         const id = newId('fu');
         if (edit((x) => addFurniture(x, options.furnitureKind, snapAt(at), { id }))) p.onCreated({ type: 'furniture', id });
-        else setHint('That piece could not be placed here.');
+        else refuse('That piece could not be placed here.');
         return;
       }
       case 'lamp': {
@@ -355,7 +358,7 @@ export function PlanCanvas(p: Props) {
           ? edit((x) => addFixture(x, kind, mount.at, { id, hueLightId, rotation: mount.rotation }))
           : edit((x) => addFixture(x, kind, snapAt(at), { id, hueLightId }));
         if (ok) p.onCreated({ type: 'fixture', id });
-        else setHint('That lamp could not be placed here.');
+        else refuse('That lamp could not be placed here.');
         return;
       }
     }
@@ -568,7 +571,7 @@ export function PlanCanvas(p: Props) {
       setRect(null);
       if (cancelled) return;
       const end = snapAt(toPlan(view, ...localOf(e)), { ends: true });
-      if (Math.abs(end[0] - g.start[0]) < 0.1 || Math.abs(end[1] - g.start[1]) < 0.1) { setHint('Drag a bigger rectangle, or tap the corners one by one.'); return; }
+      if (Math.abs(end[0] - g.start[0]) < 0.1 || Math.abs(end[1] - g.start[1]) < 0.1) { refuse('Drag a bigger rectangle, or tap the corners one by one.'); return; }
       const id = newId('room');
       if (edit((l) => addRoomRect(l, g.start, end, { id }))) p.onCreated({ type: 'room', id });
       return;
@@ -591,7 +594,7 @@ export function PlanCanvas(p: Props) {
     const length = snapLen(distance(a, b));
     const name = lampKind(kind).label;
     if (length < range[0] - 1e-9 || length > range[1] + 1e-9) {
-      setHint(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or tap for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
+      refuse(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or tap for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
       return;
     }
     const rotation = rotationAlong(a, b);
@@ -600,7 +603,7 @@ export function PlanCanvas(p: Props) {
     const at: Point = kind === 'strip' ? a : [r6(a[0] + (d[0] * length) / 2), r6(a[1] + (d[1] * length) / 2)];
     const id = newId('fx');
     if (edit((x) => addFixture(x, kind, at, { id, hueLightId: options.lampLight ?? undefined, rotation, length }))) p.onCreated({ type: 'fixture', id });
-    else setHint('That lamp could not be placed here.');
+    else refuse('That lamp could not be placed here.');
   }
 
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {

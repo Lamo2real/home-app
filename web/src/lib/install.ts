@@ -7,6 +7,7 @@
  *   from React with useInstall().
  */
 import { useSyncExternalStore } from 'react';
+import { playSound } from './sound';
 
 export type OS = 'windows' | 'mac' | 'linux' | 'chromeos' | 'iphone' | 'ipad' | 'android' | 'unknown';
 export type Browser = 'chrome' | 'edge' | 'firefox' | 'safari' | 'opera' | 'brave' | 'vivaldi' | 'samsung' | 'other';
@@ -226,6 +227,12 @@ function set(patch: Partial<Omit<InstallSnapshot, 'installed'>>) {
   listeners.forEach((l) => l());
 }
 
+/** Installed just now (the browser said so): the success sound, once. */
+function installedNow() {
+  if (!known) playSound('success');
+  markInstalled();
+}
+
 function markInstalled() {
   storage()?.setItem(INSTALLED_KEY, '1');
   deferred = null;
@@ -260,7 +267,7 @@ export function startInstallCapture(): void {
     known = false;
     set({ canPrompt: true, running: runningInstalled(), installedNote: false });
   });
-  window.addEventListener('appinstalled', markInstalled);
+  window.addEventListener('appinstalled', installedNow);
 
   const recheck = () => set({ running: runningInstalled() });
   if (typeof matchMedia === 'function') {
@@ -286,7 +293,7 @@ export async function promptInstall(): Promise<PromptResult> {
   try {
     await e.prompt();
     const choice = await e.userChoice;
-    if (choice.outcome === 'accepted') { markInstalled(); return 'accepted'; }
+    if (choice.outcome === 'accepted') { installedNow(); return 'accepted'; }
   } catch { /* the browser refused to show it */ }
   set({ dismissed: true });
   return 'dismissed';

@@ -130,3 +130,30 @@ current handling. The Shell's tab detection treats `/settings/*` as the Settings
 
 Hue connect and disconnect, room matching, location and north, demo mode, the `?hue=` handling and the
 offline toast all keep working exactly as they do now. Only the wording, structure and safety change.
+
+## 3. Encourage installing (added 2026-12-10)
+
+The owner wants installing to be actively encouraged on every device, phones included, and the offer
+gone once Lumen is installed on that device.
+
+- **Welcome card.** The first time Lumen opens in a browser on a device where it isn't installed, a
+  glass card appears over the 3D view, after the home has loaded and never during sign-in. It reads:
+  "Put Lumen on this <Mac / Windows computer / iPhone / Android phone …>. It opens like a real app,
+  full screen, with its own icon." Below that:
+  - The one big action for this device: **Install Lumen**, or **Show me how**, which opens the picture
+    steps right there in the card.
+  - A quiet **Not now** link.
+- **Gentle reminders.** After **Not now**, the card comes back no sooner than 3 days later, and at most
+  3 times in all. After that, only the sidebar item and the Settings row remain. Both always stay
+  visible until Lumen is installed. Stored in `localStorage` as `lumen.install.nudge` =
+  `{ dismissedAt, count }`.
+- **Phone.** The same card, sized for the phone and sitting above the tab bar.
+  - On iPhone the steps are Share → Add to Home Screen.
+  - On Android there's an Install button, or the ⋮ → Install app steps.
+  - The phone gets a small "Get the app" chip in the top bar of Home, next to the bridge chip, because
+    the phone has no sidebar. It is hidden once installed.
+- **After a successful install.** Success sound, then a short "Lumen is installed. Open it from your
+  <desktop / Home Screen>." The welcome card, chip, sidebar item and Settings row all disappear for good
+  on that device.
+- **Never** shown while running as the installed app, in demo screenshots for tests (a query flag turns
+  it off), or on top of a dialog or Plan gesture.

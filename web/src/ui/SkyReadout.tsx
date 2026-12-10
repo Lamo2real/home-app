@@ -75,7 +75,7 @@ export function SkyReadout({ view }: { view: LiveView }) {
               <h2 className="sky-card-title">Live sky</h2>
               <p className="sky-card-sub">{view.summary}</p>
             </div>
-            <button className="insp-close" onClick={() => setOpen(false)} aria-label="Close"><X size={18} /></button>
+            <button className="insp-close" onClick={() => setOpen(false)} aria-label="Close"><X size={16} strokeWidth={1.8} /></button>
           </div>
           <dl className="sky-facts num">
             <div><dt>Sun</dt><dd>{describeSun(view.sun)}</dd></div>

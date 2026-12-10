@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { r6 } from '../../lib/layout-edit';
+import { playSound } from '../../lib/sound';
 import { cm, fmtDeg } from './viewport';
 
 /** How a committed value is recorded: arrow-key steps in one focus share a key, so they undo together. */
@@ -54,7 +55,7 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
 
   const commit = (text: string, opts: CommitOpts = {}) => {
     const p = parse(text);
-    if (!p.ok) { setError(p.error); return false; }
+    if (!p.ok) { setError(p.error); playSound('error'); return false; }
     setError(null);
     setDraft(null);
     if (text.trim() !== shown || opts.coalesceKey) onCommit(p.value, opts);
@@ -75,7 +76,7 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
     const next = step(base, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey);
     const text = String(next);
     const v = parse(text);
-    if (!v.ok) { setError(v.error); return; }
+    if (!v.ok) { setError(v.error); playSound('error'); return; }
     setError(null);
     setDraft(null);
     onCommit(v.value, { coalesceKey: `field-${id}-${focusToken.current}` });
@@ -199,7 +200,7 @@ export function TextField({ label, value, onCommit, maxLength = 80, emptyError =
   const commit = () => {
     if (draft === null) return;
     const v = draft.trim();
-    if (!v) { setError(emptyError); return; }
+    if (!v) { setError(emptyError); playSound('error'); return; }
     setError(null);
     setDraft(null);
     if (v !== value) onCommit(v);

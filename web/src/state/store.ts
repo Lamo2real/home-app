@@ -14,6 +14,7 @@ import {
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
+import { playSound } from '../lib/sound';
 
 export type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error';
 export type Selection = { kind: 'light'; id: string } | null;
@@ -50,6 +51,11 @@ export type AppState = {
   layoutHistory: { canUndo: boolean; canRedo: boolean };
   lastSync: number | null;
   online: boolean;
+  /**
+   * The owner turned or confirmed the Plan's compass for this home (kept on this device). North 0
+   * is also the starting value, so this is how a home whose north really is 0° shows "north set".
+   */
+  northConfirmed: boolean;
 };
 
 const CONFIRM_TIMEOUT = 4000;
@@ -129,6 +135,19 @@ function writeSkyPref(v: 'live' | TimeOfDay) {
     if (typeof localStorage !== 'undefined') localStorage.setItem(SKY_PREF_KEY, v);
   } catch { /* private mode: kept for this session only */ }
 }
+/** localStorage prefix of "north was confirmed", per home (the signed-in account, or the demo). */
+export const NORTH_SET_KEY = 'lumen.northSet';
+
+function readFlag(key: string): boolean {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1'; } catch { return false; }
+}
+function writeFlag(key: string, on: boolean) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key);
+  } catch { /* private mode: kept for this session only */ }
+}
+
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 export const OFFERED_KEY = 'lumen.hue.offered';
 
@@ -408,6 +427,7 @@ export class Store {
       layoutHistory: { canUndo: false, canRedo: false },
       lastSync: null,
       online: typeof navigator === 'undefined' ? true : navigator.onLine,
+      northConfirmed: false,
     };
     this.history = new History(this.state.layout);
   }
@@ -415,7 +435,11 @@ export class Store {
   get = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => this.listeners.delete(fn); };
   private set(patch: Partial<AppState>) {
+    const was = this.state;
     this.state = { ...this.state, ...patch };
+    // A new problem shown to the owner (the toast) is an error: one sound per new message.
+    const s = this.state;
+    if (s.message && s.message !== was.message && (s.status === 'ready' || s.status === 'unlinked')) playSound('error');
     this.listeners.forEach((l) => l());
     this.syncLive();
   }
@@ -450,7 +474,7 @@ export class Store {
   private async runBoot() {
     try {
       const me = await this.provider.me();
-      this.set({ me });
+      this.set({ me, northConfirmed: readFlag(this.northKey(me)) });
       if (this.provider.kind === 'hue' && !me.hue.linked) {
         this.enterUnlinked();
         return;
@@ -505,6 +529,7 @@ export class Store {
   }
 
   setOnline(online: boolean) {
+    if (!online && this.state.online) playSound('error'); // the offline toast
     this.set({ online });
     if (online && this.state.status === 'ready') void this.refresh();
   }
@@ -540,6 +565,7 @@ export class Store {
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
     const targets = this.failedTargets;
+    let timedOut = false;
     for (const l of home.lights) {
       const p = pending[l.id];
       if (p) {
@@ -548,6 +574,7 @@ export class Store {
           delete pending[l.id];
           failed[l.id] = l.reachable ? 'timeout' : 'unreachable';
           targets[l.id] = p.target;
+          timedOut = true;
         }
       } else if (failed[l.id]) {
         // Only a report that matches the failed command clears it (CONTRACT §3). A failure with
@@ -564,6 +591,9 @@ export class Store {
       const placed = placeLights(layout, home, this.lightsToPlace(layout, home));
       if (placed.changed) { layout = placed.layout; this.queueLayoutSave(); }
     }
+    // A command that never confirmed failed (CONTRACT §3). A confirmation plays nothing: the
+    // success sound already played when the command was sent.
+    if (timedOut) playSound('error');
     this.set({ home, pending, failed, layout, lastSync: now });
   }
 
@@ -612,12 +642,14 @@ export class Store {
   private markFailed(ids: Iterable<string>, expected: Map<string, LightTarget>, reason: string | null) {
     const failed = { ...this.state.failed };
     const pending = { ...this.state.pending };
+    let any = false;
     for (const id of ids) {
       const target = expected.get(id);
       if (!target || (pending[id] && pending[id].target !== target)) continue;
       delete pending[id];
-      if (reason) { failed[id] = reason; this.failedTargets[id] = target; }
+      if (reason) { failed[id] = reason; this.failedTargets[id] = target; any = true; }
     }
+    if (any) playSound('error');
     this.set({ failed, pending });
   }
 
@@ -661,6 +693,7 @@ export class Store {
     const t = this.intended(id);
     if (!t) return;
     const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, 30) };
+    playSound('success'); // sent and accepted locally; the bridge's confirmation plays nothing
     void this.run([toCommand({ type: 'light', id }, next, 300)], new Map([[id, next]]));
   }
 
@@ -719,6 +752,7 @@ export class Store {
       : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, 400));
     // Grouped "on" keeps each bulb's last brightness; expect only on/off.
     for (const [id, t] of expected) expected.set(id, { on: t.on });
+    if (commands.length) playSound('success');
     void this.run(commands, expected);
   }
 
@@ -748,10 +782,12 @@ export class Store {
       if (!any) { this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' }); return; }
     }
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
+    playSound('success');
     void this.run(commands, expected);
   }
 
   async recallHueScene(id: string) {
+    playSound('success');
     try { await this.provider.recallHueScene(id); await this.refresh(); }
     catch (e) { this.fail(e); }
   }
@@ -763,18 +799,59 @@ export class Store {
   /** A fixed mood, chosen by the owner: Live stays off (on this device) until chosen again. */
   setTimeOfDay(timeOfDay: TimeOfDay) {
     writeSkyPref(timeOfDay);
+    playSound('success');
     this.set({ timeOfDay, skyPref: 'preset' });
   }
 
   /** Live: the real sun and weather over the home (docs/LIVE-SUN.md). Remembered on this device. */
   setLive() {
     writeSkyPref('live');
+    playSound('success');
     this.set({ skyPref: 'live', now: Date.now() });
   }
 
   /** Where the home is: one undoable layout edit, saved and synced like any other. */
   setSite(site: Partial<Site> | null): boolean {
-    return this.editLayout((l) => setSite(l, site));
+    const hadNorth = this.state.northConfirmed;
+    const changed = this.editLayout((l) => setSite(l, site));
+    if (!changed) return changed;
+    if (site === null) {
+      // Forgetting where the home is forgets north with it, and Undo brings both back.
+      this.northBeforeForget = hadNorth;
+      if (hadNorth) this.setNorthConfirmed(false);
+    } else {
+      this.northBeforeForget = false;
+    }
+    return changed;
+  }
+
+  /** Whether north was set when the home's location was last forgotten (so Undo can bring it back). */
+  private northBeforeForget = false;
+
+  /** Keeps "north set" in step when Undo/Redo brings the home's location back or takes it away. */
+  private syncNorthWithSite(hadSite: boolean) {
+    const hasSite = !!this.state.layout.site;
+    if (!hadSite && hasSite && this.northBeforeForget && !this.state.northConfirmed) {
+      this.setNorthConfirmed(true);
+    } else if (hadSite && !hasSite && this.state.northConfirmed) {
+      this.northBeforeForget = true;
+      this.setNorthConfirmed(false);
+    }
+  }
+
+  /** The key "north was confirmed" is kept under, for this home. */
+  private northKey(me = this.state.me): string {
+    return `${NORTH_SET_KEY}.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+  }
+
+  /** The owner turned or confirmed the compass: north is set, even when it is 0°. */
+  confirmNorth() {
+    if (!this.state.northConfirmed) this.setNorthConfirmed(true);
+  }
+
+  private setNorthConfirmed(on: boolean) {
+    writeFlag(this.northKey(), on);
+    this.set({ northConfirmed: on });
   }
 
   // ---------- live sky ----------
@@ -932,7 +1009,10 @@ export class Store {
     this.anchorHistory();
     const prev = this.history.undo();
     if (!prev) return false;
+    playSound('success');
+    const hadSite = !!this.state.layout.site;
     this.applyLayout({ ...prev, version: this.state.layout.version });
+    this.syncNorthWithSite(hadSite);
     return true;
   }
 
@@ -940,7 +1020,10 @@ export class Store {
     this.anchorHistory();
     const next = this.history.redo();
     if (!next) return false;
+    playSound('success');
+    const hadSite = !!this.state.layout.site;
     this.applyLayout({ ...next, version: this.state.layout.version });
+    this.syncNorthWithSite(hadSite);
     return true;
   }
 
@@ -1067,6 +1150,7 @@ export class Store {
     if (!targets) { this.set({ message: 'There are no lamps to save in a scene yet.' }); return false; }
     try {
       const saved = await this.provider.saveScene(scene);
+      playSound('success');
       this.set({ customScenes: [...this.state.customScenes.filter((s) => s.id !== saved.id), saved] });
       return true;
     } catch (e) {
@@ -1078,6 +1162,7 @@ export class Store {
   async deleteCustomScene(id: string): Promise<boolean> {
     try {
       await this.provider.deleteScene(id);
+      playSound('success');
       this.set({ customScenes: this.state.customScenes.filter((s) => s.id !== id) });
       return true;
     } catch (e) {

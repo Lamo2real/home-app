@@ -33,6 +33,8 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
 
   const apply = (deg: number, key: string) => {
     store.editLayout((l) => setNorth(l, deg), { coalesceKey: key });
+    // Turned or confirmed by the owner: north is set, even when it stays at 0°.
+    store.confirmNorth();
   };
 
   const pointAt = (e: RPointerEvent) => {

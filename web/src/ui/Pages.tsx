@@ -111,8 +111,7 @@ function RoomPanel({ room }: { room: Room }) {
                 </span>
               </span>
             </button>
-            <span />
-            <button className="switch small" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name} ${v.shown.on ? 'off' : 'on'}`}
+            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name} ${v.shown.on ? 'off' : 'on'}`}
               disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
           </div>
         ))}
@@ -157,7 +156,7 @@ export function ScenesPage() {
         </div>
 
         {naming !== null && (
-          <form className="panel set-card" style={{ marginBottom: 16, display: 'flex', gap: 10 }}
+          <form className="panel scene-save"
             onSubmit={async (e) => {
               e.preventDefault();
               const name = naming.trim();
@@ -176,8 +175,8 @@ export function ScenesPage() {
 
         <div className="scene-grid">
           {scenes.map((s) => (
-            <div key={s.id} style={{ position: 'relative' }}>
-              <button className="scene-card" style={{ ['--sw' as string]: s.swatch, width: '100%' }} aria-pressed={active === s.id}
+            <div key={s.id} className="scene-cell">
+              <button className="scene-card" style={{ ['--sw' as string]: s.swatch }} aria-pressed={active === s.id}
                 disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
                 <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
                 <span>
@@ -186,7 +185,7 @@ export function ScenesPage() {
                 </span>
               </button>
               {!s.builtIn && (
-                <button className="btn small ghost card-actions" style={{ position: 'absolute', top: 8, right: 8 }}
+                <button className="btn small ghost card-actions"
                   aria-label={`Delete ${s.name}`} onClick={() => void store.deleteCustomScene(s.id)}><Trash2 size={14} /></button>
               )}
             </div>
