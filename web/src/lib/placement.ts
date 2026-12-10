@@ -1,15 +1,9 @@
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Room } from '../../../shared/contract';
+import { fixtureKindForArchetype, lampKind } from './catalog';
 
-/** Hue light archetype → how the lamp is drawn. */
+/** Hue light archetype → how the lamp is drawn (docs/LIGHT-TYPES.md "Hue"). */
 export function fixtureKindFor(archetype: string): FixtureKind {
-  const a = archetype.toLowerCase();
-  if (a.includes('pendant')) return 'pendant';
-  if (a.startsWith('floor')) return 'floor_lamp';
-  if (a.startsWith('table') || a.includes('desk')) return 'table_lamp';
-  if (a.includes('strip') || a.includes('play') || a.includes('bar')) return 'strip';
-  if (a.includes('spot') || a.includes('recessed')) return 'spot';
-  if (a.includes('ceiling') || a.includes('flush')) return 'ceiling';
-  return 'bulb';
+  return fixtureKindForArchetype(archetype);
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -32,10 +26,6 @@ export function centroid(poly: [number, number][]): [number, number] {
   for (const [px, pz] of poly) { x += px; z += pz; }
   return [x / poly.length, z / poly.length];
 }
-
-const HEIGHT: Record<FixtureKind, number> = {
-  ceiling: 2.45, pendant: 1.7, spot: 2.45, floor_lamp: 0, table_lamp: 0.75, strip: 0.9, bulb: 2.2,
-};
 
 /**
  * Make sure every Hue light has a lamp in the model. Reuses unlinked fixtures of the same
@@ -81,7 +71,7 @@ export function placeLights(
     const fixture: Fixture = {
       id: `f-${light.id.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
       kind, roomId: room.id,
-      position: [round(cx + Math.cos(angle) * r), HEIGHT[kind], round(cz + Math.sin(angle) * r)],
+      position: [round(cx + Math.cos(angle) * r), lampKind(kind).height, round(cz + Math.sin(angle) * r)],
       hueLightId: light.id,
     };
     next.fixtures.push(fixture); linked.add(light.id); changed = true;

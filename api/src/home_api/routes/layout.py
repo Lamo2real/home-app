@@ -6,7 +6,7 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 from pydantic import ValidationError
 
 from home_api.errors import ApiError
-from home_api.models import AppScene, HomeLayout, dump
+from home_api.models import FIELD_NOT_FOR_KIND, AppScene, HomeLayout, dump
 from home_api.routes.common import claims, json_body
 from home_api.routes.hue import _ID, _first_error
 from home_api.services import get_services
@@ -29,6 +29,11 @@ def put_layout() -> dict[str, Any]:
     try:
         layout = HomeLayout.model_validate(json_body(router))
     except ValidationError as exc:
+        # CONTRACT v1.5: a light field on a kind it does not apply to is 422 invalid_layout.
+        for err in exc.errors(include_input=False, include_url=False):
+            if err.get("type") == FIELD_NOT_FOR_KIND:
+                loc = ".".join(str(p) for p in err.get("loc", ()))
+                raise ApiError(422, "invalid_layout", f"{loc}: {err.get('msg', 'invalid')}") from exc
         raise ApiError(400, "invalid_request", _first_error(exc)) from exc
     return get_services().store.put_layout(dump(layout))
 

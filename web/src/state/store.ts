@@ -1,12 +1,14 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse, TimeOfDay, Wall,
+  AppScene, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
+  TimeOfDay, Wall,
 } from '../../../shared/contract';
+import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import {
-  elementExists, emptyLayout, History, JOIN_TOLERANCE, normalizeNorth, roomAt, setSite, updateRoom, validLatitude, validLongitude,
+  cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, normalizeNorth, roomAt, setSite, updateRoom, validLatitude, validLongitude,
   type ElementRef,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
@@ -146,8 +148,13 @@ export function sendFailureReason(e: unknown): string | null {
   return 'unavailable';
 }
 
-/** Stable JSON (sorted keys), so equal values compare equal whatever order their keys were set in. */
+/**
+ * Stable JSON (sorted keys), so equal values compare equal whatever order their keys were set in.
+ * Absent (undefined) and null stay different: a lamp's `shade: null` ("no shade") is a change from
+ * an absent shade (the built-in one).
+ */
 function canon(v: unknown): string {
+  if (v === undefined) return 'undefined';
   if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
   if (v && typeof v === 'object') {
     const o = v as Record<string, unknown>;
@@ -313,7 +320,9 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     if (fx.some((x) => x.id !== item.id && x.hueLightId === item.hueLightId)) continue;
     fx = fx.map((x) => (x.id === item.id ? { ...x, hueLightId: item.hueLightId } : x));
   }
-  if (local.fixtures || fresh.fixtures) next.fixtures = fx;
+  // A kind changed on one device and a field set on the other can meet in one lamp: drop what its
+  // kind does not use (or that is out of range), so the merged layout always saves (CONTRACT v1.5).
+  if (local.fixtures || fresh.fixtures) next.fixtures = fx.map(cleanFixture);
 
   // Rooms: a Hue room linked here is unlinked from every other model room.
   const rooms = mergeById(base?.rooms, local.rooms ?? [], next.rooms ?? []);
@@ -857,6 +866,15 @@ export class Store {
     const home = this.state.home;
     if (!home) return null;
     return matchRooms(this.state.layout, home).get(hueRoomId)?.id ?? null;
+  }
+
+  /**
+   * Starting kind for a lamp that shows this Hue light: from its Hue archetype (docs/LIGHT-TYPES.md
+   * "Hue"); null when the light is not known.
+   */
+  lampKindForLight(lightId: string): FixtureKind | null {
+    const light = this.state.home?.lights.find((l) => l.id === lightId);
+    return light ? fixtureKindForArchetype(light.archetype) : null;
   }
 
   hueRoomFor(layoutRoomId: string): string | null {

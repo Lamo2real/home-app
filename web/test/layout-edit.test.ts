@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { FixtureKind, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
-  ARCHETYPES, catalogItem, FLOORS, FURNITURE_CATALOG, furnitureLabel, LAMP_KINDS, lampKind,
+  ARCHETYPES, carriesShade, catalogItem, defaultShade, fieldApplies, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
+  furnitureLabel, LAMP_GROUPS, LAMP_KINDS, lampKind, resolveFixture, SHADE_STYLES,
 } from '../src/lib/catalog';
 import {
   addFixture, addFurniture, addOpening, addRoomPolygon, addRoomRect, addWall, deleteElement, deleteFixture,
@@ -14,6 +15,8 @@ import {
   setRoomPolygon, setWallAngle, setWallLength, signedArea, snap, snapPoint, snapToWallEnds, translate, updateOpening,
   updateRoom, updateWall, validate, wallAngle, wallEndsAt, wallJoints, wallLength, elementBounds, type Point,
   normalizeNorth, setNorth, setSite, validLatitude, validLongitude,
+  addShade, changeFixtureKind, cleanFixture, fixtureProblems, removeShade, setFixtureArms, setFixtureHeads, setFixtureLength,
+  setFixtureRotation, setFixtureTilt, updateFixture, updateShade,
 } from '../src/lib/layout-edit';
 
 const demo = () => structuredClone(demoLayout) as HomeLayout;
@@ -51,7 +54,9 @@ describe('catalogue', () => {
   });
 
   it('has a label and height for every lamp kind, archetype and floor', () => {
-    expect(LAMP_KINDS.map((l) => l.kind).sort()).toEqual(['bulb', 'ceiling', 'floor_lamp', 'pendant', 'spot', 'strip', 'table_lamp']);
+    expect(LAMP_KINDS.map((l) => l.kind).sort()).toEqual([
+      'bulb', 'ceiling', 'chandelier', 'floor_lamp', 'pendant', 'recessed', 'spot', 'strip', 'table_lamp', 'track', 'wall',
+    ]);
     expect(lampKind('floor_lamp').height).toBe(0);
     expect(ARCHETYPES).toHaveLength(13);
     expect(FLOORS.map((f) => f.id)).toEqual(['wood', 'tile', 'carpet', 'stone']);
@@ -714,5 +719,242 @@ describe('site (live sun)', () => {
     expect(validLatitude('1')).toBe(false);
     expect(validLongitude(-180)).toBe(true);
     expect(validLongitude(181)).toBe(false);
+  });
+});
+
+describe('light types (docs/LIGHT-TYPES.md)', () => {
+  const fx = (l: HomeLayout, id: string) => l.fixtures.find((f) => f.id === id)!;
+  const at = (kind: Parameters<typeof addFixture>[1], id = 'x') => addFixture(box(), kind, [1, 1], { id });
+
+  it('lists all 11 types with the owner\'s words, in the picker\'s groups', () => {
+    expect(LAMP_KINDS.map((k) => [k.kind, k.label, k.group])).toEqual([
+      ['ceiling', 'Ceiling light', 'ceiling'],
+      ['pendant', 'Pendant light', 'ceiling'],
+      ['chandelier', 'Chandelier', 'ceiling'],
+      ['recessed', 'Recessed spotlight / downlight', 'ceiling'],
+      ['spot', 'Spotlight', 'ceiling'],
+      ['track', 'Track lighting', 'ceiling'],
+      ['wall', 'Wall light', 'wall'],
+      ['floor_lamp', 'Floor lamp', 'standing'],
+      ['table_lamp', 'Table lamp', 'standing'],
+      ['strip', 'LED strip', 'accent'],
+      ['bulb', 'Bulb', 'accent'],
+    ]);
+    expect(LAMP_GROUPS.map((g) => g.label)).toEqual(['Ceiling', 'Wall', 'Standing', 'Accent']);
+    expect(SHADE_STYLES.map((s) => s.id)).toEqual(['drum', 'cone', 'empire', 'dome', 'globe', 'bell', 'cylinder']);
+  });
+
+  it('knows which fields each kind uses, and its defaults', () => {
+    const uses = Object.fromEntries(LAMP_KINDS.map((k) => [k.kind, [...k.fields].sort()]));
+    expect(uses).toEqual({
+      ceiling: [], pendant: ['shade'], chandelier: ['arms', 'shade'], recessed: [], spot: ['rotation', 'tilt'],
+      track: ['heads', 'length', 'rotation', 'tilt'], wall: ['rotation', 'shade'], floor_lamp: ['shade'], table_lamp: ['shade'],
+      strip: ['length', 'rotation'], bulb: [],
+    });
+    expect(lampKind('track').defaults).toEqual({ rotation: 0, tilt: 90, length: 1.5, heads: 3 });
+    expect(lampKind('strip').defaults).toEqual({ rotation: 0, length: 1.0 });
+    expect(lampKind('chandelier').defaults).toEqual({ arms: 6 });
+    expect(lampKind('spot').defaults).toEqual({ rotation: 0, tilt: 90 });
+    for (const k of LAMP_KINDS) {
+      expect(carriesShade(k.kind)).toBe(k.shade !== null);
+      if (k.shade) expect(fixtureProblems({ id: 'a', kind: k.kind, roomId: 'r', position: [0, 0, 0], shade: k.shade })).toEqual([]);
+    }
+    expect(fieldApplies('wall', 'rotation')).toBe(true);
+    expect(fieldApplies('ceiling', 'rotation')).toBe(false);
+    expect(defaultShade('ceiling')).toBeNull();
+  });
+
+  it('resolves absent fields to their defaults; null shade is no shade', () => {
+    const base = { id: 'a', roomId: 'r', position: [0, 0, 0] as [number, number, number] };
+    expect(resolveFixture({ ...base, kind: 'track' })).toEqual({ rotation: 0, tilt: 90, length: 1.5, arms: 0, heads: 3, shade: null });
+    expect(resolveFixture({ ...base, kind: 'pendant' }).shade).toEqual(defaultShade('pendant'));
+    expect(resolveFixture({ ...base, kind: 'pendant', shade: null }).shade).toBeNull();
+    expect(resolveFixture({ ...base, kind: 'chandelier', arms: 8 }).arms).toBe(8);
+  });
+
+  it('maps Hue archetypes to a starting kind', () => {
+    const cases: [string, string][] = [
+      ['pendant_round', 'pendant'], ['ceiling_square', 'ceiling'], ['recessed_ceiling', 'recessed'],
+      ['wall_lantern', 'wall'], ['wall_spot', 'wall'], ['hue_lightstrip_tv', 'strip'], ['hue_lightstrip', 'strip'],
+      ['floor_shade', 'floor_lamp'], ['table_shade', 'table_lamp'], ['single_spot', 'spot'], ['double_spot', 'spot'],
+      ['chandelier', 'chandelier'], ['classic_bulb', 'bulb'], ['hue_go', 'bulb'], ['', 'bulb'],
+    ];
+    for (const [a, k] of cases) expect([a, fixtureKindForArchetype(a)]).toEqual([a, k]);
+  });
+
+  it('adds every kind, with optional fields that apply and are in range', () => {
+    for (const k of LAMP_KINDS) {
+      const l = at(k.kind);
+      expect(fx(l, 'x')).toEqual({ id: 'x', kind: k.kind, roomId: 'r1', position: [1, k.height, 1] });
+    }
+    const strip = addFixture(box(), 'strip', [1, 1], { id: 's', length: 2.37, rotation: 90 });
+    expect(fx(strip, 's')).toMatchObject({ length: 2.37, rotation: 90 });
+    const b = box();
+    expect(addFixture(b, 'ceiling', [1, 1], { id: 'c', length: 1 })).toBe(b);
+    expect(addFixture(b, 'strip', [1, 1], { id: 'c', length: 25 })).toBe(b);
+    expect(addFixture(b, 'nope' as never, [1, 1], { id: 'c' })).toBe(b);
+  });
+
+  it('sets each field exactly, refusing what does not apply or is out of range', () => {
+    let l = at('track', 't');
+    l = setFixtureRotation(l, 't', 270);
+    expect(fx(l, 't').rotation).toBe(-90);
+    l = setFixtureTilt(l, 't', 45.5);
+    expect(fx(l, 't').tilt).toBe(45.5);
+    l = setFixtureLength(l, 't', 3.47);
+    expect(fx(l, 't').length).toBe(3.47);
+    l = setFixtureHeads(l, 't', 8);
+    expect(fx(l, 't').heads).toBe(8);
+    for (const op of [
+      (x: HomeLayout) => setFixtureRotation(x, 't', 361),
+      (x: HomeLayout) => setFixtureRotation(x, 't', Number.NaN),
+      (x: HomeLayout) => setFixtureTilt(x, 't', -1),
+      (x: HomeLayout) => setFixtureTilt(x, 't', 90.1),
+      (x: HomeLayout) => setFixtureLength(x, 't', 0.29),
+      (x: HomeLayout) => setFixtureLength(x, 't', 8.01),
+      (x: HomeLayout) => setFixtureHeads(x, 't', 0),
+      (x: HomeLayout) => setFixtureHeads(x, 't', 9),
+      (x: HomeLayout) => setFixtureHeads(x, 't', 2.5),
+      (x: HomeLayout) => setFixtureArms(x, 't', 6),
+      (x: HomeLayout) => updateFixture(x, 't', { tilt: 10, arms: 6 }),
+      (x: HomeLayout) => setFixtureLength(x, 'nope', 1),
+    ]) expect(op(l)).toBe(l);
+    expect(setFixtureTilt(l, 't', 0)).not.toBe(l);
+    expect(setFixtureLength(l, 't', 8)).not.toBe(l);
+
+    let s = at('strip', 's');
+    expect(fx(setFixtureLength(s, 's', 20), 's').length).toBe(20);
+    expect(setFixtureLength(s, 's', 0.09)).toBe(s);
+    expect(setFixtureTilt(s, 's', 10)).toBe(s);
+    s = setFixtureLength(s, 's', 0.1);
+    expect(fx(s, 's').length).toBe(0.1);
+
+    let c = at('chandelier', 'c');
+    c = setFixtureArms(c, 'c', 16);
+    expect(fx(c, 'c').arms).toBe(16);
+    expect(setFixtureArms(c, 'c', 2)).toBe(c);
+    expect(setFixtureArms(c, 'c', 17)).toBe(c);
+    expect(setFixtureRotation(c, 'c', 10)).toBe(c);
+
+    const w = at('wall', 'w');
+    expect(fx(setFixtureRotation(w, 'w', -360), 'w').rotation).toBe(0);
+    expect(fx(setFixtureRotation(w, 'w', 12.5), 'w').rotation).toBe(12.5);
+    // undefined puts a field back to its default.
+    expect('length' in fx(updateFixture(l, 't', { length: undefined }), 't')).toBe(false);
+  });
+
+  it('adds, changes and removes a shade', () => {
+    let l = at('floor_lamp', 'f');
+    l = addShade(l, 'f');
+    expect(fx(l, 'f').shade).toEqual(defaultShade('floor_lamp'));
+    l = updateShade(l, 'f', { style: 'cone', color: '#AABBCC', diameter: 0.55, height: 0.4 });
+    expect(fx(l, 'f').shade).toEqual({ style: 'cone', color: '#aabbcc', diameter: 0.55, height: 0.4 });
+    for (const bad of [
+      { diameter: 0.04 }, { diameter: 1.51 }, { height: 0.02 }, { height: 1.01 }, { color: 'red' }, { color: '#abc' },
+      { style: 'square' as never },
+    ]) expect(updateShade(l, 'f', bad)).toBe(l);
+    expect(fx(updateShade(l, 'f', { diameter: 1.5, height: 1 }), 'f').shade).toMatchObject({ diameter: 1.5, height: 1 });
+    l = removeShade(l, 'f');
+    expect(fx(l, 'f').shade).toBeNull();
+    expect(removeShade(l, 'f')).toBe(l);
+    expect(updateShade(l, 'f', { diameter: 0.5 })).toBe(l); // nothing to change
+    l = addShade(l, 'f', { style: 'globe' });
+    expect(fx(l, 'f').shade).toEqual({ ...defaultShade('floor_lamp'), style: 'globe' });
+    // A shade-less kind takes none.
+    const c = at('ceiling', 'c');
+    expect(addShade(c, 'c')).toBe(c);
+    expect(removeShade(c, 'c')).toBe(c);
+    expect(updateShade(c, 'c', { style: 'drum' })).toBe(c);
+    // Absent shade (the built-in one) can be changed directly.
+    const p = at('pendant', 'p');
+    expect(fx(updateShade(p, 'p', { diameter: 0.6 }), 'p').shade).toEqual({ ...defaultShade('pendant'), diameter: 0.6 });
+  });
+
+  it('changing the kind drops unused fields, fills defaults and keeps a shade both carry', () => {
+    let l = addFixture(box(), 'strip', [1, 1], { id: 'k', length: 4, rotation: 0, hueLightId: 'L1' });
+    // A strip's position is its start, a track's its centre: the line stays where it was.
+    l = changeFixtureKind(l, 'k', 'track');
+    expect(fx(l, 'k')).toEqual({
+      id: 'k', kind: 'track', roomId: 'r1', position: [3, 2.45, 1], hueLightId: 'L1', rotation: 0, length: 4, tilt: 90, heads: 3,
+    });
+    l = changeFixtureKind(l, 'k', 'strip');
+    expect(fx(l, 'k')).toEqual({ id: 'k', kind: 'strip', roomId: 'r1', position: [1, 2.45, 1], hueLightId: 'L1', rotation: 0, length: 4 });
+    // A length the new kind cannot take goes back to its default.
+    l = setFixtureLength(l, 'k', 15);
+    l = changeFixtureKind(l, 'k', 'track');
+    expect(fx(l, 'k').length).toBe(1.5);
+    expect(fx(l, 'k').position).toEqual([8.5, 2.45, 1]); // the middle of the 15 m strip
+    l = changeFixtureKind(l, 'k', 'ceiling');
+    expect(fx(l, 'k')).toEqual({ id: 'k', kind: 'ceiling', roomId: 'r1', position: [8.5, 2.45, 1], hueLightId: 'L1' });
+    l = changeFixtureKind(l, 'k', 'chandelier');
+    expect(fx(l, 'k')).toMatchObject({ arms: 6, shade: defaultShade('chandelier') });
+    l = updateShade(l, 'k', { style: 'globe', color: '#112233' });
+    l = changeFixtureKind(l, 'k', 'table_lamp');
+    expect(fx(l, 'k').shade).toMatchObject({ style: 'globe', color: '#112233' });
+    expect('arms' in fx(l, 'k')).toBe(false);
+    l = removeShade(l, 'k');
+    l = changeFixtureKind(l, 'k', 'wall');
+    expect(fx(l, 'k')).toMatchObject({ shade: null, rotation: 0 });
+    l = changeFixtureKind(l, 'k', 'spot');
+    expect(fx(l, 'k')).toEqual({ id: 'k', kind: 'spot', roomId: 'r1', position: [8.5, 2.45, 1], hueLightId: 'L1', rotation: 0, tilt: 90 });
+    expect(changeFixtureKind(l, 'k', 'spot')).toBe(l);
+    expect(changeFixtureKind(l, 'k', 'lantern' as never)).toBe(l);
+    // Every kind to every kind gives a lamp with no problems.
+    for (const a of LAMP_KINDS) for (const b of LAMP_KINDS) {
+      const m = changeFixtureKind(at(a.kind), 'x', b.kind);
+      expect(fixtureProblems(fx(m, 'x'))).toEqual([]);
+    }
+  });
+
+  it('changing the kind gives the lamp the new kind\'s height when it mounts differently', () => {
+    const h = (from: FixtureKind, to: FixtureKind, height?: number) =>
+      fx(changeFixtureKind(addFixture(box(), from, [1, 1], { id: 'k', height }), 'k', to), 'k').position[1];
+    // Mounted differently: the new kind's usual height.
+    expect(h('ceiling', 'floor_lamp')).toBe(0);
+    expect(h('pendant', 'floor_lamp')).toBe(0);
+    expect(h('pendant', 'recessed')).toBe(lampKind('recessed').height);
+    expect(h('floor_lamp', 'table_lamp')).toBe(lampKind('table_lamp').height);
+    expect(h('table_lamp', 'pendant')).toBe(lampKind('pendant').height);
+    expect(h('ceiling', 'wall')).toBe(lampKind('wall').height);
+    expect(h('strip', 'ceiling', 0.4)).toBe(lampKind('ceiling').height);
+    // Mounted the same way: the height the owner set stays.
+    expect(h('ceiling', 'recessed', 2.62)).toBe(2.62);
+    expect(h('spot', 'track', 2.7)).toBe(2.7);
+    expect(h('pendant', 'chandelier', 1.55)).toBe(1.55);
+    // A strip or a bare bulb can be at any height: it keeps the lamp's.
+    expect(h('table_lamp', 'strip', 0.8)).toBe(0.8);
+    expect(h('ceiling', 'bulb', 2.6)).toBe(2.6);
+  });
+
+  it('a lamp turned into a strip keeps its middle where the lamp was', () => {
+    let l = addFixture(box(), 'pendant', [2, 1], { id: 'k' });
+    l = changeFixtureKind(l, 'k', 'strip'); // default 1 m along +x
+    expect(fx(l, 'k').position).toEqual([1.5, 1.7, 1]);
+    l = changeFixtureKind(l, 'k', 'pendant');
+    expect(fx(l, 'k').position).toEqual([2, 1.7, 1]);
+  });
+
+  it('cleanFixture drops fields the kind does not use and values out of range', () => {
+    const f = { id: 'a', kind: 'ceiling' as const, roomId: 'r', position: [0, 2, 0] as [number, number, number] };
+    expect(cleanFixture(f)).toBe(f);
+    expect(cleanFixture({ ...f, shade: null, length: 2, tilt: 30 })).toEqual(f);
+    expect(cleanFixture({ ...f, kind: 'strip', length: 30, rotation: 10 })).toEqual({ ...f, kind: 'strip', rotation: 10 });
+  });
+
+  it('validate warns about fields a lamp\'s type does not use or values out of range', () => {
+    const l = box();
+    const bad = { ...l, fixtures: [{ ...l.fixtures[0]!, shade: null, arms: 40 }] };
+    const msgs = validate(bad).filter((w) => w.ref.type === 'fixture').map((w) => w.message);
+    expect(msgs).toEqual(['A ceiling light has no arms.', 'A ceiling light has no shade.']);
+    const c = { ...l, fixtures: [{ ...l.fixtures[0]!, kind: 'chandelier' as const, arms: 40 }] };
+    expect(validate(c).map((w) => w.message)).toEqual(['Arms must be a whole number from 3 to 16.']);
+    expect(validate(at('track', 't'))).toEqual([]);
+  });
+
+  it('duplicates keep the type\'s fields', () => {
+    let l = addFixture(box(), 'track', [1, 1], { id: 't', length: 2, heads: 5 });
+    l = updateShade(l, 't', {}); // no shade on a track: unchanged
+    l = duplicateFixture(l, 't', 't2');
+    expect(fx(l, 't2')).toMatchObject({ kind: 'track', length: 2, heads: 5 });
   });
 });

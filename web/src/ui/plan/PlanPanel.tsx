@@ -1,19 +1,22 @@
 import { AlertTriangle, ChevronDown, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { FixtureKind, HomeLayout, HomeState, RoomArchetype } from '../../../../shared/contract';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
-  ARCHETYPES, catalogItem, FLOORS, FURNITURE_CATALOG, FURNITURE_CATEGORIES, furnitureLabel, LAMP_KINDS, lampKind,
-  UNKNOWN_FURNITURE_SIZE, type FloorKind, type FurnitureCategory,
+  ARCHETYPES, carriesShade, catalogItem, fieldApplies, FIXTURE_RANGES, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
+  FURNITURE_CATEGORIES, furnitureLabel, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
+  UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind, type FurnitureCategory,
 } from '../../lib/catalog';
 import {
-  addOpening, DOOR_DEFAULTS, insertVertex, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex, removeVertex,
-  renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureHeight, setFixtureKind, setFurnitureElevation,
+  addOpening, addShade, changeFixtureKind, DOOR_DEFAULTS, insertVertex, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
+  removeShade, removeVertex, renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureArms, setFixtureHeads,
+  setFixtureHeight, setFixtureLength, setFixtureRotation, setFixtureTilt, setFurnitureElevation, updateShade,
   setFurnitureKind, setWallAngle, setWallLength, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning,
 } from '../../lib/layout-edit';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
-import { CmField, DegField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
+import { CmField, DegField, IntField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
+import { LampIcon, wallMount } from './lamps';
 import type { Tool, ToolOptions } from './types';
 import { cm, fmtArea } from './viewport';
 
@@ -383,24 +386,132 @@ function FixtureInspector(p: Props & { id: string }) {
   const cur = (l: HomeLayout) => l.fixtures.find((x) => x.id === id)!;
   const lights = p.home?.lights ?? [];
   const shownBy = new Map(p.layout.fixtures.filter((x) => x.hueLightId && x.id !== id).map((x) => [x.hueLightId!, x.id]));
+  const k = lampKind(f.kind);
+  const r = resolveFixture(f);
+  const uses = (field: FixtureField) => fieldApplies(f.kind, field);
+  const len = lengthRange(f.kind);
+  const [armsLo, armsHi] = FIXTURE_RANGES.arms;
+  const [headsLo, headsHi] = FIXTURE_RANGES.heads;
+  const where: Record<FixtureKind, string> = {
+    ceiling: 'X and Y are its centre. Height is the ceiling it sits under.',
+    pendant: 'X and Y are where it hangs. Height is the bulb above the floor, which sets the drop.',
+    chandelier: 'X and Y are where it hangs. Height is its bulbs above the floor, which sets the drop.',
+    recessed: 'X and Y are its centre. Height is the ceiling it is set into.',
+    spot: 'X and Y are where it is mounted. Height is above the floor.',
+    track: 'X and Y are the centre of the rail. Height is the ceiling it hangs from.',
+    wall: 'X and Y are the point on the wall face. Height is above the floor.',
+    floor_lamp: 'X and Y are where it stands. Height is the floor it stands on, usually 0.',
+    table_lamp: 'X and Y are where it stands. Height is the table top.',
+    strip: 'X and Y are where the strip starts. Height is above the floor.',
+    bulb: 'X and Y are where it is. Height is above the floor.',
+  };
   return (
     <>
       <Group title="Lamp">
-        <SelectField<FixtureKind> label="Kind" value={f.kind} options={LAMP_KINDS.map((k) => ({ value: k.kind, label: k.label }))}
-          onChange={(v) => p.store.editLayout((l) => setFixtureKind(l, id, v))} help={`In ${roomName(p.layout, f.roomId)}.`} />
+        <LampKindField value={f.kind} onChange={(v) => p.store.editLayout((l) => changeFixtureKind(l, id, v, wallMount))} help={`In ${roomName(p.layout, f.roomId)}.`} />
         <SelectField<string> label="Hue light" value={f.hueLightId ?? ''} disabled={!p.home}
           options={[{ value: '', label: 'Not linked' }, ...lights.map((l) => ({ value: l.id, label: shownBy.has(l.id) ? `${l.name} (moves here)` : l.name }))]}
           help={!p.home ? 'Connect your Hue Bridge in Settings to link lamps.' : 'The real light this lamp shows and controls.'}
           onChange={(v) => p.store.editLayout((l) => linkFixture(l, id, v || null))} />
       </Group>
-      <Group title="Position" note="Height is above the floor.">
+      <Group title="Position" note={where[f.kind]}>
         <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [v, cur(l).position[2]]))} />
         <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [cur(l).position[0], v]))} />
         <CmField label="Height" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFixtureHeight(l, id, v))} />
       </Group>
+      {(uses('rotation') || uses('tilt') || uses('length') || uses('arms') || uses('heads')) && (
+        <Group title={k.label}>
+          {len && (
+            <CmField label="Length" value={r.length} min={Math.round(len[0] * 100)} max={Math.round(len[1] * 100)}
+              onCommit={commit((l, v: number) => setFixtureLength(l, id, v))} />
+          )}
+          {uses('rotation') && (
+            <DegField label="Rotation" value={r.rotation} onCommit={commit((l, v: number) => setFixtureRotation(l, id, v))}
+              help={f.kind === 'wall' ? 'The way it faces into the room.' : f.kind === 'strip' || f.kind === 'track' ? 'The way the line runs, 0° is to the right.' : 'The way it is aimed.'} />
+          )}
+          {uses('tilt') && (
+            <DegField label="Tilt" value={r.tilt} min={FIXTURE_RANGES.tilt[0]} max={FIXTURE_RANGES.tilt[1]}
+              onCommit={commit((l, v: number) => setFixtureTilt(l, id, v))} help="Down from level. 90° points straight down." />
+          )}
+          {uses('heads') && (
+            <IntField label="Heads" value={r.heads} min={headsLo} max={headsHi} onCommit={commit((l, v: number) => setFixtureHeads(l, id, v))} />
+          )}
+          {uses('arms') && (
+            <IntField label="Arms" value={r.arms} min={armsLo} max={armsHi} onCommit={commit((l, v: number) => setFixtureArms(l, id, v))} />
+          )}
+        </Group>
+      )}
+      {carriesShade(f.kind) && <ShadeSection store={p.store} id={id} shade={r.shade} />}
       <p className="plan-note plan-note-end">Deleting a lamp only takes it off the plan. The Hue light stays on your bridge.</p>
       <Actions onDelete={p.onDelete} onDuplicate={p.onDuplicate} what="lamp" />
     </>
+  );
+}
+
+/** The lamp's type, grouped as the Lamp tool groups them. */
+function LampKindField({ value, onChange, help }: { value: FixtureKind; onChange: (v: FixtureKind) => void; help?: string }) {
+  const fid = useId();
+  return (
+    <div className="pf pf-wide">
+      <label className="pf-label" htmlFor={fid}>Type</label>
+      <select id={fid} className="select pf-select" value={value} onChange={(e) => onChange(e.target.value as FixtureKind)}
+        aria-describedby={help ? `${fid}-help` : undefined}>
+        {LAMP_GROUPS.map((g) => (
+          <optgroup key={g.id} label={g.label}>
+            {LAMP_KINDS.filter((k) => k.group === g.id).map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      {help && <p className="pf-help" id={`${fid}-help`}>{help}</p>}
+    </div>
+  );
+}
+
+/** A lamp's shade: add one, change its style, colour and size, or take it off. */
+function ShadeSection({ store, id, shade }: { store: Store; id: string; shade: Shade | null }) {
+  const commit = useCommit(store);
+  const colorId = useId();
+  const focus = useRef(0);
+  const [dLo, dHi] = FIXTURE_RANGES.shadeDiameter;
+  const [hLo, hHi] = FIXTURE_RANGES.shadeHeight;
+  return (
+    <section className="plan-group plan-shade" aria-labelledby={`${colorId}-h`}>
+      <h3 className="plan-group-title" id={`${colorId}-h`}>Shade</h3>
+      {!shade ? (
+        <>
+          <p className="plan-note">No shade: the bulb shows bare.</p>
+          <div className="plan-inline-actions">
+            <button className="btn small" onClick={() => store.editLayout((l) => addShade(l, id))}><Plus size={14} /> Add shade</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="plan-fields">
+            <SelectField<ShadeStyle> label="Style" value={shade.style} options={SHADE_STYLES.map((s) => ({ value: s.id, label: s.label }))}
+              onChange={(v) => store.editLayout((l) => updateShade(l, id, { style: v }))} />
+            <div className="pf pf-wide">
+              <label className="pf-label" htmlFor={colorId}>Colour</label>
+              <div className="plan-color">
+                <input id={colorId} type="color" className="plan-color-input" value={shade.color}
+                  onFocus={() => { focus.current++; }}
+                  onChange={(e) => {
+                    const v = e.target.value.toLowerCase();
+                    if (/^#[0-9a-f]{6}$/.test(v)) store.editLayout((l) => updateShade(l, id, { color: v }), { coalesceKey: `shade-color-${id}-${focus.current}` });
+                  }} />
+                <span className="num plan-color-hex">{shade.color}</span>
+              </div>
+            </div>
+            <CmField label="Diameter" value={shade.diameter} min={Math.round(dLo * 100)} max={Math.round(dHi * 100)}
+              onCommit={commit((l, v: number) => updateShade(l, id, { diameter: v }))} />
+            <CmField label="Shade height" value={shade.height} min={Math.round(hLo * 100)} max={Math.round(hHi * 100)}
+              onCommit={commit((l, v: number) => updateShade(l, id, { height: v }))} />
+          </div>
+          <div className="plan-inline-actions">
+            <button className="btn small" onClick={() => store.editLayout((l) => removeShade(l, id))}><Eraser size={14} /> Remove shade</button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -444,12 +555,27 @@ function LampPicker(p: Props) {
   const placed = new Set(p.layout.fixtures.map((f) => f.hueLightId).filter(Boolean));
   const unplaced = (p.home?.lights ?? []).filter((l) => !placed.has(l.id));
   const rooms = new Map((p.home?.rooms ?? []).map((r) => [r.id, r.name]));
+  const kind = p.options.lampKind;
+  const how = kind === 'wall' ? 'then click near a wall: it goes on the nearest wall, facing into the room.'
+    : kind === 'strip' || kind === 'track' ? `then drag on the plan from where it starts to where it ends. A click places ${cm(lampKind(kind).defaults.length ?? 1)} cm.`
+    : 'then click the plan where it is.';
   return (
     <>
-      <p className="plan-tool-help">Pick a kind, then click the plan where the lamp is.{unplaced.length ? ' Pick a Hue light first to place it linked.' : ''}</p>
-      <div className="plan-cats plan-lamp-kinds" role="group" aria-label="Kind of lamp">
-        {LAMP_KINDS.map((k) => (
-          <button key={k.kind} className="chip plan-cat" aria-pressed={p.options.lampKind === k.kind} onClick={() => p.onOptions({ lampKind: k.kind })}>{k.label}</button>
+      <p className="plan-tool-help">Pick a type, {how}{unplaced.length ? ' Pick a Hue light first to place it linked.' : ''}</p>
+      <div className="plan-lamp-picker" role="group" aria-label="Type of lamp">
+        {LAMP_GROUPS.map((g) => (
+          <section key={g.id} className="plan-lamp-group" aria-label={g.label}>
+            <h3 className="plan-group-title">{g.label}</h3>
+            <div className="plan-lamp-grid">
+              {LAMP_KINDS.filter((k) => k.group === g.id).map((k) => (
+                <button key={k.kind} className="plan-lamp-item" aria-pressed={kind === k.kind} data-kind={k.kind}
+                  onClick={() => p.onOptions({ lampKind: k.kind })}>
+                  <LampIcon kind={k.kind} />
+                  <span>{k.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
       <section className="plan-group">
@@ -460,7 +586,9 @@ function LampPicker(p: Props) {
             {unplaced.map((l) => (
               <li key={l.id}>
                 <button className="plan-list-btn" aria-pressed={p.options.lampLight === l.id}
-                  onClick={() => p.onOptions({ lampLight: p.options.lampLight === l.id ? null : l.id })}>
+                  onClick={() => p.onOptions(p.options.lampLight === l.id
+                    ? { lampLight: null }
+                    : { lampLight: l.id, lampKind: fixtureKindForArchetype(l.archetype) })}>
                   <Lightbulb size={15} aria-hidden="true" />
                   <span>{l.name}</span>
                   <span>{rooms.get(l.roomId ?? '') ?? 'No room'}</span>

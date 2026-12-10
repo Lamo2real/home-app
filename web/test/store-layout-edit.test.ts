@@ -4,7 +4,9 @@ import demoLayout from '../src/engine/demo-layout.json';
 import {
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
   emptyLayout, linkFixture, moveFurniture, moveWall, moveWallEnd, renameLayout, updateRoom, updateWall,
+  addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
+import { defaultShade } from '../src/lib/catalog';
 import { rebaseLayout, Store } from '../src/state/store';
 import { FakeHue, hueHome, light } from './fake-provider';
 
@@ -400,5 +402,65 @@ describe('rebaseLayout', () => {
     expect(out.fixtures.map((f) => f.id)).toEqual(['f1', 'f2']);
     expect(out.furniture.map((f) => [f.id, f.position])).toEqual([['sofa', [3, 0, 2]], ['p', [1, 0, 1]]]);
     expect(out.walls).toHaveLength(2);
+  });
+
+  it('merges the light-type fields field by field, shades whole, and keeps every lamp savable', () => {
+    let b = base();
+    b = addFixture(b, 'strip', [1, 2], { id: 'st', length: 2 });
+    b = addFixture(b, 'floor_lamp', [3, 2], { id: 'fl' });
+    b = addFixture(b, 'chandelier', [2, 2], { id: 'ch' });
+    // Here: the strip turns, the floor lamp gets a red cone shade, the chandelier loses its shade.
+    let local = setFixtureRotation(b, 'st', 90);
+    local = addShade(local, 'fl', { style: 'cone', color: '#aa0000' });
+    local = removeShade(local, 'ch');
+    // There: the strip gets longer, the chandelier more arms.
+    let fresh = setFixtureLength(b, 'st', 3.47);
+    fresh = setFixtureArms(fresh, 'ch', 12);
+    const out = rebaseLayout(b, local, fresh);
+    const get = (id: string) => out.fixtures.find((f) => f.id === id)!;
+    expect(get('st')).toMatchObject({ rotation: 90, length: 3.47 });
+    expect(get('fl').shade).toEqual({ ...defaultShade('floor_lamp'), style: 'cone', color: '#aa0000' });
+    expect(get('ch')).toMatchObject({ arms: 12, shade: null });
+
+    // A shade changed on both devices: this device's shade wins as a whole.
+    const both = rebaseLayout(b, updateShade(b, 'fl', { diameter: 0.6 }), updateShade(b, 'fl', { color: '#00ff00' }));
+    expect(both.fixtures.find((f) => f.id === 'fl')!.shade).toEqual({ ...defaultShade('floor_lamp'), diameter: 0.6 });
+  });
+
+  it('a kind changed here and a field set there never leaves a field the kind does not use', () => {
+    let b = base();
+    b = addFixture(b, 'strip', [1, 2], { id: 'st' });
+    b = addFixture(b, 'pendant', [3, 2], { id: 'pe' });
+    const local = changeFixtureKind(changeFixtureKind(b, 'st', 'ceiling'), 'pe', 'recessed');
+    const fresh = updateShade(setFixtureLength(b, 'st', 5), 'pe', { style: 'globe' });
+    const out = rebaseLayout(b, local, fresh);
+    expect(out.fixtures.find((f) => f.id === 'st')).toEqual({ id: 'st', kind: 'ceiling', roomId: 'r1', position: [1.5, 2.45, 2] });
+    expect(out.fixtures.find((f) => f.id === 'pe')).toEqual({ id: 'pe', kind: 'recessed', roomId: 'r1', position: [3, 2.5, 2] });
+    for (const f of out.fixtures) expect(fixtureProblems(f)).toEqual([]);
+    // The other way round: a kind changed there, a field set here.
+    const out2 = rebaseLayout(b, fresh, local);
+    for (const f of out2.fixtures) expect(fixtureProblems(f)).toEqual([]);
+  });
+});
+
+describe('light types and Hue', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a Hue light gets its starting kind from its archetype', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([
+      light('pe', { archetype: 'pendant_round' }), light('wa', { archetype: 'wall_lantern' }),
+      light('re', { archetype: 'recessed_ceiling' }), light('ls', { archetype: 'hue_lightstrip' }),
+      light('bu', { archetype: 'classic_bulb' }),
+    ]);
+    const { s } = await booted(p);
+    expect(s.lampKindForLight('wa')).toBe('wall');
+    expect(s.lampKindForLight('re')).toBe('recessed');
+    expect(s.lampKindForLight('nope')).toBeNull();
+    // The starting layout's auto-placement uses the same mapping for lights it adds new lamps for.
+    const kinds = new Map(s.get().layout.fixtures.filter((f) => f.hueLightId).map((f) => [f.hueLightId!, f.kind]));
+    expect(kinds.size).toBe(5);
+    for (const [id, kind] of kinds) expect(fixtureProblems({ id, kind, roomId: 'r', position: [0, 0, 0] })).toEqual([]);
   });
 });

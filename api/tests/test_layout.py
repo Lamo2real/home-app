@@ -44,7 +44,7 @@ def test_layout_404_then_save_and_conflict(svc: Services) -> None:
 
 def test_layout_validation(svc: Services) -> None:
     bad = layout(1)
-    bad["fixtures"][0]["kind"] = "chandelier"
+    bad["fixtures"][0]["kind"] = "lantern"  # not a light type (chandelier is one since v1.5)
     status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=bad))
     assert status == 400
     assert body["error"]["code"] == "invalid_request"
