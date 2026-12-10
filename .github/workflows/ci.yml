@@ -18,13 +18,57 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  check:
+  # Browser tests run on four machines at once, one per screen size: software WebGL on GitHub's runners is
+  # slow, and one machine for all four sizes passed the time limit.
+  e2e:
+    name: e2e (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [iphone-17, macbook-14, macbook-16, monitor-32]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install browsers
+        # Retried: the apt mirrors behind --with-deps fail now and then.
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }} && exit 0
+            echo "Browser install failed (attempt $attempt), retrying"; sleep 20
+          done
+          exit 1
+        working-directory: web
+      - name: Browser tests (${{ matrix.project }})
+        run: npx playwright test --project=${{ matrix.project }}
+        working-directory: web
+      - name: Upload browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-${{ matrix.project }}
+          path: web/test-results/
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.project }}
+          path: review/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      # ---- Web: types, unit tests, browser tests at the owner's screen sizes ----
+      # ---- Web: types and unit tests ----
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -32,25 +76,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Install browsers
-        run: npx playwright install --with-deps chromium webkit
-        working-directory: web
-      - name: Browser tests (iPhone 17, MacBook 14/16, 32-inch)
-        run: npm run test:e2e
-      - name: Upload browser test traces
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-traces
-          path: web/test-results/
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: screenshots
-          path: review/
-          if-no-files-found: ignore
-          retention-days: 7
 
       # ---- API: lint, types, tests ----
       - uses: astral-sh/setup-uv@v10.4.2
@@ -118,3 +143,14 @@ jobs:
           path: desktop/src-tauri/Cargo.lock
           if-no-files-found: ignore
           retention-days: 7
+
+  # The one required status check for main: green only when every job above is green.
+  check:
+    if: always()
+    needs: [e2e, static, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        run: |
+          echo "e2e: ${{ needs.e2e.result }}  static: ${{ needs.static.result }}  desktop: ${{ needs.desktop.result }}"
+          test "${{ needs.e2e.result }}" = success && test "${{ needs.static.result }}" = success
