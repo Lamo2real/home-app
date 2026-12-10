@@ -1,0 +1,63 @@
+[project]
+name = "home-api"
+version = "0.1.0"
+description = "Home lighting app backend: one AWS Lambda behind API Gateway HTTP API (CONTRACT.md section 7)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "aws-lambda-powertools>=3.41,<4",
+  "pydantic>=2.14,<3",
+  "httpx>=0.29,<0.30",
+]
+
+[dependency-groups]
+dev = [
+  # boto3 ships with the python3.13 Lambda runtime; pinned here only for tests and typing.
+  "boto3==1.44.22",
+  "boto3-stubs[dynamodb,secretsmanager,cognito-idp]==1.44.21",
+  "moto[dynamodb,secretsmanager,cognitoidp]>=5.2.7,<6",
+  "pytest>=9.2,<10",
+  "respx>=0.23.1,<0.24",
+  "ruff>=0.17.6",
+  "mypy>=2.4.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/home_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+packages = ["home_api"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# Powertools' router constructors and exception_handler decorator are not annotated.
+module = ["home_api.app", "home_api.routes.*"]
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["moto.*", "respx.*"]
+ignore_missing_imports = true

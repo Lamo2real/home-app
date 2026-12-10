@@ -1,0 +1,132 @@
+"""DynamoDB single table (pk/sk, TTL attribute `ttl`).
+
+Items:
+- `HOME#default` / `LAYOUT`        HomeLayout as JSON in `doc`, optimistic `version`
+- `HOME#default` / `SCENE#<id>`    custom AppScene as JSON in `doc`
+- `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `ttl` 10 minutes ahead
+
+Documents are stored as JSON strings so floats (xy, positions) never need Decimal conversion.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import ClientError
+
+from home_api.clock import Clock
+from home_api.errors import ApiError
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
+
+HOME_PK = "HOME#default"
+OAUTH_STATE_TTL = 600
+
+
+def _code(exc: ClientError) -> str:
+    return str(exc.response.get("Error", {}).get("Code", ""))
+
+
+class Store:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+        self._db = client
+        self._table = table
+        self._clock = clock
+
+    # ---- layout -------------------------------------------------------------------------------------
+    def get_layout(self) -> dict[str, Any] | None:
+        item = self._db.get_item(
+            TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "LAYOUT"}}, ConsistentRead=True
+        ).get("Item")
+        if not item:
+            return None
+        doc: dict[str, Any] = json.loads(item["doc"]["S"])
+        doc["version"] = int(item["version"]["N"])
+        return doc
+
+    def put_layout(self, layout: dict[str, Any]) -> dict[str, Any]:
+        """Save when the stored version equals `layout.version` (or nothing is stored yet). Returns version + 1."""
+        expected = int(layout["version"])
+        saved = {**layout, "version": expected + 1}
+        try:
+            self._db.put_item(
+                TableName=self._table,
+                Item={
+                    "pk": {"S": HOME_PK},
+                    "sk": {"S": "LAYOUT"},
+                    "version": {"N": str(expected + 1)},
+                    "doc": {"S": json.dumps(saved, separators=(",", ":"))},
+                },
+                ConditionExpression="attribute_not_exists(pk) OR #v = :v",
+                ExpressionAttributeNames={"#v": "version"},
+                ExpressionAttributeValues={":v": {"N": str(expected)}},
+            )
+        except ClientError as exc:
+            if _code(exc) == "ConditionalCheckFailedException":
+                raise ApiError(
+                    409, "version_conflict", "The layout was changed elsewhere. Reload it and try again."
+                ) from exc
+            raise
+        return saved
+
+    # ---- custom scenes ------------------------------------------------------------------------------
+    def list_scenes(self) -> list[dict[str, Any]]:
+        scenes: list[dict[str, Any]] = []
+        kwargs: dict[str, Any] = {
+            "TableName": self._table,
+            "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
+            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": "SCENE#"}},
+        }
+        while True:
+            page = self._db.query(**kwargs)
+            scenes.extend(json.loads(item["doc"]["S"]) for item in page.get("Items", []))
+            if "LastEvaluatedKey" not in page:
+                return scenes
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def put_scene(self, scene: dict[str, Any]) -> dict[str, Any]:
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": HOME_PK},
+                "sk": {"S": f"SCENE#{scene['id']}"},
+                "doc": {"S": json.dumps(scene, separators=(",", ":"))},
+            },
+        )
+        return scene
+
+    def delete_scene(self, scene_id: str) -> None:
+        self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": f"SCENE#{scene_id}"}})
+
+    # ---- OAuth state --------------------------------------------------------------------------------
+    def put_oauth_state(self, state: str, sub: str) -> None:
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": f"OAUTH#{state}"},
+                "sk": {"S": "OAUTH"},
+                "sub": {"S": sub},
+                "ttl": {"N": str(int(self._clock.now()) + OAUTH_STATE_TTL)},
+            },
+        )
+
+    def consume_oauth_state(self, state: str) -> str | None:
+        """Delete the state and return its `sub`; None when unknown, already used, or expired.
+
+        DynamoDB TTL deletes lazily, so the expiry is checked here as well."""
+        try:
+            old = self._db.delete_item(
+                TableName=self._table,
+                Key={"pk": {"S": f"OAUTH#{state}"}, "sk": {"S": "OAUTH"}},
+                ConditionExpression="attribute_exists(pk)",
+                ReturnValues="ALL_OLD",
+            ).get("Attributes")
+        except ClientError as exc:
+            if _code(exc) == "ConditionalCheckFailedException":
+                return None
+            raise
+        if not old or int(old["ttl"]["N"]) < self._clock.now():
+            return None
+        return old["sub"]["S"]

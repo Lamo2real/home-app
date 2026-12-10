@@ -1,0 +1,228 @@
+import { CloudMoon, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import type { TimeOfDay } from '../../../shared/contract';
+import { createHouse, type Anchor, type House } from '../engine';
+import { activeScene } from '../lib/scenes';
+import { useApp, useAppStore, viewLight } from './context';
+import { Inspector } from './Inspector';
+
+const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
+  { id: 'sunrise', label: 'Sunrise', Icon: Sunrise },
+  { id: 'afternoon', label: 'Afternoon', Icon: Sun },
+  { id: 'sunset', label: 'Sunset', Icon: Sunset },
+  { id: 'blue_hour', label: 'Blue hour', Icon: CloudMoon },
+  { id: 'night', label: 'Night', Icon: Moon },
+];
+
+declare global {
+  interface Window { __lumen?: { frames: () => number; house: House | null } }
+}
+
+export function Stage({ visible }: { visible: boolean }) {
+  const store = useAppStore();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const houseRef = useRef<House | null>(null);
+  const hotspotRefs = useRef(new Map<string, HTMLElement>());
+  const anchorsRef = useRef<Record<string, Anchor>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const layout = useApp((s) => s.layout);
+  const home = useApp((s) => s.home);
+  const pending = useApp((s) => s.pending);
+  const failedLights = useApp((s) => s.failed);
+  const selection = useApp((s) => s.selection);
+  const focusRoom = useApp((s) => s.focusRoom);
+  const timeOfDay = useApp((s) => s.timeOfDay);
+  const editMode = useApp((s) => s.editMode);
+  const mode = useApp((s) => s.mode);
+  const state = useApp((s) => s);
+
+  // ----- engine lifecycle -----
+  useEffect(() => {
+    let house: House | null = null;
+    let cancelled = false;
+    const host = hostRef.current!;
+    const lowEnd = matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality: lowEnd ? 'low' : 'high' })
+      .then((h) => {
+        if (cancelled) { h.dispose(); return; }
+        house = h;
+        houseRef.current = h;
+        window.__lumen = { frames: () => h.frames, house: h };
+        h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
+        h.on('select', (e) => {
+          const s = store.get();
+          if (e.kind === 'fixture') {
+            const f = s.layout.fixtures.find((x) => x.id === e.id);
+            if (f?.hueLightId) store.select({ kind: 'light', id: f.hueLightId });
+          } else if (s.selection) store.select(null);
+          else if (e.kind === 'room' && e.id) store.setFocusRoom(e.id);
+        });
+        h.on('move', (e) => store.moveFixture(e.fixtureId, e.position, e.roomId ?? undefined));
+        h.setState(s0().home, new Set(Object.keys(s0().pending)));
+        setReady(true);
+      })
+      .catch((e) => setFailed(e instanceof Error ? e.message : 'WebGL is not available.'));
+    const s0 = () => store.get();
+    return () => { cancelled = true; house?.dispose(); houseRef.current = null; window.__lumen = undefined; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
+  useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
+  useEffect(() => { houseRef.current?.setTimeOfDay(timeOfDay); }, [timeOfDay, ready]);
+  useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
+  useEffect(() => { houseRef.current?.setEditMode(editMode); }, [editMode, ready]);
+  useEffect(() => {
+    const onVis = () => houseRef.current?.setActive(visible && document.visibilityState === 'visible');
+    onVis();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [visible, ready]);
+
+  // Position hotspots straight from the engine's anchors, without a React render per frame.
+  function placeHotspots() {
+    for (const [id, el] of hotspotRefs.current) {
+      const a = anchorsRef.current[id];
+      if (!a) continue;
+      el.style.transform = `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0)`;
+      el.dataset.offscreen = String(!a.visible);
+      el.style.visibility = a.visible ? '' : 'hidden';
+    }
+  }
+  useEffect(placeHotspots);
+
+  // ----- derived -----
+  const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
+  const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
+  const scenes = store.scenes;
+  const active = useMemo(() => (home ? activeScene(scenes, home, hueFocus) : null), [home, scenes, hueFocus]);
+  const selectedLight = selection?.kind === 'light' ? selection.id : null;
+
+  const fixtures = layout.fixtures.filter((f) => f.hueLightId || editMode);
+
+  // ----- edit-mode dragging on the hotspot itself -----
+  const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
+  const onHotDown = (e: RPointerEvent<HTMLButtonElement>, fixtureId: string) => {
+    if (!editMode) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { id: fixtureId, moved: false };
+    houseRef.current?.beginDrag(fixtureId);
+  };
+  const onHotMove = (e: RPointerEvent<HTMLButtonElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current.moved = true;
+    houseRef.current?.dragTo(e.clientX, e.clientY);
+  };
+  const onHotUp = () => {
+    if (!dragRef.current) return;
+    houseRef.current?.endDrag();
+    setTimeout(() => { dragRef.current = null; }, 0);
+  };
+
+  return (
+    <div className="stage" data-tod={timeOfDay} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
+      <div className="canvas-host" ref={hostRef} />
+      {failed && (
+        <div className="stage-fallback">
+          <p>The 3D view needs WebGL, which this browser has turned off. Rooms and Scenes still work.</p>
+        </div>
+      )}
+
+      <div className="overlay">
+        {!editMode && layout.rooms.map((r) => (
+          <button
+            key={r.id} className="room-tag" data-hidden={!!focusRoom}
+            ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
+            onClick={() => store.setFocusRoom(r.id)}
+          >
+            {r.name}
+          </button>
+        ))}
+
+        {fixtures.map((f) => {
+          const v = f.hueLightId ? viewLight(state, f.hueLightId) : null;
+          const dim = !!focusRoom && f.roomId !== focusRoom;
+          const on = !!v && v.shown.on && v.light.reachable;
+          return (
+            <button
+              key={f.id}
+              className="hotspot"
+              ref={(el) => { if (el) hotspotRefs.current.set(f.id, el); else hotspotRefs.current.delete(f.id); }}
+              data-on={on}
+              data-state={v?.state ?? 'ok'}
+              data-dim={dim}
+              data-edit={editMode}
+              aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
+              aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)}%` : 'off'}` : 'Unlinked lamp'}
+              style={{ ['--lamp' as string]: v?.color ?? '#3a322b', ['--glow' as string]: on ? (v!.shown.brightness / 100).toFixed(2) : '0' }}
+              onPointerDown={(e) => onHotDown(e, f.id)}
+              onPointerMove={onHotMove}
+              onPointerUp={onHotUp}
+              onPointerCancel={onHotUp}
+              onClick={() => {
+                if (dragRef.current?.moved) return;
+                if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
+              }}
+            >
+              <span className="hotspot-dot" />
+              {v && <span className="hotspot-label">{v.light.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="topbar">
+        <span className="chip glass status" data-tone={mode === 'demo' ? 'demo' : Object.keys(failedLights).length ? 'bad' : 'ok'}>
+          <span className="status-dot" />
+          {mode === 'demo' ? 'Demo home' : home?.bridge?.name ?? 'Hue'}
+        </span>
+        {focusName && (
+          <button className="chip glass" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
+            {focusName} <X size={14} />
+          </button>
+        )}
+        <span className="spacer" />
+        <div className="segmented glass" role="group" aria-label="Time of day in the model">
+          {TIMES.map(({ id, label, Icon }) => (
+            <button key={id} className="seg" aria-pressed={timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
+              <Icon size={16} strokeWidth={1.8} /><span className="seg-label">{label}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          className="chip glass icon" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
+          title={editMode ? 'Done arranging' : 'Arrange lamps'} aria-label={editMode ? 'Done arranging lamps' : 'Arrange lamps'}
+        >
+          <Hand size={16} strokeWidth={1.8} />
+        </button>
+        <button className="chip glass icon" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
+          <Maximize2 size={16} strokeWidth={1.8} />
+        </button>
+      </div>
+
+      {!selectedLight && (
+        <div className="scenebar-wrap">
+          {editMode ? (
+            <p className="scope-note glass">Drag a lamp's dot to where it really is. Changes save on their own. <button onClick={() => store.setEditMode(false)} aria-label="Done"><X size={14} /></button></p>
+          ) : focusName ? (
+            <p className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home"><X size={14} /></button></p>
+          ) : null}
+          {!editMode && (
+            <nav className="scenebar glass" aria-label="Scenes">
+              {scenes.map((s) => (
+                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
+                  <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
+                  {s.name}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
+      )}
+
+      {selectedLight && <Inspector lightId={selectedLight} onClose={() => store.select(null)} />}
+    </div>
+  );
+}

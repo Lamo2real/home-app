@@ -1,0 +1,218 @@
+# Contract
+
+The only thing the engine, the web app and the backend share. Change it by adding a dated, versioned section at the bottom. Never remove a field; readers ignore fields and kinds they don't know.
+
+Version: v1 (2026-12-10)
+
+Implementations: web app in TypeScript (`web/`, types in `shared/contract.ts`), backend in Python (`api/`, pydantic models with camelCase aliases mirroring these types), infrastructure in Terraform (`infra/`).
+
+## 1. Units and conventions
+
+- Lengths in metres. Y is up. The floor is y = 0. Plan coordinates are `[x, z]`.
+- Brightness is a percentage `0..100` (Hue `dimming.brightness`). `0` with `on: true` is allowed (Hue minimum).
+- Colour temperature in mirek `153..500` (≈ 6500 K .. 2000 K). Colour as CIE `xy` `{ x, y }`.
+- IDs are opaque strings. Hue resource IDs are passed through unchanged.
+- All timestamps are ISO 8601 UTC strings.
+
+## 2. Home state (`HomeState`)
+
+What the app renders. Produced by a provider (Hue or demo); never edited by the engine.
+
+```ts
+type HomeState = {
+  source: 'hue' | 'demo';
+  bridge?: { id: string; name: string };
+  rooms: Room[];
+  lights: Light[];
+  hueScenes: HueScene[];       // Hue's own scenes; [] in demo
+  fetchedAt: string;
+};
+
+type Room = {
+  id: string;                  // Hue room id
+  name: string;
+  archetype: RoomArchetype;
+  lightIds: string[];
+  groupedLightId?: string;     // Hue grouped_light for the whole room
+};
+
+type RoomArchetype =
+  | 'living_room' | 'kitchen' | 'dining' | 'bedroom' | 'kids_bedroom' | 'bathroom'
+  | 'office' | 'hallway' | 'toilet' | 'balcony' | 'closet' | 'storage' | 'other';
+
+type Light = {
+  id: string;                  // Hue light id
+  name: string;
+  archetype: string;           // Hue light archetype, e.g. 'pendant_round', 'floor_shade', 'ceiling_round'
+  roomId: string | null;
+  on: boolean;
+  brightness: number;          // 0..100
+  mirek: number | null;        // null when the light is in xy mode or has no ct
+  xy: { x: number; y: number } | null;
+  colorMode: 'ct' | 'xy' | 'none';
+  supports: { dimming: boolean; ct: boolean; color: boolean };
+  mirekRange: [number, number];
+  reachable: boolean;
+};
+
+type HueScene = { id: string; name: string; roomId: string | null };
+```
+
+## 3. Commands
+
+The app sends commands; it never assumes they worked.
+
+```ts
+type LightCommand = {
+  target: { type: 'light' | 'grouped_light'; id: string };
+  on?: boolean;
+  brightness?: number;
+  mirek?: number;
+  xy?: { x: number; y: number };
+  transitionMs?: number;       // Hue dynamics.duration, default 400
+};
+
+type CommandResult = { target: LightCommand['target']; ok: boolean; error?: string };
+```
+
+Confirmation rule (app side): after a command, the affected lights show `pending` until a fetched `HomeState` matches:
+- `on` equal; brightness within 1; mirek within 2; xy within 0.01.
+- No match after 4 s → `failed` with the reason (`unreachable`, `rejected`, `timeout`). A later matching report clears it.
+- Changes made elsewhere (Hue app, wall switch) arrive through the same fetch.
+
+## 4. Scenes (app scenes)
+
+Built-in and custom scenes are resolved by the app into commands. Resolution order for each light: `lights[id]` → `rooms[roomId]` → `archetypes[room.archetype]` → `default`. A missing entry means "leave the light alone" only when `default` is also missing.
+
+```ts
+type LightTarget = { on: boolean; brightness?: number; mirek?: number; xy?: { x: number; y: number } };
+
+type AppScene = {
+  id: string;                  // 'reading' | 'work' | 'movie' | 'evening' | 'dinner' | 'night' | custom
+  name: string;
+  builtIn: boolean;
+  swatch: string;              // hex, for the chip
+  timeOfDay?: TimeOfDay;       // atmosphere hint for the model
+  default?: LightTarget;
+  archetypes?: Partial<Record<RoomArchetype, LightTarget>>;
+  rooms?: Record<string, LightTarget>;
+  lights?: Record<string, LightTarget>;
+};
+```
+
+Scope: applying a scene to the home resolves every light; applying it to a room resolves only that room's lights. When every light of a room resolves to the same target, send one `grouped_light` command instead of one per light.
+
+## 5. Layout (`HomeLayout`)
+
+The 3D apartment. Stored by the backend per home; the demo layout ships with the web app (`web/src/engine/demo-layout.json`).
+
+```ts
+type HomeLayout = {
+  version: number;             // optimistic concurrency, incremented by the backend
+  name: string;
+  placeholder: boolean;        // true until built from the owner's real floor plan
+  rooms: LayoutRoom[];
+  walls: Wall[];
+  fixtures: Fixture[];
+  furniture: Furniture[];
+};
+
+type LayoutRoom = {
+  id: string;
+  name: string;
+  archetype: RoomArchetype;
+  polygon: [number, number][]; // floor outline, counter-clockwise
+  hueRoomId?: string;          // link to a Hue room; else matched by name
+  floor?: 'wood' | 'tile' | 'carpet' | 'stone';
+};
+
+type Wall = { a: [number, number]; b: [number, number]; height?: number; thickness?: number;
+              openings?: { at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number }[] };
+
+type Fixture = {
+  id: string;
+  kind: 'ceiling' | 'pendant' | 'floor_lamp' | 'table_lamp' | 'strip' | 'spot' | 'bulb';
+  roomId: string;
+  position: [number, number, number];
+  hueLightId?: string;         // the real light this fixture shows
+};
+
+type Furniture = { id: string; kind: string; roomId: string;
+                   position: [number, number, number]; rotation?: number; size?: [number, number, number] };
+```
+
+## 6. Engine API (`web/src/engine`)
+
+```ts
+const house = await createHouse(element, { layout, theme: 'night', quality: 'high' | 'low' });
+house.setState(homeState, pending: Set<string>);  // full state; engine tweens to it
+house.setTimeOfDay(t: TimeOfDay);                  // 'sunrise' | 'afternoon' | 'sunset' | 'blue_hour' | 'night'
+house.focusRoom(roomId | null);
+house.setEditMode(on: boolean);                    // fixtures become draggable
+house.setActive(active: boolean);                  // false: draw nothing, queue state
+house.on('select',  ({ kind: 'fixture' | 'room' | 'none', id }) => {});
+house.on('move',    ({ fixtureId, position }) => {});   // edit mode only, on release
+house.on('anchors', ({ [id]: { x, y, visible } }) => {}); // screen positions for cards
+house.on('frame',   ({ count }) => {});               // tests: frames drawn so far
+house.dispose();
+```
+
+Rules: the engine draws only while something changes (tween, drag, damping, resize). It never changes light state itself; gestures are reported and the app decides. A fixture without a `hueLightId` draws as an unlinked lamp.
+
+## 7. HTTP API (backend)
+
+Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gateway). JSON in and out. Every route except `/api/hue/callback` and `/api/health` requires `Authorization: Bearer <Cognito access token>`. Errors: `{ error: { code: string, message: string } }` with a matching HTTP status.
+
+| Method | Path | Body / query | Response |
+| --- | --- | --- | --- |
+| GET | `/api/health` | | `{ ok: true, version }` |
+| GET | `/api/me` | | `{ user: { sub, email }, hue: { linked: boolean, bridgeId?: string, linkedAt?: string, clientConfigured: boolean } }` |
+| GET | `/api/hue/authorize` | | `{ url }` Philips OAuth URL with a one-time `state` (10 min TTL) |
+| GET | `/api/hue/callback` | `?code&state` | 302 to `/settings?hue=linked` or `/settings?hue=error&reason=…`. Exchanges the code, presses the bridge's virtual link button, creates the application key. |
+| DELETE | `/api/hue/link` | | `{ ok: true }` forgets tokens and key |
+| GET | `/api/home` | | `HomeState` (`source: 'hue'`). 409 `hue_not_linked` when not linked. |
+| POST | `/api/lights/commands` | `{ commands: LightCommand[] }` (max 50) | `{ results: CommandResult[] }` |
+| POST | `/api/hue/scenes/{id}/recall` | | `{ ok: true }` |
+| GET | `/api/layout` | | `HomeLayout` or 404 `no_layout` |
+| PUT | `/api/layout` | `HomeLayout` | `HomeLayout` with `version + 1`; 409 `version_conflict` if `version` is stale |
+| GET | `/api/scenes` | | `{ scenes: AppScene[] }` custom scenes only |
+| PUT | `/api/scenes/{id}` | `AppScene` | `AppScene` |
+| DELETE | `/api/scenes/{id}` | | `{ ok: true }` |
+
+Backend rules:
+- One household: every signed-in user shares home `default`. Users are created by the owner (no self sign-up).
+- Hue OAuth client id/secret live in Secrets Manager (`home-app/hue-client`, JSON `{ clientId, clientSecret, appId }`), set by the owner. Tokens and the application key live in `home-app/hue-tokens`, written only by the Lambda. Refresh the access token when it expires in under 1 hour.
+- Be gentle with Hue: send commands one at a time, at most 10 per second, `grouped_light` counted the same. Retry a 429/503 once after 1 s.
+- Never log tokens, keys or the OAuth code.
+
+## 8. Web app runtime config
+
+The deployed app fetches `/config.json` (written at deploy):
+
+```json
+{ "apiBase": "/api", "region": "eu-north-1",
+  "auth": { "domain": "https://<prefix>.auth.eu-north-1.amazoncognito.com", "clientId": "…",
+            "redirectPath": "/auth/callback", "logoutPath": "/" } }
+```
+
+No `/config.json`, or `?demo=1`: the app runs on the demo provider with no sign-in.
+
+## v1.1 (2026-12-10) — additions found while building
+
+Engine (§6), added:
+
+```ts
+house.setLayout(layout);                 // rebuild after lamps are placed or moved
+house.beginDrag(fixtureId); house.dragTo(clientX, clientY); house.endDrag();  // edit mode, driven by the hotspot under the finger
+house.resetView();                       // frame the whole home
+```
+
+Anchors (§6) also carry `room:<layoutRoomId>` keys at each room's centre, for room labels.
+
+HTTP API error codes (§7), added: `hue_client_not_configured` (409; the app treats it like `hue_not_linked`),
+`hue_rate_limited` (503), `hue_unavailable` (502), `too_many_commands` (400), `id_mismatch` (400).
+`/api/hue/callback` `reason` values: `access_denied`, `authorization_failed`, `missing_params`, `invalid_state`,
+`client_not_configured`, `token_exchange_failed`, `link_button_failed`, `app_key_failed`.
+
+Hue tokens (§7): the Philips refresh token does not expire, so `refreshExpiresAt` is `null`.
+`/api/me` reads the email with Cognito AdminGetUser (access tokens carry no email).

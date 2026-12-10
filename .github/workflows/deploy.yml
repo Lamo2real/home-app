@@ -1,0 +1,148 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it mid-apply.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-north-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  # Tests and builds with no AWS access at all.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+
+      - name: API checks
+        working-directory: api
+        run: |
+          uv sync --frozen
+          uv run ruff check
+          uv run mypy src
+          uv run pytest
+
+      - name: Build Lambda package
+        run: api/build.sh
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build -w web
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            api/dist/lambda.zip
+            web/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can assume the AWS role: the "production" environment, main only.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    permissions:
+      id-token: write # GitHub OIDC -> AWS, no stored AWS keys
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: home-app-deploy-${{ github.run_id }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.15"
+          terraform_wrapper: false
+
+      - name: Terraform init
+        working-directory: infra
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=home-app/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform checks
+        working-directory: infra
+        run: |
+          terraform fmt -check -recursive
+          terraform validate
+          terraform test
+
+      - name: Terraform apply
+        working-directory: infra
+        run: terraform apply -auto-approve -var "app_version=${GITHUB_SHA::12}"
+
+      # ---- Upload the web app ---------------------------------------------------------------------
+      - name: Upload web app and config.json
+        run: |
+          set -euo pipefail
+          BUCKET="$(terraform -chdir=infra output -raw site_bucket)"
+          DIST_ID="$(terraform -chdir=infra output -raw distribution_id)"
+
+          # Hashed assets first (immutable); old ones stay for clients still running the previous build.
+          if [ -d web/dist/assets ]; then
+            aws s3 sync web/dist/assets "s3://${BUCKET}/assets" \
+              --cache-control "public, max-age=31536000, immutable"
+          fi
+
+          # Everything else revalidates (index.html, sw.js, manifest, icons). Remove files no longer built.
+          aws s3 sync web/dist "s3://${BUCKET}" --delete \
+            --exclude "assets/*" --exclude "config.json" \
+            --cache-control "no-cache"
+
+          if [ -f web/dist/manifest.webmanifest ]; then
+            aws s3 cp web/dist/manifest.webmanifest "s3://${BUCKET}/manifest.webmanifest" \
+              --content-type "application/manifest+json" --cache-control "no-cache"
+          fi
+
+          # CONTRACT.md section 8.
+          terraform -chdir=infra output -raw config_json > "${RUNNER_TEMP}/config.json"
+          aws s3 cp "${RUNNER_TEMP}/config.json" "s3://${BUCKET}/config.json" \
+            --content-type "application/json" --cache-control "no-cache"
+
+          aws cloudfront create-invalidation --distribution-id "${DIST_ID}" --paths "/*" \
+            --query 'Invalidation.Id' --output text
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed"
+            echo "- App: $(terraform -chdir=infra output -raw app_url)"
+            echo "- Hue callback URL: $(terraform -chdir=infra output -raw hue_callback_url)"
+          } >> "$GITHUB_STEP_SUMMARY"

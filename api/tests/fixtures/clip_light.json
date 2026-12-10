@@ -1,0 +1,169 @@
+{
+  "_comment": "SYNTHETIC fixture written by hand from the openhue-api CLIP v2 schemas (docs/HUE.md S4). Not captured from a real bridge; all ids are made up.",
+  "errors": [],
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000016",
+      "id_v1": "/lights/1",
+      "type": "light",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000011",
+        "rtype": "device"
+      },
+      "metadata": {
+        "name": "Dining pendant",
+        "archetype": "pendant_round"
+      },
+      "on": {
+        "on": true
+      },
+      "mode": "normal",
+      "dimming": {
+        "brightness": 62.5,
+        "min_dim_level": 0.2
+      },
+      "color_temperature": {
+        "mirek": null,
+        "mirek_valid": false,
+        "mirek_schema": {
+          "mirek_minimum": 153,
+          "mirek_maximum": 454
+        }
+      },
+      "color": {
+        "xy": {
+          "x": 0.4573,
+          "y": 0.41
+        },
+        "gamut_type": "C",
+        "gamut": {
+          "red": {
+            "x": 0.6915,
+            "y": 0.3083
+          },
+          "green": {
+            "x": 0.17,
+            "y": 0.7
+          },
+          "blue": {
+            "x": 0.1532,
+            "y": 0.0475
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000017",
+      "id_v1": "/lights/1",
+      "type": "light",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000012",
+        "rtype": "device"
+      },
+      "metadata": {
+        "name": "Reading lamp",
+        "archetype": "floor_shade"
+      },
+      "on": {
+        "on": true
+      },
+      "mode": "normal",
+      "dimming": {
+        "brightness": 80.0,
+        "min_dim_level": 0.2
+      },
+      "color_temperature": {
+        "mirek": 366,
+        "mirek_valid": true,
+        "mirek_schema": {
+          "mirek_minimum": 153,
+          "mirek_maximum": 454
+        }
+      },
+      "color": {
+        "xy": {
+          "x": 0.4448,
+          "y": 0.4066
+        },
+        "gamut_type": "C",
+        "gamut": {
+          "red": {
+            "x": 0.6915,
+            "y": 0.3083
+          },
+          "green": {
+            "x": 0.17,
+            "y": 0.7
+          },
+          "blue": {
+            "x": 0.1532,
+            "y": 0.0475
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000018",
+      "id_v1": "/lights/1",
+      "type": "light",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000013",
+        "rtype": "device"
+      },
+      "metadata": {
+        "name": "Kitchen ceiling",
+        "archetype": "ceiling_round"
+      },
+      "on": {
+        "on": false
+      },
+      "mode": "normal",
+      "dimming": {
+        "brightness": 100.0,
+        "min_dim_level": 0.2
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000019",
+      "id_v1": "/lights/1",
+      "type": "light",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000014",
+        "rtype": "device"
+      },
+      "metadata": {
+        "name": "Guest plug",
+        "archetype": "plug"
+      },
+      "on": {
+        "on": true
+      },
+      "mode": "normal"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "id_v1": "/lights/1",
+      "type": "light",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000015",
+        "rtype": "device"
+      },
+      "metadata": {
+        "name": "Hall spot",
+        "archetype": "spot_bulb"
+      },
+      "on": {
+        "on": false
+      },
+      "mode": "normal",
+      "dimming": {
+        "brightness": 30.0,
+        "min_dim_level": 0.2
+      },
+      "color_temperature": {
+        "mirek": 250,
+        "mirek_valid": true
+      }
+    }
+  ]
+}

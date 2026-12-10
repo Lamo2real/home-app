@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import re
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+from urllib.parse import urlencode
+
+from aws_lambda_powertools.event_handler import Response
+from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
+from pydantic import ValidationError
+
+from home_api.clock import iso
+from home_api.errors import ApiError
+from home_api.hue import oauth
+from home_api.hue.client import HueApiError
+from home_api.hue.commands import CommandSender
+from home_api.hue.normalise import RESOURCE_TYPES, normalise
+from home_api.log import logger
+from home_api.models import CommandsRequest, HomeState
+from home_api.routes.common import claims, json_body, json_response
+from home_api.services import get_services
+
+router = APIGatewayHttpRouter()
+
+MAX_COMMANDS = 50
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _redirect(query: dict[str, str]) -> Response[str]:
+    # Relative: CloudFront serves the app and /api on the same origin.
+    return Response(status_code=302, headers={"Location": f"/settings?{urlencode(query)}"}, body="")
+
+
+def _require_client() -> oauth.ClientConfig:
+    cfg = get_services().tokens.client_config()
+    if not cfg.configured:
+        raise ApiError(
+            409,
+            "hue_client_not_configured",
+            "The Hue client id and secret are not set (scripts/set-hue-client.sh).",
+        )
+    return cfg
+
+
+@router.get("/api/hue/authorize")
+def authorize() -> dict[str, Any]:
+    svc = get_services()
+    sub = str(claims(router)["sub"])
+    cfg = _require_client()
+    state = secrets.token_urlsafe(32)
+    svc.store.put_oauth_state(state, sub)
+    return {"url": oauth.authorize_url(svc.settings.hue_api_base, cfg.client_id, state)}
+
+
+@router.get("/api/hue/callback")
+def callback() -> Response[str]:
+    svc = get_services()
+    params = router.current_event.query_string_parameters or {}
+    if params.get("error"):
+        reason = "access_denied" if params.get("error") == "access_denied" else "authorization_failed"
+        logger.info("hue authorization declined", extra={"reason": reason})
+        return _redirect({"hue": "error", "reason": reason})
+    code, state = params.get("code"), params.get("state")
+    if not code or not state or len(state) > 128:
+        return _redirect({"hue": "error", "reason": "missing_params"})
+    sub = svc.store.consume_oauth_state(state)
+    if sub is None:
+        logger.info("hue callback with unknown or expired state")
+        return _redirect({"hue": "error", "reason": "invalid_state"})
+    cfg = svc.tokens.client_config()
+    if not cfg.configured:
+        return _redirect({"hue": "error", "reason": "client_not_configured"})
+    try:
+        tokens = oauth.exchange_code(svc.http, cfg, code)
+        oauth.press_link_button(svc.http, tokens.access_token)
+        app_key = oauth.create_app_key(svc.http, tokens.access_token, svc.settings.hue_devicetype, svc.clock)
+    except oauth.HueAuthError as exc:
+        logger.warning("hue link failed", extra={"reason": exc.reason, "status": exc.status, "sub": sub})
+        return _redirect({"hue": "error", "reason": exc.reason})
+    svc.tokens.save_link(tokens, app_key, None)
+    bridge_id: str | None = None
+    try:
+        bridges = svc.hue.get_resources("bridge")
+        bridge_id = str(bridges[0].get("bridge_id")) if bridges and bridges[0].get("bridge_id") else None
+    except Exception as exc:  # best effort; the link itself worked
+        logger.warning("bridge id lookup failed", extra={"errorType": type(exc).__name__})
+    if bridge_id:
+        current = svc.tokens.load() or {}
+        svc.secrets.put_json(svc.settings.hue_tokens_secret_id, {**current, "bridgeId": bridge_id})
+    logger.info("hue linked", extra={"sub": sub, "bridgeId": bridge_id})
+    return _redirect({"hue": "linked"})
+
+
+@router.delete("/api/hue/link")
+def unlink() -> dict[str, Any]:
+    sub = claims(router)["sub"]
+    get_services().tokens.clear()
+    logger.info("hue unlinked", extra={"sub": sub})
+    return {"ok": True}
+
+
+def _hue_failure(exc: HueApiError) -> ApiError:
+    if exc.status == 429:
+        return ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
+    if exc.status in (401, 403):
+        return ApiError(409, "hue_not_linked", "Hue refused the authorisation. Connect Hue again.")
+    return ApiError(502, "hue_unavailable", f"Hue answered {exc.status}.")
+
+
+@router.get("/api/home")
+def home() -> HomeState:
+    svc = get_services()
+    claims(router)
+    svc.tokens.credentials()  # 409 hue_not_linked before any fan-out; refreshes once, not seven times
+    with ThreadPoolExecutor(max_workers=len(RESOURCE_TYPES)) as pool:
+        futures = {rtype: pool.submit(svc.hue.get_resources, rtype) for rtype in RESOURCE_TYPES}
+        try:
+            resources = {rtype: f.result() for rtype, f in futures.items()}
+        except HueApiError as exc:
+            logger.warning("hue fetch failed", extra={"status": exc.status, "resource": exc.path})
+            raise _hue_failure(exc) from exc
+    return normalise(resources, iso(svc.clock.now()))
+
+
+@router.post("/api/lights/commands")
+def commands() -> dict[str, Any]:
+    svc = get_services()
+    claims(router)
+    body = json_body(router)
+    if isinstance(body, dict) and isinstance(body.get("commands"), list) and len(body["commands"]) > MAX_COMMANDS:
+        raise ApiError(400, "too_many_commands", f"At most {MAX_COMMANDS} commands per request.")
+    try:
+        req = CommandsRequest.model_validate(body)
+    except ValidationError as exc:
+        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
+    if not req.commands:
+        return {"results": []}
+    results = CommandSender(svc.hue, svc.clock).send(req.commands)
+    return {"results": results}
+
+
+@router.post("/api/hue/scenes/<scene_id>/recall")
+def recall(scene_id: str) -> Response[str]:
+    svc = get_services()
+    claims(router)
+    if not _ID.match(scene_id):
+        raise ApiError(400, "invalid_request", "Invalid scene id.")
+    resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
+    if resp.status_code == 404:
+        raise ApiError(404, "not_found", "No such Hue scene.")
+    if resp.status_code >= 400:
+        raise _hue_failure(HueApiError(resp.status_code, "scene"))
+    return json_response(200, {"ok": True})
+
+
+def _first_error(exc: ValidationError) -> str:
+    err = exc.errors(include_input=False, include_url=False)[0]
+    loc = ".".join(str(p) for p in err.get("loc", ()))
+    return f"{loc}: {err.get('msg', 'invalid')}" if loc else str(err.get("msg", "invalid"))

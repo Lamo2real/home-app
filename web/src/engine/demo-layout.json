@@ -1,0 +1,954 @@
+{
+ "version": 1,
+ "name": "Demo apartment",
+ "placeholder": true,
+ "rooms": [
+  {
+   "id": "living",
+   "name": "Living room",
+   "archetype": "living_room",
+   "floor": "wood",
+   "polygon": [
+    [
+     -5.2,
+     -3.8
+    ],
+    [
+     0.6,
+     -3.8
+    ],
+    [
+     0.6,
+     0.8
+    ],
+    [
+     -5.2,
+     0.8
+    ]
+   ]
+  },
+  {
+   "id": "dining",
+   "name": "Dining",
+   "archetype": "dining",
+   "floor": "wood",
+   "polygon": [
+    [
+     0.6,
+     -3.8
+    ],
+    [
+     3.0,
+     -3.8
+    ],
+    [
+     3.0,
+     -0.6
+    ],
+    [
+     0.6,
+     -0.6
+    ]
+   ]
+  },
+  {
+   "id": "kitchen",
+   "name": "Kitchen",
+   "archetype": "kitchen",
+   "floor": "tile",
+   "polygon": [
+    [
+     3.0,
+     -3.8
+    ],
+    [
+     5.2,
+     -3.8
+    ],
+    [
+     5.2,
+     -0.6
+    ],
+    [
+     3.0,
+     -0.6
+    ]
+   ]
+  },
+  {
+   "id": "hall",
+   "name": "Hallway",
+   "archetype": "hallway",
+   "floor": "stone",
+   "polygon": [
+    [
+     0.6,
+     -0.6
+    ],
+    [
+     5.2,
+     -0.6
+    ],
+    [
+     5.2,
+     3.8
+    ],
+    [
+     3.8,
+     3.8
+    ],
+    [
+     3.8,
+     0.8
+    ],
+    [
+     0.6,
+     0.8
+    ]
+   ]
+  },
+  {
+   "id": "bedroom",
+   "name": "Bedroom",
+   "archetype": "bedroom",
+   "floor": "carpet",
+   "polygon": [
+    [
+     -5.2,
+     0.8
+    ],
+    [
+     -1.2,
+     0.8
+    ],
+    [
+     -1.2,
+     3.8
+    ],
+    [
+     -5.2,
+     3.8
+    ]
+   ]
+  },
+  {
+   "id": "office",
+   "name": "Office",
+   "archetype": "office",
+   "floor": "wood",
+   "polygon": [
+    [
+     -1.2,
+     0.8
+    ],
+    [
+     1.8,
+     0.8
+    ],
+    [
+     1.8,
+     3.8
+    ],
+    [
+     -1.2,
+     3.8
+    ]
+   ]
+  },
+  {
+   "id": "bath",
+   "name": "Bathroom",
+   "archetype": "bathroom",
+   "floor": "tile",
+   "polygon": [
+    [
+     1.8,
+     0.8
+    ],
+    [
+     3.8,
+     0.8
+    ],
+    [
+     3.8,
+     3.8
+    ],
+    [
+     1.8,
+     3.8
+    ]
+   ]
+  }
+ ],
+ "walls": [
+  {
+   "a": [
+    -5.2,
+    -3.8
+   ],
+   "b": [
+    5.2,
+    -3.8
+   ],
+   "thickness": 0.2,
+   "openings": [
+    {
+     "at": 1.6,
+     "width": 1.8,
+     "kind": "window"
+    },
+    {
+     "at": 3.9,
+     "width": 1.6,
+     "kind": "window"
+    },
+    {
+     "at": 7.0,
+     "width": 1.4,
+     "kind": "window"
+    },
+    {
+     "at": 9.2,
+     "width": 1.0,
+     "kind": "window",
+     "sill": 1.1
+    }
+   ]
+  },
+  {
+   "a": [
+    5.2,
+    -3.8
+   ],
+   "b": [
+    5.2,
+    3.8
+   ],
+   "thickness": 0.2,
+   "openings": [
+    {
+     "at": 1.5,
+     "width": 0.9,
+     "kind": "window",
+     "sill": 1.1
+    },
+    {
+     "at": 5.9,
+     "width": 1.0,
+     "kind": "door"
+    }
+   ]
+  },
+  {
+   "a": [
+    5.2,
+    3.8
+   ],
+   "b": [
+    -5.2,
+    3.8
+   ],
+   "thickness": 0.2,
+   "openings": [
+    {
+     "at": 2.4,
+     "width": 0.7,
+     "kind": "window",
+     "sill": 1.4
+    },
+    {
+     "at": 4.9,
+     "width": 1.4,
+     "kind": "window"
+    },
+    {
+     "at": 8.4,
+     "width": 1.8,
+     "kind": "window"
+    }
+   ]
+  },
+  {
+   "a": [
+    -5.2,
+    3.8
+   ],
+   "b": [
+    -5.2,
+    -3.8
+   ],
+   "thickness": 0.2,
+   "openings": [
+    {
+     "at": 1.5,
+     "width": 1.2,
+     "kind": "window"
+    },
+    {
+     "at": 5.4,
+     "width": 1.6,
+     "kind": "window"
+    }
+   ]
+  },
+  {
+   "a": [
+    -5.2,
+    0.8
+   ],
+   "b": [
+    0.6,
+    0.8
+   ],
+   "openings": [
+    {
+     "at": 3.0,
+     "width": 0.9,
+     "kind": "door"
+    },
+    {
+     "at": 5.1,
+     "width": 0.9,
+     "kind": "door"
+    }
+   ]
+  },
+  {
+   "a": [
+    0.6,
+    0.8
+   ],
+   "b": [
+    3.8,
+    0.8
+   ],
+   "openings": [
+    {
+     "at": 2.2,
+     "width": 0.8,
+     "kind": "door"
+    }
+   ]
+  },
+  {
+   "a": [
+    -1.2,
+    0.8
+   ],
+   "b": [
+    -1.2,
+    3.8
+   ]
+  },
+  {
+   "a": [
+    1.8,
+    0.8
+   ],
+   "b": [
+    1.8,
+    3.8
+   ]
+  },
+  {
+   "a": [
+    3.8,
+    0.8
+   ],
+   "b": [
+    3.8,
+    3.8
+   ]
+  },
+  {
+   "a": [
+    0.6,
+    -0.6
+   ],
+   "b": [
+    0.6,
+    0.8
+   ],
+   "openings": [
+    {
+     "at": 0.7,
+     "width": 1.2,
+     "kind": "door"
+    }
+   ]
+  },
+  {
+   "a": [
+    0.6,
+    -0.6
+   ],
+   "b": [
+    5.2,
+    -0.6
+   ],
+   "openings": [
+    {
+     "at": 1.2,
+     "width": 1.6,
+     "kind": "door"
+    }
+   ]
+  }
+ ],
+ "fixtures": [
+  {
+   "id": "f-living-ceiling",
+   "kind": "ceiling",
+   "roomId": "living",
+   "position": [
+    -3.0,
+    2.45,
+    -1.6
+   ],
+   "hueLightId": "demo-living-ceiling"
+  },
+  {
+   "id": "f-living-arc",
+   "kind": "floor_lamp",
+   "roomId": "living",
+   "position": [
+    -4.7,
+    0,
+    -3.3
+   ],
+   "hueLightId": "demo-living-arc"
+  },
+  {
+   "id": "f-living-reading",
+   "kind": "floor_lamp",
+   "roomId": "living",
+   "position": [
+    -0.9,
+    0,
+    -0.1
+   ],
+   "hueLightId": "demo-living-reading"
+  },
+  {
+   "id": "f-living-tv",
+   "kind": "strip",
+   "roomId": "living",
+   "position": [
+    -5.02,
+    0.9,
+    -1.6
+   ],
+   "hueLightId": "demo-living-tv"
+  },
+  {
+   "id": "f-dining-pendant",
+   "kind": "pendant",
+   "roomId": "dining",
+   "position": [
+    1.8,
+    1.65,
+    -2.2
+   ],
+   "hueLightId": "demo-dining-pendant"
+  },
+  {
+   "id": "f-kitchen-ceiling",
+   "kind": "ceiling",
+   "roomId": "kitchen",
+   "position": [
+    4.0,
+    2.45,
+    -2.0
+   ],
+   "hueLightId": "demo-kitchen-ceiling"
+  },
+  {
+   "id": "f-kitchen-strip",
+   "kind": "strip",
+   "roomId": "kitchen",
+   "position": [
+    4.1,
+    1.45,
+    -3.45
+   ],
+   "hueLightId": "demo-kitchen-strip"
+  },
+  {
+   "id": "f-hall-ceiling",
+   "kind": "ceiling",
+   "roomId": "hall",
+   "position": [
+    2.4,
+    2.45,
+    0.1
+   ],
+   "hueLightId": "demo-hall-ceiling"
+  },
+  {
+   "id": "f-hall-entry",
+   "kind": "spot",
+   "roomId": "hall",
+   "position": [
+    4.5,
+    2.45,
+    2.4
+   ],
+   "hueLightId": "demo-hall-entry"
+  },
+  {
+   "id": "f-bedroom-ceiling",
+   "kind": "ceiling",
+   "roomId": "bedroom",
+   "position": [
+    -3.2,
+    2.45,
+    1.9
+   ],
+   "hueLightId": "demo-bedroom-ceiling"
+  },
+  {
+   "id": "f-bedroom-left",
+   "kind": "table_lamp",
+   "roomId": "bedroom",
+   "position": [
+    -4.45,
+    0.5,
+    3.45
+   ],
+   "hueLightId": "demo-bedroom-left"
+  },
+  {
+   "id": "f-bedroom-right",
+   "kind": "table_lamp",
+   "roomId": "bedroom",
+   "position": [
+    -1.95,
+    0.5,
+    3.45
+   ],
+   "hueLightId": "demo-bedroom-right"
+  },
+  {
+   "id": "f-office-ceiling",
+   "kind": "ceiling",
+   "roomId": "office",
+   "position": [
+    0.3,
+    2.45,
+    2.0
+   ],
+   "hueLightId": "demo-office-ceiling"
+  },
+  {
+   "id": "f-office-desk",
+   "kind": "table_lamp",
+   "roomId": "office",
+   "position": [
+    0.9,
+    0.75,
+    3.45
+   ],
+   "hueLightId": "demo-office-desk"
+  },
+  {
+   "id": "f-bath-ceiling",
+   "kind": "ceiling",
+   "roomId": "bath",
+   "position": [
+    2.8,
+    2.45,
+    2.2
+   ],
+   "hueLightId": "demo-bath-ceiling"
+  }
+ ],
+ "furniture": [
+  {
+   "id": "living-rug",
+   "kind": "rug",
+   "roomId": "living",
+   "position": [
+    -3.0,
+    0,
+    -1.6
+   ],
+   "size": [
+    2.8,
+    0.01,
+    2.0
+   ]
+  },
+  {
+   "id": "living-sofa",
+   "kind": "sofa",
+   "roomId": "living",
+   "position": [
+    -1.75,
+    0,
+    -1.6
+   ],
+   "rotation": -90,
+   "size": [
+    2.3,
+    0.8,
+    0.95
+   ]
+  },
+  {
+   "id": "living-coffee",
+   "kind": "coffee_table",
+   "roomId": "living",
+   "position": [
+    -3.0,
+    0,
+    -1.6
+   ],
+   "size": [
+    1.1,
+    0.38,
+    0.6
+   ],
+   "rotation": 90
+  },
+  {
+   "id": "living-tvunit",
+   "kind": "tv_console",
+   "roomId": "living",
+   "position": [
+    -4.85,
+    0,
+    -1.6
+   ],
+   "rotation": 90,
+   "size": [
+    2.0,
+    0.45,
+    0.42
+   ]
+  },
+  {
+   "id": "living-tv",
+   "kind": "tv",
+   "roomId": "living",
+   "position": [
+    -5.02,
+    1.25,
+    -1.6
+   ],
+   "rotation": 90,
+   "size": [
+    1.4,
+    0.8,
+    0.05
+   ]
+  },
+  {
+   "id": "living-armchair",
+   "kind": "armchair",
+   "roomId": "living",
+   "position": [
+    -3.4,
+    0,
+    -3.05
+   ],
+   "rotation": 15,
+   "size": [
+    0.85,
+    0.8,
+    0.85
+   ]
+  },
+  {
+   "id": "living-plant",
+   "kind": "plant",
+   "roomId": "living",
+   "position": [
+    -0.2,
+    0,
+    -3.35
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ]
+  },
+  {
+   "id": "living-shelf",
+   "kind": "bookshelf",
+   "roomId": "living",
+   "position": [
+    -2.6,
+    0,
+    0.6
+   ],
+   "rotation": 180,
+   "size": [
+    1.6,
+    1.9,
+    0.35
+   ]
+  },
+  {
+   "id": "dining-table",
+   "kind": "dining_table",
+   "roomId": "dining",
+   "position": [
+    1.8,
+    0,
+    -2.2
+   ],
+   "size": [
+    1.7,
+    0.75,
+    0.9
+   ]
+  },
+  {
+   "id": "kitchen-counter-n",
+   "kind": "counter",
+   "roomId": "kitchen",
+   "position": [
+    4.2,
+    0,
+    -3.45
+   ],
+   "size": [
+    2.0,
+    0.9,
+    0.62
+   ]
+  },
+  {
+   "id": "kitchen-counter-e",
+   "kind": "counter",
+   "roomId": "kitchen",
+   "position": [
+    4.86,
+    0,
+    -1.9
+   ],
+   "rotation": -90,
+   "size": [
+    1.9,
+    0.9,
+    0.62
+   ]
+  },
+  {
+   "id": "kitchen-fridge",
+   "kind": "fridge",
+   "roomId": "kitchen",
+   "position": [
+    3.35,
+    0,
+    -3.42
+   ],
+   "size": [
+    0.65,
+    1.95,
+    0.66
+   ]
+  },
+  {
+   "id": "kitchen-island",
+   "kind": "island",
+   "roomId": "kitchen",
+   "position": [
+    3.75,
+    0,
+    -1.6
+   ],
+   "rotation": 90,
+   "size": [
+    1.3,
+    0.92,
+    0.75
+   ]
+  },
+  {
+   "id": "hall-bench",
+   "kind": "bench",
+   "roomId": "hall",
+   "position": [
+    4.9,
+    0,
+    2.6
+   ],
+   "rotation": 90,
+   "size": [
+    1.2,
+    0.45,
+    0.38
+   ]
+  },
+  {
+   "id": "bedroom-bed",
+   "kind": "bed",
+   "roomId": "bedroom",
+   "position": [
+    -3.2,
+    0,
+    2.7
+   ],
+   "size": [
+    1.8,
+    0.55,
+    2.1
+   ]
+  },
+  {
+   "id": "bedroom-ns-l",
+   "kind": "nightstand",
+   "roomId": "bedroom",
+   "position": [
+    -4.45,
+    0,
+    3.45
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.4
+   ]
+  },
+  {
+   "id": "bedroom-ns-r",
+   "kind": "nightstand",
+   "roomId": "bedroom",
+   "position": [
+    -1.95,
+    0,
+    3.45
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.4
+   ]
+  },
+  {
+   "id": "bedroom-wardrobe",
+   "kind": "wardrobe",
+   "roomId": "bedroom",
+   "position": [
+    -4.88,
+    0,
+    1.55
+   ],
+   "rotation": 90,
+   "size": [
+    1.4,
+    2.1,
+    0.6
+   ]
+  },
+  {
+   "id": "office-desk",
+   "kind": "desk",
+   "roomId": "office",
+   "position": [
+    0.3,
+    0,
+    3.42
+   ],
+   "size": [
+    1.5,
+    0.75,
+    0.7
+   ]
+  },
+  {
+   "id": "office-chair",
+   "kind": "chair",
+   "roomId": "office",
+   "position": [
+    0.3,
+    0,
+    2.8
+   ],
+   "rotation": 0,
+   "size": [
+    0.55,
+    0.9,
+    0.55
+   ]
+  },
+  {
+   "id": "office-shelf",
+   "kind": "bookshelf",
+   "roomId": "office",
+   "position": [
+    -1.0,
+    0,
+    2.0
+   ],
+   "rotation": 90,
+   "size": [
+    1.4,
+    1.9,
+    0.32
+   ]
+  },
+  {
+   "id": "office-plant",
+   "kind": "plant",
+   "roomId": "office",
+   "position": [
+    1.45,
+    0,
+    1.2
+   ],
+   "size": [
+    0.45,
+    1.0,
+    0.45
+   ]
+  },
+  {
+   "id": "bath-tub",
+   "kind": "bathtub",
+   "roomId": "bath",
+   "position": [
+    2.8,
+    0,
+    3.38
+   ],
+   "size": [
+    1.7,
+    0.55,
+    0.75
+   ]
+  },
+  {
+   "id": "bath-sink",
+   "kind": "sink",
+   "roomId": "bath",
+   "position": [
+    3.5,
+    0,
+    1.15
+   ],
+   "size": [
+    0.6,
+    0.85,
+    0.45
+   ]
+  },
+  {
+   "id": "bath-toilet",
+   "kind": "toilet",
+   "roomId": "bath",
+   "position": [
+    2.2,
+    0,
+    1.15
+   ],
+   "size": [
+    0.4,
+    0.42,
+    0.65
+   ]
+  }
+ ]
+}

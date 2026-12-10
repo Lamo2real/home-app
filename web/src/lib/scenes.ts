@@ -1,0 +1,174 @@
+import type { AppScene, HomeState, Light, LightCommand, LightTarget, Room } from '../../../shared/contract';
+
+/**
+ * Built-in scenes. Values follow the contract: brightness 0..100, mirek 153..500.
+ * Warm white shared by Evening and Dinner, so the two read as one family (mirek 400 ≈ 2500 K).
+ */
+export const WARM_WHITE = 400;
+
+export const BUILT_IN_SCENES: AppScene[] = [
+  {
+    id: 'reading', name: 'Reading', builtIn: true, swatch: '#ffd9a8', timeOfDay: 'night',
+    default: { on: true, brightness: 35, mirek: 333 },
+    archetypes: {
+      living_room: { on: true, brightness: 80, mirek: 300 },
+      bedroom: { on: true, brightness: 70, mirek: 320 },
+      office: { on: true, brightness: 80, mirek: 300 },
+    },
+  },
+  {
+    id: 'work', name: 'Work', builtIn: true, swatch: '#f4f1ea', timeOfDay: 'afternoon',
+    default: { on: true, brightness: 60, mirek: 250 },
+    archetypes: {
+      office: { on: true, brightness: 100, mirek: 200 },
+      kitchen: { on: true, brightness: 90, mirek: 230 },
+    },
+  },
+  {
+    id: 'movie', name: 'Movie', builtIn: true, swatch: '#5a5bd8', timeOfDay: 'night',
+    default: { on: false },
+    archetypes: {
+      living_room: { on: true, brightness: 8, xy: { x: 0.1691, y: 0.0441 } },
+      hallway: { on: true, brightness: 4, mirek: 450 },
+    },
+  },
+  {
+    id: 'evening', name: 'Evening', builtIn: true, swatch: '#ffb35c', timeOfDay: 'sunset',
+    default: { on: true, brightness: 40, mirek: WARM_WHITE },
+    archetypes: {
+      living_room: { on: true, brightness: 55, mirek: WARM_WHITE },
+      bathroom: { on: true, brightness: 50, mirek: 350 },
+      hallway: { on: true, brightness: 25, mirek: WARM_WHITE },
+    },
+  },
+  {
+    id: 'dinner', name: 'Dinner', builtIn: true, swatch: '#ffa04d', timeOfDay: 'sunset',
+    default: { on: false },
+    archetypes: {
+      dining: { on: true, brightness: 70, mirek: WARM_WHITE },
+      living_room: { on: true, brightness: 15, mirek: WARM_WHITE },
+      kitchen: { on: true, brightness: 50, mirek: WARM_WHITE },
+      hallway: { on: true, brightness: 15, mirek: 450 },
+    },
+  },
+  {
+    id: 'night', name: 'Night light', builtIn: true, swatch: '#b8562c', timeOfDay: 'night',
+    default: { on: false },
+    archetypes: {
+      hallway: { on: true, brightness: 3, mirek: 500 },
+      bathroom: { on: true, brightness: 5, mirek: 500 },
+    },
+  },
+  { id: 'off', name: 'All off', builtIn: true, swatch: '#2a2420', default: { on: false } },
+];
+
+export function resolveTarget(scene: AppScene, light: Light, room: Room | undefined): LightTarget | null {
+  return (
+    scene.lights?.[light.id] ??
+    (room ? scene.rooms?.[room.id] : undefined) ??
+    (room ? scene.archetypes?.[room.archetype] : undefined) ??
+    scene.default ??
+    null
+  );
+}
+
+/** Clamp a target to what the bulb can do. Colour bulbs that can't do xy fall back to warm white. */
+export function fitTarget(t: LightTarget, light: Light): LightTarget {
+  const out: LightTarget = { on: t.on };
+  if (!t.on) return out;
+  if (t.brightness !== undefined && light.supports.dimming) out.brightness = Math.min(100, Math.max(0, t.brightness));
+  if (t.xy && light.supports.color) out.xy = t.xy;
+  else if (t.mirek !== undefined && light.supports.ct) {
+    out.mirek = Math.min(light.mirekRange[1], Math.max(light.mirekRange[0], t.mirek));
+  } else if (t.xy && light.supports.ct) out.mirek = WARM_WHITE;
+  return out;
+}
+
+const sameTarget = (a: LightTarget, b: LightTarget) =>
+  a.on === b.on && a.brightness === b.brightness && a.mirek === b.mirek &&
+  a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y;
+
+export type ScenePlan = { commands: LightCommand[]; expected: Map<string, LightTarget> };
+
+/**
+ * Turn a scene into commands. When every light in a room resolves to the same target
+ * and the room has a grouped light, send one grouped command (gentle on the bridge).
+ */
+export function planScene(scene: AppScene, home: HomeState, roomId: string | null = null): ScenePlan {
+  const commands: LightCommand[] = [];
+  const expected = new Map<string, LightTarget>();
+  const rooms = roomId ? home.rooms.filter((r) => r.id === roomId) : home.rooms;
+  const byId = new Map(home.lights.map((l) => [l.id, l]));
+  const handled = new Set<string>();
+
+  for (const room of rooms) {
+    const lights = room.lightIds.map((id) => byId.get(id)).filter((l): l is Light => !!l);
+    const targets = lights.map((l) => {
+      const t = resolveTarget(scene, l, room);
+      return t ? fitTarget(t, l) : null;
+    });
+    lights.forEach((l, i) => {
+      const t = targets[i];
+      if (t) expected.set(l.id, t);
+      handled.add(l.id);
+    });
+    const first = targets[0];
+    const uniform = !!first && targets.every((t) => t && sameTarget(t, first));
+    if (uniform && room.groupedLightId && lights.length > 1) {
+      commands.push(toCommand({ type: 'grouped_light', id: room.groupedLightId }, first));
+    } else {
+      lights.forEach((l, i) => {
+        const t = targets[i];
+        if (t) commands.push(toCommand({ type: 'light', id: l.id }, t));
+      });
+    }
+  }
+
+  if (!roomId) {
+    // Lights not in any room still follow the default.
+    for (const l of home.lights) {
+      if (handled.has(l.id)) continue;
+      const t = resolveTarget(scene, l, undefined);
+      if (!t) continue;
+      const fitted = fitTarget(t, l);
+      expected.set(l.id, fitted);
+      commands.push(toCommand({ type: 'light', id: l.id }, fitted));
+    }
+  }
+  return { commands, expected };
+}
+
+export function toCommand(target: LightCommand['target'], t: LightTarget, transitionMs = 600): LightCommand {
+  const c: LightCommand = { target, on: t.on, transitionMs };
+  if (t.on) {
+    if (t.brightness !== undefined) c.brightness = t.brightness;
+    if (t.mirek !== undefined) c.mirek = t.mirek;
+    if (t.xy) c.xy = t.xy;
+  }
+  return c;
+}
+
+/** Does the reported light match what we asked for? Tolerances from CONTRACT.md §3. */
+export function matches(light: Light, t: LightTarget): boolean {
+  if (light.on !== t.on) return false;
+  if (!t.on) return true;
+  if (t.brightness !== undefined && Math.abs(light.brightness - t.brightness) > 1) return false;
+  if (t.mirek !== undefined && (light.mirek === null || Math.abs(light.mirek - t.mirek) > 2)) return false;
+  if (t.xy && (!light.xy || Math.abs(light.xy.x - t.xy.x) > 0.01 || Math.abs(light.xy.y - t.xy.y) > 0.01)) return false;
+  return true;
+}
+
+/** Which scene, if any, the home (or a room) is showing right now. */
+export function activeScene(scenes: AppScene[], home: HomeState, roomId: string | null = null): string | null {
+  for (const s of scenes) {
+    const { expected } = planScene(s, home, roomId);
+    if (expected.size === 0) continue;
+    let all = true;
+    for (const [id, t] of expected) {
+      const l = home.lights.find((x) => x.id === id);
+      if (!l || !matches(l, t)) { all = false; break; }
+    }
+    if (all) return s.id;
+  }
+  return null;
+}

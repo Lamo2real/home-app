@@ -1,0 +1,89 @@
+# Philips Hue integration (Remote API, cloud)
+
+> **Verified on hardware: not yet (2026-12-10).** Everything below matches the documented shapes and
+> is unit tested against mocked replies (`api/tests/`, fixtures marked **synthetic**). None of it has
+> been run against a real bridge or the real Hue cloud. Run the checklist at the end, then update this note
+> with the date and what passed.
+
+The backend talks to the owner's bridge through the **Hue Remote API**: OAuth2 against
+`api.meethue.com`, then CLIP v2 proxied by the cloud. No local network access is needed, so the
+Lambda can reach the bridge from AWS. Only the owner's own bridge and Philips account are used; the
+bridge is paired with Philips' documented virtual link button, nothing is bypassed.
+
+## Sources
+
+`developers.meethue.com` is behind a login that was not used. The Philips pages were read from public
+copies on GitHub (marked *copy*); these look faithful but could not be compared with the originals.
+
+| Tag | Source | What it backs |
+| --- | --- | --- |
+| S1 | Philips "Remote Authentication and Controlling the Bridge" (OAuth2), *copy*: `github.com/Canellu/mote-desktop/blob/HEAD/docs/HUE/remote-authentication-oauth2-0.md` | authorize URL and params, token endpoint, HTTP Basic, form bodies, response fields, 7-day access token, refresh token "has no expiration time", code valid ~10 min / once |
+| S2 | Philips "Remote API quick start guide", *copy*: same repo, `docs/HUE/remote-api-quick-start-guide.md` | `PUT /route/api/0/config {"linkbutton":true}`, `POST /route/api {"devicetype":…}` → `[{"success":{"username":…}}]`, `/route/clip/v2/resource/…` with `Authorization: Bearer` + `hue-application-key` |
+| S3 | Philips "Cloud2Cloud getting started", *copy*: `github.com/sebascode/SpectraControl_App` (`docs/manual_hue/…`) | same link-button and app-key calls as S2 |
+| S4 | openhue-api (community OpenAPI for CLIP v2): `github.com/openhue/openhue-api` `src/` | resource schemas: light, room, device, scene, zigbee_connectivity, bridge, grouped_light; `ApiResponse {errors, data}`; 40 room archetypes |
+| S5 | Philips "CLIP API v2" and "Hue system performance", *copies*: `docs/HUE/hue-clip-api-v2.md`, `docs/HUE/hue-system-performance.md` | field names, `grouped_light` PUT accepts `dynamics.duration`, ~10 commands/s for lights and ≤1/s for groups on a bridge |
+| S6 | Open-source clients: `peter-murray/node-hue-api` (`src/api/http/RemoteApi.ts`), `quentinsf/qhue` (`qhue_remote.py`), `michielpost/Q42.HueApi` (`RemoteAuthenticationClient.cs`), `qselle/hue-cli` (`internal/api/client.go`) | token response type (4 fields), the same two CLIP headers through the cloud |
+| S7 | Philips "Remote Hue API error messages", *copy*: `docs/HUE/remote-hue-api-error-messages.md` | 429 "too many requests" (no numbers given), 401 for an expired access token, 400 `Invalid Refresh Token` |
+
+All fetched 2026-12-10.
+
+## Wire facts used by the code
+
+| Call | Shape | Source | Code |
+| --- | --- | --- | --- |
+| Authorize | `GET https://api.meethue.com/v2/oauth2/authorize?client_id&response_type=code&state` (`appid`, `deviceid`, `devicename` optional, `appid` "might be removed") | S1 ✔ | `hue/oauth.py` |
+| Token | `POST /v2/oauth2/token`, Basic `clientId:clientSecret`, form `grant_type=authorization_code&code=…` | S1 ✔ | `exchange_code` |
+| Refresh | same endpoint, `grant_type=refresh_token&refresh_token=…`; returns a **new** refresh token | S1 ✔ | `refresh`, `hue/tokens.py` |
+| Token reply | `{access_token, refresh_token, expires_in, token_type}`; `expires_in` 604799, once shown as a string | S1, S6 ✔ | parsed leniently |
+| Link button | `PUT /route/api/0/config {"linkbutton":true}` with Bearer | S2, S3 ✔ | `press_link_button` |
+| App key | `POST /route/api {"devicetype":"home-app#aws"}` → `[{"success":{"username":"…"}}]` | S2, S3 ✔ | `create_app_key` |
+| CLIP v2 | `/route/clip/v2/resource/<type>[/<id>]`, `Authorization: Bearer`, `hue-application-key` | S2, S6 ✔ | `hue/client.py` |
+| Envelope | `{errors: [...], data: [...]}` | S4 ✔ | |
+| light | `owner.rid` (device), `metadata.name/archetype`, `on.on`, `dimming.brightness`, `color_temperature.mirek/mirek_valid/mirek_schema`, `color.xy` | S4, S5 ✔ | `hue/normalise.py` |
+| room | `children` (rtype device), `services` (rtype grouped_light), `metadata.archetype` (40 values) | S4 ✔ | |
+| zigbee_connectivity | `owner` (device), `status` ∈ connected, disconnected, connectivity_issue, unidirectional_incoming | S4 ✔ | |
+| bridge | `bridge_id` (lower case); **no name**: the name is the owning device's `metadata.name` | S4 ✔ | |
+| scene | `metadata.name`, `group.rid/rtype`, recall `PUT {"recall":{"action":"active"}}` | S4 ✔ | `hue/commands.py` |
+| light / grouped_light PUT | `on`, `dimming`, `color_temperature`, `color.xy`, `dynamics.duration` (ms) | S4, S5 ✔ | `command_body` |
+| Rate limit | 429 exists; no published numbers | S7 ✔ | |
+
+## Assumptions not verified by any fetched source
+
+1. The virtual link button stays "pressed" long enough for `POST /route/api`; on error `101` we retry twice, 1 s apart.
+2. `/route/api` answers failures as HTTP 200 with `[{"error":{…}}]`, like the local v1 API.
+3. Cloud CLIP PUT failures for a single light come back as 4xx or 207 with `errors`; anything non-empty is reported as `rejected`.
+4. 10 commands/s through the cloud is safe. The only numbers are for the local bridge (S5).
+5. An old access token may stop working once refreshed; we always use the newest and re-read the secret before refreshing (refresh tokens rotate, and two warm containers could race).
+6. No `redirect_uri` is sent; Hue redirects to the callback URL registered with the app.
+7. A 400 from the token endpoint on refresh means the refresh token is gone, so the link is cleared (`hue_not_linked`); 401 (bad client) and 5xx keep the tokens.
+8. The cloud keeps working for the household after one bridge is linked; multiple bridges per account are not handled (the first `bridge` resource wins).
+9. Room archetype mapping from Hue's 40 values onto the contract's 13 (e.g. `guest_room` → `bedroom`, `nursery` → `kids_bedroom`, unknown → `other`) is our choice.
+
+## Being gentle
+
+Commands go one at a time, at least 100 ms apart (`grouped_light` counted the same), with one retry
+after 1 s on 429 or 503. A batch stops sending after 10 s (Lambda timeout 15 s); the rest fail with
+`timeout`. `GET /api/home` fetches 7 resource types in parallel once per call; the web app's poll
+interval sets the real load.
+
+## Secrets
+
+`home-app/hue-client` (`{clientId, clientSecret, appId}`, set by the owner) and `home-app/hue-tokens`
+(`{accessToken, refreshToken, accessExpiresAt, refreshExpiresAt: null, appKey, bridgeId, linkedAt}`,
+written only by the Lambda). Neither value is in Terraform state. Tokens, the OAuth code and the app
+key are never logged; the Lambda does not log events. Unlinking (`DELETE /api/hue/link`) only forgets
+them on our side. To also revoke access, remove the app at account.meethue.com.
+
+## Hardware checklist (run once, with the owner's bridge)
+
+1. `GET /api/hue/authorize` returns a URL; the Philips login and consent pages open and name the app.
+2. Approving lands on `/settings?hue=linked`; CloudWatch shows `hue linked` with a `bridgeId` and no secret values.
+3. `home-app/hue-tokens` holds all seven fields; `accessExpiresAt` is about 7 days ahead.
+4. `GET /api/home` lists every room, light and scene the Hue app shows; room assignment, `reachable` (unplug one lamp) and `colorMode` match.
+5. A light command (on, brightness, mirek, xy) changes the lamp, and the next `GET /api/home` reports the new values within 4 s.
+6. A `grouped_light` command changes a whole room with one call and honours `dynamics.duration`.
+7. A scene recall activates the Hue scene.
+8. Dragging a slider fast (the app's worst case) never produces a 429 in the logs.
+9. Set `accessExpiresAt` 30 minutes ahead by hand; the next call refreshes, saves a new refresh token, and keeps working.
+10. Decline consent once: the app lands on `/settings?hue=error&reason=access_denied`.
+11. Replace `api/tests/fixtures` with captured replies (ids, bridge id, MAC addresses and names swapped for made-up ones) and keep the tests green.

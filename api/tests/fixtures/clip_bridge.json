@@ -1,0 +1,18 @@
+{
+  "_comment": "SYNTHETIC fixture written by hand from the openhue-api CLIP v2 schemas (docs/HUE.md S4). Not captured from a real bridge; all ids are made up.",
+  "errors": [],
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000035",
+      "type": "bridge",
+      "owner": {
+        "rid": "00000000-0000-4000-8000-000000000010",
+        "rtype": "device"
+      },
+      "bridge_id": "001788fffe0000aa",
+      "time_zone": {
+        "time_zone": "Europe/Stockholm"
+      }
+    }
+  ]
+}

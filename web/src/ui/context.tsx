@@ -1,0 +1,68 @@
+import { createContext, useContext } from 'react';
+import type { Light, LightTarget, Room } from '../../../shared/contract';
+import { lightRgb, mirekToKelvin, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
+import { useStore, type AppState, type Store } from '../state/store';
+
+export const StoreContext = createContext<Store | null>(null);
+
+export function useAppStore(): Store {
+  const s = useContext(StoreContext);
+  if (!s) throw new Error('StoreContext missing');
+  return s;
+}
+
+export function useApp<T>(select: (s: AppState) => T): T {
+  return useStore(useAppStore(), select);
+}
+
+export type LightView = {
+  light: Light;
+  room: Room | undefined;
+  /** What to show in controls: the pending target if any, else the bulb's report. */
+  shown: { on: boolean; brightness: number; mirek: number | null; xy: { x: number; y: number } | null };
+  state: 'ok' | 'pending' | 'failed';
+  reason: string | null;
+  color: string;           // CSS colour of the light as shown
+};
+
+export function viewLight(s: AppState, id: string): LightView | null {
+  const light = s.home?.lights.find((l) => l.id === id);
+  if (!light) return null;
+  const p: LightTarget | undefined = s.pending[id]?.target;
+  const shown = {
+    on: p ? p.on : light.on,
+    brightness: p?.brightness ?? light.brightness,
+    mirek: p ? (p.xy ? null : p.mirek ?? light.mirek) : light.mirek,
+    xy: p ? (p.mirek !== undefined ? null : p.xy ?? light.xy) : light.xy,
+  };
+  const rgb = shown.xy ? xyToRgb(shown.xy) : shown.mirek ? mirekToRgb(shown.mirek) : lightRgb(light);
+  return {
+    light,
+    room: s.home?.rooms.find((r) => r.id === light.roomId),
+    shown,
+    state: s.pending[id] ? 'pending' : s.failed[id] ? 'failed' : 'ok',
+    reason: s.failed[id] ?? null,
+    color: rgbToHex(rgb),
+  };
+}
+
+export function describeShown(v: LightView): string {
+  if (!v.shown.on) return 'Off';
+  const parts = [`${Math.round(v.shown.brightness)}%`];
+  if (v.shown.xy) parts.push('Colour');
+  else if (v.shown.mirek) parts.push(`${Math.round(mirekToKelvin(v.shown.mirek) / 100) * 100} K`);
+  return parts.join(' · ');
+}
+
+export const REASONS: Record<string, string> = {
+  unreachable: 'Not responding. Check that the lamp has power.',
+  timeout: "Didn't confirm in time. It may still change.",
+  rejected: 'The bridge refused the change.',
+  not_found: 'This light is no longer on the bridge.',
+};
+
+export function navigate(path: string) {
+  if (location.pathname === path) return;
+  history.pushState(null, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}

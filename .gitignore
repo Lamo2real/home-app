@@ -42,3 +42,39 @@ terraform.rc
 # Optional: ignore plan files saved before destroying Terraform configuration
 # Uncomment the line below if you want to ignore planout files.
 # planout
+
+# Node / build
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# CDK
+infra/cdk.out/
+cdk.context.json
+
+# Tests
+web/test-results/
+web/playwright-report/
+review/
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+.DS_Store
+.dream-loop/
+
+# Python
+__pycache__/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+api/build/
+api/dist/
+
+# Terraform
+.terraform/
+infra/backend.hcl

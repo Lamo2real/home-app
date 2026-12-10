@@ -1,1 +1,36 @@
-# home-app
+# Lumen
+
+Your apartment as a live 3D model, and every Philips Hue lamp in it. Tap a lamp in the model and the real one follows. One tap on a scene changes a room or the whole home. A change shows as pending until the bulb itself confirms it.
+
+Runs as an installable web app: a bottom tab bar on iPhone, a sidebar on MacBook and large monitors.
+
+Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=1 (simulated lights).
+
+## How it fits together
+
+| Part | What | Where |
+| --- | --- | --- |
+| Contract | The only thing the parts share: data shapes, engine API, HTTP API | [CONTRACT.md](CONTRACT.md) |
+| 3D engine | three.js, renders only when something changes, cut-away walls, lamp light in the bulb's real colour | [web/src/engine](web/src/engine) |
+| App | React + TypeScript, PWA, demo provider and Hue provider behind one interface | [web/src](web/src) |
+| API | Python 3.13 on Lambda: Hue Remote API (OAuth, CLIP v2), layout and scenes in DynamoDB | [api](api) |
+| Infra | Terraform: CloudFront + S3, API Gateway, Lambda, DynamoDB, Secrets Manager, Cognito, GitHub OIDC | [infra](infra) |
+| Hue notes | Sources, what is verified, hardware checklist | [docs/HUE.md](docs/HUE.md) |
+| Deploy | Ordered runbook | [docs/DEPLOY.md](docs/DEPLOY.md) |
+
+## Develop
+
+```bash
+npm install
+npm run dev                 # web app on :5173 (demo mode without /config.json)
+npm test                    # web unit tests
+npm run test:e2e            # browser tests: iPhone 17, MacBook Pro 14" and 16", 32" monitor; screenshots in review/
+cd api && uv run pytest     # API tests
+```
+
+Every pull request runs the **Check** workflow (web, API, Terraform). Pushes to `main` deploy through **Deploy** with GitHub OIDC; no AWS keys are stored in GitHub.
+
+## Status
+
+- The floor plan is a placeholder until it is rebuilt from the real apartment's floor plan and photos.
+- The Hue integration matches Philips' documented shapes and passes tests against synthetic replies; it has not yet run against the real bridge. See the checklist in [docs/HUE.md](docs/HUE.md).

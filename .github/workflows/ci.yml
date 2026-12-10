@@ -1,0 +1,71 @@
+name: Check
+
+# Runs on every pull request. Make the "check" job required in branch protection for main.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # ---- Web: types, unit tests, browser tests at the owner's screen sizes ----
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit
+        working-directory: web
+      - name: Browser tests (iPhone 17, MacBook 14/16, 32-inch)
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: review/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # ---- API: lint, types, tests ----
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+      - name: API checks
+        working-directory: api
+        run: |
+          uv sync --frozen
+          uv run ruff check
+          uv run ruff format --check
+          uv run mypy src
+          uv run pytest
+
+      # ---- Infrastructure: offline checks, no AWS credentials ----
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.15"
+          terraform_wrapper: false
+      - name: Terraform checks
+        run: |
+          terraform fmt -check -recursive infra
+          for dir in infra infra/bootstrap; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            terraform -chdir="$dir" test
+          done

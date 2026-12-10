@@ -1,0 +1,42 @@
+{
+  "_comment": "SYNTHETIC fixture written by hand from the openhue-api CLIP v2 schemas (docs/HUE.md S4). Not captured from a real bridge; all ids are made up.",
+  "errors": [],
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000033",
+      "type": "scene",
+      "metadata": {
+        "name": "Relax",
+        "image": {
+          "rid": "00000000-0000-4000-8000-ffffffffffff",
+          "rtype": "public_image"
+        }
+      },
+      "group": {
+        "rid": "00000000-0000-4000-8000-000000000021",
+        "rtype": "room"
+      },
+      "actions": [],
+      "speed": 0.6,
+      "status": {
+        "active": "inactive"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000034",
+      "type": "scene",
+      "metadata": {
+        "name": "Downstairs bright"
+      },
+      "group": {
+        "rid": "00000000-0000-4000-8000-000000000036",
+        "rtype": "zone"
+      },
+      "actions": [],
+      "speed": 0.5,
+      "status": {
+        "active": "inactive"
+      }
+    }
+  ]
+}

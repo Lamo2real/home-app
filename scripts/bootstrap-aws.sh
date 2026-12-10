@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# One-time AWS + GitHub setup. Run by the owner with ADMIN credentials for the target account, e.g.
+#   aws sso login --profile home-admin && AWS_PROFILE=home-admin scripts/bootstrap-aws.sh
+# Creates (infra/bootstrap): the Terraform state bucket, the GitHub OIDC provider and the
+# least-privilege deploy role. Then sets the GitHub repo variables and the `production` environment.
+# Optional: EXISTING_OIDC_PROVIDER_ARN=arn:aws:iam::<acct>:oidc-provider/token.actions.githubusercontent.com
+set -euo pipefail
+
+REPO="${GITHUB_REPO:-Lamo2real/home-app}"
+REGION="eu-north-1"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TF_DIR="$ROOT/infra/bootstrap"
+
+step() { printf '\n==> %s\n' "$*"; }
+
+for cmd in aws terraform gh; do
+  command -v "$cmd" >/dev/null || { echo "Missing $cmd. Install it first (see docs/DEPLOY.md)." >&2; exit 1; }
+done
+
+step "Checking AWS credentials"
+ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+echo "Account: $ACCOUNT  Region: $REGION"
+if [[ "${ASSUME_YES:-}" != "1" ]]; then
+  read -r -p "Bootstrap this account for $REPO? [y/N] " ok
+  [[ "$ok" == "y" || "$ok" == "Y" ]] || { echo "Stopped."; exit 1; }
+fi
+
+step "Checking GitHub CLI login"
+gh auth status >/dev/null
+
+TF_VARS=(-var "region=$REGION" -var "github_repo=$REPO")
+if [[ -n "${EXISTING_OIDC_PROVIDER_ARN:-}" ]]; then
+  TF_VARS+=(-var "existing_oidc_provider_arn=$EXISTING_OIDC_PROVIDER_ARN")
+elif aws iam get-open-id-connect-provider \
+  --open-id-connect-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com" >/dev/null 2>&1; then
+  echo "A GitHub OIDC provider already exists in this account; reusing it."
+  TF_VARS+=(-var "existing_oidc_provider_arn=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com")
+fi
+
+step "terraform init (infra/bootstrap, local state)"
+terraform -chdir="$TF_DIR" init -input=false
+
+step "terraform apply (infra/bootstrap)"
+terraform -chdir="$TF_DIR" apply -input=false ${ASSUME_YES:+-auto-approve} "${TF_VARS[@]}"
+
+ROLE_ARN="$(terraform -chdir="$TF_DIR" output -raw deploy_role_arn)"
+STATE_BUCKET="$(terraform -chdir="$TF_DIR" output -raw state_bucket)"
+
+step "Setting GitHub repo variables on $REPO"
+gh variable set AWS_DEPLOY_ROLE_ARN --repo "$REPO" --body "$ROLE_ARN"
+gh variable set TF_STATE_BUCKET --repo "$REPO" --body "$STATE_BUCKET"
+
+step "Creating the GitHub environment 'production'"
+# Only main may deploy: the OIDC role trusts this environment alone.
+gh api --method PUT "repos/$REPO/environments/production" --input - >/dev/null <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+if ! gh api "repos/$REPO/environments/production/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qx main; then
+  gh api --method POST "repos/$REPO/environments/production/deployment-branch-policies" -f name=main -f type=branch >/dev/null
+fi
+echo "Environment 'production' accepts deployments from main only."
+
+step "Writing infra/backend.hcl for local terraform runs"
+cat > "$ROOT/infra/backend.hcl" <<HCL
+bucket       = "$STATE_BUCKET"
+key          = "home-app/terraform.tfstate"
+region       = "$REGION"
+use_lockfile = true
+encrypt      = true
+HCL
+
+step "Done"
+echo "Deploy role:  $ROLE_ARN"
+echo "State bucket: $STATE_BUCKET"
+echo "Keep infra/bootstrap/terraform.tfstate safe (git-ignored, no secrets inside)."
+echo "Next: push to main (or run the Deploy workflow), then follow docs/DEPLOY.md."
