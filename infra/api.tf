@@ -1,6 +1,6 @@
 # ---- Lambda ------------------------------------------------------------------------------------------
-# Role names use "<name>-svc-" so the GitHub deploy role (allowed to manage "<name>-svc-*" roles only)
-# can never edit itself.
+# The deploy role may create "<name>-*" roles only with the "<name>-svc-boundary" permissions boundary
+# (infra/bootstrap); "<name>-github-*" names are reserved for the admin-made deploy role.
 resource "aws_iam_role" "api" {
   name                 = "${var.name}-svc-api"
   permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.name}-svc-boundary"
