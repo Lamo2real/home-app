@@ -3,10 +3,13 @@ import { defineConfig, devices } from '@playwright/test';
 // The screens the owner uses: iPhone 17, MacBook Pro 14" and 16" (default scaling), a 32" monitor.
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60_000,
+  // Software WebGL on GitHub's runners makes every step ~3 s; a 7-scene test needs the room.
+  timeout: process.env.CI ? 180_000 : 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 2,
+  // GitHub's runners draw the 3D home with software WebGL at retina sizes: one browser at a time
+  // there, or two starve each other and confirmations arrive late.
+  workers: process.env.CI ? 1 : 2,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   // Service workers are blocked so network stubs see every request (WebKit routes SW traffic past them).

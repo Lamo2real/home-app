@@ -19,7 +19,21 @@ async function snapshot(page: Page): Promise<Snapshot> {
 }
 
 async function settled(page: Page) {
-  await expect.poll(async () => (await snapshot(page)).pending, { timeout: 8000 }).toBe(0);
+  try {
+    await expect.poll(async () => (await snapshot(page)).pending, { timeout: process.env.CI ? 20_000 : 8000 }).toBe(0);
+  } catch (e) {
+    // Say why: the store's view of the world when lamps never settled.
+    const state = await page.evaluate(() => {
+      const s = window.__lumenStore!.get();
+      return JSON.stringify({
+        status: s.status, message: s.message, visibility: document.visibilityState, online: s.online,
+        sinceSync: s.lastSync ? Date.now() - s.lastSync : null,
+        pending: Object.entries(s.pending).slice(0, 3), failed: s.failed,
+        frames: window.__lumen?.frames(),
+      });
+    });
+    throw new Error(`Lamps never settled. Store: ${state}`, { cause: e });
+  }
 }
 
 function watchErrors(page: Page) {
@@ -97,7 +111,15 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
 
 test('idle draws nothing', async ({ page }) => {
   await settled(page);
-  await page.waitForTimeout(1500);
+  // Let the opening camera ease and lamp fades finish (slow on software WebGL): wait for a
+  // full second with no new frame, then a quiet page must draw nothing at all.
+  let last = -1;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => window.__lumen!.frames());
+    const still = now === last;
+    last = now;
+    return still;
+  }, { intervals: [1000], timeout: 20_000 }).toBe(true);
   const a = await page.evaluate(() => window.__lumen!.frames());
   await page.waitForTimeout(2000);
   const b = await page.evaluate(() => window.__lumen!.frames());
@@ -228,6 +250,8 @@ test('the canvas follows the screen pixel density when the window changes screen
   // Browsers can't move a test window between screens, so stand in for it: record the
   // resolution media queries the engine watches, then change devicePixelRatio and fire them.
   await page.addInitScript(() => {
+    // Keep the engine on its high-quality pixel cap whatever the test machine's core count.
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });
     const queries: MediaQueryList[] = [];
     (window as unknown as { __dprQueries: MediaQueryList[] }).__dprQueries = queries;
     const mm = window.matchMedia.bind(window);
