@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
+from pydantic_core import PydanticCustomError
 
 RoomArchetype = Literal[
     "living_room", "kitchen", "dining", "bedroom", "kids_bedroom", "bathroom",
@@ -130,12 +131,62 @@ class Wall(_In):
     openings: Annotated[list[Opening], Field(max_length=MAX_OPENINGS_PER_WALL)] | None = None
 
 
+# docs/LIGHT-TYPES.md "Fields" (CONTRACT v1.5): which optional fields each kind of light uses, and their ranges.
+FixtureKind = Literal[
+    "ceiling", "pendant", "wall", "chandelier", "floor_lamp", "table_lamp",
+    "spot", "track", "recessed", "strip", "bulb",
+]  # fmt: skip
+FIXTURE_FIELDS: dict[str, frozenset[str]] = {
+    "rotation": frozenset({"wall", "spot", "track", "strip"}),
+    "tilt": frozenset({"spot", "track"}),
+    "length": frozenset({"track", "strip"}),
+    "arms": frozenset({"chandelier"}),
+    "heads": frozenset({"track"}),
+    "shade": frozenset({"pendant", "wall", "chandelier", "floor_lamp", "table_lamp"}),
+}
+LENGTH_RANGE: dict[str, tuple[float, float]] = {"track": (0.3, 8.0), "strip": (0.1, 20.0)}
+FIELD_NOT_FOR_KIND = "field_not_for_kind"
+
+ShadeStyle = Literal["drum", "cone", "empire", "dome", "globe", "bell", "cylinder"]
+
+
+class Shade(_In):
+    style: ShadeStyle
+    color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+    diameter: Annotated[float, Field(ge=0.05, le=1.5, allow_inf_nan=False)]
+    height: Annotated[float, Field(ge=0.03, le=1.0, allow_inf_nan=False)]
+
+
 class Fixture(_In):
     id: LayoutId
-    kind: Literal["ceiling", "pendant", "floor_lamp", "table_lamp", "strip", "spot", "bulb"]
+    kind: FixtureKind
     room_id: LayoutId
     position: Point3
     hue_light_id: LayoutId | None = None
+    rotation: Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)] | None = None
+    tilt: Annotated[float, Field(ge=0, le=90, allow_inf_nan=False)] | None = None
+    length: Annotated[float, Field(ge=0.1, le=20, allow_inf_nan=False)] | None = None
+    arms: Annotated[int, Field(ge=3, le=16, strict=True)] | None = None
+    heads: Annotated[int, Field(ge=1, le=8, strict=True)] | None = None
+    shade: Shade | None = None  # absent: the kind's built-in shade; null: no shade
+
+    @model_validator(mode="after")
+    def _fields_fit_kind(self) -> Fixture:
+        for field, kinds in FIXTURE_FIELDS.items():
+            if field in self.model_fields_set and self.kind not in kinds:
+                raise PydanticCustomError(
+                    FIELD_NOT_FOR_KIND,
+                    "{field} does not apply to a {kind} light",
+                    {"field": field, "kind": self.kind},
+                )
+        for field in ("rotation", "tilt", "length", "arms", "heads"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        if self.length is not None:
+            lo, hi = LENGTH_RANGE[self.kind]
+            if not lo <= self.length <= hi:
+                raise ValueError(f"length must be {lo:g} to {hi:g} m for a {self.kind} light")
+        return self
 
 
 class Furniture(_In):

@@ -8,6 +8,7 @@ import {
 } from '../lib/layout-edit';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
+import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
 import { DEFAULT_SNAP, SNAP_STEPS, type Draft, type Tool, type ToolOptions } from './plan/types';
@@ -113,7 +114,10 @@ export function PlanPage() {
   const revealSelection = useCallback(() => {
     const { size: sz, phone: ph, insets: ins } = latestView.current;
     const sel = store.get().planSelection;
-    const b = sel ? elementBounds(store.get().layout, sel) : null;
+    const l = store.get().layout;
+    // A lamp's box as drawn: a strip or track its whole length, a shade its diameter.
+    const fx = sel?.type === 'fixture' ? l.fixtures.find((x) => x.id === sel.id) : undefined;
+    const b = fx ? fixtureBounds(fx) : sel ? elementBounds(l, sel) : null;
     if (!b || !sz.w || !sz.h) return;
     const i = ins();
     const panel = planRef.current?.querySelector<HTMLElement>('.plan-panel');

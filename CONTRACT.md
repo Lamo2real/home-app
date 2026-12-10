@@ -280,3 +280,62 @@ visible and computes the sun's position itself (no network).
 
 Engine (§6): `TimeOfDay` is unchanged; the app's **Live** mode is not a `TimeOfDay` value but drives the
 engine from `sunPosition` / `liveSky` in `web/src/lib/sun.ts`.
+
+## v1.5 (2026-12-10) — light types
+
+Spec: `docs/LIGHT-TYPES.md`.
+
+Layout (§5), changed: `FixtureKind` gains `wall`, `chandelier`, `track` and `recessed`, and `Fixture` gains
+optional fields. Absent means the kind's default.
+
+```ts
+type FixtureKind =
+  | 'ceiling' | 'pendant' | 'wall' | 'chandelier' | 'floor_lamp' | 'table_lamp'
+  | 'spot' | 'track' | 'recessed' | 'strip' | 'bulb';
+
+type ShadeStyle = 'drum' | 'cone' | 'empire' | 'dome' | 'globe' | 'bell' | 'cylinder';
+type Shade = {
+  style: ShadeStyle;
+  color: string;     // '#rrggbb'
+  diameter: number;  // metres, 0.05..1.5
+  height: number;    // metres, 0.03..1.0
+};
+
+type Fixture = {
+  /* …as §5: id, kind, roomId, position, hueLightId… */
+  rotation?: number;      // wall, spot, track, strip: degrees about the vertical axis, plan view, -360..360. Default 0
+  tilt?: number;          // spot, track: degrees down from horizontal, 0..90 (90 = straight down). Default 90
+  length?: number;        // track 0.3..8 m (default 1.5), strip 0.1..20 m (default 1.0)
+  arms?: number;          // chandelier: whole number 3..16. Default 6
+  heads?: number;         // track: whole number 1..8. Default 3
+  shade?: Shade | null;   // pendant, wall, chandelier, floor_lamp, table_lamp. Absent: the kind's default shade; null: no shade
+};
+```
+
+| Field | Kinds it applies to |
+| --- | --- |
+| `rotation` | `wall`, `spot`, `track`, `strip` |
+| `tilt` | `spot`, `track` |
+| `length` | `track`, `strip` |
+| `arms` | `chandelier` |
+| `heads` | `track` |
+| `shade` | `pendant`, `wall`, `chandelier`, `floor_lamp`, `table_lamp` |
+
+`position` is the mount point: the ceiling point for ceiling-hung kinds (the bulb height for `pendant`
+and `chandelier`, whose drop is set by the height), the point on the wall face for `wall`, the floor or
+table-top point for standing lamps, the start of the line for `strip` and the centre of the rail for `track`.
+
+`rotation` turns a lamp the way it turns furniture (counter-clockwise on the plan, plan y = world z).
+A `strip` and a `track` rail run along `(cos θ, −sin θ)`: rotation 0 runs along +x. A `wall` light
+faces, and a `spot` and a `track`'s heads aim, along `(sin θ, cos θ)`: rotation 0 faces +z (down the
+plan), like a piece of furniture's front. So a track's heads aim across its rail.
+
+`PUT /api/layout` (§7), added errors: a field on a kind it does not apply to (`shade` on a `ceiling`, say,
+even `null`) is refused with **422 `invalid_layout`**, the message naming the fixture, the field and the
+kind. A value out of range (including a `length` outside its kind's range) is refused like every other
+out-of-range layout value: 400 `invalid_request`.
+
+When the owner changes a light's kind in the Plan, fields the new kind does not use are dropped and the
+ones it uses but were absent are written with their defaults; a shade is kept when both kinds carry one.
+After a three-way merge (§5 saving) the app drops any field the merged kind does not use, so a save never
+fails on a kind change made on one device and a field set on another.

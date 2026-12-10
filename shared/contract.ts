@@ -79,13 +79,36 @@ export type LayoutRoom = {
 export type Opening = { at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number };
 export type Wall = { a: [number, number]; b: [number, number]; height?: number; thickness?: number; openings?: Opening[] };
 
-export type FixtureKind = 'ceiling' | 'pendant' | 'floor_lamp' | 'table_lamp' | 'strip' | 'spot' | 'bulb';
+export type FixtureKind =
+  | 'ceiling' | 'pendant' | 'wall' | 'chandelier' | 'floor_lamp' | 'table_lamp'
+  | 'spot' | 'track' | 'recessed' | 'strip' | 'bulb';
+
+/** v1.5. Lamp shade styles (docs/LIGHT-TYPES.md). */
+export type ShadeStyle = 'drum' | 'cone' | 'empire' | 'dome' | 'globe' | 'bell' | 'cylinder';
+
+/** v1.5. A lamp shade: colour `#rrggbb`, diameter 0.05..1.5 m, height 0.03..1.0 m. */
+export type Shade = { style: ShadeStyle; color: string; diameter: number; height: number };
+
 export type Fixture = {
   id: string;
   kind: FixtureKind;
   roomId: string;
+  /** The mount point (docs/LIGHT-TYPES.md): ceiling point, wall-face point, floor/table-top point, strip start, track centre. */
   position: [number, number, number];
   hueLightId?: string;
+  // v1.5, all optional; absent means the kind's default. Only on the kinds named; the API refuses others.
+  /** wall, spot, track, strip: degrees about the vertical axis, plan view, -360..360. Default 0. */
+  rotation?: number;
+  /** spot, track: degrees down from horizontal, 0..90 (90 = straight down). Default 90. */
+  tilt?: number;
+  /** track 0.3..8 m (default 1.5), strip 0.1..20 m (default 1.0). */
+  length?: number;
+  /** chandelier: 3..16 arms. Default 6. */
+  arms?: number;
+  /** track: 1..8 heads. Default 3. */
+  heads?: number;
+  /** pendant, wall, chandelier, floor_lamp, table_lamp. Absent: the kind's default shade; null: no shade. */
+  shade?: Shade | null;
 };
 
 export type Furniture = {

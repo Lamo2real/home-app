@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
 import {
   EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildShadowRoof, buildWallShadows, buildWalls, disposeObject,
-  placeFurniture, pointInPolygon, sourceOffset, type FixtureView,
+  fixtureShapeKey, placeFurniture, pointInPolygon, wallTop, type FixtureView,
 } from './build';
 
 /** Something in the model the owner can pick, drag and highlight. */
@@ -147,7 +147,9 @@ export class LayoutView {
       structure = true;
     }
 
-    // Lamps: same idea. The first `maxLights` cast real light; the rest glow only.
+    // Lamps: same idea. The first `maxLights` cast real light; the rest glow only. A pendant's cord
+    // and a chandelier's canopy reach the ceiling, the top of the walls.
+    const ceiling = wallTop(walls) || WALL_HEIGHT;
     const changedFixtures = new Set<string>();
     const seenF = new Set<string>();
     let removedFixture = false;
@@ -155,20 +157,22 @@ export class LayoutView {
       if (seenF.has(f.id)) return;
       const withLight = seenF.size < this.maxLights;
       seenF.add(f.id);
-      const json = `${withLight ? 1 : 0}${JSON.stringify(f)}`;
+      const json = `${withLight ? 1 : 0}${ceiling}${JSON.stringify(f)}`;
       const e = this.fixtureEntries.get(f.id);
       if (e && e.json === json) return;
       changedFixtures.add(f.id);
-      const shape = JSON.stringify([f.kind, f.position[1], withLight]);
+      // Everything that shapes the lamp (type, height, rotation, tilt, length, arms, heads, shade)
+      // is in the key: a change to any of them rebuilds it; a move or a relink does not.
+      const shape = fixtureShapeKey(f, withLight, ceiling);
       if (e && e.shape === shape) {
         e.view.fixture = f;
         e.view.group.position.set(f.position[0], f.position[1], f.position[2]);
-        e.view.source.set(f.position[0], f.position[1] + sourceOffset(f.kind), f.position[2]);
+        e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
         e.json = json;
         return;
       }
       if (e) this.drop(e.view.group);
-      const view = buildFixture(f, withLight);
+      const view = buildFixture(f, withLight, ceiling);
       this.root.add(view.group);
       this.fixtureEntries.set(f.id, { json, shape, view });
       this.fixtures.set(f.id, view);
@@ -212,7 +216,7 @@ export class LayoutView {
     obj.position.z = THREE.MathUtils.clamp(z, b.min.z + m, b.max.z - m);
     if (ref.kind === 'fixture') {
       const v = this.fixtureEntries.get(ref.id)!.view;
-      v.source.set(obj.position.x, obj.position.y + sourceOffset(v.fixture.kind), obj.position.z);
+      v.source.copy(obj.position).add(v.sourceDelta);
     }
     return true;
   }
@@ -248,7 +252,7 @@ export class LayoutView {
       e.view.fixture = f;
       e.json = `${withLight ? 1 : 0}${JSON.stringify(f)}`;
       e.view.group.position.set(...position);
-      e.view.source.set(position[0], position[1] + sourceOffset(f.kind), position[2]);
+      e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
     }
     return { position, roomId };
   }
@@ -264,7 +268,7 @@ export class LayoutView {
     if (!e) return;
     const [x, y, z] = e.view.fixture.position;
     e.view.group.position.set(x, y, z);
-    e.view.source.set(x, y + sourceOffset(e.view.fixture.kind), z);
+    e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
   }
 
   /** Outlines one item in the accent colour (null clears). Survives edits and rebuilds. */

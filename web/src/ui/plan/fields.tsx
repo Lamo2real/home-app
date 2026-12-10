@@ -129,16 +129,48 @@ export function CmField({ label, value, min, max, onCommit, disabled, help }: Cm
   );
 }
 
-/** An angle in degrees, one decimal. Arrow keys step 1°, Shift 15°. */
-export function DegField({ label, value, onCommit, disabled, help }: { label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => void; disabled?: boolean; help?: string }) {
+/**
+ * An angle in degrees, one decimal. Arrow keys step 1°, Shift 15°. With no range it wraps round
+ * (-180..180); with `min`/`max` (a tilt, 0..90) it refuses values outside and the arrows stop at the ends.
+ */
+export function DegField({ label, value, onCommit, disabled, help, min, max }: {
+  label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => void; disabled?: boolean; help?: string; min?: number; max?: number;
+}) {
+  const ranged = min !== undefined && max !== undefined;
   return (
     <NumberField
       label={label} shown={fmtDeg(value)} unit="°" disabled={disabled} help={help}
-      parse={parseDeg}
+      parse={(t) => {
+        const p = parseDeg(t);
+        if (p.ok && ranged && (p.value < min || p.value > max)) return { ok: false, error: `Use ${min} to ${max}°.` };
+        return p;
+      }}
       step={(b, dir, big) => {
         const next = Math.round((b + dir * (big ? 15 : 1)) * 10) / 10;
+        if (ranged) return Math.min(max, Math.max(min, next));
         return next > 180 ? next - 360 : next <= -180 ? next + 360 : next;
       }}
+      onCommit={onCommit}
+    />
+  );
+}
+
+/** A whole number in a range (a chandelier's arms, a track's heads). Arrow keys step 1. */
+export function IntField({ label, value, min, max, onCommit, disabled, help }: {
+  label: string; value: number; min: number; max: number; onCommit: (v: number, opts: CommitOpts) => void; disabled?: boolean; help?: string;
+}) {
+  return (
+    <NumberField
+      label={label} shown={String(value)} unit="" disabled={disabled} help={help}
+      parse={(text) => {
+        const t = text.trim();
+        if (!t) return { ok: false, error: 'Enter a number.' };
+        if (!/^\d+$/.test(t)) return { ok: false, error: `Use a whole number, ${min} to ${max}.` };
+        const v = Number(t);
+        if (v < min || v > max) return { ok: false, error: `Use ${min} to ${max}.` };
+        return { ok: true, value: v };
+      }}
+      step={(b, dir) => Math.min(max, Math.max(min, Math.round(b) + dir))}
       onCommit={onCommit}
     />
   );

@@ -329,3 +329,117 @@ def test_layout_stored_as_plain_json_still_loads(svc: Services, aws: dict[str, A
     item = aws["ddb"].get_item(TableName=TABLE, Key={"pk": {"S": HOME_PK}, "sk": {"S": "LAYOUT"}})["Item"]
     assert "doc" not in item
     assert json.loads(zlib.decompress(item["docz"]["B"])) == saved
+
+
+# ---- CONTRACT v1.5: light types (docs/LIGHT-TYPES.md) -----------------------------------------------
+def _fixture_of(kind: str, **fields: Any) -> dict[str, Any]:
+    return {"id": "fx", "kind": kind, "roomId": "r1", "position": [1, 2.4, 1], **fields}
+
+
+def _with_fixture(fixture: dict[str, Any]) -> dict[str, Any]:
+    body = base()
+    body["fixtures"] = [fixture]
+    return body
+
+
+SHADE = {"style": "drum", "color": "#EFE6D6", "diameter": 0.45, "height": 0.3}
+
+VALID_FIXTURES: list[dict[str, Any]] = [
+    _fixture_of("ceiling"),
+    _fixture_of("recessed"),
+    _fixture_of("bulb"),
+    _fixture_of("pendant", shade=SHADE),
+    _fixture_of("pendant", shade=None),
+    _fixture_of("wall", rotation=-360, shade={**SHADE, "style": "cylinder"}),
+    _fixture_of("chandelier", arms=3, shade={**SHADE, "style": "empire", "diameter": 0.05, "height": 0.03}),
+    _fixture_of("chandelier", arms=16, shade=None),
+    _fixture_of("floor_lamp", shade={**SHADE, "diameter": 1.5, "height": 1.0}),
+    _fixture_of("table_lamp", shade={**SHADE, "style": "globe"}),
+    _fixture_of("spot", rotation=360, tilt=0),
+    _fixture_of("spot", rotation=12.5, tilt=90),
+    _fixture_of("track", rotation=45, tilt=60, length=0.3, heads=1),
+    _fixture_of("track", length=8, heads=8),
+    _fixture_of("strip", rotation=90, length=0.1),
+    _fixture_of("strip", length=20),
+]
+
+
+@pytest.mark.parametrize("fixture", VALID_FIXTURES, ids=lambda f: f"{f['kind']}-{sorted(f)}")
+def test_every_light_type_and_its_fields_are_accepted(svc: Services, fixture: dict[str, Any]) -> None:
+    status, saved = put(_with_fixture(fixture))
+    assert status == 200, saved
+    assert saved["fixtures"] == [fixture]  # stored exactly as sent, null shade included
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "value"),
+    [
+        ("ceiling", "shade", None),
+        ("ceiling", "shade", SHADE),
+        ("recessed", "tilt", 90),
+        ("bulb", "rotation", 0),
+        ("pendant", "rotation", 10),
+        ("pendant", "arms", 6),
+        ("chandelier", "heads", 3),
+        ("wall", "tilt", 30),
+        ("floor_lamp", "length", 1),
+        ("table_lamp", "rotation", 0),
+        ("spot", "length", 1),
+        ("spot", "shade", None),
+        ("track", "arms", 6),
+        ("track", "shade", SHADE),
+        ("strip", "tilt", 0),
+        ("strip", "heads", 2),
+    ],
+)
+def test_a_field_on_a_kind_it_does_not_apply_to_is_422(svc: Services, kind: str, field: str, value: Any) -> None:
+    status, out = put(_with_fixture(_fixture_of(kind, **{field: value})))
+    assert status == 422, out
+    assert out["error"]["code"] == "invalid_layout"
+    assert out["error"]["message"] == f"fixtures.0: {field} does not apply to a {kind} light"
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        _fixture_of("lantern"),
+        _fixture_of("wall", rotation=360.1),
+        _fixture_of("spot", rotation=-361),
+        _fixture_of("spot", tilt=-0.1),
+        _fixture_of("track", tilt=90.5),
+        _fixture_of("track", length=0.29),
+        _fixture_of("track", length=8.01),
+        _fixture_of("strip", length=0.09),
+        _fixture_of("strip", length=20.01),
+        _fixture_of("chandelier", arms=2),
+        _fixture_of("chandelier", arms=17),
+        _fixture_of("chandelier", arms=6.5),
+        _fixture_of("chandelier", arms=True),
+        _fixture_of("track", heads=0),
+        _fixture_of("track", heads=9),
+        _fixture_of("strip", length=None),
+        _fixture_of("spot", tilt=None),
+        _fixture_of("pendant", shade={**SHADE, "style": "square"}),
+        _fixture_of("pendant", shade={**SHADE, "color": "red"}),
+        _fixture_of("pendant", shade={**SHADE, "color": "#abc"}),
+        _fixture_of("pendant", shade={**SHADE, "diameter": 0.049}),
+        _fixture_of("pendant", shade={**SHADE, "diameter": 1.51}),
+        _fixture_of("pendant", shade={**SHADE, "height": 0.029}),
+        _fixture_of("pendant", shade={**SHADE, "height": 1.01}),
+        _fixture_of("pendant", shade={"style": "drum", "color": "#ffffff", "diameter": 0.4}),
+    ],
+    ids=lambda f: json.dumps({k: v for k, v in f.items() if k not in ("id", "roomId", "position")}),
+)
+def test_light_values_out_of_range_are_rejected(svc: Services, fixture: dict[str, Any]) -> None:
+    assert assert_rejected(_with_fixture(fixture)).startswith("fixtures.0")
+
+
+@pytest.mark.parametrize("path", ["rotation", "tilt", "length"])
+def test_non_finite_light_values_are_rejected(svc: Services, path: str) -> None:
+    body = _with_fixture(_fixture_of("track", rotation=0, tilt=45, length=2))
+    marker = 123456.789
+    body["fixtures"][0][path] = marker
+    raw = json.dumps(body).replace(str(marker), "NaN")
+    status, out, _ = call(event("PUT", "/api/layout", claims=USER, raw_body=raw))
+    assert status == 400, out
+    assert out["error"]["message"].startswith(f"fixtures.0.{path}")

@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import type { Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
-import { catalogItem, furnitureLabel, lampKind, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
+import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
+import { catalogItem, furnitureLabel, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
   addFixture, addFurniture, addOpening, addRoomPolygon, addRoomRect, addWall, distance, distanceToWall, DOOR_DEFAULTS,
   elementBounds, END_SNAP_RADIUS, insertVertex, LIMITS, moveFixture, moveFurniture, moveOpening, moveRoom, moveVertex,
   moveWall, moveWallEnd, nearestWallDistances, newId, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
-  removeVertex, rotateFurniture, sameRef, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
+  removeVertex, rotateFurniture, sameRef, setFixtureRotation, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
   WALL_DEFAULTS, WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import type { Store } from '../../state/store';
+import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
 
@@ -39,6 +40,7 @@ type Gesture =
   | { type: 'vertex'; id: number; key: string; room: string; index: number }
   | { type: 'rotate'; id: number; key: string; furniture: string }
   | { type: 'rect'; id: number; start: Point }
+  | { type: 'line'; id: number; start: Point }
   | { type: 'pinch'; d0: number; m0: Point; v0: View };
 
 let gestureSeq = 0;
@@ -164,6 +166,8 @@ export function PlanCanvas(p: Props) {
   const pointers = useRef(new Map<number, Point>());
   const [cursor, setCursor] = useState<Point | null>(null);
   const [rect, setRect] = useState<[Point, Point] | null>(null);
+  /** A strip or track being dragged out: start and end on the plan. */
+  const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -236,7 +240,7 @@ export function PlanCanvas(p: Props) {
   }, [hint]);
 
   // Leaving a drawing tool forgets the hover preview.
-  useEffect(() => { setCursor(null); setRect(null); }, [tool]);
+  useEffect(() => { setCursor(null); setRect(null); setLine(null); }, [tool]);
 
   const edit = (op: (l: HomeLayout) => HomeLayout, key?: string) => store.editLayout(op, key ? { coalesceKey: key } : {});
 
@@ -343,7 +347,13 @@ export function PlanCanvas(p: Props) {
       }
       case 'lamp': {
         const id = newId('fx');
-        const ok = edit((x) => addFixture(x, options.lampKind, snapAt(at), { id, hueLightId: options.lampLight ?? undefined }));
+        const kind = options.lampKind;
+        const hueLightId = options.lampLight ?? undefined;
+        // A wall light goes on the nearest wall face, facing into the room.
+        const mount = kind === 'wall' ? wallMount(l, at, snapLen) : null;
+        const ok = mount
+          ? edit((x) => addFixture(x, kind, mount.at, { id, hueLightId, rotation: mount.rotation }))
+          : edit((x) => addFixture(x, kind, snapAt(at), { id, hueLightId }));
         if (ok) p.onCreated({ type: 'fixture', id });
         else setHint('That lamp could not be placed here.');
         return;
@@ -358,6 +368,7 @@ export function PlanCanvas(p: Props) {
     const key = `plan-drag-${++gestureSeq}`;
     const pan: Gesture = { type: 'pan', id: g.id, sx: g.sx, sy: g.sy, ox: view.ox, oy: view.oy };
     if (tool === 'room' && draft?.kind !== 'polygon') return { type: 'rect', id: g.id, start: snapAt(g.plan, { ends: true }) };
+    if (tool === 'lamp' && isLineKind(options.lampKind)) return { type: 'line', id: g.id, start: snapAt(g.plan) };
     if (tool !== 'select' || !g.hit) return pan;
     const h = g.hit;
     switch (h.kind) {
@@ -411,12 +422,23 @@ export function PlanCanvas(p: Props) {
       case 'rect':
         setRect([g.start, snapAt(cur, { ends: true })]);
         return;
+      case 'line':
+        setLine([g.start, shift ? constrain(g.start, cur, snapStep) : snapAt(cur)]);
+        return;
       case 'move': {
         const start = toPlan(view, g.sx, g.sy);
         const target = snapAt([g.origin[0] + cur[0] - start[0], g.origin[1] + cur[1] - start[1]]);
         const ref = g.ref;
         if (ref.type === 'furniture') edit((l) => moveFurniture(l, ref.id, target), g.key);
-        else if (ref.type === 'fixture') edit((l) => moveFixture(l, ref.id, target), g.key);
+        else if (ref.type === 'fixture') {
+          edit((l) => {
+            const f = l.fixtures.find((x) => x.id === ref.id);
+            // A wall light stays on a wall face, turning to face into the room as it goes.
+            const mount = f?.kind === 'wall' ? wallMount(l, [g.origin[0] + cur[0] - start[0], g.origin[1] + cur[1] - start[1]], snapLen) : null;
+            if (!mount) return moveFixture(l, ref.id, target);
+            return setFixtureRotation(moveFixture(l, ref.id, mount.at), ref.id, mount.rotation);
+          }, g.key);
+        }
         else if (ref.type === 'wall') {
           if (wallSig(store.get().layout, ref.index) !== g.sig) { abortDrag(); return; }
           edit((l) => { const w = l.walls[ref.index]; return w ? moveWall(l, ref.index, target[0] - w.a[0], target[1] - w.a[1], g.joints) : l; }, g.key);
@@ -490,9 +512,10 @@ export function PlanCanvas(p: Props) {
 
   function startPinch() {
     const g = gesture.current;
-    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect') store.endLayoutGesture();
+    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect' && g.type !== 'line') store.endLayoutGesture();
     setMoving(null);
     setRect(null);
+    setLine(null);
     const [a, b] = [...pointers.current.values()] as [Point, Point];
     gesture.current = { type: 'pinch', d0: Math.max(1, distance(a, b)), m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], v0: view };
   }
@@ -550,8 +573,35 @@ export function PlanCanvas(p: Props) {
       if (edit((l) => addRoomRect(l, g.start, end, { id }))) p.onCreated({ type: 'room', id });
       return;
     }
+    if (g.type === 'line') {
+      setLine(null);
+      if (cancelled) return;
+      const cur = toPlan(view, ...localOf(e));
+      placeLine(g.start, e.shiftKey ? constrain(g.start, cur, snapStep) : snapAt(cur));
+      return;
+    }
     if (g.type !== 'pan') store.endLayoutGesture();
   };
+
+  /** Places the strip or track dragged from `a` to `b`: its rotation and length come from the drag. */
+  function placeLine(a: Point, b: Point) {
+    const kind = options.lampKind;
+    if (!isLineKind(kind)) return;
+    const range = lengthRange(kind)!;
+    const length = snapLen(distance(a, b));
+    const name = lampKind(kind).label;
+    if (length < range[0] - 1e-9 || length > range[1] + 1e-9) {
+      setHint(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or tap for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
+      return;
+    }
+    const rotation = rotationAlong(a, b);
+    const d = along(rotation);
+    // A strip's position is its start; a track's the centre of its rail.
+    const at: Point = kind === 'strip' ? a : [r6(a[0] + (d[0] * length) / 2), r6(a[1] + (d[1] * length) / 2)];
+    const id = newId('fx');
+    if (edit((x) => addFixture(x, kind, at, { id, hueLightId: options.lampLight ?? undefined, rotation, length }))) p.onCreated({ type: 'fixture', id });
+    else setHint('That lamp could not be placed here.');
+  }
 
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (tool === 'wall' && draft) { p.onDraft(null); return; }
@@ -599,7 +649,8 @@ export function PlanCanvas(p: Props) {
   // Screen box of the selected piece, door or lamp: room names over it fade, so it reads clearly.
   const selBox = useMemo(() => {
     if (!sel || (sel.type !== 'furniture' && sel.type !== 'fixture' && sel.type !== 'opening')) return null;
-    const b = elementBounds(layout, sel);
+    const fx = sel.type === 'fixture' ? layout.fixtures.find((x) => x.id === sel.id) : undefined;
+    const b = fx ? fixtureBounds(fx) : elementBounds(layout, sel);
     if (!b) return null;
     const A = toScreen(view, [b[0], b[1]]), B = toScreen(view, [b[2], b[3]]);
     const pad = sel.type === 'furniture' ? 34 : 18; // the rotate handle and size tag sit just outside
@@ -685,17 +736,24 @@ export function PlanCanvas(p: Props) {
   const furnitureNodes = layout.furniture.map((f) => furnitureNode(f));
 
   const fixtureNodes = layout.fixtures.map((f) => {
-    const c = S([f.position[0], f.position[2]]);
     const selected = sel?.type === 'fixture' && sel.id === f.id;
     const name = f.hueLightId ? p.lightNames.get(f.hueLightId) : undefined;
+    const c = S([f.position[0], f.position[2]]);
+    const line = isLineKind(f.kind) ? lineEnds(f).map(S) as [Point, Point] : null;
+    const title = name ?? `${lampKind(f.kind).label} (not linked)`;
     return (
-      <g key={f.id}>
-        <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={14} data-linked={!!f.hueLightId} />
-        <circle className="pl-lamp" cx={c[0]} cy={c[1]} r={6} data-linked={!!f.hueLightId} data-selected={selected} data-warn={isWarned({ type: 'fixture', id: f.id })} />
-        <circle className="pl-hit-area" cx={c[0]} cy={c[1]} r={15} data-hit="fixture" data-id={f.id}>
-          <title>{name ?? `${lampKind(f.kind).label} (not linked)`}</title>
-        </circle>
-        {selected && name && <text className="pl-lamp-label" x={c[0]} y={c[1] + 24} textAnchor="middle">{name}</text>}
+      <g key={f.id} className="pl-fixture" data-kind={f.kind} data-id={f.id}>
+        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} />
+        {line ? (
+          <line className="pl-hit" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} strokeWidth={22} strokeLinecap="round" data-hit="fixture" data-id={f.id}>
+            <title>{title}</title>
+          </line>
+        ) : (
+          <circle className="pl-hit-area" cx={c[0]} cy={c[1]} r={Math.max(15, symbolRadius(f, s) + 4)} data-hit="fixture" data-id={f.id}>
+            <title>{title}</title>
+          </circle>
+        )}
+        {selected && name && <text className="pl-lamp-label" x={c[0]} y={c[1] + Math.max(24, symbolRadius(f, s) + 16)} textAnchor="middle">{name}</text>}
       </g>
     );
   });
@@ -803,7 +861,16 @@ export function PlanCanvas(p: Props) {
     const f = layout.fixtures.find((x) => x.id === sel.id);
     if (f) {
       const c = S([f.position[0], f.position[2]]);
-      overlay.push(<circle key="sel" className="pl-sel-ring" cx={c[0]} cy={c[1]} r={11} />);
+      if (isLineKind(f.kind)) {
+        const [A, B] = lineEnds(f).map(S) as [Point, Point];
+        overlay.push(<line key="sel" className="pl-sel-glow" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
+        overlay.push(<circle key="a" className="pl-handle" cx={A[0]} cy={A[1]} r={4.5} />, <circle key="b" className="pl-handle" cx={B[0]} cy={B[1]} r={4.5} />);
+        const r = resolveFixture(f);
+        const n: Point = [-along(r.rotation)[1], along(r.rotation)[0]];
+        overlay.push(<SizeTag key="size" at={[(A[0] + B[0]) / 2 + n[0] * 22, (A[1] + B[1]) / 2 + n[1] * 22]} text={fmtCm(r.length)} />);
+      } else {
+        overlay.push(<circle key="sel" className="pl-sel-ring" cx={c[0]} cy={c[1]} r={Math.max(11, symbolRadius(f, s) + 5)} />);
+      }
     }
   }
   if (sel?.type === 'opening') {
@@ -896,9 +963,32 @@ export function PlanCanvas(p: Props) {
     const C = S(cursor);
     preview.push(<rect key="ghost" className="pl-ghost" x={C[0] - (w * s) / 2} y={C[1] - (d * s) / 2} width={w * s} height={d * s} rx={3} />);
   }
-  if (cursor && tool === 'lamp') {
-    const C = S(cursor);
-    preview.push(<circle key="ghost" className="pl-ghost" cx={C[0]} cy={C[1]} r={7} />);
+  if (line) {
+    const [a, b] = line;
+    const A = S(a), B = S(b);
+    const k = options.lampKind;
+    const range = lengthRange(k);
+    const len = snapLen(distance(a, b));
+    const ok = !!range && len >= range[0] - 1e-9 && len <= range[1] + 1e-9;
+    preview.push(<line key="line" className="pl-ghost-line" data-kind={k} data-ok={ok} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
+    preview.push(<circle key="start" className="pl-draft-dot" cx={A[0]} cy={A[1]} r={4.5} />);
+    preview.push(<SizeTag key="len" at={[(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 18]} text={fmtCm(len)} warn={!ok} />);
+  } else if (cursor && tool === 'lamp') {
+    const k = options.lampKind;
+    if (isLineKind(k)) {
+      // A tap places the default length, running right from the point (a track centred on it).
+      const len = lampKind(k).defaults.length ?? 1;
+      const a: Point = k === 'strip' ? cursor : [cursor[0] - len / 2, cursor[1]];
+      const A = S(a), B = S([a[0] + len, a[1]]);
+      preview.push(<line key="ghost" className="pl-ghost-line" data-kind={k} data-ok x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
+    } else if (k === 'wall') {
+      const mount = wallMount(layout, cursor, snapLen);
+      const ghost: Fixture = { id: 'ghost', kind: 'wall', roomId: '', position: mount ? [mount.at[0], 0, mount.at[1]] : [cursor[0], 0, cursor[1]], rotation: mount?.rotation ?? 0 };
+      preview.push(<g key="ghost" className="pl-ghost-fixture"><FixtureSymbol f={ghost} view={view} linked={false} selected={false} warn={false} /></g>);
+    } else {
+      const C = S(cursor);
+      preview.push(<circle key="ghost" className="pl-ghost" cx={C[0]} cy={C[1]} r={Math.max(7, symbolRadius({ id: 'ghost', kind: k, roomId: '', position: [0, 0, 0] }, s))} />);
+    }
   }
   if (cursor && (tool === 'wall' || tool === 'room')) {
     const C = S(cursor);
@@ -968,10 +1058,10 @@ export function PlanCanvas(p: Props) {
   );
 }
 
-function SizeTag({ at, text, quiet, edge }: { at: Point; text: string; quiet?: boolean; edge?: boolean }) {
+function SizeTag({ at, text, quiet, edge, warn }: { at: Point; text: string; quiet?: boolean; edge?: boolean; warn?: boolean }) {
   const w = text.length * 6.8 + 12;
   return (
-    <g className={quiet ? 'pl-tag quiet' : 'pl-tag'} data-edge={edge || undefined} pointerEvents="none">
+    <g className={quiet ? 'pl-tag quiet' : 'pl-tag'} data-edge={edge || undefined} data-warn={warn || undefined} pointerEvents="none">
       <rect x={at[0] - w / 2} y={at[1] - 9.5} width={w} height={19} rx={9.5} />
       <text x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="central">{text}</text>
     </g>
@@ -1019,4 +1109,140 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
       </line>
     </g>
   );
+}
+
+/** Plan radius in px of a round lamp symbol as drawn (its shade, arms or plate), for hit areas and rings. */
+function symbolRadius(f: Fixture, scale: number): number {
+  const r = resolveFixture(f);
+  switch (f.kind) {
+    case 'chandelier': return Math.max(10, chandelierReach(f) * scale + (r.shade ? Math.max(2.5, (r.shade.diameter / 2) * scale) : 3));
+    case 'wall': return Math.max(7, ((r.shade?.diameter ?? WALL_PLATE * 2) / 2) * scale);
+    case 'ceiling': return Math.max(6, 0.15 * scale);
+    case 'recessed': return Math.max(5, 0.05 * scale);
+    case 'strip': case 'track': return 6;
+    default: return Math.max(6, r.shade ? (r.shade.diameter / 2) * scale : 6);
+  }
+}
+
+/**
+ * A lamp drawn to scale on the plan (docs/LIGHT-TYPES.md "In the Plan"): a strip or a track is a
+ * line of its real length, a wall light a half-disc against its wall, a chandelier shows its arms,
+ * and a shade's diameter is the circle round the lamp that has one. Tiny sizes keep a few pixels.
+ */
+function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: View; linked: boolean; selected: boolean; warn: boolean }) {
+  const s = view.scale;
+  const r = resolveFixture(f);
+  const c = toScreen(view, [f.position[0], f.position[2]]);
+  const core = { className: 'pl-lamp', 'data-linked': linked, 'data-selected': selected, 'data-warn': warn };
+  const shadeCircle = (cx: number, cy: number, key = 'shade') => r.shade && (
+    <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
+      style={{ fill: r.shade.color, stroke: r.shade.color }} data-style={r.shade.style} />
+  );
+  const glow = linked ? <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={Math.max(14, symbolRadius(f, s) + 6)} data-linked /> : null;
+  /** A short tick the way a spot or the track's heads aim, longer the further from straight down. */
+  const aim = (x: number, y: number, key: string) => {
+    if (r.tilt >= 89.95) return null;
+    const d = facing(r.rotation);
+    const k = 6 + 12 * Math.cos((r.tilt * Math.PI) / 180);
+    return <line key={key} className="pl-aim" x1={x} y1={y} x2={x + d[0] * k} y2={y + d[1] * k} />;
+  };
+
+  switch (f.kind) {
+    case 'strip': case 'track': {
+      const [A, B] = lineEnds(f).map((q) => toScreen(view, q)) as [Point, Point];
+      if (f.kind === 'strip') {
+        return (
+          <g>
+            <line className="pl-strip-glow" data-linked={linked} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+            <line {...core} className="pl-strip" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+            <circle className="pl-strip-start" cx={A[0]} cy={A[1]} r={3} />
+          </g>
+        );
+      }
+      const heads = Array.from({ length: r.heads }, (_, i) => {
+        const t = (i + 0.5) / r.heads;
+        return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t] as Point;
+      });
+      return (
+        <g>
+          {linked && <line className="pl-strip-glow" data-linked x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />}
+          <line {...core} className="pl-track" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+          {heads.map((h, i) => aim(h[0], h[1], `a${i}`))}
+          {heads.map((h, i) => <circle key={i} {...core} className="pl-lamp pl-head" cx={h[0]} cy={h[1]} r={3.5} />)}
+        </g>
+      );
+    }
+    case 'wall': {
+      const rad = Math.max(7, ((r.shade?.diameter ?? WALL_PLATE * 2) / 2) * s);
+      const t = along(r.rotation);
+      const n = facing(r.rotation);
+      const A: Point = [c[0] - t[0] * rad, c[1] - t[1] * rad];
+      const B: Point = [c[0] + t[0] * rad, c[1] + t[1] * rad];
+      // The arc bulges the way it faces: sweep chosen by which side `n` is of A→B.
+      const sweep = (B[0] - A[0]) * n[1] - (B[1] - A[1]) * n[0] > 0 ? 1 : 0;
+      return (
+        <g>
+          {glow}
+          <path {...core} className="pl-lamp pl-wall-lamp" d={`M${A[0]} ${A[1]} A${rad} ${rad} 0 0 ${sweep} ${B[0]} ${B[1]} Z`}
+            style={r.shade ? { fill: r.shade.color } : undefined} data-shade={!!r.shade} />
+          <circle className="pl-lamp-dot" cx={c[0] + n[0] * rad * 0.45} cy={c[1] + n[1] * rad * 0.45} r={2.2} data-linked={linked} />
+        </g>
+      );
+    }
+    case 'chandelier': {
+      // Arms where the 3D model puts them (engine chandelierArmEnds): the first along +x.
+      const reach = Math.max(8, chandelierReach(f) * s);
+      const tips = Array.from({ length: r.arms }, (_, i) => {
+        const a = (i / r.arms) * Math.PI * 2;
+        return [c[0] + Math.cos(a) * reach, c[1] + Math.sin(a) * reach] as Point;
+      });
+      return (
+        <g>
+          {glow}
+          {tips.map((q, i) => <line key={`l${i}`} className="pl-arm" x1={c[0]} y1={c[1]} x2={q[0]} y2={q[1]} />)}
+          {tips.map((q, i) => (r.shade ? shadeCircle(q[0], q[1], `s${i}`) : <circle key={`s${i}`} className="pl-lamp-dot" cx={q[0]} cy={q[1]} r={2.5} data-linked={linked} />))}
+          <circle {...core} cx={c[0]} cy={c[1]} r={5} />
+        </g>
+      );
+    }
+    case 'recessed': {
+      const rad = Math.max(5, 0.05 * s);
+      return (
+        <g>
+          {glow}
+          <circle {...core} className="pl-lamp pl-recessed" cx={c[0]} cy={c[1]} r={rad} />
+          <circle className="pl-recessed-lens" cx={c[0]} cy={c[1]} r={rad * 0.55} />
+        </g>
+      );
+    }
+    case 'spot':
+      return (
+        <g>
+          {glow}
+          {aim(c[0], c[1], 'aim')}
+          <circle {...core} cx={c[0]} cy={c[1]} r={Math.max(5, 0.04 * s)} />
+          <circle className="pl-spot-lens" cx={c[0]} cy={c[1]} r={Math.max(2, 0.02 * s)} />
+        </g>
+      );
+    case 'ceiling':
+      return (
+        <g>
+          {glow}
+          <circle {...core} className="pl-lamp pl-ceiling" cx={c[0]} cy={c[1]} r={Math.max(6, 0.15 * s)} />
+          <circle className="pl-lamp-dot" cx={c[0]} cy={c[1]} r={2.5} data-linked={linked} />
+        </g>
+      );
+    case 'bulb':
+      return <g>{glow}<circle {...core} cx={c[0]} cy={c[1]} r={5} /></g>;
+    default:
+      // Pendant, floor lamp and table lamp: the shade's circle round the bulb (or just the bulb).
+      return (
+        <g>
+          {glow}
+          {shadeCircle(c[0], c[1])}
+          <circle {...core} cx={c[0]} cy={c[1]} r={r.shade ? 4 : 6} />
+          {f.kind !== 'pendant' && <circle className="pl-base" cx={c[0]} cy={c[1]} r={r.shade ? 1.5 : 2} />}
+        </g>
+      );
+  }
 }

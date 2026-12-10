@@ -84,7 +84,10 @@ export function presetSky(t: TimeOfDay): ResolvedSky {
   };
 }
 
-const GAIN: Record<string, number> = { ceiling: 7, pendant: 5, floor_lamp: 4.5, table_lamp: 2.4, strip: 2.6, spot: 3.2, bulb: 4 };
+const GAIN: Record<string, number> = {
+  ceiling: 7, pendant: 5, chandelier: 8, wall: 2.6, floor_lamp: 4.5, table_lamp: 2.4,
+  spot: 4, track: 4.5, recessed: 5, strip: 2.6, bulb: 4,
+};
 /** Canvas resolution for this screen: capped so 3x phones and big monitors stay cheap. */
 export function pixelRatioFor(devicePixelRatio: number, quality: Quality): number {
   return Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
@@ -254,14 +257,22 @@ export async function createHouse(
     for (const m of v.emitters) {
       m.emissive.copy(color);
       m.emissiveIntensity = intensity > 0 ? 0.25 + intensity * 2.2 : 0;
-      m.color.set(intensity > 0 ? '#fffaf2' : '#d8d1c6');
+      m.color.set(intensity > 0 ? '#fffaf2' : ((m.userData.off as string | undefined) ?? '#d8d1c6'));
+    }
+    // Shades keep their own colour and glow through it, tinted by the lamp.
+    for (const m of v.shades) {
+      m.emissive.copy(color).multiply(m.color);
+      m.emissiveIntensity = intensity > 0 ? 0.2 + intensity * 1.4 : 0;
     }
     if (v.light) {
       v.light.color.copy(color);
       v.light.intensity = Math.pow(intensity, 1.15) * gain * currentSky.lampGain;
     }
-    (v.pool.material as THREE.MeshBasicMaterial).color.copy(color).multiplyScalar(intensity * 0.42 * currentSky.lampGain);
-    v.pool.visible = intensity > 0.002;
+    for (const p of [v.pool, ...v.glows]) {
+      const weight = (p.userData.glow as number | undefined) ?? 1;
+      (p.material as THREE.MeshBasicMaterial).color.copy(color).multiplyScalar(intensity * 0.42 * weight * currentSky.lampGain);
+      p.visible = intensity > 0.002 && weight > 0;
+    }
   }
 
   let currentSky: ResolvedSky = presetSky(opts.timeOfDay ?? 'night');

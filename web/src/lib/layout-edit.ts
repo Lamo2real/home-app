@@ -10,9 +10,12 @@
  * Units: metres. Plan x = layout x, plan y = layout z; heights are the layout y.
  */
 import type {
-  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Site, Wall,
+  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Shade, Site, Wall,
 } from '../../../shared/contract';
-import { archetypeLabel, catalogItem, defaultFloor, lampKind, UNKNOWN_FURNITURE_SIZE, type FloorKind } from './catalog';
+import {
+  archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, isFixtureKind, lampKind,
+  lengthRange, resolveFixture, SHADE_STYLES, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
+} from './catalog';
 
 export type Point = [number, number];
 
@@ -877,20 +880,106 @@ function setFixture(l: HomeLayout, id: string, fn: (f: Fixture) => Fixture | nul
   return touch(l, { fixtures });
 }
 
-/** Places a lamp of `kind` at `p`, at the kind's default height. */
+/** The v1.5 fields of a lamp (CONTRACT v1.5); `shade: null` means "no shade". */
+export type FixtureProps = Partial<Pick<Fixture, 'rotation' | 'tilt' | 'length' | 'arms' | 'heads' | 'shade'>>;
+
+const SHADE_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= lo - 1e-9 && v <= hi + 1e-9;
+const wholeInRange = (v: unknown, r: readonly [number, number]): v is number => inRange(v, r) && Number.isInteger(v);
+const SHADE_STYLE_IDS = new Set<string>(SHADE_STYLES.map((s) => s.id));
+
+/** Why a shade cannot be stored, or null when it can. */
+export function shadeProblem(s: Shade): string | null {
+  if (!s || typeof s !== 'object') return 'A shade needs a style, colour, diameter and height.';
+  if (!SHADE_STYLE_IDS.has(s.style)) return `Shade style must be one of ${[...SHADE_STYLE_IDS].join(', ')}.`;
+  if (typeof s.color !== 'string' || !SHADE_COLOR_RE.test(s.color)) return 'Shade colour must be #rrggbb.';
+  const [dLo, dHi] = FIXTURE_RANGES.shadeDiameter, [hLo, hHi] = FIXTURE_RANGES.shadeHeight;
+  if (!inRange(s.diameter, FIXTURE_RANGES.shadeDiameter)) return `Shade diameter must be ${cmOf(dLo)} to ${cmOf(dHi)} cm.`;
+  if (!inRange(s.height, FIXTURE_RANGES.shadeHeight)) return `Shade height must be ${cmOf(hLo)} to ${cmOf(hHi)} cm.`;
+  return null;
+}
+const cmOf = (m: number) => Math.round(m * 100);
+
+/**
+ * Why `value` cannot be the lamp's `field` on a `kind` (it does not apply, or is out of range), or
+ * null when it can. `undefined` is always fine (the default).
+ */
+export function fixtureFieldProblem(kind: FixtureKind, field: FixtureField, value: unknown): string | null {
+  if (value === undefined) return null;
+  const k = lampKind(kind);
+  if (!k.fields.includes(field)) return `A ${k.label.toLowerCase()} has no ${field}.`;
+  switch (field) {
+    case 'rotation': return inRange(value, FIXTURE_RANGES.rotation) ? null : 'Rotation must be -360 to 360 degrees.';
+    case 'tilt': return inRange(value, FIXTURE_RANGES.tilt) ? null : 'Tilt must be 0 to 90 degrees.';
+    case 'length': {
+      const r = lengthRange(kind)!;
+      return inRange(value, r) ? null : `Length must be ${cmOf(r[0])} to ${cmOf(r[1])} cm.`;
+    }
+    case 'arms': return wholeInRange(value, FIXTURE_RANGES.arms) ? null : 'Arms must be a whole number from 3 to 16.';
+    case 'heads': return wholeInRange(value, FIXTURE_RANGES.heads) ? null : 'Heads must be a whole number from 1 to 8.';
+    case 'shade': return value === null ? null : shadeProblem(value as Shade);
+  }
+}
+
+/** Every problem with a lamp's v1.5 fields (fields its kind does not use, values out of range). */
+export function fixtureProblems(f: Fixture): string[] {
+  const out: string[] = [];
+  for (const field of FIXTURE_FIELDS) {
+    const p = fixtureFieldProblem(f.kind, field, f[field]);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+/** A value as stored: angles and lengths to a micrometre, rotation in (-180, 180], colours lower case. */
+function storedValue(field: FixtureField, value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  switch (field) {
+    case 'rotation': return normalizeDegrees(value as number);
+    case 'tilt': case 'length': return r6(value as number);
+    case 'arms': case 'heads': return value;
+    case 'shade': {
+      const s = value as Shade;
+      return { style: s.style, color: s.color.toLowerCase(), diameter: r6(s.diameter), height: r6(s.height) } satisfies Shade;
+    }
+  }
+}
+
+/** Applies `props` to `f` when every value applies to its kind and is in range; else null. */
+function withProps(f: Fixture, props: FixtureProps): Fixture | null {
+  const next: Fixture = { ...f };
+  for (const field of FIXTURE_FIELDS) {
+    if (!(field in props)) continue;
+    const v = props[field];
+    if (v === undefined) { delete next[field]; continue; }
+    if (fixtureFieldProblem(f.kind, field, v)) return null;
+    (next as Record<string, unknown>)[field] = storedValue(field, v);
+  }
+  return next;
+}
+
+/**
+ * Places a lamp of `kind` at `p`, at the kind's default height. Optional v1.5 fields (a strip's
+ * length and rotation from a click-drag, say) must apply to the kind and be in range, else
+ * nothing is added; fields not given stay absent (the kind's defaults).
+ */
 export function addFixture(
   l: HomeLayout, kind: FixtureKind, p: Point,
-  opts: { id?: string; height?: number; roomId?: string; hueLightId?: string } = {},
+  opts: { id?: string; height?: number; roomId?: string; hueLightId?: string } & FixtureProps = {},
 ): HomeLayout {
-  if (!finitePoint(p) || l.fixtures.length >= LIMITS.fixtures) return l;
+  if (!finitePoint(p) || l.fixtures.length >= LIMITS.fixtures || !isFixtureKind(kind)) return l;
   const id = opts.id ?? newId('fx');
   if (l.fixtures.some((f) => f.id === id)) return l;
   const at = pt(p);
-  const f: Fixture = {
+  const props: FixtureProps = {};
+  for (const field of FIXTURE_FIELDS) if (opts[field] !== undefined) (props as Record<string, unknown>)[field] = opts[field];
+  const f = withProps({
     id, kind,
     roomId: opts.roomId ?? roomIdFor(l, at, l.rooms[0]?.id ?? 'unassigned'),
     position: [at[0], elevation(opts.height ?? lampKind(kind).height), at[1]],
-  };
+  }, props);
+  if (!f) return l;
   let fixtures = [...l.fixtures, f];
   if (opts.hueLightId) {
     fixtures = fixtures.map((x) => (x.hueLightId === opts.hueLightId ? unlinked(x) : x));
@@ -919,8 +1008,163 @@ export function setFixtureHeight(l: HomeLayout, id: string, height: number): Hom
   return setFixture(l, id, (f) => ({ ...f, position: [f.position[0], elevation(height), f.position[2]] }));
 }
 
+/**
+ * Sets v1.5 fields of a lamp (`undefined` puts a field back to its default by removing it). The
+ * whole patch is refused (same layout) when any value does not apply to the lamp's kind or is out
+ * of range; nothing is ever clamped.
+ */
+export function updateFixture(l: HomeLayout, id: string, props: FixtureProps): HomeLayout {
+  return setFixture(l, id, (f) => withProps(f, props));
+}
+
+/** Degrees about the vertical axis (wall, spot, track, strip), -360..360; stored in (-180, 180]. */
+export function setFixtureRotation(l: HomeLayout, id: string, degrees: number): HomeLayout {
+  return updateFixture(l, id, { rotation: degrees });
+}
+
+/** Degrees down from horizontal (spot, track), 0..90. */
+export function setFixtureTilt(l: HomeLayout, id: string, degrees: number): HomeLayout {
+  return updateFixture(l, id, { tilt: degrees });
+}
+
+/** Metres: track 0.3..8, strip 0.1..20. */
+export function setFixtureLength(l: HomeLayout, id: string, metres: number): HomeLayout {
+  return updateFixture(l, id, { length: metres });
+}
+
+/** A chandelier's arms, whole number 3..16. */
+export function setFixtureArms(l: HomeLayout, id: string, arms: number): HomeLayout {
+  return updateFixture(l, id, { arms });
+}
+
+/** A track's heads, whole number 1..8. */
+export function setFixtureHeads(l: HomeLayout, id: string, heads: number): HomeLayout {
+  return updateFixture(l, id, { heads });
+}
+
+/**
+ * What a lamp's height (`position[1]`) measures, by kind (docs/LIGHT-TYPES.md "`position` is the
+ * mount point"): the ceiling it is flush on, the bulb of a hanging lamp, a point on a wall, the
+ * floor, a table top, or anywhere (a strip or a bare bulb).
+ */
+type Mount = 'ceiling' | 'hanging' | 'wall' | 'floor' | 'table' | 'free';
+const MOUNT: Record<FixtureKind, Mount> = {
+  ceiling: 'ceiling', recessed: 'ceiling', spot: 'ceiling', track: 'ceiling',
+  pendant: 'hanging', chandelier: 'hanging', wall: 'wall', floor_lamp: 'floor', table_lamp: 'table',
+  strip: 'free', bulb: 'free',
+};
+
+/** Plan direction a strip or a track rail runs at `rotation` degrees (ui/plan/lamps.tsx `along`). */
+const lineDir = (deg: number): Point => [Math.cos((deg * Math.PI) / 180), -Math.sin((deg * Math.PI) / 180)];
+
+/**
+ * The lamp as it would be with `kind` (docs/LIGHT-TYPES.md "Fields"): fields the new kind does not
+ * use are dropped; fields it uses that were absent get its defaults written in; a shade is kept
+ * when both kinds carry one (an absent shade becomes the new kind's built-in one). The Hue link stays.
+ *
+ * The lamp stays where it was on the plan: a strip's position is its start and a track's its centre,
+ * so a lamp turned into or out of a strip moves its anchor by half the length to keep its middle in
+ * place. Height means something different per kind, so when the new kind is mounted differently
+ * (a ceiling light turned into a floor lamp, say) the height becomes the new kind's usual one; a
+ * strip or a bare bulb keeps whatever height the lamp had.
+ */
+export function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
+  const k = lampKind(kind);
+  const next = cleanFixture({ ...f, kind });
+  for (const field of k.fields) {
+    if (next[field] !== undefined) continue;
+    if (field === 'shade') next.shade = defaultShade(kind);
+    else (next as Record<string, unknown>)[field] = k.defaults[field];
+  }
+  let [x, y, z] = f.position;
+  const fromMount = isFixtureKind(f.kind) ? MOUNT[f.kind] : 'free';
+  if (MOUNT[kind] !== 'free' && MOUNT[kind] !== fromMount) y = k.height;
+  // The middle of the lamp on the plan, then the new kind's anchor from it.
+  if (f.kind === 'strip') {
+    const r = resolveFixture(f);
+    const d = lineDir(r.rotation);
+    x += (d[0] * r.length) / 2;
+    z += (d[1] * r.length) / 2;
+  }
+  if (kind === 'strip') {
+    const r = resolveFixture(next);
+    const d = lineDir(r.rotation);
+    x -= (d[0] * r.length) / 2;
+    z -= (d[1] * r.length) / 2;
+  }
+  next.position = [coord(x), elevation(y), coord(z)];
+  return next;
+}
+
+/** Where a wall light near a plan point mounts, and the rotation that faces it into the room (ui/plan/lamps.tsx `wallMount`). */
+export type WallMounter = (l: HomeLayout, p: Point) => { at: Point; rotation: number } | null;
+
+/**
+ * Changes a lamp's type (see `withFixtureKind`). An unknown kind, or the same kind, changes nothing.
+ * A lamp turned into a wall light is moved onto the nearest wall face, facing into the room, by
+ * `wallMount` (when there is a wall).
+ */
+export function changeFixtureKind(l: HomeLayout, id: string, kind: FixtureKind, wallMount?: WallMounter): HomeLayout {
+  if (!isFixtureKind(kind)) return l;
+  return setFixture(l, id, (f) => {
+    if (f.kind === kind) return null;
+    const next = withFixtureKind(f, kind);
+    const m = kind === 'wall' && wallMount ? wallMount(l, [next.position[0], next.position[2]]) : null;
+    if (m) {
+      next.position = [coord(m.at[0]), next.position[1], coord(m.at[1])];
+      next.rotation = m.rotation;
+    }
+    return next;
+  });
+}
+
+/** Same as `changeFixtureKind` (kept for callers from before v1.5). */
 export function setFixtureKind(l: HomeLayout, id: string, kind: FixtureKind): HomeLayout {
-  return setFixture(l, id, (f) => ({ ...f, kind }));
+  return changeFixtureKind(l, id, kind);
+}
+
+/**
+ * Drops every v1.5 field the lamp's kind does not use, and any value that is out of range (so it
+ * reads as its default). Returns the same object when there is nothing to drop.
+ */
+export function cleanFixture(f: Fixture): Fixture {
+  let next: Fixture | null = null;
+  for (const field of FIXTURE_FIELDS) {
+    if (field in f && fixtureFieldProblem(f.kind, field, f[field]) !== null) {
+      next ??= { ...f };
+      delete next[field];
+    } else if (field in f && f[field] === undefined) {
+      next ??= { ...f };
+      delete next[field];
+    }
+  }
+  return next ?? f;
+}
+
+/**
+ * Gives a lamp that can carry one an explicit shade: `shade` over the current one (or the kind's
+ * built-in one when it has none). Refused when the kind carries no shade or the result is invalid.
+ */
+export function addShade(l: HomeLayout, id: string, shade: Partial<Shade> = {}): HomeLayout {
+  return setFixture(l, id, (f) => {
+    const base = f.shade ?? defaultShade(f.kind);
+    if (!base) return null;
+    return withProps(f, { shade: { ...base, ...shade } });
+  });
+}
+
+/** Changes the lamp's shade (style, colour, diameter, height). Refused when it has none, or out of range. */
+export function updateShade(l: HomeLayout, id: string, patch: Partial<Shade>): HomeLayout {
+  return setFixture(l, id, (f) => {
+    const cur = f.shade === undefined ? defaultShade(f.kind) : f.shade;
+    if (!cur) return null;
+    return withProps(f, { shade: { ...cur, ...patch } });
+  });
+}
+
+/** Takes the shade off ("no shade" is stored as `shade: null`). */
+export function removeShade(l: HomeLayout, id: string): HomeLayout {
+  return setFixture(l, id, (f) => (lampKind(f.kind).fields.includes('shade') ? { ...f, shade: null } : null));
 }
 
 /**
@@ -1080,7 +1324,8 @@ export function elementBounds(l: HomeLayout, ref: ElementRef): [number, number, 
 
 /**
  * Warnings the plan shows (never blockers): a room outline that crosses itself, a door or
- * window that doesn't fit on its wall, furniture or a lamp outside every room.
+ * window that doesn't fit on its wall, furniture or a lamp outside every room, a lamp field its
+ * type does not use or a value out of range.
  */
 export function validate(l: HomeLayout): LayoutWarning[] {
   const out: LayoutWarning[] = [];
@@ -1105,7 +1350,9 @@ export function validate(l: HomeLayout): LayoutWarning[] {
     if (outside(f.position[0], f.position[2])) out.push({ ref: { type: 'furniture', id: f.id }, message: 'This piece stands outside every room.' });
   }
   for (const f of l.fixtures) {
-    if (outside(f.position[0], f.position[2])) out.push({ ref: { type: 'fixture', id: f.id }, message: 'This lamp stands outside every room.' });
+    const ref: ElementRef = { type: 'fixture', id: f.id };
+    if (outside(f.position[0], f.position[2])) out.push({ ref, message: 'This lamp stands outside every room.' });
+    for (const message of fixtureProblems(f)) out.push({ ref, message });
   }
   return out;
 }

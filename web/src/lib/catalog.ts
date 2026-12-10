@@ -1,4 +1,4 @@
-import type { FixtureKind, LayoutRoom, RoomArchetype } from '../../../shared/contract';
+import type { Fixture, FixtureKind, LayoutRoom, RoomArchetype, Shade, ShadeStyle } from '../../../shared/contract';
 
 /** Groups the catalogue is shown in. */
 export type FurnitureCategory = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'office' | 'bathroom' | 'decor';
@@ -66,28 +66,181 @@ export function furnitureLabel(kind: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : 'Furniture';
 }
 
+// ---------- light types (docs/LIGHT-TYPES.md, CONTRACT v1.5) ----------
+
+/** Groups the Lamp tool's picker shows. */
+export type LampGroup = 'ceiling' | 'wall' | 'standing' | 'accent';
+
+export const LAMP_GROUPS: { id: LampGroup; label: string }[] = [
+  { id: 'ceiling', label: 'Ceiling' },
+  { id: 'wall', label: 'Wall' },
+  { id: 'standing', label: 'Standing' },
+  { id: 'accent', label: 'Accent' },
+];
+
+/** The optional v1.5 fields of a Fixture. */
+export type FixtureField = 'rotation' | 'tilt' | 'length' | 'arms' | 'heads' | 'shade';
+export const FIXTURE_FIELDS: readonly FixtureField[] = ['rotation', 'tilt', 'length', 'arms', 'heads', 'shade'];
+
+/** Default values of the numeric fields (only the ones a kind uses are set). */
+export type FixtureDefaults = { rotation?: number; tilt?: number; length?: number; arms?: number; heads?: number };
+
 export type LampKind = {
   kind: FixtureKind;
   label: string;
+  group: LampGroup;
   /** Default height of the fixture's position above the floor, in metres. */
   height: number;
+  /** Which optional fields this kind uses (the API refuses the others). */
+  fields: readonly FixtureField[];
+  /** Defaults of the numeric fields it uses. */
+  defaults: FixtureDefaults;
+  /** Built-in shade for a kind that carries one (`fields` has 'shade'); null for the others. */
+  shade: Shade | null;
 };
 
-/** Every fixture kind, with the height a newly placed lamp gets (matches lib/placement.ts). */
+/** Ranges every edit and the API keep to (inclusive). Lengths in metres, angles in degrees. */
+export const FIXTURE_RANGES = {
+  rotation: [-360, 360],
+  tilt: [0, 90],
+  length: { track: [0.3, 8], strip: [0.1, 20] },
+  arms: [3, 16],
+  heads: [1, 8],
+  shadeDiameter: [0.05, 1.5],
+  shadeHeight: [0.03, 1.0],
+} as const satisfies {
+  rotation: readonly [number, number]; tilt: readonly [number, number];
+  length: Record<'track' | 'strip', readonly [number, number]>;
+  arms: readonly [number, number]; heads: readonly [number, number];
+  shadeDiameter: readonly [number, number]; shadeHeight: readonly [number, number];
+};
+
+/** How far a chandelier's arms reach from its stem, metres: wider with more arms. The 3D model and the Plan both use it. */
+export function chandelierRadius(arms: number): number {
+  return Math.min(0.5, 0.2 + 0.025 * arms);
+}
+
+/** Kinds that take a `length`, with its range. */
+export function lengthRange(kind: FixtureKind): readonly [number, number] | null {
+  return kind === 'track' || kind === 'strip' ? FIXTURE_RANGES.length[kind] : null;
+}
+
+export const SHADE_STYLES: { id: ShadeStyle; label: string }[] = [
+  { id: 'drum', label: 'Drum' },
+  { id: 'cone', label: 'Cone' },
+  { id: 'empire', label: 'Empire' },
+  { id: 'dome', label: 'Dome' },
+  { id: 'globe', label: 'Globe' },
+  { id: 'bell', label: 'Bell' },
+  { id: 'cylinder', label: 'Cylinder' },
+];
+
+/** Warm linen, the colour every built-in shade starts with. */
+export const SHADE_COLOR = '#efe6d6';
+
+/**
+ * Every light type, in the order and groups the Lamp tool shows them, with the height a newly
+ * placed lamp gets (the Plan and lib/placement.ts both use it).
+ */
 export const LAMP_KINDS: LampKind[] = [
-  { kind: 'ceiling', label: 'Ceiling light', height: 2.45 },
-  { kind: 'pendant', label: 'Pendant', height: 1.7 },
-  { kind: 'spot', label: 'Spot', height: 2.45 },
-  { kind: 'floor_lamp', label: 'Floor lamp', height: 0 },
-  { kind: 'table_lamp', label: 'Table lamp', height: 0.75 },
-  { kind: 'strip', label: 'Light strip', height: 0.9 },
-  { kind: 'bulb', label: 'Bulb', height: 2.2 },
+  { kind: 'ceiling', label: 'Ceiling light', group: 'ceiling', height: 2.45, fields: [], defaults: {}, shade: null },
+  {
+    kind: 'pendant', label: 'Pendant light', group: 'ceiling', height: 1.7, fields: ['shade'], defaults: {},
+    shade: { style: 'dome', color: SHADE_COLOR, diameter: 0.35, height: 0.22 },
+  },
+  {
+    kind: 'chandelier', label: 'Chandelier', group: 'ceiling', height: 1.9, fields: ['arms', 'shade'], defaults: { arms: 6 },
+    shade: { style: 'empire', color: SHADE_COLOR, diameter: 0.12, height: 0.1 },
+  },
+  { kind: 'recessed', label: 'Recessed spotlight / downlight', group: 'ceiling', height: 2.5, fields: [], defaults: {}, shade: null },
+  {
+    kind: 'spot', label: 'Spotlight', group: 'ceiling', height: 2.45, fields: ['rotation', 'tilt'],
+    defaults: { rotation: 0, tilt: 90 }, shade: null,
+  },
+  {
+    kind: 'track', label: 'Track lighting', group: 'ceiling', height: 2.45, fields: ['rotation', 'tilt', 'length', 'heads'],
+    defaults: { rotation: 0, tilt: 90, length: 1.5, heads: 3 }, shade: null,
+  },
+  {
+    kind: 'wall', label: 'Wall light', group: 'wall', height: 1.8, fields: ['rotation', 'shade'], defaults: { rotation: 0 },
+    shade: { style: 'cylinder', color: SHADE_COLOR, diameter: 0.14, height: 0.18 },
+  },
+  {
+    kind: 'floor_lamp', label: 'Floor lamp', group: 'standing', height: 0, fields: ['shade'], defaults: {},
+    shade: { style: 'drum', color: SHADE_COLOR, diameter: 0.45, height: 0.3 },
+  },
+  {
+    kind: 'table_lamp', label: 'Table lamp', group: 'standing', height: 0.75, fields: ['shade'], defaults: {},
+    shade: { style: 'empire', color: SHADE_COLOR, diameter: 0.3, height: 0.22 },
+  },
+  {
+    kind: 'strip', label: 'LED strip', group: 'accent', height: 0.9, fields: ['rotation', 'length'],
+    defaults: { rotation: 0, length: 1.0 }, shade: null,
+  },
+  { kind: 'bulb', label: 'Bulb', group: 'accent', height: 2.2, fields: [], defaults: {}, shade: null },
 ];
 
 const LAMP_BY_KIND = new Map(LAMP_KINDS.map((l) => [l.kind, l]));
 
 export function lampKind(kind: FixtureKind): LampKind {
-  return LAMP_BY_KIND.get(kind) ?? { kind, label: 'Lamp', height: 2.2 };
+  return LAMP_BY_KIND.get(kind) ?? { kind, label: 'Lamp', group: 'accent', height: 2.2, fields: [], defaults: {}, shade: null };
+}
+
+export const isFixtureKind = (v: unknown): v is FixtureKind => typeof v === 'string' && LAMP_BY_KIND.has(v as FixtureKind);
+
+/** True when `kind` uses `field` (docs/LIGHT-TYPES.md "Fields"). */
+export function fieldApplies(kind: FixtureKind, field: FixtureField): boolean {
+  return lampKind(kind).fields.includes(field);
+}
+
+/** True for the kinds that can carry a lamp shade. */
+export const carriesShade = (kind: FixtureKind) => fieldApplies(kind, 'shade');
+
+/** A copy of the kind's built-in shade (null for a kind that carries none). */
+export function defaultShade(kind: FixtureKind): Shade | null {
+  const s = lampKind(kind).shade;
+  return s ? { ...s } : null;
+}
+
+/** Every field value as the engine should draw it, defaults filled in. Fields a kind does not use read as neutral values. */
+export type ResolvedFixture = {
+  rotation: number; tilt: number; length: number; arms: number; heads: number; shade: Shade | null;
+};
+
+/**
+ * The fixture's fields with defaults applied: rotation 0, tilt 90, length/arms/heads 0 and shade
+ * null where the kind does not use them; a shade-carrying kind with `shade` absent gets its
+ * built-in shade, `null` means no shade.
+ */
+export function resolveFixture(f: Fixture): ResolvedFixture {
+  const k = lampKind(f.kind);
+  const use = (field: FixtureField) => k.fields.includes(field);
+  return {
+    rotation: use('rotation') ? f.rotation ?? k.defaults.rotation ?? 0 : 0,
+    tilt: use('tilt') ? f.tilt ?? k.defaults.tilt ?? 90 : 90,
+    length: use('length') ? f.length ?? k.defaults.length ?? 0 : 0,
+    arms: use('arms') ? f.arms ?? k.defaults.arms ?? 0 : 0,
+    heads: use('heads') ? f.heads ?? k.defaults.heads ?? 0 : 0,
+    shade: use('shade') ? (f.shade === undefined ? defaultShade(f.kind) : f.shade && { ...f.shade }) : null,
+  };
+}
+
+/**
+ * Starting kind for a Hue light from its archetype (docs/LIGHT-TYPES.md "Hue"); the first rule
+ * that matches wins, anything else is a bulb.
+ */
+export function fixtureKindForArchetype(archetype: string): FixtureKind {
+  const a = archetype.toLowerCase();
+  if (a.startsWith('pendant_')) return 'pendant';
+  if (a.startsWith('ceiling_')) return 'ceiling';
+  if (a.startsWith('recessed_')) return 'recessed';
+  if (a.startsWith('wall_')) return 'wall';
+  if (a.includes('lightstrip') || a.includes('strip')) return 'strip';
+  if (a.startsWith('floor_')) return 'floor_lamp';
+  if (a.startsWith('table_')) return 'table_lamp';
+  if (a.includes('spot')) return 'spot';
+  if (a === 'chandelier') return 'chandelier';
+  return 'bulb';
 }
 
 /** Room types (CONTRACT §1 RoomArchetype), in the order the picker shows them. */
