@@ -96,7 +96,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 14
+    condition     = length(aws_apigatewayv2_route.routes) == 24
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -184,13 +184,13 @@ run "plan" {
   assert {
     condition = alltrue([
       for d in split("; ", aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy) :
-      startswith(d, "connect-src ") ? d == "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com" : (
-        startswith(d, "img-src ") ? d == "img-src 'self' data: blob: https://tile.openstreetmap.org" : (
+      startswith(d, "connect-src ") ? d == "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
+        startswith(d, "img-src ") ? d == "img-src 'self' data: blob: https://tile.openstreetmap.org https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
           startswith(d, "script-src ") ? d == "script-src 'self'" : true
         )
       )
     ])
-    error_message = "CSP: connect-src adds only Nominatim and the GitHub API, img-src only the OpenStreetMap tiles, script-src stays 'self'"
+    error_message = "CSP: connect-src adds only Nominatim, the GitHub API and the import bucket, img-src only the OpenStreetMap tiles and the import bucket, script-src stays 'self'"
   }
 
   # ---- Outputs
@@ -201,5 +201,153 @@ run "plan" {
   assert {
     condition     = jsondecode(output.config_json).apiBase == "/api" && jsondecode(output.config_json).auth.clientId == "exampleclientid0000000000"
     error_message = "config.json must match CONTRACT.md section 8"
+  }
+}
+
+# ---- Layout import (docs/LAYOUT-IMPORT.md): private bucket, worker, key secret without a value ----------
+run "import" {
+  command = plan
+
+  override_resource {
+    target          = aws_s3_bucket.import
+    override_during = plan
+    values = {
+      arn    = "arn:aws:s3:::home-app-import-123456789012"
+      bucket = "home-app-import-123456789012"
+      id     = "home-app-import-123456789012"
+    }
+  }
+  override_resource {
+    target          = aws_lambda_function.import
+    override_during = plan
+    values = {
+      arn           = "arn:aws:lambda:eu-north-1:123456789012:function:home-app-import"
+      function_name = "home-app-import"
+    }
+  }
+  override_resource {
+    target          = aws_secretsmanager_secret.anthropic
+    override_during = plan
+    values = {
+      arn = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-AbCdEf"
+    }
+  }
+
+  # ---- Bucket: private, encrypted, TLS only, 30 days, PUT from the site only
+  assert {
+    condition     = aws_s3_bucket.import.bucket == "home-app-import-123456789012"
+    error_message = "Import bucket name"
+  }
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.import.block_public_acls &&
+      aws_s3_bucket_public_access_block.import.block_public_policy &&
+      aws_s3_bucket_public_access_block.import.ignore_public_acls &&
+      aws_s3_bucket_public_access_block.import.restrict_public_buckets
+    )
+    error_message = "Import bucket must block all public access"
+  }
+  assert {
+    condition     = aws_s3_bucket_ownership_controls.import.rule[0].object_ownership == "BucketOwnerEnforced"
+    error_message = "No ACLs on the import bucket"
+  }
+  assert {
+    condition     = one(aws_s3_bucket_server_side_encryption_configuration.import.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256"
+    error_message = "Import bucket must use SSE-S3 (AES256)"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_s3_bucket_policy.import.policy).Statement :
+      st.Effect == "Deny" && st.Principal == "*" && st.Action == "s3:*" &&
+      try(st.Condition.Bool["aws:SecureTransport"], null) == "false" &&
+      contains(st.Resource, "arn:aws:s3:::home-app-import-123456789012/*")
+    ])
+    error_message = "Import bucket policy must deny anything without TLS"
+  }
+  assert {
+    condition     = length([for st in jsondecode(aws_s3_bucket_policy.import.policy).Statement : st if st.Effect == "Allow"]) == 0
+    error_message = "The import bucket policy grants nothing (access is through the Lambda roles only)"
+  }
+  assert {
+    condition = anytrue([
+      for r in aws_s3_bucket_lifecycle_configuration.import.rule :
+      r.status == "Enabled" && r.filter[0].prefix == "scans/" && r.expiration[0].days == 30
+    ])
+    error_message = "Scan files must expire after 30 days"
+  }
+  assert {
+    condition = alltrue([
+      for r in aws_s3_bucket_cors_configuration.import.cors_rule :
+      toset(r.allowed_methods) == toset(["PUT"]) && toset(r.allowed_origins) == toset(["https://d111111abcdef8.cloudfront.net"])
+    ]) && length(aws_s3_bucket_cors_configuration.import.cors_rule) == 1
+    error_message = "CORS: PUT only, from the Lumen origin only"
+  }
+
+  # ---- Secret: the contract name, no value in Terraform
+  assert {
+    condition     = aws_secretsmanager_secret.anthropic.name == "lumen/anthropic-api-key"
+    error_message = "The Anthropic key secret name is part of the contract"
+  }
+
+  # ---- Worker
+  assert {
+    condition = (
+      aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
+      aws_lambda_function.import.timeout == 300 &&
+      aws_lambda_function.import.runtime == "python3.13" &&
+      aws_lambda_function.import.environment[0].variables.ANTHROPIC_SECRET_ID == "lumen/anthropic-api-key"
+    )
+    error_message = "Worker: python3.13, 5 minutes, its own handler, the key secret by name"
+  }
+  assert {
+    condition     = aws_lambda_function_event_invoke_config.import.maximum_retry_attempts == 0
+    error_message = "No automatic retries of an AI job (no double cost)"
+  }
+  assert {
+    condition     = aws_iam_role.import.name == "home-app-svc-import" && aws_iam_role.import.permissions_boundary == "arn:aws:iam::123456789012:policy/home-app-svc-boundary"
+    error_message = "Worker role must be a svc role under the boundary"
+  }
+  assert {
+    condition = alltrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
+      !anytrue([for a in flatten([st.Action]) : endswith(a, "*") || contains(["s3:PutObject", "secretsmanager:PutSecretValue"], a)])
+    ])
+    error_message = "Worker: no wildcards, cannot write files or secrets"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
+      st.Action == ["s3:DeleteObject"] && st.Resource == "arn:aws:s3:::home-app-import-123456789012/scans/*/photo/*"
+    ])
+    error_message = "Worker may delete room photos only"
+  }
+
+  # ---- API: starts the worker, signs uploads, reads the key secret
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
+      st.Action == ["lambda:InvokeFunction"] && st.Resource == "arn:aws:lambda:eu-north-1:123456789012:function:home-app-import"
+    ])
+    error_message = "API may invoke the worker, nothing else"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
+      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*"]
+    ])
+    error_message = "API may list scan files only"
+  }
+  assert {
+    condition = (
+      aws_lambda_function.api.environment[0].variables.IMPORT_WORKER_FUNCTION == "home-app-import" &&
+      aws_lambda_function.api.environment[0].variables.IMPORT_BUCKET == "home-app-import-123456789012"
+    )
+    error_message = "API needs the worker and bucket names"
+  }
+  assert {
+    condition = alltrue([
+      for k, r in aws_apigatewayv2_route.routes : r.authorization_type == "JWT" if startswith(k, "GET /api/import") || strcontains(k, " /api/import")
+    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 10
+    error_message = "All 10 import routes need the Cognito token"
   }
 }

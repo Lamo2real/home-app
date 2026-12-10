@@ -122,12 +122,14 @@ locals {
   csp = join("; ", [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",                          # inline style attributes from the UI framework
-    "img-src 'self' data: blob: https://tile.openstreetmap.org", # the home's map (Settings → Sun and weather)
+    "style-src 'self' 'unsafe-inline'", # inline style attributes from the UI framework
+    # The home's map (Settings → Sun and weather) and the kept floor-plan underlay (presigned GET, plain <img>).
+    "img-src 'self' data: blob: https://tile.openstreetmap.org ${local.import_endpoint}",
     "font-src 'self' data:",
     # In-app sign-in, the home's address search (Nominatim, only when the owner searches), and Get the
-    # app asking GitHub whether the desktop download exists yet (docs/DESKTOP-APP.md).
-    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com",
+    # app asking GitHub whether the desktop download exists yet (docs/DESKTOP-APP.md), and the layout
+    # import's presigned uploads to its own bucket (docs/LAYOUT-IMPORT.md).
+    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com ${local.import_endpoint}",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

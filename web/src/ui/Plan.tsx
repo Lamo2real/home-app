@@ -1,5 +1,5 @@
 import {
-  AppWindow, BrickWall, DoorOpen, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
+  AppWindow, BrickWall, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
@@ -7,6 +7,8 @@ import {
   deleteElement, duplicateElement, elementBounds, newId, nudge, validate, type ElementRef, type NudgeDirection,
 } from '../lib/layout-edit';
 import { setPlanDraft, setPlanGesture } from '../lib/activity';
+import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-store';
+import { importApiFor } from '../lib/layoutImport';
 import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
@@ -86,6 +88,12 @@ export function PlanPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [measureBar]);
+
+  // The owner's plan picture under the plan, for tracing (docs/LAYOUT-IMPORT.md).
+  const importApi = useMemo(() => importApiFor(store.provider), [store]);
+  useEffect(() => { void loadUnderlay(importApi); }, [importApi]);
+  const { image: underlayImage, prefs: underlayPrefs } = useImportState();
+  const underlay = underlayImage && underlayPrefs.visible ? { ...underlayImage, opacity: underlayPrefs.opacity } : null;
 
   const warnings = useMemo(() => validate(layout), [layout]);
   const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);
@@ -293,7 +301,7 @@ export function PlanPage() {
         store={store} layout={layout} view={v} size={size} onView={(fn) => setView((cur) => fn(cur ?? v))} onSize={setSize}
         tool={tool} options={options} snapStep={snapStep} selection={selection} onSelect={select}
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
-        onGesture={onGesture} onTool={setTool}
+        onGesture={onGesture} onTool={setTool} underlay={underlay}
       >
         <div className="plan-toolbar glass" role="toolbar" aria-label="Plan tools" ref={barRef} data-end={barEnd} onScroll={measureBar}>
           <div className="plan-tools" role="group" aria-label="Tools">
@@ -321,6 +329,12 @@ export function PlanPage() {
           <button className="plan-tool" onClick={fit} title="Fit the plan" aria-label="Fit the plan to the screen">
             <Scan size={18} strokeWidth={1.8} />
           </button>
+          {underlayImage && (
+            <button className="plan-tool" aria-pressed={underlayPrefs.visible} title="Plan picture" aria-label="Show my plan picture under the plan"
+              onClick={() => { setUnderlayPrefs({ visible: !underlayPrefs.visible }); playSound('success'); }}>
+              <ImageIcon size={18} strokeWidth={1.8} />
+            </button>
+          )}
         </div>
         <NorthCompass store={store} layout={layout} />
         {drawing && (

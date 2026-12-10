@@ -25,6 +25,7 @@ from home_api.services import Services, build_services, set_services
 FIXTURES = Path(__file__).parent / "fixtures"
 HUE = "https://api.meethue.com"
 TABLE = "home-app-test"
+IMPORT_BUCKET = "home-app-import-test"
 START = datetime(2026, 12, 10, 12, 0, tzinfo=UTC).timestamp()
 
 ACCESS = "synthetic-access-token-AAAA"
@@ -87,6 +88,9 @@ def aws() -> Iterator[dict[str, Any]]:
         # As Terraform creates them: no value yet.
         sm.create_secret(Name="home-app/hue-client")
         sm.create_secret(Name="home-app/hue-tokens")
+        sm.create_secret(Name="lumen/anthropic-api-key")
+        s3 = boto3.client("s3", region_name="eu-north-1")
+        s3.create_bucket(Bucket=IMPORT_BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-north-1"})
         idp = boto3.client("cognito-idp", region_name="eu-north-1")
         pool = idp.create_user_pool(PoolName="home-app-test", UsernameAttributes=["email"])["UserPool"]["Id"]
         user = idp.admin_create_user(
@@ -94,7 +98,7 @@ def aws() -> Iterator[dict[str, Any]]:
             Username="anna@example.com",
             UserAttributes=[{"Name": "email", "Value": "anna@example.com"}],
         )["User"]
-        yield {"ddb": ddb, "sm": sm, "idp": idp, "pool": pool, "username": user["Username"]}
+        yield {"ddb": ddb, "sm": sm, "s3": s3, "idp": idp, "pool": pool, "username": user["Username"]}
 
 
 @pytest.fixture
@@ -117,6 +121,8 @@ def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: res
         hue_tokens_secret_id="home-app/hue-tokens",
         user_pool_id=aws["pool"],
         version="test-1",
+        import_bucket=IMPORT_BUCKET,
+        import_worker_function="home-app-import",
     )
     services = build_services(
         settings,
@@ -124,9 +130,24 @@ def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: res
         http=httpx.Client(base_url=HUE),
         sky_http=httpx.Client(transport=httpx.MockTransport(meteo.handler)),
     )
+    services.lambdas = FakeLambda()  # type: ignore[assignment]
     set_services(services)
     yield services
     set_services(None)
+
+
+class FakeLambda:
+    """Records async invokes of the import worker instead of calling Lambda."""
+
+    def __init__(self) -> None:
+        self.invocations: list[dict[str, Any]] = []
+        self.fail = False
+
+    def invoke(self, **kwargs: Any) -> dict[str, Any]:
+        if self.fail:
+            raise RuntimeError("lambda down")
+        self.invocations.append({**kwargs, "Payload": json.loads(kwargs["Payload"])})
+        return {"StatusCode": 202}
 
 
 def set_client(svc: Services) -> None:

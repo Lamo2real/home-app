@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-IMPORT-001 · Floor plan import · dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #ffffff; color: #000000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000000; border-radius: 16px; overflow: hidden; margin-bottom: 18px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-head { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 8px 12px; border-right: 0.8px solid #000000; min-width: 0; }
+  .tb-cell:last-child { border-right: 0; }
+  .lbl { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #555555; }
+  .val { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 3px; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: 0.16em; text-transform: uppercase; }
+  .scope { font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: #333333; margin-top: 4px; }
+  .notes { padding: 10px 12px; font-size: 10.5px; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.55; }
+  .notes h4 { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; }
+  .notes-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .notes ol { margin: 0; padding-left: 20px; }
+  .keys { grid-template-columns: repeat(7, 1fr); }
+  .keys .tb-cell { font-size: 10.5px; letter-spacing: 0.04em; }
+  .keys b { font-weight: 700; text-transform: uppercase; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  svg.sheet { width: 100%; min-width: 1100px; display: block; background: #ffffff; }
+  .foot { display: flex; justify-content: space-between; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #333333; margin: 0 4px 22px; }
+  /* drawing classes (monochrome) */
+  .border { fill: none; stroke: #000000; stroke-width: 1.2; }
+  .obj { fill: #ffffff; stroke: #000000; stroke-width: 1.6; }
+  .objn { fill: none; stroke: #000000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000000; stroke-width: 0.9; }
+  .hug { fill: #e6e6e6; stroke: #000000; stroke-width: 1; }
+  .inset { fill: #f3f3f3; stroke: #000000; stroke-width: 1; }
+  .slot { fill: none; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .slotf { fill: #fafafa; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .phantom { fill: none; stroke: #777777; stroke-width: 0.9; stroke-dasharray: 14 4; }
+  .center { fill: none; stroke: #666666; stroke-width: 0.6; stroke-dasharray: 12 3 2 3; }
+  .env { fill: none; stroke: #000000; stroke-width: 0.9; stroke-dasharray: 10 3 2 3; }
+  .ext { stroke: #000000; stroke-width: 0.55; }
+  .dim { stroke: #000000; stroke-width: 0.7; fill: none; }
+  .lead { stroke: #000000; stroke-width: 0.6; fill: none; }
+  .xmark { stroke: #555555; stroke-width: 0.7; }
+  .dt { font: 11px Arimo, Helvetica, Arial, sans-serif; fill: #000000; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font: 9px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #333333; text-transform: uppercase; }
+  .vt { font: 12px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.14em; fill: #000000; }
+  .vs { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #444444; }
+  .nt { font: 10px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.04em; fill: #000000; }
+  .tbh { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.1em; fill: #000000; font-weight: 700; }
+  .tbt { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.03em; fill: #000000; }
+  .nbt { font: 9px Arimo, Helvetica, Arial, sans-serif; fill: #000000; font-weight: 700; }
+  .rule { stroke: #000000; stroke-width: 0.8; }
+  .rule-l { stroke: #999999; stroke-width: 0.5; }
+  .bar-ok { fill: #e6e6e6; stroke: #000000; stroke-width: 0.9; }
+  .bar-low { stroke: #000000; stroke-width: 0.9; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-head">
+    <div class="tb-cell"><div class="big">Floor plan import</div><div class="scope">Add plan + scale line · proposal review · photo-tour capture guide · per-room review</div></div>
+    <div class="tb-cell"><div class="lbl">Dwg no.</div><div class="val">UI-IMPORT-001</div></div>
+    <div class="tb-cell"><div class="lbl">Rev</div><div class="val">B · fixes applied</div></div>
+    <div class="tb-cell"><div class="lbl">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lbl">Units</div><div class="val">CSS px · m on mini plan</div></div>
+    <div class="tb-cell"><div class="lbl">Scale</div><div class="val">As noted per view</div></div>
+    <div class="tb-cell"><div class="lbl">Source</div><div class="val">Rendered UI, 402 / 1512 vp</div></div>
+  </div>
+  <div class="tb-row">
+    <div class="notes">
+      <h4>Notes: (unless otherwise specified)</h4>
+      <div class="notes-cols">
+        <ol>
+          <li>Do not scale the drawing; use the dimensions and the tables.</li>
+          <li>Units are CSS px; the mini plan is drawn in metres (M codes) and scaled by K. Values read “D / P” = desktop 1512×982 / phone 402×874.</li>
+          <li>Values are measured from the rendered UI (getBoundingClientRect + getComputedStyle) with the API stubbed and generated pictures.</li>
+          <li>Slots are placeholders; no copy is drawn. Lead box with X = icon. Plan pictures are drawn as phantom outlines.</li>
+        </ol>
+        <ol start="5">
+          <li>Dimensions are codes; the tables give variable and value. Formulas show their result.</li>
+          <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+          <li>[TBD] = not defined by the source. Rev A measured four misalignments (✕); rev B fixes each one, re-measured at 402 / 1512 (✓).</li>
+          <li>Grayscale only. Light gray fill = hug control; lighter gray = inset surface; dashed = slot; dash-dot = centreline / pulse.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="tb-row keys">
+    <div class="tb-cell"><b>WC · content-w</b><br>w − 2·(s1 + b) = 838 / 328</div>
+    <div class="tb-cell"><b>IH · picture-h</b><br>wc · 1365 ÷ 2048 = 558.5 / 218.6</div>
+    <div class="tb-cell"><b>T1 · touch-min</b><br>48 (knob hit, inputs, toggles)</div>
+    <div class="tb-cell"><b>MW · tour-col</b><br>(wc − s14) ÷ 2 = 411 (≥ 900)</div>
+    <div class="tb-cell"><b>K · px per m</b><br>min(mw ÷ (rw + 2·m1), mh ÷ (rd + 2·m1))</div>
+    <div class="tb-cell"><b>M6 · arrow-len</b><br>min(1.6, 0.7·d) m</div>
+    <div class="tb-cell"><b>WF · field-col</b><br>(ws − fl − s20) ÷ 2 = 197.5 / 156</div>
+  </div>
+</div>
+
+<div class="frame"><svg class="sheet" id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Floor plan import, plan + proposal | 1</span></div>
+
+<div class="frame"><svg class="sheet" id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-10 | UI component reference</span><span>Floor plan import, photo tour + room review | 2</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+function begin(id) {
+  const svg = document.getElementById(id);
+  const mk = (t, a = {}, p = svg) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  const defs = mk('defs');
+  const m = mk('marker', { id: 'ar-' + id, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, defs);
+  mk('path', { d: 'M0,1.5 L10,5 L0,8.5 z', fill: '#000000' }, m);
+  const pat = mk('pattern', { id: 'ht-' + id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+  mk('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: '#777777', 'stroke-width': 0.8 }, pat);
+  mk('rect', { x: 8, y: 8, width: 1684, height: 1044, rx: 14, class: 'border' });
+  const AR = `url(#ar-${id})`, HT = `url(#ht-${id})`;
+  const T = (x, y, s, cls = 'dt', a = {}) => { const e = mk('text', { x, y, class: cls, ...a }); e.textContent = s; return e; };
+  const L = (x1, y1, x2, y2, cls = 'ext') => mk('line', { x1, y1, x2, y2, class: cls });
+  const R = (x, y, w, h, cls = 'obj', rx = 0, a = {}) => mk('rect', { x, y, width: w, height: h, rx, class: cls, ...a });
+  const P = (d, cls = 'objn', a = {}) => mk('path', { d, class: cls, ...a });
+  const C = (cx, cy, r, cls = 'objn') => mk('circle', { cx, cy, r, class: cls });
+  const arrowLine = (x1, y1, x2, y2, both = true) => mk('line', { x1, y1, x2, y2, class: 'dim', 'marker-end': AR, ...(both ? { 'marker-start': AR } : {}) });
+
+  function dimH(x1, x2, y, e1, e2, label, o = {}) {
+    const s1 = y < e1 ? -1 : 1, s2 = y < e2 ? -1 : 1;
+    if (e1 !== null) L(x1, e1 + 3 * s1, x1, y + 5 * s1);
+    if (e2 !== null) L(x2, e2 + 3 * s2, x2, y + 5 * s2);
+    const span = Math.abs(x2 - x1);
+    if (span >= 28) arrowLine(x1, y, x2, y);
+    else { mk('line', { x1: x1 - 14, y1: y, x2: x1, y2: y, class: 'dim', 'marker-end': AR }); mk('line', { x1: x2 + 14, y1: y, x2: x2, y2: y, class: 'dim', 'marker-end': AR }); L(x1, y, x2, y, 'dim'); }
+    const tx = (x1 + x2) / 2 + (o.dx || 0), ty = (o.below ? y + 13 : y - 4) + (o.dy || 0);
+    T(tx, ty, label, 'dt', { 'text-anchor': o.anchor || 'middle' });
+  }
+  function dimV(y1, y2, x, e1, e2, label, o = {}) {
+    const s1 = x < e1 ? -1 : 1, s2 = x < e2 ? -1 : 1;
+    if (e1 !== null) L(e1 + 3 * s1, y1, x + 5 * s1, y1);
+    if (e2 !== null) L(e2 + 3 * s2, y2, x + 5 * s2, y2);
+    const span = Math.abs(y2 - y1);
+    if (span >= 28) arrowLine(x, y1, x, y2);
+    else { mk('line', { x1: x, y1: y1 - 14, x2: x, y2: y1, class: 'dim', 'marker-end': AR }); mk('line', { x1: x, y1: y2 + 14, x2: x, y2: y2, class: 'dim', 'marker-end': AR }); L(x, y1, x, y2, 'dim'); }
+    const my = (y1 + y2) / 2 + (o.dy || 0);
+    if (o.side === 'l') T(x - 5 + (o.dx || 0), my + 4, label, 'dt', { 'text-anchor': 'end' });
+    else if (o.side === 'r') T(x + 5 + (o.dx || 0), my + 4, label, 'dt', { 'text-anchor': 'start' });
+    else T(x - 4 + (o.dx || 0), my, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 4 + (o.dx || 0)} ${my})` });
+  }
+  function callout(px, py, ex, ey, label, dir = 1) {
+    C(px, py, 1.8, 'hug').setAttribute('style', 'fill:#000000');
+    mk('polyline', { points: `${px},${py} ${ex},${ey} ${ex + 12 * dir},${ey}`, class: 'lead' });
+    T(ex + 15 * dir, ey + 3.5, label, 'sl', { 'text-anchor': dir > 0 ? 'start' : 'end' });
+  }
+  function rad(cx, cy, r, corner, label, len = 26) {
+    const v = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] }[corner];
+    const px = cx + v[0] * r * 0.7071, py = cy + v[1] * r * 0.7071;
+    const ex = px + v[0] * len, ey = py + v[1] * len;
+    mk('line', { x1: ex, y1: ey, x2: px, y2: py, class: 'dim', 'marker-end': AR });
+    mk('line', { x1: ex, y1: ey, x2: ex + 10 * v[0], y2: ey, class: 'lead' });
+    T(ex + 13 * v[0], ey + 4, label, 'dt', { 'text-anchor': v[0] > 0 ? 'start' : 'end' });
+  }
+  function nb(x, y, n) { R(x - 7, y - 7, 14, 14, 'thin', 0, { style: 'fill:#ffffff' }); T(x, y + 3.2, String(n), 'nbt', { 'text-anchor': 'middle' }); }
+  function detailRef(cx, cy, r, label, lx, ly) {
+    mk('circle', { cx, cy, r, class: 'slot', style: 'stroke:#000000' });
+    const a = Math.atan2(ly - cy, lx - cx);
+    mk('line', { x1: cx + r * Math.cos(a), y1: cy + r * Math.sin(a), x2: lx, y2: ly, class: 'lead' });
+    T(lx + (lx >= cx ? 4 : -4), ly + 3.5, label, 'sl', { 'text-anchor': lx >= cx ? 'start' : 'end', style: 'fill:#000000' });
+  }
+  function title(x, y, t, sub) { T(x, y, t, 'vt'); T(x, y + 14, sub, 'vs'); }
+  function table(x, y, ttl, rows, w = [36, 118, 92]) {
+    const W = w[0] + w[1] + w[2], rh = 16.5;
+    R(x, y, W, 18, 'thin', 0, { style: 'fill:#ececec;stroke:#000000' });
+    T(x + 6, y + 12.5, ttl, 'tbh');
+    let yy = y + 18;
+    for (const r of rows) {
+      L(x, yy + rh, x + W, yy + rh, 'rule-l');
+      T(x + 6, yy + 12, r[0], 'tbt', { style: 'font-weight:700' });
+      T(x + w[0] + 4, yy + 12, r[1], 'tbt');
+      T(x + W - 6, yy + 12, r[2], 'tbt', { 'text-anchor': 'end' });
+      yy += rh;
+    }
+    R(x, y, W, yy - y, 'thin', 0, { style: 'fill:none;stroke:#000000;stroke-width:0.8' });
+    L(x + w[0], y + 18, x + w[0], yy, 'rule-l');
+    return yy + 14;
+  }
+  function notes(x, y, w, list) {
+    let yy = y;
+    for (const [n, t] of list) {
+      const words = t.split(' '); let line = '', lines = [];
+      const max = Math.floor((w - 22) / 5.6);
+      for (const wd of words) { if ((line + ' ' + wd).trim().length > max) { lines.push(line.trim()); line = wd; } else line += ' ' + wd; }
+      lines.push(line.trim());
+      if (n) nb(x + 7, yy - 3.5, n);
+      lines.forEach((ln, i) => T(x + 22, yy + i * 13, ln.toUpperCase(), 'nt'));
+      yy += lines.length * 13 + 5;
+    }
+    return yy;
+  }
+  function iconBox(cx, cy, s, cls = 'thin') {
+    R(cx - s / 2, cy - s / 2, s, s, cls);
+    L(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, 'xmark'); L(cx + s / 2, cy - s / 2, cx - s / 2, cy + s / 2, 'xmark');
+  }
+  function breakLine(x1, x2, y) {
+    const n = 6, w = (x2 - x1) / n; let d = `M${x1 - 6},${y}`;
+    for (let i = 0; i < n; i++) d += ` L${x1 + i * w + w * 0.35},${y - 5} L${x1 + i * w + w * 0.65},${y + 5} L${x1 + (i + 1) * w},${y}`;
+    d += ` L${x2 + 6},${y}`; P(d, 'thin');
+  }
+  return { mk, T, L, R, P, C, dimH, dimV, callout, rad, nb, detailRef, title, table, notes, iconBox, breakLine, AR, HT };
+}
+
+/* ======================= SHEET 1 · ADD PLAN + PROPOSAL ======================= */
+(() => {
+  const k = begin('s1');
+  const { T, L, R, P, C, dimH, dimV, callout, rad, nb, detailRef, title, table, notes, iconBox } = k;
+  const s = 0.5;
+
+  // ---------- notes ----------
+  T(30, 40, 'NOTES', 'vt');
+  notes(30, 62, 262, [
+    [1, 'Scale line: two ends, each a 48 hit circle (T1) around a 16 knob. Drag, or focus and use the arrow keys.'],
+    [2, 'Picture keeps its own aspect: IH = WC × picture h ÷ w. The plan is re-encoded to JPEG ≤ 2048 px, no metadata.'],
+    [3, 'Length field: label, S4, input WI × H3, S5, unit. 10–5000 cm, else an alert under the field.'],
+    [4, 'Cost note shows only when the AI is connected, before anything starts.'],
+    [5, 'Actions wrap: primary, secondary, ghost. On the phone the ghost goes to a 2nd row (H2 + S6 + H2 = 108).'],
+    [6, 'Proposal: rooms are filled shapes, walls lines ≥ 5 px, doors and windows marked on the wall. Each wall has a 48 px wide invisible hit line.'],
+    [7, 'Selected wall: edit bar, H4 = 2·S10 + H2 + 2·B = 76.'],
+    [8, 'Room rows: name FLEX 1fr · type FLEX 0.8fr · toggle HUG ≥ TG. Phone ≤ 560: name on its own row.'],
+    [0, 'Rev B ✓ room rows pulled out by PO = S12 + B = 7 at ≥ 561, so the fields line up with the card content (rev A ✕ inset 7).'],
+    [0, 'Cursor is the arrow everywhere; text fields keep the I-beam.'],
+  ]);
+
+  // ---------- VIEW A · step 1 ----------
+  const ax = 380, ay = 120, W = 880 * s, H = 895.2 * s, c = 21 * s, cw = 838 * s;
+  title(ax, 36, 'A  ADD PLAN + SCALE LINE', 'SCALE 0.5:1 · D 1512 · STEP 1 OF 4');
+  // back + steps
+  for (let i = 0; i < 4; i++) {
+    const sx = ax + i * (W + 3) / 4;
+    L(sx, ay - 22.2, sx + (W - 9) / 4, ay - 22.2, i === 0 ? 'objn' : 'thin');
+    T(sx, ay - 12, `STEP ${i + 1} · LABEL SLOT`, 'sl');
+  }
+  R(ax, ay, W, H, 'obj', 11);
+  R(ax + c, ay + c, 300, 24.65, 'slotf'); T(ax + c + 6, ay + c + 15, 'LEAD SLOT · HUG · ≤ 56CH', 'sl');
+  const iy = ay + 84.3 * s, ih = 558.5 * s;
+  R(ax + c, iy, cw, ih, 'inset', 6);
+  // phantom plan picture
+  R(ax + c + 50, iy + 37, 320, 160, 'phantom'); L(ax + c + 245, iy + 37, ax + c + 245, iy + 197, 'phantom');
+  T(ax + c + 210, iy + 240, 'PLAN PICTURE · FILL · ASPECT KEPT', 'sl', { 'text-anchor': 'middle' });
+  const ly = ay + 151.4 * s, lx1 = ax + 104.9 * s, lx2 = ax + 775.9 * s;
+  L(lx1, ly, lx2, ly, 'objn');
+  for (const x of [lx1, lx2]) { C(x, ly, 12, 'slot'); C(x, ly, 4, 'hug'); }
+  nb(lx1 - 22, ly - 14, 1);
+  detailRef(lx2, ly, 18, 'DETAIL C', lx2 - 40, ly + 50);
+  nb(ax + c + cw - 14, iy + ih - 14, 2);
+  // length field
+  const cy0 = ay + 656.8 * s;
+  R(ax + c, cy0, 70, 10.9, 'slotf'); T(ax + c + 74, cy0 + 9, 'LABEL', 'sl');
+  R(ax + c, cy0 + 13.85, 60, 24, 'thin', 6); T(ax + c + 66, cy0 + 29, 'UNIT', 'sl');
+  R(ax + c, cy0 + 40.85, 140, 9.4, 'slotf');
+  nb(ax + c + 120, cy0 + 26, 3);
+  detailRef(ax + c + 30, cy0 + 26, 22, 'DETAIL E', ax - 30, cy0 + 26);
+  // cost
+  const coy = ay + 771.4 * s;
+  R(ax + c, coy, cw, 19.4, 'inset', 6); T(ax + c + 8, coy + 13, 'COST NOTE SLOT · FILL', 'sl'); nb(ax + c + cw - 12, coy + 10, 4);
+  // actions
+  const acy = ay + 824.2 * s;
+  R(ax + c, acy, 70.95, 25, 'hug', 7); R(ax + c + 74.95, acy, 80.05, 25, 'hug', 7); R(ax + c + 159, acy, 95.25, 25, 'slot', 7);
+  T(ax + c + 35.5, acy + 16, 'PRIMARY', 'sl', { 'text-anchor': 'middle' }); T(ax + c + 115, acy + 16, 'SECONDARY', 'sl', { 'text-anchor': 'middle' }); T(ax + c + 206.6, acy + 16, 'GHOST', 'sl', { 'text-anchor': 'middle' });
+  nb(ax + c + 270, acy + 12.5, 5);
+  dimH(ax + c + 70.95, ax + c + 74.95, acy - 6, acy, acy, 'S6');
+  // dims A
+  dimH(ax, ax + W, ay + H + 20, ay + H, ay + H, 'W · 880 (MAX) / 370', { below: true });
+  dimH(ax + c, ax + c + cw, ay + H + 42, ay + H, ay + H, 'WC = W − 2·(S1+B) = 838 / 328', { below: true });
+  const rx = ax + W + 16;
+  const chain = [[0, 21, 'S1+B'], [21, 70.3, 'LD'], [70.3, 84.3, 'S3'], [84.3, 642.8, 'IH'], [642.8, 656.8, 'S3'], [656.8, 757.4, 'FB'], [757.4, 771.4, 'S3'], [771.4, 810.2, 'CN'], [810.2, 824.2, 'S3'], [824.2, 874.2, 'H2'], [874.2, 895.2, 'S1+B']];
+  chain.forEach(([a, b, lab], i) => dimV(ay + a * s, ay + b * s, rx, ax + W - (i === 3 ? c : 0), ax + W, lab, { side: 'r', dy: (b - a) * s < 12 ? (i % 2 ? 5 : -3) : 0 }));
+  dimV(ay, ay + H, ax - 16, ax, ax, '(REF 895.2)');
+  rad(ax + 11, ay + 11, 11, 'tl', 'R1', 14);
+  rad(ax + c + 6, iy + ih - 6, 6, 'bl', 'R2', 14);
+
+  // ---------- VIEW B · proposal ----------
+  const bx = 935, by = 120, BH = 1104.1 * s;
+  title(bx, 36, 'B  PROPOSAL REVIEW', 'SCALE 0.5:1 · D 1512 · STEP 2 OF 4 · EVERYTHING EDITABLE');
+  R(bx, by, W, BH, 'obj', 11);
+  R(bx + c, by + c, 300, 24.65, 'slotf'); T(bx + c + 6, by + c + 15, 'LEAD SLOT · HUG', 'sl');
+  const biy = by + 84.3 * s;
+  R(bx + c, biy, cw, ih, 'inset', 6);
+  const px0 = bx + c + 50, py0 = biy + 37;
+  R(px0, py0, 190, 160, 'hug'); R(px0 + 195, py0, 125, 160, 'hug');
+  P(`M${px0} ${py0}H${px0 + 320}V${py0 + 160}H${px0}Z`, 'objn', { style: 'stroke-width:3' });
+  L(px0 + 192.5, py0, px0 + 192.5, py0 + 160, 'objn');
+  R(px0 + 60, py0 - 2.5, 45, 5, 'thin', 0, { style: 'fill:#ffffff' }); callout(px0 + 82, py0, px0 + 60, py0 - 22, 'WINDOW', -1);
+  R(px0 + 190, py0 + 70, 5, 30, 'thin', 0, { style: 'fill:#000000' }); callout(px0 + 195, py0 + 85, px0 + 250, py0 + 200, 'DOOR · SELECTED WALL', 1);
+  T(px0 + 95, py0 + 84, 'ROOM LABEL SLOT', 'sl', { 'text-anchor': 'middle' }); T(px0 + 257, py0 + 84, 'ROOM LABEL SLOT', 'sl', { 'text-anchor': 'middle' });
+  nb(px0 - 18, py0 + 80, 6);
+  const by2 = (v) => by + v * s;
+  R(bx + c, by2(656.8), 90, 9.4, 'slotf'); T(bx + c + 96, by2(656.8) + 8, 'COUNT · STATUS', 'sl');
+  iconBox(bx + c + 3.5, by2(689.6) + 4.7, 7); R(bx + c + 10, by2(689.6), 200, 9.4, 'slotf'); T(bx + c + 216, by2(689.6) + 8, 'FLAG SLOT · WRAPS', 'sl');
+  R(bx + c, by2(722.5), cw, 38, 'inset', 6); R(bx + c + 6, by2(722.5) + 13, 36, 12, 'slotf'); R(bx + c + 44.55, by2(722.5) + 6.5, 85.6, 25, 'hug', 7);
+  T(bx + c + 140, by2(722.5) + 22, 'LEAVE OUT / PUT BACK', 'sl'); nb(bx + c + cw - 14, by2(722.5) + 19, 7);
+  R(bx + c, by2(818.5), 50, 10.9, 'slotf'); T(bx + c + 56, by2(818.5) + 9, 'SUB-HEAD', 'sl');
+  // rooms (pulled out by PO)
+  const rox = bx + 14 * s, row = (i) => by2(854.2 + i * 70);
+  for (let i = 0; i < 2; i++) {
+    R(rox, row(i), 852 * s, 31, i === 1 ? 'thin' : 'phantom', 6, i === 1 ? { style: 'fill:#f3f3f3' } : {});
+    const iy2 = row(i) + 3.5;
+    R(bx + c, iy2, 403.3 * s, 24, 'thin', 6); R(bx + c + 205.65, iy2, 161.35, 24, 'thin', 6); R(bx + c + 371, iy2, 48, 24, 'hug', 6);
+    T(bx + c + 6, iy2 + 15, 'NAME · FLEX 1FR', 'sl'); T(bx + c + 211, iy2 + 15, 'TYPE · FLEX 0.8FR', 'sl'); T(bx + c + 395, iy2 + 15, 'TG', 'sl', { 'text-anchor': 'middle' });
+  }
+  T(rox + 426 - 4, row(1) + 44, 'PICKED ROW = INSET FILL + LINE', 'sl', { 'text-anchor': 'end' });
+  nb(bx + c + cw - 10, by2(818.5) + 5, 8);
+  detailRef(bx + c + 4, row(0) + 15, 16, 'DETAIL D', bx - 26, row(0) - 14);
+  const bay = by2(1000.2);
+  R(bx + c, bay, 88.9, 25, 'hug', 7); R(bx + c + 92.9, bay, 40.65, 25, 'slot', 7);
+  T(bx + c + 44.5, bay + 16, 'PRIMARY', 'sl', { 'text-anchor': 'middle' }); T(bx + c + 113.2, bay + 16, 'GHOST', 'sl', { 'text-anchor': 'middle' });
+  R(bx + c, by2(1064.2), 140, 9.4, 'slotf'); T(bx + c + 146, by2(1064.2) + 8, 'UNDO HINT', 'sl');
+  const brx = bx + W + 16;
+  [[0, 21, 'S1+B'], [84.3, 642.8, 'IH'], [722.5, 798.5, 'H4'], [854.2, 986.2, 'RL'], [1000.2, 1050.2, 'H2'], [1083.1, 1104.1, 'S1+B']].forEach(([a, b, lab]) => dimV(by2(a), by2(b), brx, bx + W, bx + W, lab, { side: 'r' }));
+  dimV(by, by + BH, bx - 16, bx, bx, '(REF 1104.1)');
+  dimH(rox, bx + c, row(1) + 40, row(1) + 31, row(1) + 31, 'PO', { below: true, dx: -12 });
+
+  // ---------- DETAIL C · scale end ----------
+  const dcx = 140, dcy = 840, z = 3;
+  title(40, 736, 'DETAIL C  SCALE LINE END', 'SCALE 3:1 · D = P');
+  L(dcx, dcy, dcx + 130, dcy, 'thin'); P(`M${dcx} ${dcy - 10.5}H${dcx + 130}V${dcy + 10.5}H${dcx}`, 'phantom');
+  P(`M${dcx} ${dcy - 4.5}H${dcx + 130}V${dcy + 4.5}H${dcx}`, 'objn');
+  C(dcx, dcy, 24 * z, 'slot'); C(dcx, dcy, 8 * z, 'hug'); C(dcx, dcy, 8 * z, 'objn');
+  L(dcx - 85, dcy, dcx + 85, dcy, 'center'); L(dcx, dcy - 85, dcx, dcy + 85, 'center');
+  dimH(dcx - 72, dcx + 72, dcy + 96, dcy, dcy, 'T1 · HIT Ø48', { below: true });
+  dimH(dcx - 24, dcx + 24, dcy - 34, dcy, dcy, 'K1 Ø16');
+  dimV(dcy - 4.5, dcy + 4.5, dcx + 140, dcx + 130, dcx + 130, 'LW 3', { side: 'r' });
+  dimV(dcy - 10.5, dcy + 10.5, dcx + 175, dcx + 130, dcx + 130, 'LH 7', { side: 'r' });
+  callout(dcx + 50, dcy - 52, dcx + 80, dcy - 90, 'FOCUS RING ON HIT', 1);
+
+  // ---------- DETAIL D · room row ----------
+  const ddx = 400, ddy = 790, q = 0.6;
+  title(ddx, 736, 'DETAIL D  ROOM ROW', 'SCALE 0.6:1 · D ≥ 561 ABOVE · P ≤ 560 BELOW');
+  L(ddx + 7 * q, ddy - 18, ddx + 7 * q, ddy + 60, 'phantom'); T(ddx + 7 * q + 3, ddy - 20, 'CARD CONTENT EDGE', 'sl');
+  R(ddx, ddy, 852 * q, 62 * q, 'thin', 12 * q, { style: 'fill:#f3f3f3' });
+  const r0 = ddx + 7 * q;
+  R(r0, ddy + 7 * q, 403.3 * q, 48 * q, 'obj', 12 * q); R(r0 + 411.3 * q, ddy + 7 * q, 322.7 * q, 48 * q, 'obj', 12 * q); R(r0 + 742 * q, ddy + 7 * q, 96 * q, 48 * q, 'hug', 12 * q);
+  T(r0 + 8, ddy + 22, 'NAME · FLEX 1FR', 'sl'); T(r0 + 411.3 * q + 8, ddy + 22, 'TYPE · FLEX 0.8FR', 'sl'); T(r0 + 790 * q, ddy + 22, 'TG', 'sl', { 'text-anchor': 'middle' });
+  dimH(ddx, r0, ddy + 52, ddy + 37, ddy + 37, 'PO 7', { below: true, dx: -14 });
+  dimH(r0 + 403.3 * q, r0 + 411.3 * q, ddy + 52, ddy + 37, ddy + 37, 'S11', { below: true });
+  dimH(r0 + 742 * q, r0 + 838 * q, ddy + 52, ddy + 37, ddy + 37, 'TG ≥ 96', { below: true });
+  dimV(ddy + 7 * q, ddy + 55 * q, ddx + 852 * q + 14, ddx + 852 * q, ddx + 852 * q, 'H3', { side: 'r' });
+  dimV(ddy, ddy + 7 * q, ddx + 852 * q + 44, ddx + 852 * q, ddx + 852 * q, 'S12+B', { side: 'r', dy: -6 });
+  // phone row
+  const pdy = 890, pw = 328 * q;
+  R(ddx, pdy, pw, 122 * q, 'thin', 12 * q);
+  R(ddx + 7 * q, pdy + 9 * q, 314 * q, 48 * q, 'obj', 12 * q); T(ddx + 10, pdy + 20, 'NAME · FILL', 'sl');
+  R(ddx + 7 * q, pdy + 65 * q, 210 * q, 48 * q, 'obj', 12 * q); T(ddx + 10, pdy + 54, 'TYPE · FLEX', 'sl');
+  R(ddx + 225 * q, pdy + 65 * q, 96 * q, 48 * q, 'hug', 12 * q); T(ddx + 273 * q, pdy + 54, 'TG', 'sl', { 'text-anchor': 'middle' });
+  dimV(pdy, pdy + 122 * q, ddx - 12, ddx, ddx, '(REF 122)', { side: 'l' });
+  dimV(pdy + 57 * q, pdy + 65 * q, ddx + pw + 14, ddx + pw, ddx + pw, 'S11', { side: 'r' });
+  dimH(ddx, ddx + pw, pdy + 122 * q + 18, pdy + 122 * q, pdy + 122 * q, 'WC 328 · ROW BORDER ALWAYS ON', { below: true });
+  T(ddx + 230, pdy + 30, 'P: PAD 8·6, NO PULL-OUT', 'sl');
+
+  // ---------- DETAIL E · length field ----------
+  const dex = 985, dey = 935, e = 1.2;
+  title(dex - 30, 862, 'DETAIL E  LENGTH FIELD', 'SCALE 1.2:1 · D = P');
+  R(dex, dey - 21.8 * e - 6 * e, 90 * e * 0.6, 21.8 * e * 0.7, 'slotf'); T(dex + 70, dey - 24, 'LABEL · HUG', 'sl');
+  R(dex, dey, 120 * e, 48 * e, 'obj', 12 * e); T(dex + 12, dey + 40, 'VALUE · 16PX', 'sl');
+  R(dex + 128 * e, dey + 18 * e, 18 * e, 12 * e, 'slotf'); T(dex + 128 * e, dey + 18 * e - 5, 'UNIT', 'sl');
+  dimH(dex, dex + 120 * e, dey + 48 * e + 18, dey + 48 * e, dey + 48 * e, 'WI 120', { below: true });
+  dimH(dex + 120 * e, dex + 128 * e, dey - 8, dey, dey, 'S5');
+  dimV(dey, dey + 48 * e, dex - 14, dex, dex, 'H3 48', { side: 'l' });
+  dimV(dey - 6 * e, dey, dex - 14, dex, dex, 'S4', { side: 'l', dy: -8 });
+  rad(dex + 120 * e - 18, dey + 48 * e - 18, 18, 'br', 'R3', 14);
+
+  // ---------- VIEW P · phone step 1 ----------
+  const fx = 1180, fy = 785, f = 0.38;
+  title(fx - 20, 736, 'P  STEP 1 · PHONE', 'SCALE 0.38:1 · P 402');
+  const FW = 370 * f, FH = 656.8 * f, fc = 21 * f, fcw = 328 * f;
+  R(fx, fy, FW, FH, 'obj', 22 * f);
+  R(fx + fc, fy + fc, fcw, 73.9 * f, 'slotf');
+  R(fx + fc, fy + 108.9 * f, fcw, 218.6 * f, 'inset', 12 * f);
+  R(fx + fc, fy + 341.5 * f, 48 * f, 19.2, 'thin', 12 * f);
+  R(fx + fc, fy + 456.1 * f, fcw, 57.7 * f, 'inset', 12 * f);
+  R(fx + fc, fy + 527.8 * f, 141.9 * f, 20, 'hug', 14 * f); R(fx + fc + 149.9 * f, fy + 527.8 * f, 160.1 * f, 20, 'hug', 14 * f);
+  R(fx + fc, fy + 585.8 * f, 190.5 * f, 20, 'slot', 14 * f);
+  dimV(fy + 527.8 * f, fy + 635.8 * f, fx + FW + 12, fx + FW - fc, fx + FW - fc, '2·H2+S6', { side: 'r' });
+  dimV(fy + 108.9 * f, fy + 327.5 * f, fx + FW + 12, fx + FW - fc, fx + FW - fc, 'IH 218.6', { side: 'r' });
+  dimH(fx, fx + FW, fy - 8, fy, fy, 'W 370 = 402 − 2·16');
+  nb(fx + fc + 190.5 * f + 14, fy + 595.8 * f, 5);
+
+  // ---------- tables ----------
+  let ty = 40; const tx = 1440;
+  ty = table(tx, ty, 'SPACING', [
+    ['S1', 'card-pad', '20'], ['B', 'card-border', '1'], ['S3', 'stack-gap', '14'], ['S4', 'label-gap', '6'], ['S5', 'unit-gap', '8'],
+    ['S6', 'action-gap', '8'], ['S7', 'steps-gap', '6'], ['S8', 'steps-pad-top', '8'], ['S9', 'cost-pad', '10 · 12'],
+    ['S10', 'edit-pad', '12'], ['S11', 'rooms-gap / col-gap', '8'], ['S12', 'row-pad', '6 / 8·6'], ['PO', 'pull-out = S12+B', '7 / 0 ✓'],
+  ]);
+  ty = table(tx, ty, 'SIZE', [
+    ['W', 'page-w (max)', '880 / 370'], ['WC', 'W − 2·(S1+B)', '838 / 328'], ['IH', 'WC·h÷w (2048×1365)', '558.5 / 218.6'],
+    ['H2', 'btn-large-h', '50'], ['H3', 'input / select / TG h', '48'], ['H4', '2·S10+H2+2·B', '76'],
+    ['WI', 'length-input-w', '120'], ['LD', 'lead-h · HUG', '49.3 / 73.9'], ['FB', 'lbl+S4+H3+S4+help', '100.6'], ['CN', 'cost-h · HUG', '38.8 / 57.7'], ['RL', '2·(H3+2·S12+2·B)+S11', '132'], ['ST', 'steps-h (BT+S8+lh)', '28.4'], ['BT', 'step-rule', '3'], ['TG', 'toggle-min-w', '96'],
+    ['T1', 'touch-min / knob hit', '48'], ['K1', 'knob Ø', '16'], ['LW', 'scale-line', '3'], ['LH', 'line-halo', '7'],
+  ]);
+  ty = table(tx, ty, 'RADIUS', [['R1', 'card (radius-l)', '22'], ['R2', 'picture', '12'], ['R3', 'input / cost / edit / row', '12'], ['R4', 'btn-large', '14']]);
+  ty = table(tx, ty, 'BREAKPOINTS', [['BP1', 'room row stacks', '≤ 560'], ['BP2', 'sidebar → tab bar', '[SHELL]'], ['MH', 'page max-h', '[TBD] · scrolls']]);
+  T(tx, ty + 4, 'REV B FIX ON THIS SHEET: PO ✓', 'tbh');
+})();
+
+/* ======================= SHEET 2 · PHOTO TOUR + ROOM REVIEW ======================= */
+(() => {
+  const k = begin('s2');
+  const { T, L, R, P, C, dimH, dimV, callout, rad, nb, detailRef, title, table, notes, iconBox } = k;
+  const s = 0.5, W = 440, c = 10.5;
+
+  T(30, 40, 'NOTES', 'vt');
+  notes(30, 62, 262, [
+    [1, 'One sentence per photo; the mini plan shows where to stand (dot) and where to point (arrow). Doorway shots first, ceiling last.'],
+    [2, 'Mini plan: the room outline padded by M1 on every side, fitted with meet; other rooms dimmed. K = px per m.'],
+    [3, 'Ceiling shot: no arrow; a dashed ring M4 says point up.'],
+    [4, 'Columns ≥ 900: mini | side, each MW. Below: one column.'],
+    [5, 'Review row: item button (icon, name, summary) FLEX · Remove / Put back TG. Tap the row to open the fields.'],
+    [6, 'Fields: kind FILL, then width, depth, height, turned in WF columns; unit box U the same for cm and °.'],
+    [0, 'Rev B ✓ flag icon inset FP = IP = 4, in line with the item icons (rev A ✕ 0).'],
+    [0, 'Rev B ✓ fields pad right 0: kind select ends at the toggle edge (rev A ✕ 4 short).'],
+    [0, 'Rev B ✓ unit U = 1.5em for cm and °: all inputs WIN (rev A ✕ 170.3 vs 181.8).'],
+    [0, 'Rev B ✓ flag icon centred on line 1: (1lh − I2) ÷ 2.'],
+  ]);
+
+  // ---------- VIEW F · tour ----------
+  const ax = 380, ay = 120, by2 = (v) => ay + v * s;
+  title(ax, 36, 'F  PHOTO TOUR · CAPTURE GUIDE', 'SCALE 0.5:1 · D 1512 · STEP 3 OF 4');
+  R(ax, ay, W, 503.9 * s, 'obj', 11);
+  R(ax + c, ay + c, 160, 10.9, 'slotf'); T(ax + c + 166, ay + c + 9, 'ROOM · n OF N · PHOTO n OF N', 'sl');
+  const mx = ax + c, my = by2(56.7), mw = 411 * s, mh = 308.3 * s;
+  R(mx, my, mw, mh, 'inset', 6);
+  const K = 50.5 * s, ox = mx + (mw - 7.6 * K) / 2 + 0.8 * K, oy = my + (mh - 6.1 * K) / 2 + 0.8 * K;
+  R(ox, oy, 6 * K, 4.5 * K, 'objn');
+  const st = [ox + 5.6 * K, oy + 2.0 * K];
+  C(st[0], st[1], 0.26 * K, 'slot'); C(st[0], st[1], 0.14 * K, 'hug');
+  const dirx = -5.6, diry = 2.5, dl = Math.hypot(dirx, diry), ux = dirx / dl, uy = diry / dl;
+  L(st[0] + ux * 0.3 * K, st[1] + uy * 0.3 * K, st[0] + ux * 1.6 * K, st[1] + uy * 1.6 * K, 'objn');
+  detailRef(st[0] - 10, st[1] + 6, 30, 'DETAIL G', st[0] + 20, my + mh + 40);
+  nb(mx + 12, my + 12, 2);
+  const sx = ax + 448 * s, sw = 411 * s;
+  R(sx, my, sw, 57.2 * s, 'slotf'); T(sx + 6, my + 17, 'SAY SLOT · 22PX · WRAPS', 'sl'); nb(sx + sw - 10, my + 14, 1);
+  R(sx, by2(125.9), sw, 220 * s, 'inset', 6); T(sx + sw / 2, by2(125.9) + 58, 'PHOTO THUMB · FILL · COVER', 'sl', { 'text-anchor': 'middle' });
+  R(sx, by2(357.9), 39.7, 25, 'hug', 7); R(sx + 43.7, by2(357.9), 80.6, 25, 'hug', 7);
+  T(sx + 19.85, by2(357.9) + 16, 'NEXT', 'sl', { 'text-anchor': 'middle' }); T(sx + 84, by2(357.9) + 16, 'CAMERA', 'sl', { 'text-anchor': 'middle' });
+  L(ax + c, by2(421.9), ax + c + 419, by2(421.9), 'thin');
+  R(ax + c, by2(432.9), 93.65, 25, 'slot', 7); R(ax + c + 97.65, by2(432.9), 92.75, 25, 'slot', 7);
+  T(ax + c + 46.8, by2(432.9) + 16, 'SKIP ROOM', 'sl', { 'text-anchor': 'middle' }); T(ax + c + 144, by2(432.9) + 16, 'STOP TOUR', 'sl', { 'text-anchor': 'middle' });
+  nb(sx - 8, my + mh + 12, 4);
+  dimH(mx, mx + mw, ay - 8, my, my, 'MW 411');
+  dimH(mx + mw, sx, ay - 26, my, my, 'S14', { dy: -2 });
+  dimH(sx, sx + sw, ay - 8, my, my, 'MW 411');
+  const rx = ax + W + 16;
+  [[56.7, 365, 'MH = MW·3÷4'], [125.9, 345.9, 'TH ≤ 220'], [357.9, 407.9, 'H2'], [421.9, 482.9, 'FT = B+S8′+H2']].forEach(([a, b, lab]) => dimV(by2(a), by2(b), rx, ax + W, ax + W, lab, { side: 'r' }));
+  dimV(ay, ay + 503.9 * s, ax - 16, ax, ax, '(REF 503.9)');
+
+  // ---------- VIEW H · review ----------
+  const hx = 935, hy = 120, hy2 = (v) => hy + v * s;
+  title(hx, 36, 'H  PER-ROOM REVIEW', 'SCALE 0.5:1 · D 1512 · STEP 4 OF 4');
+  R(hx, hy, W, 707.3 * s, 'obj', 11);
+  R(hx + c, hy + c, 120, 10.9, 'slotf'); T(hx + c + 126, hy + c + 9, 'ROOM · n OF N ROOMS', 'sl');
+  R(hx + c, hy2(56.7), mw, mh, 'inset', 6);
+  const hox = hx + c + (mw - 7.6 * K) / 2 + 0.8 * K, hoy = hy2(56.7) + (mh - 6.1 * K) / 2 + 0.8 * K;
+  R(hox, hoy, 6 * K, 4.5 * K, 'objn');
+  R(hox + 1.85 * K, hoy + 3.1 * K, 2.3 * K, 0.95 * K, 'hug'); R(hox + 2.45 * K, hoy + 2 * K, 1.1 * K, 0.6 * K, 'thin');
+  R(hox + 0.55 * K, hoy + 0.35 * K, 0.45 * K, 0.45 * K, 'slot'); C(hox + 3 * K, hoy + 2.25 * K, 0.14 * K, 'hug');
+  callout(hox + 0.77 * K, hoy + 0.57 * K, hx + c + 30, hy2(56.7) + mh + 18, 'REMOVED = DASHED', 1);
+  const hs = hx + 448 * s;
+  const rowY = [60.7, 387.3, 450.3, 513.3];
+  rowY.forEach((v, i) => {
+    iconBox(hs + 2 + 9 * s, hy2(v) + 12, 9);
+    R(hs + 16, hy2(v) + 4, 60, 15.6, 'slotf');
+    R(hs + 263 * s, hy2(v), 48, 24, i === 2 ? 'slot' : 'hug', 6);
+    L(hs, hy2(v) + 26, hs + sw, hy2(v) + 26, 'rule-l');
+  });
+  iconBox(hs + 2 + 7 * s, hy2(112.7) + 4.4, 7); R(hs + 12, hy2(112.7), 120, 8.7, 'slotf');
+  R(hs + 2, hy2(130.1) + 4, sw - 2, 121.1 - 9, 'phantom', 4);
+  T(hs + sw / 2, hy2(130.1) + 62, 'FIELDS · SEE DETAIL J', 'sl', { 'text-anchor': 'middle' });
+  detailRef(hs + 30, hy2(120), 34, 'DETAIL J', hs + 80, hy - 12);
+  R(hs, hy2(578.3), 58.35, 25, 'hug', 7); R(hs + 62.35, hy2(578.3), 87.75, 25, 'hug', 7); R(hs, hy2(636.3), 74.3, 25, 'slot', 7);
+  T(hs + 29, hy2(578.3) + 16, 'ACCEPT ALL', 'sl', { 'text-anchor': 'middle' }); T(hs + 106, hy2(578.3) + 16, 'ADD n', 'sl', { 'text-anchor': 'middle' }); T(hs + 37, hy2(636.3) + 16, 'SKIP', 'sl', { 'text-anchor': 'middle' });
+  nb(hs + sw + 10, hy2(60.7) + 12, 5);
+  const hrx = hx + W + 16;
+  [[60.7, 108.7, 'H3'], [108.7, 130.1, 'FG'], [130.1, 372.3, 'FD'], [578.3, 686.3, 'AH']].forEach(([a, b, lab]) => dimV(hy2(a), hy2(b), hrx, hx + W, hx + W, lab, { side: 'r' }));
+  dimV(hy, hy + 707.3 * s, hx - 16, hx, hx, '(REF 707.3)');
+
+  // ---------- DETAIL G · mini plan ----------
+  const G = 44, gx = 50, gy = 575;
+  title(gx - 10, 520, 'DETAIL G  STAND-HERE DOT + ARROW', 'SCALE 1 M = 44 · DRAWN IN M · SCREEN = M × K');
+  const gox = gx + 0.8 * G, goy = gy + 0.8 * G;
+  R(gx, gy, 7.6 * G, 6.1 * G, 'phantom');
+  R(gox, goy, 6 * G, 4.5 * G, 'objn');
+  T(gox + 3 * G, goy + 4.5 * G - 8, 'ROOM OUTLINE · WALLS ≥ 0.08 M', 'sl', { 'text-anchor': 'middle' });
+  dimH(gx, gox, gy - 10, gy, goy, 'M1', { dy: -2 });
+  dimV(gy, goy, gx - 12, gx, gox, 'M1', { side: 'l' });
+  const a = [gox + 5.6 * G, goy + 2.0 * G], tgt = [gox, goy + 4.5 * G];
+  const ddx = tgt[0] - a[0], ddy = tgt[1] - a[1], d = Math.hypot(ddx, ddy), gx1 = ddx / d, gy1 = ddy / d;
+  L(a[0], a[1], tgt[0], tgt[1], 'center');
+  C(tgt[0], tgt[1], 3, 'hug'); T(tgt[0] + 8, tgt[1] + 14, 'TARGET', 'sl');
+  C(a[0], a[1], 0.26 * G, 'slot'); C(a[0], a[1], 0.26 * G * 1.35, 'env'); C(a[0], a[1], 0.14 * G, 'hug'); C(a[0], a[1], 0.14 * G, 'objn');
+  const sA = [a[0] + gx1 * 0.3 * G, a[1] + gy1 * 0.3 * G], eA = [a[0] + gx1 * 1.6 * G, a[1] + gy1 * 1.6 * G];
+  const l1 = [eA[0] - gx1 * 0.28 * G - gy1 * 0.18 * G, eA[1] - gy1 * 0.28 * G + gx1 * 0.18 * G];
+  const l2 = [eA[0] - gx1 * 0.28 * G + gy1 * 0.18 * G, eA[1] - gy1 * 0.28 * G - gx1 * 0.18 * G];
+  P(`M${sA[0]} ${sA[1]}L${eA[0]} ${eA[1]}M${l1[0]} ${l1[1]}L${eA[0]} ${eA[1]}L${l2[0]} ${l2[1]}`, 'objn', { style: 'stroke-width:3;stroke-linecap:round;stroke-linejoin:round' });
+  callout(a[0] - 0.1 * G, a[1] - 0.1 * G, a[0] - 40, a[1] - 50, 'M2 DOT · M3 HALO · MP PULSE', -1);
+  callout(eA[0], eA[1], eA[0] - 30, eA[1] + 50, 'M7 HEAD · M8 HALF-W · M9 STROKE', -1);
+  // arrow length chain along x
+  dimH(eA[0], sA[0], goy + 5.1 * G, eA[1], sA[1], 'M6 − M5 (PROJ.)', { below: true });
+  dimH(sA[0], a[0], goy + 5.1 * G, sA[1], a[1], 'M5', { below: true, dy: 14 });
+  // door marker on right wall
+  L(gox + 6 * G, goy + 1.55 * G, gox + 6 * G, goy + 2.45 * G, 'objn'); P(`M${gox + 6 * G} ${goy + 1.55 * G}h6v${0.9 * G}h-6`, 'thin');
+  T(gox + 6 * G + 10, goy + 2.0 * G + 4, 'DOORWAY', 'sl');
+  // ceiling variant
+  const cx2 = gx + 7.6 * G + 20, cy2 = gy + 20;
+  C(cx2 + 30, cy2 + 30, 0.42 * G, 'slot'); C(cx2 + 30, cy2 + 30, 0.14 * G, 'hug'); C(cx2 + 30, cy2 + 30, 0.14 * G, 'objn');
+  T(cx2, cy2 - 12, 'CEILING SHOT', 'sl'); dimH(cx2 + 30 - 0.42 * G, cx2 + 30 + 0.42 * G, cy2 + 30 + 0.42 * G + 16, cy2 + 30, cy2 + 30, 'M4 = Ø0.84', { below: true });
+  nb(cx2 + 30, cy2 + 88, 3);
+
+  // ---------- DETAIL J · review row + fields ----------
+  const jx = 620, jy = 605, J = 0.85;
+  title(jx - 60, 520, 'DETAIL J  REVIEW ROW + FIELDS', 'SCALE 0.85:1 · D 1512 (P: WS 328 → WF 156)');
+  const jw = 411 * J;
+  // item row
+  R(jx, jy, 307 * J, 48 * J, 'slot', 10 * J); iconBox(jx + (4 + 9) * J, jy + 24 * J, 18 * J);
+  R(jx + 32 * J, jy + 4.5 * J, 113 * J, 21.8 * J, 'slotf'); R(jx + 32 * J, jy + 26.3 * J, 113 * J, 17.4 * J, 'slotf');
+  T(jx + 152 * J, jy + 18 * J, 'NAME · HUG', 'sl'); T(jx + 152 * J, jy + 38 * J, 'SUMMARY · HUG', 'sl');
+  R(jx + 315 * J, jy, 96 * J, 48 * J, 'hug', 12 * J); T(jx + 363 * J, jy + 28 * J, 'TG', 'sl', { 'text-anchor': 'middle' });
+  dimH(jx, jx + 4 * J, jy - 8, jy, jy, 'IP', { dx: -10 });
+  dimH(jx + 4 * J, jx + 22 * J, jy - 22, jy + 15 * J, jy + 15 * J, 'I1 18', { dy: -2 });
+  dimH(jx + 22 * J, jx + 32 * J, jy - 8, jy + 15 * J, jy + 15 * J, 'S18', { dx: 14 });
+  dimH(jx + 307 * J, jx + 315 * J, jy - 8, jy, jy, 'S17', { dx: 12 });
+  dimH(jx + 315 * J, jx + 411 * J, jy - 22, jy, jy, 'TG ≥ 96');
+  dimV(jy, jy + 48 * J, jx + jw + 14, jx + jw, jx + jw, 'H3', { side: 'r' });
+  // flag
+  const fy = jy + 52 * J;
+  L(jx + 4 * J, jy - 4, jx + 4 * J, fy + 40, 'center');
+  iconBox(jx + (4 + 7) * J, fy + 8.7 * J, 14 * J); R(jx + 24 * J, fy + 2 * J, 190 * J, 13.4 * J, 'slotf'); T(jx + 220 * J, fy + 12 * J, 'FLAG · FP = IP ✓ · ICON CENTRED', 'sl');
+  // fields
+  const fdy = fy + 17.4 * J, fl = 4 * J, wf = 197.5 * J, col2 = jx + fl + wf + 12 * J;
+  R(jx, fdy, jw, 242.2 * J, 'phantom');
+  const fr = (x, y, lab, sel) => {
+    R(x, y, sel ? 407 * J : 60 * J, 12 * J, 'slotf'); T(x + (sel ? 407 : 60) * J + 4, y + 10 * J, 'LABEL', 'sl');
+    if (sel) { R(x, y + 21.4 * J, 407 * J, 48 * J, 'obj', 12 * J); T(x + 10, y + 21.4 * J + 26, 'KIND · FILL', 'sl'); }
+    else { R(x, y + 21.4 * J, 171.5 * J, 48 * J, 'obj', 12 * J); R(x + 179.5 * J, y + 39 * J, 18 * J, 12 * J, 'slotf'); T(x + 10, y + 21.4 * J + 26, lab, 'sl'); }
+  };
+  fr(jx + fl, fdy + 8 * J, '', true);
+  fr(jx + fl, fdy + 85.4 * J, 'WIDTH', false); fr(col2, fdy + 85.4 * J, 'DEPTH', false);
+  fr(jx + fl, fdy + 162.8 * J, 'HEIGHT', false); fr(col2, fdy + 162.8 * J, 'TURNED', false);
+  const fb = fdy + 242.2 * J;
+  dimH(jx + fl, jx + fl + wf, fb + 16, fb - 10 * J, fb - 10 * J, 'WF 197.5', { below: true });
+  dimH(jx + fl + wf, col2, fb + 16, fb - 10 * J, fb - 10 * J, 'S20', { below: true });
+  dimH(col2, col2 + 171.5 * J, fb + 44, fb - 10 * J, fb - 10 * J, 'WIN = WF − S5 − U', { below: true });
+  dimH(col2 + 179.5 * J, col2 + 197.5 * J, fb + 44, fb - 10 * J, fb - 10 * J, 'U', { below: true, dx: 16 });
+  dimV(fdy + 162.8 * J, fdy + 232.2 * J, jx - 12, jx, jx, 'FH 69.4', { side: 'l' });
+  dimV(fdy, fdy + 8 * J, jx - 12, jx, jx, 'FL TOP 8', { side: 'l', dy: -6 });
+  dimV(fdy + 232.2 * J, fb, jx - 12, jx, jx, 'FL BTM 10', { side: 'l', dy: 6 });
+  L(jx + jw, jy - 4, jx + jw, fb + 4, 'center'); T(jx + jw + 4, fdy + 40, 'TG EDGE ✓', 'sl');
+  nb(jx + jw + 12, fdy + 120, 6);
+
+  // ---------- VIEW Q · phone tour ----------
+  const qx = 1170, qy = 575, f = 0.4;
+  title(qx - 10, 520, 'Q  PHOTO TOUR · PHONE', 'SCALE 0.4:1 · P 402 · ONE COLUMN');
+  const QW = 370 * f, qc = 21 * f, qw = 328 * f, qv = (v) => qy + v * f;
+  R(qx, qy, QW, 852.5 * f, 'obj', 22 * f);
+  R(qx + qc, qv(21), 200 * f, 21.8 * f, 'slotf');
+  R(qx + qc, qv(56.7), qw, 246 * f, 'inset', 12 * f);
+  C(qx + qc + 263 * f, qv(56.7 + 114.5), 0.26 * 40 * f, 'slot'); C(qx + qc + 263 * f, qv(56.7 + 114.5), 0.14 * 40 * f, 'hug');
+  R(qx + qc, qv(318.7), qw, 85.8 * f, 'slotf');
+  R(qx + qc, qv(416.5), qw, 220 * f, 'inset', 12 * f);
+  R(qx + qc, qv(648.5), 79.4 * f, 20, 'hug', 14 * f); R(qx + qc + 87.4 * f, qv(648.5), 161.2 * f, 20, 'hug', 14 * f);
+  L(qx + qc, qv(712.5), qx + qc + qw, qv(712.5), 'thin');
+  R(qx + qc, qv(723.5), 187.3 * f, 20, 'slot', 14 * f); R(qx + qc, qv(781.5), 185.5 * f, 20, 'slot', 14 * f);
+  dimV(qv(56.7), qv(302.7), qx + QW + 12, qx + QW - qc, qx + QW - qc, 'MH 246', { side: 'r' });
+  dimV(qv(318.7), qv(404.5), qx + QW + 12, qx + QW - qc, qx + QW - qc, 'SAY', { side: 'r' });
+  dimV(qv(416.5), qv(636.5), qx + QW + 12, qx + QW - qc, qx + QW - qc, 'TH 220', { side: 'r' });
+  dimH(qx + qc, qx + qc + qw, qy - 8, qv(56.7), qv(56.7), 'MW = WC 328');
+  T(qx, qv(852.5) + 16, 'K = MIN(328 ÷ 7.6, 246 ÷ 6.1) = 40.3', 'sl');
+
+  // ---------- tables ----------
+  let ty = 40; const tx = 1440;
+  ty = table(tx, ty, 'TOUR', [
+    ['S14', 'body-gap', '16'], ['S15', 'side-gap', '12'], ['BP3', 'two columns', '≥ 900'], ['MW', '(WC − S14) ÷ 2', '411 / 328'],
+    ['MH', 'mini 4:3, ≤ 46vh', '308.3 / 246'], ['TH', 'thumb-max-h', '220'], ['FS', 'say type', '22 / 1.3'], ['S8′', 'foot pad-top', '10'],
+    ['FT', 'B + S8′ + H2 (wraps P)', '61 / 119'],
+  ]);
+  ty = table(tx, ty, 'MINI PLAN (M)', [
+    ['M1', 'outline pad', '0.8'], ['M2', 'dot r', '0.14'], ['M3', 'halo r', '0.26'], ['MP', 'halo pulse', '1.35× · 1.8 s'],
+    ['M4', 'ceiling ring r', '0.42'], ['M5', 'arrow start', '0.3'], ['M6', 'arrow end', 'min(1.6, .7·d)'], ['M7', 'head length', '0.28'],
+    ['M8', 'head half-width', '0.18'], ['M9', 'arrow stroke', '0.09'], ['K', 'px per m (fit)', '50.5 / 40.3'], ['DOT', '2·M2·K', '14.1 / 11.2'],
+  ]);
+  ty = table(tx, ty, 'REVIEW', [
+    ['S16', 'items-gap', '6'], ['S17', 'row-gap', '8'], ['IP', 'item-pad-x', '4'], ['I1', 'item icon', '18'], ['S18', 'icon-gap', '10'],
+    ['FP', 'flag inset = IP', '4 ✓'], ['I2', 'flag icon', '14'], ['S19', 'flag-gap', '6'], ['FL', 'fields pad t·r·b·l', '8·0·10·4 ✓'],
+    ['S20', 'field-gap', '8 · 12'], ['WS', 'side width', '411 / 328'], ['WF', '(WS − FL − S20) ÷ 2', '197.5 / 156'],
+    ['U', 'unit 1.5em (cm, °)', '18 ✓'], ['WIN', 'WF − S5 − U', '171.5 / 130 ✓'], ['FH', 'lh + 4 + H3', '69.4'], ['FG', 'flag row: 4 + lh', '21.4'], ['FD', 'fields block', '242.2'], ['AH', '2·H2 + S6 (wraps)', '108'],
+  ]);
+  T(tx, ty + 4, 'REV B FIXES: FP · FL · U · ICON', 'tbh');
+})();
+</script>
+</body>
+</html>

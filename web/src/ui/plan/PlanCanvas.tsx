@@ -10,6 +10,7 @@ import {
 } from '../../lib/layout-edit';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
+import { navigate } from '../context';
 import { isTouchNow } from './input';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
@@ -78,6 +79,8 @@ type Props = {
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
   children?: ReactNode;
+  /** The owner's plan picture, drawn faintly under everything for tracing (docs/LAYOUT-IMPORT.md). */
+  underlay?: { src: string; widthPx: number; heightPx: number; cmPerPx: number; opacity: number } | null;
 };
 
 /** Where a wall chain continues from: the end of the wall it last added, as it is now. */
@@ -1027,6 +1030,13 @@ export function PlanCanvas(p: Props) {
         <rect className="pl-bg" width={size.w} height={size.h} />
         {minor && <rect width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
         <rect width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />
+        {p.underlay && (
+          <image
+            className="pl-underlay" href={p.underlay.src} pointerEvents="none" preserveAspectRatio="none"
+            x={origin[0]} y={origin[1]} opacity={p.underlay.opacity / 100}
+            width={(p.underlay.widthPx * p.underlay.cmPerPx / 100) * s} height={(p.underlay.heightPx * p.underlay.cmPerPx / 100) * s}
+          />
+        )}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
         <g>{roomNodes}</g>
         <g>{wallNodes}</g>
@@ -1053,6 +1063,7 @@ export function PlanCanvas(p: Props) {
             <div className="plan-empty-actions">
               <button className="btn primary" onClick={() => p.onTool?.('wall')}>Draw walls</button>
               <button className="btn" onClick={() => p.onTool?.('room')}>Draw a room</button>
+              <button className="btn" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
             </div>
           </div>
         </div>

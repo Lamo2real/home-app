@@ -1,0 +1,241 @@
+"""Import items in the single DynamoDB table (see home_api/store.py for the others).
+
+- `IMPORTDAY#<yyyy-mm-dd>` / `IMPORTDAY`  `count` of scans started that UTC day, `ttl` two days ahead
+- `SCAN#<id>` / `SCAN`                    `createdAt`, counters `planReads`, `roomReads`, `photos`, `plans`, token
+                                          totals `inTok`, `outTok`, `calls`; `ttl` 30 days ahead
+- `JOB#<id>` / `JOB`                      job document as JSON in `doc`, its input in `input`, the proposal
+                                          zlib-compressed in `resz`; `ttl` 30 days ahead
+- `HOME#default` / `UNDERLAY`             the kept floor-plan underlay: S3 key, size, scale
+
+Counters only go up through conditional updates, so two requests at once can never pass a limit.
+"""
+
+from __future__ import annotations
+
+import json
+import zlib
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import ClientError
+
+from home_api.clock import Clock, iso
+from home_api.importer import limits
+from home_api.store import HOME_PK
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
+
+
+def _failed_condition(exc: ClientError) -> bool:
+    return exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+
+
+def _n(item: dict[str, Any], name: str) -> int:
+    return int(item[name]["N"]) if name in item else 0
+
+
+class ImportStore:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+        self._db = client
+        self._table = table
+        self._clock = clock
+
+    # ---- daily scan limit -----------------------------------------------------------------------------
+    def _day(self) -> str:
+        return datetime.fromtimestamp(self._clock.now(), UTC).strftime("%Y-%m-%d")
+
+    def scans_today(self) -> int:
+        item = self._db.get_item(
+            TableName=self._table, Key={"pk": {"S": f"IMPORTDAY#{self._day()}"}, "sk": {"S": "IMPORTDAY"}}
+        ).get("Item")
+        return _n(item, "count") if item else 0
+
+    def take_daily_scan(self) -> bool:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": f"IMPORTDAY#{self._day()}"}, "sk": {"S": "IMPORTDAY"}},
+                UpdateExpression="ADD #c :one SET #t = :ttl",
+                ConditionExpression="attribute_not_exists(#c) OR #c < :max",
+                ExpressionAttributeNames={"#c": "count", "#t": "ttl"},
+                ExpressionAttributeValues={
+                    ":one": {"N": "1"},
+                    ":max": {"N": str(limits.SCANS_PER_DAY)},
+                    ":ttl": {"N": str(int(self._clock.now()) + 2 * 86400)},
+                },
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    # ---- scans --------------------------------------------------------------------------------------
+    def create_scan(self, scan_id: str) -> dict[str, Any]:
+        now = self._clock.now()
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": f"SCAN#{scan_id}"},
+                "sk": {"S": "SCAN"},
+                "createdAt": {"S": iso(now)},
+                "planReads": {"N": "0"},
+                "roomReads": {"N": "0"},
+                "photos": {"N": "0"},
+                "plans": {"N": "0"},
+                "inTok": {"N": "0"},
+                "outTok": {"N": "0"},
+                "calls": {"N": "0"},
+                "ttl": {"N": str(int(now) + limits.SCAN_TTL_SECONDS)},
+            },
+            ConditionExpression="attribute_not_exists(pk)",
+        )
+        scan = self.get_scan(scan_id)
+        assert scan is not None
+        return scan
+
+    def get_scan(self, scan_id: str) -> dict[str, Any] | None:
+        item = self._db.get_item(
+            TableName=self._table, Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}}, ConsistentRead=True
+        ).get("Item")
+        if not item or _n(item, "ttl") < self._clock.now():
+            return None
+        return {
+            "id": scan_id,
+            "createdAt": item["createdAt"]["S"],
+            "planReads": _n(item, "planReads"),
+            "roomReads": _n(item, "roomReads"),
+            "photos": _n(item, "photos"),
+            "plans": _n(item, "plans"),
+            "usage": {"inputTokens": _n(item, "inTok"), "outputTokens": _n(item, "outTok"), "calls": _n(item, "calls")},
+        }
+
+    def take(self, scan_id: str, counter: str, amount: int, maximum: int) -> bool:
+        """Add `amount` to a scan counter unless that would pass `maximum`. False when it would (or no scan)."""
+        if amount <= 0:
+            return True
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+                UpdateExpression="ADD #c :n",
+                ConditionExpression="attribute_exists(pk) AND (attribute_not_exists(#c) OR #c <= :room)",
+                ExpressionAttributeNames={"#c": counter},
+                ExpressionAttributeValues={":n": {"N": str(amount)}, ":room": {"N": str(maximum - amount)}},
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def give_back(self, scan_id: str, counter: str, amount: int) -> None:
+        """Undo a `take` when the job could not even be started."""
+        self._db.update_item(
+            TableName=self._table,
+            Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+            UpdateExpression="ADD #c :n",
+            ConditionExpression="attribute_exists(pk)",
+            ExpressionAttributeNames={"#c": counter},
+            ExpressionAttributeValues={":n": {"N": str(-amount)}},
+        )
+
+    def add_usage(self, scan_id: str, usage: dict[str, int]) -> None:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+                UpdateExpression="ADD inTok :i, outTok :o, calls :c",
+                ConditionExpression="attribute_exists(pk)",
+                ExpressionAttributeValues={
+                    ":i": {"N": str(usage["inputTokens"])},
+                    ":o": {"N": str(usage["outputTokens"])},
+                    ":c": {"N": str(usage["calls"])},
+                },
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
+
+    # ---- jobs ---------------------------------------------------------------------------------------
+    def create_job(self, job: dict[str, Any], job_input: dict[str, Any]) -> None:
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": f"JOB#{job['id']}"},
+                "sk": {"S": "JOB"},
+                "status": {"S": job["status"]},
+                "doc": {"S": json.dumps(job, separators=(",", ":"))},
+                "input": {"S": json.dumps(job_input, separators=(",", ":"))},
+                "ttl": {"N": str(int(self._clock.now()) + limits.SCAN_TTL_SECONDS)},
+            },
+            ConditionExpression="attribute_not_exists(pk)",
+        )
+
+    def _job_item(self, job_id: str) -> dict[str, Any] | None:
+        item = self._db.get_item(
+            TableName=self._table, Key={"pk": {"S": f"JOB#{job_id}"}, "sk": {"S": "JOB"}}, ConsistentRead=True
+        ).get("Item")
+        return item or None
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        item = self._job_item(job_id)
+        if not item:
+            return None
+        job: dict[str, Any] = json.loads(item["doc"]["S"])
+        job["result"] = json.loads(zlib.decompress(item["resz"]["B"])) if "resz" in item else None
+        return job
+
+    def get_job_input(self, job_id: str) -> dict[str, Any] | None:
+        item = self._job_item(job_id)
+        if not item:
+            return None
+        data: dict[str, Any] = json.loads(item["input"]["S"])
+        return data
+
+    def save_job(self, job: dict[str, Any], *, expect: str | None = None) -> bool:
+        """Write the job document (and its result, if any). With `expect`, only when the stored status is that."""
+        doc = {k: v for k, v in job.items() if k != "result"}
+        names = {"#s": "status", "#d": "doc"}
+        values: dict[str, Any] = {":s": {"S": job["status"]}, ":d": {"S": json.dumps(doc, separators=(",", ":"))}}
+        update = "SET #s = :s, #d = :d"
+        if job.get("result") is not None:
+            names["#r"] = "resz"
+            values[":r"] = {"B": zlib.compress(json.dumps(job["result"], separators=(",", ":")).encode(), 9)}
+            update += ", #r = :r"
+        kwargs: dict[str, Any] = {}
+        if expect is not None:
+            kwargs["ConditionExpression"] = "#s = :e"
+            values[":e"] = {"S": expect}
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": f"JOB#{job['id']}"}, "sk": {"S": "JOB"}},
+                UpdateExpression=update,
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+                **kwargs,
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    # ---- underlay -----------------------------------------------------------------------------------
+    def get_underlay(self) -> dict[str, Any] | None:
+        item = self._db.get_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}}).get("Item")
+        if not item:
+            return None
+        doc: dict[str, Any] = json.loads(item["doc"]["S"])
+        return doc
+
+    def put_underlay(self, doc: dict[str, Any]) -> None:
+        self._db.put_item(
+            TableName=self._table,
+            Item={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}, "doc": {"S": json.dumps(doc, separators=(",", ":"))}},
+        )
+
+    def delete_underlay(self) -> None:
+        self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}})

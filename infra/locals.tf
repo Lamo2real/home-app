@@ -18,5 +18,16 @@ locals {
     "PUT /api/scenes/{id}"             = true
     "DELETE /api/scenes/{id}"          = true
     "GET /api/sky"                     = true
+    # Layout import (docs/LAYOUT-IMPORT.md "## API"): owner only.
+    "GET /api/import"                       = true
+    "POST /api/import/scans"                = true
+    "GET /api/import/scans/{id}"            = true
+    "POST /api/import/scans/{id}/uploads"   = true
+    "POST /api/import/scans/{id}/plan-read" = true
+    "POST /api/import/scans/{id}/room-read" = true
+    "DELETE /api/import/scans/{id}/photos"  = true
+    "GET /api/import/jobs/{id}"             = true
+    "PUT /api/import/underlay"              = true
+    "DELETE /api/import/underlay"           = true
   }
 }

@@ -1,0 +1,165 @@
+/**
+ * The AI's proposals (centimetres, docs/LAYOUT-IMPORT.md "## API") into the home layout (metres).
+ * Pure. Every piece goes in through the editor's own operations (./layout-edit.ts), so it gets the
+ * same checks as a piece the owner draws, and stays fully editable afterwards.
+ */
+import type { FixtureKind, HomeLayout, RoomArchetype } from '../../../shared/contract';
+import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, lampKind, lengthRange, FIXTURE_RANGES } from './catalog';
+import {
+  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, emptyLayout, newId, type FixtureProps, type Point,
+} from './layout-edit';
+import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
+
+const m = (cm: number) => cm / 100;
+const ptM = (p: readonly number[]): Point => [m(p[0]!), m(p[1]!)];
+
+// ---------- the plan ----------
+
+/** What the owner changed on the proposal before "Use this layout". */
+export type PlanEdits = {
+  /** Proposal wall ids left out. */
+  removedWalls?: ReadonlySet<string>;
+  /** Proposal room ids left out. */
+  removedRooms?: ReadonlySet<string>;
+  /** New names and types, by proposal room id. */
+  rooms?: Readonly<Record<string, { name?: string; archetype?: RoomArchetype }>>;
+};
+
+export type PlanMerge = {
+  layout: HomeLayout;
+  /** Proposal room id → the layout room id it became. */
+  roomIds: Record<string, string>;
+  /** How many walls, openings and rooms could not be drawn (too short, too long, bad outline). */
+  skipped: number;
+};
+
+/**
+ * The home from an accepted plan: its walls, doors, windows and rooms, nothing else. Furniture and
+ * lamps start empty (the photo tour proposes them; Lumen never guesses them). The name and the
+ * home's place on the map stay.
+ */
+export function planToLayout(base: HomeLayout, plan: PlanResult, edits: PlanEdits = {}, ids: () => string = () => newId('room')): PlanMerge {
+  let l: HomeLayout = { ...emptyLayout(base.name), version: base.version, ...(base.site ? { site: { ...base.site } } : {}) };
+  let skipped = 0;
+  for (const w of plan.walls) {
+    if (edits.removedWalls?.has(w.id)) continue;
+    const next = addWall(l, ptM(w.a), ptM(w.b), w.thicknessCm ? { thickness: m(w.thicknessCm) } : {});
+    if (next === l) { skipped++; continue; }
+    l = next;
+    const index = l.walls.length - 1;
+    for (const o of w.openings ?? []) {
+      // The API's atCm is where the opening *starts* (from end a); the layout's `at` is its centre.
+      const after = addOpening(l, index, o.kind, m(o.atCm + o.widthCm / 2), {
+        width: m(o.widthCm),
+        ...(o.kind === 'window' && o.sillCm !== undefined ? { sill: m(o.sillCm) } : {}),
+        ...(o.headCm !== undefined ? { head: m(o.headCm) } : {}),
+      });
+      if (after === l) skipped++; else l = after;
+    }
+  }
+  const roomIds: Record<string, string> = {};
+  for (const r of plan.rooms) {
+    if (edits.removedRooms?.has(r.id)) continue;
+    const edit = edits.rooms?.[r.id] ?? {};
+    const archetype = validArchetype(edit.archetype ?? r.archetype);
+    const id = ids();
+    const next = addRoomPolygon(l, r.polygon.map(ptM), { id, name: edit.name ?? r.name, archetype });
+    if (next === l) { skipped++; continue; }
+    l = next;
+    roomIds[r.id] = id;
+  }
+  return { layout: { ...l, placeholder: false }, roomIds, skipped };
+}
+
+const ARCHETYPE_IDS = new Set<string>(ARCHETYPES.map((a) => a.id));
+const validArchetype = (a: string): RoomArchetype => (ARCHETYPE_IDS.has(a) ? (a as RoomArchetype) : 'other');
+
+// ---------- a room's furniture and lamps ----------
+
+/** One proposed piece in the review, as the owner sees and edits it. */
+export type ReviewItem =
+  | { key: string; type: 'furniture'; accepted: boolean; item: ProposedFurniture; flags: Flag[] }
+  | { key: string; type: 'lamp'; accepted: boolean; item: ProposedLamp; flags: Flag[] };
+
+/** The flags that belong to `furniture[i]` / `lamps[i]` (and anything below it). */
+export function flagsFor(flags: Flag[] | undefined, list: 'furniture' | 'lamps', index: number): Flag[] {
+  const head = `${list}[${index}]`;
+  return (flags ?? []).filter((f) => f.path === head || f.path.startsWith(`${head}.`) || f.path.startsWith(`${head}[`));
+}
+
+/** A room result as review items, every one accepted to start with. */
+export function reviewItems(result: RoomResult): ReviewItem[] {
+  return [
+    ...result.furniture.map((item, i): ReviewItem => ({ key: `f:${item.id}:${i}`, type: 'furniture', accepted: true, item, flags: flagsFor(result.flags, 'furniture', i) })),
+    ...result.lamps.map((item, i): ReviewItem => ({ key: `l:${item.id}:${i}`, type: 'lamp', accepted: true, item, flags: flagsFor(result.flags, 'lamps', i) })),
+  ];
+}
+
+/** The flags that are about the whole room (not one item). An item the API left out is flagged on its
+ * list (`furniture`, `lamps`, no index), so it shows here too. */
+export const roomFlags = (result: RoomResult) => (result.flags ?? []).filter((f) => !/^(furniture|lamps)\[/.test(f.path));
+
+/** Name of a review item: "Bed", "Pendant light". */
+export const itemLabel = (it: ReviewItem) => (it.type === 'furniture' ? furnitureLabel(it.item.kind) : lampKind(it.item.kind).label);
+
+const MATERIAL_WORD: Record<string, string> = {
+  wood: 'wood', fabric: 'fabric', leather: 'leather', metal: 'metal', glass: 'glass', stone: 'stone', plastic: 'plastic', ceramic: 'ceramic',
+};
+/** "180 × 210 cm · fabric": the size on the floor, then what it looks made of. */
+export function itemSummary(it: ReviewItem): string {
+  if (it.type === 'furniture') {
+    const [w, , d] = it.item.sizeCm;
+    const mat = it.item.material ? ` · ${MATERIAL_WORD[it.item.material] ?? it.item.material}` : '';
+    return `${Math.round(w)} × ${Math.round(d)} cm${mat}`;
+  }
+  return `${Math.round(it.item.position[1])} cm up`;
+}
+
+/** The lamp's own v1.5 fields, metres, only those that apply to its kind and are in range. */
+function lampProps(l: ProposedLamp): FixtureProps {
+  const p: FixtureProps = {};
+  const inR = (v: number | undefined, [lo, hi]: readonly [number, number]) => v !== undefined && Number.isFinite(v) && v >= lo && v <= hi;
+  if (fieldApplies(l.kind, 'rotation') && inR(l.rotation, [-360, 360])) p.rotation = l.rotation;
+  if (fieldApplies(l.kind, 'tilt') && inR(l.tilt, FIXTURE_RANGES.tilt)) p.tilt = l.tilt;
+  const lr = lengthRange(l.kind);
+  if (lr && l.lengthCm !== undefined && inR(m(l.lengthCm), lr)) p.length = m(l.lengthCm);
+  if (fieldApplies(l.kind, 'arms') && inR(l.arms, FIXTURE_RANGES.arms) && Number.isInteger(l.arms)) p.arms = l.arms;
+  if (fieldApplies(l.kind, 'heads') && inR(l.heads, FIXTURE_RANGES.heads) && Number.isInteger(l.heads)) p.heads = l.heads;
+  return p;
+}
+
+export type FillMerge = { layout: HomeLayout; added: number; skipped: number };
+
+/**
+ * Adds the accepted furniture and lamps to `roomId`. Positions are plan centimetres, as the API sends
+ * them. Things the editor would refuse (an unknown kind, a size out of range) are skipped and counted.
+ */
+export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string } = {}): FillMerge {
+  let l = base;
+  let added = 0, skipped = 0;
+  for (const it of items) {
+    if (!it.accepted) continue;
+    let next: HomeLayout;
+    if (it.type === 'furniture') {
+      const f = it.item;
+      const [w, h, d] = f.sizeCm;
+      next = catalogItem(f.kind)
+        ? addFurniture(l, f.kind, [m(f.position[0]), m(f.position[2])], {
+          id: ids.furniture?.(), roomId, rotation: f.rotation ?? 0, elevation: m(f.position[1]), size: [m(w), m(h), m(d)],
+        })
+        : l;
+    } else {
+      const f = it.item;
+      next = isFixtureKind(f.kind)
+        ? addFixture(l, f.kind as FixtureKind, [m(f.position[0]), m(f.position[2])], { id: ids.fixture?.(), roomId, height: m(f.position[1]), ...lampProps(f) })
+        : l;
+    }
+    if (next === l) skipped++; else { l = next; added++; }
+  }
+  return { layout: l, added, skipped };
+}
+
+/** An item with one field changed (the review's "tap to fix"). Pure, for the review screen. */
+export function patchItem(it: ReviewItem, patch: Partial<ProposedFurniture> | Partial<ProposedLamp>): ReviewItem {
+  return { ...it, item: { ...it.item, ...patch } } as ReviewItem;
+}

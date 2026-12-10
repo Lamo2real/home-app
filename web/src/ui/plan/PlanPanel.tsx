@@ -16,6 +16,7 @@ import {
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
+import { OwnPlanControls } from '../import/OwnPlanControls';
 import { CmField, DegField, IntField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
 import { toolHelpText, useTouch } from './input';
 import { LampIcon, wallMount } from './lamps';
@@ -698,6 +699,14 @@ function Overview(p: Props) {
             ))}
           </ul>
         </details>
+      )}
+      {/* Not while a tool is in use: the phone's sheet stays short so the canvas keeps room to draw. */}
+      {p.tool === 'select' && (
+        <section className="plan-group">
+          <h3 className="plan-group-title">Your own floor plan</h3>
+          <p className="plan-note">Add a picture of your plan. Lumen draws the walls and rooms, or you trace them.</p>
+          <OwnPlanControls store={p.store} compact />
+        </section>
       )}
       <section className="plan-group">
         <h3 className="plan-group-title">Start over</h3>

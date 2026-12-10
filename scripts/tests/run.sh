@@ -8,7 +8,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
 LOG="$WORK/calls.log"
-export LOG
+export LOG WORK
 
 # Fake AWS CLI. The MFA profile `awslab` only works through the CLI; exported credentials are fake.
 cat > "$WORK/bin/aws" <<'SH'
@@ -21,6 +21,15 @@ case "$1 $2" in
   "cognito-idp list-user-pools") echo "${FAKE_POOL_ID:-None}" ;;
   "cognito-idp admin-create-user") echo "created" ;;
   "cloudfront list-distributions") echo "d111.cloudfront.net" ;;
+  "secretsmanager put-secret-value")
+    # Keep what would be stored, and the temp file's path and mode, for the checks below.
+    for arg in "$@"; do
+      if [[ "$arg" == file://* ]]; then
+        f="${arg#file://}"; cp "$f" "$WORK/stored.json"; echo "$f" > "$WORK/stored.path"
+        stat -f '%Lp' "$f" 2>/dev/null > "$WORK/stored.mode" || stat -c '%a' "$f" > "$WORK/stored.mode"
+      fi
+    done
+    echo "v1" ;;
 esac
 SH
 # Terraform cannot answer an MFA prompt: fail like the real provider when only a profile is set.
@@ -90,7 +99,38 @@ if [[ -n "$helper" && "$helper" -lt "$sts" && "$helper" -lt "$first_tf" ]]; then
   pass "bootstrap-aws.sh uses plain credentials before Terraform"
 else fail "bootstrap-aws.sh uses plain credentials before Terraform"; fi
 
-# 7. Every script parses.
+# 7. set-anthropic-key.sh stores {"apiKey": ...} through a private temp file; the key is never an argument,
+#    never printed, and the temp file is gone afterwards.
+KEY='sk-ant-api03-SYNTHETIC"quote\back-AbC'
+: > "$LOG"; rm -f "$WORK"/stored.*
+if printf '%s\n' "$KEY" | AWS_PROFILE=awslab "$ROOT/scripts/set-anthropic-key.sh" > "$WORK/out" 2>&1 \
+  && grep -q "secretsmanager put-secret-value --region eu-north-1 --secret-id lumen/anthropic-api-key --secret-string file://" "$LOG" \
+  && python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"apiKey": sys.argv[2]}' "$WORK/stored.json" "$KEY" \
+  && [[ "$(cat "$WORK/stored.mode")" == "600" ]] \
+  && [[ ! -e "$(cat "$WORK/stored.path")" ]] \
+  && ! grep -qF "SYNTHETIC" "$LOG" && ! grep -qF "SYNTHETIC" "$WORK/out" \
+  && grep -q "Saved to lumen/anthropic-api-key" "$WORK/out"; then
+  pass "set-anthropic-key.sh stores the key without showing or passing it"
+else fail "set-anthropic-key.sh stores the key without showing or passing it"; cat "$WORK/out"; fi
+
+# 8. set-anthropic-key.sh refuses an empty key or something that is not an Anthropic key, and saves nothing.
+for bad in "" "not-a-key" "sk-ant-has space"; do
+  : > "$LOG"
+  if ! printf '%s\n' "$bad" | "$ROOT/scripts/set-anthropic-key.sh" > "$WORK/out" 2>&1 \
+    && ! grep -q put-secret-value "$LOG" && grep -q "Nothing was saved" "$WORK/out" \
+    && { [[ -z "$bad" ]] || ! grep -qF "$bad" "$WORK/out"; }; then
+    pass "set-anthropic-key.sh refuses '${bad:-<empty>}'"
+  else fail "set-anthropic-key.sh refuses '${bad:-<empty>}'"; fi
+done
+
+# 9. The key is read with `read -s` and never taken from the command line.
+# shellcheck disable=SC2016 # the pattern matches a literal $1 / $@ / $*
+if grep -q 'read -r -s -p "Anthropic API key' "$ROOT/scripts/set-anthropic-key.sh" \
+  && ! grep -qE '\$1|\$@|\$\*' "$ROOT/scripts/set-anthropic-key.sh"; then
+  pass "set-anthropic-key.sh reads the key silently, never from arguments"
+else fail "set-anthropic-key.sh reads the key silently, never from arguments"; fi
+
+# 10. Every script parses.
 for f in "$ROOT"/scripts/*.sh "$ROOT"/scripts/lib/*.sh; do
   bash -n "$f" || { echo "FAIL bash -n $f"; fails=$((fails + 1)); }
 done
