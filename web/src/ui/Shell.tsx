@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { RoomsPage, ScenesPage, SettingsPage } from './Pages';
-import { Stage } from './Stage';
+import { hueNotLinked, Stage } from './Stage';
 
 const TABS = [
   { path: '/', label: 'Home', Icon: House },
@@ -120,14 +120,15 @@ function SideFoot({ email }: { email?: string }) {
   const mode = useApp((s) => s.mode);
   const lastSync = useApp((s) => s.lastSync);
   const failed = useApp((s) => Object.keys(s.failed).length);
+  const notLinked = useApp(hueNotLinked);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
   const ago = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : null;
   return (
     <div className="side-foot">
-      <span className="status" data-tone={mode === 'demo' ? 'demo' : failed ? 'bad' : 'ok'}>
+      <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked ? 'idle' : failed ? 'bad' : 'ok'}>
         <span className="status-dot" />
-        {mode === 'demo' ? 'Demo · simulated lights' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
+        {mode === 'demo' ? 'Demo · simulated lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
       {email && <span style={{ marginLeft: 'auto', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>{email}</span>}
     </div>

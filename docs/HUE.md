@@ -10,6 +10,13 @@ The backend talks to the owner's bridge through the **Hue Remote API**: OAuth2 a
 Lambda can reach the bridge from AWS. Only the owner's own bridge and Philips account are used; the
 bridge is paired with Philips' documented virtual link button, nothing is bypassed.
 
+**Before linking:** the Philips Hue account used at **Settings → Connect Hue** must own a Home that
+contains the bridge. Set the bridge up in the Philips Hue app, signed in with that account, first. The
+Remote API only routes to bridges registered to the account; with none, the virtual link button or app
+key step fails (`/settings?hue=error&reason=link_button_failed` or `app_key_failed`). Registering the
+Remote API app and storing its credentials (Client ID, Client Secret, and the App ID, which is the app
+name) is in `docs/DEPLOY.md` sections 4 and 5.
+
 ## Sources
 
 `developers.meethue.com` is behind a login that was not used. The Philips pages were read from public

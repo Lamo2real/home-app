@@ -23,7 +23,7 @@ def me() -> dict[str, Any]:
     user: dict[str, Any] = {"sub": claim["sub"]}
     if email:
         user["email"] = email
-    tokens = svc.tokens.load()
+    tokens = svc.tokens.load(fresh=True)  # never report a link another container has already removed
     hue: dict[str, Any] = {
         "linked": tokens is not None,
         "clientConfigured": svc.tokens.client_config().configured,

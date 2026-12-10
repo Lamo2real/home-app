@@ -60,15 +60,27 @@ def authorize_url(base: str, client_id: str, state: str) -> str:
     return f"{base}{AUTHORIZE_PATH}?{query}"
 
 
-def _token_request(http: httpx.Client, cfg: ClientConfig, form: dict[str, str], fail: str) -> TokenSet:
+def _token_request(
+    http: httpx.Client,
+    cfg: ClientConfig,
+    form: dict[str, str],
+    fail: str,
+    timeout: httpx.Timeout | None = None,
+) -> TokenSet:
     try:
-        resp = http.post(TOKEN_PATH, data=form, auth=(cfg.client_id, cfg.client_secret))
+        resp = http.post(
+            TOKEN_PATH,
+            data=form,
+            auth=(cfg.client_id, cfg.client_secret),
+            timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
+        )
     except httpx.HTTPError as exc:
         raise HueAuthError(fail) from exc
     if resp.status_code != 200:
         # A rejected refresh token is a 400: `{"error": "invalid_grant"}` (OAuth2) or
         # `{"ErrorCode": "invalid_request", "Error": "Invalid Refresh Token"}` (S7). 401 means a bad client.
-        if resp.status_code == 400 and form.get("grant_type") == "refresh_token":
+        # Any other 400 is not proof the token is dead, so it must not unlink.
+        if resp.status_code == 400 and form.get("grant_type") == "refresh_token" and _rejects_grant(resp):
             raise HueAuthError("invalid_grant", resp.status_code)
         raise HueAuthError(fail, resp.status_code)
     body = _safe_json(resp)
@@ -85,10 +97,29 @@ def exchange_code(http: httpx.Client, cfg: ClientConfig, code: str) -> TokenSet:
     return _token_request(http, cfg, {"grant_type": "authorization_code", "code": code}, "token_exchange_failed")
 
 
-def refresh(http: httpx.Client, cfg: ClientConfig, refresh_token: str) -> TokenSet:
+def refresh(
+    http: httpx.Client, cfg: ClientConfig, refresh_token: str, timeout: httpx.Timeout | None = None
+) -> TokenSet:
     return _token_request(
-        http, cfg, {"grant_type": "refresh_token", "refresh_token": refresh_token}, "token_refresh_failed"
+        http, cfg, {"grant_type": "refresh_token", "refresh_token": refresh_token}, "token_refresh_failed", timeout
     )
+
+
+def _rejects_grant(resp: httpx.Response) -> bool:
+    """True when a 400 body says the grant (refresh token) itself was rejected."""
+    text = " ".join(_strings(_safe_json(resp))).lower()
+    return "invalid_grant" in text or "refresh token" in text
+
+
+def _strings(value: Any) -> list[str]:
+    """Every string value in a JSON body, nested ones included (gateway errors wrap theirs in `fault`)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
 
 
 def _v1_error(body: Any) -> dict[str, Any] | None:

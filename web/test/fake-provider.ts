@@ -1,0 +1,126 @@
+import type {
+  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse,
+} from '../../shared/contract';
+import { ProviderError, type Provider } from '../src/providers/types';
+
+export function light(id: string, extra: Partial<Light> = {}): Light {
+  return {
+    id, name: id, archetype: 'classic_bulb', roomId: 'r1',
+    on: false, brightness: 0, mirek: 366, xy: null, colorMode: 'ct',
+    supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 500], reachable: true,
+    ...extra,
+  };
+}
+
+export function hueHome(lights: Light[] = [light('l1'), light('l2')]): HomeState {
+  return {
+    source: 'hue',
+    bridge: { id: 'b', name: 'Bridge' },
+    rooms: lights.length ? [{ id: 'r1', name: 'Living', archetype: 'living_room', lightIds: lights.map((l) => l.id), groupedLightId: 'g1' }] : [],
+    lights,
+    hueScenes: [],
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+type Handler<T> = () => Promise<T>;
+
+/**
+ * A Hue-mode provider whose every call can be scripted. By default it behaves like a
+ * linked, healthy bridge that applies commands at once and checks layout versions like the API.
+ */
+export class FakeHue implements Provider {
+  readonly kind = 'hue' as const;
+  linked = true;
+  home: HomeState = hueHome();
+  stored: HomeLayout | null = null;
+  scenes: AppScene[] = [];
+  calls: Record<string, number> = {};
+  sent: LightCommand[][] = [];
+  /** Commands land on the lights when true; otherwise they are accepted and ignored. */
+  apply = true;
+  onFetch: Handler<HomeState> | null = null;
+  onSend: ((c: LightCommand[]) => Promise<CommandResult[]>) | null = null;
+  onSave: ((l: HomeLayout) => Promise<HomeLayout>) | null = null;
+  onSaveScene: Handler<AppScene> | null = null;
+  onDeleteScene: Handler<void> | null = null;
+  onUnlink: Handler<void> | null = null;
+
+  private count(name: string) { this.calls[name] = (this.calls[name] ?? 0) + 1; }
+
+  async me(): Promise<MeResponse> {
+    this.count('me');
+    return { user: { sub: 'u' }, hue: { linked: this.linked, clientConfigured: true } };
+  }
+
+  async fetchHome(): Promise<HomeState> {
+    this.count('fetchHome');
+    if (this.onFetch) return this.onFetch();
+    return structuredClone(this.home);
+  }
+
+  async send(commands: LightCommand[]): Promise<CommandResult[]> {
+    this.count('send');
+    this.sent.push(commands);
+    if (this.onSend) return this.onSend(commands);
+    if (this.apply) this.applyNow(commands);
+    return commands.map((c) => ({ target: c.target, ok: true }));
+  }
+
+  applyNow(commands: LightCommand[]) {
+    for (const c of commands) {
+      const ids = c.target.type === 'light' ? [c.target.id] : this.home.rooms.find((r) => r.groupedLightId === c.target.id)?.lightIds ?? [];
+      for (const id of ids) {
+        const l = this.home.lights.find((x) => x.id === id)!;
+        if (c.on !== undefined) l.on = c.on;
+        if (c.brightness !== undefined) l.brightness = c.brightness;
+        if (c.mirek !== undefined) l.mirek = c.mirek;
+      }
+    }
+  }
+
+  async recallHueScene() {}
+
+  async getLayout(): Promise<HomeLayout | null> {
+    this.count('getLayout');
+    return this.stored ? structuredClone(this.stored) : null;
+  }
+
+  async saveLayout(layout: HomeLayout): Promise<HomeLayout> {
+    this.count('saveLayout');
+    if (this.onSave) return this.onSave(layout);
+    return this.commitLayout(layout);
+  }
+
+  /** The API's optimistic check (api/src/home_api/store.py). */
+  commitLayout(layout: HomeLayout): HomeLayout {
+    if (this.stored && this.stored.version !== layout.version) {
+      throw new ProviderError('version_conflict', 'The layout changed.', 409);
+    }
+    this.stored = { ...structuredClone(layout), version: layout.version + 1 };
+    return structuredClone(this.stored);
+  }
+
+  async listScenes() { this.count('listScenes'); return structuredClone(this.scenes); }
+  async saveScene(s: AppScene) {
+    this.count('saveScene');
+    if (this.onSaveScene) return this.onSaveScene();
+    this.scenes = [...this.scenes.filter((x) => x.id !== s.id), s];
+    return s;
+  }
+  async deleteScene(id: string) {
+    this.count('deleteScene');
+    if (this.onDeleteScene) return this.onDeleteScene();
+    this.scenes = this.scenes.filter((x) => x.id !== id);
+  }
+  async hueAuthorizeUrl() { return 'https://example.invalid/authorize'; }
+  async unlinkHue() { this.count('unlinkHue'); if (this.onUnlink) return this.onUnlink(); }
+}
+
+/** A promise you resolve or reject from outside. */
+export function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}

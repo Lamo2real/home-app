@@ -59,6 +59,11 @@ export const REASONS: Record<string, string> = {
   timeout: "Didn't confirm in time. It may still change.",
   rejected: 'The bridge refused the change.',
   not_found: 'This light is no longer on the bridge.',
+  rate_limited: 'Hue is busy. Try again in a moment.',
+  busy: 'Hue is busy. Try again in a moment.',
+  unavailable: "Hue isn't answering right now. Try again.",
+  unauthorized: 'Hue needs to be connected again in Settings.',
+  offline: "You're offline. The change wasn't sent.",
 };
 
 export function navigate(path: string) {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Store the Hue Remote API client credentials in Secrets Manager (home-app/hue-client).
+# Usage: AWS_PROFILE=awslab scripts/set-hue-client.sh   (the AWS CLI asks for the MFA code itself)
 # The values are read from the terminal (the secret silently) and passed to the AWS CLI through a
 # 0600 temp file, so they never appear in shell history, process arguments or the terminal.
 set -euo pipefail
@@ -10,7 +11,7 @@ REGION="${AWS_REGION:-eu-north-1}"
 read -r -p "Hue Client ID: " CLIENT_ID
 read -r -s -p "Hue Client Secret (hidden): " CLIENT_SECRET
 echo
-read -r -p "Hue App ID (as registered at developers.meethue.com): " APP_ID
+read -r -p "Hue App ID (the app name you registered at developers.meethue.com): " APP_ID
 
 if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" ]]; then
   echo "Client ID and Client Secret are required." >&2

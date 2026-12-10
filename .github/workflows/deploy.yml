@@ -19,8 +19,16 @@ env:
   TF_INPUT: "false"
 
 jobs:
-  # Tests and builds with no AWS access at all.
+  # The same Check workflow pull requests run: web typecheck and unit tests, browser tests at the
+  # owner's screen sizes, API lint/format/types/tests, offline Terraform checks. Nothing deploys unless it passes.
+  check:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # Packages the release with no AWS access at all.
   build:
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,14 +40,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: api/uv.lock
 
-      - name: API checks
-        working-directory: api
-        run: |
-          uv sync --frozen
-          uv run ruff check
-          uv run mypy src
-          uv run pytest
-
       - name: Build Lambda package
         run: api/build.sh
 
@@ -48,9 +48,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build -w web
+      - run: npm run build -w web # tsc + vite build; the tests ran in check
 
       - uses: actions/upload-artifact@v7
         with:

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEven
 import type { TimeOfDay } from '../../../shared/contract';
 import { createHouse, type Anchor, type House } from '../engine';
 import { activeScene } from '../lib/scenes';
-import { useApp, useAppStore, viewLight } from './context';
+import type { AppState } from '../state/store';
+import { navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
 
 const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
@@ -13,6 +14,12 @@ const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
   { id: 'blue_hour', label: 'Blue hour', Icon: CloudMoon },
   { id: 'night', label: 'Night', Icon: Moon },
 ];
+
+/** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
+export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
+
+/** Pointer travel (px) before a press on a lamp in Arrange becomes a drag rather than a tap. */
+const DRAG_THRESHOLD = 4;
 
 declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
@@ -36,6 +43,7 @@ export function Stage({ visible }: { visible: boolean }) {
   const timeOfDay = useApp((s) => s.timeOfDay);
   const editMode = useApp((s) => s.editMode);
   const mode = useApp((s) => s.mode);
+  const status = useApp((s) => s.status);
   const state = useApp((s) => s);
 
   // ----- engine lifecycle -----
@@ -53,11 +61,15 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         h.on('select', (e) => {
           const s = store.get();
+          let room = e.kind === 'room' ? e.id : null;
           if (e.kind === 'fixture') {
             const f = s.layout.fixtures.find((x) => x.id === e.id);
-            if (f?.hueLightId) store.select({ kind: 'light', id: f.hueLightId });
-          } else if (s.selection) store.select(null);
-          else if (e.kind === 'room' && e.id) store.setFocusRoom(e.id);
+            if (f?.hueLightId && !hueNotLinked(s)) { store.select({ kind: 'light', id: f.hueLightId }); return; }
+            // A lamp with no Hue light behind it: treat the tap as a tap on its room.
+            room = f?.roomId ?? null;
+          }
+          if (s.selection) store.select(null);
+          else if (room) store.setFocusRoom(room);
         });
         h.on('move', (e) => store.moveFixture(e.fixtureId, e.position, e.roomId ?? undefined));
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
@@ -86,7 +98,9 @@ export function Stage({ visible }: { visible: boolean }) {
     for (const [id, el] of hotspotRefs.current) {
       const a = anchorsRef.current[id];
       if (!a) continue;
-      el.style.transform = `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0)`;
+      // Room tags centre on their anchor; hotspots centre themselves with negative margins.
+      const center = id.startsWith('room:') ? ' translate(-50%, -50%)' : '';
+      el.style.transform = `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0)${center}`;
       el.dataset.offscreen = String(!a.visible);
       el.style.visibility = a.visible ? '' : 'hidden';
     }
@@ -100,19 +114,28 @@ export function Stage({ visible }: { visible: boolean }) {
   const active = useMemo(() => (home ? activeScene(scenes, home, hueFocus) : null), [home, scenes, hueFocus]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
-  const fixtures = layout.fixtures.filter((f) => f.hueLightId || editMode);
+  const notLinked = hueNotLinked({ mode, status, home });
+  const fixtures = editMode ? layout.fixtures : notLinked ? [] : layout.fixtures.filter((f) => f.hueLightId);
+  const noLamps = mode === 'hue' && !!home && home.lights.length === 0;
+  // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
+  const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
+  const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
+  const statusText = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name ?? 'Hue';
 
   // ----- edit-mode dragging on the hotspot itself -----
-  const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
+  const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const onHotDown = (e: RPointerEvent<HTMLButtonElement>, fixtureId: string) => {
     if (!editMode) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { id: fixtureId, moved: false };
-    houseRef.current?.beginDrag(fixtureId);
+    dragRef.current = { id: fixtureId, x: e.clientX, y: e.clientY, moved: false };
+    houseRef.current?.beginDrag(fixtureId, e.clientX, e.clientY);
   };
   const onHotMove = (e: RPointerEvent<HTMLButtonElement>) => {
-    if (!dragRef.current) return;
-    dragRef.current.moved = true;
+    const d = dragRef.current;
+    if (!d) return;
+    // Jitter during a tap is not a drag.
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD) return;
+    d.moved = true;
     houseRef.current?.dragTo(e.clientX, e.clientY);
   };
   const onHotUp = () => {
@@ -149,6 +172,7 @@ export function Stage({ visible }: { visible: boolean }) {
             <button
               key={f.id}
               className="hotspot"
+              data-fixture={f.id}
               ref={(el) => { if (el) hotspotRefs.current.set(f.id, el); else hotspotRefs.current.delete(f.id); }}
               data-on={on}
               data-state={v?.state ?? 'ok'}
@@ -174,13 +198,13 @@ export function Stage({ visible }: { visible: boolean }) {
       </div>
 
       <div className="topbar">
-        <span className="chip glass status" data-tone={mode === 'demo' ? 'demo' : Object.keys(failedLights).length ? 'bad' : 'ok'}>
+        <span className="chip glass status" data-tone={statusTone} title={statusText}>
           <span className="status-dot" />
-          {mode === 'demo' ? 'Demo home' : home?.bridge?.name ?? 'Hue'}
+          <span className="chip-text">{statusText}</span>
         </span>
         {focusName && (
-          <button className="chip glass" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
-            {focusName} <X size={14} />
+          <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
+            <span className="chip-text">{focusName}</span> <X size={14} />
           </button>
         )}
         <span className="spacer" />
@@ -206,10 +230,28 @@ export function Stage({ visible }: { visible: boolean }) {
         <div className="scenebar-wrap">
           {editMode ? (
             <p className="scope-note glass">Drag a lamp's dot to where it really is. Changes save on their own. <button onClick={() => store.setEditMode(false)} aria-label="Done"><X size={14} /></button></p>
+          ) : notLinked ? null : unlinkedFocus ? (
+            <p className="scope-note glass wrap" role="status">
+              {focusName} isn't linked to a Hue room yet. Link it in Settings, or
+              <button className="scope-link" onClick={() => store.setFocusRoom(null)}>use the whole home</button>
+            </p>
           ) : focusName ? (
             <p className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home"><X size={14} /></button></p>
           ) : null}
-          {!editMode && (
+          {!editMode && notLinked && (
+            <div className="empty-note glass" role="status">
+              <strong>Connect your Hue Bridge</strong>
+              <span>Lumen shows and controls your lamps once it can reach your bridge.</span>
+              <button className="btn primary small" onClick={() => navigate('/settings')}>Go to Settings</button>
+            </div>
+          )}
+          {!editMode && !notLinked && noLamps && (
+            <div className="empty-note glass" role="status">
+              <strong>No lamps on your bridge yet</strong>
+              <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
+            </div>
+          )}
+          {!editMode && !notLinked && !noLamps && !unlinkedFocus && (
             <nav className="scenebar glass" aria-label="Scenes">
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
