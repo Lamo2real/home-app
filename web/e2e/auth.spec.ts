@@ -119,5 +119,8 @@ test('no bridge yet: Home says so instead of showing lamps and scenes that do no
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-home-unlinked.png` });
 
   await note.getByRole('button', { name: 'Go to Settings' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  // Straight to the screen that connects the lights.
+  await expect(page).toHaveURL(/\/settings\/lights$/);
+  await expect(page.getByRole('heading', { name: 'My lights' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect my lights' })).toBeVisible();
 });

@@ -649,7 +649,7 @@ function Overview(p: Props) {
         ) : (
           <>
             <p className="plan-note">Set where the home is first. Then north can be set here, so the sun comes in through the right windows.</p>
-            <button className="btn small" onClick={() => navigate('/settings')}>Set the location in Settings</button>
+            <button className="btn small" onClick={() => navigate('/settings/sun')}>Set the location in Settings</button>
           </>
         )}
       </section>}

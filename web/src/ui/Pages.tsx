@@ -1,11 +1,9 @@
-import { AlertTriangle, Check, ExternalLink, LogOut, PencilRuler, Plus, Power, Smartphone, Trash2, Unlink } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Check, Plus, Power, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { Room } from '../../../shared/contract';
 import { activeScene } from '../lib/scenes';
-import { matchRooms } from '../lib/placement';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
-import { LocationSettings } from './LocationSettings';
 
 // ---------- Rooms ----------
 
@@ -52,7 +50,7 @@ function ConnectHue({ what }: { what: string }) {
   return (
     <div className="empty">
       <span>Connect your Hue Bridge to see {what}.</span>
-      <button className="btn primary" onClick={() => navigate('/settings')}>Open Settings</button>
+      <button className="btn primary" onClick={() => navigate('/settings/lights')}>Open Settings</button>
     </div>
   );
 }
@@ -230,145 +228,4 @@ function describeScene(id: string) {
     night: 'A faint path to the bathroom',
     off: 'Every light off',
   } as Record<string, string>)[id] ?? '';
-}
-
-// ---------- Settings ----------
-
-export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; onSignOut?: () => void; onSignIn?: () => void }) {
-  const store = useAppStore();
-  const me = useApp((s) => s.me);
-  const mode = useApp((s) => s.mode);
-  const home = useApp((s) => s.home);
-  const layout = useApp((s) => s.layout);
-  const status = useApp((s) => s.status);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const params = new URLSearchParams(location.search);
-  const hueResult = params.get('hue');
-
-  // Back from Philips: the boot in main.tsx already ran on this load and saw the link. Only tidy the URL.
-  useEffect(() => {
-    if (hueResult === 'linked') history.replaceState(null, '', '/settings');
-  }, [hueResult]);
-
-  const connect = async () => {
-    setBusy(true); setError(null);
-    try { location.assign(await store.provider.hueAuthorizeUrl()); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not start the Hue connection.'); setBusy(false); }
-  };
-
-  const disconnect = async () => {
-    setBusy(true); setError(null);
-    try { await store.provider.unlinkHue(); location.reload(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not disconnect the Hue Bridge.'); setBusy(false); }
-  };
-
-  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
-  const isIos = /iPhone|iPad/.test(navigator.userAgent);
-  const linked = !!me?.hue.linked;
-  const roomMatch = home ? matchRooms(layout, home) : new Map();
-
-  return (
-    <div className="page">
-      <div className="page-inner">
-        <header className="page-head">
-          <div>
-            <h1 className="page-title">Settings</h1>
-            <p className="page-sub">{mode === 'demo' ? 'You are looking at the demo home.' : email ?? ''}</p>
-          </div>
-        </header>
-        <div className="settings">
-          <section className="panel set-card" aria-labelledby="hue-h">
-            <h2 className="section-title" id="hue-h">Philips Hue</h2>
-            {mode === 'demo' ? (
-              <>
-                <p className="set-help" style={{ marginTop: 6 }}>The demo runs on simulated lights. Sign in to connect your own Hue Bridge.</p>
-                {onSignIn && <div style={{ marginTop: 14 }}><button className="btn primary" onClick={onSignIn}>Sign in</button></div>}
-              </>
-            ) : linked ? (
-              <>
-              <div className="set-row">
-                <div>
-                  <div className="set-label">{home?.bridge?.name ?? 'Hue Bridge'}</div>
-                  <div className="set-help num">Connected{me?.hue.linkedAt ? ` since ${new Date(me.hue.linkedAt).toLocaleDateString()}` : ''} · {home?.lights.length ?? 0} lights in {home?.rooms.length ?? 0} rooms</div>
-                </div>
-                <button className="btn danger small" disabled={busy} onClick={disconnect}><Unlink size={14} /> Disconnect</button>
-              </div>
-              {error && <p className="notice warn"><AlertTriangle size={16} /><span>{error}</span></p>}
-              </>
-            ) : (
-              <>
-                <p className="set-help" style={{ marginTop: 6 }}>Connect once and control every lamp from anywhere, through Philips' Hue cloud.</p>
-                <ol className="steps">
-                  <li>Make sure the Hue Bridge is plugged in and online (the Hue app works).</li>
-                  <li>Choose Connect. Philips asks you to sign in and allow access.</li>
-                  <li>You come back here with every room and lamp in the model.</li>
-                </ol>
-                {hueResult === 'error' && (
-                  <p className="notice warn"><AlertTriangle size={16} /><span>The connection didn't finish ({params.get('reason') ?? 'unknown reason'}). Try again; if it keeps failing, restart the bridge.</span></p>
-                )}
-                {me && !me.hue.clientConfigured && (
-                  <p className="notice info"><AlertTriangle size={16} /><span>The Hue app credentials aren't set on the server yet. Run <code>scripts/set-hue-client.sh</code> once, then connect.</span></p>
-                )}
-                {error && <p className="notice warn"><AlertTriangle size={16} /><span>{error}</span></p>}
-                <div style={{ marginTop: 16 }}>
-                  <button className="btn primary large" onClick={connect} disabled={busy || (me ? !me.hue.clientConfigured : false)}>
-                    <ExternalLink size={16} /> Connect Hue Bridge
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
-
-          {(status === 'ready' || status === 'unlinked') && <LocationSettings />}
-
-          {home && status === 'ready' && (
-            <section className="panel set-card" aria-labelledby="model-h">
-              <h2 className="section-title" id="model-h">The model</h2>
-              <p className="set-help" style={{ marginTop: 6 }}>
-                {layout.placeholder
-                  ? 'This is a placeholder floor plan. Send a floor plan and a few photos of the apartment and it will be rebuilt to match. Until then, link each model room to a Hue room and drag lamps to where they stand.'
-                  : 'Link each room in the model to a room on your bridge.'}
-              </p>
-              {mode === 'hue' && layout.rooms.map((lr) => {
-                const current = [...roomMatch].find(([, v]) => v.id === lr.id)?.[0] ?? '';
-                return (
-                  <div className="set-row" key={lr.id}>
-                    <div className="set-label">{lr.name}</div>
-                    <select className="select" value={current} aria-label={`Hue room shown as ${lr.name}`} onChange={(e) => store.linkRoom(lr.id, e.target.value || null)}>
-                      <option value="">Not linked</option>
-                      {home.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                    </select>
-                  </div>
-                );
-              })}
-              <div className="set-actions">
-                <button className="btn" onClick={() => navigate('/plan')}><PencilRuler size={16} /> Edit the floor plan</button>
-                <button className="btn" onClick={() => { store.setEditMode(true); navigate('/'); }}>Arrange lamps in the model</button>
-              </div>
-            </section>
-          )}
-
-          {!standalone && (
-            <section className="panel set-card" aria-labelledby="inst-h">
-              <h2 className="section-title" id="inst-h">Put it on your Home Screen</h2>
-              <p className="set-help" style={{ marginTop: 6, display: 'flex', gap: 10 }}>
-                <Smartphone size={18} style={{ flex: 'none' }} />
-                {isIos ? 'In Safari, tap Share, then Add to Home Screen. It opens full screen like an app.' : 'Use your browser’s Install option to keep it in the Dock or on your Home Screen.'}
-              </p>
-            </section>
-          )}
-
-          {onSignOut && (
-            <section className="panel set-card">
-              <div className="set-row">
-                <div><div className="set-label">Signed in</div><div className="set-help">{email}</div></div>
-                <button className="btn small" onClick={onSignOut}><LogOut size={14} /> Sign out</button>
-              </div>
-            </section>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 }

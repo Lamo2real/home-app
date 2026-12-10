@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Lumen",
   "short_name": "Lumen",
   "description": "Your apartment in 3D. Tap a lamp, the real one follows.",
@@ -13,5 +14,18 @@
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "related_applications": [
+    { "platform": "webapp", "url": "/manifest.webmanifest" }
+  ],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    { "name": "Home", "short_name": "Home", "description": "Your home in 3D", "url": "/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Plan", "short_name": "Plan", "description": "Draw and change the floor plan", "url": "/plan", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Scenes", "short_name": "Scenes", "description": "Pick a scene for a room or the whole home", "url": "/scenes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/wide.png", "sizes": "1512x982", "type": "image/png", "form_factor": "wide", "label": "Your home in 3D on a laptop, with every room and lamp" },
+    { "src": "/screenshots/narrow.png", "sizes": "603x1311", "type": "image/png", "form_factor": "narrow", "label": "Your home in 3D on a phone, with scenes one tap away" }
   ]
 }

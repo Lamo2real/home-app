@@ -12,7 +12,7 @@ export function LivePrompt() {
       <p className="scope-note glass wrap sky-prompt" role="status">
         <MapPin size={14} aria-hidden="true" />
         Live needs to know where the home is.
-        <button className="scope-link" onClick={() => navigate('/settings')}>Set the location in Settings</button>
+        <button className="scope-link" onClick={() => navigate('/settings/sun')}>Set the location in Settings</button>
       </p>
     </div>
   );
@@ -91,7 +91,7 @@ export function SkyReadout({ view }: { view: LiveView }) {
             {failing && (
               <button className="btn small" onClick={() => store.refreshSky()}><RotateCw size={14} /> Try again</button>
             )}
-            <button className="btn small ghost" onClick={() => { setOpen(false); navigate('/settings'); }}>
+            <button className="btn small ghost" onClick={() => { setOpen(false); navigate('/settings/sun'); }}>
               <MapPin size={14} /> Location
             </button>
           </div>

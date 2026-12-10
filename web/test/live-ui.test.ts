@@ -46,7 +46,8 @@ async function withSky(s: Store) {
   s.setVisible(false);
 }
 
-const button = (text: RegExp) => [...el.querySelectorAll('button')].find((b) => text.test(b.textContent ?? '') || text.test(b.getAttribute('aria-label') ?? ''));
+/** Any button in the document: the confirm dialog is drawn over the whole app, outside `el`. */
+const button = (text: RegExp) => [...document.querySelectorAll('button')].find((b) => text.test(b.textContent ?? '') || text.test(b.getAttribute('aria-label') ?? ''));
 const input = (label: string) => {
   const l = [...el.querySelectorAll('label')].find((x) => x.textContent === label)!;
   return document.getElementById(l.htmlFor) as HTMLInputElement;
@@ -73,9 +74,9 @@ describe('coordinates typed by hand', () => {
     expect(parseCoordinate('151.2093°', 180)).toEqual({ ok: true, value: 151.2093 });
   });
   it('says why it can’t use the rest', () => {
-    expect(parseCoordinate('', 90)).toEqual({ ok: false, error: 'Enter the latitude.' });
-    expect(parseCoordinate('95', 90)).toEqual({ ok: false, error: 'Latitude is between -90 and 90.' });
-    expect(parseCoordinate('-181', 180)).toEqual({ ok: false, error: 'Longitude is between -180 and 180.' });
+    expect(parseCoordinate('', 90)).toEqual({ ok: false, error: 'Type the first number here, like 59.3293.' });
+    expect(parseCoordinate('95', 90)).toEqual({ ok: false, error: 'The first number must be between -90 and 90.' });
+    expect(parseCoordinate('-181', 180)).toEqual({ ok: false, error: 'The second number must be between -180 and 180.' });
     expect(parseCoordinate('59°19′N', 90).ok).toBe(false);
     expect(parseCoordinate('Main Street 1', 180).ok).toBe(false);
   });
@@ -85,12 +86,12 @@ describe('coordinates typed by hand', () => {
     expect(fmtCoord(-0.00001)).toBe('0');
   });
   it('explains every geolocation failure with what to do instead', () => {
-    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/type the latitude and longitude/i);
-    expect(geolocationError(1)).toContain('turned off');
+    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/type the two numbers below/i);
+    expect(geolocationError(1)).toContain('isn’t allowed to see where you are');
   });
 });
 
-describe('Settings → Location', () => {
+describe('Settings → Sun and weather → where the home is', () => {
   it('asks for the device’s position only when tapped, and saves it (4 decimals)', async () => {
     const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 59.329323, longitude: 18.068581, accuracy: 24 } } as GeolocationPosition));
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
@@ -98,25 +99,25 @@ describe('Settings → Location', () => {
     await render(s, () => createElement(LocationSettings));
     expect(el.textContent).toContain('Not set yet');
     expect(getCurrentPosition).not.toHaveBeenCalled();
-    await act(async () => button(/Use this device/)!.click());
+    await act(async () => button(/Use where I am now/)!.click());
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(s.get().layout.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 0 });
-    expect(input('Latitude').value).toBe('59.3293');
-    expect(input('Longitude').value).toBe('18.0686');
-    expect(el.textContent).toContain('Set from this device, to within about 20 m.');
+    expect(input('First number (latitude)').value).toBe('59.3293');
+    expect(input('Second number (longitude)').value).toBe('18.0686');
+    expect(el.textContent).toContain('Found you, to within about 20 m.');
   });
 
   it('refused or missing geolocation: clear text, nothing saved', async () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1 } as GeolocationPositionError) } });
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    await act(async () => button(/Use this device/)!.click());
-    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Location access is turned off');
+    await act(async () => button(/Use where I am now/)!.click());
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('isn’t allowed to see where you are');
     expect(s.get().layout.site).toBeUndefined();
 
     vi.stubGlobal('navigator', { ...navigator, geolocation: undefined });
-    await act(async () => button(/Use this device/)!.click());
-    expect(el.querySelector('[role="alert"]')!.textContent).toContain('can’t share its location');
+    await act(async () => button(/Use where I am now/)!.click());
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('can’t tell where you are');
   });
 
   it('typed coordinates are checked, then saved as one undoable edit', async () => {
@@ -124,11 +125,11 @@ describe('Settings → Location', () => {
     await render(s, () => createElement(LocationSettings));
     const save = button(/Save location/)!;
     expect(save.disabled).toBe(true);
-    await act(async () => { type(input('Latitude'), '91'); type(input('Longitude'), '11.97456'); });
+    await act(async () => { type(input('First number (latitude)'), '91'); type(input('Second number (longitude)'), '11.97456'); });
     await act(async () => save.click());
-    expect(el.textContent).toContain('Latitude is between -90 and 90.');
+    expect(el.textContent).toContain('The first number must be between -90 and 90.');
     expect(s.get().layout.site).toBeUndefined();
-    await act(async () => type(input('Latitude'), '57.70887'));
+    await act(async () => type(input('First number (latitude)'), '57.70887'));
     await act(async () => button(/Save location/)!.click());
     expect(s.get().layout.site).toEqual({ lat: 57.7089, lon: 11.9746, northDeg: 0 });
     expect(el.textContent).toContain('57.7089, 11.9746');
@@ -140,37 +141,75 @@ describe('Settings → Location', () => {
     const { s } = await hueStore(SITE);
     await render(s, () => createElement(LocationSettings));
     expect(el.textContent).toContain('59.3293, 18.0686');
-    expect(el.textContent).toContain('North 180° from the top of the plan');
+    expect(el.textContent).toContain('Stockholm area');
+    expect(el.textContent).toContain('North is at the bottom of your plan.');
     expect(el.textContent).toMatch(/No street address is used or sent/);
 
-    // One tap only asks: nothing is removed yet, and "Keep" leaves it all as it was.
-    await act(async () => button(/Remove location/)!.click());
+    // One tap only asks, in a dialog: nothing is removed yet, and "Keep" (focused) leaves it all as it was.
+    const dialog = () => document.querySelector('[role="alertdialog"]');
+    await act(async () => button(/Forget where my home is/)!.click());
     expect(s.get().layout.site).toEqual(SITE);
-    expect(el.textContent).toContain('Live and the north setting go with it');
+    expect(dialog()!.textContent).toContain('The real sun and the north setting go with it');
+    expect(document.activeElement).toBe(button(/^Keep$/));
     await act(async () => button(/^Keep$/)!.click());
     expect(s.get().layout.site).toEqual(SITE);
-    expect(el.textContent).not.toContain('Live and the north setting go with it');
+    expect(dialog()).toBeNull();
+
+    // Escape is Keep too.
+    await act(async () => button(/Forget where my home is/)!.click());
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(dialog()).toBeNull();
+    expect(s.get().layout.site).toEqual(SITE);
 
     // Confirmed: removed, with an undo right there.
-    await act(async () => button(/Remove location/)!.click());
-    await act(async () => button(/^\s*Remove$/)!.click());
+    await act(async () => button(/Forget where my home is/)!.click());
+    await act(async () => button(/^Yes, forget where my home is$/)!.click());
     expect(s.get().layout.site).toBeUndefined();
     expect(el.textContent).toContain('Not set yet');
-    expect(el.querySelector('[role="status"]')!.textContent).toContain('Location removed.');
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('Lumen forgot where your home is.');
     await act(async () => button(/^\s*Undo$/)!.click());
     expect(s.get().layout.site).toEqual(SITE);
     expect(el.textContent).toContain('59.3293, 18.0686');
-    expect(el.textContent).not.toContain('Location removed.');
+    expect(el.textContent).not.toContain('Lumen forgot where your home is.');
   });
 
-  it('with a location saved, this device’s location is a plain "Replace…" button, not the main action', async () => {
+  it('with a location saved, this device’s location is a plain "Change…" button, not the main action', async () => {
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    expect(button(/Use this device’s location/)!.className).toBe('btn primary');
+    expect(button(/Use where I am now/)!.className).toBe('btn primary');
     await act(async () => { s.setSite(SITE); });
-    const replace = button(/Replace with this device’s location/)!;
+    const replace = button(/Change to where I am now/)!;
     expect(replace.className).toBe('btn');
-    expect(button(/Use this device’s location/)).toBeUndefined();
+    expect(button(/Use where I am now/)).toBeUndefined();
+  });
+
+  it('"Change to where I am now" asks first, and can be undone', async () => {
+    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 48.8566, longitude: 2.3522, accuracy: 30 } } as GeolocationPosition));
+    vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
+    const { s } = await hueStore(SITE);
+    await render(s, () => createElement(LocationSettings));
+    const dialog = () => document.querySelector('[role="alertdialog"]');
+
+    // One tap only asks; keeping it changes nothing and never asks the device.
+    await act(async () => button(/Change to where I am now/)!.click());
+    expect(dialog()!.textContent).toContain('Move your home to where you are now?');
+    expect(document.activeElement).toBe(button(/^Keep it where it is$/));
+    await act(async () => button(/^Keep it where it is$/)!.click());
+    expect(dialog()).toBeNull();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(s.get().layout.site).toEqual(SITE);
+
+    // Yes: moved, with an Undo that puts the old place back.
+    await act(async () => button(/Change to where I am now/)!.click());
+    await act(async () => button(/^Yes, my home is here$/)!.click());
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(s.get().layout.site).toMatchObject({ lat: 48.8566, lon: 2.3522, northDeg: SITE.northDeg });
+    expect(el.textContent).toContain('Paris area');
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('Your home moved to here.');
+    await act(async () => button(/^\s*Undo$/)!.click());
+    expect(s.get().layout.site).toEqual(SITE);
+    expect(el.textContent).toContain('Stockholm area');
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('Your home is back where it was.');
   });
 });
 
@@ -217,7 +256,7 @@ describe('Live readout', () => {
     await render(s, () => createElement(LivePrompt));
     expect(el.textContent).toContain('Live needs to know where the home is.');
     await act(async () => button(/Set the location in Settings/)!.click());
-    expect(location.pathname).toBe('/settings');
+    expect(location.pathname).toBe('/settings/sun');
   });
 });
 
