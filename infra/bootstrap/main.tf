@@ -39,6 +39,12 @@ variable "github_repo" {
   default     = "Lamo2real/home-app"
 }
 
+variable "github_sub_prefix" {
+  description = "Subject prefix GitHub puts in this repo's OIDC tokens (repos/{repo}/actions/oidc/customization/sub, sub_claim_prefix). Empty means the classic repo:owner/name."
+  type        = string
+  default     = ""
+}
+
 variable "existing_oidc_provider_arn" {
   description = "ARN of an existing token.actions.githubusercontent.com provider in this account (only one is allowed per account). Empty creates one."
   type        = string
@@ -50,6 +56,7 @@ data "aws_caller_identity" "current" {}
 locals {
   account    = data.aws_caller_identity.current.account_id
   state_key  = "${var.name}/terraform.tfstate"
+  sub_prefix = var.github_sub_prefix != "" ? var.github_sub_prefix : "repo:${var.github_repo}"
   oidc_arn   = var.existing_oidc_provider_arn != "" ? var.existing_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
   region_arn = "${var.region}:${local.account}"
 }
@@ -142,7 +149,7 @@ resource "aws_iam_role" "deploy" {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           # Only jobs in the "production" environment, which bootstrap-aws.sh restricts to main.
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:environment:production"
+          "token.actions.githubusercontent.com:sub" = "${local.sub_prefix}:environment:production"
         }
       }
     }]

@@ -28,7 +28,10 @@ fi
 step "Checking GitHub CLI login"
 gh auth status >/dev/null
 
-TF_VARS=(-var "region=$REGION" -var "github_repo=$REPO")
+# GitHub may issue immutable subjects (repo:owner@id/name@id); trust exactly what this repo's tokens carry.
+SUB_PREFIX="$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty' 2>/dev/null || true)"
+echo "OIDC subject prefix: ${SUB_PREFIX:-repo:$REPO}"
+TF_VARS=(-var "region=$REGION" -var "github_repo=$REPO" -var "github_sub_prefix=$SUB_PREFIX")
 if [[ -n "${EXISTING_OIDC_PROVIDER_ARN:-}" ]]; then
   TF_VARS+=(-var "existing_oidc_provider_arn=$EXISTING_OIDC_PROVIDER_ARN")
 elif aws iam get-open-id-connect-provider \

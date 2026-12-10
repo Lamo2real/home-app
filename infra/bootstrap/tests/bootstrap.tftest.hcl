@@ -55,6 +55,17 @@ run "creates_provider_and_scoped_role" {
   }
 }
 
+run "trusts_immutable_subject" {
+  command = plan
+  variables {
+    github_sub_prefix = "repo:Lamo2real@143636021/home-app@1490753650"
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Lamo2real@143636021/home-app@1490753650:environment:production"
+    error_message = "Must trust the immutable subject GitHub issues"
+  }
+}
+
 run "reuses_existing_provider" {
   command = plan
   variables {
