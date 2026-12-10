@@ -114,11 +114,15 @@ test.describe('the cursor is always the default arrow', () => {
     }
 
     // A number field keeps the typing I-beam.
-    await page.locator('[data-hit="wall"]').first().click({ force: true });
+    // On the phone the bottom sheet can be mid-animation when the wall is tapped, so select and open
+    // the inspector until the field shows (slow software WebGL on CI makes this race visible).
     const length = page.getByLabel('Length', { exact: true });
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
-    await expect(length).toBeVisible();
+    await expect(async () => {
+      await page.locator('[data-hit="wall"]').first().click({ force: true });
+      if (await expand.isVisible()) await expand.click();
+      await expect(length).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
     expect(await cursorOf(length)).toBe('text');
   });
 });

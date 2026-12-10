@@ -36,7 +36,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install browsers
-        run: npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }}
+        # Retried: the apt mirrors behind --with-deps fail now and then.
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }} && exit 0
+            echo "Browser install failed (attempt $attempt), retrying"; sleep 20
+          done
+          exit 1
         working-directory: web
       - name: Browser tests (${{ matrix.project }})
         run: npx playwright test --project=${{ matrix.project }}
