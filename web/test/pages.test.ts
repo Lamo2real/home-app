@@ -1,0 +1,137 @@
+import { createElement } from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProviderError } from '../src/providers/types';
+import { Store } from '../src/state/store';
+import { StoreContext } from '../src/ui/context';
+import { RoomsPage, ScenesPage, SettingsPage } from '../src/ui/Pages';
+import { FakeHue, hueHome } from './fake-provider';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let el: HTMLElement;
+
+async function render(store: Store, page: () => ReturnType<typeof createElement>) {
+  el = document.createElement('div');
+  document.body.append(el);
+  root = createRoot(el);
+  await act(async () => { root!.render(createElement(StoreContext.Provider, { value: store }, page())); });
+}
+
+const buttons = (label: RegExp) => [...el.querySelectorAll('button')].filter((b) => label.test(b.textContent ?? '') || label.test(b.getAttribute('aria-label') ?? ''));
+
+async function store(p: FakeHue) {
+  const s = new Store(p);
+  s.setVisible(false);
+  await s.boot();
+  return s;
+}
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  history.replaceState(null, '', '/');
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  el?.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('Rooms page (finding 25)', () => {
+  it('unlinked: points to Settings instead of loading forever', async () => {
+    const p = new FakeHue();
+    p.linked = false;
+    await render(await store(p), () => createElement(RoomsPage));
+    expect(el.textContent).toContain('Connect your Hue Bridge');
+    expect(el.textContent).not.toContain('Loading your lights');
+    expect(buttons(/All off/)).toHaveLength(0);
+    await act(async () => buttons(/Open Settings/)[0]!.click());
+    expect(location.pathname).toBe('/settings');
+  });
+
+  it('linked with an empty bridge: says what to do', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    await render(await store(p), () => createElement(RoomsPage));
+    expect(el.textContent).toContain('No rooms or lamps on your bridge yet');
+  });
+
+  it('with lamps: shows the rooms', async () => {
+    await render(await store(new FakeHue()), () => createElement(RoomsPage));
+    expect(el.textContent).toContain('Living');
+    expect(el.textContent).toContain('0 of 2 lights on');
+  });
+});
+
+describe('Scenes page (findings 26, 15)', () => {
+  it('no lamps: explains, and every scene card and Save current is disabled', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    await render(await store(p), () => createElement(ScenesPage));
+    expect(el.textContent).toContain('No rooms or lamps on your bridge yet');
+    const cards = [...el.querySelectorAll<HTMLButtonElement>('button.scene-card')];
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.every((b) => b.disabled)).toBe(true);
+    expect(buttons(/Save current/)[0]!.disabled).toBe(true);
+  });
+
+  it('unlinked: points to Settings and hides the Hue scenes section', async () => {
+    const p = new FakeHue();
+    p.linked = false;
+    await render(await store(p), () => createElement(ScenesPage));
+    expect(el.textContent).toContain('Connect your Hue Bridge');
+    expect(el.textContent).not.toContain('From the Hue app');
+    expect(el.textContent).not.toContain('No Hue scenes');
+  });
+
+  it('a failed save keeps the naming form open and shows why', async () => {
+    const p = new FakeHue();
+    p.onSaveScene = () => Promise.reject(new ProviderError('network', 'No connection.'));
+    const s = await store(p);
+    await render(s, () => createElement(ScenesPage));
+    await act(async () => buttons(/Save current/)[0]!.click());
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="Scene name"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Cosy');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(el.querySelector('form')).not.toBeNull();
+    expect(s.get().message).toBe('No connection.');
+    p.onSaveScene = null;
+    await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(el.querySelector('form')).toBeNull();
+    expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cosy']);
+  });
+});
+
+describe('Settings page (findings 9, 27, 30)', () => {
+  it('back from Philips: tidies the URL without booting a second time', async () => {
+    history.replaceState(null, '', '/settings?hue=linked');
+    const p = new FakeHue();
+    const s = await store(p); // main.tsx's boot on this load
+    await render(s, () => createElement(SettingsPage, {}));
+    expect(location.search).toBe('');
+    expect(p.calls.me).toBe(1);
+    expect(p.calls.fetchHome).toBe(1);
+  });
+
+  it('a failed disconnect shows the error and lets the owner try again', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload, search: '', pathname: '/settings' });
+    const p = new FakeHue();
+    p.onUnlink = () => Promise.reject(new ProviderError('hue_unavailable', 'Hue answered 502.', 502));
+    await render(await store(p), () => createElement(SettingsPage, {}));
+    const btn = buttons(/Disconnect/)[0]! as HTMLButtonElement;
+    await act(async () => btn.click());
+    expect(el.textContent).toContain('Hue answered 502.');
+    expect(btn.disabled).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    p.onUnlink = null;
+    await act(async () => btn.click());
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});

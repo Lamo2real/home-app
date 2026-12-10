@@ -1,7 +1,9 @@
 """LightCommand -> CLIP v2 PUT, one at a time, >= 100 ms apart, one retry on 429/503 after 1 s.
 
-CONTRACT.md section 7: at most 10 per second, grouped_light counted the same. The whole batch has a
-time budget below the Lambda timeout; commands not sent in time fail with `timeout`.
+CONTRACT.md section 7: at most 10 per second, grouped_light counted the same. The whole batch has a hard
+deadline (`BATCH_BUDGET`) well below the Lambda timeout (15 s, infra/api.tf): every request, retry and token
+refresh is cut to the time left, a retry is skipped when it would not fit, and commands not sent in time fail
+with `timeout`. So a batch always answers with a result for every command.
 """
 
 from __future__ import annotations
@@ -12,14 +14,15 @@ import httpx
 
 from home_api.clock import Clock
 from home_api.errors import ApiError
-from home_api.hue.client import HueClient
+from home_api.hue.client import HueApiError, HueClient
 from home_api.log import logger
 from home_api.models import CommandResult, LightCommand
 
 MIN_GAP = 0.1
 RETRY_AFTER = 1.0
 DEFAULT_TRANSITION_MS = 400
-BATCH_BUDGET = 10.0
+BATCH_BUDGET = 10.0  # plus routing, auth and secret reads, stays under the 15 s Lambda timeout
+MIN_REQUEST = 1.0  # do not start a request (or a retry) with less time than this left
 RETRY_STATUSES = {429, 503}
 
 
@@ -62,36 +65,37 @@ class CommandSender:
         self._budget = budget
         self._last_sent: float | None = None
 
-    def _paced_put(self, path: str, body: dict[str, Any]) -> httpx.Response:
+    def _paced_put(self, path: str, body: dict[str, Any], deadline: float) -> httpx.Response:
         if self._last_sent is not None:
             wait = self._last_sent + MIN_GAP - self._clock.monotonic()
             if wait > 0:
                 self._clock.sleep(wait)
         self._last_sent = self._clock.monotonic()
-        return self._client.request("PUT", path, body)
+        return self._client.request("PUT", path, body, deadline=deadline)
 
-    def put(self, path: str, body: dict[str, Any]) -> httpx.Response:
-        resp = self._paced_put(path, body)
-        if resp.status_code in RETRY_STATUSES:
+    def put(self, path: str, body: dict[str, Any], deadline: float) -> httpx.Response:
+        resp = self._paced_put(path, body, deadline)
+        if resp.status_code in RETRY_STATUSES and self._left(deadline) >= RETRY_AFTER + MIN_REQUEST:
             self._clock.sleep(RETRY_AFTER)
-            resp = self._paced_put(path, body)
+            resp = self._paced_put(path, body, deadline)
         return resp
 
+    def _left(self, deadline: float) -> float:
+        return deadline - self._clock.monotonic()
+
     def send(self, commands: list[LightCommand]) -> list[CommandResult]:
-        start = self._clock.monotonic()
+        deadline = self._clock.monotonic() + self._budget
         results: list[CommandResult] = []
         for cmd in commands:
             target = {"type": cmd.target.type, "id": cmd.target.id}
-            if self._clock.monotonic() - start > self._budget:
+            if self._left(deadline) < MIN_REQUEST:
                 results.append({"target": target, "ok": False, "error": "timeout"})
                 continue
             try:
-                resp = self.put(f"{cmd.target.type}/{cmd.target.id}", command_body(cmd))
+                resp = self.put(f"{cmd.target.type}/{cmd.target.id}", command_body(cmd), deadline)
                 error = _error_for(resp)
-            except httpx.TimeoutException:
-                error = "timeout"
-            except httpx.HTTPError:
-                error = "unreachable"
+            except HueApiError as exc:  # network error or timeout (see HueClient.request)
+                error = "timeout" if exc.status == 504 else "unreachable"
             except ApiError:
                 raise  # not linked / refresh failed: the whole request fails
             if error:
@@ -102,4 +106,5 @@ class CommandSender:
         return results
 
     def recall_scene(self, scene_id: str) -> httpx.Response:
-        return self.put(f"scene/{scene_id}", {"recall": {"action": "active"}})
+        """Raises `HueApiError` when Hue cannot be reached in time."""
+        return self.put(f"scene/{scene_id}", {"recall": {"action": "active"}}, self._clock.monotonic() + self._budget)

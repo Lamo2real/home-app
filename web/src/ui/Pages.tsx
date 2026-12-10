@@ -10,6 +10,7 @@ import { Inspector } from './Inspector';
 
 export function RoomsPage() {
   const home = useApp((s) => s.home);
+  const status = useApp((s) => s.status);
   const selection = useApp((s) => s.selection);
   const store = useAppStore();
   const rooms = home?.rooms ?? [];
@@ -22,13 +23,16 @@ export function RoomsPage() {
         <header className="page-head">
           <div>
             <h1 className="page-title">Rooms</h1>
-            <p className="page-sub num">{onCount} of {home?.lights.length ?? 0} lights on</p>
+            {home && <p className="page-sub num">{onCount} of {home.lights.length} lights on</p>}
           </div>
-          <button className="btn" onClick={() => store.applyScene('off')} disabled={!onCount}>
-            <Power size={16} /> All off
-          </button>
+          {home && (
+            <button className="btn" onClick={() => store.applyScene('off')} disabled={!onCount}>
+              <Power size={16} /> All off
+            </button>
+          )}
         </header>
-        {!home ? <div className="empty">Loading your lights…</div> : (
+        {status === 'unlinked' ? <ConnectHue what="your rooms" /> : !home ? <div className="empty">Loading your lights…</div>
+          : !rooms.length && !home.lights.length ? <NoLamps /> : (
           <div className="room-grid">
             {rooms.map((r) => <RoomPanel key={r.id} room={r} />)}
             {unassigned.length > 0 && (
@@ -38,6 +42,24 @@ export function RoomsPage() {
         )}
       </div>
       {selection?.kind === 'light' && <Inspector lightId={selection.id} onClose={() => store.select(null)} />}
+    </div>
+  );
+}
+
+/** Signed in without a bridge: point to Settings instead of an empty or demo page. */
+function ConnectHue({ what }: { what: string }) {
+  return (
+    <div className="empty">
+      <span>Connect your Hue Bridge to see {what}.</span>
+      <button className="btn primary" onClick={() => navigate('/settings')}>Open Settings</button>
+    </div>
+  );
+}
+
+function NoLamps({ room }: { room?: boolean }) {
+  return (
+    <div className="empty">
+      No {room ? 'lamps in this room' : 'rooms or lamps on your bridge'} yet. Add them in the Philips Hue app, then come back.
     </div>
   );
 }
@@ -107,12 +129,15 @@ export function ScenesPage() {
   const home = useApp((s) => s.home);
   useApp((s) => s.customScenes);
   const mode = useApp((s) => s.mode);
+  const status = useApp((s) => s.status);
   const [scope, setScope] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const scenes = store.scenes;
   const active = useMemo(() => (home ? activeScene(scenes, home, scope) : null), [home, scenes, scope]);
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
   const scopeName = scope ? home?.rooms.find((r) => r.id === scope)?.name : 'Whole home';
+  // Scenes need lamps to act on; without them every card would silently do nothing.
+  const hasLights = !!home && (scope ? home.lights.some((l) => l.roomId === scope) : home.lights.length > 0);
 
   return (
     <div className="page">
@@ -122,7 +147,7 @@ export function ScenesPage() {
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
           </div>
-          <button className="btn" onClick={() => setNaming('')} disabled={!home}><Plus size={16} /> Save current</button>
+          <button className="btn" onClick={() => setNaming('')} disabled={!hasLights}><Plus size={16} /> Save current</button>
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">
@@ -138,8 +163,7 @@ export function ScenesPage() {
               e.preventDefault();
               const name = naming.trim();
               if (!name) return;
-              await store.saveCustomScene(store.captureScene(name, scope));
-              setNaming(null);
+              if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
             }}>
             <input className="input" autoFocus placeholder={`Name this scene for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={40} />
             <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={16} /> Save</button>
@@ -147,11 +171,15 @@ export function ScenesPage() {
           </form>
         )}
 
+        {status === 'unlinked' ? <ConnectHue what="and use scenes" />
+          : !home ? <div className="empty">Loading your lights…</div>
+          : !hasLights && <NoLamps room={!!scope} />}
+
         <div className="scene-grid">
           {scenes.map((s) => (
             <div key={s.id} style={{ position: 'relative' }}>
               <button className="scene-card" style={{ ['--sw' as string]: s.swatch, width: '100%' }} aria-pressed={active === s.id}
-                onClick={() => store.applyScene(s.id, scope)}>
+                disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
                 <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
                 <span>
                   <span className="scene-card-name" style={{ display: 'block' }}>{s.name}</span>
@@ -160,13 +188,13 @@ export function ScenesPage() {
               </button>
               {!s.builtIn && (
                 <button className="btn small ghost card-actions" style={{ position: 'absolute', top: 8, right: 8 }}
-                  aria-label={`Delete ${s.name}`} onClick={() => store.deleteCustomScene(s.id)}><Trash2 size={14} /></button>
+                  aria-label={`Delete ${s.name}`} onClick={() => void store.deleteCustomScene(s.id)}><Trash2 size={14} /></button>
               )}
             </div>
           ))}
         </div>
 
-        {mode === 'hue' && (
+        {mode === 'hue' && !!home && (
           <section className="section">
             <div className="section-head">
               <div>
@@ -217,14 +245,21 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
   const params = new URLSearchParams(location.search);
   const hueResult = params.get('hue');
 
+  // Back from Philips: the boot in main.tsx already ran on this load and saw the link. Only tidy the URL.
   useEffect(() => {
-    if (hueResult === 'linked') { void store.boot(); history.replaceState(null, '', '/settings'); }
-  }, [hueResult, store]);
+    if (hueResult === 'linked') history.replaceState(null, '', '/settings');
+  }, [hueResult]);
 
   const connect = async () => {
     setBusy(true); setError(null);
     try { location.assign(await store.provider.hueAuthorizeUrl()); }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not start the Hue connection.'); setBusy(false); }
+  };
+
+  const disconnect = async () => {
+    setBusy(true); setError(null);
+    try { await store.provider.unlinkHue(); location.reload(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not disconnect the Hue Bridge.'); setBusy(false); }
   };
 
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
@@ -250,13 +285,16 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
                 {onSignIn && <div style={{ marginTop: 14 }}><button className="btn primary" onClick={onSignIn}>Sign in</button></div>}
               </>
             ) : linked ? (
+              <>
               <div className="set-row">
                 <div>
                   <div className="set-label">{home?.bridge?.name ?? 'Hue Bridge'}</div>
                   <div className="set-help num">Connected{me?.hue.linkedAt ? ` since ${new Date(me.hue.linkedAt).toLocaleDateString()}` : ''} · {home?.lights.length ?? 0} lights in {home?.rooms.length ?? 0} rooms</div>
                 </div>
-                <button className="btn danger small" disabled={busy} onClick={async () => { setBusy(true); await store.provider.unlinkHue(); location.reload(); }}><Unlink size={14} /> Disconnect</button>
+                <button className="btn danger small" disabled={busy} onClick={disconnect}><Unlink size={14} /> Disconnect</button>
               </div>
+              {error && <p className="notice warn"><AlertTriangle size={16} /><span>{error}</span></p>}
+              </>
             ) : (
               <>
                 <p className="set-help" style={{ marginTop: 6 }}>Connect once and control every lamp from anywhere, through Philips' Hue cloud.</p>

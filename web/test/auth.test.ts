@@ -93,6 +93,31 @@ describe('in-app sign-in', () => {
     expect(again.email).toBe('me@example.com'); // kept for the sign-in field
   });
 
+  it('a throttled, failing or unreadable refresh keeps the session; only a definite no ends it', async () => {
+    const replies: ({ status?: number; json: unknown } | 'offline')[] = [
+      { status: 400, json: { __type: 'TooManyRequestsException' } },
+      { status: 400, json: { __type: 'LimitExceededException' } },
+      { status: 500, json: { __type: 'InternalErrorException' } },
+      { status: 502, json: 'not json at all' },
+      { status: 400, json: { __type: 'NotAuthorizedException', message: 'Password attempts exceeded' } },
+    ];
+    for (const reply of replies) {
+      localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'r', email: 'me@example.com' }));
+      const { fetcher } = fakeCognito(() => reply);
+      const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);
+      await expect(auth.accessToken(), JSON.stringify(reply)).rejects.toBeInstanceOf(AuthError);
+      expect(JSON.parse(localStorage.getItem('lumen.auth')!).refreshToken, JSON.stringify(reply)).toBe('r');
+      expect(auth.hasSession).toBe(true);
+    }
+    for (const type of ['NotAuthorizedException', 'UserNotFoundException']) {
+      localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'r', email: 'me@example.com' }));
+      const { fetcher } = fakeCognito(() => ({ status: 400, json: { __type: type, message: 'Refresh Token has been revoked' } }));
+      const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);
+      expect(await auth.accessToken()).toBeNull();
+      expect(auth.hasSession).toBe(false);
+    }
+  });
+
   it('an expired challenge step says so instead of blaming the password', async () => {
     const { fetcher } = fakeCognito(() => ({ status: 400, json: { __type: 'NotAuthorizedException', message: 'Invalid session for the user, session is expired.' } }));
     const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);

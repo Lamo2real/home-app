@@ -33,7 +33,7 @@ def _redirect(query: dict[str, str]) -> Response[str]:
 
 
 def _require_client() -> oauth.ClientConfig:
-    cfg = get_services().tokens.client_config()
+    cfg = get_services().tokens.client_config(fresh=True)  # rare, owner-only: never act on a stale copy
     if not cfg.configured:
         raise ApiError(
             409,
@@ -68,7 +68,7 @@ def callback() -> Response[str]:
     if sub is None:
         logger.info("hue callback with unknown or expired state")
         return _redirect({"hue": "error", "reason": "invalid_state"})
-    cfg = svc.tokens.client_config()
+    cfg = svc.tokens.client_config(fresh=True)  # the one-time state is already used up: no stale copy here
     if not cfg.configured:
         return _redirect({"hue": "error", "reason": "client_not_configured"})
     try:
@@ -104,6 +104,11 @@ def _hue_failure(exc: HueApiError) -> ApiError:
     if exc.status == 429:
         return ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
     if exc.status in (401, 403):
+        # A 401 here already survived a forced refresh (HueClient.request); a 403 means the application key
+        # was revoked (bridge reset, or removed in the Hue app). The stored link is dead: forget it so
+        # /api/me says `linked: false` and the app offers Connect again.
+        logger.warning("hue link revoked", extra={"status": exc.status, "resource": exc.path})
+        get_services().tokens.clear()
         return ApiError(409, "hue_not_linked", "Hue refused the authorisation. Connect Hue again.")
     return ApiError(502, "hue_unavailable", f"Hue answered {exc.status}.")
 
@@ -146,7 +151,11 @@ def recall(scene_id: str) -> Response[str]:
     claims(router)
     if not _ID.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
-    resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
+    try:
+        resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
+    except HueApiError as exc:  # timeout or network error
+        logger.warning("hue scene recall failed", extra={"status": exc.status})
+        raise _hue_failure(exc) from exc
     if resp.status_code == 404:
         raise ApiError(404, "not_found", "No such Hue scene.")
     if resp.status_code >= 400:

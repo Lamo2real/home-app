@@ -2,6 +2,10 @@
 
 `home-app/hue-client` is set by the owner (`scripts/set-hue-client.sh`); `home-app/hue-tokens` is
 written only by this Lambda. A secret with no value yet (Terraform creates both without one) reads as `{}`.
+
+Several warm containers can run at once and each has its own cache, so a write in one is not seen by the
+others until their copy expires. Empty values are never served from the cache (a new link or new client
+credentials show up at once everywhere), and the cache is short so an unlink reaches every container quickly.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from home_api.clock import Clock
 if TYPE_CHECKING:
     from mypy_boto3_secretsmanager import SecretsManagerClient
 
-CACHE_SECONDS = 300.0
+CACHE_SECONDS = 30.0
 
 
 class SecretsStore:
@@ -27,7 +31,8 @@ class SecretsStore:
 
     def get_json(self, secret_id: str, *, fresh: bool = False) -> dict[str, Any]:
         cached = self._cache.get(secret_id)
-        if not fresh and cached and self._clock.monotonic() - cached[0] < CACHE_SECONDS:
+        # `cached[1]` is falsy for `{}`: a missing value is always read again, never cached.
+        if not fresh and cached and cached[1] and self._clock.monotonic() - cached[0] < CACHE_SECONDS:
             return cached[1]
         try:
             raw = self._client.get_secret_value(SecretId=secret_id).get("SecretString") or "{}"

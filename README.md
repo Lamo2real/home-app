@@ -25,10 +25,11 @@ npm install
 npm run dev                 # web app on :5173 (demo mode without /config.json)
 npm test                    # web unit tests
 npm run test:e2e            # browser tests: iPhone 17, MacBook Pro 14" and 16", 32" monitor; screenshots in review/
+scripts/tests/run.sh        # owner scripts, offline (fake aws/terraform)
 cd api && uv run pytest     # API tests
 ```
 
-Every pull request runs the **Check** workflow (web, API, Terraform). Pushes to `main` deploy through **Deploy** with GitHub OIDC; no AWS keys are stored in GitHub.
+Every pull request runs the **Check** workflow (web unit and browser tests, API, scripts, Terraform). Pushes to `main` deploy through **Deploy**, which runs the same Check first and deploys only if it passes, through GitHub OIDC; no AWS keys are stored in GitHub. Sign-in is Lumen's own screen against Cognito (no hosted login page). Owner setup, the `awslab` MFA profile and connecting the bridge: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Status
 

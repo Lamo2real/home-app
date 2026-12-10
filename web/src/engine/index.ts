@@ -23,9 +23,11 @@ export type House = {
   focusRoom(roomId: string | null): void;
   setEditMode(on: boolean): void;
   setActive(active: boolean): void;
-  beginDrag(fixtureId: string): void;
+  /** Start dragging a lamp; pass the pointer so the lamp keeps its offset under the finger. */
+  beginDrag(fixtureId: string, clientX?: number, clientY?: number): void;
   dragTo(clientX: number, clientY: number): void;
-  endDrag(): void;
+  /** Ends a drag. Emits 'move' (and returns true) only if the lamp actually moved. */
+  endDrag(): boolean;
   resetView(): void;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
@@ -43,6 +45,11 @@ export const SKIES: Record<TimeOfDay, Sky> = {
 };
 
 const GAIN: Record<string, number> = { ceiling: 7, pendant: 5, floor_lamp: 4.5, table_lamp: 2.4, strip: 2.6, spot: 3.2, bulb: 4 };
+/** Canvas resolution for this screen: capped so 3x phones and big monitors stay cheap. */
+export function pixelRatioFor(devicePixelRatio: number, quality: Quality): number {
+  return Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
+}
+
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -54,7 +61,7 @@ export async function createHouse(
 ): Promise<House> {
   const quality: Quality = opts.quality ?? 'high';
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.5));
+  renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -354,6 +361,7 @@ export async function createHouse(
     toNdc(e.clientX, e.clientY);
     const hits = raycaster.intersectObjects(world.children, true);
     for (const hit of hits) {
+      if (!hit.object.visible) continue; // raycasting ignores `visible`; hidden things must not be picked
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData?.kind) o = o.parent;
       if (!o) continue;
@@ -368,40 +376,60 @@ export async function createHouse(
 
   // ---------- edit: drag a lamp across the floor ----------
 
+  // The pointer is projected onto a level plane at the hotspot's own height (the lamp's light
+  // source), not the floor: under the angled camera a floor hit lands metres behind a ceiling lamp.
   let dragging: FixtureView | null = null;
+  let grab: { dx: number; dz: number } | null = null;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
 
-  function beginDrag(fixtureId: string) {
+  function pointerOnPlane(clientX: number, clientY: number) {
+    toNdc(clientX, clientY);
+    return raycaster.ray.intersectPlane(plane, hit);
+  }
+
+  function beginDrag(fixtureId: string, clientX?: number, clientY?: number) {
     dragging = views.get(fixtureId) ?? null;
     controls.enabled = !dragging;
+    grab = null;
+    if (!dragging) return;
+    plane.constant = -dragging.source.y;
+    if (clientX !== undefined && clientY !== undefined && pointerOnPlane(clientX, clientY)) {
+      grab = { dx: dragging.group.position.x - hit.x, dz: dragging.group.position.z - hit.z };
+    }
   }
 
   function dragTo(clientX: number, clientY: number) {
     if (!dragging) return;
-    toNdc(clientX, clientY);
-    if (!raycaster.ray.intersectPlane(plane, hit)) return;
-    hit.x = THREE.MathUtils.clamp(hit.x, bounds.min.x + 0.15, bounds.max.x - 0.15);
-    hit.z = THREE.MathUtils.clamp(hit.z, bounds.min.z + 0.15, bounds.max.z - 0.15);
-    dragging.group.position.x = hit.x;
-    dragging.group.position.z = hit.z;
-    dragging.source.set(hit.x, dragging.group.position.y + sourceOffset(dragging.fixture.kind), hit.z);
+    if (!pointerOnPlane(clientX, clientY)) return;
+    // No grab point from beginDrag: keep the lamp where it was relative to the first move.
+    grab ??= { dx: dragging.group.position.x - hit.x, dz: dragging.group.position.z - hit.z };
+    const x = THREE.MathUtils.clamp(hit.x + grab.dx, bounds.min.x + 0.15, bounds.max.x - 0.15);
+    const z = THREE.MathUtils.clamp(hit.z + grab.dz, bounds.min.z + 0.15, bounds.max.z - 0.15);
+    dragging.group.position.x = x;
+    dragging.group.position.z = z;
+    dragging.source.set(x, dragging.group.position.y + sourceOffset(dragging.fixture.kind), z);
     anchorsDirty = true;
     requestRender();
   }
 
-  function endDrag() {
+  function endDrag(): boolean {
     const v = dragging;
     dragging = null;
+    grab = null;
     controls.enabled = true;
-    if (!v) return;
+    if (!v) return false;
     const p = v.group.position;
+    const [x0, , z0] = v.fixture.position;
+    // A tap (or a wobble under the threshold) is not a move: nothing to save.
+    if (Math.abs(p.x - x0) < 0.005 && Math.abs(p.z - z0) < 0.005) return false;
     const position: [number, number, number] = [round2(p.x), round2(p.y), round2(p.z)];
     const room = layout.rooms.find((r) => pointInPolygon([p.x, p.z], r.polygon));
     v.fixture = { ...v.fixture, position, roomId: room?.id ?? v.fixture.roomId };
     renderer.shadowMap.needsUpdate = true;
     emit('move', { fixtureId: v.fixture.id, position, roomId: room?.id ?? null });
     requestRender();
+    return true;
   }
 
   // ---------- size ----------
@@ -413,6 +441,8 @@ export async function createHouse(
     if (!w || !h) return;
     const first = !framed;
     framed = true;
+    const pr = pixelRatioFor(window.devicePixelRatio, quality);
+    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = `${w}px`;
     renderer.domElement.style.height = `${h}px`;
@@ -423,9 +453,44 @@ export async function createHouse(
     requestRender();
   });
 
+  // Moving the window to a screen with another pixel density (or zooming) changes
+  // devicePixelRatio without resizing the element, so the observer above never hears of it.
+  let dprQuery: MediaQueryList | null = null;
+  const onDprChange = () => {
+    dprQuery?.removeEventListener('change', onDprChange);
+    dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`) ?? null;
+    dprQuery?.addEventListener('change', onDprChange);
+    const pr = pixelRatioFor(window.devicePixelRatio, quality);
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    if (disposed || !w || !h || renderer.getPixelRatio() === pr) return;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h, false);
+    renderer.shadowMap.needsUpdate = true;
+    anchorsDirty = true;
+    requestRender();
+  };
+
+  // iOS drops the GL context when the PWA is backgrounded or memory is tight. three rebuilds its
+  // state on restore but draws nothing, and rendering here is on demand: redraw, shadows included.
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  const onContextRestored = () => {
+    renderer.shadowMap.needsUpdate = true;
+    anchorsDirty = true;
+    requestRender();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
   build(opts.layout);
   setTimeOfDay(opts.timeOfDay ?? 'night');
-  ro.observe(el);
+  // device-pixel-content-box also fires when only the pixel density changes (Chromium, Firefox);
+  // Safari does not know it and throws, so it falls back to the CSS box plus the media query.
+  try { ro.observe(el, { box: 'device-pixel-content-box' }); } catch { ro.observe(el); }
+  onDprChange();
 
   const house: House = {
     setLayout(next) {
@@ -441,7 +506,8 @@ export async function createHouse(
     setActive(a) {
       active = a;
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
-      if (a) { anchorsDirty = true; requestRender(); }
+      // Shadows too: a context restored while hidden comes back with empty shadow maps.
+      if (a) { renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender(); }
     },
     beginDrag, dragTo, endDrag,
     resetView() { flyTo(homeView()); },
@@ -455,9 +521,12 @@ export async function createHouse(
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
+      dprQuery?.removeEventListener('change', onDprChange);
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       disposeTree(scene);
       renderer.dispose();
       renderer.domElement.remove();

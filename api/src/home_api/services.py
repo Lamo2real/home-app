@@ -9,13 +9,11 @@ import httpx
 
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
-from home_api.hue.client import HueClient
+from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
 from home_api.secrets import SecretsStore
 from home_api.store import Store
 from home_api.users import UserDirectory
-
-HUE_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 
 
 @dataclass
@@ -47,7 +45,7 @@ def build_services(settings: Settings, clock: Clock | None = None, http: httpx.C
         store=Store(boto3.client("dynamodb", region_name=region), settings.table_name, clock),
         secrets=secrets,
         tokens=tokens,
-        hue=HueClient(http, tokens),
+        hue=HueClient(http, tokens, clock),
         http=http,
         users=UserDirectory(
             boto3.client("cognito-idp", region_name=region) if settings.user_pool_id else None,

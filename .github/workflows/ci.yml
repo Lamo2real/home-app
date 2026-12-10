@@ -1,22 +1,26 @@
 name: Check
 
-# Runs on every pull request. Make the "check" job required in branch protection for main.
+# Runs on every pull request and branch push, and is called by Deploy (deploy.yml) before every
+# deploy, so the same checks gate production. Make the "check" job required in branch protection for main.
 on:
   pull_request:
   push:
     branches-ignore: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
+# When called from Deploy, github.workflow is "Deploy", so a deploy's checks never share a group with
+# (or get cancelled by) a branch/PR run. Runs gating a deploy of main are never cancelled.
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -33,6 +37,13 @@ jobs:
         working-directory: web
       - name: Browser tests (iPhone 17, MacBook 14/16, 32-inch)
         run: npm run test:e2e
+      - name: Upload browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -55,6 +66,10 @@ jobs:
           uv run ruff format --check
           uv run mypy src
           uv run pytest
+
+      # ---- Owner scripts: offline, fake aws/terraform on PATH ----
+      - name: Script tests
+        run: scripts/tests/run.sh
 
       # ---- Infrastructure: offline checks, no AWS credentials ----
       - uses: hashicorp/setup-terraform@v4

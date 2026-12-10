@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time AWS + GitHub setup. Run by the owner with ADMIN credentials for the target account, e.g.
-#   aws sso login --profile home-admin && AWS_PROFILE=home-admin scripts/bootstrap-aws.sh
+#   AWS_PROFILE=awslab scripts/bootstrap-aws.sh        (the lab account; asks for the MFA code once)
 # Creates (infra/bootstrap): the Terraform state bucket, the GitHub OIDC provider and the
 # least-privilege deploy role. Then sets the GitHub repo variables and the `production` environment.
 # Optional: EXISTING_OIDC_PROVIDER_ARN=arn:aws:iam::<acct>:oidc-provider/token.actions.githubusercontent.com
@@ -10,6 +10,8 @@ REPO="${GITHUB_REPO:-Lamo2real/home-app}"
 REGION="eu-north-1"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TF_DIR="$ROOT/infra/bootstrap"
+# shellcheck source=SCRIPTDIR/lib/aws-session.sh
+source "$ROOT/scripts/lib/aws-session.sh"
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -18,6 +20,8 @@ for cmd in aws terraform gh; do
 done
 
 step "Checking AWS credentials"
+# Terraform cannot prompt for MFA: hand it the CLI's temporary credentials instead of the profile.
+use_plain_aws_credentials
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 echo "Account: $ACCOUNT  Region: $REGION"
 if [[ "${ASSUME_YES:-}" != "1" ]]; then

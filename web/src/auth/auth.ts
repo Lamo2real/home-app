@@ -39,6 +39,9 @@ const MESSAGES: Record<string, string> = {
   network: 'No connection. Check your internet and try again.',
 };
 
+/** Refresh failures that mean the session is really over (revoked, expired, user gone). */
+const SESSION_ENDED = new Set(['NotAuthorizedException', 'UserNotFoundException', 'refresh']);
+
 function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
 }
@@ -156,8 +159,8 @@ export class Auth {
 
   /**
    * A valid access token, refreshing silently when needed. Null when signed out (no session, or
-   * Cognito rejected the refresh token). Throws AuthError('network') when offline: the session is
-   * still good and is kept for the next try.
+   * Cognito rejected the refresh token). Throws AuthError when the refresh couldn't be checked
+   * (offline, throttled, Cognito down): the session is still good and is kept for the next try.
    */
   async accessToken(): Promise<string | null> {
     if (this.tokens && this.tokens.expiresAt > Date.now()) return this.tokens.accessToken;
@@ -172,7 +175,11 @@ export class Auth {
         return this.tokens!.accessToken;
       })
       .catch((e: unknown) => {
-        if (e instanceof AuthError && e.code === 'network') throw e;
+        // Only a definite "no" from Cognito ends the session. Throttling, Cognito 5xx and
+        // unreadable replies are passing trouble: keep the refresh token for the next try.
+        if (!(e instanceof AuthError && SESSION_ENDED.has(e.code))) {
+          throw e instanceof AuthError ? e : new AuthError('network', MESSAGES.network!);
+        }
         this.clear({ keepEmail: true });
         return null;
       })

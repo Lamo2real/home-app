@@ -489,6 +489,9 @@ export function buildFixture(f: Fixture, withLight: boolean): FixtureView {
   pool.scale.set(size, size, 1);
   pool.position.y = -f.position[1] + 0.012;
   pool.renderOrder = 2;
+  // Decoration only. It lies just above the floor and reaches through walls, so if it were
+  // pickable a floor tap near any lamp would select the lamp instead of the room.
+  pool.raycast = () => {};
   group.add(pool);
 
   let light: THREE.PointLight | null = null;
