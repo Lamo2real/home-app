@@ -1,7 +1,8 @@
 """DynamoDB single table (pk/sk, TTL attribute `ttl`).
 
 Items:
-- `HOME#default` / `LAYOUT`        HomeLayout as JSON in `doc`, optimistic `version`
+- `HOME#default` / `LAYOUT`        HomeLayout as zlib-compressed JSON in `docz` (older items: plain JSON in
+                                   `doc`), optimistic `version`
 - `HOME#default` / `SCENE#<id>`    custom AppScene as JSON in `doc`
 - `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `ttl` 10 minutes ahead
 
@@ -11,6 +12,7 @@ Documents are stored as JSON strings so floats (xy, positions) never need Decima
 from __future__ import annotations
 
 import json
+import zlib
 from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
@@ -23,6 +25,12 @@ if TYPE_CHECKING:
 
 HOME_PK = "HOME#default"
 OAUTH_STATE_TTL = 600
+# DynamoDB items are capped at 400 KB (409,600 bytes, names and values together). The compressed layout
+# gets 400,000 bytes; pk, sk, version and the attribute names stay well under the remaining 9,600. The
+# list caps in models.py alone cannot keep a layout under this (1000 furniture with UUID ids is ~440 KB of
+# JSON), so the layout is compressed (a full-caps layout with UUID ids and centimetre values is ~130 KB) and anything
+# still over the limit is refused with a 400 instead of failing in DynamoDB.
+MAX_LAYOUT_STORED_BYTES = 400_000
 
 
 def _code(exc: ClientError) -> str:
@@ -42,7 +50,8 @@ class Store:
         ).get("Item")
         if not item:
             return None
-        doc: dict[str, Any] = json.loads(item["doc"]["S"])
+        raw = zlib.decompress(item["docz"]["B"]) if "docz" in item else item["doc"]["S"].encode()
+        doc: dict[str, Any] = json.loads(raw)
         doc["version"] = int(item["version"]["N"])
         return doc
 
@@ -50,6 +59,11 @@ class Store:
         """Save when the stored version equals `layout.version` (or nothing is stored yet). Returns version + 1."""
         expected = int(layout["version"])
         saved = {**layout, "version": expected + 1}
+        docz = zlib.compress(json.dumps(saved, separators=(",", ":")).encode(), 9)
+        if len(docz) > MAX_LAYOUT_STORED_BYTES:
+            raise ApiError(
+                400, "layout_too_large", "The layout is too large to save. Remove some walls, rooms or furniture."
+            )
         try:
             self._db.put_item(
                 TableName=self._table,
@@ -57,7 +71,7 @@ class Store:
                     "pk": {"S": HOME_PK},
                     "sk": {"S": "LAYOUT"},
                     "version": {"N": str(expected + 1)},
-                    "doc": {"S": json.dumps(saved, separators=(",", ":"))},
+                    "docz": {"B": docz},
                 },
                 ConditionExpression="attribute_not_exists(pk) OR #v = :v",
                 ExpressionAttributeNames={"#v": "version"},

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandResult, HomeLayout, LightCommand } from '../../shared/contract';
 import { ProviderError } from '../src/providers/types';
+import { deleteFixture, linkFixture } from '../src/lib/layout-edit';
 import { rebaseLayout, sendFailureReason, Store } from '../src/state/store';
-import { deferred, FakeHue, hueHome } from './fake-provider';
+import { deferred, FakeHue, hueHome, light } from './fake-provider';
 
 const unavailable = () => new ProviderError('hue_unavailable', 'Hue answered 502.', 502);
 const notLinked = () => new ProviderError('hue_not_linked', 'Hue is not connected.', 409);
@@ -465,5 +466,85 @@ describe('scenes (findings 15, 26)', () => {
     s.applyScene('reading');
     expect(s.get().message).toMatch(/no lamps/i);
     expect(p.calls.send ?? 0).toBe(0);
+  });
+});
+
+describe('auto-placement never undoes the owner\'s lamp edits', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, String(v)); },
+      removeItem: (k: string) => { data.delete(k); },
+      clear: () => data.clear(),
+    });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  const lampFor = (s: Store, id: string) => s.get().layout.fixtures.find((f) => f.hueLightId === id);
+
+  it('places every light on the starting layout', async () => {
+    const { s } = await booted();
+    expect(lampFor(s, 'l1')).toBeDefined();
+    expect(lampFor(s, 'l2')).toBeDefined();
+  });
+
+  it('a deleted lamp stays deleted after the next poll; its light waits unplaced', async () => {
+    const { s } = await booted();
+    const lamp = lampFor(s, 'l1')!;
+    const count = s.get().layout.fixtures.length;
+    expect(s.editLayout((l) => deleteFixture(l, lamp.id))).toBe(true);
+    await s.refresh();
+    expect(lampFor(s, 'l1')).toBeUndefined();
+    expect(s.get().layout.fixtures).toHaveLength(count - 1);
+    // Undo brings it back, as the owner's own step.
+    s.undoLayout();
+    expect(lampFor(s, 'l1')!.id).toBe(lamp.id);
+  });
+
+  it('an unlinked lamp stays unlinked after the next poll', async () => {
+    const { s } = await booted();
+    const lamp = lampFor(s, 'l2')!;
+    s.editLayout((l) => linkFixture(l, lamp.id, null));
+    await s.refresh();
+    expect(s.get().layout.fixtures.find((f) => f.id === lamp.id)!.hueLightId).toBeUndefined();
+    expect(lampFor(s, 'l2')).toBeUndefined();
+  });
+
+  it('an empty plan gets no lamps from the next poll', async () => {
+    const { s } = await booted();
+    s.clearLayout();
+    await s.refresh();
+    expect(s.get().layout.fixtures).toEqual([]);
+  });
+
+  it('a bulb added to the bridge after the owner edited the plan is still placed, once', async () => {
+    const { s, p } = await booted();
+    const lamp = lampFor(s, 'l1')!;
+    s.editLayout((l) => deleteFixture(l, lamp.id));
+    p.home = hueHome([light('l1'), light('l2'), light('l3')]);
+    await s.refresh();
+    expect(lampFor(s, 'l3')).toBeDefined();
+    expect(lampFor(s, 'l1')).toBeUndefined();
+    s.editLayout((l) => deleteFixture(l, lampFor(s, 'l3')!.id));
+    await s.refresh();
+    expect(lampFor(s, 'l3')).toBeUndefined();
+  });
+
+  it('what was seen is remembered across loads (per bridge)', async () => {
+    const { s, p } = await booted();
+    s.editLayout((l) => deleteFixture(l, lampFor(s, 'l1')!.id));
+    await vi.advanceTimersByTimeAsync(800); // saved, placeholder false
+    const next = new Store(p);
+    next.setVisible(false);
+    await next.boot();
+    expect(next.get().layout.placeholder).toBe(false);
+    expect(next.get().layout.fixtures.some((f) => f.hueLightId === 'l1')).toBe(false);
+    // Known from the last load, so a new bulb is recognised as new.
+    p.home = hueHome([light('l1'), light('l2'), light('l3')]);
+    await next.refresh();
+    expect(next.get().layout.fixtures.some((f) => f.hueLightId === 'l3')).toBe(true);
+    expect(next.get().layout.fixtures.some((f) => f.hueLightId === 'l1')).toBe(false);
   });
 });

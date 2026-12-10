@@ -1,10 +1,11 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, TimeOfDay,
+  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, TimeOfDay, Wall,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
+import { elementExists, emptyLayout, History, JOIN_TOLERANCE, roomAt, updateRoom, type ElementRef } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 
@@ -26,11 +27,16 @@ export type AppState = {
   focusRoom: string | null;        // layout room id
   timeOfDay: TimeOfDay;
   editMode: boolean;
+  /** Element selected on the Plan (docs/LAYOUT-EDITOR.md). */
+  planSelection: ElementRef | null;
+  layoutHistory: { canUndo: boolean; canRedo: boolean };
   lastSync: number | null;
   online: boolean;
 };
 
 const CONFIRM_TIMEOUT = 4000;
+/** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
+export const OFFERED_KEY = 'lumen.hue.offered';
 
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget> };
@@ -48,40 +54,184 @@ export function sendFailureReason(e: unknown): string | null {
   return 'unavailable';
 }
 
-const fixtureKey = (f: HomeLayout['fixtures'][number]) => JSON.stringify([f.position, f.roomId, f.hueLightId ?? null]);
+/** Stable JSON (sorted keys), so equal values compare equal whatever order their keys were set in. */
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+type Keyed = { id: string };
+
+/**
+ * Three-way merge of one id'd collection: what `local` deleted, added or changed since `base`
+ * is applied to `next` (the server's copy), field by field, so the other device's edits to other
+ * fields and other items survive. An item the other device deleted stays deleted, even if it
+ * was changed here. `added` can adjust an item added here before it joins (never drops it).
+ */
+function mergeById<T extends Keyed>(
+  base: T[] | undefined, local: T[], next: T[],
+  opts: { skipField?: (key: string) => boolean; added?: (item: T) => T } = {},
+): { items: T[]; changed: { item: T; before: T | undefined }[] } {
+  const baseById = new Map((base ?? []).map((x) => [x.id, x]));
+  const localIds = new Set(local.map((x) => x.id));
+  // Deleted here: gone from the server's copy too.
+  let items = base ? next.filter((x) => !(baseById.has(x.id) && !localIds.has(x.id))) : next.slice();
+  const changed: { item: T; before: T | undefined }[] = [];
+  for (const item of local) {
+    const before = baseById.get(item.id);
+    if (before && canon(before) === canon(item)) continue; // untouched here
+    const i = items.findIndex((x) => x.id === item.id);
+    if (i >= 0) {
+      const there = { ...items[i]! } as Record<string, unknown>;
+      const mine = item as unknown as Record<string, unknown>;
+      const was = (before ?? {}) as Record<string, unknown>;
+      for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
+        if (opts.skipField?.(key) || canon(mine[key]) === canon(was[key])) continue;
+        if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
+      }
+      items = items.slice();
+      items[i] = there as unknown as T;
+      changed.push({ item, before });
+    } else if (!before) {
+      const copy = structuredClone(item);
+      items = [...items, opts.added ? opts.added(copy) : copy]; // added here
+      changed.push({ item, before });
+    }
+  }
+  return { items, changed };
+}
+
+const sameEnds = (x: Wall, y: Wall) =>
+  Math.hypot(x.a[0] - y.a[0], x.a[1] - y.a[1]) <= JOIN_TOLERANCE && Math.hypot(x.b[0] - y.b[0], x.b[1] - y.b[1]) <= JOIN_TOLERANCE;
+/**
+ * Could `y` be `x` after one edit? Every single edit keeps an end where it was (dragging the
+ * other end, length, angle, thickness, height, doors) or keeps length and direction (moving it).
+ */
+const editedFrom = (x: Wall, y: Wall) =>
+  [x.a, x.b].some((p) => [y.a, y.b].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= JOIN_TOLERANCE))
+  || Math.hypot((x.b[0] - x.a[0]) - (y.b[0] - y.a[0]), (x.b[1] - x.a[1]) - (y.b[1] - y.a[1])) <= JOIN_TOLERANCE;
+
+/**
+ * Walls have no ids, so a wall is matched by its content, then by where it stands. What this
+ * device changed since `base` is applied to `next` (the server's copy) in place, field by field:
+ * moving a wall here while the other device put a door in it gives one wall, moved, with the
+ * door, at the index it had. A wall deleted here goes; one added here is appended; one the other
+ * device deleted (or moved too) stays as the other device left it.
+ */
+export function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall[] {
+  if (!base) {
+    // No common copy: keep the server's walls and add the ones it doesn't have.
+    const have = new Map<string, number>();
+    for (const w of next) have.set(canon(w), (have.get(canon(w)) ?? 0) + 1);
+    const out = next.slice();
+    for (const w of local) {
+      const k = canon(w);
+      const n = have.get(k) ?? 0;
+      if (n > 0) have.set(k, n - 1); else out.push(structuredClone(w));
+    }
+    return out;
+  }
+  const baseKeys = base.map(canon), localKeys = local.map(canon), nextKeys = next.map(canon);
+  // Pair each base wall with the local wall that is still the same (same index first).
+  const usedLocal = new Set<number>();
+  const kept = base.map((_, i) => {
+    if (localKeys[i] === baseKeys[i] && !usedLocal.has(i)) { usedLocal.add(i); return true; }
+    return false;
+  });
+  base.forEach((_, i) => {
+    if (kept[i]) return;
+    const j = localKeys.findIndex((k, x) => !usedLocal.has(x) && k === baseKeys[i]);
+    if (j >= 0) { usedLocal.add(j); kept[i] = true; }
+  });
+  const added = local.map((_, j) => j).filter((j) => !usedLocal.has(j));
+  // A base wall gone here was deleted, or changed into one of the added walls that it could have
+  // become in one edit: the one at its index first (edits keep a wall's index), else any.
+  const pairedLocal = new Set<number>();
+  const changedTo = new Map<number, number>();
+  base.forEach((bw, i) => {
+    if (kept[i]) return;
+    const same = added.includes(i) && !pairedLocal.has(i) && editedFrom(bw, local[i]!) ? i : -1;
+    const j = same >= 0 ? same : added.find((x) => !pairedLocal.has(x) && editedFrom(bw, local[x]!)) ?? -1;
+    if (j >= 0) { pairedLocal.add(j); changedTo.set(i, j); }
+  });
+
+  const out: (Wall | null)[] = next.slice();
+  const usedNext = new Set<number>();
+  base.forEach((bw, i) => {
+    if (kept[i]) return;
+    // The server's copy of this wall: unchanged there, else changed there but still in place.
+    let at = nextKeys.findIndex((k, x) => !usedNext.has(x) && out[x] && k === baseKeys[i]);
+    if (at < 0) at = next.findIndex((w, x) => !usedNext.has(x) && out[x] && sameEnds(w, bw));
+    if (at < 0) return; // the other device deleted or moved it: its change stands
+    usedNext.add(at);
+    const j = changedTo.get(i);
+    if (j === undefined) { out[at] = null; return; } // deleted here
+    const there = { ...next[at]! } as Record<string, unknown>;
+    const mine = local[j]! as unknown as Record<string, unknown>;
+    const was = bw as unknown as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
+      if (canon(mine[key]) === canon(was[key])) continue; // not changed here: the server's value stands
+      if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
+    }
+    out[at] = there as unknown as Wall;
+  });
+  const result = out.filter((w): w is Wall => w !== null);
+  for (const j of added) if (!pairedLocal.has(j)) result.push(structuredClone(local[j]!));
+  return result;
+}
 
 /**
  * Re-applies what changed locally since `base` (the last copy the server had) onto `fresh`
- * (what the server has now), so a genuine conflict keeps both devices' edits.
+ * (what the server has now), so a genuine conflict keeps both devices' edits: additions and
+ * deletions of walls, rooms, furniture and lamps, and changed fields of each. A Hue light shown
+ * by a lamp on the server is not taken over by a lamp linked here (a lamp added here is still
+ * added, unlinked); a Hue room linked here is taken from any other model room.
  */
 export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: HomeLayout): HomeLayout {
   const next = structuredClone(fresh);
-  const baseFixtures = new Map(base?.fixtures.map((f) => [f.id, f]) ?? []);
-  const baseRooms = new Map(base?.rooms.map((r) => [r.id, r]) ?? []);
-  for (const f of local.fixtures) {
-    const before = baseFixtures.get(f.id);
-    if (before && fixtureKey(before) === fixtureKey(f)) continue; // untouched here
-    const there = next.fixtures.find((x) => x.id === f.id);
-    if (there) {
-      there.position = f.position;
-      there.roomId = f.roomId;
-      if (f.hueLightId && !next.fixtures.some((x) => x !== there && x.hueLightId === f.hueLightId)) there.hueLightId = f.hueLightId;
-      else if (!f.hueLightId) delete there.hueLightId;
-    } else if (!before && !(f.hueLightId && next.fixtures.some((x) => x.hueLightId === f.hueLightId))) {
-      next.fixtures.push(structuredClone(f)); // added here (e.g. a newly placed lamp)
-    }
+  if (base) {
+    if (local.name !== base.name) next.name = local.name;
+    if (local.placeholder !== base.placeholder) next.placeholder = local.placeholder;
   }
-  for (const r of local.rooms) {
-    const before = baseRooms.get(r.id);
-    if (before && (before.hueRoomId ?? null) === (r.hueRoomId ?? null)) continue;
-    const there = next.rooms.find((x) => x.id === r.id);
-    if (!there) continue;
-    if (r.hueRoomId) {
-      for (const o of next.rooms) if (o !== there && o.hueRoomId === r.hueRoomId) delete o.hueRoomId;
-      there.hueRoomId = r.hueRoomId;
-    } else delete there.hueRoomId;
+  if (local.walls || fresh.walls) next.walls = mergeWalls(base?.walls, local.walls ?? [], next.walls ?? []);
+  if (local.furniture || fresh.furniture) next.furniture = mergeById(base?.furniture, local.furniture ?? [], next.furniture ?? []).items;
+
+  // Lamps: links are applied after every other change, and only to a light no other lamp shows.
+  // A lamp added here always joins (with its exact place); its link follows below, if the light is free.
+  const fixtures = mergeById(base?.fixtures, local.fixtures ?? [], next.fixtures ?? [], {
+    skipField: (k) => k === 'hueLightId',
+    added: (f) => (({ hueLightId: _d, ...rest }) => rest)(f),
+  });
+  let fx = fixtures.items;
+  const relinks = fixtures.changed.filter(({ item, before }) => (before?.hueLightId ?? null) !== (item.hueLightId ?? null));
+  for (const { item } of relinks.filter(({ item }) => !item.hueLightId)) {
+    fx = fx.map((x) => (x.id === item.id && x.hueLightId ? (({ hueLightId: _d, ...rest }) => rest)(x) : x));
   }
+  for (const { item } of relinks.filter(({ item }) => item.hueLightId)) {
+    if (fx.some((x) => x.id !== item.id && x.hueLightId === item.hueLightId)) continue;
+    fx = fx.map((x) => (x.id === item.id ? { ...x, hueLightId: item.hueLightId } : x));
+  }
+  if (local.fixtures || fresh.fixtures) next.fixtures = fx;
+
+  // Rooms: a Hue room linked here is unlinked from every other model room.
+  const rooms = mergeById(base?.rooms, local.rooms ?? [], next.rooms ?? []);
+  let rs = rooms.items;
+  for (const { item, before } of rooms.changed) {
+    if (!item.hueRoomId || (before?.hueRoomId ?? null) === item.hueRoomId) continue;
+    rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
+  }
+  if (local.rooms || fresh.rooms) next.rooms = rs;
   return next;
+}
+
+/** Same layout content (a save only changes the version, keeping every part). */
+function sameContent(a: HomeLayout, b: HomeLayout): boolean {
+  return a === b || (a.rooms === b.rooms && a.walls === b.walls && a.fixtures === b.fixtures
+    && a.furniture === b.furniture && a.name === b.name && a.placeholder === b.placeholder);
 }
 
 function defaultTimeOfDay(d = new Date()): TimeOfDay {
@@ -112,7 +262,11 @@ export class Store {
   private saveAgain = false;
   /** The layout as the server last confirmed it; local edits are rebased from here on a conflict. */
   private savedLayout: HomeLayout | null = null;
+  /** Undo history of layout edits; anything else that changes the layout is carried into it. */
+  private history: History;
   private visible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+  /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
+  private offered = new Map<string, Set<string>>();
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     this.state = {
@@ -129,9 +283,12 @@ export class Store {
       focusRoom: null,
       timeOfDay: defaultTimeOfDay(),
       editMode: false,
+      planSelection: null,
+      layoutHistory: { canUndo: false, canRedo: false },
       lastSync: null,
       online: typeof navigator === 'undefined' ? true : navigator.onLine,
     };
+    this.history = new History(this.state.layout);
   }
 
   get = () => this.state;
@@ -186,6 +343,7 @@ export class Store {
       // only what this device changed on top of it wins over another device's first save.
       this.savedLayout = layout ?? this.savedLayout ?? initial;
       this.set({ layout: initial, customScenes: scenes });
+      this.resetHistory();
       // Store the starting layout so later loads find one (debounced: a first placement joins it).
       if (!layout && this.provider.kind === 'hue') this.queueLayoutSave();
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
@@ -279,10 +437,37 @@ export class Store {
     }
     let layout = this.state.layout;
     if (home.source === 'hue') {
-      const placed = placeLights(layout, home);
+      const placed = placeLights(layout, home, this.lightsToPlace(layout, home));
       if (placed.changed) { layout = placed.layout; this.queueLayoutSave(); }
     }
     this.set({ home, pending, failed, layout, lastSync: now });
+  }
+
+  /**
+   * Which Hue lights auto-placement may give a lamp: every light while the layout is still the
+   * starting copy; after the owner has edited it, only lights this bridge never reported before
+   * (a bulb added since). A lamp the owner deleted or unlinked is never brought back: its light
+   * waits in the Plan's lamp picker. Null: every light.
+   */
+  private lightsToPlace(layout: HomeLayout, home: HomeState): Set<string> | null {
+    const key = `${OFFERED_KEY}.${home.bridge?.id ?? this.state.me?.hue.bridgeId ?? 'bridge'}`;
+    let seen: Set<string> | null = this.offered.get(key) ?? null;
+    if (!seen) {
+      try {
+        const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+        const ids: unknown = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(ids)) seen = new Set(ids.filter((x): x is string => typeof x === 'string'));
+      } catch { /* unreadable: treated as never seen */ }
+    }
+    const ids = home.lights.map((l) => l.id);
+    const all = new Set([...(seen ?? []), ...ids]);
+    if (!seen || all.size !== seen.size) {
+      this.offered.set(key, all);
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify([...all])); } catch { /* private mode: kept in memory */ }
+    }
+    if (layout.placeholder) return null;
+    // First sight of this bridge on an edited layout: nothing is new, nothing is placed.
+    return new Set(seen ? ids.filter((id) => !seen.has(id)) : []);
   }
 
   // ---------- commands ----------
@@ -469,24 +654,129 @@ export class Store {
     return null;
   }
 
+  /** The 3D Arrange drag of a lamp (on release). One undo step. */
   moveFixture(fixtureId: string, position: [number, number, number], roomId?: string) {
-    const layout = structuredClone(this.state.layout);
-    const f = layout.fixtures.find((x) => x.id === fixtureId);
-    if (!f) return;
-    f.position = position;
-    if (roomId) f.roomId = roomId;
-    this.set({ layout });
+    this.editLayout((l) => {
+      const i = l.fixtures.findIndex((x) => x.id === fixtureId);
+      const f = l.fixtures[i];
+      if (!f) return l;
+      const next = { ...f, position, roomId: roomId ?? roomAt(l, [position[0], position[2]])?.id ?? f.roomId };
+      const fixtures = l.fixtures.slice();
+      fixtures[i] = next;
+      return { ...l, fixtures, placeholder: false };
+    });
+  }
+
+  /** Links a model room to a Hue room (Rooms page). Not a change to the floor plan itself. */
+  linkRoom(layoutRoomId: string, hueRoomId: string | null) {
+    this.editLayout((l) => {
+      const next = updateRoom(l, layoutRoomId, { hueRoomId });
+      return next === l ? l : { ...next, placeholder: l.placeholder };
+    });
+  }
+
+  // ---------- layout editing ----------
+
+  /**
+   * Applies one edit to the layout: `op` gets the current layout and returns the new one (the
+   * pure operations in lib/layout-edit.ts), or the same object for "nothing to do". The edit is
+   * one undo step, or joins the previous one when both carry the same `coalesceKey` (use one
+   * key per gesture, e.g. a drag, so the whole drag undoes at once). Saved like every layout
+   * change. True when the layout changed.
+   */
+  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string } = {}): boolean {
+    const current = this.state.layout;
+    const result = op(current);
+    if (result === current) return false;
+    this.anchorHistory();
+    const next = result.version === current.version ? result : { ...result, version: current.version };
+    this.history.push(next, opts.coalesceKey ?? null);
+    this.applyLayout(next);
+    return true;
+  }
+
+  /** Ends the current coalesced gesture: the next edit is its own undo step even with the same key. */
+  endLayoutGesture() { this.history.breakCoalescing(); }
+
+  undoLayout(): boolean {
+    this.anchorHistory();
+    const prev = this.history.undo();
+    if (!prev) return false;
+    this.applyLayout({ ...prev, version: this.state.layout.version });
+    return true;
+  }
+
+  redoLayout(): boolean {
+    this.anchorHistory();
+    const next = this.history.redo();
+    if (!next) return false;
+    this.applyLayout({ ...next, version: this.state.layout.version });
+    return true;
+  }
+
+  /** "Start from an empty plan" (keeps the name). Undoable. */
+  clearLayout() {
+    const name = this.state.layout.name;
+    this.editLayout(() => emptyLayout(name));
+  }
+
+  /** "Restore the sample home": the demo apartment, without its demo Hue links when signed in to Hue. Undoable. */
+  restoreSampleLayout() {
+    const sample = structuredClone(demoLayout) as HomeLayout;
+    const layout = this.provider.kind === 'demo' ? sample : unlinkedCopy(sample);
+    this.editLayout(() => ({ ...layout, placeholder: false }));
+  }
+
+  setPlanSelection(planSelection: ElementRef | null) {
+    if (planSelection && !elementExists(this.state.layout, planSelection)) planSelection = null;
+    this.set({ planSelection });
+  }
+
+  private applyLayout(layout: HomeLayout) {
+    const sel = this.state.planSelection;
+    this.set({
+      layout,
+      layoutHistory: { canUndo: this.history.canUndo, canRedo: this.history.canRedo },
+      planSelection: sel && elementExists(layout, sel) ? sel : null,
+    });
     this.queueLayoutSave();
   }
 
-  linkRoom(layoutRoomId: string, hueRoomId: string | null) {
-    const layout = structuredClone(this.state.layout);
-    for (const r of layout.rooms) if (hueRoomId && r.hueRoomId === hueRoomId) delete r.hueRoomId;
-    const room = layout.rooms.find((r) => r.id === layoutRoomId);
-    if (!room) return;
-    if (hueRoomId) room.hueRoomId = hueRoomId; else delete room.hueRoomId;
-    this.set({ layout });
-    this.queueLayoutSave();
+  /**
+   * The layout changed outside the history (lamps placed for new Hue lights, another device's
+   * edits merged in): carry that change into every step, so undo never brings back what it
+   * replaced and never drops what it added.
+   */
+  private anchorHistory() {
+    const present = this.history.present;
+    const layout = this.state.layout;
+    if (sameContent(present, layout)) return;
+    this.history.map((step, isPresent) => (isPresent ? layout : rebaseLayout(present, layout, step)));
+  }
+
+  /**
+   * The Plan selection once `after` replaces `before` from outside this device's edits: walls have
+   * no ids, so a wall (or a door in it) stays selected only while the wall at its index is still
+   * the same wall; otherwise the selection would jump to whatever wall took its place.
+   */
+  private selectionAfter(before: HomeLayout, after: HomeLayout): ElementRef | null {
+    const sel = this.state.planSelection;
+    if (!sel || !elementExists(after, sel)) return null;
+    if (sel.type !== 'wall' && sel.type !== 'opening') return sel;
+    const i = sel.type === 'wall' ? sel.index : sel.wall;
+    const x = before.walls[i], y = after.walls[i];
+    const same = !!x && !!y && canon([x.a, x.b]) === canon([y.a, y.b]);
+    return same ? sel : null;
+  }
+
+  /** The layout was replaced wholesale (loaded, or another device's copy shown): no undo past it. */
+  private resetHistory() {
+    this.history.reset(this.state.layout);
+    const sel = this.state.planSelection;
+    this.set({
+      layoutHistory: { canUndo: false, canRedo: false },
+      planSelection: sel && elementExists(this.state.layout, sel) ? sel : null,
+    });
   }
 
   /** Debounced 800 ms. Saves run one at a time, each carrying the version the last one returned. */
@@ -523,10 +813,11 @@ export class Store {
       this.savedLayout = { ...merged, version: saved.version };
       // Edits made while this ran stay on top (the queued save that follows carries them).
       const now = this.state.layout === local ? merged : rebaseLayout(local, this.state.layout, merged);
-      this.set({ layout: { ...now, version: saved.version } });
+      this.set({ layout: { ...now, version: saved.version }, planSelection: this.selectionAfter(this.state.layout, now) });
     } catch {
       this.savedLayout = fresh;
-      this.set({ layout: fresh, message: 'Someone else changed the layout. Showing the latest version.' });
+      this.set({ layout: fresh, planSelection: this.selectionAfter(this.state.layout, fresh), message: 'Someone else changed the layout. Showing the latest version.' });
+      this.resetHistory();
     }
   }
 

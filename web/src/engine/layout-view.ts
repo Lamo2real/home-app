@@ -1,0 +1,372 @@
+import * as THREE from 'three';
+import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
+import {
+  EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildWalls, disposeObject,
+  placeFurniture, pointInPolygon, sourceOffset, type FixtureView,
+} from './build';
+
+/** Something in the model the owner can pick, drag and highlight. */
+export type EngineRef = { kind: 'fixture' | 'furniture'; id: string };
+
+export type SyncResult = {
+  /** Floors, walls or furniture changed: shadows and framing bounds need refreshing. */
+  structure: boolean;
+  /** Fixtures that are new or changed; their lamp state must be applied again. */
+  fixtures: Set<string>;
+  /** Anything at all changed (a frame is needed). */
+  changed: boolean;
+};
+
+/** Where a dragged item ended up, ready for the 'move' event. */
+export type Committed = { position: [number, number, number]; roomId: string | null };
+
+/** The accent of the app (`--accent` in app.css): selection outline. */
+export const HIGHLIGHT_COLOR = '#f2b35c';
+
+type FurnitureEntry = { item: Furniture; shape: string; obj: THREE.Object3D };
+type FixtureEntry = { json: string; shape: string; view: FixtureView };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The area framed when there is nothing to frame yet: 10 x 10 m around the origin. */
+export function defaultBounds() {
+  const h = EMPTY_AREA / 2;
+  return new THREE.Box3(new THREE.Vector3(-h, 0, -h), new THREE.Vector3(h, WALL_HEIGHT, h));
+}
+
+/**
+ * Everything the layout draws, kept in step with the layout by diffing: an edit rebuilds only what
+ * it touched (floors, walls, one piece of furniture, one lamp) and frees what it replaced.
+ * No renderer here, so it is unit-testable.
+ */
+export class LayoutView {
+  readonly root = new THREE.Group();
+  /** Lamps by fixture id (the engine tweens their light). */
+  readonly fixtures = new Map<string, FixtureView>();
+  layout: HomeLayout;
+  bounds = defaultBounds();
+  walls: THREE.Group | null = null;
+
+  private readonly maxLights: number;
+  private floors: THREE.Group | null = null;
+  private floorsKey: string | null = null;
+  private wallsKey: string | null = null;
+  private grid: THREE.Object3D | null = null;
+  private readonly furnitureGroup = new THREE.Group();
+  private readonly furniture = new Map<string, FurnitureEntry>();
+  private readonly fixtureEntries = new Map<string, FixtureEntry>();
+  private selected: EngineRef | null = null;
+  private outline: THREE.Object3D | null = null;
+
+  constructor(layout: HomeLayout, maxLights: number) {
+    this.maxLights = maxLights;
+    this.layout = layout;
+    this.root.name = 'layout';
+    this.furnitureGroup.name = 'furniture';
+    this.root.add(this.furnitureGroup);
+    this.sync(layout);
+  }
+
+  sync(next: HomeLayout): SyncResult {
+    this.layout = next;
+    let structure = false;
+    const rooms = next.rooms ?? [];
+    const walls = next.walls ?? [];
+
+    const floorsKey = JSON.stringify(rooms);
+    if (floorsKey !== this.floorsKey) {
+      this.drop(this.floors);
+      this.floors = buildFloors({ ...next, rooms });
+      this.root.add(this.floors);
+      this.floorsKey = floorsKey;
+      structure = true;
+    }
+
+    const wallsKey = JSON.stringify(walls);
+    if (wallsKey !== this.wallsKey) {
+      this.drop(this.walls);
+      this.walls = buildWalls(walls);
+      this.root.add(this.walls);
+      this.wallsKey = wallsKey;
+      structure = true;
+    }
+
+    const empty = rooms.length === 0 && walls.length === 0;
+    if (empty && !this.grid) {
+      this.grid = buildGridHint();
+      this.root.add(this.grid);
+      structure = true;
+    } else if (!empty && this.grid) {
+      this.drop(this.grid);
+      this.grid = null;
+      structure = true;
+    }
+
+    // Furniture: a piece whose kind and size are unchanged is only moved, never rebuilt.
+    const seen = new Set<string>();
+    for (const f of next.furniture ?? []) {
+      if (seen.has(f.id)) continue;
+      seen.add(f.id);
+      const shape = JSON.stringify([f.kind, f.size ?? null]);
+      const e = this.furniture.get(f.id);
+      if (e && e.shape === shape) {
+        if (JSON.stringify(e.item) !== JSON.stringify(f)) {
+          placeFurniture(e.obj, f);
+          e.obj.userData.roomId = f.roomId;
+          e.item = f;
+          structure = true;
+        }
+        continue;
+      }
+      if (e) this.drop(e.obj);
+      const obj = buildFurnitureItem(f);
+      this.furnitureGroup.add(obj);
+      this.furniture.set(f.id, { item: f, shape, obj });
+      structure = true;
+    }
+    for (const [id, e] of this.furniture) {
+      if (seen.has(id)) continue;
+      this.drop(e.obj);
+      this.furniture.delete(id);
+      structure = true;
+    }
+
+    // Lamps: same idea. The first `maxLights` cast real light; the rest glow only.
+    const changedFixtures = new Set<string>();
+    const seenF = new Set<string>();
+    let removedFixture = false;
+    (next.fixtures ?? []).forEach((f) => {
+      if (seenF.has(f.id)) return;
+      const withLight = seenF.size < this.maxLights;
+      seenF.add(f.id);
+      const json = `${withLight ? 1 : 0}${JSON.stringify(f)}`;
+      const e = this.fixtureEntries.get(f.id);
+      if (e && e.json === json) return;
+      changedFixtures.add(f.id);
+      const shape = JSON.stringify([f.kind, f.position[1], withLight]);
+      if (e && e.shape === shape) {
+        e.view.fixture = f;
+        e.view.group.position.set(f.position[0], f.position[1], f.position[2]);
+        e.view.source.set(f.position[0], f.position[1] + sourceOffset(f.kind), f.position[2]);
+        e.json = json;
+        return;
+      }
+      if (e) this.drop(e.view.group);
+      const view = buildFixture(f, withLight);
+      this.root.add(view.group);
+      this.fixtureEntries.set(f.id, { json, shape, view });
+      this.fixtures.set(f.id, view);
+    });
+    for (const [id, e] of this.fixtureEntries) {
+      if (seenF.has(id)) continue;
+      this.drop(e.view.group);
+      this.fixtureEntries.delete(id);
+      this.fixtures.delete(id);
+      removedFixture = true;
+    }
+
+    const changed = structure || changedFixtures.size > 0 || removedFixture;
+    if (changed) {
+      this.clearOutline();
+      if (structure) this.bounds = this.computeBounds(empty);
+      this.applyHighlight();
+    }
+    return { structure, fixtures: changedFixtures, changed };
+  }
+
+  /** The drawn object for an item, or null if the layout has no such item. */
+  objectFor(ref: EngineRef): THREE.Object3D | null {
+    if (ref.kind === 'furniture') return this.furniture.get(ref.id)?.obj ?? null;
+    return this.fixtureEntries.get(ref.id)?.view.group ?? null;
+  }
+
+  /** Height of the level plane a drag runs on: the lamp's light source, or the furniture's base. */
+  dragHeight(ref: EngineRef): number | null {
+    if (ref.kind === 'furniture') return this.furniture.get(ref.id)?.obj.position.y ?? null;
+    return this.fixtureEntries.get(ref.id)?.view.source.y ?? null;
+  }
+
+  /** Moves an item across the floor (height kept), held inside the home's bounds. */
+  moveTo(ref: EngineRef, x: number, z: number): boolean {
+    const obj = this.objectFor(ref);
+    if (!obj || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const m = ref.kind === 'fixture' ? 0.15 : 0;
+    const b = this.bounds;
+    obj.position.x = THREE.MathUtils.clamp(x, b.min.x + m, b.max.x - m);
+    obj.position.z = THREE.MathUtils.clamp(z, b.min.z + m, b.max.z - m);
+    if (ref.kind === 'fixture') {
+      const v = this.fixtureEntries.get(ref.id)!.view;
+      v.source.set(obj.position.x, obj.position.y + sourceOffset(v.fixture.kind), obj.position.z);
+    }
+    return true;
+  }
+
+  /**
+   * Takes the item's drawn position as its new place. Returns null when it did not really move
+   * (a tap, or a wobble under half a centimetre): there is nothing to save.
+   */
+  commit(ref: EngineRef): Committed | null {
+    const obj = this.objectFor(ref);
+    if (!obj) return null;
+    const stored = ref.kind === 'furniture'
+      ? this.furniture.get(ref.id)!.item.position
+      : this.fixtureEntries.get(ref.id)!.view.fixture.position;
+    const p = obj.position;
+    if (Math.abs(p.x - stored[0]) < 0.005 && Math.abs(p.z - stored[2]) < 0.005) {
+      this.revert(ref);
+      return null;
+    }
+    // Plan fields are whole centimetres: keep x/z on that grid, the height exactly as it was.
+    const position: [number, number, number] = [round2(p.x), stored[1], round2(p.z)];
+    const room = (this.layout.rooms ?? []).find((r) => r.polygon?.length >= 3 && pointInPolygon([position[0], position[2]], r.polygon));
+    const roomId = room?.id ?? null;
+    if (ref.kind === 'furniture') {
+      const e = this.furniture.get(ref.id)!;
+      e.item = { ...e.item, position, roomId: roomId ?? e.item.roomId };
+      e.obj.userData.roomId = e.item.roomId;
+      placeFurniture(e.obj, e.item);
+    } else {
+      const e = this.fixtureEntries.get(ref.id)!;
+      const f: Fixture = { ...e.view.fixture, position, roomId: roomId ?? e.view.fixture.roomId };
+      const withLight = e.json.startsWith('1');
+      e.view.fixture = f;
+      e.json = `${withLight ? 1 : 0}${JSON.stringify(f)}`;
+      e.view.group.position.set(...position);
+      e.view.source.set(position[0], position[1] + sourceOffset(f.kind), position[2]);
+    }
+    return { position, roomId };
+  }
+
+  /** Puts a dragged item back where the layout has it. */
+  revert(ref: EngineRef) {
+    if (ref.kind === 'furniture') {
+      const e = this.furniture.get(ref.id);
+      if (e) placeFurniture(e.obj, e.item);
+      return;
+    }
+    const e = this.fixtureEntries.get(ref.id);
+    if (!e) return;
+    const [x, y, z] = e.view.fixture.position;
+    e.view.group.position.set(x, y, z);
+    e.view.source.set(x, y + sourceOffset(e.view.fixture.kind), z);
+  }
+
+  /** Outlines one item in the accent colour (null clears). Survives edits and rebuilds. */
+  highlight(ref: EngineRef | null) {
+    this.selected = ref ? { kind: ref.kind, id: ref.id } : null;
+    this.clearOutline();
+    this.applyHighlight();
+  }
+
+  get highlighted(): EngineRef | null {
+    return this.selected;
+  }
+
+  /** The outline currently drawn (tests, and the engine's frame accounting). */
+  get outlineObject(): THREE.Object3D | null {
+    return this.outline;
+  }
+
+  dispose() {
+    this.clearOutline();
+    disposeObject(this.root);
+    this.root.removeFromParent();
+    this.furniture.clear();
+    this.fixtureEntries.clear();
+    this.fixtures.clear();
+  }
+
+  // ---------- internals ----------
+
+  private drop(o: THREE.Object3D | null) {
+    if (!o) return;
+    if (this.outline && isAncestor(o, this.outline)) this.clearOutline();
+    o.removeFromParent();
+    disposeObject(o);
+  }
+
+  private computeBounds(empty: boolean) {
+    this.root.updateMatrixWorld(true);
+    const b = new THREE.Box3();
+    if (this.floors) b.expandByObject(this.floors);
+    if (this.walls) b.expandByObject(this.walls);
+    b.expandByObject(this.furnitureGroup);
+    if (empty) b.union(defaultBounds());
+    return b.isEmpty() ? defaultBounds() : b;
+  }
+
+  private clearOutline() {
+    if (!this.outline) return;
+    this.outline.removeFromParent();
+    disposeObject(this.outline);
+    this.outline = null;
+  }
+
+  private applyHighlight() {
+    if (!this.selected || this.outline) return;
+    const obj = this.objectFor(this.selected);
+    if (!obj) return;
+    const outline = buildOutline(obj, this.selected.kind === 'furniture');
+    if (!outline) return;
+    obj.add(outline);
+    this.outline = outline;
+  }
+}
+
+function isAncestor(parent: THREE.Object3D, child: THREE.Object3D) {
+  for (let o: THREE.Object3D | null = child; o; o = o.parent) if (o === parent) return true;
+  return false;
+}
+
+/** Bounding box of an object's own meshes, in the object's local frame (so it turns with it). */
+export function localBounds(obj: THREE.Object3D): THREE.Box3 {
+  obj.updateWorldMatrix(true, true);
+  const inv = obj.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  const rel = new THREE.Matrix4();
+  obj.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || c.userData.decor || c.userData.outline || !c.visible) return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    part.copy(m.geometry.boundingBox!).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
+    box.union(part);
+  });
+  return box;
+}
+
+/**
+ * A crisp box outline drawn over everything (so a selection behind a wall still shows), plus a
+ * soft footprint on the floor for furniture. Never pickable.
+ */
+export function buildOutline(obj: THREE.Object3D, footprint: boolean): THREE.Group | null {
+  const box = localBounds(obj);
+  if (box.isEmpty()) return null;
+  const pad = 0.03;
+  const size = box.getSize(new THREE.Vector3()).addScalar(pad * 2);
+  const center = box.getCenter(new THREE.Vector3());
+  const g = new THREE.Group();
+  g.name = 'highlight';
+  g.userData = { outline: true };
+
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)),
+    new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }),
+  );
+  edges.position.copy(center);
+  edges.renderOrder = 10;
+  g.add(edges);
+
+  if (footprint) {
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(size.x, size.z),
+      new THREE.MeshBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(center.x, box.min.y + 0.006, center.z);
+    floor.renderOrder = 9;
+    g.add(floor);
+  }
+  g.traverse((c) => { c.raycast = () => {}; c.userData.outline = true; });
+  return g;
+}

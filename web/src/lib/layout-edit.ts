@@ -1,0 +1,1131 @@
+/**
+ * Pure editing operations on a HomeLayout (docs/LAYOUT-EDITOR.md).
+ *
+ * Every operation takes a layout and returns a new one; the input is never mutated, and the
+ * parts that did not change are shared with it. An operation that cannot apply (unknown id,
+ * out-of-range index, a shape that cannot be drawn, a limit reached) returns the same layout
+ * object, so callers can tell "nothing happened" by identity. Every change sets
+ * `placeholder: false`.
+ *
+ * Units: metres. Plan x = layout x, plan y = layout z; heights are the layout y.
+ */
+import type {
+  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Wall,
+} from '../../../shared/contract';
+import { archetypeLabel, catalogItem, defaultFloor, lampKind, UNKNOWN_FURNITURE_SIZE, type FloorKind } from './catalog';
+
+export type Point = [number, number];
+
+export type ElementRef =
+  | { type: 'wall'; index: number }
+  | { type: 'opening'; wall: number; index: number }
+  | { type: 'room'; id: string }
+  | { type: 'furniture'; id: string }
+  | { type: 'fixture'; id: string };
+
+export type LayoutWarning = { ref: ElementRef; message: string };
+
+/** What the API accepts (api/src/home_api/models.py); edits stay inside these. */
+export const LIMITS = {
+  coord: 200,
+  size: 50,
+  walls: 500,
+  rooms: 200,
+  furniture: 1000,
+  fixtures: 500,
+  openingsPerWall: 40,
+  roomCorners: 100,
+  name: 80,
+} as const;
+
+export const WALL_DEFAULTS = { thickness: 0.12, height: 2.5 } as const;
+export const DOOR_DEFAULTS = { width: 0.9, head: 2.1 } as const;
+export const WINDOW_DEFAULTS = { width: 1.2, sill: 0.9, head: 2.15 } as const;
+/** Ends closer than this are one joint and move together. */
+export const JOIN_TOLERANCE = 0.001;
+/** Wall ends snap to other wall ends within this distance. */
+export const END_SNAP_RADIUS = 0.15;
+/** Offset of a duplicate from its original, on both axes. */
+export const DUPLICATE_OFFSET = 0.2;
+
+const MIN_SIZE = 0.01;
+const MIN_OPENING = 0.1;
+
+// ---------- numbers ----------
+
+/** Rounds to a micrometre, so repeated edits don't accumulate float noise (3.47 stays 3.47). */
+export const r6 = (v: number) => {
+  const out = Math.round(v * 1e6) / 1e6;
+  return Object.is(out, -0) ? 0 : out;
+};
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const coord = (v: number) => r6(clamp(Number.isFinite(v) ? v : 0, -LIMITS.coord, LIMITS.coord));
+const size = (v: number) => r6(clamp(Number.isFinite(v) ? v : MIN_SIZE, MIN_SIZE, LIMITS.size));
+const elevation = (v: number) => r6(clamp(Number.isFinite(v) ? v : 0, 0, LIMITS.size));
+const pt = (p: Point): Point => [coord(p[0]), coord(p[1])];
+const finitePoint = (p: Point) => Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+/** Rounds `v` to the nearest multiple of `step` (metres); a step of 0 or less leaves it as is. */
+export function snap(v: number, step: number): number {
+  if (!(step > 0) || !Number.isFinite(v)) return v;
+  return r6(Math.round(v / step) * step);
+}
+
+export function snapPoint(p: Point, step: number): Point {
+  return [snap(p[0], step), snap(p[1], step)];
+}
+
+/** Angle in degrees in (-180, 180], one decimal place at most kept as typed. */
+export function normalizeDegrees(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  let d = deg % 360;
+  if (d <= -180) d += 360;
+  if (d > 180) d -= 360;
+  return r6(d);
+}
+
+let idCounter = 0;
+/** A new id, unique on this device and very unlikely to collide with another's. */
+export function newId(prefix: string): string {
+  idCounter = (idCounter + 1) % 1296;
+  const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
+  const clean = prefix.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'el';
+  return `${clean}-${Date.now().toString(36)}${idCounter.toString(36).padStart(2, '0')}${rand}`;
+}
+
+// ---------- geometry ----------
+
+export const distance = (p: Point, q: Point) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+
+/** Shoelace area; positive for the winding the demo layout uses (CONTRACT §5 "counter-clockwise"). */
+export function signedArea(poly: Point[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i]!;
+    const [x1, z1] = poly[(i + 1) % poly.length]!;
+    s += x0 * z1 - x1 * z0;
+  }
+  return s / 2;
+}
+
+export function polygonArea(poly: Point[]): number {
+  return Math.abs(signedArea(poly));
+}
+
+export function roomArea(room: LayoutRoom): number {
+  return polygonArea(room.polygon);
+}
+
+/** Mean of the corners (what lib/placement.ts uses for a room's centre). */
+export function polygonCentroid(poly: Point[]): Point {
+  let x = 0, z = 0;
+  for (const [px, pz] of poly) { x += px; z += pz; }
+  return poly.length ? [x / poly.length, z / poly.length] : [0, 0];
+}
+
+export function pointInPolygon(p: Point, poly: Point[]): boolean {
+  let inside = false;
+  const [x, z] = p;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!;
+    const [xj, zj] = poly[j]!;
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+const onSegment = (p: Point, q: Point, r: Point) =>
+  Math.min(p[0], r[0]) - 1e-9 <= q[0] && q[0] <= Math.max(p[0], r[0]) + 1e-9
+  && Math.min(p[1], r[1]) - 1e-9 <= q[1] && q[1] <= Math.max(p[1], r[1]) + 1e-9;
+
+/** True when segments p1-p2 and q1-q2 touch or cross. */
+export function segmentsIntersect(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
+  const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
+  const eps = 1e-12;
+  if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) return true;
+  if (Math.abs(d1) <= eps && onSegment(q1, p1, q2)) return true;
+  if (Math.abs(d2) <= eps && onSegment(q1, p2, q2)) return true;
+  if (Math.abs(d3) <= eps && onSegment(p1, q1, p2)) return true;
+  if (Math.abs(d4) <= eps && onSegment(p1, q2, p2)) return true;
+  return false;
+}
+
+/** True when the outline crosses or touches itself (edges that are not neighbours meet). */
+export function isSelfIntersecting(poly: Point[]): boolean {
+  const n = poly.length;
+  if (n < 4) return n === 3 && polygonArea(poly) < 1e-9;
+  for (let i = 0; i < n; i++) {
+    const a1 = poly[i]!, a2 = poly[(i + 1) % n]!;
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a corner
+      if (segmentsIntersect(a1, a2, poly[j]!, poly[(j + 1) % n]!)) return true;
+    }
+  }
+  return false;
+}
+
+export function wallLength(w: Wall): number {
+  return distance(w.a, w.b);
+}
+
+/** Direction from a to b in degrees, counter-clockwise on the plan (plan y points down), in (-180, 180]. */
+export function wallAngle(w: Wall): number {
+  const deg = (Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]) * 180) / Math.PI;
+  return normalizeDegrees(deg);
+}
+
+/** Point `at` metres along the wall from its start. */
+export function pointOnWall(w: Wall, at: number): Point {
+  const len = wallLength(w);
+  if (len === 0) return [w.a[0], w.a[1]];
+  const t = at / len;
+  return [w.a[0] + (w.b[0] - w.a[0]) * t, w.a[1] + (w.b[1] - w.a[1]) * t];
+}
+
+/** Distance along the wall of the point on it nearest `p` (not clamped). */
+export function projectOnWall(w: Wall, p: Point): number {
+  const len = wallLength(w);
+  if (len === 0) return 0;
+  return ((p[0] - w.a[0]) * (w.b[0] - w.a[0]) + (p[1] - w.a[1]) * (w.b[1] - w.a[1])) / len;
+}
+
+/** Shortest distance from `p` to the wall's centre line. */
+export function distanceToWall(w: Wall, p: Point): number {
+  const len = wallLength(w);
+  const at = clamp(projectOnWall(w, p), 0, len);
+  return distance(p, pointOnWall(w, at));
+}
+
+/** The room the point stands in (the smallest one when rooms overlap), else null. */
+export function roomAt(layout: HomeLayout, p: Point): LayoutRoom | null {
+  let best: LayoutRoom | null = null;
+  let bestArea = Infinity;
+  for (const r of layout.rooms) {
+    if (r.polygon.length < 3 || !pointInPolygon(p, r.polygon)) continue;
+    const a = polygonArea(r.polygon);
+    if (a < bestArea) { best = r; bestArea = a; }
+  }
+  return best;
+}
+
+/** The room whose centre is closest to the point, else null when there are no rooms. */
+export function nearestRoom(layout: HomeLayout, p: Point): LayoutRoom | null {
+  let best: LayoutRoom | null = null;
+  let bestD = Infinity;
+  for (const r of layout.rooms) {
+    const d = distance(p, polygonCentroid(r.polygon));
+    if (d < bestD) { best = r; bestD = d; }
+  }
+  return best;
+}
+
+/**
+ * Nearest wall end to `p` within `radius`, else `p` unchanged. `ignore` lists ends that must not
+ * snap to themselves (the end being dragged and the ends joined to it).
+ */
+export function snapToWallEnds(
+  layout: HomeLayout, p: Point, radius = END_SNAP_RADIUS, ignore: { wall: number; end: 'a' | 'b' }[] = [],
+): Point {
+  let best: Point | null = null;
+  let bestD = radius;
+  layout.walls.forEach((w, i) => {
+    for (const end of ['a', 'b'] as const) {
+      if (ignore.some((x) => x.wall === i && x.end === end)) continue;
+      const q = w[end];
+      const d = distance(p, q);
+      if (d <= bestD) { best = [q[0], q[1]]; bestD = d; }
+    }
+  });
+  return best ?? p;
+}
+
+/** One end of one wall. */
+export type WallEndRef = { wall: number; end: 'a' | 'b' };
+
+/** Ends of every wall at the same point as `p` (within JOIN_TOLERANCE). */
+export function wallEndsAt(layout: HomeLayout, p: Point): WallEndRef[] {
+  const out: WallEndRef[] = [];
+  layout.walls.forEach((w, i) => {
+    if (distance(w.a, p) <= JOIN_TOLERANCE) out.push({ wall: i, end: 'a' });
+    if (distance(w.b, p) <= JOIN_TOLERANCE) out.push({ wall: i, end: 'b' });
+  });
+  return out;
+}
+
+export type WallDistances = { left: number | null; right: number | null; up: number | null; down: number | null };
+
+/**
+ * Distance in metres from `p` to the nearest wall face in each plan direction (left = -x,
+ * right = +x, up = -z, down = +z), for the dimension guides while dragging. `half` is the
+ * dragged item's half extent on x and z, so distances run from its edges. Null: no wall that way.
+ */
+export function nearestWallDistances(layout: HomeLayout, p: Point, half: Point = [0, 0]): WallDistances {
+  const dirs = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as const;
+  const out: WallDistances = { left: null, right: null, up: null, down: null };
+  for (const key of Object.keys(dirs) as (keyof WallDistances)[]) {
+    const [dx, dz] = dirs[key];
+    const extent = dx !== 0 ? half[0] : half[1];
+    let best = Infinity;
+    for (const w of layout.walls) {
+      const ex = w.b[0] - w.a[0], ez = w.b[1] - w.a[1];
+      const len = Math.hypot(ex, ez);
+      if (len === 0) continue;
+      const denom = dx * ez - dz * ex;
+      if (Math.abs(denom) < 1e-12) continue; // parallel to the ray
+      const ox = w.a[0] - p[0], oz = w.a[1] - p[1];
+      const t = (ox * ez - oz * ex) / denom; // along the ray
+      const u = (ox * dz - oz * dx) / denom; // along the wall, 0..1
+      if (t < -1e-9 || u < -1e-9 || u > 1 + 1e-9) continue;
+      // The face is half a thickness closer, measured along the ray.
+      const sin = Math.abs(denom) / len;
+      const face = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) / sin;
+      const d = Math.max(0, t - face - extent);
+      if (d < best) best = d;
+    }
+    out[key] = best === Infinity ? null : r6(best);
+  }
+  return out;
+}
+
+// ---------- layout basics ----------
+
+const touch = (l: HomeLayout, patch: Partial<HomeLayout>): HomeLayout => ({ ...l, ...patch, placeholder: false });
+const clipName = (s: string) => s.slice(0, LIMITS.name);
+
+/** A layout with nothing in it, ready to draw on. */
+export function emptyLayout(name = 'My home'): HomeLayout {
+  return { version: 0, name: clipName(name), placeholder: false, rooms: [], walls: [], fixtures: [], furniture: [] };
+}
+
+export function renameLayout(l: HomeLayout, name: string): HomeLayout {
+  const n = clipName(name.trim());
+  return n === l.name ? l : touch(l, { name: n });
+}
+
+/** True when the element the ref names exists in the layout. */
+export function elementExists(l: HomeLayout, ref: ElementRef): boolean {
+  switch (ref.type) {
+    case 'wall': return !!l.walls[ref.index];
+    case 'opening': return !!l.walls[ref.wall]?.openings?.[ref.index];
+    case 'room': return l.rooms.some((r) => r.id === ref.id);
+    case 'furniture': return l.furniture.some((f) => f.id === ref.id);
+    case 'fixture': return l.fixtures.some((f) => f.id === ref.id);
+  }
+}
+
+export function sameRef(a: ElementRef | null, b: ElementRef | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case 'wall': return a.index === (b as typeof a).index;
+    case 'opening': return a.wall === (b as typeof a).wall && a.index === (b as typeof a).index;
+    default: return a.id === (b as { id: string }).id;
+  }
+}
+
+/** Room an item at `p` belongs to: the one it stands in, else the nearest, else `fallback`. */
+function roomIdFor(l: HomeLayout, p: Point, fallback: string): string {
+  return roomAt(l, p)?.id ?? nearestRoom(l, p)?.id ?? fallback;
+}
+
+/** On a move: the room it now stands in; outside every room it keeps the one it had. */
+function roomIdAfterMove(l: HomeLayout, p: Point, current: string): string {
+  const inside = roomAt(l, p)?.id;
+  if (inside) return inside;
+  if (l.rooms.some((r) => r.id === current)) return current;
+  return nearestRoom(l, p)?.id ?? current;
+}
+
+// ---------- walls ----------
+
+function setWall(l: HomeLayout, index: number, wall: Wall): HomeLayout {
+  const walls = l.walls.slice();
+  walls[index] = wall;
+  return touch(l, { walls });
+}
+
+/** A new wall from a to b. Walls shorter than 1 cm or longer than 50 m are not added. */
+export function addWall(l: HomeLayout, a: Point, b: Point, opts: { thickness?: number; height?: number } = {}): HomeLayout {
+  if (!finitePoint(a) || !finitePoint(b) || l.walls.length >= LIMITS.walls) return l;
+  const pa = pt(a), pb = pt(b);
+  if (distance(pa, pb) < MIN_SIZE || distance(pa, pb) > LIMITS.size + 1e-9) return l;
+  const wall: Wall = {
+    a: pa, b: pb,
+    thickness: size(opts.thickness ?? WALL_DEFAULTS.thickness),
+    height: size(opts.height ?? WALL_DEFAULTS.height),
+  };
+  return touch(l, { walls: [...l.walls, wall] });
+}
+
+/** True when a wall would come out longer than the API accepts and longer than it was. */
+const tooLong = (before: Wall, after: Wall) => wallLength(after) > LIMITS.size + 1e-9 && wallLength(after) > wallLength(before) + 1e-9;
+
+/**
+ * Moves one end of a wall to `p`. `joined` says which other wall ends go with it:
+ * - true (default): every end that is at the same point (within 1 mm) now, so corners stay closed;
+ * - false: none;
+ * - a list: exactly those ends. A drag works the list out once, when it starts, so passing over
+ *   another wall's end on the way never picks that wall up.
+ * Refused (same layout) when a wall would collapse, or grow past 50 m.
+ */
+export function moveWallEnd(l: HomeLayout, index: number, end: 'a' | 'b', p: Point, joined: boolean | WallEndRef[] = true): HomeLayout {
+  const w = l.walls[index];
+  if (!w || !finitePoint(p)) return l;
+  const from = w[end];
+  const to = pt(p);
+  const other = end === 'a' ? w.b : w.a;
+  if (distance(to, other) < MIN_SIZE) return l; // would collapse the wall
+  if (to[0] === from[0] && to[1] === from[1]) return l;
+  const moving = joined === true ? wallEndsAt(l, from) : joined === false ? [] : joined.filter((m) => !!l.walls[m.wall]);
+  if (!moving.some((m) => m.wall === index && m.end === end)) moving.push({ wall: index, end });
+  const walls = l.walls.slice();
+  for (const m of moving) {
+    const cur = walls[m.wall]!;
+    const keep = m.end === 'a' ? cur.b : cur.a;
+    if (m.wall !== index && distance(to, keep) < MIN_SIZE) continue; // never collapse a joined wall
+    const next = { ...cur, [m.end]: to };
+    if (tooLong(l.walls[m.wall]!, next)) return l;
+    walls[m.wall] = next;
+  }
+  return touch(l, { walls });
+}
+
+/** The ends joined to each end of a wall (not counting the wall itself), as moveWall uses them. */
+export function wallJoints(l: HomeLayout, index: number): { a: WallEndRef[]; b: WallEndRef[] } {
+  const w = l.walls[index];
+  if (!w) return { a: [], b: [] };
+  return {
+    a: wallEndsAt(l, w.a).filter((m) => m.wall !== index),
+    b: wallEndsAt(l, w.b).filter((m) => m.wall !== index),
+  };
+}
+
+/**
+ * Moves a whole wall; the ends joined to it follow, stretching the neighbouring walls. `joined`:
+ * true (default) works out the joined ends from where the wall is now; false moves it alone; or
+ * pass the ends to move with each of its ends (a drag passes what was joined when it started).
+ */
+export function moveWall(
+  l: HomeLayout, index: number, dx: number, dz: number, joined: boolean | { a: WallEndRef[]; b: WallEndRef[] } = true,
+): HomeLayout {
+  const w = l.walls[index];
+  if (!w || !Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return l;
+  const na = pt([w.a[0] + dx, w.a[1] + dz]);
+  const nb = pt([w.b[0] + dx, w.b[1] + dz]);
+  const walls = l.walls.slice();
+  if (joined !== false) {
+    const j = joined === true ? wallJoints(l, index) : joined;
+    const atA = j.a.filter((m) => m.wall !== index && !!l.walls[m.wall]);
+    const atB = j.b.filter((m) => m.wall !== index && !!l.walls[m.wall]);
+    for (const [ends, to] of [[atA, na], [atB, nb]] as const) {
+      for (const m of ends) {
+        const cur = walls[m.wall]!;
+        const keep = m.end === 'a' ? cur.b : cur.a;
+        // A wall joined at both ends moves along; otherwise it stretches, unless that would collapse it.
+        if (distance(to, keep) < MIN_SIZE && !(atA.some((x) => x.wall === m.wall) && atB.some((x) => x.wall === m.wall))) continue;
+        const next = { ...cur, [m.end]: to };
+        if (tooLong(l.walls[m.wall]!, next)) return l;
+        walls[m.wall] = next;
+      }
+    }
+  }
+  walls[index] = { ...w, a: na, b: nb };
+  return touch(l, { walls });
+}
+
+export type WallPatch = { a?: Point; b?: Point; thickness?: number; height?: number };
+
+/**
+ * Exact fields from the inspector. Ends move their joined ends too, like a drag: those at the
+ * same point now, or exactly `joints` when given (the inspector keeps what was joined before its
+ * own edits, so typing x then y never passes through, and picks up, another wall's end).
+ */
+export function updateWall(l: HomeLayout, index: number, patch: WallPatch, joints?: { a?: WallEndRef[]; b?: WallEndRef[] }): HomeLayout {
+  const w = l.walls[index];
+  if (!w) return l;
+  let out = l;
+  if (patch.a) out = moveWallEnd(out, index, 'a', patch.a, joints?.a ?? true);
+  if (patch.b) out = moveWallEnd(out, index, 'b', patch.b, joints?.b ?? true);
+  const cur = out.walls[index]!;
+  const next: Wall = { ...cur };
+  let changed = false;
+  if (patch.thickness !== undefined && Number.isFinite(patch.thickness)) {
+    next.thickness = size(patch.thickness); changed ||= next.thickness !== cur.thickness;
+  }
+  if (patch.height !== undefined && Number.isFinite(patch.height)) {
+    next.height = size(patch.height); changed ||= next.height !== cur.height;
+    if (next.openings) {
+      const h = next.height;
+      next.openings = next.openings.map((o) => fitOpening(o, wallLength(next), h));
+    }
+  }
+  return changed ? setWall(out, index, next) : out;
+}
+
+/** Keeps the start and direction; moves the end (and what is joined to it). */
+export function setWallLength(l: HomeLayout, index: number, length: number): HomeLayout {
+  const w = l.walls[index];
+  if (!w || !Number.isFinite(length)) return l;
+  const len = clamp(length, MIN_SIZE, LIMITS.size);
+  const cur = wallLength(w);
+  const ux = cur > 0 ? (w.b[0] - w.a[0]) / cur : 1;
+  const uz = cur > 0 ? (w.b[1] - w.a[1]) / cur : 0;
+  return moveWallEnd(l, index, 'b', [w.a[0] + ux * len, w.a[1] + uz * len]);
+}
+
+/** Keeps the start and length; turns the wall to `degrees` (same convention as wallAngle). */
+export function setWallAngle(l: HomeLayout, index: number, degrees: number): HomeLayout {
+  const w = l.walls[index];
+  if (!w || !Number.isFinite(degrees)) return l;
+  const len = wallLength(w);
+  const rad = (normalizeDegrees(degrees) * Math.PI) / 180;
+  return moveWallEnd(l, index, 'b', [w.a[0] + Math.cos(rad) * len, w.a[1] - Math.sin(rad) * len]);
+}
+
+/** Removes the wall and its doors and windows. */
+export function deleteWall(l: HomeLayout, index: number): HomeLayout {
+  if (!l.walls[index]) return l;
+  return touch(l, { walls: l.walls.filter((_, i) => i !== index) });
+}
+
+// ---------- openings ----------
+
+/** Fits an opening inside a wall of length `len` and height `wallHeight`. */
+export function fitOpening(o: Opening, len: number, wallHeight: number = WALL_DEFAULTS.height): Opening {
+  const width = r6(clamp(o.width, Math.min(MIN_OPENING, len), Math.max(Math.min(len, LIMITS.size), MIN_SIZE)));
+  const at = r6(clamp(o.at, width / 2, Math.max(width / 2, len - width / 2)));
+  const out: Opening = { ...o, at, width };
+  const headDefault = o.kind === 'door' ? DOOR_DEFAULTS.head : WINDOW_DEFAULTS.head;
+  const head = r6(clamp(o.head ?? headDefault, MIN_OPENING, Math.max(MIN_OPENING, wallHeight)));
+  if (o.head !== undefined) out.head = head;
+  if (o.kind === 'door') delete out.sill;
+  else if (o.sill !== undefined) out.sill = r6(clamp(o.sill, 0, Math.max(0, head - MIN_OPENING)));
+  return out;
+}
+
+function setOpenings(l: HomeLayout, wall: number, openings: Opening[]): HomeLayout {
+  const w = l.walls[wall]!;
+  const next: Wall = { ...w };
+  if (openings.length) next.openings = openings; else delete next.openings;
+  return setWall(l, wall, next);
+}
+
+/** A door or window centred `at` metres from the wall's start, kept inside the wall. */
+export function addOpening(
+  l: HomeLayout, wall: number, kind: Opening['kind'], at: number,
+  opts: { width?: number; sill?: number; head?: number } = {},
+): HomeLayout {
+  const w = l.walls[wall];
+  if (!w || !Number.isFinite(at)) return l;
+  const len = wallLength(w);
+  const list = w.openings ?? [];
+  if (len < MIN_OPENING || list.length >= LIMITS.openingsPerWall) return l;
+  const o: Opening = kind === 'door'
+    ? { at, width: opts.width ?? DOOR_DEFAULTS.width, kind, head: opts.head ?? DOOR_DEFAULTS.head }
+    : { at, width: opts.width ?? WINDOW_DEFAULTS.width, kind, sill: opts.sill ?? WINDOW_DEFAULTS.sill, head: opts.head ?? WINDOW_DEFAULTS.head };
+  return setOpenings(l, wall, [...list, fitOpening(o, len, w.height ?? WALL_DEFAULTS.height)]);
+}
+
+/** Exact fields. Pass `sill: null` to fall back to the default sill. */
+export function updateOpening(
+  l: HomeLayout, wall: number, index: number,
+  patch: { at?: number; width?: number; kind?: Opening['kind']; sill?: number | null; head?: number | null },
+): HomeLayout {
+  const w = l.walls[wall];
+  const o = w?.openings?.[index];
+  if (!w || !o) return l;
+  const next: Opening = { ...o };
+  if (patch.at !== undefined && Number.isFinite(patch.at)) next.at = patch.at;
+  if (patch.width !== undefined && Number.isFinite(patch.width)) next.width = patch.width;
+  if (patch.kind) next.kind = patch.kind;
+  if (patch.sill === null) delete next.sill;
+  else if (patch.sill !== undefined && Number.isFinite(patch.sill)) next.sill = patch.sill;
+  if (patch.head === null) delete next.head;
+  else if (patch.head !== undefined && Number.isFinite(patch.head)) next.head = patch.head;
+  if (next.kind === 'window' && next.sill === undefined && o.kind === 'door') next.sill = WINDOW_DEFAULTS.sill;
+  const fitted = fitOpening(next, wallLength(w), w.height ?? WALL_DEFAULTS.height);
+  if (JSON.stringify(fitted) === JSON.stringify(o)) return l;
+  const openings = w.openings!.slice();
+  openings[index] = fitted;
+  return setOpenings(l, wall, openings);
+}
+
+/** Slides an opening along its wall to `at` (clamped inside the wall). */
+export function moveOpening(l: HomeLayout, wall: number, index: number, at: number): HomeLayout {
+  return updateOpening(l, wall, index, { at });
+}
+
+export function deleteOpening(l: HomeLayout, wall: number, index: number): HomeLayout {
+  const w = l.walls[wall];
+  if (!w?.openings?.[index]) return l;
+  return setOpenings(l, wall, w.openings.filter((_, i) => i !== index));
+}
+
+// ---------- rooms ----------
+
+export type RoomProps = {
+  id?: string;
+  name?: string;
+  archetype?: RoomArchetype;
+  floor?: FloorKind;
+  hueRoomId?: string;
+};
+
+function cleanPolygon(points: Point[]): Point[] | null {
+  if (points.length < 3 || points.length > LIMITS.roomCorners || !points.every(finitePoint)) return null;
+  const poly: Point[] = [];
+  for (const p of points.map(pt)) {
+    const prev = poly[poly.length - 1];
+    if (!prev || distance(prev, p) >= JOIN_TOLERANCE) poly.push(p);
+  }
+  if (poly.length > 1 && distance(poly[0]!, poly[poly.length - 1]!) < JOIN_TOLERANCE) poly.pop();
+  if (poly.length < 3 || polygonArea(poly) < MIN_SIZE * MIN_SIZE) return null;
+  return signedArea(poly) < 0 ? poly.reverse() : poly;
+}
+
+/** Items whose room no longer exists and that stand inside `room` move into it. */
+function adoptOrphans(l: HomeLayout, room: LayoutRoom): HomeLayout {
+  const ids = new Set(l.rooms.map((r) => r.id));
+  const adopt = <T extends { roomId: string; position: [number, number, number] }>(items: T[]) => {
+    let changed = false;
+    const out = items.map((it) => {
+      if (ids.has(it.roomId) || !pointInPolygon([it.position[0], it.position[2]], room.polygon)) return it;
+      changed = true;
+      return { ...it, roomId: room.id };
+    });
+    return changed ? out : items;
+  };
+  return { ...l, furniture: adopt(l.furniture), fixtures: adopt(l.fixtures) };
+}
+
+/** A room from a closed outline (at least 3 corners). Wound the way CONTRACT §5 expects. */
+export function addRoomPolygon(l: HomeLayout, points: Point[], props: RoomProps = {}): HomeLayout {
+  if (l.rooms.length >= LIMITS.rooms) return l;
+  const polygon = cleanPolygon(points);
+  if (!polygon) return l;
+  const archetype = props.archetype ?? 'other';
+  const id = props.id ?? newId('room');
+  if (l.rooms.some((r) => r.id === id)) return l;
+  const room: LayoutRoom = {
+    id,
+    name: clipName(props.name?.trim() || archetypeLabel(archetype)),
+    archetype,
+    polygon,
+    floor: props.floor ?? defaultFloor(archetype),
+  };
+  let rooms = [...l.rooms, room];
+  if (props.hueRoomId) {
+    rooms = rooms.map((r) => (r !== room && r.hueRoomId === props.hueRoomId ? withoutHueRoom(r) : r));
+    room.hueRoomId = props.hueRoomId;
+  }
+  return adoptOrphans(touch(l, { rooms }), room);
+}
+
+/** A rectangular room spanning two opposite corners. */
+export function addRoomRect(l: HomeLayout, a: Point, b: Point, props: RoomProps = {}): HomeLayout {
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+  const z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+  if (x1 - x0 < MIN_SIZE || z1 - z0 < MIN_SIZE) return l;
+  return addRoomPolygon(l, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], props);
+}
+
+function withoutHueRoom(r: LayoutRoom): LayoutRoom {
+  const { hueRoomId: _drop, ...rest } = r;
+  return rest;
+}
+
+function setRoom(l: HomeLayout, id: string, fn: (r: LayoutRoom) => LayoutRoom | null): HomeLayout {
+  const i = l.rooms.findIndex((r) => r.id === id);
+  if (i < 0) return l;
+  const next = fn(l.rooms[i]!);
+  if (!next || next === l.rooms[i]) return l;
+  const rooms = l.rooms.slice();
+  rooms[i] = next;
+  return touch(l, { rooms });
+}
+
+/**
+ * Name, type, floor and Hue room link. `null` clears floor or link. Linking a Hue room
+ * unlinks it from any other layout room (one model room per Hue room).
+ */
+export function updateRoom(
+  l: HomeLayout, id: string,
+  patch: { name?: string; archetype?: RoomArchetype; floor?: FloorKind | null; hueRoomId?: string | null },
+): HomeLayout {
+  const room = l.rooms.find((r) => r.id === id);
+  if (!room) return l;
+  let next: LayoutRoom = { ...room };
+  if (patch.name !== undefined) next.name = clipName(patch.name.trim() || room.name);
+  if (patch.archetype) next.archetype = patch.archetype;
+  if (patch.floor === null) delete next.floor;
+  else if (patch.floor) next.floor = patch.floor;
+  if (patch.hueRoomId === null) next = withoutHueRoom(next);
+  else if (patch.hueRoomId) next.hueRoomId = patch.hueRoomId;
+  if (JSON.stringify(next) === JSON.stringify(room)) return l;
+  const rooms = l.rooms.map((r) => {
+    if (r.id === id) return next;
+    if (patch.hueRoomId && r.hueRoomId === patch.hueRoomId) return withoutHueRoom(r);
+    return r;
+  });
+  return touch(l, { rooms });
+}
+
+/** Replaces every corner at once (the inspector's corner list). */
+export function setRoomPolygon(l: HomeLayout, id: string, points: Point[]): HomeLayout {
+  if (points.length < 3 || points.length > LIMITS.roomCorners || !points.every(finitePoint)) return l;
+  return setRoom(l, id, (r) => ({ ...r, polygon: points.map(pt) }));
+}
+
+/** Moves the outline. Furniture and lamps stay where they are (they are placed in the home, not the room). */
+export function moveRoom(l: HomeLayout, id: string, dx: number, dz: number): HomeLayout {
+  if (!Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return l;
+  return setRoom(l, id, (r) => ({ ...r, polygon: r.polygon.map(([x, z]) => pt([x + dx, z + dz])) }));
+}
+
+export function moveVertex(l: HomeLayout, id: string, index: number, p: Point): HomeLayout {
+  if (!finitePoint(p)) return l;
+  return setRoom(l, id, (r) => {
+    const cur = r.polygon[index];
+    if (!cur) return null;
+    const to = pt(p);
+    if (to[0] === cur[0] && to[1] === cur[1]) return null;
+    const polygon = r.polygon.slice();
+    polygon[index] = to;
+    return { ...r, polygon };
+  });
+}
+
+/** Adds a corner after `edge` (on the edge from corner `edge` to the next), at `p` or the edge's midpoint. */
+export function insertVertex(l: HomeLayout, id: string, edge: number, p?: Point): HomeLayout {
+  if (p && !finitePoint(p)) return l;
+  return setRoom(l, id, (r) => {
+    const a = r.polygon[edge];
+    if (!a || r.polygon.length >= LIMITS.roomCorners) return null;
+    const b = r.polygon[(edge + 1) % r.polygon.length]!;
+    const at = pt(p ?? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    const polygon = r.polygon.slice();
+    polygon.splice(edge + 1, 0, at);
+    return { ...r, polygon };
+  });
+}
+
+/** Removes a corner; a room keeps at least 3. */
+export function removeVertex(l: HomeLayout, id: string, index: number): HomeLayout {
+  return setRoom(l, id, (r) => {
+    if (r.polygon.length <= 3 || !r.polygon[index]) return null;
+    return { ...r, polygon: r.polygon.filter((_, i) => i !== index) };
+  });
+}
+
+/**
+ * Removes a room. Its furniture and lamps are kept: each moves to the room it now stands in,
+ * else the nearest remaining room. With no rooms left they keep their old room id (outside
+ * every room, which validate() reports).
+ */
+export function deleteRoom(l: HomeLayout, id: string): HomeLayout {
+  if (!l.rooms.some((r) => r.id === id)) return l;
+  const rest: HomeLayout = { ...l, rooms: l.rooms.filter((r) => r.id !== id) };
+  const reassign = <T extends { roomId: string; position: [number, number, number] }>(items: T[]) => {
+    if (!items.some((it) => it.roomId === id)) return items;
+    return items.map((it) => (it.roomId === id ? { ...it, roomId: roomIdFor(rest, [it.position[0], it.position[2]], id) } : it));
+  };
+  return touch(rest, { furniture: reassign(l.furniture), fixtures: reassign(l.fixtures) });
+}
+
+// ---------- furniture ----------
+
+function setFurniture(l: HomeLayout, id: string, fn: (f: Furniture) => Furniture | null): HomeLayout {
+  const i = l.furniture.findIndex((f) => f.id === id);
+  if (i < 0) return l;
+  const next = fn(l.furniture[i]!);
+  if (!next || JSON.stringify(next) === JSON.stringify(l.furniture[i])) return l;
+  const furniture = l.furniture.slice();
+  furniture[i] = next;
+  return touch(l, { furniture });
+}
+
+export type FurnitureOpts = {
+  id?: string;
+  rotation?: number;
+  size?: [number, number, number];
+  elevation?: number;
+  roomId?: string;
+};
+
+/** Places a catalogue item at `p` (plan point) at its default size. */
+export function addFurniture(l: HomeLayout, kind: string, p: Point, opts: FurnitureOpts = {}): HomeLayout {
+  if (!finitePoint(p) || !/^[a-z_]{1,32}$/.test(kind) || l.furniture.length >= LIMITS.furniture) return l;
+  const id = opts.id ?? newId('fu');
+  if (l.furniture.some((f) => f.id === id)) return l;
+  const item = catalogItem(kind);
+  const at = pt(p);
+  const s = opts.size ?? item?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const f: Furniture = {
+    id, kind,
+    roomId: opts.roomId ?? roomIdFor(l, at, l.rooms[0]?.id ?? 'unassigned'),
+    position: [at[0], elevation(opts.elevation ?? item?.elevation ?? 0), at[1]],
+    rotation: normalizeDegrees(opts.rotation ?? 0),
+    size: [size(s[0]), size(s[1]), size(s[2])],
+  };
+  return touch(l, { furniture: [...l.furniture, f] });
+}
+
+/** Moves on the floor plan, keeping its elevation; the room follows where it now stands. */
+export function moveFurniture(l: HomeLayout, id: string, p: Point): HomeLayout {
+  if (!finitePoint(p)) return l;
+  const to = pt(p);
+  return setFurniture(l, id, (f) => ({
+    ...f, position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId),
+  }));
+}
+
+export function setFurnitureElevation(l: HomeLayout, id: string, y: number): HomeLayout {
+  if (!Number.isFinite(y)) return l;
+  return setFurniture(l, id, (f) => ({ ...f, position: [f.position[0], elevation(y), f.position[2]] }));
+}
+
+/** Rotation in degrees (absolute), stored in (-180, 180]. */
+export function rotateFurniture(l: HomeLayout, id: string, degrees: number): HomeLayout {
+  if (!Number.isFinite(degrees)) return l;
+  return setFurniture(l, id, (f) => ({ ...f, rotation: normalizeDegrees(degrees) }));
+}
+
+/** Width (x), height (y), depth (z) in metres, each kept in (0, 50]. */
+export function resizeFurniture(l: HomeLayout, id: string, s: [number, number, number]): HomeLayout {
+  if (!s.every(Number.isFinite)) return l;
+  return setFurniture(l, id, (f) => ({ ...f, size: [size(s[0]), size(s[1]), size(s[2])] }));
+}
+
+export function setFurnitureKind(l: HomeLayout, id: string, kind: string): HomeLayout {
+  if (!/^[a-z_]{1,32}$/.test(kind)) return l;
+  return setFurniture(l, id, (f) => ({ ...f, kind }));
+}
+
+/** A copy offset 20 cm on both axes. */
+export function duplicateFurniture(l: HomeLayout, id: string, copyId = newId('fu')): HomeLayout {
+  const f = l.furniture.find((x) => x.id === id);
+  if (!f || l.furniture.length >= LIMITS.furniture || l.furniture.some((x) => x.id === copyId)) return l;
+  const p = pt([f.position[0] + DUPLICATE_OFFSET, f.position[2] + DUPLICATE_OFFSET]);
+  const copy: Furniture = { ...structuredClone(f), id: copyId, position: [p[0], f.position[1], p[1]], roomId: roomIdAfterMove(l, p, f.roomId) };
+  return touch(l, { furniture: [...l.furniture, copy] });
+}
+
+export function deleteFurniture(l: HomeLayout, id: string): HomeLayout {
+  if (!l.furniture.some((f) => f.id === id)) return l;
+  return touch(l, { furniture: l.furniture.filter((f) => f.id !== id) });
+}
+
+// ---------- fixtures (lamps) ----------
+
+function setFixture(l: HomeLayout, id: string, fn: (f: Fixture) => Fixture | null): HomeLayout {
+  const i = l.fixtures.findIndex((f) => f.id === id);
+  if (i < 0) return l;
+  const next = fn(l.fixtures[i]!);
+  if (!next || JSON.stringify(next) === JSON.stringify(l.fixtures[i])) return l;
+  const fixtures = l.fixtures.slice();
+  fixtures[i] = next;
+  return touch(l, { fixtures });
+}
+
+/** Places a lamp of `kind` at `p`, at the kind's default height. */
+export function addFixture(
+  l: HomeLayout, kind: FixtureKind, p: Point,
+  opts: { id?: string; height?: number; roomId?: string; hueLightId?: string } = {},
+): HomeLayout {
+  if (!finitePoint(p) || l.fixtures.length >= LIMITS.fixtures) return l;
+  const id = opts.id ?? newId('fx');
+  if (l.fixtures.some((f) => f.id === id)) return l;
+  const at = pt(p);
+  const f: Fixture = {
+    id, kind,
+    roomId: opts.roomId ?? roomIdFor(l, at, l.rooms[0]?.id ?? 'unassigned'),
+    position: [at[0], elevation(opts.height ?? lampKind(kind).height), at[1]],
+  };
+  let fixtures = [...l.fixtures, f];
+  if (opts.hueLightId) {
+    fixtures = fixtures.map((x) => (x.hueLightId === opts.hueLightId ? unlinked(x) : x));
+    f.hueLightId = opts.hueLightId;
+  }
+  return touch(l, { fixtures });
+}
+
+function unlinked(f: Fixture): Fixture {
+  const { hueLightId: _drop, ...rest } = f;
+  return rest;
+}
+
+/** Moves on the floor plan, keeping its height; the room follows where it now stands. */
+export function moveFixture(l: HomeLayout, id: string, p: Point): HomeLayout {
+  if (!finitePoint(p)) return l;
+  const to = pt(p);
+  return setFixture(l, id, (f) => ({
+    ...f, position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId),
+  }));
+}
+
+/** Height above the floor in metres. */
+export function setFixtureHeight(l: HomeLayout, id: string, height: number): HomeLayout {
+  if (!Number.isFinite(height)) return l;
+  return setFixture(l, id, (f) => ({ ...f, position: [f.position[0], elevation(height), f.position[2]] }));
+}
+
+export function setFixtureKind(l: HomeLayout, id: string, kind: FixtureKind): HomeLayout {
+  return setFixture(l, id, (f) => ({ ...f, kind }));
+}
+
+/**
+ * Shows the Hue light `hueLightId` with this lamp (null: unlink). A light is shown by one lamp
+ * only, so any other lamp showing it is unlinked.
+ */
+export function linkFixture(l: HomeLayout, id: string, hueLightId: string | null): HomeLayout {
+  const f = l.fixtures.find((x) => x.id === id);
+  if (!f || (f.hueLightId ?? null) === hueLightId) return l;
+  const fixtures = l.fixtures.map((x) => {
+    if (x.id === id) return hueLightId ? { ...x, hueLightId } : unlinked(x);
+    if (hueLightId && x.hueLightId === hueLightId) return unlinked(x);
+    return x;
+  });
+  return touch(l, { fixtures });
+}
+
+/** A copy offset 20 cm on both axes, not linked to any Hue light. */
+export function duplicateFixture(l: HomeLayout, id: string, copyId = newId('fx')): HomeLayout {
+  const f = l.fixtures.find((x) => x.id === id);
+  if (!f || l.fixtures.length >= LIMITS.fixtures || l.fixtures.some((x) => x.id === copyId)) return l;
+  const p = pt([f.position[0] + DUPLICATE_OFFSET, f.position[2] + DUPLICATE_OFFSET]);
+  const copy: Fixture = { ...unlinked(structuredClone(f)), id: copyId, position: [p[0], f.position[1], p[1]], roomId: roomIdAfterMove(l, p, f.roomId) };
+  return touch(l, { fixtures: [...l.fixtures, copy] });
+}
+
+/** Removes the lamp from the model; the Hue light itself stays on the bridge. */
+export function deleteFixture(l: HomeLayout, id: string): HomeLayout {
+  if (!l.fixtures.some((f) => f.id === id)) return l;
+  return touch(l, { fixtures: l.fixtures.filter((f) => f.id !== id) });
+}
+
+// ---------- any element ----------
+
+/** Moves any element by (dx, dz) on the plan. A door or window slides along its wall. */
+export function translate(l: HomeLayout, ref: ElementRef, dx: number, dz: number): HomeLayout {
+  if (!Number.isFinite(dx) || !Number.isFinite(dz)) return l;
+  switch (ref.type) {
+    case 'wall': return moveWall(l, ref.index, dx, dz);
+    case 'opening': {
+      const w = l.walls[ref.wall];
+      const o = w?.openings?.[ref.index];
+      const len = w ? wallLength(w) : 0;
+      if (!w || !o || len === 0) return l;
+      const along = (dx * (w.b[0] - w.a[0]) + dz * (w.b[1] - w.a[1])) / len;
+      return moveOpening(l, ref.wall, ref.index, o.at + along);
+    }
+    case 'room': return moveRoom(l, ref.id, dx, dz);
+    case 'furniture': {
+      const f = l.furniture.find((x) => x.id === ref.id);
+      return f ? moveFurniture(l, ref.id, [f.position[0] + dx, f.position[2] + dz]) : l;
+    }
+    case 'fixture': {
+      const f = l.fixtures.find((x) => x.id === ref.id);
+      return f ? moveFixture(l, ref.id, [f.position[0] + dx, f.position[2] + dz]) : l;
+    }
+  }
+}
+
+export type NudgeDirection = 'left' | 'right' | 'up' | 'down';
+
+/** Arrow keys: moves by `step` metres (1 cm, or 10 cm with Shift) in a plan direction. */
+export function nudge(l: HomeLayout, ref: ElementRef, direction: NudgeDirection, step: number): HomeLayout {
+  if (ref.type === 'opening') {
+    // Along its wall by exactly `step`, so a whole-centimetre offset stays whole on any wall angle.
+    // The arrow's direction picks the way (by its projection on the wall); across the wall,
+    // left/up go towards the start and right/down towards the end.
+    const w = l.walls[ref.wall];
+    const o = w?.openings?.[ref.index];
+    const len = w ? wallLength(w) : 0;
+    if (!w || !o || len === 0 || !Number.isFinite(step)) return l;
+    const [ux, uz] = direction === 'left' ? [-1, 0] : direction === 'right' ? [1, 0] : direction === 'up' ? [0, -1] : [0, 1];
+    const along = (ux * (w.b[0] - w.a[0]) + uz * (w.b[1] - w.a[1])) / len;
+    const sign = Math.abs(along) > 1e-9 ? Math.sign(along) : ux + uz;
+    return moveOpening(l, ref.wall, ref.index, r6(o.at + sign * step));
+  }
+  const [dx, dz] = direction === 'left' ? [-step, 0] : direction === 'right' ? [step, 0] : direction === 'up' ? [0, -step] : [0, step];
+  return translate(l, ref, dx, dz);
+}
+
+export function deleteElement(l: HomeLayout, ref: ElementRef): HomeLayout {
+  switch (ref.type) {
+    case 'wall': return deleteWall(l, ref.index);
+    case 'opening': return deleteOpening(l, ref.wall, ref.index);
+    case 'room': return deleteRoom(l, ref.id);
+    case 'furniture': return deleteFurniture(l, ref.id);
+    case 'fixture': return deleteFixture(l, ref.id);
+  }
+}
+
+/** Duplicates furniture or a lamp under `copyId`; other elements can't be duplicated (unchanged). */
+export function duplicateElement(l: HomeLayout, ref: ElementRef, copyId?: string): HomeLayout {
+  if (ref.type === 'furniture') return duplicateFurniture(l, ref.id, copyId ?? newId('fu'));
+  if (ref.type === 'fixture') return duplicateFixture(l, ref.id, copyId ?? newId('fx'));
+  return l;
+}
+
+/** Plan position of an element (a wall's midpoint, a room's centre), for labels and focus. */
+export function elementCenter(l: HomeLayout, ref: ElementRef): Point | null {
+  switch (ref.type) {
+    case 'wall': {
+      const w = l.walls[ref.index];
+      return w ? [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2] : null;
+    }
+    case 'opening': {
+      const w = l.walls[ref.wall];
+      const o = w?.openings?.[ref.index];
+      return w && o ? pointOnWall(w, o.at) : null;
+    }
+    case 'room': {
+      const r = l.rooms.find((x) => x.id === ref.id);
+      return r ? polygonCentroid(r.polygon) : null;
+    }
+    case 'furniture': case 'fixture': {
+      const list: (Furniture | Fixture)[] = ref.type === 'furniture' ? l.furniture : l.fixtures;
+      const f = list.find((x) => x.id === ref.id);
+      return f ? [f.position[0], f.position[2]] : null;
+    }
+  }
+}
+
+/**
+ * Plan bounding box [minX, minY, maxX, maxY] of an element, for keeping it in view. Furniture
+ * uses its rotated footprint; a lamp a 30 cm disc.
+ */
+export function elementBounds(l: HomeLayout, ref: ElementRef): [number, number, number, number] | null {
+  const box = (pts: Point[]): [number, number, number, number] | null => {
+    if (!pts.length) return null;
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  switch (ref.type) {
+    case 'wall': { const w = l.walls[ref.index]; return w ? box([w.a, w.b]) : null; }
+    case 'opening': {
+      const w = l.walls[ref.wall];
+      const o = w?.openings?.[ref.index];
+      return w && o ? box([pointOnWall(w, o.at - o.width / 2), pointOnWall(w, o.at + o.width / 2)]) : null;
+    }
+    case 'room': { const r = l.rooms.find((x) => x.id === ref.id); return r ? box(r.polygon) : null; }
+    case 'furniture': {
+      const f = l.furniture.find((x) => x.id === ref.id);
+      if (!f) return null;
+      const [w, , d] = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+      const t = ((f.rotation ?? 0) * Math.PI) / 180;
+      const c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t));
+      const hx = (c * w + s * d) / 2, hz = (s * w + c * d) / 2;
+      return [f.position[0] - hx, f.position[2] - hz, f.position[0] + hx, f.position[2] + hz];
+    }
+    case 'fixture': {
+      const f = l.fixtures.find((x) => x.id === ref.id);
+      return f ? [f.position[0] - 0.15, f.position[2] - 0.15, f.position[0] + 0.15, f.position[2] + 0.15] : null;
+    }
+  }
+}
+
+// ---------- validation ----------
+
+/**
+ * Warnings the plan shows (never blockers): a room outline that crosses itself, a door or
+ * window that doesn't fit on its wall, furniture or a lamp outside every room.
+ */
+export function validate(l: HomeLayout): LayoutWarning[] {
+  const out: LayoutWarning[] = [];
+  for (const r of l.rooms) {
+    if (r.polygon.length < 3) out.push({ ref: { type: 'room', id: r.id }, message: `${r.name || 'This room'} needs at least 3 corners.` });
+    else if (isSelfIntersecting(r.polygon)) out.push({ ref: { type: 'room', id: r.id }, message: `The outline of ${r.name || 'this room'} crosses itself.` });
+  }
+  l.walls.forEach((w, wi) => {
+    const len = wallLength(w);
+    const list = w.openings ?? [];
+    list.forEach((o, oi) => {
+      const ref: ElementRef = { type: 'opening', wall: wi, index: oi };
+      const what = o.kind === 'door' ? 'This door' : 'This window';
+      const x0 = o.at - o.width / 2, x1 = o.at + o.width / 2;
+      if (x0 < -1e-6 || x1 > len + 1e-6) { out.push({ ref, message: `${what} does not fit on its wall.` }); return; }
+      const overlaps = list.some((p, pi) => pi !== oi && Math.min(x1, p.at + p.width / 2) - Math.max(x0, p.at - p.width / 2) > 1e-6);
+      if (overlaps) out.push({ ref, message: `${what} overlaps another opening on its wall.` });
+    });
+  });
+  const outside = (x: number, z: number) => !l.rooms.some((r) => r.polygon.length >= 3 && pointInPolygon([x, z], r.polygon));
+  for (const f of l.furniture) {
+    if (outside(f.position[0], f.position[2])) out.push({ ref: { type: 'furniture', id: f.id }, message: 'This piece stands outside every room.' });
+  }
+  for (const f of l.fixtures) {
+    if (outside(f.position[0], f.position[2])) out.push({ ref: { type: 'fixture', id: f.id }, message: 'This lamp stands outside every room.' });
+  }
+  return out;
+}
+
+// ---------- history ----------
+
+export const HISTORY_LIMIT = 200;
+
+/**
+ * Undo history of whole layouts (they share unchanged parts, so this is cheap). Pushing with
+ * the same `coalesceKey` as the previous push replaces that step instead of adding one, so a
+ * whole drag is one undo step. Undo and redo end coalescing.
+ */
+export class History {
+  private stack: HomeLayout[];
+  private index = 0;
+  private lastKey: string | null = null;
+
+  constructor(initial: HomeLayout, readonly limit: number = HISTORY_LIMIT) {
+    this.stack = [initial];
+  }
+
+  get present(): HomeLayout { return this.stack[this.index]!; }
+  get canUndo(): boolean { return this.index > 0; }
+  get canRedo(): boolean { return this.index < this.stack.length - 1; }
+  /** Undo steps available. */
+  get depth(): number { return this.index; }
+
+  push(layout: HomeLayout, coalesceKey: string | null = null): void {
+    this.stack.length = this.index + 1; // a new edit drops what could be redone
+    if (coalesceKey !== null && coalesceKey === this.lastKey && this.index > 0) {
+      this.stack[this.index] = layout;
+    } else {
+      this.stack.push(layout);
+      this.index++;
+      const over = this.stack.length - 1 - this.limit;
+      if (over > 0) { this.stack.splice(0, over); this.index -= over; }
+    }
+    this.lastKey = coalesceKey;
+  }
+
+  undo(): HomeLayout | null {
+    this.lastKey = null;
+    if (!this.canUndo) return null;
+    this.index--;
+    return this.present;
+  }
+
+  redo(): HomeLayout | null {
+    this.lastKey = null;
+    if (!this.canRedo) return null;
+    this.index++;
+    return this.present;
+  }
+
+  /** The next push starts a new step even with the same key. */
+  breakCoalescing(): void { this.lastKey = null; }
+
+  /** Forget everything; `layout` is the only state. */
+  reset(layout: HomeLayout): void {
+    this.stack = [layout];
+    this.index = 0;
+    this.lastKey = null;
+  }
+
+  /** Rewrites every step (used to carry a change made outside the history into all of them). */
+  map(fn: (layout: HomeLayout, isPresent: boolean) => HomeLayout): void {
+    this.stack = this.stack.map((l, i) => fn(l, i === this.index));
+  }
+}

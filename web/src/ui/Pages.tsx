@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ExternalLink, LogOut, Plus, Power, Smartphone, Trash2, Unlink } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, LogOut, PencilRuler, Plus, Power, Smartphone, Trash2, Unlink } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Room } from '../../../shared/contract';
 import { activeScene } from '../lib/scenes';
@@ -339,7 +339,8 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
                   </div>
                 );
               })}
-              <div style={{ marginTop: 14 }}>
+              <div className="set-actions">
+                <button className="btn" onClick={() => navigate('/plan')}><PencilRuler size={16} /> Edit the floor plan</button>
                 <button className="btn" onClick={() => { store.setEditMode(true); navigate('/'); }}>Arrange lamps in the model</button>
               </div>
             </section>

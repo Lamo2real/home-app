@@ -41,8 +41,12 @@ const HEIGHT: Record<FixtureKind, number> = {
  * Make sure every Hue light has a lamp in the model. Reuses unlinked fixtures of the same
  * kind in the matched room first, then adds new ones in a ring around the room's centre.
  * Returns a new layout and whether anything changed. Never moves a lamp the owner placed.
+ * `only` limits which lights may be placed or linked (null: every light); links to lights that
+ * left the bridge are forgotten either way.
  */
-export function placeLights(layout: HomeLayout, home: HomeState): { layout: HomeLayout; changed: boolean } {
+export function placeLights(
+  layout: HomeLayout, home: HomeState, only: ReadonlySet<string> | null = null,
+): { layout: HomeLayout; changed: boolean } {
   const next: HomeLayout = structuredClone(layout);
   const rooms = matchRooms(next, home);
   const linked = new Set(next.fixtures.map((f) => f.hueLightId).filter(Boolean));
@@ -59,7 +63,7 @@ export function placeLights(layout: HomeLayout, home: HomeState): { layout: Home
   const fallbackRoom = next.rooms[0];
   const ringCount = new Map<string, number>();
   for (const light of home.lights) {
-    if (linked.has(light.id)) continue;
+    if (linked.has(light.id) || (only && !only.has(light.id))) continue;
     const hueRoom = home.rooms.find((r) => r.id === light.roomId);
     const room = (hueRoom && rooms.get(hueRoom.id)) ?? fallbackRoom;
     if (!room) continue;
