@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import WORKFLOW from '../../.github/workflows/desktop.yml?raw';
 import {
   DESKTOP_FILES, DOWNLOADS, RELEASE_API, RELEASE_BASE, RELEASE_CHECK_KEY, RELEASE_CHECK_TTL, RELEASE_TAG, buttonText, cachedRelease,
-  checkRelease, desktopOf, downloadUrl,
+  cachedReleaseInfo, checkRelease, desktopOf, downloadUrl, parseReleaseInfo, shortHash,
 } from '../src/lib/downloads';
 
 // These names are what .github/workflows/desktop.yml attaches to the `desktop-latest` release.
@@ -120,5 +120,47 @@ describe('does the desktop release exist yet?', () => {
     expect(cachedRelease(u, 1000)).toBeNull();
     u.setItem(RELEASE_CHECK_KEY, JSON.stringify({ state: 'ready', at: 5000 }));
     expect(cachedRelease(u, 1000)).toBeNull(); // from the future: ask again
+  });
+});
+
+describe('the version and SHA-256 the page shows', () => {
+  const A = 'a'.repeat(64), B = 'B'.repeat(64);
+  // The table .github/workflows/desktop.yml writes into the release notes.
+  const RELEASE = {
+    tag_name: 'desktop-latest',
+    name: 'Lumen desktop 1.0.0',
+    body: [
+      'Lumen for Mac, Windows and Linux, version 1.0.0.',
+      '',
+      '| Computer | File | SHA-256 |',
+      '|---|---|---|',
+      `| Mac | [Lumen-mac.dmg](${RELEASE_BASE}/Lumen-mac.dmg) | \`${A}\` |`,
+      `| Windows | [Lumen-windows-setup.exe](${RELEASE_BASE}/Lumen-windows-setup.exe) | \`${B}\` |`,
+    ].join('\n'),
+  };
+
+  it('reads the version from the title and each file\'s hash from the notes', () => {
+    expect(parseReleaseInfo(RELEASE)).toEqual({
+      version: '1.0.0',
+      sha256: { 'Lumen-mac.dmg': A, 'Lumen-windows-setup.exe': B.toLowerCase() },
+    });
+    expect(parseReleaseInfo({ tag_name: 'desktop-latest' })).toBeNull();
+    expect(parseReleaseInfo(null)).toBeNull();
+    expect(shortHash(A)).toBe(`${'a'.repeat(12)}…`);
+  });
+
+  it('matches what the workflow writes into the notes', () => {
+    expect(WORKFLOW).toContain('echo "| $who | [$file]($base/$file) | \\`$sum\\` |"');
+    expect(WORKFLOW).toContain('--title "Lumen desktop $VERSION"');
+  });
+
+  it('keeps them with the "ready" answer for 10 minutes, with no second request', async () => {
+    const m = new Map<string, string>();
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } };
+    const f = vi.fn(async () => new Response(JSON.stringify(RELEASE), { status: 200 })) as unknown as typeof fetch;
+    expect(await checkRelease(f, store, 1000)).toBe('ready');
+    expect(f).toHaveBeenCalledOnce();
+    expect(cachedReleaseInfo(store, 1001)?.sha256['Lumen-mac.dmg']).toBe(A);
+    expect(cachedReleaseInfo(store, 1000 + RELEASE_CHECK_TTL)).toBeNull();
   });
 });

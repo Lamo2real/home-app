@@ -6,7 +6,7 @@
 import type { FixtureKind, HomeLayout, RoomArchetype } from '../../../shared/contract';
 import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, lampKind, lengthRange, FIXTURE_RANGES } from './catalog';
 import {
-  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, emptyLayout, newId, type FixtureProps, type Point,
+  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, emptyLayout, newId, WALL_DEFAULTS, type FixtureProps, type Point,
 } from './layout-edit';
 import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
 
@@ -162,4 +162,30 @@ export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewIte
 /** An item with one field changed (the review's "tap to fix"). Pure, for the review screen. */
 export function patchItem(it: ReviewItem, patch: Partial<ProposedFurniture> | Partial<ProposedLamp>): ReviewItem {
   return { ...it, item: { ...it.item, ...patch } } as ReviewItem;
+}
+
+// ---------- the room read ----------
+
+const segDist = (p: Point, a: Point, b: Point) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const len2 = dx * dx + dz * dz;
+  const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dz));
+};
+
+/**
+ * The ceiling height to send with a room read (`ceilingCm`), so the API does not clamp lamps to its
+ * 250 cm default in a taller room: the highest wall along the room's outline (any wall when none lies
+ * on it, the default wall height when there are none), whole cm, 200 to 500.
+ */
+export function roomCeilingCm(layout: HomeLayout, roomId: string): number {
+  const room = layout.rooms.find((r) => r.id === roomId);
+  const poly = (room?.polygon ?? []) as Point[];
+  const NEAR = 0.3; // half a thick wall: the outline runs along a wall's centre line or its face
+  const onOutline = (p: Point) => poly.some((a, i) => segDist(p, a, poly[(i + 1) % poly.length]!) <= NEAR);
+  const height = (w: HomeLayout['walls'][number]) => w.height ?? WALL_DEFAULTS.height;
+  const own = layout.walls.filter((w) => poly.length > 2 && onOutline(w.a as Point) && onOutline(w.b as Point));
+  const walls = own.length ? own : layout.walls;
+  const top = walls.length ? Math.max(...walls.map(height)) : WALL_DEFAULTS.height;
+  return Math.min(500, Math.max(200, Math.round(top * 100)));
 }

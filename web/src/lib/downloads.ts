@@ -58,12 +58,46 @@ export type Release = 'checking' | 'ready' | 'missing' | 'unknown';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+/**
+ * What the page can show about the published files: the version and each file's SHA-256. Both come out
+ * of the release answer the check already gets, so there is no second request: the version from the
+ * release title ("Lumen desktop 1.0.0"), the hashes from the table the workflow writes into the notes
+ * (`| Mac | [Lumen-mac.dmg](…) | \`<sha256>\` |`).
+ */
+export type ReleaseInfo = { version: string | null; sha256: Record<string, string> };
+
+export function parseReleaseInfo(json: unknown): ReleaseInfo | null {
+  if (!json || typeof json !== 'object') return null;
+  const r = json as { name?: unknown; body?: unknown };
+  const version = typeof r.name === 'string' ? r.name.match(/\b(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)\b/)?.[1] ?? null : null;
+  const sha256: Record<string, string> = {};
+  if (typeof r.body === 'string') {
+    for (const m of r.body.matchAll(/\[?(Lumen-[\w.-]+)\]?(?:\([^)\s]*\))?\s*\|\s*`([0-9a-fA-F]{64})`/g)) sha256[m[1]!] = m[2]!.toLowerCase();
+  }
+  return version || Object.keys(sha256).length ? { version, sha256 } : null;
+}
+
+/** "a1b2c3d4e5f6…": the start of a hash, enough to compare by eye. */
+export const shortHash = (h: string) => `${h.slice(0, 12)}…`;
+
 /** A remembered answer younger than 10 minutes, or null. */
 export function cachedRelease(store: Store | null, now = Date.now()): 'ready' | 'missing' | null {
+  return cachedEntry(store, now)?.state ?? null;
+}
+
+/** The version and hashes remembered with a 'ready' answer, or null. */
+export function cachedReleaseInfo(store: Store | null, now = Date.now()): ReleaseInfo | null {
+  const e = cachedEntry(store, now);
+  return e?.state === 'ready' ? e.info ?? null : null;
+}
+
+function cachedEntry(store: Store | null, now: number): { state: 'ready' | 'missing'; info?: ReleaseInfo | null } | null {
   try {
-    const v = JSON.parse(store?.getItem(RELEASE_CHECK_KEY) ?? 'null') as { state?: unknown; at?: unknown } | null;
+    const v = JSON.parse(store?.getItem(RELEASE_CHECK_KEY) ?? 'null') as { state?: unknown; at?: unknown; info?: unknown } | null;
     if (!v || (v.state !== 'ready' && v.state !== 'missing') || typeof v.at !== 'number') return null;
-    return now - v.at >= 0 && now - v.at < RELEASE_CHECK_TTL ? v.state : null;
+    if (!(now - v.at >= 0 && now - v.at < RELEASE_CHECK_TTL)) return null;
+    const info = v.info && typeof v.info === 'object' ? v.info as ReleaseInfo : null;
+    return { state: v.state, info: info && typeof info.sha256 === 'object' && info.sha256 ? info : null };
   } catch { return null; }
 }
 
@@ -76,13 +110,15 @@ export async function checkRelease(
   const ctl = typeof AbortController === 'undefined' ? null : new AbortController();
   const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : null;
   let state: Exclude<Release, 'checking'> = 'unknown';
+  let info: ReleaseInfo | null = null;
   try {
     const res = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl?.signal, credentials: 'omit' });
     state = res.ok ? 'ready' : res.status === 404 ? 'missing' : 'unknown';
+    if (res.ok) { try { info = parseReleaseInfo(await res.json()); } catch { /* not JSON: no version to show */ } }
   } catch { state = 'unknown'; }
   finally { if (timer) clearTimeout(timer); }
   if (state !== 'unknown') {
-    try { store?.setItem(RELEASE_CHECK_KEY, JSON.stringify({ state, at: now })); } catch { /* private mode */ }
+    try { store?.setItem(RELEASE_CHECK_KEY, JSON.stringify(info ? { state, at: now, info } : { state, at: now })); } catch { /* private mode */ }
   }
   return state;
 }
@@ -96,11 +132,25 @@ let release: Release = 'checking';
 let pending: Promise<unknown> | null = null;
 const listeners = new Set<() => void>();
 
+let releaseInfo: ReleaseInfo | null = null;
+
 function startCheck(): void {
   if (pending || release !== 'checking') return;
   const cached = cachedRelease(session());
-  if (cached) { release = cached; return; }
-  pending = checkRelease().then((s) => { release = s; pending = null; listeners.forEach((l) => l()); });
+  if (cached) { release = cached; releaseInfo = cachedReleaseInfo(session()); return; }
+  pending = checkRelease().then((s) => {
+    release = s; releaseInfo = cachedReleaseInfo(session()); pending = null; listeners.forEach((l) => l());
+  });
+}
+
+/** The published version and hashes, once the check has them (null before, or when GitHub didn't say). */
+export function useReleaseInfo(): ReleaseInfo | null {
+  startCheck();
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => releaseInfo,
+    () => releaseInfo,
+  );
 }
 
 /** Whether the desktop files exist. Starts the check the first time a button needs it. */
@@ -113,8 +163,8 @@ export function useRelease(): Release {
   );
 }
 
-export function resetReleaseForTests(state: Release = 'checking'): void {
-  release = state; pending = null;
+export function resetReleaseForTests(state: Release = 'checking', info: ReleaseInfo | null = null): void {
+  release = state; releaseInfo = info; pending = null;
 }
 
 /** The desktop a device runs, if Lumen has a download for it (not ChromeOS, phones or tablets). */

@@ -1,6 +1,7 @@
 import { Hand, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House } from '../engine';
+import { spreadSpots } from '../lib/hotspots';
 import { moveFurniture } from '../lib/layout-edit';
 import { activeScene } from '../lib/scenes';
 import { liveView } from '../state/live';
@@ -47,6 +48,10 @@ export function Stage({ visible }: { visible: boolean }) {
   const sky = useApp((s) => s.sky);
   const now = useApp((s) => s.now);
   const editMode = useApp((s) => s.editMode);
+  const editModeRef = useRef(editMode);
+  /** How far each lamp button was nudged off its lamp (px); kept while arranging. */
+  const nudges = useRef(new Map<string, { dx: number; dy: number }>());
+  editModeRef.current = editMode;
   const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
@@ -122,14 +127,29 @@ export function Stage({ visible }: { visible: boolean }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [visible, ready]);
 
-  // Position hotspots straight from the engine's anchors, without a React render per frame.
+  // Position hotspots straight from the engine's anchors, without a React render per frame. Lamp
+  // buttons that would overlap are nudged apart so each stays a whole 48 px target. While arranging,
+  // each button keeps the nudge it had when Arrange began, so a dragged lamp stays under the finger.
   function placeHotspots() {
+    const arranging = editModeRef.current;
+    let spread: Map<string, { x: number; y: number }> | null = null;
+    if (!arranging) {
+      const host = hostRef.current;
+      const spots = [...hotspotRefs.current.keys()]
+        .filter((id) => !id.startsWith('room:') && anchorsRef.current[id]?.visible)
+        .map((id) => ({ id, x: anchorsRef.current[id]!.x, y: anchorsRef.current[id]!.y }));
+      const box = host ? { l: 24, t: 24, r: host.clientWidth - 24, b: host.clientHeight - 24 } : undefined;
+      if (spots.length > 1) spread = spreadSpots(spots, 48, box);
+    }
     for (const [id, el] of hotspotRefs.current) {
       const a = anchorsRef.current[id];
       if (!a) continue;
+      const kept = arranging ? nudges.current.get(id) : undefined;
+      const at = kept ? { x: a.x + kept.dx, y: a.y + kept.dy } : spread?.get(id) ?? a;
+      if (!arranging) nudges.current.set(id, { dx: at.x - a.x, dy: at.y - a.y });
       // Room tags centre on their anchor; hotspots centre themselves with negative margins.
       const center = id.startsWith('room:') ? ' translate(-50%, -50%)' : '';
-      el.style.transform = `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0)${center}`;
+      el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)${center}`;
       el.dataset.offscreen = String(!a.visible);
       el.style.visibility = a.visible ? '' : 'hidden';
     }
@@ -164,6 +184,10 @@ export function Stage({ visible }: { visible: boolean }) {
   const notLinked = hueNotLinked({ mode, status, home });
   const fixtures = editMode ? layout.fixtures : notLinked ? [] : layout.fixtures.filter((f) => f.hueLightId);
   const noLamps = mode === 'hue' && !!home && home.lights.length === 0;
+  // Lamps exist but the model can't show them: no walls drawn, or no lamp put on the plan yet. Without a
+  // note the owner sees only an empty grid (PRODUCT.md: the home is the interface).
+  const notDrawn = layout.walls.length === 0;
+  const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
@@ -293,13 +317,26 @@ export function Stage({ visible }: { visible: boolean }) {
             <div className="empty-note glass" role="status">
               <strong>Connect your Hue Bridge</strong>
               <span>Lumen shows and controls your lamps once it can reach your bridge.</span>
-              <button className="btn primary small" onClick={() => navigate('/settings/lights')}>Go to Settings</button>
+              <button className="btn primary" onClick={() => navigate('/settings/lights')}>Go to Settings</button>
             </div>
           )}
           {!editMode && !notLinked && noLamps && (
             <div className="empty-note glass" role="status">
               <strong>No lamps on your bridge yet</strong>
               <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
+            </div>
+          )}
+          {!editMode && unplaced && (
+            <div className="empty-note glass" role="status" data-testid="home-empty">
+              <strong>{notDrawn ? 'Your home isn’t drawn yet' : 'Put your lamps on the plan'}</strong>
+              <span>{notDrawn
+                ? 'Draw your floor plan, or add a picture of it. Your lamps already work from the lamp list.'
+                : 'Your lamps work, but they aren’t on the plan yet. Put them where they really are to see them here.'}</span>
+              <div className="empty-note-actions">
+                {notDrawn && <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>}
+                <button className={notDrawn ? 'btn' : 'btn primary'} onClick={() => navigate('/plan')}>{notDrawn ? 'Draw my floor plan' : 'Open the Plan'}</button>
+                <button className="btn" onClick={() => navigate('/rooms')}>Use the lamp list</button>
+              </div>
             </div>
           )}
           {!editMode && !notLinked && !noLamps && !unlinkedFocus && (

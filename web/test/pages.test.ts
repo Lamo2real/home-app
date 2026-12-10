@@ -6,6 +6,7 @@ import { ProviderError } from '../src/providers/types';
 import { Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
 import { RoomsPage, ScenesPage } from '../src/ui/Pages';
+import { lampTruth } from '../src/ui/Inspector';
 import { SettingsPage } from '../src/ui/settings/SettingsPage';
 import { FakeHue, hueHome } from './fake-provider';
 
@@ -106,6 +107,63 @@ describe('Scenes page (findings 26, 15)', () => {
     await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(el.querySelector('form')).toBeNull();
     expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cosy']);
+  });
+});
+
+describe('Scenes page: deleting a saved scene asks first', () => {
+  const anyButton = (label: RegExp) => [...document.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''));
+
+  async function withCozy() {
+    const p = new FakeHue();
+    const s = await store(p);
+    expect(await s.saveCustomScene(s.captureScene('Cozy', null))).toBe(true);
+    await render(s, () => createElement(ScenesPage));
+    return { p, s };
+  }
+
+  it('Cancel keeps the scene; Delete removes it', async () => {
+    const { p, s } = await withCozy();
+    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Delete the scene “Cozy”?');
+    expect(dialog.textContent).toContain('You can\'t get it back.');
+    expect(p.calls.deleteScene ?? 0).toBe(0);
+    await act(async () => anyButton(/^Cancel$/)!.click());
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cozy']);
+
+    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    await act(async () => anyButton(/^Delete$/)!.click());
+    expect(p.calls.deleteScene).toBe(1);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(s.get().customScenes).toEqual([]);
+  });
+
+  it('a failed delete keeps the dialog open and says so', async () => {
+    const { p, s } = await withCozy();
+    p.onDeleteScene = () => Promise.reject(new ProviderError('network', 'No connection.'));
+    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    await act(async () => anyButton(/^Delete$/)!.click());
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('try again');
+    expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cozy']);
+    await act(async () => anyButton(/^Cancel$/)!.click());
+  });
+});
+
+describe('Switches and lamp panel say plain things (screen readers)', () => {
+  it('room and lamp switches are named, not "X off" for something that is on', async () => {
+    const s = await store(new FakeHue());
+    await render(s, () => createElement(RoomsPage));
+    const switches = [...el.querySelectorAll('[role="switch"]')];
+    expect(switches.length).toBeGreaterThan(0);
+    for (const sw of switches) expect(sw.getAttribute('aria-label')).not.toMatch(/ (on|off)$/);
+    expect(switches.map((x) => x.getAttribute('aria-label'))).toContain('Living');
+  });
+
+  it('says where the lamp state comes from in plain words', () => {
+    expect(lampTruth(true, true)).toBe('Pretend lamp (demo)');
+    expect(lampTruth(false, true)).toBe('The lamp says it’s done');
+    expect(lampTruth(false, false)).toBe('Lumen can’t reach this lamp. Is it switched on at the wall?');
   });
 });
 

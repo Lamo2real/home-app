@@ -354,7 +354,8 @@ describe('Settings list and screens', () => {
     const s = await hueStore(false);
     await render(() => createElement(SettingsPage, { screen: 'lights' }), s);
     const alert = el.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain('Connecting didn’t finish.');
+    expect(alert.textContent).toContain('You said no on the Philips page.'); // not "unplug the bridge": that can't help here
+    expect(alert.textContent).not.toContain('unplug');
     const details = alert.querySelector('details')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('access_denied');
@@ -397,7 +398,9 @@ describe('Settings list and screens', () => {
   it('My lights, not connected: the plain steps and one verb button', async () => {
     await render(() => createElement(SettingsPage, { screen: 'lights' }), await hueStore(false));
     expect(el.textContent).toContain('Hue Bridge (the small white box your lights talk to)');
-    expect(el.querySelectorAll('.steps li')).toHaveLength(3);
+    expect(el.querySelectorAll('.steps li')).toHaveLength(4);
+    // Before linking (docs/HUE.md): the bridge must be in the same Philips account first.
+    expect(el.querySelector('.steps li')!.textContent).toBe('Set up the bridge in the Hue app with the Philips account you will use here.');
     expect([...el.querySelectorAll('button')].some((b) => b.textContent!.includes('Connect my lights'))).toBe(true);
     for (const jargon of ['OAuth', 'API', 'bridge ID', 'standalone']) expect(el.textContent).not.toContain(jargon);
   });

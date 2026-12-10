@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blobBytes, fileKind, fitWithin, hasJpegMetadata, MAX_SIDE, reencodeImage, stripJpegMetadata, UnreadableImage, type ReencodeDeps,
+  blobBytes, fileKind, fitWithin, hasJpegMetadata, isHeic, MAX_SIDE, reencodeImage, reencodePdf, stripJpegMetadata, UnreadableImage,
+  HeicUnreadable, UnreadablePdf, type ReencodeDeps,
 } from '../src/lib/import-image';
 
 const seg = (marker: number, payload: number[]) => [0xff, marker, ((payload.length + 2) >> 8) & 0xff, (payload.length + 2) & 0xff, ...payload];
@@ -82,5 +83,69 @@ describe('picture re-encode', () => {
     expect(fileKind({ type: 'image/heic', name: 'IMG_1.HEIC' })).toBe('image');
     expect(fileKind({ type: '', name: 'plan.heic' })).toBe('image');
     expect(fileKind({ type: 'text/plain', name: 'notes.txt' })).toBe('other');
+  });
+
+  it('a HEIC this browser cannot open says so, with what to do instead', async () => {
+    const deps: ReencodeDeps = { decode: async () => { throw new Error('no HEIC decoder here'); }, encode: async () => new Blob() };
+    const heic = new File([Uint8Array.from([0, 0, 0, 24, ...ascii('ftypheic')]) as BlobPart], 'IMG_1.HEIC', { type: '' });
+    await expect(reencodeImage(heic, deps)).rejects.toBeInstanceOf(HeicUnreadable);
+    await expect(reencodeImage(heic, deps)).rejects.toThrow('take a screenshot of it');
+  });
+
+  it('decodes a HEIC with a given decoder when the browser cannot, then re-encodes it the same way', async () => {
+    const heicHead = Uint8Array.from([0, 0, 0, 24, ...ascii('ftypheic'), 0, 0, 0, 0]);
+    const converted = new Blob(['jpeg'], { type: 'image/jpeg' });
+    const seen: Blob[] = [];
+    const deps: ReencodeDeps = {
+      decode: async (b) => {
+        if (b !== converted) throw new Error('no HEIC decoder here');
+        return { width: 4032, height: 3024, source: {} as CanvasImageSource };
+      },
+      encode: async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }),
+      heic: async (b) => { seen.push(b); return converted; },
+    };
+    const file = new Blob([heicHead as BlobPart, 'rest'], { type: '' });
+    const out = await reencodeImage(file, deps);
+    expect(seen).toEqual([file]);
+    expect([out.width, out.height]).toEqual([2048, 1536]);
+    expect(hasJpegMetadata(await blobBytes(out.blob))).toBe(false);
+  });
+
+  it('does not try the HEIC decoder on other pictures, and still says what to do if it fails', async () => {
+    let tried = 0;
+    const deps: ReencodeDeps = {
+      decode: async () => { throw new Error('nope'); }, encode: async () => new Blob(),
+      heic: async () => { tried++; throw new Error('bad heic'); },
+    };
+    await expect(reencodeImage(new Blob(['not a heic']), deps)).rejects.toBeInstanceOf(UnreadableImage);
+    expect(tried).toBe(0);
+    await expect(reencodeImage(new File(['x'], 'IMG_1.HEIC', { type: 'image/heic' }), deps)).rejects.toBeInstanceOf(HeicUnreadable);
+    expect(tried).toBe(1);
+  });
+
+  it('knows a HEIC by its bytes, type or name', () => {
+    expect(isHeic(Uint8Array.from([0, 0, 0, 24, ...ascii('ftypmif1')]))).toBe(true);
+    expect(isHeic(Uint8Array.from([0, 0, 0, 24, ...ascii('ftypisom')]))).toBe(false);
+    expect(isHeic(new Uint8Array(), { type: 'image/heif' })).toBe(true);
+    expect(isHeic(new Uint8Array(), { name: 'a.heic' })).toBe(true);
+  });
+
+  it('draws page 1 of a PDF at 2048 px on the long side and re-encodes it like a photo', async () => {
+    const asked: number[] = [];
+    const out = await reencodePdf(new Blob(['%PDF-1.4']), {
+      pdf: async (bytes, max) => { asked.push(max, bytes.length); return { width: 2048, height: 1448, source: {} as CanvasImageSource }; },
+      encode: async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }),
+    });
+    expect(asked).toEqual([2048, 8]);
+    expect([out.width, out.height]).toEqual([2048, 1448]);
+    expect(out.blob.type).toBe('image/jpeg');
+    expect(hasJpegMetadata(await blobBytes(out.blob))).toBe(false);
+  });
+
+  it('says to take a screenshot when a PDF will not open', async () => {
+    const p = reencodePdf(new Blob(['locked']), { pdf: async () => { throw new Error('PasswordException'); }, encode: async () => new Blob() });
+    await expect(p).rejects.toBeInstanceOf(UnreadablePdf);
+    await expect(reencodePdf(new Blob(['x']), { pdf: async () => { throw new Error('x'); }, encode: async () => new Blob() }))
+      .rejects.toThrow('take a screenshot of the plan');
   });
 });

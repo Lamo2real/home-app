@@ -240,7 +240,8 @@ test('a failed return from Philips says what to do next', async ({ page }) => {
   await signedIn(page, { linked: false });
   await page.goto('/settings?hue=error&reason=invalid_state');
   await expect(page).toHaveURL(/\/settings\/lights\?hue=error&reason=invalid_state$/);
-  await expect(page.getByRole('alert')).toContainText('Connecting didn’t finish. Press Connect my lights to try again.');
+  await expect(page.getByRole('alert')).toContainText('That took too long. Press Connect my lights again.');
+  await expect(page.getByRole('alert')).not.toContainText('unplug');
   await expect(page.getByRole('button', { name: 'Connect my lights' })).toBeEnabled();
 });
 

@@ -2,12 +2,12 @@ import { ArrowLeft, Camera, Check, CircleAlert, FileImage, Info, Undo2 } from 'l
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomArchetype } from '../../../../shared/contract';
 import { ARCHETYPES } from '../../lib/catalog';
-import { ACCEPT, fileKind, reencodeImage } from '../../lib/import-image';
-import { applyRoomFill, planToLayout, type ReviewItem } from '../../lib/import-merge';
+import { ACCEPT, fileKind, reencodeImage, reencodePdf } from '../../lib/import-image';
+import { applyRoomFill, planToLayout, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
 import { cmPerPx, defaultLine, parseCm, scaleBody, scaleProblem, type ScaleLine } from '../../lib/import-scale';
-import { forgetBackup, keepBackup, keepLocalUnderlay, useImportState } from '../../lib/import-store';
+import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
-  importApiFor, importErrorText, waitForJob, type ImportInfo, type Job, type PlanResult, type RoomResult, type UploadKind,
+  importApiFor, importErrorText, waitForJob, type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
 import { planTour, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
@@ -32,6 +32,12 @@ const STEP_NAMES = ['Your plan', 'Check it', 'Photos', 'Furniture'];
 
 async function toPicture(file: Blob): Promise<Picture> {
   const r = await reencodeImage(file);
+  return { ...r, url: URL.createObjectURL(r.blob) };
+}
+
+/** A floor plan PDF: page 1, drawn in the browser and re-encoded like a photo. */
+async function pdfToPicture(file: Blob): Promise<Picture> {
+  const r = await reencodePdf(file);
   return { ...r, url: URL.createObjectURL(r.blob) };
 }
 
@@ -116,11 +122,10 @@ export function ImportPage() {
     setError(null);
     if (!file) return;
     const kind = fileKind(file);
-    if (kind === 'pdf') { setError("Lumen can't open PDFs yet. Open the PDF, take a screenshot of the plan, and add that."); playSound('error'); return; }
-    if (kind === 'other') { setError('That is not a picture. Add a photo or screenshot of your floor plan.'); playSound('error'); return; }
+    if (kind === 'other') { setError('That is not a picture. Add a photo, a screenshot or a PDF of your floor plan.'); playSound('error'); return; }
     setBusy(true);
     try {
-      const pic = await toPicture(file);
+      const pic = kind === 'pdf' ? await pdfToPicture(file) : await toPicture(file);
       setLine(defaultLine(pic.width, pic.height));
       setCmText('');
       setStep({ id: 'scale', pic });
@@ -167,6 +172,8 @@ export function ImportPage() {
     setError(null);
     try {
       await keepUnderlay(pic, scale);
+      // Centred on what is already drawn, so it can be lined up; moved exactly under "Your own floor plan".
+      setUnderlayPrefs({ offset: centredOffset(store.get().layout.walls, { widthPx: pic.width, heightPx: pic.height, cmPerPx: scale }), visible: true });
       playSound('success');
       navigate('/plan');
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -189,7 +196,9 @@ export function ImportPage() {
       setTour(planTour(store.get().layout));
       setStep({ id: 'applied' });
       playSound('success');
-      // The underlay is a nice-to-have: the layout is in even if keeping the picture fails.
+      // The underlay is a nice-to-have: the layout is in even if keeping the picture fails. The walls were
+      // measured from the picture's corner, so it sits at the plan's origin.
+      setUnderlayPrefs({ offset: [0, 0], visible: true });
       underlaySaving.current = keepUnderlay(s.pic, s.plan.cmPerPx, s.photoId).catch(() => {});
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
@@ -212,32 +221,48 @@ export function ImportPage() {
     setJobs((j) => ({ ...j, [roomId]: { status: 'running' } }));
     (async () => {
       const scanId = await ensureScan();
-      const req = {
+      const req: RoomReadRequest = {
         room: { id: room.id, name: room.name, archetype: room.archetype, polygon: room.polygon.map(([x, z]) => [Math.round(x * 1000) / 10, Math.round(z * 1000) / 10] as [number, number]) },
+        ceilingCm: roomCeilingCm(store.get().layout, room.id),
         photoIds: photoIds.slice(0, info?.limits.photosPerRoomRead ?? 6),
       };
       const job: Job<RoomResult> = await waitForJob(api, await api.roomRead(scanId, req));
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
       setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result! } }));
-    })().catch((e) => setJobs((j) => ({ ...j, [roomId]: { status: 'failed', error: importErrorText(e) } })));
+    })().catch((e) => setJobs((j) => ({
+      ...j,
+      [roomId]: { status: 'failed', error: importErrorText(e), photoIds, canRetry: (e as { code?: string } | null)?.code !== 'room_read_limit' },
+    })));
   }, [api, ensureScan, info, store]);
 
   const pending = Object.values(jobs).filter((j) => j.status === 'running').length;
   useEffect(() => {
     if (step.id !== 'filling' || pending) return;
-    const any = Object.values(jobs).some((j) => j.status === 'done');
-    if (any) playSound('success');
-    setStep({ id: any ? 'review' : 'done' });
+    // Every room that was read goes to the review, failed ones too: that is where the reason and
+    // "Try again" are. Only a tour with no room read at all goes straight to the end.
+    const all = Object.values(jobs);
+    if (all.some((j) => j.status === 'done')) playSound('success');
+    else if (all.length) playSound('error');
+    setStep({ id: all.length ? 'review' : 'done' });
   }, [step.id, pending, jobs]);
 
+  const [notice, setNotice] = useState<string | null>(null);
   const applyRoom = (roomId: string, items: ReviewItem[]) => {
-    const { layout: next, added } = applyRoomFill(store.get().layout, roomId, items);
-    if (added) { store.editLayout(() => next); playSound('success'); }
+    const { layout: next, added, skipped } = applyRoomFill(store.get().layout, roomId, items);
+    if (added) store.editLayout(() => next);
+    if (skipped) {
+      setNotice(`${skipped} ${skipped === 1 ? 'thing' : 'things'} could not be added. You can add ${skipped === 1 ? 'it' : 'them'} in the Plan.`);
+      playSound('error');
+    } else {
+      setNotice(null);
+      if (added) playSound('success');
+    }
   };
 
   const finish = () => {
     setStep({ id: 'done' }); // the 'done' effect deletes the scan's photos
-    playSound('success');
+    // Droplet only when something was read; the Step down already played when every read failed.
+    if (Object.values(jobs).some((j) => j.status === 'done')) playSound('success');
   };
 
   // ----- screens -----
@@ -253,7 +278,7 @@ export function ImportPage() {
             <FileImage size={18} aria-hidden="true" /> {busy ? 'Opening…' : 'Add your floor plan'}
             <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { void onPlanFile(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
-          <p className="imp-help">A photo or a screenshot of the plan works. For a PDF, take a screenshot of it.</p>
+          <p className="imp-help">A photo, a screenshot or a PDF of the plan works. For a PDF, Lumen uses the first page.</p>
         </>
       );
       break;
@@ -367,12 +392,13 @@ export function ImportPage() {
       body = <Progress title="Lumen is looking at your photos" text={`${pending} ${pending === 1 ? 'room' : 'rooms'} to go. This takes about 20 to 60 seconds a room.`} />;
       break;
     case 'review':
-      body = <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onDone={finish} />;
+      body = <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onRetry={startRoomRead} onDone={finish} notice={notice} />;
       break;
     case 'done':
       body = (
         <>
-          <Done title="Your home is ready" text={skippedTour && !Object.keys(jobs).length ? 'You can add furniture and lamps in the Plan any time.' : 'Everything can still be moved and changed in the Plan.'} />
+          <Done title="Your home is ready" text={doneText(jobs, skippedTour)} />
+          {notice && <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {notice}</p>}
           <UndoBar onUndo={backup ? undoImport : undefined} />
           <div className="imp-actions">
             <button className="btn primary large" onClick={() => navigate('/')}>See it in 3D</button>
@@ -400,6 +426,14 @@ export function ImportPage() {
       </div>
     </div>
   );
+}
+
+/** The last screen's sentence: honest when no photo could be read. */
+export function doneText(jobs: Record<string, RoomJob>, skippedTour: boolean): string {
+  const all = Object.values(jobs);
+  if (!all.length) return skippedTour ? 'You can add furniture and lamps in the Plan any time.' : 'Everything can still be moved and changed in the Plan.';
+  if (all.every((j) => j.status === 'failed')) return 'Lumen could not read your photos. You can add furniture in the Plan.';
+  return 'Everything can still be moved and changed in the Plan.';
 }
 
 function AiState({ api, info, infoError, compact }: { api: boolean; info: ImportInfo | null; infoError: string | null; compact?: boolean }) {

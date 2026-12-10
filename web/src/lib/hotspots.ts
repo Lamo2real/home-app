@@ -1,0 +1,48 @@
+/**
+ * Lamp buttons on the 3D home are 48 px circles centred on their lamps. Lamps close together (a
+ * ceiling light over an arc lamp) would put two buttons on top of each other, and one could not be
+ * tapped. This nudges buttons apart, as little as needed, until their centres are at least `min` px
+ * apart, keeping each inside `box`. Pure and deterministic, so the same view always looks the same.
+ */
+export type Spot = { id: string; x: number; y: number };
+export type Box = { l: number; t: number; r: number; b: number };
+
+export function spreadSpots(spots: readonly Spot[], min = 48, box?: Box, rounds = 40, fixed?: ReadonlySet<string>): Map<string, { x: number; y: number }> {
+  const p = spots.map((s) => ({ id: s.id, x: s.x, y: s.y }));
+  const clamp = (q: { x: number; y: number }) => {
+    if (!box) return;
+    q.x = Math.min(box.r, Math.max(box.l, q.x));
+    q.y = Math.min(box.b, Math.max(box.t, q.y));
+  };
+  for (let round = 0; round < rounds; round++) {
+    let moved = false;
+    for (let i = 0; i < p.length; i++) {
+      for (let j = i + 1; j < p.length; j++) {
+        const a = p[i]!, b = p[j]!;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= min - 0.01) continue;
+        if (d < 0.01 && !(fixed?.has(a.id) && fixed?.has(b.id))) {
+          // Exactly on top of each other: part them along a fixed direction per pair.
+          const ang = ((i * 7 + j * 13) % 12) * (Math.PI / 6);
+          dx = Math.cos(ang); dy = Math.sin(ang); d = 1;
+          a.x -= dx * 0.5; a.y -= dy * 0.5; b.x += dx * 0.5; b.y += dy * 0.5;
+          moved = true;
+          continue;
+        }
+        const ux = dx / d, uy = dy / d;
+        // A pinned button (the one being dragged) stays put; the other one moves the whole way.
+        const fa = !!fixed?.has(a.id), fb = !!fixed?.has(b.id);
+        if (fa && fb) continue;
+        const gap = min - d + 0.1;
+        const pa = fa ? 0 : fb ? gap : gap / 2, pb = fb ? 0 : fa ? gap : gap / 2;
+        a.x -= ux * pa; a.y -= uy * pa;
+        b.x += ux * pb; b.y += uy * pb;
+        clamp(a); clamp(b);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return new Map(p.map((q) => [q.id, { x: q.x, y: q.y }]));
+}

@@ -59,6 +59,25 @@ const BRIDGE = <>Hue Bridge <span className="set-aside">(the small white box you
 
 // ---------- My lights ----------
 
+/**
+ * What to say when the trip to Philips comes back with `?hue=error&reason=…` (docs/HUE.md). The reason
+ * is Lumen's own code, so each one gets advice that can actually fix it.
+ */
+export function hueErrorText(reason: string | null): ReactNode {
+  switch (reason) {
+    case 'link_button_failed':
+    case 'app_key_failed':
+      return <>Your Hue Bridge isn’t in this Philips account. Open the <b>Hue app</b>, sign in with the same account, and check the bridge is in your Home. Then try again.</>;
+    case 'access_denied':
+      return <>You said no on the Philips page. Press <b>Connect my lights</b> to try again.</>;
+    case 'invalid_state':
+    case 'missing_params':
+      return <>That took too long. Press <b>Connect my lights</b> again.</>;
+    default:
+      return <>Connecting didn’t finish. Press <b>Connect my lights</b> to try again. If it keeps happening, unplug the Hue Bridge for 10 seconds, plug it back in, and try once more.</>;
+  }
+}
+
 export function LightsScreen({ onSignIn }: SettingsProps) {
   const store = useAppStore();
   const me = useApp((s) => s.me);
@@ -154,14 +173,15 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
       <StatusText tone="warn">Not connected yet</StatusText>
       <p className="set-lead">Lumen talks to your lights through your {BRIDGE}. Connect it once, then you can use your lights from anywhere.</p>
       <ol className="steps big">
+        <li><span>Set up the bridge in the <b>Hue app</b> with the Philips account you will use here.</span></li>
         <li><span>Check that the Hue Bridge is plugged in and its lights are on.</span></li>
         <li><span>Press <b>Connect my lights</b>. Philips asks you to sign in and say yes.</span></li>
         <li><span>You come back here, and all your lamps show up.</span></li>
       </ol>
       {hueResult === 'error' && (
         <Problem
-          text={<>Connecting didn’t finish. Press <b>Connect my lights</b> to try again. If it keeps happening, unplug the Hue Bridge for 10 seconds, plug it back in, and try once more.</>}
-          detail={params.get('reason') ? `Philips said: ${params.get('reason')}` : undefined}
+          text={hueErrorText(params.get('reason'))}
+          detail={params.get('reason') ? `Code: ${params.get('reason')}` : undefined}
         />
       )}
       {notReady && (

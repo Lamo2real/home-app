@@ -813,8 +813,15 @@ export class Store {
   /** Where the home is: one undoable layout edit, saved and synced like any other. */
   setSite(site: Partial<Site> | null): boolean {
     const hadNorth = this.state.northConfirmed;
+    const hadSite = !!this.state.layout.site;
     const changed = this.editLayout((l) => setSite(l, site));
     if (!changed) return changed;
+    if (!hadSite && this.state.layout.site && this.state.skyPref !== 'live') {
+      // "Saved. The sun now follows your home.": a home that just got its location turns Live on,
+      // even when a fixed mood was previewed before (docs/TIME-AND-LOCATION.md §2).
+      writeSkyPref('live');
+      this.set({ skyPref: 'live', now: Date.now() });
+    }
     if (site === null) {
       // Forgetting where the home is forgets north with it, and Undo brings both back.
       this.northBeforeForget = hadNorth;

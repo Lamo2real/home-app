@@ -12,6 +12,7 @@ import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { isTouchNow } from './input';
+import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
@@ -80,7 +81,8 @@ type Props = {
   lightNames: Map<string, string>;
   children?: ReactNode;
   /** The owner's plan picture, drawn faintly under everything for tracing (docs/LAYOUT-IMPORT.md). */
-  underlay?: { src: string; widthPx: number; heightPx: number; cmPerPx: number; opacity: number } | null;
+  /** `offset`: the picture's top-left corner on the plan, metres. */
+  underlay?: { src: string; widthPx: number; heightPx: number; cmPerPx: number; opacity: number; offset?: [number, number] } | null;
 };
 
 /** Where a wall chain continues from: the end of the wall it last added, as it is now. */
@@ -664,25 +666,63 @@ export function PlanCanvas(p: Props) {
     return [A[0] - pad, A[1] - pad, B[0] + pad, B[1] + pad] as const;
   }, [sel, layout, view]);
 
-  // Room names sit above the furniture, with a halo, so they stay readable.
-  const roomLabels = layout.rooms.map((r) => {
+  // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
+  const dims = layout.walls.map((w, i) => {
+    const len = wallLength(w);
+    const selected = sel?.type === 'wall' && sel.index === i;
+    if (len * s < 44 && !selected) return null;
+    const mid: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+    let n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
+    if ((mid[0] + n[0] - centre[0]) ** 2 + (mid[1] + n[1] - centre[1]) ** 2 < (mid[0] - n[0] - centre[0]) ** 2 + (mid[1] - n[1] - centre[1]) ** 2) n = [-n[0], -n[1]];
+    const off = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) * s + 11;
+    const m = S(mid);
+    const at: Point = [m[0] + n[0] * off, m[1] + n[1] * off];
+    let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
+    if (ang > 90) ang -= 180;
+    if (ang <= -90) ang += 180;
+    const text = fmtCm(len);
+    return { i, at, ang, text, selected, box: dimBox(at, text, ang) };
+  });
+
+  // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
+  // spot in its room: never under a lamp, a wall length or another room's name.
+  const lampCircles = layout.fixtures.map((f) => {
+    const q = S([f.position[0], f.position[2]]);
+    return { x: q[0], y: q[1], r: Math.max(14, symbolRadius(f, s) + 6) + 1 }; // the symbol and its glow
+  });
+  const placedLabels: Rect[] = [];
+  const dimBoxes = dims.flatMap((d) => (d ? [d.box] : []));
+  const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
+  for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
-    const c = S(polygonCentroid(r.polygon));
     const xs = pts.map((q) => q[0]);
-    const wide = Math.max(...xs) - Math.min(...xs);
-    if (wide <= 64) return null;
-    // A lamp at the room's centre (the usual ceiling light) would sit on the name: drop the name below it.
-    const busy = layout.fixtures.some((f) => {
-      const q = S([f.position[0], f.position[2]]);
-      return Math.abs(q[0] - c[0]) < 44 && Math.abs(q[1] - c[1]) < 22;
-    });
-    if (busy) c[1] += 30;
-    const half = Math.max(r.name.length * 3.6, 34) + 4;
+    if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
+    const half = Math.max(r.name.length * 3.9, 34) + 4;
+    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles });
+    placedLabels.push(labelBox(spot.at, half, spot.lines));
+    labelAt.set(r.id, { ...spot, half });
+  }
+  const roomLabels = layout.rooms.map((r) => {
+    const placed = labelAt.get(r.id);
+    if (!placed) return null;
+    const c = placed.at, half = placed.half;
     const under = !!selBox && c[0] + half > selBox[0] && c[0] - half < selBox[2] && c[1] + 22 > selBox[1] && c[1] - 18 < selBox[3];
     return (
-      <text key={r.id} className="pl-room-label" data-under={under} x={c[0]} y={c[1]} textAnchor="middle">
+      <text key={r.id} className="pl-room-label" data-under={under} data-room-label={r.id} x={c[0]} y={c[1]} textAnchor="middle">
         <tspan x={c[0]} dy="-0.2em">{r.name}</tspan>
-        <tspan x={c[0]} dy="1.3em" className="pl-room-area">{fmtArea(polygonArea(r.polygon))} m²</tspan>
+        {placed.lines === 2 && <tspan x={c[0]} dy="1.3em" className="pl-room-area">{fmtArea(polygonArea(r.polygon))} m²</tspan>}
+      </text>
+    );
+  });
+
+  // A wall length that still runs into a room name gives way (the selected wall's always shows).
+  const dimNodes = dims.map((d) => {
+    if (!d) return null;
+    if (!d.selected && placedLabels.some((b) => overlaps(b, d.box))) return null;
+    return (
+      <text key={`d${d.i}`} className="pl-dim" data-selected={d.selected} data-wall-label={d.i} x={d.at[0]} y={d.at[1]}
+        textAnchor="middle" dominantBaseline="central" transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`}>
+        {d.text}
       </text>
     );
   });
@@ -762,28 +802,6 @@ export function PlanCanvas(p: Props) {
         )}
         {selected && name && <text className="pl-lamp-label" x={c[0]} y={c[1] + Math.max(24, symbolRadius(f, s) + 16)} textAnchor="middle">{name}</text>}
       </g>
-    );
-  });
-
-  // Wall lengths, on the outside of the home where possible.
-  const dimNodes = layout.walls.map((w, i) => {
-    const len = wallLength(w);
-    const selected = sel?.type === 'wall' && sel.index === i;
-    if (len * s < 44 && !selected) return null;
-    const mid: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
-    let n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
-    if ((mid[0] + n[0] - centre[0]) ** 2 + (mid[1] + n[1] - centre[1]) ** 2 < (mid[0] - n[0] - centre[0]) ** 2 + (mid[1] - n[1] - centre[1]) ** 2) n = [-n[0], -n[1]];
-    const off = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) * s + 11;
-    const m = S(mid);
-    const at: Point = [m[0] + n[0] * off, m[1] + n[1] * off];
-    let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
-    if (ang > 90) ang -= 180;
-    if (ang <= -90) ang += 180;
-    return (
-      <text key={`d${i}`} className="pl-dim" data-selected={selected} data-wall-label={i} x={at[0]} y={at[1]}
-        textAnchor="middle" dominantBaseline="central" transform={`rotate(${ang} ${at[0]} ${at[1]})`}>
-        {fmtCm(len)}
-      </text>
     );
   });
 
@@ -1033,7 +1051,7 @@ export function PlanCanvas(p: Props) {
         {p.underlay && (
           <image
             className="pl-underlay" href={p.underlay.src} pointerEvents="none" preserveAspectRatio="none"
-            x={origin[0]} y={origin[1]} opacity={p.underlay.opacity / 100}
+            x={S(p.underlay.offset ?? [0, 0])[0]} y={S(p.underlay.offset ?? [0, 0])[1]} opacity={p.underlay.opacity / 100}
             width={(p.underlay.widthPx * p.underlay.cmPerPx / 100) * s} height={(p.underlay.heightPx * p.underlay.cmPerPx / 100) * s}
           />
         )}
