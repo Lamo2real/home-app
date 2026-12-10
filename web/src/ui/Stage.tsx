@@ -1,11 +1,14 @@
-import { CloudMoon, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { CloudMoon, CloudSun, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { TimeOfDay } from '../../../shared/contract';
 import { createHouse, type Anchor, type House } from '../engine';
+import { moveFurniture } from '../lib/layout-edit';
 import { activeScene } from '../lib/scenes';
-import type { AppState } from '../state/store';
+import { liveView } from '../state/live';
+import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { LivePrompt, SkyReadout } from './SkyReadout';
 
 const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
   { id: 'sunrise', label: 'Sunrise', Icon: Sunrise },
@@ -41,7 +44,13 @@ export function Stage({ visible }: { visible: boolean }) {
   const selection = useApp((s) => s.selection);
   const focusRoom = useApp((s) => s.focusRoom);
   const timeOfDay = useApp((s) => s.timeOfDay);
+  const live = useApp(liveSelected);
+  const liveOn = useApp(liveActive);
+  const site = useApp((s) => s.layout.site);
+  const sky = useApp((s) => s.sky);
+  const now = useApp((s) => s.now);
   const editMode = useApp((s) => s.editMode);
+  const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
   const state = useApp((s) => s);
@@ -61,6 +70,12 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         h.on('select', (e) => {
           const s = store.get();
+          if (e.kind === 'furniture') {
+            // Only reported in Arrange: open the piece in the Plan, where every measurement can be typed.
+            store.setPlanSelection({ type: 'furniture', id: e.id! });
+            navigate('/plan');
+            return;
+          }
           let room = e.kind === 'room' ? e.id : null;
           if (e.kind === 'fixture') {
             const f = s.layout.fixtures.find((x) => x.id === e.id);
@@ -71,7 +86,10 @@ export function Stage({ visible }: { visible: boolean }) {
           if (s.selection) store.select(null);
           else if (room) store.setFocusRoom(room);
         });
-        h.on('move', (e) => store.moveFixture(e.fixtureId, e.position, e.roomId ?? undefined));
+        h.on('move', (e) => {
+          if (e.kind === 'fixture') store.moveFixture(e.id, e.position, e.roomId ?? undefined);
+          else store.editLayout((l) => moveFurniture(l, e.id, [e.position[0], e.position[2]]));
+        });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
         setReady(true);
       })
@@ -83,9 +101,23 @@ export function Stage({ visible }: { visible: boolean }) {
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
   useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
-  useEffect(() => { houseRef.current?.setTimeOfDay(timeOfDay); }, [timeOfDay, ready]);
+  // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
+  const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);
+  useEffect(() => {
+    const h = houseRef.current;
+    if (!h) return;
+    if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
+  }, [sunView, timeOfDay, ready]);
   useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); }, [editMode, ready]);
+  // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
+  const highlightRef = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture')
+    ? `${planSelection.type}:${planSelection.id}` : null;
+  useEffect(() => {
+    if (!highlightRef) { houseRef.current?.highlight(null); return; }
+    const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
+    houseRef.current?.highlight({ kind, id });
+  }, [highlightRef, ready]);
   useEffect(() => {
     const onVis = () => houseRef.current?.setActive(visible && document.visibilityState === 'visible');
     onVis();
@@ -145,7 +177,7 @@ export function Stage({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="stage" data-tod={timeOfDay} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} />
       {failed && (
         <div className="stage-fallback">
@@ -209,15 +241,18 @@ export function Stage({ visible }: { visible: boolean }) {
         )}
         <span className="spacer" />
         <div className="segmented glass" role="group" aria-label="Time of day in the model">
+          <button className="seg seg-live" aria-pressed={live} onClick={() => store.setLive()} title="Live: the real sun and weather" aria-label="Live">
+            <CloudSun size={16} strokeWidth={1.8} /><span className="seg-label">Live</span>
+          </button>
           {TIMES.map(({ id, label, Icon }) => (
-            <button key={id} className="seg" aria-pressed={timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
+            <button key={id} className="seg" aria-pressed={!live && timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
               <Icon size={16} strokeWidth={1.8} /><span className="seg-label">{label}</span>
             </button>
           ))}
         </div>
         <button
           className="chip glass icon" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
-          title={editMode ? 'Done arranging' : 'Arrange lamps'} aria-label={editMode ? 'Done arranging lamps' : 'Arrange lamps'}
+          title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
         >
           <Hand size={16} strokeWidth={1.8} />
         </button>
@@ -226,10 +261,16 @@ export function Stage({ visible }: { visible: boolean }) {
         </button>
       </div>
 
+      {!selectedLight && !editMode && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
+
       {!selectedLight && (
         <div className="scenebar-wrap">
           {editMode ? (
-            <p className="scope-note glass">Drag a lamp's dot to where it really is. Changes save on their own. <button onClick={() => store.setEditMode(false)} aria-label="Done"><X size={14} /></button></p>
+            <p className="scope-note glass wrap arrange-note">
+              Drag lamps and furniture to where they really are. Tap a piece to measure it in the
+              <button className="scope-link" onClick={() => navigate('/plan')}>Plan</button>
+              <button onClick={() => store.setEditMode(false)} aria-label="Stop arranging"><X size={14} /></button>
+            </p>
           ) : notLinked ? null : unlinkedFocus ? (
             <p className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or

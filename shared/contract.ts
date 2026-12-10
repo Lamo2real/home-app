@@ -105,6 +105,25 @@ export type HomeLayout = {
   walls: Wall[];
   fixtures: Fixture[];
   furniture: Furniture[];
+  /** Where the home is and which way it faces (v1.4). Absent until the owner sets a location. */
+  site?: Site;
+};
+
+/** v1.4. lat/lon in degrees, WGS84, kept to 4 decimals. northDeg: clockwise angle (degrees) from plan "up" (-z) to true north; 0 = plan up is north. */
+export type Site = { lat: number; lon: number; northDeg: number };
+
+/** v1.4. Short summary of the weather at the site, from Open-Meteo's weather code. */
+export type SkyCondition = 'clear' | 'partly_cloudy' | 'overcast' | 'fog' | 'rain' | 'snow' | 'thunder';
+
+/** v1.4. `GET /api/sky`. */
+export type SkyResponse = {
+  cloudCover: number;        // total cloud cover, % 0..100
+  directRadiation: number;   // direct shortwave on a horizontal plane, W/m², instant value at fetchedAt
+  diffuseRadiation: number;  // diffuse shortwave on a horizontal plane, W/m², instant value at fetchedAt
+  isDay: boolean;
+  condition: SkyCondition;
+  fetchedAt: string;         // ISO 8601 UTC, when Open-Meteo answered
+  stale: boolean;            // true: Open-Meteo is unreachable and this is the last good answer
 };
 
 export type ApiError = { error: { code: string; message: string } };

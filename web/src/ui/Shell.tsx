@@ -1,13 +1,15 @@
-import { Blinds, House, LayoutGrid, Settings2 } from 'lucide-react';
+import { Blinds, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { RoomsPage, ScenesPage, SettingsPage } from './Pages';
+import { PlanPage } from './Plan';
 import { hueNotLinked, Stage } from './Stage';
 
 const TABS = [
   { path: '/', label: 'Home', Icon: House },
   { path: '/rooms', label: 'Rooms', Icon: LayoutGrid },
+  { path: '/plan', label: 'Plan', Icon: PencilRuler },
   { path: '/scenes', label: 'Scenes', Icon: Blinds },
   { path: '/settings', label: 'Settings', Icon: Settings2 },
 ] as const;
@@ -55,6 +57,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       <main className="main">
         <Stage visible={current === '/'} />
         {current === '/rooms' && <RoomsPage />}
+        {current === '/plan' && <PlanPage />}
         {current === '/scenes' && <ScenesPage />}
         {current === '/settings' && <SettingsPage {...props} />}
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}

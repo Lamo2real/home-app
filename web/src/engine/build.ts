@@ -3,6 +3,11 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Fixture, Furniture, HomeLayout, LayoutRoom, Wall } from '../../../shared/contract';
 
 export const WALL_HEIGHT = 2.5;
+/**
+ * Layer of shadow-only stand-ins: only the sun's shadow camera sees it, so they block sunlight
+ * but are never drawn and never picked (the main camera and the raycaster see layer 0 only).
+ */
+export const SHADOW_LAYER = 1;
 const DEG = Math.PI / 180;
 
 // ---------- materials (one palette, shared) ----------
@@ -37,11 +42,64 @@ export const M = {
   pot: std('#a46e4f', 0.9),
   glass: new THREE.MeshStandardMaterial({ color: '#a8c3cf', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
   water: std('#dfe9ec', 0.1),
+  shade: std('#e9dfcf', 0.7, { side: THREE.DoubleSide }),
+  neutral: std('#c4b9aa', 0.85),
+  neutralBase: std('#5a4d42', 0.9),
+  /** Shadow-only stand-ins (SHADOW_LAYER): never drawn, only their depth matters. */
+  shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
 };
 
 const FLOOR: Record<NonNullable<LayoutRoom['floor']>, THREE.Material> = {
   wood: M.wood, tile: M.tile, carpet: M.carpet, stone: M.stone,
 };
+
+/** Materials that live for the whole app and are reused by every build: never disposed per edit. */
+const SHARED = new Set<THREE.Material>(Object.values(M));
+
+const bookMaterials = new Map<string, THREE.MeshStandardMaterial>();
+function bookMaterial(color: string) {
+  let m = bookMaterials.get(color);
+  if (!m) { m = std(color, 0.9); bookMaterials.set(color, m); SHARED.add(m); }
+  return m;
+}
+
+export function isSharedMaterial(m: THREE.Material) {
+  return SHARED.has(m);
+}
+
+/**
+ * Frees what a built object owns on the GPU: every geometry and every material made for it alone.
+ * The shared palette stays (the next build uses it again); textures are shared and stay too.
+ */
+export function disposeObject(o: THREE.Object3D) {
+  // Shadow stand-ins share their geometry with the drawn piece: free each thing once.
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (m.geometry) geos.add(m.geometry);
+    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (!mat) return;
+    for (const x of Array.isArray(mat) ? mat : [mat]) if (!SHARED.has(x)) mats.add(x);
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
+
+/** A shadow-only twin of a geometry: blocks the sun, is never drawn and never picked. */
+export function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
+  const m = new THREE.Mesh(geo, M.shadowOnly);
+  m.castShadow = true;
+  m.receiveShadow = false;
+  m.layers.set(SHADOW_LAYER);
+  m.raycast = () => {};
+  m.userData = { decor: true, shadowOnly: true };
+  return m;
+}
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const finitePoint = (p: unknown): p is [number, number] =>
+  Array.isArray(p) && p.length >= 2 && finite(p[0]) && finite(p[1]);
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -50,8 +108,11 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast = true): THRE
   return m;
 }
 
-const rbox = (w: number, h: number, d: number, r = 0.03) =>
-  new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+/** Builders subtract fixed amounts from the item's size, so very small items must not go negative. */
+const rbox = (w: number, h: number, d: number, r = 0.03) => {
+  const W = Math.max(w, 0.004), H = Math.max(h, 0.004), D = Math.max(d, 0.004);
+  return new RoundedBoxGeometry(W, H, D, 3, Math.max(0, Math.min(r, W / 2 - 1e-3, H / 2 - 1e-3, D / 2 - 1e-3)));
+};
 
 /** A rounded box whose bottom sits at y. */
 function block(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0.03) {
@@ -66,7 +127,10 @@ export function buildFloors(layout: HomeLayout) {
   const group = new THREE.Group();
   group.name = 'floors';
   for (const room of layout.rooms) {
-    const shape = new THREE.Shape(room.polygon.map(([x, z]) => new THREE.Vector2(x, -z)));
+    // A room still being drawn (or a broken one) has no floor yet; it must not break the rest.
+    const pts = (room.polygon ?? []).filter(finitePoint);
+    if (pts.length < 3) continue;
+    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
     const m = mesh(geo, FLOOR[room.floor ?? 'wood'], false);
@@ -75,8 +139,9 @@ export function buildFloors(layout: HomeLayout) {
     m.name = `floor:${room.id}`;
     group.add(m);
   }
-  // The slab the apartment sits on.
+  // The slab the apartment sits on (none for an empty plan).
   const box = new THREE.Box3().setFromObject(group);
+  if (box.isEmpty()) return group;
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const slab = mesh(new THREE.BoxGeometry(size.x + 0.5, 0.3, size.z + 0.5), M.slab, false);
@@ -86,20 +151,41 @@ export function buildFloors(layout: HomeLayout) {
   return group;
 }
 
+/** Size of the area an empty plan shows, in metres (centred on the origin). */
+export const EMPTY_AREA = 10;
+
+/** A faint 10 x 10 m grid with 1 m squares: what the 3D view shows before anything is drawn. */
+export function buildGridHint() {
+  const grid = new THREE.GridHelper(EMPTY_AREA, EMPTY_AREA, '#8a7560', '#4a3f36');
+  const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const m of mats) { m.transparent = true; m.opacity = 0.55; m.depthWrite = false; }
+  grid.position.y = 0.002;
+  grid.name = 'grid-hint';
+  grid.raycast = () => {};
+  return grid;
+}
+
 // ---------- walls ----------
 
+/**
+ * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
+ * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
+ * full-height shadow-only twins that block the sun instead.
+ */
 export function buildWalls(walls: Wall[]) {
   const group = new THREE.Group();
   group.name = 'walls';
   let cx = 0, cz = 0;
-  for (const w of walls) { cx += (w.a[0] + w.b[0]) / 2; cz += (w.a[1] + w.b[1]) / 2; }
-  cx /= Math.max(1, walls.length); cz /= Math.max(1, walls.length);
-  for (const w of walls) {
+  // A wall being drawn can have both ends on one point: it has no direction and nothing to draw.
+  const valid = walls.filter((w) => finitePoint(w.a) && finitePoint(w.b) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 1e-3);
+  for (const w of valid) { cx += (w.a[0] + w.b[0]) / 2; cz += (w.a[1] + w.b[1]) / 2; }
+  cx /= Math.max(1, valid.length); cz /= Math.max(1, valid.length);
+  for (const w of valid) {
     const [ax, az] = w.a;
     const [bx, bz] = w.b;
     const len = Math.hypot(bx - ax, bz - az);
-    const t = w.thickness ?? 0.12;
-    const h = w.height ?? WALL_HEIGHT;
+    const t = finite(w.thickness) && w.thickness > 0 ? w.thickness : 0.12;
+    const h = finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT;
     const exterior = t >= 0.18;
     const angle = Math.atan2(-(bz - az), bx - ax);
     const wall = new THREE.Group();
@@ -111,7 +197,9 @@ export function buildWalls(walls: Wall[]) {
     if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
     wall.userData = { wall: true, exterior, nx, nz };
 
-    const openings = [...(w.openings ?? [])].sort((p, q) => p.at - q.at);
+    const openings = (w.openings ?? [])
+      .filter((o) => finite(o.at) && finite(o.width) && o.width > 0)
+      .sort((p, q) => p.at - q.at);
     const pieces: { x0: number; x1: number; y0: number; y1: number }[] = [];
     let cursor = -t / 2;
     for (const o of openings) {
@@ -123,10 +211,12 @@ export function buildWalls(walls: Wall[]) {
       if (o.kind === 'window') {
         const sill = o.sill ?? 0.45;
         pieces.push({ x0, x1, y0: 0, y1: sill });
-        const glass = mesh(new THREE.BoxGeometry(o.width, head - sill, 0.02), M.glass, false);
-        glass.position.set(o.at, (head + sill) / 2, 0);
-        glass.castShadow = false;
-        wall.add(glass);
+        if (head - sill > 0.01) {
+          const glass = mesh(new THREE.BoxGeometry(o.width, head - sill, 0.02), M.glass, false);
+          glass.position.set(o.at, (head + sill) / 2, 0);
+          glass.castShadow = false;
+          wall.add(glass);
+        }
         const frame = mesh(new THREE.BoxGeometry(o.width, 0.04, t + 0.04), M.woodLight, false);
         frame.position.set(o.at, sill + 0.02, 0);
         wall.add(frame);
@@ -139,8 +229,9 @@ export function buildWalls(walls: Wall[]) {
       const pw = p.x1 - p.x0;
       const ph = p.y1 - p.y0;
       if (pw <= 0.001 || ph <= 0.001) continue;
-      const m = mesh(new THREE.BoxGeometry(pw, ph, t), exterior ? M.plasterOuter : M.plaster);
+      const m = mesh(new THREE.BoxGeometry(pw, ph, t), exterior ? M.plasterOuter : M.plaster, false);
       m.position.set((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 0);
+      m.userData = { wallPiece: true };
       wall.add(m);
       if (p.y1 >= h - 1e-3) {
         const cap = mesh(new THREE.BoxGeometry(pw, 0.012, t + 0.002), M.wallCap, false);
@@ -149,6 +240,71 @@ export function buildWalls(walls: Wall[]) {
       }
     }
     group.add(wall);
+  }
+  return group;
+}
+
+/**
+ * Full-height shadow-only twins of every solid wall piece built by buildWalls, so the sun enters
+ * only through the openings whatever the dollhouse cut does to the drawn walls. Window glass has
+ * no twin: it lets the sun through. The twins share the walls' geometry: the walls own it, so
+ * dropping this group must not free it (see releaseWallShadows).
+ */
+export function buildWallShadows(walls: THREE.Group) {
+  const group = new THREE.Group();
+  group.name = 'wall-shadows';
+  group.userData = { shadowOnly: true };
+  for (const wall of walls.children) {
+    if (!wall.userData.wall) continue;
+    const twin = new THREE.Group();
+    twin.position.copy(wall.position);
+    twin.rotation.copy(wall.rotation);
+    for (const piece of wall.children) {
+      if (!piece.userData.wallPiece) continue;
+      const c = shadowCaster((piece as THREE.Mesh).geometry);
+      c.position.copy(piece.position);
+      twin.add(c);
+    }
+    if (twin.children.length) group.add(twin);
+  }
+  return group;
+}
+
+/** The tallest wall of a plan (the default height when it has none), metres. */
+export function wallTop(walls: Wall[]): number {
+  let top = 0;
+  for (const w of walls) {
+    if (!finitePoint(w.a) || !finitePoint(w.b) || Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) <= 1e-3) continue;
+    top = Math.max(top, finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT);
+  }
+  return top;
+}
+
+/** Rooms open to the sky: no roof over them. */
+const OPEN_AIR = new Set<LayoutRoom['archetype']>(['balcony']);
+
+/**
+ * A shadow-only lid over every indoor room at the top of the walls. The model has no ceiling
+ * (it is a dollhouse seen from above), but a real sun must not shine in from above: with the lid
+ * it comes in through the window openings only. Empty without walls (nothing to hold it up).
+ */
+export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
+  const group = new THREE.Group();
+  group.name = 'shadow-roof';
+  group.userData = { shadowOnly: true };
+  const top = wallTop(walls);
+  if (top <= 0) return group;
+  for (const room of rooms) {
+    if (OPEN_AIR.has(room.archetype)) continue;
+    const pts = (room.polygon ?? []).filter(finitePoint);
+    if (pts.length < 3) continue;
+    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const lid = shadowCaster(geo);
+    lid.position.y = top;
+    lid.name = `roof:${room.id}`;
+    group.add(lid);
   }
   return group;
 }
@@ -253,7 +409,7 @@ const FURNITURE: Record<string, Builder> = {
         const bw = 0.03 + rnd() * 0.04;
         const bh = 0.2 + rnd() * 0.1;
         if (rnd() > 0.82) { x += 0.12; continue; }
-        const mat = std(colors[Math.floor(rnd() * colors.length)]!, 0.9);
+        const mat = bookMaterial(colors[Math.floor(rnd() * colors.length)]!);
         g.add(block(bw, bh, d * 0.75, mat, x + bw / 2, y + 0.025, 0, 0.004));
         x += bw + 0.004;
       }
@@ -350,18 +506,44 @@ const FURNITURE: Record<string, Builder> = {
   },
 };
 
+const sizeOr = (v: unknown, d: number) => (finite(v) && v > 0 ? Math.min(v, 50) : d);
+
+/** Anything the catalogue does not know: a plain box on a slim recessed plinth, so it still reads as an object. */
+function neutralBox(w: number, h: number, d: number) {
+  const g = new THREE.Group();
+  const base = Math.min(0.05, h * 0.15);
+  g.add(block(Math.max(w - 0.04, w * 0.85), base, Math.max(d - 0.04, d * 0.85), M.neutralBase, 0, 0, 0, 0.005));
+  g.add(block(w, h - base, d, M.neutral, 0, base, 0, 0.025));
+  return g;
+}
+
+/** Whether the catalogue has a drawing for this kind (unknown kinds draw as a neutral box). */
+export function knownFurnitureKind(kind: string) {
+  return Object.prototype.hasOwnProperty.call(FURNITURE, kind);
+}
+
+/** One piece of furniture, placed and turned, tagged for picking. */
+export function buildFurnitureItem(f: Furniture): THREE.Object3D {
+  const w = sizeOr(f.size?.[0], 0.6), h = sizeOr(f.size?.[1], 0.6), d = sizeOr(f.size?.[2], 0.6);
+  // Own keys only: a kind like "constructor" must not reach Object.prototype.
+  const obj = knownFurnitureKind(f.kind) ? FURNITURE[f.kind]!(w, h, d) : neutralBox(w, h, d);
+  placeFurniture(obj, f);
+  obj.userData = { kind: 'furniture', id: f.id, roomId: f.roomId };
+  obj.name = `furniture:${f.id}`;
+  return obj;
+}
+
+/** Moves and turns an already built piece to where the layout says it is. */
+export function placeFurniture(obj: THREE.Object3D, f: Furniture) {
+  const [x, y, z] = f.position;
+  obj.position.set(finite(x) ? x : 0, finite(y) ? y : 0, finite(z) ? z : 0);
+  obj.rotation.y = (finite(f.rotation) ? f.rotation : 0) * DEG;
+}
+
 export function buildFurniture(items: Furniture[]) {
   const group = new THREE.Group();
   group.name = 'furniture';
-  for (const f of items) {
-    const [w, h, d] = f.size ?? [0.6, 0.6, 0.6];
-    const make = FURNITURE[f.kind];
-    const obj = make ? make(w, h, d) : block(w, h, d, M.fabric);
-    obj.position.set(f.position[0], f.position[1], f.position[2]);
-    obj.rotation.y = (f.rotation ?? 0) * DEG;
-    obj.userData = { kind: 'furniture', id: f.id, roomId: f.roomId };
-    group.add(obj);
-  }
+  for (const f of items) group.add(buildFurnitureItem(f));
   return group;
 }
 
@@ -435,10 +617,11 @@ export function buildFixture(f: Fixture, withLight: boolean): FixtureView {
       break;
     }
     case 'pendant': {
-      const cord = mesh(new THREE.CylinderGeometry(0.004, 0.004, WALL_HEIGHT - f.position[1], 6), M.metal, false);
-      cord.position.y = (WALL_HEIGHT - f.position[1]) / 2;
+      const drop = Math.max(0.02, WALL_HEIGHT - f.position[1]);
+      const cord = mesh(new THREE.CylinderGeometry(0.004, 0.004, drop, 6), M.metal, false);
+      cord.position.y = drop / 2;
       group.add(cord);
-      const shade = mesh(new THREE.SphereGeometry(0.26, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), std('#e9dfcf', 0.7, { side: THREE.DoubleSide }));
+      const shade = mesh(new THREE.SphereGeometry(0.26, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.shade);
       shade.scale.y = 0.6;
       group.add(shade);
       const bulb = mesh(new THREE.SphereGeometry(0.06, 16, 12), glow, false);
@@ -492,6 +675,7 @@ export function buildFixture(f: Fixture, withLight: boolean): FixtureView {
   // Decoration only. It lies just above the floor and reaches through walls, so if it were
   // pickable a floor tap near any lamp would select the lamp instead of the room.
   pool.raycast = () => {};
+  pool.userData = { decor: true };
   group.add(pool);
 
   let light: THREE.PointLight | null = null;

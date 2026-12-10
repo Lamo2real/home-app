@@ -12,6 +12,7 @@ from home_api.config import Settings
 from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
 from home_api.secrets import SecretsStore
+from home_api.sky import SKY_TIMEOUT, SkyService
 from home_api.store import Store
 from home_api.users import UserDirectory
 
@@ -26,9 +27,15 @@ class Services:
     hue: HueClient
     http: httpx.Client
     users: UserDirectory
+    sky: SkyService
 
 
-def build_services(settings: Settings, clock: Clock | None = None, http: httpx.Client | None = None) -> Services:
+def build_services(
+    settings: Settings,
+    clock: Clock | None = None,
+    http: httpx.Client | None = None,
+    sky_http: httpx.Client | None = None,
+) -> Services:
     clock = clock or SystemClock()
     region = boto3.session.Session().region_name or "eu-north-1"
     http = http or httpx.Client(
@@ -37,12 +44,19 @@ def build_services(settings: Settings, clock: Clock | None = None, http: httpx.C
         headers={"User-Agent": "home-app/1 (+aws-lambda)"},
         follow_redirects=False,
     )
+    # Open-Meteo gets its own client: no Hue base URL, and nothing Hue-related can ever ride along.
+    sky_http = sky_http or httpx.Client(
+        timeout=SKY_TIMEOUT,
+        headers={"User-Agent": "home-app/1 (+aws-lambda)"},
+        follow_redirects=False,
+    )
+    store = Store(boto3.client("dynamodb", region_name=region), settings.table_name, clock)
     secrets = SecretsStore(boto3.client("secretsmanager", region_name=region), clock)
     tokens = TokenManager(secrets, settings.hue_client_secret_id, settings.hue_tokens_secret_id, http, clock)
     return Services(
         settings=settings,
         clock=clock,
-        store=Store(boto3.client("dynamodb", region_name=region), settings.table_name, clock),
+        store=store,
         secrets=secrets,
         tokens=tokens,
         hue=HueClient(http, tokens, clock),
@@ -51,6 +65,7 @@ def build_services(settings: Settings, clock: Clock | None = None, http: httpx.C
             boto3.client("cognito-idp", region_name=region) if settings.user_pool_id else None,
             settings.user_pool_id,
         ),
+        sky=SkyService(sky_http, store, clock),
     )
 
 

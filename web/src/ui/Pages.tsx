@@ -1,10 +1,11 @@
-import { AlertTriangle, Check, ExternalLink, LogOut, Plus, Power, Smartphone, Trash2, Unlink } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, LogOut, PencilRuler, Plus, Power, Smartphone, Trash2, Unlink } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Room } from '../../../shared/contract';
 import { activeScene } from '../lib/scenes';
 import { matchRooms } from '../lib/placement';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { LocationSettings } from './LocationSettings';
 
 // ---------- Rooms ----------
 
@@ -319,6 +320,8 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
             )}
           </section>
 
+          {(status === 'ready' || status === 'unlinked') && <LocationSettings />}
+
           {home && status === 'ready' && (
             <section className="panel set-card" aria-labelledby="model-h">
               <h2 className="section-title" id="model-h">The model</h2>
@@ -339,7 +342,8 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
                   </div>
                 );
               })}
-              <div style={{ marginTop: 14 }}>
+              <div className="set-actions">
+                <button className="btn" onClick={() => navigate('/plan')}><PencilRuler size={16} /> Edit the floor plan</button>
                 <button className="btn" onClick={() => { store.setEditMode(true); navigate('/'); }}>Arrange lamps in the model</button>
               </div>
             </section>

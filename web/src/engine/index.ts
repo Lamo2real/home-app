@@ -2,37 +2,63 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import {
-  buildFixture, buildFloors, buildFurniture, buildWalls, pointInPolygon, sourceOffset, type FixtureView,
-} from './build';
+import { SHADOW_LAYER, disposeObject } from './build';
+import { LayoutView, type EngineRef } from './layout-view';
+import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
+
+export type { EngineRef } from './layout-view';
+export type { LiveSky } from './sun';
 
 export type Quality = 'high' | 'low';
 export type Anchor = { x: number; y: number; visible: boolean };
 export type EngineEvents = {
-  select: { kind: 'fixture' | 'room' | 'none'; id: string | null };
-  move: { fixtureId: string; position: [number, number, number]; roomId: string | null };
+  /** A tap. Furniture is reported as itself only in edit mode; otherwise a tap on it is a tap on its room. */
+  select: { kind: 'fixture' | 'furniture' | 'room' | 'none'; id: string | null };
+  /** A lamp or piece of furniture dragged to a new place (edit mode, on release). Height is kept. */
+  move: { kind: EngineRef['kind']; id: string; position: [number, number, number]; roomId: string | null };
   anchors: Record<string, Anchor>;
   frame: { count: number };
 };
 type Handler<K extends keyof EngineEvents> = (e: EngineEvents[K]) => void;
 
 export type House = {
+  /** Redraws only what changed; keeps the camera. During a drag the new layout waits for the drop. */
   setLayout(layout: HomeLayout): void;
   setState(home: HomeState | null, pending: Set<string>): void;
+  /** One of the fixed moods (preset mode). Switches Live off. */
   setTimeOfDay(t: TimeOfDay): void;
+  /**
+   * The real sky right now (Live mode, docs/LIVE-SUN.md). Switches the fixed moods off. The rooms
+   * get a shadow-only roof so the sun comes in through the window openings only. Draws one frame
+   * and one shadow pass per call; a sun below the horizon or ~0 intensity is off and casts nothing.
+   */
+  setLiveSky(sky: LiveSky): void;
+  /** Which kind of sky was applied last. */
+  readonly skyMode: SkyMode;
   focusRoom(roomId: string | null): void;
+  /** On: lamps and furniture can be dragged, and a tap on furniture selects it. */
   setEditMode(on: boolean): void;
   setActive(active: boolean): void;
-  /** Start dragging a lamp; pass the pointer so the lamp keeps its offset under the finger. */
-  beginDrag(fixtureId: string, clientX?: number, clientY?: number): void;
+  /**
+   * Start dragging a lamp or a piece of furniture across the floor (its height is kept). A bare
+   * string is a fixture id. Pass the pointer so the item keeps its offset under the finger.
+   * In edit mode the engine also starts these drags itself when furniture is pressed on the canvas.
+   */
+  beginDrag(target: EngineRef | string, clientX?: number, clientY?: number): void;
   dragTo(clientX: number, clientY: number): void;
-  /** Ends a drag. Emits 'move' (and returns true) only if the lamp actually moved. */
+  /** Ends a drag. Emits 'move' (and returns true) only if the item actually moved. */
   endDrag(): boolean;
+  /** Outlines a lamp or piece of furniture in the accent colour; null clears. Kept across edits. */
+  highlight(ref: EngineRef | null): void;
+  /** The lamp or piece of furniture under a screen point, if any. */
+  pick(clientX: number, clientY: number): EngineRef | null;
   resetView(): void;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   dispose(): void;
 };
+
+export type SkyMode = 'preset' | 'live';
 
 type Sky = { sun: string; sunIntensity: number; sunDir: [number, number, number]; sky: string; ground: string; hemi: number; exposure: number; lampGain: number };
 
@@ -43,6 +69,20 @@ export const SKIES: Record<TimeOfDay, Sky> = {
   blue_hour: { sun: '#7389c4', sunIntensity: 0.35, sunDir: [-5, 4, -4], sky: '#4c5e8e', ground: '#16120f', hemi: 0.32, exposure: 1.15, lampGain: 1 },
   night: { sun: '#8ea2d6', sunIntensity: 0.16, sunDir: [-3, 8, -5], sky: '#26304e', ground: '#0d0b0a', hemi: 0.16, exposure: 1.2, lampGain: 1 },
 };
+
+/** Shadow softness of the fixed moods (0 crisp .. 1 soft). */
+export const PRESET_SHADOW_SOFTNESS = 0.3;
+
+/** A fixed mood as a resolved sky, so both modes go through one path. */
+export function presetSky(t: TimeOfDay): ResolvedSky {
+  const s = SKIES[t] ?? SKIES.night;
+  const direction = new THREE.Vector3(...s.sunDir).normalize();
+  return {
+    sunColor: s.sun, sunIntensity: s.sunIntensity, direction, castShadow: direction.y > 0 && s.sunIntensity > 0,
+    hemiSky: s.sky, hemiGround: s.ground, hemiIntensity: s.hemi, exposure: s.exposure, lampGain: s.lampGain,
+    shadowSoftness: PRESET_SHADOW_SOFTNESS,
+  };
+}
 
 const GAIN: Record<string, number> = { ceiling: 7, pendant: 5, floor_lamp: 4.5, table_lamp: 2.4, strip: 2.6, spot: 3.2, bulb: 4 };
 /** Canvas resolution for this screen: capped so 3x phones and big monitors stay cheap. */
@@ -65,7 +105,8 @@ export async function createHouse(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // PCF (not PCFSoft): the only filter that honours shadow.radius, which Live drives from cloud cover.
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.style.display = 'block';
@@ -90,12 +131,19 @@ export async function createHouse(
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
+  const shadowMapSize = quality === 'high' ? 2048 : 1024;
+  sun.shadow.mapSize.setScalar(shadowMapSize);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = 2;
   const sc = sun.shadow.camera;
-  sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 0.5; sc.far = 40;
+  // The shadow pass also sees the shadow-only stand-ins (full-height walls, the roof).
+  sc.layers.enable(SHADOW_LAYER);
+  // three's shadow pass tests each object's layers against the MAIN camera, not the shadow camera
+  // (WebGLShadowMap.renderObject), so the main camera must see SHADOW_LAYER too or the stand-ins
+  // never cast. They draw nothing in the main pass (no colour, no depth write) and cannot be picked
+  // (raycast is a no-op and the raycaster stays on layer 0).
+  camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.ShadowMaterial({ opacity: 0.25 }));
@@ -106,13 +154,11 @@ export async function createHouse(
 
   const world = new THREE.Group();
   scene.add(world);
-  let structure: THREE.Group | null = null;
-  let structureKey = '';
-  let layout = opts.layout;
-  let views = new Map<string, FixtureView>();
   const tweens = new Map<string, LampTween>();
   const maxLights = quality === 'high' ? 16 : 8;
-  let bounds = new THREE.Box3();
+  const model = new LayoutView(opts.layout, maxLights);
+  world.add(model.root);
+  const views = model.fixtures;
 
   // ---------- render on demand ----------
 
@@ -171,44 +217,34 @@ export async function createHouse(
 
   const camDir = new THREE.Vector3();
   function updateCutaway() {
-    if (!structure) return;
+    const walls = model.walls;
+    if (!walls) return;
     camDir.copy(camera.position).sub(controls.target);
     camDir.y = 0;
     if (camDir.lengthSq() < 1e-6) return;
     camDir.normalize();
-    let changed = false;
-    structure.traverse((o) => {
+    // Shadows do not change: full-height shadow-only twins (build.ts) block the sun, not these.
+    walls.traverse((o) => {
       const u = o.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number };
       if (!u.wall || !u.exterior) return;
-      const target = u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
-      if (o.scale.y !== target) { o.scale.y = target; changed = true; }
+      o.scale.y = u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
     });
-    if (changed) renderer.shadowMap.needsUpdate = true;
   }
 
   // ---------- building ----------
 
-  function build(next: HomeLayout) {
-    layout = next;
-    const key = JSON.stringify([next.rooms, next.walls, next.furniture]);
-    if (key !== structureKey) {
-      if (structure) { world.remove(structure); disposeTree(structure); }
-      structure = new THREE.Group();
-      structure.add(buildFloors(next), buildWalls(next.walls), buildFurniture(next.furniture));
-      world.add(structure);
-      structureKey = key;
-      bounds = new THREE.Box3().setFromObject(structure);
+  /** Brings the drawing in step with a layout; returns whether anything was redrawn. */
+  function build(next: HomeLayout): boolean {
+    const r = model.sync(next);
+    for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
+    if (r.structure) fitShadow();
+    if (r.structure || r.fixtures.size) renderer.shadowMap.needsUpdate = true;
+    if (r.changed) {
+      anchorsDirty = true;
+      // New or changed lamps take the current light state at once (no fade in from dark).
+      if (lastHome && r.fixtures.size) setState(lastHome, pending, true, r.fixtures);
     }
-    for (const v of views.values()) { world.remove(v.group); disposeTree(v.group); }
-    views = new Map();
-    tweens.clear();
-    next.fixtures.forEach((f, i) => {
-      const v = buildFixture(f, i < maxLights);
-      views.set(f.id, v);
-      world.add(v.group);
-    });
-    renderer.shadowMap.needsUpdate = true;
-    anchorsDirty = true;
+    return r.changed;
   }
 
   function applyLamp(fixtureId: string, color: THREE.Color, intensity: number) {
@@ -228,32 +264,68 @@ export async function createHouse(
     v.pool.visible = intensity > 0.002;
   }
 
-  let currentSky = SKIES[opts.timeOfDay ?? 'night'];
+  let currentSky: ResolvedSky = presetSky(opts.timeOfDay ?? 'night');
+  let skyMode: SkyMode = 'preset';
   let lastHome: HomeState | null = null;
 
-  function setTimeOfDay(t: TimeOfDay) {
-    const s = SKIES[t];
+  /** Fits the sun's shadow box tightly around the home, the light along the sun from its centre. */
+  function fitShadow() {
+    const fit = fitSunShadow(model.bounds, currentSky.direction, ground.position.y);
+    sun.position.copy(fit.position);
+    sun.target.position.copy(fit.target);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+    sc.left = fit.left; sc.right = fit.right; sc.top = fit.top; sc.bottom = fit.bottom;
+    sc.near = fit.near; sc.far = fit.far;
+    sc.updateProjectionMatrix();
+    const texel = Math.max(fit.right - fit.left, fit.top - fit.bottom) / shadowMapSize;
+    sun.shadow.radius = shadowRadiusFor(currentSky.shadowSoftness, texel);
+    sun.shadow.bias = shadowBiasFor(fit.near, fit.far);
+  }
+
+  /** Lamps not mid-fade take the new lamp gain at once (fading ones pick it up on their next frame). */
+  function reapplyLamps() {
+    for (const [id, v] of views) {
+      if (tweens.has(id) || !v.userColor || v.userIntensity === undefined) continue;
+      applyLamp(id, v.userColor, v.userIntensity);
+    }
+  }
+
+  function applySky(s: ResolvedSky, mode: SkyMode) {
+    const lampGainChanged = Math.abs(s.lampGain - currentSky.lampGain) > 1e-6;
     currentSky = s;
-    sun.color.set(s.sun);
-    sun.intensity = s.sunIntensity;
-    sun.position.set(...s.sunDir).normalize().multiplyScalar(18);
-    hemi.color.set(s.sky);
-    hemi.groundColor.set(s.ground);
-    hemi.intensity = s.hemi;
+    skyMode = mode;
+    model.shadowRoof = mode === 'live';
+    sun.color.set(s.sunColor);
+    sun.intensity = s.castShadow ? s.sunIntensity : 0;
+    sun.castShadow = s.castShadow;
+    hemi.color.set(s.hemiSky);
+    hemi.groundColor.set(s.hemiGround);
+    hemi.intensity = s.hemiIntensity;
     renderer.toneMappingExposure = s.exposure;
-    (ground.material as THREE.ShadowMaterial).opacity = Math.min(0.32, s.sunIntensity * 0.12);
+    (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
+    fitShadow();
     renderer.shadowMap.needsUpdate = true;
-    if (lastHome) setState(lastHome, pending, true);
+    if (lampGainChanged) reapplyLamps();
     requestRender();
   }
 
-  function setState(home: HomeState | null, nextPending: Set<string>, instant = false) {
+  function setTimeOfDay(t: TimeOfDay) {
+    applySky(presetSky(t), 'preset');
+  }
+
+  function setLiveSky(p: LiveSky) {
+    applySky(resolveLiveSky(p), 'live');
+  }
+
+  function setState(home: HomeState | null, nextPending: Set<string>, instant = false, only?: Set<string>) {
     lastHome = home;
     pending = nextPending;
     const byId = new Map<string, Light>(home?.lights.map((l) => [l.id, l]) ?? []);
     const now = performance.now();
     let changed = instant;
     for (const [id, v] of views) {
+      if (only && !only.has(id)) continue;
       const l = v.fixture.hueLightId ? byId.get(v.fixture.hueLightId) : undefined;
       const on = !!l && l.on && l.reachable;
       const [r, g, b] = l ? lightRgb(l) : [1, 0.85, 0.7];
@@ -276,6 +348,7 @@ export async function createHouse(
   // ---------- camera ----------
 
   function homeView() {
+    const bounds = model.bounds;
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     center.y = 0;
@@ -308,8 +381,8 @@ export async function createHouse(
 
   function focusRoom(roomId: string | null) {
     if (!roomId) { flyTo(homeView()); return; }
-    const room = layout.rooms.find((r) => r.id === roomId);
-    if (!room) return;
+    const room = model.layout.rooms.find((r) => r.id === roomId);
+    if (!room || !room.polygon?.length) return;
     const xs = room.polygon.map((p) => p[0]);
     const zs = room.polygon.map((p) => p[1]);
     const center = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
@@ -332,7 +405,8 @@ export async function createHouse(
       return { x, y, visible: v3.z < 1 && x > -20 && y > -20 && x < w + 20 && y < h + 20 };
     };
     for (const [id, v] of views) out[id] = project(v.source);
-    for (const r of layout.rooms) {
+    for (const r of model.layout.rooms) {
+      if (!r.polygon?.length) continue;
       const xs = r.polygon.map((p) => p[0]);
       const zs = r.polygon.map((p) => p[1]);
       out[`room:${r.id}`] = project(new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0.05, (Math.min(...zs) + Math.max(...zs)) / 2));
@@ -350,36 +424,34 @@ export async function createHouse(
     raycaster.setFromCamera(ndc, camera);
   }
 
-  let down: { x: number; y: number; t: number } | null = null;
-  const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; };
-  const onUp = (e: PointerEvent) => {
-    if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    const quick = performance.now() - down.t < 600;
-    down = null;
-    if (moved > 6 || !quick) return;
-    toNdc(e.clientX, e.clientY);
+  /** The first tagged thing under the pointer, skipping hidden objects and untagged ones (walls). */
+  function hitTagged(clientX: number, clientY: number): THREE.Object3D | null {
+    toNdc(clientX, clientY);
     const hits = raycaster.intersectObjects(world.children, true);
-    for (const hit of hits) {
-      if (!hit.object.visible) continue; // raycasting ignores `visible`; hidden things must not be picked
-      let o: THREE.Object3D | null = hit.object;
+    for (const h of hits) {
+      if (!h.object.visible) continue; // raycasting ignores `visible`; hidden things must not be picked
+      let o: THREE.Object3D | null = h.object;
       while (o && !o.userData?.kind) o = o.parent;
-      if (!o) continue;
-      if (o.userData.kind === 'fixture') { emit('select', { kind: 'fixture', id: o.userData.id }); return; }
-      if (o.userData.kind === 'room') { emit('select', { kind: 'room', id: o.userData.id }); return; }
-      if (o.userData.kind === 'furniture' && o.userData.roomId) { emit('select', { kind: 'room', id: o.userData.roomId }); return; }
+      if (o) return o;
     }
-    emit('select', { kind: 'none', id: null });
-  };
-  renderer.domElement.addEventListener('pointerdown', onDown);
-  renderer.domElement.addEventListener('pointerup', onUp);
+    return null;
+  }
 
-  // ---------- edit: drag a lamp across the floor ----------
+  function pick(clientX: number, clientY: number): EngineRef | null {
+    const o = hitTagged(clientX, clientY);
+    const kind = o?.userData.kind;
+    return kind === 'fixture' || kind === 'furniture' ? { kind, id: o!.userData.id as string } : null;
+  }
 
-  // The pointer is projected onto a level plane at the hotspot's own height (the lamp's light
-  // source), not the floor: under the angled camera a floor hit lands metres behind a ceiling lamp.
-  let dragging: FixtureView | null = null;
+  // ---------- edit: drag a lamp or a piece of furniture across the floor ----------
+
+  // The pointer is projected onto a level plane at the item's own height (a lamp's light source,
+  // a piece of furniture's base), not the floor: under the angled camera a floor hit lands metres
+  // behind a ceiling lamp.
+  let editMode = false;
+  let dragging: EngineRef | null = null;
   let grab: { dx: number; dz: number } | null = null;
+  let queuedLayout: HomeLayout | null = null;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
 
@@ -388,49 +460,128 @@ export async function createHouse(
     return raycaster.ray.intersectPlane(plane, hit);
   }
 
-  function beginDrag(fixtureId: string, clientX?: number, clientY?: number) {
-    dragging = views.get(fixtureId) ?? null;
+  function beginDrag(target: EngineRef | string, clientX?: number, clientY?: number) {
+    const ref: EngineRef = typeof target === 'string' ? { kind: 'fixture', id: target } : target;
+    const obj = model.objectFor(ref);
+    const height = model.dragHeight(ref);
+    dragging = obj && height !== null ? { kind: ref.kind, id: ref.id } : null;
     controls.enabled = !dragging;
     grab = null;
-    if (!dragging) return;
-    plane.constant = -dragging.source.y;
+    if (!dragging || !obj) return;
+    plane.constant = -height!;
     if (clientX !== undefined && clientY !== undefined && pointerOnPlane(clientX, clientY)) {
-      grab = { dx: dragging.group.position.x - hit.x, dz: dragging.group.position.z - hit.z };
+      grab = { dx: obj.position.x - hit.x, dz: obj.position.z - hit.z };
     }
   }
 
   function dragTo(clientX: number, clientY: number) {
     if (!dragging) return;
-    if (!pointerOnPlane(clientX, clientY)) return;
-    // No grab point from beginDrag: keep the lamp where it was relative to the first move.
-    grab ??= { dx: dragging.group.position.x - hit.x, dz: dragging.group.position.z - hit.z };
-    const x = THREE.MathUtils.clamp(hit.x + grab.dx, bounds.min.x + 0.15, bounds.max.x - 0.15);
-    const z = THREE.MathUtils.clamp(hit.z + grab.dz, bounds.min.z + 0.15, bounds.max.z - 0.15);
-    dragging.group.position.x = x;
-    dragging.group.position.z = z;
-    dragging.source.set(x, dragging.group.position.y + sourceOffset(dragging.fixture.kind), z);
+    const obj = model.objectFor(dragging);
+    if (!obj || !pointerOnPlane(clientX, clientY)) return;
+    // No grab point from beginDrag: keep the item where it was relative to the first move.
+    grab ??= { dx: obj.position.x - hit.x, dz: obj.position.z - hit.z };
+    if (!model.moveTo(dragging, hit.x + grab.dx, hit.z + grab.dz)) return;
     anchorsDirty = true;
     requestRender();
   }
 
-  function endDrag(): boolean {
-    const v = dragging;
+  function finishDrag(): EngineRef | null {
+    const ref = dragging;
     dragging = null;
     grab = null;
     controls.enabled = true;
-    if (!v) return false;
-    const p = v.group.position;
-    const [x0, , z0] = v.fixture.position;
-    // A tap (or a wobble under the threshold) is not a move: nothing to save.
-    if (Math.abs(p.x - x0) < 0.005 && Math.abs(p.z - z0) < 0.005) return false;
-    const position: [number, number, number] = [round2(p.x), round2(p.y), round2(p.z)];
-    const room = layout.rooms.find((r) => pointInPolygon([p.x, p.z], r.polygon));
-    v.fixture = { ...v.fixture, position, roomId: room?.id ?? v.fixture.roomId };
-    renderer.shadowMap.needsUpdate = true;
-    emit('move', { fixtureId: v.fixture.id, position, roomId: room?.id ?? null });
-    requestRender();
-    return true;
+    return ref;
   }
+
+  function flushQueuedLayout() {
+    if (!queuedLayout) return;
+    const next = queuedLayout;
+    queuedLayout = null;
+    if (build(next)) requestRender();
+  }
+
+  function endDrag(): boolean {
+    const ref = finishDrag();
+    if (!ref) return false;
+    const done = model.commit(ref);
+    if (done) {
+      renderer.shadowMap.needsUpdate = true;
+      emit('move', { kind: ref.kind, id: ref.id, position: done.position, roomId: done.roomId });
+    }
+    anchorsDirty = true;
+    flushQueuedLayout();
+    requestRender();
+    return !!done;
+  }
+
+  /** A drag the browser took away (pointercancel): the item goes back, nothing is saved. */
+  function cancelDrag() {
+    const ref = finishDrag();
+    if (!ref) return;
+    model.revert(ref);
+    anchorsDirty = true;
+    flushQueuedLayout();
+    requestRender();
+  }
+
+  // ---------- pointer: taps select, presses on furniture in edit mode drag it ----------
+
+  const TAP_SLOP = 6;
+  let down: { x: number; y: number; t: number; id: number } | null = null;
+  let canvasDrag: { pointerId: number; x: number; y: number; moved: boolean } | null = null;
+
+  // Capture phase: on the canvas itself this runs before OrbitControls' own listener, so a press
+  // on furniture can switch orbiting off before the controls start a rotate.
+  const onDown = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    if (!editMode || dragging || e.button > 0) return;
+    const ref = pick(e.clientX, e.clientY);
+    if (ref?.kind !== 'furniture') return;
+    beginDrag(ref, e.clientX, e.clientY);
+    if (!dragging) return;
+    canvasDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+  };
+  const onMove = (e: PointerEvent) => {
+    const d = canvasDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    // Jitter during a tap is not a drag.
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < TAP_SLOP) return;
+    d.moved = true;
+    dragTo(e.clientX, e.clientY);
+  };
+  const onUp = (e: PointerEvent) => {
+    const d = canvasDrag;
+    if (d && e.pointerId === d.pointerId) {
+      canvasDrag = null;
+      try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      if (d.moved) { down = null; endDrag(); return; }
+      cancelDrag(); // a press without a move: no drag, fall through to the tap
+    }
+    if (!down || e.pointerId !== down.id) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    const quick = performance.now() - down.t < 600;
+    down = null;
+    if (moved > TAP_SLOP || !quick) return;
+    const o = hitTagged(e.clientX, e.clientY);
+    const kind = o?.userData.kind as string | undefined;
+    const id = o?.userData.id as string | undefined;
+    if (kind === 'fixture' || kind === 'room') emit('select', { kind, id: id! });
+    else if (kind === 'furniture' && editMode) emit('select', { kind: 'furniture', id: id! });
+    else if (kind === 'furniture' && o!.userData.roomId) emit('select', { kind: 'room', id: o!.userData.roomId as string });
+    else emit('select', { kind: 'none', id: null });
+  };
+  const onCancel = (e: PointerEvent) => {
+    if (down?.id === e.pointerId) down = null;
+    if (canvasDrag?.pointerId !== e.pointerId) return;
+    canvasDrag = null;
+    cancelDrag();
+  };
+  renderer.domElement.addEventListener('pointerdown', onDown, { capture: true });
+  renderer.domElement.addEventListener('pointermove', onMove);
+  renderer.domElement.addEventListener('pointerup', onUp);
+  renderer.domElement.addEventListener('pointercancel', onCancel);
 
   // ---------- size ----------
 
@@ -485,7 +636,7 @@ export async function createHouse(
   renderer.domElement.addEventListener('webglcontextlost', onContextLost);
   renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-  build(opts.layout);
+  renderer.shadowMap.needsUpdate = true;
   setTimeOfDay(opts.timeOfDay ?? 'night');
   // device-pixel-content-box also fires when only the pixel density changes (Chromium, Firefox);
   // Safari does not know it and throws, so it falls back to the CSS box plus the media query.
@@ -494,22 +645,32 @@ export async function createHouse(
 
   const house: House = {
     setLayout(next) {
-      if (dragging) return;
-      build(next);
-      if (lastHome) setState(lastHome, pending, true);
-      requestRender();
+      // Rebuilding under a dragged item would drop it from the pointer: apply on release.
+      if (dragging) { queuedLayout = next; return; }
+      if (build(next)) requestRender();
     },
     setState: (h, p) => setState(h, p),
     setTimeOfDay,
+    setLiveSky,
+    get skyMode() { return skyMode; },
     focusRoom,
-    setEditMode(on) { if (!on) endDrag(); },
+    setEditMode(on) {
+      editMode = on;
+      if (!on) { canvasDrag = null; endDrag(); }
+    },
     setActive(a) {
       active = a;
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       // Shadows too: a context restored while hidden comes back with empty shadow maps.
       if (a) { renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender(); }
     },
-    beginDrag, dragTo, endDrag,
+    beginDrag, dragTo, endDrag, pick,
+    highlight(ref) {
+      const cur = model.highlighted;
+      if (cur?.kind === ref?.kind && cur?.id === ref?.id) return;
+      model.highlight(ref);
+      requestRender();
+    },
     resetView() { flyTo(homeView()); },
     on(event, fn) {
       const set = (listeners[event] ??= new Set() as never) as Set<typeof fn>;
@@ -523,24 +684,17 @@ export async function createHouse(
       ro.disconnect();
       dprQuery?.removeEventListener('change', onDprChange);
       controls.dispose();
-      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointerdown', onDown, { capture: true });
+      renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointercancel', onCancel);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-      disposeTree(scene);
+      model.dispose();
+      disposeObject(scene);
       renderer.dispose();
       renderer.domElement.remove();
     },
   };
   return house;
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
-function disposeTree(o: THREE.Object3D) {
-  o.traverse((c) => {
-    const m = c as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
-  });
-}
-

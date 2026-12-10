@@ -7,9 +7,10 @@ Outputs built by the backend (HomeState) are TypedDicts so `null` and missing st
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 RoomArchetype = Literal[
@@ -81,60 +82,133 @@ class AppScene(_In):
 
 
 # ---- section 5: layout ------------------------------------------------------------------------------
-Point2 = tuple[float, float]
-Point3 = tuple[float, float, float]
+# docs/LAYOUT-EDITOR.md "Validation": reject only what cannot be drawn. Lengths are metres.
+MAX_COORD = 200.0  # any x / y / z
+# An opening's offset along its wall: the longest wall two in-range ends allow (corner to corner).
+MAX_ALONG_WALL = 2 * MAX_COORD * math.sqrt(2)
+MAX_SIZE = 50.0  # widths, depths, heights, thicknesses
+MAX_WALLS = 500
+MAX_ROOMS = 200
+MAX_FURNITURE = 1000
+MAX_FIXTURES = 500
+MAX_OPENINGS_PER_WALL = 40
+MAX_ROOM_CORNERS = 100
+
+Coord = Annotated[float, Field(ge=-MAX_COORD, le=MAX_COORD, allow_inf_nan=False)]
+AlongWall = Annotated[float, Field(ge=-MAX_COORD, le=MAX_ALONG_WALL, allow_inf_nan=False)]
+Size = Annotated[float, Field(gt=0, le=MAX_SIZE, allow_inf_nan=False)]
+Elevation = Annotated[float, Field(ge=0, le=MAX_SIZE, allow_inf_nan=False)]
+Angle = Annotated[float, Field(allow_inf_nan=False)]
+LayoutId = Annotated[str, Field(min_length=1, max_length=64)]
+LayoutName = Annotated[str, Field(max_length=80)]
+Point2 = tuple[Coord, Coord]
+Point3 = tuple[Coord, Coord, Coord]
 
 
 class LayoutRoom(_In):
-    id: str
-    name: str
+    id: LayoutId
+    name: LayoutName
     archetype: RoomArchetype
-    polygon: list[Point2]
-    hue_room_id: str | None = None
+    polygon: Annotated[list[Point2], Field(min_length=3, max_length=MAX_ROOM_CORNERS)]
+    hue_room_id: LayoutId | None = None
     floor: Literal["wood", "tile", "carpet", "stone"] | None = None
 
 
 class Opening(_In):
-    at: float
-    width: float
+    at: AlongWall
+    width: Size
     kind: Literal["door", "window"]
-    sill: float | None = None
-    head: float | None = None
+    sill: Elevation | None = None
+    head: Size | None = None
 
 
 class Wall(_In):
     a: Point2
     b: Point2
-    height: float | None = None
-    thickness: float | None = None
-    openings: list[Opening] | None = None
+    height: Size | None = None
+    thickness: Size | None = None
+    openings: Annotated[list[Opening], Field(max_length=MAX_OPENINGS_PER_WALL)] | None = None
 
 
 class Fixture(_In):
-    id: str
+    id: LayoutId
     kind: Literal["ceiling", "pendant", "floor_lamp", "table_lamp", "strip", "spot", "bulb"]
-    room_id: str
+    room_id: LayoutId
     position: Point3
-    hue_light_id: str | None = None
+    hue_light_id: LayoutId | None = None
 
 
 class Furniture(_In):
-    id: str
-    kind: str
-    room_id: str
+    id: LayoutId
+    kind: Annotated[str, Field(pattern=r"^[a-z_]{1,32}$")]
+    room_id: LayoutId
     position: Point3
-    rotation: float | None = None
-    size: Point3 | None = None
+    rotation: Angle | None = None
+    size: tuple[Size, Size, Size] | None = None
+
+
+# docs/LIVE-SUN.md "Where the home is": the home's location, kept to 4 decimals (~10 m). Strict floats so a
+# boolean or a numeric string is refused rather than read as a coordinate.
+SITE_DECIMALS = 4
+
+
+def _site_round(value: float) -> float:
+    return round(value, SITE_DECIMALS) + 0.0  # + 0.0 turns -0.0 into 0.0
+
+
+Latitude = Annotated[float, Field(ge=-90, le=90, strict=True, allow_inf_nan=False), AfterValidator(_site_round)]
+Longitude = Annotated[float, Field(ge=-180, le=180, strict=True, allow_inf_nan=False), AfterValidator(_site_round)]
+
+
+def _north_normalise(value: float) -> float:
+    """North as the web keeps it (layout-edit normalizeNorth): [0, 360), one decimal, half up like Math.round."""
+    deg = math.floor((value % 360.0) * 10 + 0.5) / 10
+    return 0.0 if deg >= 360 else deg + 0.0
+
+
+NorthDeg = Annotated[float, Field(ge=-360, le=360, strict=True, allow_inf_nan=False), AfterValidator(_north_normalise)]
+
+
+class Site(BaseModel):
+    """Only these three numbers: any other key (an address, say) is dropped, never stored."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+
+    lat: Latitude
+    lon: Longitude
+    north_deg: NorthDeg = 0.0  # absent = 0: plan "up" is north
+
+    @model_validator(mode="after")
+    def _north_always_present(self) -> Site:
+        # The contract makes northDeg required; dump() drops unset defaults, so mark it set.
+        self.__pydantic_fields_set__.add("north_deg")
+        return self
 
 
 class HomeLayout(_In):
     version: Annotated[int, Field(ge=0)]
-    name: str
+    name: LayoutName
     placeholder: bool
-    rooms: list[LayoutRoom]
-    walls: list[Wall]
-    fixtures: list[Fixture]
-    furniture: list[Furniture]
+    rooms: Annotated[list[LayoutRoom], Field(max_length=MAX_ROOMS)]
+    walls: Annotated[list[Wall], Field(max_length=MAX_WALLS)]
+    fixtures: Annotated[list[Fixture], Field(max_length=MAX_FIXTURES)]
+    furniture: Annotated[list[Furniture], Field(max_length=MAX_FURNITURE)]
+    site: Site | None = None
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> HomeLayout:
+        groups: tuple[tuple[str, list[LayoutRoom] | list[Fixture] | list[Furniture]], ...] = (
+            ("rooms", self.rooms),
+            ("fixtures", self.fixtures),
+            ("furniture", self.furniture),
+        )
+        for field, items in groups:
+            seen: set[str] = set()
+            for item in items:
+                if item.id in seen:
+                    raise ValueError(f"duplicate id {item.id!r} in {field}")
+                seen.add(item.id)
+        return self
 
 
 def dump(model: BaseModel) -> dict[str, Any]:
@@ -194,6 +268,20 @@ class HomeState(TypedDict):
     lights: list[LightOut]
     hueScenes: list[HueSceneOut]
     fetchedAt: str
+
+
+# ---- GET /api/sky (docs/LIVE-SUN.md "Weather") --------------------------------------------------------
+SkyCondition = Literal["clear", "partly_cloudy", "overcast", "fog", "rain", "snow", "thunder"]
+
+
+class SkyResponse(TypedDict):
+    cloudCover: float  # percent, 0..100
+    directRadiation: float  # W/m2 on a horizontal surface, >= 0
+    diffuseRadiation: float  # W/m2, >= 0
+    isDay: bool
+    condition: SkyCondition
+    fetchedAt: str  # when the backend got this answer from Open-Meteo (ISO 8601 UTC)
+    stale: bool  # true when Open-Meteo could not be reached and this is the last good answer
 
 
 class CommandResult(TypedDict):

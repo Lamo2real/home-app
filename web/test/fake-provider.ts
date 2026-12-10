@@ -1,5 +1,5 @@
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse,
+  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse, SkyResponse,
 } from '../../shared/contract';
 import { ProviderError, type Provider } from '../src/providers/types';
 
@@ -45,6 +45,12 @@ export class FakeHue implements Provider {
   onSaveScene: Handler<AppScene> | null = null;
   onDeleteScene: Handler<void> | null = null;
   onUnlink: Handler<void> | null = null;
+  /** `GET /api/sky`: by default the API's answer for the stored layout (null without a site). */
+  sky: SkyResponse = {
+    cloudCover: 10, directRadiation: 600, diffuseRadiation: 90, isDay: true, condition: 'clear',
+    fetchedAt: '2026-06-21T11:00:00Z', stale: false,
+  };
+  onSky: Handler<SkyResponse | null> | null = null;
 
   private count(name: string) { this.calls[name] = (this.calls[name] ?? 0) + 1; }
 
@@ -115,6 +121,11 @@ export class FakeHue implements Provider {
   }
   async hueAuthorizeUrl() { return 'https://example.invalid/authorize'; }
   async unlinkHue() { this.count('unlinkHue'); if (this.onUnlink) return this.onUnlink(); }
+  async getSky(): Promise<SkyResponse | null> {
+    this.count('getSky');
+    if (this.onSky) return this.onSky();
+    return this.stored?.site ? structuredClone(this.sky) : null;
+  }
 }
 
 /** A promise you resolve or reject from outside. */

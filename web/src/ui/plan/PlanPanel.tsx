@@ -1,0 +1,591 @@
+import { AlertTriangle, ChevronDown, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { FixtureKind, HomeLayout, HomeState, RoomArchetype } from '../../../../shared/contract';
+import {
+  ARCHETYPES, catalogItem, FLOORS, FURNITURE_CATALOG, FURNITURE_CATEGORIES, furnitureLabel, LAMP_KINDS, lampKind,
+  UNKNOWN_FURNITURE_SIZE, type FloorKind, type FurnitureCategory,
+} from '../../lib/catalog';
+import {
+  addOpening, DOOR_DEFAULTS, insertVertex, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex, removeVertex,
+  renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureHeight, setFixtureKind, setFurnitureElevation,
+  setFurnitureKind, setWallAngle, setWallLength, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
+  WINDOW_DEFAULTS, type ElementRef, type LayoutWarning,
+} from '../../lib/layout-edit';
+import type { Store } from '../../state/store';
+import { navigate } from '../context';
+import { CmField, DegField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
+import type { Tool, ToolOptions } from './types';
+import { cm, fmtArea } from './viewport';
+
+const COORD = LIMITS.coord * 100;
+const SIZE = LIMITS.size * 100;
+
+type Props = {
+  store: Store;
+  layout: HomeLayout;
+  home: HomeState | null;
+  selection: ElementRef | null;
+  tool: Tool;
+  options: ToolOptions;
+  onOptions: (o: Partial<ToolOptions>) => void;
+  category: FurnitureCategory;
+  onCategory: (c: FurnitureCategory) => void;
+  warnings: LayoutWarning[];
+  onSelect: (ref: ElementRef | null) => void;
+  onDelete: () => void;
+  onDuplicate: () => void;
+  onConfirm: (what: 'empty' | 'sample') => void;
+  open: boolean;
+  onToggle: () => void;
+};
+
+/** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
+const useCommit = (store: Store) =>
+  <T,>(op: (l: HomeLayout, v: T) => HomeLayout) => (v: T, o: CommitOpts = {}) => { store.editLayout((l) => op(l, v), o); };
+
+export function titleFor(layout: HomeLayout, sel: ElementRef | null, tool: Tool): { title: string; sub?: string } {
+  if (sel) {
+    switch (sel.type) {
+      case 'wall': { const w = layout.walls[sel.index]; return { title: 'Wall', sub: w ? `${cm(wallLength(w))} cm` : undefined }; }
+      case 'opening': { const o = layout.walls[sel.wall]?.openings?.[sel.index]; return { title: o?.kind === 'door' ? 'Door' : 'Window', sub: o ? `${cm(o.width)} cm wide` : undefined }; }
+      case 'room': { const r = layout.rooms.find((x) => x.id === sel.id); return { title: r?.name ?? 'Room', sub: r ? `${fmtArea(roomArea(r))} m²` : undefined }; }
+      case 'furniture': { const f = layout.furniture.find((x) => x.id === sel.id); return { title: f ? furnitureLabel(f.kind) : 'Furniture' }; }
+      case 'fixture': { const f = layout.fixtures.find((x) => x.id === sel.id); return { title: f ? lampKind(f.kind).label : 'Lamp' }; }
+    }
+  }
+  switch (tool) {
+    case 'wall': return { title: 'Draw walls' };
+    case 'room': return { title: 'Draw a room' };
+    case 'door': return { title: 'Add a door' };
+    case 'window': return { title: 'Add a window' };
+    case 'furniture': return { title: 'Add furniture' };
+    case 'lamp': return { title: 'Add a lamp' };
+    default: return { title: layout.name || 'Plan', sub: `${layout.rooms.length} rooms · ${layout.walls.length} walls` };
+  }
+}
+
+/** What the selection is called in "Delete this …". */
+function whatIs(layout: HomeLayout, sel: ElementRef): string {
+  switch (sel.type) {
+    case 'wall': return 'wall';
+    case 'opening': return layout.walls[sel.wall]?.openings?.[sel.index]?.kind ?? 'opening';
+    case 'room': return 'room';
+    case 'furniture': return 'piece';
+    case 'fixture': return 'lamp';
+  }
+}
+
+export function PlanPanel(p: Props) {
+  const { layout, selection: sel, tool } = p;
+  const { title, sub } = titleFor(layout, sel, tool);
+  const what = sel ? whatIs(layout, sel) : '';
+  const canDuplicate = sel?.type === 'furniture' || sel?.type === 'fixture';
+  const selWarnings = sel ? p.warnings.filter((w) => sameRef(w.ref, sel)) : [];
+
+  let body: ReactNode;
+  if (sel) {
+    body = (
+      <>
+        {selWarnings.map((w, i) => <p key={i} className="notice warn plan-warn"><AlertTriangle size={16} /><span>{w.message}</span></p>)}
+        {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
+        {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
+        {sel.type === 'room' && <RoomInspector {...p} id={sel.id} />}
+        {sel.type === 'furniture' && <FurnitureInspector {...p} id={sel.id} />}
+        {sel.type === 'fixture' && <FixtureInspector {...p} id={sel.id} />}
+      </>
+    );
+  } else if (tool === 'furniture') body = <FurniturePicker {...p} />;
+  else if (tool === 'lamp') body = <LampPicker {...p} />;
+  else if (tool !== 'select') body = <><ToolHelp tool={tool} /><Overview {...p} /></>;
+  else body = <Overview {...p} />;
+
+  return (
+    <aside className="plan-panel" data-open={p.open} aria-label="Plan inspector">
+      <div className="plan-panel-head">
+        <button className="plan-panel-grab" onClick={p.onToggle} aria-expanded={p.open} aria-controls="plan-panel-body"
+          aria-label={p.open ? 'Collapse the inspector' : 'Expand the inspector'}>
+          <span className="plan-panel-handle" aria-hidden="true" />
+        </button>
+        <div className="plan-panel-title">
+          <h2>{title}</h2>
+          {sub && <span className="num">{sub}</span>}
+        </div>
+        {sel ? (
+          <div className="plan-panel-tools">
+            {/* On the phone the actions sit here, not at the end of a long form. */}
+            {canDuplicate && (
+              <button className="plan-icon-btn plan-head-action" onClick={p.onDuplicate} aria-label={`Duplicate this ${what}`} title="Duplicate">
+                <Copy size={17} />
+              </button>
+            )}
+            <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
+              <Trash2 size={17} />
+            </button>
+            <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
+          </div>
+        ) : (
+          <button className="insp-close plan-panel-chevron" onClick={p.onToggle} aria-hidden="true" tabIndex={-1}><ChevronDown size={18} /></button>
+        )}
+      </div>
+      {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
+      <div className="plan-panel-body" id="plan-panel-body" key={sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
+    </aside>
+  );
+}
+
+function Actions({ onDelete, onDuplicate, what }: { onDelete: () => void; onDuplicate?: () => void; what: string }) {
+  return (
+    <div className="plan-actions">
+      {onDuplicate && <button className="btn" onClick={onDuplicate}><Copy size={15} /> Duplicate</button>}
+      <button className="btn danger" onClick={onDelete} aria-label={`Delete this ${what}`}><Trash2 size={15} /> Delete</button>
+    </div>
+  );
+}
+
+function Group({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <section className="plan-group">
+      <h3 className="plan-group-title">{title}</h3>
+      {note && <p className="plan-note">{note}</p>}
+      <div className="plan-fields">{children}</div>
+    </section>
+  );
+}
+
+// ---------- walls and openings ----------
+
+/**
+ * The ends joined to this wall, as they were before the inspector's own edits: typing Start x
+ * and then Start y must not pick up another wall whose end the first value happened to land on.
+ * Anything else that moves the wall (a drag, undo, another device) takes a fresh reading.
+ */
+function useJoints(layout: HomeLayout, index: number) {
+  const own = useRef(false);
+  const w = layout.walls[index];
+  const sig = w ? `${index}:${layout.walls.length}:${w.a.join(',')}:${w.b.join(',')}` : '';
+  const [joints, setJoints] = useState(() => wallJoints(layout, index));
+  const latest = useRef(layout);
+  latest.current = layout;
+  useEffect(() => {
+    if (own.current) { own.current = false; return; }
+    setJoints(wallJoints(latest.current, index));
+  }, [sig, index]);
+  return { joints, markOwn: () => { own.current = true; } };
+}
+
+function WallInspector(p: Props & { index: number }) {
+  const commit = useCommit(p.store);
+  const { joints, markOwn } = useJoints(p.layout, p.index);
+  const w = p.layout.walls[p.index];
+  if (!w) return null;
+  const i = p.index;
+  const len = wallLength(w);
+  const at = (l: HomeLayout) => l.walls[i]!;
+  /** An end typed exactly: the ends joined before the inspector's edits move with it. */
+  const end = (l: HomeLayout, patch: { a?: [number, number]; b?: [number, number] }) => {
+    const next = updateWall(l, i, patch, { a: joints.a, b: joints.b });
+    if (next !== l) markOwn();
+    return next;
+  };
+  return (
+    <>
+      <Group title="Size">
+        <CmField label="Length" value={len} min={1} max={SIZE} onCommit={commit((l, v: number) => setWallLength(l, i, v))} />
+        <DegField label="Angle" value={wallAngle(w)} onCommit={commit((l, v: number) => setWallAngle(l, i, v))} />
+        <CmField label="Thickness" value={w.thickness ?? WALL_DEFAULTS.thickness} min={1} max={SIZE} onCommit={commit((l, v: number) => updateWall(l, i, { thickness: v }))} />
+        <CmField label="Height" value={w.height ?? WALL_DEFAULTS.height} min={1} max={SIZE} onCommit={commit((l, v: number) => updateWall(l, i, { height: v }))} />
+      </Group>
+      <Group title="Start" note="Joined walls move with each end.">
+        <CmField label="Start x" value={w.a[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [v, at(l).a[1]] }))} />
+        <CmField label="Start y" value={w.a[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [at(l).a[0], v] }))} />
+      </Group>
+      <Group title="End">
+        <CmField label="End x" value={w.b[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [v, at(l).b[1]] }))} />
+        <CmField label="End y" value={w.b[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [at(l).b[0], v] }))} />
+      </Group>
+      <section className="plan-group">
+        <h3 className="plan-group-title">Doors and windows</h3>
+        {(w.openings ?? []).length > 0 && (
+          <ul className="plan-list">
+            {(w.openings ?? []).map((o, oi) => (
+              <li key={oi}>
+                <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'opening', wall: i, index: oi })}>
+                  <span>{o.kind === 'door' ? 'Door' : 'Window'}</span>
+                  <span className="num">{cm(o.width)} cm · {cm(o.at - o.width / 2)} cm from start</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="plan-inline-actions">
+          {(['door', 'window'] as const).map((kind) => (
+            <button key={kind} className="btn small" onClick={() => {
+              let index = -1;
+              if (p.store.editLayout((l) => { const n = addOpening(l, i, kind, len / 2); index = (n.walls[i]?.openings?.length ?? 0) - 1; return n; })) {
+                p.onSelect({ type: 'opening', wall: i, index });
+              }
+            }}><Plus size={14} /> {kind === 'door' ? 'Door' : 'Window'}</button>
+          ))}
+        </div>
+      </section>
+      <Actions onDelete={p.onDelete} what="wall" />
+    </>
+  );
+}
+
+function OpeningInspector(p: Props & { wall: number; index: number }) {
+  const commit = useCommit(p.store);
+  const w = p.layout.walls[p.wall];
+  const o = w?.openings?.[p.index];
+  if (!w || !o) return null;
+  const { wall: wi, index: oi } = p;
+  const len = wallLength(w);
+  const wallH = w.height ?? WALL_DEFAULTS.height;
+  const head = o.head ?? (o.kind === 'door' ? DOOR_DEFAULTS.head : WINDOW_DEFAULTS.head);
+  const sill = o.sill ?? WINDOW_DEFAULTS.sill;
+  const edge = o.at - o.width / 2;
+  // The real ranges, so a value that would not fit is refused with why instead of being moved.
+  const whole = (m: number) => Math.floor(m * 100 + 1e-6);
+  const edgeMax = Math.max(0, whole(len - o.width));
+  const widthMax = Math.min(SIZE, Math.max(1, whole(len - Math.max(0, edge))));
+  const widthMin = Math.min(10, widthMax);
+  const sillMax = Math.max(0, cm(head) - 10);
+  const headMax = Math.max(10, whole(wallH));
+  const headMin = o.kind === 'window' ? Math.min(headMax, cm(sill) + 10) : 10;
+  const cur = (l: HomeLayout) => l.walls[wi]!.openings![oi]!;
+  return (
+    <>
+      <div className="segmented plan-seg" role="group" aria-label="Kind of opening">
+        {(['door', 'window'] as const).map((k) => (
+          <button key={k} className="seg" aria-pressed={o.kind === k} onClick={() => p.store.editLayout((l) => updateOpening(l, wi, oi, { kind: k }))}>
+            {k === 'door' ? 'Door' : 'Window'}
+          </button>
+        ))}
+      </div>
+      <Group title="On its wall" note={`The wall is ${cm(len)} cm long. ${cm(len - o.at - o.width / 2)} cm from this ${o.kind} to the wall's end.`}>
+        <CmField label="From wall start" help="To the near edge." value={edge} min={0} max={edgeMax}
+          onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { at: v + cur(l).width / 2 }))} />
+        <CmField label="Width" value={o.width} min={widthMin} max={widthMax}
+          onCommit={commit((l, v: number) => { const c = cur(l); return updateOpening(l, wi, oi, { width: v, at: c.at - c.width / 2 + v / 2 }); })} />
+      </Group>
+      <Group title="Height" note="Above the floor. The head is the top of the opening.">
+        {o.kind === 'window' && (
+          <CmField label="Sill height" value={sill} min={0} max={sillMax} onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { sill: v }))} />
+        )}
+        <CmField label="Head height" value={head} min={headMin} max={headMax} onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { head: v }))} />
+      </Group>
+      <div className="plan-inline-actions">
+        <button className="btn small" onClick={() => p.onSelect({ type: 'wall', index: wi })}>Select its wall</button>
+      </div>
+      <Actions onDelete={p.onDelete} what={o.kind} />
+    </>
+  );
+}
+
+// ---------- rooms ----------
+
+function RoomInspector(p: Props & { id: string }) {
+  const commit = useCommit(p.store);
+  const r = p.layout.rooms.find((x) => x.id === p.id);
+  if (!r) return null;
+  const id = r.id;
+  const hueRooms = p.home?.rooms ?? [];
+  const matched = !r.hueRoomId ? p.store.hueRoomFor(id) : null;
+  const matchedName = matched ? hueRooms.find((h) => h.id === matched)?.name : null;
+  const furniture = p.layout.furniture.filter((f) => f.roomId === id).length;
+  const lamps = p.layout.fixtures.filter((f) => f.roomId === id).length;
+  const corner = (l: HomeLayout, i: number) => l.rooms.find((x) => x.id === id)!.polygon[i]!;
+  return (
+    <>
+      <Group title="Room">
+        <TextField label="Name" value={r.name} maxLength={LIMITS.name} emptyError="Give the room a name." onCommit={(v) => p.store.editLayout((l) => updateRoom(l, id, { name: v }))} />
+        <SelectField<RoomArchetype> label="Type" value={r.archetype} options={ARCHETYPES.map((a) => ({ value: a.id, label: a.label }))}
+          onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { archetype: v }))} />
+        <SelectField<FloorKind | ''> label="Floor" value={r.floor ?? ''} options={[{ value: '', label: 'Default' }, ...FLOORS.map((f) => ({ value: f.id, label: f.label }))]}
+          onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { floor: v || null }))} />
+        <SelectField<string> label="Hue room" value={r.hueRoomId ?? ''} disabled={!p.home}
+          options={[{ value: '', label: matchedName ? `By name: ${matchedName}` : 'Not linked' }, ...hueRooms.map((h) => ({ value: h.id, label: h.name }))]}
+          help={!p.home ? 'Connect your Hue Bridge in Settings to link rooms.' : 'Scenes for this room go to the Hue room linked here.'}
+          onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { hueRoomId: v || null }))} />
+        <div className="pf pf-wide plan-readout">
+          <span className="pf-label">Area</span>
+          <span className="num">{fmtArea(roomArea(r))} m²</span>
+        </div>
+      </Group>
+      <section className="plan-group">
+        <h3 className="plan-group-title">Corners</h3>
+        <p className="plan-note">Drag a corner on the plan, or tap a + on an edge to add one.</p>
+        <ol className="plan-corners">
+          {r.polygon.map((pt, i) => (
+            <li key={i} className="plan-corner">
+              <span className="plan-corner-n num" aria-hidden="true">{i + 1}</span>
+              <CmField label={`Corner ${i + 1} x`} value={pt[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [v, corner(l, i)[1]]))} />
+              <CmField label={`Corner ${i + 1} y`} value={pt[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [corner(l, i)[0], v]))} />
+              <button className="plan-icon-btn" data-danger disabled={r.polygon.length <= 3} aria-label={`Remove corner ${i + 1}`}
+                onClick={() => p.store.editLayout((l) => removeVertex(l, id, i))}><Eraser size={15} /></button>
+            </li>
+          ))}
+        </ol>
+        <div className="plan-inline-actions">
+          <button className="btn small" disabled={r.polygon.length >= LIMITS.roomCorners}
+            onClick={() => p.store.editLayout((l) => insertVertex(l, id, r.polygon.length - 1))}><Plus size={14} /> Add a corner</button>
+        </div>
+      </section>
+      <p className="plan-note plan-note-end">{furniture} {furniture === 1 ? 'piece' : 'pieces'} of furniture and {lamps} {lamps === 1 ? 'lamp' : 'lamps'} in this room. Deleting the room keeps them.</p>
+      <Actions onDelete={p.onDelete} what="room" />
+    </>
+  );
+}
+
+// ---------- furniture and lamps ----------
+
+function roomName(l: HomeLayout, id: string) {
+  return l.rooms.find((r) => r.id === id)?.name ?? 'No room';
+}
+
+function FurnitureInspector(p: Props & { id: string }) {
+  const commit = useCommit(p.store);
+  const f = p.layout.furniture.find((x) => x.id === p.id);
+  if (!f) return null;
+  const id = f.id;
+  const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const cur = (l: HomeLayout) => l.furniture.find((x) => x.id === id)!;
+  const sizeOf = (l: HomeLayout) => cur(l).size ?? catalogItem(cur(l).kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const kinds = FURNITURE_CATALOG.map((c) => ({ value: c.kind, label: c.label }));
+  if (!catalogItem(f.kind)) kinds.unshift({ value: f.kind, label: furnitureLabel(f.kind) });
+  return (
+    <>
+      <Group title="Piece">
+        <SelectField label="Kind" value={f.kind} options={kinds} onChange={(v) => p.store.editLayout((l) => setFurnitureKind(l, id, v))}
+          help={`In ${roomName(p.layout, f.roomId)}.`} />
+      </Group>
+      <Group title="Position" note="X and Y are the centre of the piece. Elevation is its underside above the floor.">
+        <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [v, cur(l).position[2]]))} />
+        <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [cur(l).position[0], v]))} />
+        <CmField label="Elevation" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFurnitureElevation(l, id, v))} />
+        <DegField label="Rotation" value={f.rotation ?? 0} onCommit={commit((l, v: number) => rotateFurniture(l, id, v))} />
+      </Group>
+      <Group title="Size">
+        <CmField label="Width" value={size[0]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [v, s[1], s[2]]); })} />
+        <CmField label="Depth" value={size[2]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], s[1], v]); })} />
+        <CmField label="Height" value={size[1]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], v, s[2]]); })} />
+      </Group>
+      <Actions onDelete={p.onDelete} onDuplicate={p.onDuplicate} what="piece" />
+    </>
+  );
+}
+
+function FixtureInspector(p: Props & { id: string }) {
+  const commit = useCommit(p.store);
+  const f = p.layout.fixtures.find((x) => x.id === p.id);
+  if (!f) return null;
+  const id = f.id;
+  const cur = (l: HomeLayout) => l.fixtures.find((x) => x.id === id)!;
+  const lights = p.home?.lights ?? [];
+  const shownBy = new Map(p.layout.fixtures.filter((x) => x.hueLightId && x.id !== id).map((x) => [x.hueLightId!, x.id]));
+  return (
+    <>
+      <Group title="Lamp">
+        <SelectField<FixtureKind> label="Kind" value={f.kind} options={LAMP_KINDS.map((k) => ({ value: k.kind, label: k.label }))}
+          onChange={(v) => p.store.editLayout((l) => setFixtureKind(l, id, v))} help={`In ${roomName(p.layout, f.roomId)}.`} />
+        <SelectField<string> label="Hue light" value={f.hueLightId ?? ''} disabled={!p.home}
+          options={[{ value: '', label: 'Not linked' }, ...lights.map((l) => ({ value: l.id, label: shownBy.has(l.id) ? `${l.name} (moves here)` : l.name }))]}
+          help={!p.home ? 'Connect your Hue Bridge in Settings to link lamps.' : 'The real light this lamp shows and controls.'}
+          onChange={(v) => p.store.editLayout((l) => linkFixture(l, id, v || null))} />
+      </Group>
+      <Group title="Position" note="Height is above the floor.">
+        <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [v, cur(l).position[2]]))} />
+        <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [cur(l).position[0], v]))} />
+        <CmField label="Height" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFixtureHeight(l, id, v))} />
+      </Group>
+      <p className="plan-note plan-note-end">Deleting a lamp only takes it off the plan. The Hue light stays on your bridge.</p>
+      <Actions onDelete={p.onDelete} onDuplicate={p.onDuplicate} what="lamp" />
+    </>
+  );
+}
+
+// ---------- tool panels ----------
+
+function ToolHelp({ tool }: { tool: Tool }) {
+  const text: Partial<Record<Tool, string>> = {
+    wall: 'Click where a wall starts, then where it ends. Keep clicking to draw the next wall. Esc or a double-click finishes. Ends snap to other walls within 15 cm; hold Shift for 45° steps.',
+    room: 'Drag a rectangle, or click each corner and click the first corner again to close the outline (Enter also closes it).',
+    door: 'Click on a wall to add a door. Then drag it along the wall, or type its distance from the wall start.',
+    window: 'Click on a wall to add a window. Then drag it along the wall, or type its distance from the wall start.',
+  };
+  return <p className="plan-tool-help">{text[tool]}</p>;
+}
+
+function FurniturePicker(p: Props) {
+  const items = FURNITURE_CATALOG.filter((c) => c.category === p.category);
+  return (
+    <>
+      <p className="plan-tool-help">Pick a piece, then click the plan where it stands. Its size can be typed exactly afterwards.</p>
+      <div className="plan-cats" role="group" aria-label="Furniture categories">
+        {FURNITURE_CATEGORIES.map((c) => (
+          <button key={c.id} className="chip plan-cat" aria-pressed={p.category === c.id} onClick={() => p.onCategory(c.id)}>{c.label}</button>
+        ))}
+      </div>
+      <div className="plan-catalog" role="group" aria-label="Furniture">
+        {items.map((c) => (
+          <button key={c.kind} className="plan-cat-item" aria-pressed={p.options.furnitureKind === c.kind} onClick={() => p.onOptions({ furnitureKind: c.kind })}>
+            <span className="plan-cat-shape" aria-hidden="true"
+              style={{ width: `${Math.max(14, Math.min(44, (c.size[0] / 2.4) * 44))}px`, height: `${Math.max(8, Math.min(30, (c.size[2] / 2.4) * 44))}px` }} />
+            <span className="plan-cat-name">{c.label}</span>
+            <span className="plan-cat-size num">{cm(c.size[0])} × {cm(c.size[2])}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function LampPicker(p: Props) {
+  const placed = new Set(p.layout.fixtures.map((f) => f.hueLightId).filter(Boolean));
+  const unplaced = (p.home?.lights ?? []).filter((l) => !placed.has(l.id));
+  const rooms = new Map((p.home?.rooms ?? []).map((r) => [r.id, r.name]));
+  return (
+    <>
+      <p className="plan-tool-help">Pick a kind, then click the plan where the lamp is.{unplaced.length ? ' Pick a Hue light first to place it linked.' : ''}</p>
+      <div className="plan-cats plan-lamp-kinds" role="group" aria-label="Kind of lamp">
+        {LAMP_KINDS.map((k) => (
+          <button key={k.kind} className="chip plan-cat" aria-pressed={p.options.lampKind === k.kind} onClick={() => p.onOptions({ lampKind: k.kind })}>{k.label}</button>
+        ))}
+      </div>
+      <section className="plan-group">
+        <h3 className="plan-group-title">Unplaced Hue lights</h3>
+        {!p.home ? <p className="plan-note">Connect your Hue Bridge in Settings to place your real lights.</p>
+          : unplaced.length === 0 ? <p className="plan-note">Every Hue light is on the plan.</p> : (
+          <ul className="plan-list" aria-label="Unplaced Hue lights">
+            {unplaced.map((l) => (
+              <li key={l.id}>
+                <button className="plan-list-btn" aria-pressed={p.options.lampLight === l.id}
+                  onClick={() => p.onOptions({ lampLight: p.options.lampLight === l.id ? null : l.id })}>
+                  <Lightbulb size={15} aria-hidden="true" />
+                  <span>{l.name}</span>
+                  <span>{rooms.get(l.roomId ?? '') ?? 'No room'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
+// ---------- nothing selected ----------
+
+function Overview(p: Props) {
+  const l = p.layout;
+  const named = (ref: ElementRef): string => {
+    switch (ref.type) {
+      case 'room': return l.rooms.find((r) => r.id === ref.id)?.name ?? 'Room';
+      case 'furniture': { const f = l.furniture.find((x) => x.id === ref.id); return f ? furnitureLabel(f.kind) : 'Furniture'; }
+      case 'fixture': { const f = l.fixtures.find((x) => x.id === ref.id); return f ? lampKind(f.kind).label : 'Lamp'; }
+      case 'wall': return `Wall ${ref.index + 1}`;
+      case 'opening': return l.walls[ref.wall]?.openings?.[ref.index]?.kind === 'door' ? 'Door' : 'Window';
+    }
+  };
+  return (
+    <>
+      {p.warnings.length > 0 && (
+        <section className="plan-group" aria-labelledby="plan-warn-h">
+          <h3 className="plan-group-title" id="plan-warn-h">To check <span className="plan-count num">{p.warnings.length}</span></h3>
+          <ul className="plan-list plan-warnings">
+            {p.warnings.map((w, i) => (
+              <li key={i}>
+                <button className="plan-list-btn" onClick={() => p.onSelect(w.ref)}>
+                  <AlertTriangle size={15} aria-hidden="true" />
+                  <span>{named(w.ref)}</span>
+                  <span>{w.message}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Group title="Home">
+        <TextField label="Name" value={l.name} emptyError="Give your home a name." onCommit={(v) => p.store.editLayout((x) => renameLayout(x, v))} />
+      </Group>
+      {/* North only matters once there are walls (and windows) to face a way. */}
+      {l.walls.length > 0 && <section className="plan-group" aria-labelledby="plan-north-h">
+        <h3 className="plan-group-title" id="plan-north-h">Which way is north</h3>
+        {l.site ? (
+          <>
+            <p className="plan-note">For the Live sky: the sun comes in through the windows that face it. Drag the compass, or type the angle clockwise from the top of the plan.</p>
+            <div className="plan-fields">
+              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => p.store.editLayout((x) => setNorth(x, v), o)} help="0° means the top of the plan is north." />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="plan-note">Set where the home is first. Then north can be set here, so the sun comes in through the right windows.</p>
+            <button className="btn small" onClick={() => navigate('/settings')}>Set the location in Settings</button>
+          </>
+        )}
+      </section>}
+      {l.rooms.length > 0 && (
+        <section className="plan-group">
+          <h3 className="plan-group-title">Rooms</h3>
+          <ul className="plan-list">
+            {l.rooms.map((r) => (
+              <li key={r.id}>
+                <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'room', id: r.id })}>
+                  <span>{r.name}</span><span className="num">{fmtArea(roomArea(r))} m²</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {l.furniture.length > 0 && (
+        <details className="plan-group plan-details">
+          <summary className="plan-group-title">Furniture <span className="plan-count num">{l.furniture.length}</span></summary>
+          <ul className="plan-list">
+            {l.furniture.map((f) => (
+              <li key={f.id}>
+                <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'furniture', id: f.id })}>
+                  <span>{furnitureLabel(f.kind)}</span><span>{roomName(l, f.roomId)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {l.fixtures.length > 0 && (
+        <details className="plan-group plan-details">
+          <summary className="plan-group-title">Lamps <span className="plan-count num">{l.fixtures.length}</span></summary>
+          <ul className="plan-list">
+            {l.fixtures.map((f) => (
+              <li key={f.id}>
+                <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'fixture', id: f.id })}>
+                  <span>{(f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label}</span>
+                  <span>{roomName(l, f.roomId)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <section className="plan-group">
+        <h3 className="plan-group-title">Start over</h3>
+        <p className="plan-note">Both can be undone.</p>
+        <div className="plan-start">
+          <button className="btn" onClick={() => p.onConfirm('empty')}><Eraser size={15} /> Start from an empty plan</button>
+          <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={15} /> Restore the sample home</button>
+        </div>
+      </section>
+      <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">
+        <h3 className="plan-group-title">Keys</h3>
+        <dl>
+          <dt>Arrows</dt><dd>Move 1 cm (Shift: 10 cm)</dd>
+          <dt>Delete</dt><dd>Delete the selection</dd>
+          <dt>⌘ D</dt><dd>Duplicate</dd>
+          <dt>⌘ Z / ⇧⌘ Z</dt><dd>Undo / redo</dd>
+          <dt>Esc</dt><dd>Finish drawing, clear the selection</dd>
+        </dl>
+      </section>
+    </>
+  );
+}

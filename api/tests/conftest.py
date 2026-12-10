@@ -104,7 +104,13 @@ def hue() -> Iterator[respx.MockRouter]:
 
 
 @pytest.fixture
-def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter) -> Iterator[Services]:
+def meteo() -> respx.MockRouter:
+    """Open-Meteo, mocked through the sky client's own transport (routes use absolute URLs)."""
+    return respx.MockRouter(assert_all_called=False, assert_all_mocked=True)
+
+
+@pytest.fixture
+def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: respx.MockRouter) -> Iterator[Services]:
     settings = Settings(
         table_name=TABLE,
         hue_client_secret_id="home-app/hue-client",
@@ -112,7 +118,12 @@ def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter) -> Iterato
         user_pool_id=aws["pool"],
         version="test-1",
     )
-    services = build_services(settings, clock=clock, http=httpx.Client(base_url=HUE))
+    services = build_services(
+        settings,
+        clock=clock,
+        http=httpx.Client(base_url=HUE),
+        sky_http=httpx.Client(transport=httpx.MockTransport(meteo.handler)),
+    )
     set_services(services)
     yield services
     set_services(None)

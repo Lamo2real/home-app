@@ -1,5 +1,5 @@
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse,
+  AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse, SkyResponse,
 } from '../../../shared/contract';
 
 /** Everything the app needs from the outside world. Real (Hue via API) and demo share it. */
@@ -16,6 +16,11 @@ export interface Provider {
   deleteScene(id: string): Promise<void>;
   hueAuthorizeUrl(): Promise<string>;
   unlinkHue(): Promise<void>;
+  /**
+   * The weather over the home right now (CONTRACT v1.4 `GET /api/sky`), for the Live sky. Null
+   * when the saved layout has no `site` yet (409 `no_site`). Throws ProviderError otherwise.
+   */
+  getSky(): Promise<SkyResponse | null>;
 }
 
 export class ProviderError extends Error {
