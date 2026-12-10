@@ -156,11 +156,51 @@ resource "aws_iam_role" "deploy" {
   })
 }
 
-# Least privilege for infra/ (names prefixed "${var.name}") plus the state bucket. Notably absent:
-# reading or writing secret VALUES, DynamoDB items, Cognito users, and any IAM role outside
-# "${var.name}-svc-*" (so the role cannot edit itself), and every svc role is capped by svc_boundary.
-# Ceiling for every "${var.name}-svc-*" role: what the API Lambda needs and nothing else.
-# Created here (admin), never editable by the deploy role.
+# ---- What the deploy role and the service roles may touch --------------------------------------------
+# Owner decision 2026-12-10: allow by NAME PREFIX per service family, so a new Lumen feature that adds a
+# "${var.name}-*" bucket, function, table, queue... deploys from CI without re-running this bootstrap.
+# Naming conventions the main stack must follow (docs/DEPLOY.md "What the deploy role may manage"):
+#   buckets "${var.name}-<purpose>-<account id>", everything else "${var.name}-*", secrets "${var.name}/*",
+#   "${var.name}-*" or "lumen/*" (Lumen's owner-set keys, e.g. lumen/anthropic-api-key).
+# The hard rules are explicit Deny statements, so no later Allow (or resource policy) can undo them:
+#   no self-modification, no unbounded roles, no secret values, no table items, no object data outside the
+#   site bucket, no IAM users/groups/identity providers, the state bucket only as Terraform state, no invoking
+#   functions or opening them/buckets to others, no distribution/user pool/HTTP API not tagged app=${var.name}.
+locals {
+  brand = "lumen" # Lumen's own well-known names (owner-set secrets such as lumen/anthropic-api-key)
+
+  buckets     = "arn:aws:s3:::${var.name}-*-${local.account}"
+  site_bucket = "arn:aws:s3:::${var.name}-site-${local.account}"
+  secret_arn  = "arn:aws:secretsmanager:${local.region_arn}:secret"
+  app_secrets = ["${local.secret_arn}:${var.name}/*", "${local.secret_arn}:${var.name}-*"]
+  all_secrets = concat(local.app_secrets, ["${local.secret_arn}:${local.brand}/*"])
+  tables = [
+    "arn:aws:dynamodb:${local.region_arn}:table/${var.name}",   # the main single table
+    "arn:aws:dynamodb:${local.region_arn}:table/${var.name}/*", # its indexes, streams, backups
+    "arn:aws:dynamodb:${local.region_arn}:table/${var.name}-*",
+  ]
+  functions = "arn:aws:lambda:${local.region_arn}:function:${var.name}-*" # "*" also matches ":alias"
+  # IAM ARN wildcards cross "/" and ":", so each pattern also covers ":*" log streams.
+  log_groups = [for g in ["/aws/lambda/${var.name}-*", "/aws/vendedlogs/${var.name}-*", "/${var.name}/*", "${var.name}-*"] :
+  "arn:aws:logs:${local.region_arn}:log-group:${g}"]
+  queues = "arn:aws:sqs:${local.region_arn}:${var.name}-*"
+  topics = "arn:aws:sns:${local.region_arn}:${var.name}-*"
+  events = ["arn:aws:events:${local.region_arn}:rule/${var.name}-*", "arn:aws:events:${local.region_arn}:event-bus/${var.name}-*"]
+  roles  = "arn:aws:iam::${local.account}:role/${var.name}-*"
+  # Roles the bootstrap (admin) owns. The deploy role can never touch them, whatever their name.
+  admin_roles    = "arn:aws:iam::${local.account}:role/${var.name}-github-*"
+  admin_policies = "arn:aws:iam::${local.account}:policy/${var.name}-github-*"
+  policies       = "arn:aws:iam::${local.account}:policy/${var.name}-*"
+  boundary_arn   = "arn:aws:iam::${local.account}:policy/${var.name}-svc-boundary"
+  state_objs     = ["${aws_s3_bucket.state.arn}/${local.state_key}", "${aws_s3_bucket.state.arn}/${local.state_key}.tflock"]
+  # The tag every main-stack resource carries (infra/versions.tf default_tags).
+  app_tag = { "aws:ResourceTag/app" = var.name }
+  # Code running in one of Lumen's own functions (Lambda puts the function ARN in its credentials).
+  from_app_function = { ArnNotLike = { "lambda:SourceFunctionArn" = local.functions } }
+}
+
+# Ceiling for every role the deploy role creates: Lumen's runtime services on Lumen's own resources, and
+# nothing outside. A role's own policy can only narrow this. Created here (admin), never editable by CI.
 resource "aws_iam_policy" "svc_boundary" {
   name = "${var.name}-svc-boundary"
   policy = jsonencode({
@@ -169,51 +209,111 @@ resource "aws_iam_policy" "svc_boundary" {
       {
         Sid      = "Logs"
         Effect   = "Allow"
-        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "arn:aws:logs:${local.region_arn}:log-group:/aws/lambda/${var.name}-*:*"
+        Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = local.log_groups
       },
       {
-        Sid      = "Table"
+        Sid    = "Tables"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:PutItem",
+          "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
+          "dynamodb:DescribeTable", "dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator",
+          "dynamodb:ListStreams",
+        ]
+        Resource = local.tables
+      },
+      {
+        # Secrets the Lambdas own (Hue client and tokens): read and write.
+        Sid      = "AppSecrets"
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query"]
-        Resource = "arn:aws:dynamodb:${local.region_arn}:table/${var.name}"
+        Action   = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "secretsmanager:DescribeSecret"]
+        Resource = local.app_secrets
       },
       {
-        Sid      = "HueSecrets"
+        # Owner-set keys under lumen/ (the Anthropic key, docs/LAYOUT-IMPORT.md): read, never write.
+        Sid      = "LumenSecretsRead"
         Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"]
-        Resource = "arn:aws:secretsmanager:${local.region_arn}:secret:${var.name}/*"
+        Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+        Resource = "${local.secret_arn}:${local.brand}/*"
       },
       {
-        Sid      = "EmailLookup"
+        # One user by name (the API's e-mail lookup), and only in Lumen's own pools: no listing.
+        Sid       = "UserLookup"
+        Effect    = "Allow"
+        Action    = ["cognito-idp:AdminGetUser"]
+        Resource  = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
+        Condition = { StringEquals = local.app_tag }
+      },
+      {
+        Sid      = "Objects"
         Effect   = "Allow"
-        Action   = ["cognito-idp:AdminGetUser"]
-        Resource = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
+        Resource = "${local.buckets}/*"
       },
       {
-        # Layout import (docs/LAYOUT-IMPORT.md): the Lambdas read the owner's Anthropic key, never write it.
-        Sid      = "AnthropicKeyRead"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = "arn:aws:secretsmanager:${local.region_arn}:secret:lumen/anthropic-api-key-*"
-      },
-      {
-        Sid      = "ImportFiles"
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = "arn:aws:s3:::${var.name}-import-${local.account}/*"
-      },
-      {
-        Sid      = "ImportList"
+        Sid      = "BucketList"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
-        Resource = "arn:aws:s3:::${var.name}-import-${local.account}"
+        Resource = local.buckets
       },
       {
-        Sid      = "StartImportWorker"
+        Sid      = "Invoke"
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]
-        Resource = "arn:aws:lambda:${local.region_arn}:function:${var.name}-import"
+        Resource = local.functions
+      },
+      {
+        Sid    = "Queues"
+        Effect = "Allow"
+        Action = [
+          "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility",
+          "sqs:GetQueueAttributes", "sqs:GetQueueUrl",
+        ]
+        Resource = local.queues
+      },
+      {
+        Sid      = "Topics"
+        Effect   = "Allow"
+        Action   = ["sns:Publish"]
+        Resource = local.topics
+      },
+      {
+        Sid      = "Events"
+        Effect   = "Allow"
+        Action   = ["events:PutEvents"]
+        Resource = "arn:aws:events:${local.region_arn}:event-bus/${var.name}-*"
+      },
+      {
+        # A home-app-* role's trust policy cannot be constrained by IAM, so the data itself is: secrets, items,
+        # users and invokes only from code running in a home-app-* function, never from a session someone
+        # got by assuming the role directly (another account included).
+        Sid    = "DataOnlyFromAppFunctions"
+        Effect = "Deny"
+        Action = [
+          "secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "dynamodb:GetItem",
+          "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:PutItem", "dynamodb:UpdateItem",
+          "dynamodb:DeleteItem", "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
+          "cognito-idp:AdminGetUser", "lambda:InvokeFunction",
+        ]
+        Resource  = "*"
+        Condition = local.from_app_function
+      },
+      {
+        # Same for objects, except presigned URLs (s3:authType REST-QUERY-STRING): the browser uploads and
+        # views import photos with URLs the API signs.
+        Sid       = "ObjectsOnlyFromAppFunctions"
+        Effect    = "Deny"
+        Action    = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource  = "*"
+        Condition = merge(local.from_app_function, { StringNotEquals = { "s3:authType" = "REST-QUERY-STRING" } })
+      },
+      {
+        # The state bucket matches the bucket pattern; no service role may ever read or write it.
+        Sid      = "NeverTheStateBucket"
+        Effect   = "Deny"
+        Action   = "s3:*"
+        Resource = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
       },
     ]
   })
@@ -225,6 +325,7 @@ resource "aws_iam_role_policy" "deploy" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      # ---- Terraform state
       {
         Sid      = "StateBucketList"
         Effect   = "Allow"
@@ -235,172 +336,394 @@ resource "aws_iam_role_policy" "deploy" {
         Sid      = "StateObjects"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = ["${aws_s3_bucket.state.arn}/${local.state_key}", "${aws_s3_bucket.state.arn}/${local.state_key}.tflock"]
+        Resource = local.state_objs
       },
       {
-        Sid      = "Identity"
-        Effect   = "Allow"
-        Action   = ["sts:GetCallerIdentity"]
-        Resource = "*"
-      },
-      {
-        Sid      = "SiteBucket"
-        Effect   = "Allow"
-        Action   = ["s3:*"]
-        Resource = ["arn:aws:s3:::${var.name}-site-${local.account}", "arn:aws:s3:::${var.name}-site-${local.account}/*"]
-      },
-      {
-        # Bucket configuration only: object ARNs are not listed, so the deploy role cannot read the owner's
-        # floor plans or photos.
-        Sid      = "ImportBucket"
-        Effect   = "Allow"
-        Action   = ["s3:*"]
-        Resource = "arn:aws:s3:::${var.name}-import-${local.account}"
-      },
-      {
-        Sid    = "CloudFront"
+        # Read-only calls IAM checks against "*" (no resource type), plus the one create that is scoped by tag.
+        Sid    = "AccountWideRead"
         Effect = "Allow"
-        # CloudFront policies, OACs and functions have no name-based resource ARNs worth scoping on.
         Action = [
-          "cloudfront:CreateDistribution", "cloudfront:UpdateDistribution", "cloudfront:GetDistribution",
-          "cloudfront:GetDistributionConfig", "cloudfront:DeleteDistribution", "cloudfront:TagResource",
-          "cloudfront:UntagResource", "cloudfront:ListTagsForResource", "cloudfront:CreateInvalidation",
-          "cloudfront:GetInvalidation", "cloudfront:CreateOriginAccessControl", "cloudfront:GetOriginAccessControl",
-          "cloudfront:UpdateOriginAccessControl", "cloudfront:DeleteOriginAccessControl",
-          "cloudfront:ListOriginAccessControls", "cloudfront:CreateFunction", "cloudfront:UpdateFunction",
-          "cloudfront:PublishFunction", "cloudfront:DescribeFunction", "cloudfront:GetFunction",
-          "cloudfront:DeleteFunction", "cloudfront:CreateCachePolicy", "cloudfront:GetCachePolicy",
-          "cloudfront:UpdateCachePolicy", "cloudfront:DeleteCachePolicy",
-          "cloudfront:CreateResponseHeadersPolicy", "cloudfront:GetResponseHeadersPolicy",
-          "cloudfront:UpdateResponseHeadersPolicy", "cloudfront:DeleteResponseHeadersPolicy",
+          "sts:GetCallerIdentity", "logs:DescribeLogGroups", "cognito-idp:DescribeUserPoolDomain",
+          "lambda:GetAccountSettings", "lambda:ListFunctions", "lambda:ListEventSourceMappings",
+          "dynamodb:ListTables", "dynamodb:DescribeLimits", "dynamodb:DescribeEndpoints",
+          "secretsmanager:ListSecrets", "sqs:ListQueues", "sns:ListTopics", "events:ListRules",
+          "events:ListEventBuses", "cloudfront:ListDistributions", "cloudfront:ListCachePolicies",
+          "cloudfront:ListFunctions", "cloudfront:ListOriginAccessControls", "cloudfront:ListOriginRequestPolicies",
+          "cloudfront:ListResponseHeadersPolicies", "iam:ListPolicies",
         ]
         Resource = "*"
       },
+      # ---- S3: bucket configuration for "${var.name}-*-<account>"; object data only in the site bucket
       {
-        Sid    = "Table"
+        Sid      = "Buckets"
+        Effect   = "Allow"
+        Action   = ["s3:*"]
+        Resource = local.buckets
+      },
+      {
+        Sid      = "SiteObjects"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+        Resource = "${local.site_bucket}/*"
+      },
+      # ---- DynamoDB: tables, never items
+      {
+        Sid    = "Tables"
         Effect = "Allow"
         Action = [
-          "dynamodb:CreateTable", "dynamodb:DescribeTable", "dynamodb:UpdateTable", "dynamodb:TagResource",
-          "dynamodb:UntagResource", "dynamodb:ListTagsOfResource", "dynamodb:DescribeTimeToLive",
-          "dynamodb:UpdateTimeToLive", "dynamodb:DescribeContinuousBackups", "dynamodb:UpdateContinuousBackups",
+          "dynamodb:CreateTable", "dynamodb:UpdateTable", "dynamodb:DeleteTable", "dynamodb:Describe*",
+          "dynamodb:List*", "dynamodb:TagResource", "dynamodb:UntagResource", "dynamodb:UpdateTimeToLive",
+          "dynamodb:UpdateContinuousBackups", "dynamodb:UpdateContributorInsights",
+          "dynamodb:EnableKinesisStreamingDestination", "dynamodb:DisableKinesisStreamingDestination",
+          "dynamodb:UpdateKinesisStreamingDestination", "dynamodb:GetResourcePolicy",
+          "dynamodb:DeleteResourcePolicy",
         ]
-        Resource = "arn:aws:dynamodb:${local.region_arn}:table/${var.name}"
+        Resource = local.tables
       },
+      # ---- Secrets Manager: the secret's metadata, never its value
       {
         Sid    = "SecretsMetadataOnly"
         Effect = "Allow"
         Action = [
           "secretsmanager:CreateSecret", "secretsmanager:DescribeSecret", "secretsmanager:UpdateSecret",
-          "secretsmanager:DeleteSecret", "secretsmanager:TagResource", "secretsmanager:UntagResource",
-          "secretsmanager:GetResourcePolicy",
+          "secretsmanager:DeleteSecret", "secretsmanager:RestoreSecret", "secretsmanager:TagResource",
+          "secretsmanager:UntagResource", "secretsmanager:GetResourcePolicy", "secretsmanager:DeleteResourcePolicy",
+          "secretsmanager:ValidateResourcePolicy", "secretsmanager:ListSecretVersionIds",
         ]
-        Resource = ["arn:aws:secretsmanager:${local.region_arn}:secret:${var.name}/*", "arn:aws:secretsmanager:${local.region_arn}:secret:lumen/anthropic-api-key-*"]
+        Resource = local.all_secrets
       },
+      # ---- Lambda
       {
-        Sid    = "Cognito"
-        Effect = "Allow"
-        Action = [
-          "cognito-idp:DescribeUserPool", "cognito-idp:ListUserPoolClients", "cognito-idp:UpdateUserPool",
-          "cognito-idp:DeleteUserPool", "cognito-idp:GetUserPoolMfaConfig", "cognito-idp:SetUserPoolMfaConfig",
-          "cognito-idp:CreateUserPoolClient", "cognito-idp:DescribeUserPoolClient",
-          "cognito-idp:UpdateUserPoolClient", "cognito-idp:DeleteUserPoolClient",
-          "cognito-idp:CreateUserPoolDomain", "cognito-idp:DescribeUserPoolDomain",
-          "cognito-idp:UpdateUserPoolDomain", "cognito-idp:DeleteUserPoolDomain",
-          "cognito-idp:CreateManagedLoginBranding", "cognito-idp:DescribeManagedLoginBranding",
-          "cognito-idp:DescribeManagedLoginBrandingByClient", "cognito-idp:UpdateManagedLoginBranding",
-          "cognito-idp:DeleteManagedLoginBranding", "cognito-idp:TagResource", "cognito-idp:UntagResource",
-          "cognito-idp:ListTagsForResource",
-        ]
-        Resource = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
-      },
-      {
-        Sid    = "CognitoCreatePool"
-        Effect = "Allow"
-        # CreateUserPool has no resource type: IAM checks it against "*". Only tagged home-app pools.
-        Action    = ["cognito-idp:CreateUserPool"]
-        Resource  = "*"
-        Condition = { StringEquals = { "aws:RequestTag/app" = var.name } }
-      },
-      {
-        Sid    = "CognitoDomainLookup"
-        Effect = "Allow"
-        # DescribeUserPoolDomain is checked against "*" for domain lookups by prefix.
-        Action   = ["cognito-idp:DescribeUserPoolDomain"]
-        Resource = "*"
-      },
-      {
-        Sid      = "HttpApi"
+        Sid      = "Functions"
         Effect   = "Allow"
-        Action   = ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE", "apigateway:TagResource", "apigateway:UntagResource"]
-        Resource = ["arn:aws:apigateway:${var.region}::/apis", "arn:aws:apigateway:${var.region}::/apis/*", "arn:aws:apigateway:${var.region}::/tags/*"]
+        Action   = ["lambda:*"]
+        Resource = [local.functions, "arn:aws:lambda:${local.region_arn}:layer:${var.name}-*"]
       },
       {
-        Sid    = "Lambda"
-        Effect = "Allow"
-        Action = [
-          "lambda:CreateFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration",
-          "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction",
-          "lambda:AddPermission", "lambda:RemovePermission", "lambda:GetPolicy", "lambda:ListVersionsByFunction",
-          "lambda:GetFunctionCodeSigningConfig", "lambda:GetRuntimeManagementConfig", "lambda:TagResource",
-          "lambda:UntagResource", "lambda:ListTags", "lambda:PutFunctionEventInvokeConfig",
-          "lambda:GetFunctionEventInvokeConfig", "lambda:UpdateFunctionEventInvokeConfig",
-          "lambda:DeleteFunctionEventInvokeConfig",
-        ]
-        Resource = "arn:aws:lambda:${local.region_arn}:function:${var.name}-*"
+        # Event source mappings have random ids: scoped by the function they feed.
+        Sid       = "EventSourceMappings"
+        Effect    = "Allow"
+        Action    = ["lambda:CreateEventSourceMapping", "lambda:GetEventSourceMapping", "lambda:UpdateEventSourceMapping", "lambda:DeleteEventSourceMapping"]
+        Resource  = "*"
+        Condition = { ArnLike = { "lambda:FunctionArn" = local.functions } }
       },
+      # ---- CloudWatch Logs
       {
         Sid    = "LogGroups"
         Effect = "Allow"
         Action = [
           "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:DeleteRetentionPolicy",
           "logs:TagResource", "logs:UntagResource", "logs:ListTagsForResource", "logs:TagLogGroup",
-          "logs:ListTagsLogGroup",
+          "logs:UntagLogGroup", "logs:ListTagsLogGroup", "logs:PutMetricFilter", "logs:DeleteMetricFilter",
+          "logs:DescribeMetricFilters",
         ]
-        Resource = ["arn:aws:logs:${local.region_arn}:log-group:/aws/lambda/${var.name}-*", "arn:aws:logs:${local.region_arn}:log-group:/aws/lambda/${var.name}-*:*"]
+        Resource = local.log_groups
+      },
+      # ---- API Gateway HTTP APIs: ids are random, so new APIs must carry app=${var.name}
+      {
+        Sid       = "HttpApiCreate"
+        Effect    = "Allow"
+        Action    = ["apigateway:POST"]
+        Resource  = "arn:aws:apigateway:${var.region}::/apis"
+        Condition = { StringEquals = { "aws:RequestTag/app" = var.name } }
       },
       {
-        Sid      = "LogGroupsDescribe"
+        Sid      = "HttpApi"
         Effect   = "Allow"
-        Action   = ["logs:DescribeLogGroups"]
+        Action   = ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
+        Resource = ["arn:aws:apigateway:${var.region}::/apis/*", "arn:aws:apigateway:${var.region}::/tags/*"]
+      },
+      {
+        Sid      = "HttpApiList"
+        Effect   = "Allow"
+        Action   = ["apigateway:GET"]
+        Resource = "arn:aws:apigateway:${var.region}::/apis"
+      },
+      # ---- CloudFront: this account's distributions and policies (random ids), functions by name
+      {
+        # Creates have no resource type (IAM checks "*"). A distribution only with app=${var.name}; the others
+        # only add a new standalone object and cannot carry tags.
+        Sid       = "CloudFrontCreateDistribution"
+        Effect    = "Allow"
+        Action    = ["cloudfront:CreateDistribution"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestTag/app" = var.name } }
+      },
+      {
+        Sid    = "CloudFrontCreateStandalone"
+        Effect = "Allow"
+        Action = [
+          "cloudfront:CreateFunction", "cloudfront:CreateOriginAccessControl", "cloudfront:CreateCachePolicy",
+          "cloudfront:CreateOriginRequestPolicy", "cloudfront:CreateResponseHeadersPolicy",
+        ]
         Resource = "*"
       },
       {
-        Sid    = "ServiceRolesRead"
+        Sid    = "CloudFront"
         Effect = "Allow"
         Action = [
-          "iam:GetRole", "iam:DeleteRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole", "iam:ListRoleTags",
-          "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
-          "iam:ListInstanceProfilesForRole",
+          "cloudfront:*Distribution*", "cloudfront:*Invalidation*", "cloudfront:*Function*",
+          "cloudfront:*OriginAccessControl*", "cloudfront:*CachePolicy*", "cloudfront:*OriginRequestPolicy*",
+          "cloudfront:*ResponseHeadersPolicy*", "cloudfront:TagResource", "cloudfront:UntagResource",
+          "cloudfront:ListTagsForResource",
         ]
-        Resource = "arn:aws:iam::${local.account}:role/${var.name}-svc-*"
+        Resource = [
+          "arn:aws:cloudfront::${local.account}:distribution/*",
+          "arn:aws:cloudfront::${local.account}:function/${var.name}-*",
+          "arn:aws:cloudfront::${local.account}:origin-access-control/*",
+          "arn:aws:cloudfront::${local.account}:cache-policy/*",
+          "arn:aws:cloudfront::${local.account}:origin-request-policy/*",
+          "arn:aws:cloudfront::${local.account}:response-headers-policy/*",
+        ]
+      },
+      # ---- Cognito: pool configuration and app clients, never users
+      {
+        Sid    = "Cognito"
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:DescribeUserPool", "cognito-idp:UpdateUserPool", "cognito-idp:DeleteUserPool",
+          "cognito-idp:GetUserPoolMfaConfig", "cognito-idp:SetUserPoolMfaConfig", "cognito-idp:*UserPoolClient*",
+          "cognito-idp:*UserPoolDomain*", "cognito-idp:*ManagedLoginBranding*", "cognito-idp:*IdentityProvider*",
+          "cognito-idp:*ResourceServer*", "cognito-idp:*UICustomization*", "cognito-idp:*LogDeliveryConfiguration*",
+          "cognito-idp:TagResource", "cognito-idp:UntagResource", "cognito-idp:ListTagsForResource",
+        ]
+        Resource = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
       },
       {
-        # Creating or changing a service role's permissions is only allowed while the role carries the
-        # boundary below, so no role the deploy role makes can ever exceed what the Lambda needs.
-        Sid      = "ServiceRolesWriteWithinBoundary"
-        Effect   = "Allow"
-        Action   = ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy"]
-        Resource = "arn:aws:iam::${local.account}:role/${var.name}-svc-*"
-        Condition = {
-          StringEquals = { "iam:PermissionsBoundary" = aws_iam_policy.svc_boundary.arn }
-        }
+        # CreateUserPool has no resource type: IAM checks it against "*". Only tagged home-app pools.
+        Sid       = "CognitoCreatePool"
+        Effect    = "Allow"
+        Action    = ["cognito-idp:CreateUserPool"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestTag/app" = var.name } }
+      },
+      # ---- Async building blocks for later features
+      {
+        Sid    = "Queues"
+        Effect = "Allow"
+        Action = [
+          "sqs:CreateQueue", "sqs:DeleteQueue", "sqs:GetQueueAttributes", "sqs:SetQueueAttributes", "sqs:GetQueueUrl",
+          "sqs:TagQueue", "sqs:UntagQueue", "sqs:ListQueueTags", "sqs:ListDeadLetterSourceQueues",
+        ]
+        Resource = local.queues
       },
       {
-        # Safe without a condition: whoever a svc role trusts, it can never exceed svc_boundary.
-        Sid      = "ServiceRolesTrust"
-        Effect   = "Allow"
-        Action   = ["iam:UpdateAssumeRolePolicy"]
-        Resource = "arn:aws:iam::${local.account}:role/${var.name}-svc-*"
+        Sid    = "Topics"
+        Effect = "Allow"
+        Action = [
+          "sns:CreateTopic", "sns:DeleteTopic", "sns:GetTopicAttributes", "sns:SetTopicAttributes",
+          "sns:Subscribe", "sns:Unsubscribe", "sns:ListSubscriptionsByTopic", "sns:GetSubscriptionAttributes",
+          "sns:SetSubscriptionAttributes", "sns:TagResource", "sns:UntagResource", "sns:ListTagsForResource",
+        ]
+        Resource = local.topics
       },
       {
-        Sid       = "PassServiceRoleToLambda"
+        Sid    = "EventBridge"
+        Effect = "Allow"
+        Action = [
+          "events:PutRule", "events:DeleteRule", "events:DescribeRule", "events:EnableRule", "events:DisableRule",
+          "events:PutTargets", "events:RemoveTargets", "events:ListTargetsByRule", "events:CreateEventBus",
+          "events:DeleteEventBus", "events:DescribeEventBus", "events:UpdateEventBus", "events:TagResource",
+          "events:UntagResource", "events:ListTagsForResource",
+        ]
+        Resource = local.events
+      },
+      # ---- IAM: "${var.name}-*" roles, always capped by svc_boundary
+      {
+        Sid    = "RolesManage"
+        Effect = "Allow"
+        Action = [
+          "iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole", "iam:ListRoleTags", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole",
+          "iam:UpdateRoleDescription", "iam:UpdateAssumeRolePolicy", "iam:DeleteRole",
+        ]
+        Resource = local.roles
+      },
+      {
+        # Creating a role or changing its permissions only while it carries the boundary.
+        Sid       = "RolesWriteWithinBoundary"
+        Effect    = "Allow"
+        Action    = ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary"]
+        Resource  = local.roles
+        Condition = { StringEquals = { "iam:PermissionsBoundary" = aws_iam_policy.svc_boundary.arn } }
+      },
+      {
+        Sid    = "ManagedPolicies"
+        Effect = "Allow"
+        Action = [
+          "iam:CreatePolicy", "iam:DeletePolicy", "iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions",
+          "iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:TagPolicy",
+          "iam:UntagPolicy", "iam:ListPolicyTags", "iam:ListEntitiesForPolicy",
+        ]
+        Resource = local.policies
+      },
+      {
+        Sid       = "PassRoleToServices"
         Effect    = "Allow"
         Action    = "iam:PassRole"
-        Resource  = "arn:aws:iam::${local.account}:role/${var.name}-svc-*"
-        Condition = { StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" } }
+        Resource  = local.roles
+        Condition = { StringEquals = { "iam:PassedToService" = ["lambda.amazonaws.com", "apigateway.amazonaws.com"] } }
       },
     ]
   })
+}
+
+# The hard rules, as explicit Denies: they win over every Allow above and over any resource policy (a bucket,
+# table or secret policy naming the deploy role). A managed policy because one role's inline policies share
+# a 10,240-character limit. Named "${var.name}-github-*", so the deploy role can never edit or detach it.
+resource "aws_iam_policy" "deploy_guardrails" {
+  name = "${var.name}-github-deploy-guardrails"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "DenySelfAndAdminResources"
+        Effect   = "Deny"
+        Action   = "iam:*"
+        Resource = [aws_iam_role.deploy.arn, local.admin_roles, local.admin_policies, local.boundary_arn]
+      },
+      {
+        # Anything the bootstrap created carries managedBy=terraform-bootstrap (default_tags above).
+        Sid       = "DenyBootstrapTagged"
+        Effect    = "Deny"
+        Action    = "iam:*"
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:ResourceTag/managedBy" = "terraform-bootstrap" } }
+      },
+      {
+        Sid       = "DenyRolesWithoutBoundary"
+        Effect    = "Deny"
+        Action    = ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary"]
+        Resource  = "*"
+        Condition = { StringNotEquals = { "iam:PermissionsBoundary" = aws_iam_policy.svc_boundary.arn } }
+      },
+      {
+        Sid    = "DenyIdentityAdmin"
+        Effect = "Deny"
+        Action = [
+          "iam:DeleteRolePermissionsBoundary", "iam:*User*", "iam:*Group*", "iam:*OpenIDConnectProvider*",
+          "iam:*SAMLProvider*", "iam:*AccessKey*", "iam:*LoginProfile*", "iam:*MFADevice*",
+          "iam:*AccountPasswordPolicy*", "iam:*AccountAlias*", "sts:Assume*", "sts:GetFederationToken",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "DenyDataReads"
+        Effect = "Deny"
+        Action = [
+          "secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue", "secretsmanager:PutResourcePolicy",
+          "dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:GetRecords",
+          "dynamodb:PartiQL*", "dynamodb:ExportTableToPointInTime", "dynamodb:PutResourcePolicy",
+          "logs:GetLogEvents", "logs:FilterLogEvents", "logs:StartQuery", "logs:PutSubscriptionFilter",
+          "cognito-idp:Admin*", "cognito-idp:ListUsers*",
+        ]
+        Resource = "*"
+      },
+      {
+        # Object data (the owner's floor plans and photos) only in the site bucket and the state file.
+        Sid         = "DenyObjectDataOutsideSite"
+        Effect      = "Deny"
+        Action      = ["s3:GetObject*", "s3:PutObject*", "s3:DeleteObject*", "s3:RestoreObject", "s3:ReplicateObject"]
+        NotResource = concat(["${local.site_bucket}/*"], local.state_objs)
+      },
+      {
+        Sid       = "StateBucketOnlyAsState"
+        Effect    = "Deny"
+        NotAction = ["s3:ListBucket", "s3:GetBucketLocation", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource  = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
+      },
+      {
+        # Running code, or opening a function to the internet, would hand the deploy role whatever the boundary
+        # gives a service role (secret values included). Only AWS services may be granted invoke.
+        Sid    = "DenyInvokeAndUrls"
+        Effect = "Deny"
+        Action = [
+          "lambda:InvokeFunction", "lambda:InvokeAsync", "lambda:InvokeFunctionUrl", "lambda:CreateFunctionUrlConfig",
+          "lambda:UpdateFunctionUrlConfig",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid       = "DenyNonServiceInvokers"
+        Effect    = "Deny"
+        Action    = ["lambda:AddPermission"]
+        Resource  = "*"
+        Condition = { StringNotEquals = { "lambda:Principal" = ["apigateway.amazonaws.com", "events.amazonaws.com", "sns.amazonaws.com", "s3.amazonaws.com"] } }
+      },
+      {
+        # No bucket but the site may be opened to anyone else (public or another account), or copied out.
+        Sid         = "DenyBucketExposure"
+        Effect      = "Deny"
+        Action      = ["s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:PutBucketAcl", "s3:PutReplicationConfiguration", "s3:PutInventoryConfiguration"]
+        NotResource = local.site_bucket
+      },
+    ]
+  })
+}
+
+# Distributions, user pools and HTTP APIs have random ids, so the app=${var.name} tag is what makes them Lumen's.
+# Plain StringNotEquals: a resource WITHOUT the tag is someone else's too. Scoped to the resource types that
+# carry tags, so untaggable CloudFront functions/policies (protected by name or not at all, see DEPLOY.md) and
+# creates (Resource "*") are not caught. TagResource on someone else's distribution or pool is denied the same
+# way, so the tag cannot be claimed.
+resource "aws_iam_policy" "deploy_tag_guardrails" {
+  name = "${var.name}-github-deploy-tag-guardrails"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyForeignDistributions"
+        Effect    = "Deny"
+        Action    = "cloudfront:*"
+        Resource  = "arn:aws:cloudfront::${local.account}:distribution/*"
+        Condition = { StringNotEquals = local.app_tag }
+      },
+      {
+        Sid       = "DenyForeignUserPools"
+        Effect    = "Deny"
+        Action    = "cognito-idp:*"
+        Resource  = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
+        Condition = { StringNotEquals = local.app_tag }
+      },
+      {
+        # The API itself (ids are 10 characters) and its stages carry tags.
+        Sid       = "DenyForeignHttpApis"
+        Effect    = "Deny"
+        Action    = "apigateway:*"
+        Resource  = ["arn:aws:apigateway:${var.region}::/apis/??????????", "arn:aws:apigateway:${var.region}::/apis/*/stages/*"]
+        Condition = { StringNotEquals = local.app_tag }
+      },
+      {
+        # Routes, integrations, authorizers cannot be tagged; when AWS gives them the API's tag, it must be ours.
+        Sid      = "DenyForeignHttpApiParts"
+        Effect   = "Deny"
+        Action   = "apigateway:*"
+        Resource = "arn:aws:apigateway:${var.region}::/apis/*/*"
+        Condition = {
+          StringNotEquals = local.app_tag
+          Null            = { "aws:ResourceTag/app" = "false" }
+        }
+      },
+      {
+        # The app tag is set at creation (in the create request); it can never be added or removed later.
+        Sid       = "DenyClaimingApis"
+        Effect    = "Deny"
+        Action    = "apigateway:*"
+        Resource  = "arn:aws:apigateway:${var.region}::/tags/*"
+        Condition = { "ForAnyValue:StringEquals" = { "aws:TagKeys" = ["app"] } }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "deploy_guardrails" {
+  role       = aws_iam_role.deploy.name
+  policy_arn = aws_iam_policy.deploy_guardrails.arn
+}
+
+resource "aws_iam_role_policy_attachment" "deploy_tag_guardrails" {
+  role       = aws_iam_role.deploy.name
+  policy_arn = aws_iam_policy.deploy_tag_guardrails.arn
 }
 
 output "deploy_role_arn" {
