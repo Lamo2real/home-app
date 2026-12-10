@@ -1,12 +1,15 @@
 import {
-  ArrowLeft, Check, CircleCheck, Copy, Download, Ellipsis, EllipsisVertical, Laptop, LaptopMinimal, Menu, Monitor,
-  MonitorDown, Share, Smartphone, SquarePlus, SquareTerminal, TabletSmartphone, type LucideIcon,
+  AppWindow, ArrowLeft, ArrowRight, Check, CircleCheck, Copy, Download, Ellipsis, EllipsisVertical, FileDown, Folder,
+  ChevronRight, Clock, Laptop, LaptopMinimal, Menu, Monitor, MonitorDown, Share, Smartphone, SquarePlus, SquareTerminal, TabletSmartphone,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { DOWNLOADS, buttonText, desktopOf, useRelease, type DesktopOS } from '../lib/downloads';
 import {
-  BROWSER_NAME, DEVICE_NAME, DEVICE_THING, DEVICES, OS_THING, deviceLine, deviceOf, useInstall,
+  BROWSER_NAME, DEVICE_NAME, DEVICE_THING, DEVICES, OS_NAME, OS_THING, deviceLine, deviceOf, markDownloaded, useInstall,
   type Browser, type DeviceKind, type OS, type Platform,
 } from '../lib/install';
+import { playSound } from '../lib/sound';
 import { navigate } from './context';
 import { useHeading } from './settings/headings';
 
@@ -117,6 +120,10 @@ function ThisDevice() {
     );
   }
 
+  // Mac, Windows and Linux: the big button is the download (docs/DESKTOP-APP.md).
+  const desk = desktopOf(platform.os);
+  if (desk) return <DesktopDownload os={desk} here />;
+
   if (platform.canInstall === 'prompt') {
     // No install dialog from the browser (yet): the menu steps for this browser.
     if (!canPrompt && !dismissed) {
@@ -185,6 +192,15 @@ function Unsupported({ platform }: { platform: Platform }) {
 function OtherDevice({ device }: { device: DeviceKind }) {
   const sample = SAMPLE[device];
   const H = useHeading(1);
+  const desk = desktopOf(device);
+  if (desk) {
+    return (
+      <div className="panel getapp-other" data-testid={`getapp-steps-${device}`}>
+        <H className="getapp-other-title">On {/^[aeiou]/i.test(DEVICE_THING[device]) ? 'an' : 'a'} {DEVICE_THING[device]}</H>
+        <DesktopDownload os={desk} />
+      </div>
+    );
+  }
   return (
     <div className="panel getapp-other" data-testid={`getapp-steps-${device}`}>
       <H className="getapp-other-title">On {/^[aeiou]/i.test(DEVICE_THING[device]) ? 'an' : 'a'} {DEVICE_THING[device]}</H>
@@ -230,11 +246,161 @@ function CopyLink() {
   );
 }
 
+// ---------- the desktop download ----------
+
+/**
+ * The desktop download (docs/DESKTOP-APP.md, owner feedback 2026-12-10): one big button for this
+ * computer's file, always labelled the same ("Download Lumen for Mac (.dmg)"), and the first-open steps
+ * (the builds are free and unsigned, so the computer asks once). The browser install is at most a small
+ * collapsed link under it, never the main path. Until the release exists, a plain "being prepared" line.
+ * `here`: this is the owner's own device, so a click is remembered and the nudges stop.
+ */
+export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: boolean }) {
+  const release = useRelease();
+  const [started, setStarted] = useState(false);
+  const d = DOWNLOADS[os];
+  const H = useHeading(here ? 1 : 2);
+  const go = () => {
+    if (here) markDownloaded(os);
+    setStarted(true);
+    playSound('success');
+  };
+
+  if (release === 'missing') {
+    return (
+      <div className="getapp-desktop" data-os={os} data-release="missing">
+        <p className="getapp-preparing" role="status" data-testid="getapp-preparing">
+          <Clock size={20} aria-hidden="true" />
+          <span>The download for {OS_NAME[os]} is being prepared. Try again in a few minutes.</span>
+        </p>
+        {here && <BrowserInstead />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="getapp-desktop" data-os={os}>
+      <p className="getapp-lead">Download Lumen and open it like any other app. It gets its own icon and its own window. It's free.</p>
+      <div className="getapp-download-row">
+        {release === 'checking' ? (
+          <span className="btn primary large getapp-download-wait" aria-hidden="true">
+            <Download size={20} /> {buttonText(d.main)}
+          </span>
+        ) : (
+          <a className="btn primary large getapp-download" href={d.main.url} download={d.main.file} data-os={os} onClick={go}>
+            <Download size={20} aria-hidden="true" /> {d.main.label} <span className="getapp-kind">({d.main.kind})</span>
+          </a>
+        )}
+        {d.also && release !== 'checking' && (
+          <a className="getapp-also" href={d.also.url} download={d.also.file} onClick={go}>
+            <FileDown size={18} aria-hidden="true" /> {d.also.label}
+          </a>
+        )}
+      </div>
+      <p className="getapp-hint">{d.note}</p>
+      <p className="getapp-started" role="status" data-testid="getapp-started">
+        {started ? "Your download has started. Can't find it? Look in your Downloads folder, or click the button again." : ''}
+      </p>
+      {here && <BrowserInstead />}
+      <H className="getapp-sub">The first time you open it</H>
+      <Steps steps={firstOpenSteps(os)} />
+      {os === 'linux' && (
+        <p className="getapp-hint">
+          For helpers who use the terminal: <code>chmod +x Lumen-linux.AppImage</code>. For the .deb file: <code>sudo apt install ./Lumen-linux.deb</code>.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "or install from the browser instead": one small link, closed until clicked. Inside, the browser's own
+ * install dialog if it offers one, the address-bar steps in Chrome and Edge, or else which browser to
+ * use. Never the Safari File → Add to Dock steps.
+ */
+function BrowserInstead() {
+  const { platform, canPrompt, prompt } = useInstall();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="getapp-instead">
+      <button className="getapp-instead-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <ChevronRight size={16} aria-hidden="true" /> or install from the browser instead
+      </button>
+      {open && (
+        <div className="getapp-instead-body" id={id}>
+          {canPrompt ? (
+            <button className="btn getapp-browser" onClick={() => { void prompt(); }}>
+              <MonitorDown size={18} aria-hidden="true" /> Install from the browser
+            </button>
+          ) : platform.canInstall === 'prompt' ? (
+            <Steps steps={menuSteps(platform)} />
+          ) : (
+            <>
+              <p className="getapp-hint">This browser can't do it. Copy the link, open it in Chrome or Edge, then click the install button at the right end of the address bar.</p>
+              <CopyLink />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A little drawing of a file icon, lit up. */
+function PicFile({ name }: { name: string }) {
+  return (
+    <div className="pic-screen">
+      <div className="pic-files"><span className="pic-hi"><FileDown size={16} /> {name}</span></div>
+    </div>
+  );
+}
+
+/** A little drawing of dragging Lumen into Applications. */
+function PicDrag() {
+  return (
+    <div className="pic-screen">
+      <div className="pic-drag">
+        <span className="pic-hi"><AppWindow size={16} /> Lumen</span>
+        <ArrowRight size={16} />
+        <span className="pic-item"><Folder size={14} /> Applications</span>
+      </div>
+    </div>
+  );
+}
+
+/** Opening the free, unsigned app the first time, in plain words (docs/DESKTOP-APP.md). */
+export function firstOpenSteps(os: DesktopOS): Step[] {
+  if (os === 'mac') {
+    return [
+      { pic: <PicDrag />, text: <>Open <B>Lumen-mac.dmg</B>. Drag <B>Lumen</B> into <B>Applications</B>.</> },
+      { pic: <PicDialog title="Can't check Lumen" button="Done" />,
+        text: <>Open Lumen. The first time, your Mac says it can't check it. Click <B>Done</B>.</> },
+      { pic: <PicMenu title="Privacy & Security" items={['Lumen was blocked', 'Open Anyway']} hi={1} />,
+        text: <>Open <B>System Settings</B>, then <B>Privacy & Security</B>. Scroll down and click <B>Open Anyway</B>. Type your password or use Touch ID.</> },
+      { pic: <PicFile name="Lumen" />, text: <>That's it. From now on Lumen opens like any other app.</> },
+    ];
+  }
+  if (os === 'windows') {
+    return [
+      { pic: <PicFile name="Lumen-windows-setup.exe" />, text: <>Open <B>Lumen-windows-setup.exe</B> from your Downloads.</> },
+      { pic: <PicDialog title="Windows protected your PC" button="Run anyway" />,
+        text: <>If a blue box says <B>Windows protected your PC</B>, click <B>More info</B>, then <B>Run anyway</B>.</> },
+      { pic: <PicFile name="Lumen" />, text: <>Lumen is now on your desktop and in the Start menu.</> },
+    ];
+  }
+  return [
+    { pic: <PicMenu title="Properties" items={['Name', 'Allow executing as program', 'Close']} hi={1} />,
+      text: <>Right-click <B>Lumen-linux.AppImage</B> and choose <B>Properties</B>. Turn on <B>Allow executing as program</B>.</> },
+    { pic: <PicFile name="Lumen-linux.AppImage" />, text: <>Double-click the file. Lumen opens.</> },
+  ];
+}
+
 // ---------- picture steps ----------
 
-type Step = { pic: ReactNode; text: ReactNode };
+export type Step = { pic: ReactNode; text: ReactNode };
 
-function Steps({ steps }: { steps: Step[] }) {
+export function Steps({ steps }: { steps: Step[] }) {
   return (
     <ol className="getapp-steps">
       {steps.map((s, i) => (

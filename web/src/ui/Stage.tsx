@@ -1,6 +1,5 @@
-import { CloudMoon, CloudSun, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { Hand, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { TimeOfDay } from '../../../shared/contract';
 import { createHouse, type Anchor, type House } from '../engine';
 import { moveFurniture } from '../lib/layout-edit';
 import { activeScene } from '../lib/scenes';
@@ -9,17 +8,14 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { LivePrompt, SkyReadout } from './SkyReadout';
-
-const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
-  { id: 'sunrise', label: 'Sunrise', Icon: Sunrise },
-  { id: 'afternoon', label: 'Afternoon', Icon: Sun },
-  { id: 'sunset', label: 'Sunset', Icon: Sunset },
-  { id: 'blue_hour', label: 'Blue hour', Icon: CloudMoon },
-  { id: 'night', label: 'Night', Icon: Moon },
-];
+import { TimeOfDayMenu } from './TimeOfDayMenu';
+import { GetAppChip } from './Welcome';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
+
+/** Longer bridge names show as "Hue Bridge" in the top bar (the full name is in the chip's label). */
+export const BRIDGE_NAME_MAX = 18;
 
 /** Pointer travel (px) before a press on a lamp in Arrange becomes a drag rather than a tap. */
 const DRAG_THRESHOLD = 4;
@@ -45,6 +41,7 @@ export function Stage({ visible }: { visible: boolean }) {
   const focusRoom = useApp((s) => s.focusRoom);
   const timeOfDay = useApp((s) => s.timeOfDay);
   const live = useApp(liveSelected);
+  const topbarRef = useRef<HTMLDivElement>(null);
   const liveOn = useApp(liveActive);
   const site = useApp((s) => s.layout.site);
   const sky = useApp((s) => s.sky);
@@ -139,6 +136,24 @@ export function Stage({ visible }: { visible: boolean }) {
   }
   useEffect(placeHotspots);
 
+  // The top bar wraps to a second row rather than cut anything off: what sits under it follows its height.
+  useEffect(() => {
+    const bar = topbarRef.current;
+    if (!bar || !visible || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement.style;
+    const apply = () => {
+      const pad = parseFloat(getComputedStyle(bar).paddingTop) || 0;
+      const rows = bar.getBoundingClientRect().height - pad;
+      if (rows <= 0) return;
+      root.setProperty('--topbar-h', `${Math.round(12 + rows)}px`);
+      root.setProperty('--below-bar', 'calc(var(--safe-t) + var(--topbar-h) + 8px)');
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(bar);
+    return () => { ro.disconnect(); root.removeProperty('--topbar-h'); root.removeProperty('--below-bar'); };
+  }, [visible, ready]);
+
   // ----- derived -----
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
@@ -152,7 +167,9 @@ export function Stage({ visible }: { visible: boolean }) {
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
-  const statusText = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name ?? 'Hue';
+  const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
+  // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
+  const statusText = statusFull.length > BRIDGE_NAME_MAX ? 'Hue Bridge' : statusFull;
 
   // ----- edit-mode dragging on the hotspot itself -----
   const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
@@ -229,27 +246,20 @@ export function Stage({ visible }: { visible: boolean }) {
         })}
       </div>
 
-      <div className="topbar">
-        <span className="chip glass status" data-tone={statusTone} title={statusText}>
-          <span className="status-dot" />
-          <span className="chip-text">{statusText}</span>
+      <div className="topbar" ref={topbarRef}>
+        <span className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}>
+          <span className="status-dot" aria-hidden="true" />
+          <span className="chip-text" aria-hidden={statusText !== statusFull || undefined}>{statusText}</span>
+          {statusText !== statusFull && <span className="sr-only">{statusFull}</span>}
         </span>
+        <GetAppChip />
         {focusName && (
           <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
             <span className="chip-text">{focusName}</span> <X size={14} />
           </button>
         )}
         <span className="spacer" />
-        <div className="segmented glass" role="group" aria-label="Time of day in the model">
-          <button className="seg seg-live" aria-pressed={live} onClick={() => store.setLive()} title="Live: the real sun and weather" aria-label="Live">
-            <CloudSun size={16} strokeWidth={1.8} /><span className="seg-label">Live</span>
-          </button>
-          {TIMES.map(({ id, label, Icon }) => (
-            <button key={id} className="seg" aria-pressed={!live && timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
-              <Icon size={16} strokeWidth={1.8} /><span className="seg-label">{label}</span>
-            </button>
-          ))}
-        </div>
+        <TimeOfDayMenu view={sunView} />
         <button
           className="chip glass icon" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
           title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}

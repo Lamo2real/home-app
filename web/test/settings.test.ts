@@ -8,6 +8,7 @@ import { ConfirmDialog, dialogKey, nextFocus } from '../src/ui/settings/ConfirmD
 import { landing, SCREENS, screenFor, isSettingsPath, settingsPath, tabFor, visibleScreens } from '../src/ui/settings/routes';
 import { SettingsPage, sunStatus } from '../src/ui/settings/SettingsPage';
 import { GetAppPanel } from '../src/ui/GetApp';
+import { resetReleaseForTests, type Release } from '../src/lib/downloads';
 import { getSoundSettings, resetSoundForTests, SOUND_KEY } from '../src/lib/sound';
 import { FakeHue } from './fake-provider';
 
@@ -100,6 +101,7 @@ const key = (k: string, shiftKey = false) =>
   act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })); });
 
 beforeEach(() => {
+  resetReleaseForTests('ready'); // never ask the real GitHub from a unit test
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   history.replaceState(null, '', '/settings');
   const disk = new Map<string, string>();
@@ -343,7 +345,8 @@ describe('Settings list and screens', () => {
     await render(() => createElement(SettingsPage, { screen: 'app' }), await hueStore());
     expect(outline()).toEqual(['H1', 'H2', 'H3', 'H3']);
     await act(async () => [...el.querySelectorAll<HTMLButtonElement>('.getapp-tile')][0]!.click());
-    expect(outline()).toEqual(['H1', 'H2', 'H3', 'H3', 'H4']);
+    // A desktop tile: its title, then "The first time you open it" one level below.
+    expect(outline()).toEqual(['H1', 'H2', 'H3', 'H3', 'H4', 'H5']);
   });
 
   it('My lights: no file paths or raw codes, only plain words (details folded away)', async () => {
@@ -384,9 +387,9 @@ describe('Settings list and screens', () => {
     const questions = [...el.querySelectorAll('.help-q')].map((q) => q.textContent!.trim());
     expect(questions).toEqual([
       'A lamp doesn’t turn on', 'How do I add a new bulb?', 'How do I add a lamp to the plan?',
-      'The sun looks wrong', 'I’m offline', 'How do I get the app?',
+      'The sun looks wrong', 'I’m offline', 'How do I get the app?', 'Is Lumen up to date?',
     ]);
-    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(6);
+    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(7); // the last is Check for updates
     await act(async () => back.click());
     expect(location.pathname).toBe('/settings');
   });
@@ -417,20 +420,61 @@ describe('Settings list and screens', () => {
 });
 
 describe('Get the app wording per device', () => {
-  async function panelAs(userAgent: string, maxTouchPoints = 0) {
+  async function panelAs(userAgent: string, maxTouchPoints = 0, release: Release = 'ready') {
     vi.stubGlobal('navigator', { ...navigator, userAgent, maxTouchPoints, userAgentData: undefined, standalone: undefined });
+    resetReleaseForTests(release);
     resetInstallForTests();
     startInstallCapture();
     await render(() => createElement(GetAppPanel));
     return el.querySelector('[data-testid="getapp-this"]')!.textContent!;
   }
 
-  it('old Safari on a Mac is never told to open Lumen in Safari again', async () => {
+  it('a Mac gets the download, whatever the browser, and the first-open steps', async () => {
     const text = await panelAs('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15');
-    expect(text).toContain('This Safari is too old');
-    expect(text).toContain('open it in Chrome');
-    expect(text).toContain('update your Mac');
-    expect(text).not.toMatch(/open it in Safari/);
+    expect(text).toContain('Download Lumen for Mac');
+    expect(el.querySelector<HTMLAnchorElement>('[data-testid="getapp-this"] a.getapp-download')!.href)
+      .toBe('https://github.com/Lamo2real/home-app/releases/download/desktop-latest/Lumen-mac.dmg');
+    expect(text).toContain('Open Anyway');
+    expect(text).toContain('Privacy & Security');
+    expect(text).not.toMatch(/open it in Safari|too old/);
+    // The browser install is never the Mac path: one small closed link, and never File → Add to Dock.
+    expect(text).not.toContain('Add to Dock');
+    const toggle = [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('or install from the browser instead'))!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle.click());
+    expect(el.textContent).not.toContain('Add to Dock');
+    expect(el.textContent).toContain('open it in Chrome or Edge');
+  });
+
+  const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  it('the big button says the OS and the file, and never turns into "Download again"', async () => {
+    await panelAs(MAC_CHROME);
+    const a = el.querySelector<HTMLAnchorElement>('[data-testid="getapp-this"] a.getapp-download')!;
+    expect(a.textContent!.trim()).toBe('Download Lumen for Mac (.dmg)');
+    expect(el.querySelector('[data-testid="getapp-started"]')!.textContent).toBe('');
+    a.addEventListener('click', (e) => e.preventDefault());
+    await act(async () => a.click());
+    expect(a.textContent!.trim()).toBe('Download Lumen for Mac (.dmg)');
+    expect(el.querySelector('[data-testid="getapp-started"]')!.textContent)
+      .toBe("Your download has started. Can't find it? Look in your Downloads folder, or click the button again.");
+    expect(el.textContent).not.toContain('Download again');
+  });
+
+  it('before the release exists: "being prepared", and the browser install as the way in for now', async () => {
+    const text = await panelAs(MAC_CHROME, 0, 'missing');
+    expect(text).toContain('The download for Mac is being prepared. Try again in a few minutes.');
+    expect(el.querySelector('[data-testid="getapp-this"] a.getapp-download')).toBeNull();
+    expect(text).toContain('or install from the browser instead');
+    expect(text).not.toContain('Open Anyway');
+  });
+
+  it('while asking GitHub, no link yet; an unknown answer still shows the button', async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {})); // GitHub hasn't answered yet
+    await panelAs(MAC_CHROME, 0, 'checking');
+    expect(el.querySelector('[data-testid="getapp-this"] a.getapp-download')).toBeNull();
+    await panelAs(MAC_CHROME, 0, 'unknown');
+    expect(el.querySelector('[data-testid="getapp-this"] a.getapp-download')).not.toBeNull();
   });
 
   it('iPhone: step 1 says what to do when Share is behind ⋯ (Safari on iOS 26)', async () => {
@@ -442,11 +486,17 @@ describe('Get the app wording per device', () => {
   it('Windows and Linux read as devices: "this Windows computer", "on the Linux computer"', async () => {
     const text = await panelAs('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70');
     expect(text).toContain('Your Windows computer · Edge');
-    expect(text).toContain('Edge can put Lumen on this Windows computer as an app');
+    expect(text).toContain('Download Lumen for Windows');
+    expect(text).toContain('More info, then Run anyway');
+    // The browser install is one small link, closed: none of its steps show.
+    expect(text).toContain('or install from the browser instead');
+    expect(el.querySelector('.getapp-instead-body')).toBeNull();
     await act(async () => el.querySelector<HTMLButtonElement>('.getapp-tile[data-device="linux"]')!.click());
     const other = el.querySelector('[data-testid="getapp-steps-linux"]')!.textContent!;
     expect(other).toContain('On a Linux computer');
-    expect(other).toContain('Open this link on the Linux computer in Chrome');
+    expect(other).toContain('Download Lumen for Linux');
+    expect(other).toContain('Or get the .deb file');
+    expect(other).toContain('Allow executing as program');
     expect(el.textContent).not.toMatch(/this Windows(?! computer)|the Linux(?! computer)/);
   });
 });

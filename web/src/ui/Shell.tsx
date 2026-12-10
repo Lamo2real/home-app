@@ -1,6 +1,8 @@
 import { Blinds, CircleCheck, Download, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
+import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
@@ -9,6 +11,8 @@ import { PlanPage } from './Plan';
 import { screenFor, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
+import { UpdatePrompt } from './UpdatePrompt';
+import { InstallDone, WelcomeCard } from './Welcome';
 
 const TABS = [
   { path: '/', label: 'Home', Icon: House },
@@ -64,13 +68,16 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <SideFoot email={props.email} />
       </aside>
 
-      <main className="main">
+      <main className="main" data-home={current === '/' || undefined}>
         <Stage visible={current === '/'} />
         {current === '/rooms' && <RoomsPage />}
         {current === '/plan' && <PlanPage />}
         {current === '/scenes' && <ScenesPage />}
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}
+        <WelcomeCard visible={current === '/'} />
+        <UpdatePrompt hold={current === '/plan'} />
+        <InstallDone />
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
         {online && message && (
           <div className="toast glass" role="alert">
@@ -130,9 +137,13 @@ function SideRooms() {
   );
 }
 
-/** "Get the app for Mac", until Lumen is installed; then, once, a quiet line saying so. */
+/**
+ * "Download for Mac", on one line, until Lumen is installed; then, once, a quiet line saying so.
+ * After a download from this browser: "On this computer", with a small "Download again" link on
+ * the same row (docs/DESKTOP-APP.md).
+ */
 function SideGetApp({ active }: { active: boolean }) {
-  const { installed, running, installedNote, platform } = useInstall();
+  const { installed, running, installedNote, platform, downloaded } = useInstall();
   useEffect(() => { if (installedNote) noteInstalledSeen(); }, [installedNote]);
   if (running) return null;
   if (installed) {
@@ -140,9 +151,20 @@ function SideGetApp({ active }: { active: boolean }) {
       ? <p className="side-installed" role="status"><CircleCheck size={16} strokeWidth={1.8} /> Lumen is installed. Open it from your desktop.</p>
       : null;
   }
+  if (downloaded) {
+    const d = DOWNLOADS[downloaded.os].main;
+    return (
+      <div className="side-downloaded" data-testid="side-downloaded">
+        <CircleCheck size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span className="side-downloaded-text">On this computer</span>
+        <a href={d.url} download={d.file} className="side-again" onClick={() => playSound('success')}>Download again</a>
+      </div>
+    );
+  }
+  const label = getAppLabel(platform);
   return (
     <button className="nav-item side-getapp" aria-current={active ? 'page' : undefined} onClick={() => navigate('/get-app')}>
-      <Download size={18} strokeWidth={1.8} /> {getAppLabel(platform)}
+      <Download size={18} strokeWidth={1.8} aria-hidden="true" /> <span className="side-getapp-label">{label}</span>
     </button>
   );
 }

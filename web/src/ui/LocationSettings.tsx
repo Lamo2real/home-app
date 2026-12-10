@@ -1,11 +1,13 @@
-import { AlertTriangle, Compass, LocateFixed, MapPin, Trash2, Undo2 } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { AlertTriangle, ChevronRight, Compass, Home, LocateFixed, MapPin, Search, Trash2, Undo2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Site } from '../../../shared/contract';
 import { SITE_DECIMALS } from '../lib/layout-edit';
+import { roundCoord, searchAddress, searchErrorText, type Place } from '../lib/geocode';
 import { areaName, northWords } from '../lib/places';
 import { playSound } from '../lib/sound';
 import { navigate, useApp, useAppStore } from './context';
 import { ConfirmDialog } from './settings/ConfirmDialog';
+import { HomeMap, type Pin } from './HomeMap';
 import { useHeading } from './settings/headings';
 
 type Parsed = { ok: true; value: number } | { ok: false; error: string };
@@ -25,23 +27,32 @@ export function parseCoordinate(text: string, limit: 90 | 180): Parsed {
 /** A coordinate as stored (4 decimals), without trailing noise. */
 export const fmtCoord = (v: number) => String(Number(v.toFixed(SITE_DECIMALS)));
 
-/** Why the device's location couldn't be had, for the owner. */
+/** Why the device's location couldn't be had, for the owner, and what to do instead. */
 export function geolocationError(code: number | 'unsupported' | 'insecure'): string {
   switch (code) {
-    case 'unsupported': return 'This browser can’t tell where you are. Type the two numbers below instead.';
-    case 'insecure': return 'This page isn’t allowed to ask where you are. Type the two numbers below instead.';
-    case 1: return 'Lumen isn’t allowed to see where you are. Turn on location for this site in your browser’s settings, or type the two numbers below.';
-    case 3: return 'Finding you took too long. Try again, or type the two numbers below.';
-    default: return 'This device couldn’t find where it is. Try again, or type the two numbers below.';
+    case 'unsupported': return 'This browser can’t tell where you are. Search for your home’s address above instead.';
+    case 'insecure': return 'This page isn’t allowed to ask where you are. Search for your home’s address above instead.';
+    case 1: return 'Lumen isn’t allowed to see where you are. Turn on location for this site in your browser’s settings, or search for your home’s address above.';
+    case 3: return 'Finding you took too long. Try again, or search for your home’s address above.';
+    default: return 'This device couldn’t find where it is. Try again, or search for your home’s address above.';
   }
 }
 
 type GeoState = { busy: boolean; error: string | null; done: string | null };
+type Search = { busy: boolean; error: string | null; results: Place[] | null };
+
+/** What this device is called in the device-location button: a phone, a tablet or a computer. */
+export function deviceWord(): 'phone' | 'tablet' | 'computer' {
+  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return 'computer';
+  return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'phone';
+}
 
 /**
- * Settings → Sun and weather: where the home is, for the Live sky. The device's location is asked for
- * only when the owner taps for it; latitude and longitude can be typed instead. Nothing but the
- * coordinates (4 decimals) is stored, and no address is ever used.
+ * Settings → Sun and weather: where the home is, for the Live sky (docs/TIME-AND-LOCATION.md §2).
+ * It is the apartment's own place, set once: found by its address (OpenStreetMap's search, only when
+ * the owner presses Search) and put exactly on the building with a pin on a map. The device's own
+ * location is only a small extra, used only when tapped. Nothing but the two numbers (4 decimals) is
+ * stored; the address typed is never kept.
  */
 export function LocationSettings() {
   const H = useHeading();
@@ -49,29 +60,50 @@ export function LocationSettings() {
   const site = useApp((s) => s.layout.site);
   const latId = useId();
   const lonId = useId();
+  const searchId = useId();
   const [lat, setLat] = useState(site ? fmtCoord(site.lat) : '');
   const [lon, setLon] = useState(site ? fmtCoord(site.lon) : '');
   const [errors, setErrors] = useState<{ lat?: string; lon?: string }>({});
   const [geo, setGeo] = useState<GeoState>({ busy: false, error: null, done: null });
+  /** The address being typed: only in this screen's memory, gone when it closes. */
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState<Search>({ busy: false, error: null, results: null });
+  /** Where the pin on the map is: the saved home, a place picked, or where the owner dragged it. */
+  const [pin, setPin] = useState<Pin | null>(site ? { lat: site.lat, lon: site.lon } : null);
+  /** Bumped when the map should jump to the pin. */
+  const [view, setView] = useState(0);
   /** Remove asked for, waiting for a yes; then removed, with an undo until something else happens. */
   const [removal, setRemoval] = useState<'confirm' | 'done' | null>(null);
-  /** "Change to where I am now" asked, waiting for a yes. */
+  /** "I'm at home right now" asked with a home saved, waiting for a yes. */
   const [moving, setMoving] = useState(false);
   /** The place the home was before it moved to this device's location: Undo puts it back. */
   const [movedFrom, setMovedFrom] = useState<Site | null>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const device = deviceWord();
 
-  // The saved site changed (the device's location, another device, undo): show it.
+  // The saved site changed (the device's location, another device, undo): show it, pin included.
   const savedKey = site ? `${site.lat},${site.lon}` : '';
   useEffect(() => {
     setLat(site ? fmtCoord(site.lat) : '');
     setLon(site ? fmtCoord(site.lon) : '');
     setErrors({});
+    if (site) { setPin({ lat: site.lat, lon: site.lon }); setView((v) => v + 1); } else setPin(null);
     // A location that comes back (undo, another device) ends the removal flow.
     if (site) setRemoval(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
+  // A search still running when the screen closes is dropped.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const dirty = (site ? fmtCoord(site.lat) : '') !== lat.trim() || (site ? fmtCoord(site.lon) : '') !== lon.trim();
+  const pinMoved = !!pin && (!site || pin.lat !== site.lat || pin.lon !== site.lon);
+
+  const saved = (text: string) => {
+    playSound('success');
+    setMovedFrom(null);
+    setGeo({ busy: false, error: null, done: text });
+  };
 
   const save = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -80,9 +112,44 @@ export function LocationSettings() {
     setErrors({ lat: a.ok ? undefined : a.error, lon: b.ok ? undefined : b.error });
     if (!a.ok || !b.ok) { playSound('error'); return; }
     store.setSite({ lat: a.value, lon: b.value });
+    saved('Saved. Lumen now knows where your home is.');
+  };
+
+  /** "This is my home": the pin becomes the home (north stays as it was). */
+  const savePin = () => {
+    if (!pin) return;
+    store.setSite({ lat: pin.lat, lon: pin.lon });
+    saved('Saved. The sun now follows your home.');
+  };
+
+  const runSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = query.trim();
+    if (!q) { playSound('error'); setSearch({ busy: false, error: 'Type your home’s address first, like “Example Street 12, Sampletown”.', results: null }); return; }
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setSearch({ busy: true, error: null, results: null });
+    try {
+      const results = await searchAddress(q, { signal: ac.signal });
+      if (ac.signal.aborted) return;
+      setSearch({ busy: false, error: null, results });
+      if (!results.length) playSound('error');
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      playSound('error');
+      setSearch({ busy: false, error: searchErrorText(err), results: null });
+    }
+  };
+
+  const pick = (p: Place) => {
+    setPin({ lat: roundCoord(p.lat), lon: roundCoord(p.lon) });
+    setView((v) => v + 1);
+    setSearch({ busy: false, error: null, results: null });
+    setGeo({ busy: false, error: null, done: null });
     playSound('success');
-    setMovedFrom(null);
-    setGeo({ busy: false, error: null, done: 'Saved. Lumen now knows where your home is.' });
+    // The list is gone: the next thing to do is check the pin and save.
+    requestAnimationFrame(() => saveRef.current?.focus({ preventScroll: true }));
   };
 
   const useDevice = (from: Site | null = null) => {
@@ -109,7 +176,7 @@ export function LocationSettings() {
     <section className="panel set-card" aria-labelledby="loc-h">
       <H className="section-title" id="loc-h">Where is your home?</H>
       <p className="set-help" style={{ marginTop: 6 }}>
-        Lumen uses this to show the real sun and weather on your home.
+        Lumen uses this to show the real sun and weather on your home, even when you are away.
       </p>
 
       <div className="loc-current" aria-live="polite">
@@ -122,13 +189,52 @@ export function LocationSettings() {
         ) : <span className="loc-value loc-unset">Not set yet</span>}
       </div>
 
-      <div className="set-actions">
-        {/* Once a location is saved, replacing it with wherever this device is is not the main action. */}
-        <button className={site ? 'btn' : 'btn primary'} onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy}>
-          <LocateFixed size={16} />{' '}
-          {geo.busy ? 'Looking for you…' : site ? 'Change to where I am now' : 'Use where I am now'}
-        </button>
-      </div>
+      <form className="loc-search" role="search" aria-label="Find your home by its address" onSubmit={runSearch} noValidate>
+        <label className="pf-label" htmlFor={searchId}>Type your home’s address</label>
+        <div className="loc-search-row">
+          <input
+            id={searchId} className="pf-input pf-text" type="search" enterKeyHint="search" autoComplete="off" spellCheck={false}
+            placeholder="Street and number, town" value={query}
+            onChange={(e) => { setQuery(e.target.value); if (search.error) setSearch((x) => ({ ...x, error: null })); }}
+          />
+          <button className="btn primary" type="submit" disabled={search.busy}>
+            <Search size={16} aria-hidden="true" /> {search.busy ? 'Searching…' : 'Search'}
+          </button>
+        </div>
+        <p className="loc-osm">Search by OpenStreetMap</p>
+      </form>
+      {search.error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{search.error}</span></p>}
+      {search.results && (
+        search.results.length ? (
+          <div className="loc-results" role="group" aria-label="Places found">
+            <p className="set-help">Which one is your home?</p>
+            <ul>
+              {search.results.map((p, i) => (
+                <li key={`${p.lat},${p.lon},${i}`}>
+                  <button className="loc-result" onClick={() => pick(p)}>
+                    <MapPin size={18} aria-hidden="true" />
+                    <span className="loc-result-text"><span className="loc-result-title">{p.title}</span>{p.detail && <span className="loc-result-detail">{p.detail}</span>}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : <p className="notice info" role="status"><span>No places found. Check the spelling, or try just the street and the town.</span></p>
+      )}
+
+      {pin && (
+        <div className="loc-map">
+          <HomeMap pin={pin} view={view} onPin={(p) => { setPin(p); setGeo((g) => ({ ...g, done: null })); }} />
+          <p className="set-help">Drag the pin onto your building, or tap the map where it is.</p>
+          <div className="set-actions">
+            <button ref={saveRef} className="btn primary" onClick={savePin} disabled={!pinMoved}>
+              <Home size={16} aria-hidden="true" /> This is my home
+            </button>
+          </div>
+        </div>
+      )}
+
       {geo.error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{geo.error}</span></p>}
       {geo.done && !geo.error && (
         <p className="loc-done" role="status">
@@ -140,6 +246,14 @@ export function LocationSettings() {
           )}
         </p>
       )}
+
+      <div className="loc-device">
+        {/* Only when tapped, and only meant for when the owner is at home: never the main way. */}
+        <button className="btn small ghost" onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy}>
+          <LocateFixed size={14} aria-hidden="true" />{' '}
+          {geo.busy ? 'Looking for you…' : `I’m at home right now — use this ${device}’s location`}
+        </button>
+      </div>
       {site && moving && (
         <ConfirmDialog
           title="Move your home to where you are now?"
@@ -152,32 +266,34 @@ export function LocationSettings() {
         </ConfirmDialog>
       )}
 
-      <p className="set-help loc-hint">Or type the two numbers. A map app shows them when you press and hold on your home.</p>
-
-      <form className="loc-form" onSubmit={save} noValidate>
-        <div className="pf" data-invalid={!!errors.lat}>
-          <label className="pf-label" htmlFor={latId}>First number (latitude)</label>
-          <input
-            id={latId} className="pf-input pf-text num" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="59.3293"
-            value={lat} onChange={(e) => { setLat(e.target.value); setErrors((x) => ({ ...x, lat: undefined })); }}
-            aria-invalid={!!errors.lat} aria-describedby={errors.lat ? `${latId}-err` : undefined}
-          />
-          {errors.lat && <p className="pf-error" id={`${latId}-err`} role="alert">{errors.lat}</p>}
-        </div>
-        <div className="pf" data-invalid={!!errors.lon}>
-          <label className="pf-label" htmlFor={lonId}>Second number (longitude)</label>
-          <input
-            id={lonId} className="pf-input pf-text num" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="18.0686"
-            value={lon} onChange={(e) => { setLon(e.target.value); setErrors((x) => ({ ...x, lon: undefined })); }}
-            aria-invalid={!!errors.lon} aria-describedby={errors.lon ? `${lonId}-err` : undefined}
-          />
-          {errors.lon && <p className="pf-error" id={`${lonId}-err`} role="alert">{errors.lon}</p>}
-        </div>
-        <button className="btn" type="submit" disabled={!dirty}>Save location</button>
-      </form>
+      <details className="loc-numbers">
+        <summary><ChevronRight className="loc-numbers-chev" size={16} aria-hidden="true" />Or type the two numbers</summary>
+        <p className="set-help loc-hint">A map app shows them when you press and hold on your home.</p>
+        <form className="loc-form" onSubmit={save} noValidate>
+          <div className="pf" data-invalid={!!errors.lat}>
+            <label className="pf-label" htmlFor={latId}>First number (latitude)</label>
+            <input
+              id={latId} className="pf-input pf-text num" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="59.3293"
+              value={lat} onChange={(e) => { setLat(e.target.value); setErrors((x) => ({ ...x, lat: undefined })); }}
+              aria-invalid={!!errors.lat} aria-describedby={errors.lat ? `${latId}-err` : undefined}
+            />
+            {errors.lat && <p className="pf-error" id={`${latId}-err`} role="alert">{errors.lat}</p>}
+          </div>
+          <div className="pf" data-invalid={!!errors.lon}>
+            <label className="pf-label" htmlFor={lonId}>Second number (longitude)</label>
+            <input
+              id={lonId} className="pf-input pf-text num" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="18.0686"
+              value={lon} onChange={(e) => { setLon(e.target.value); setErrors((x) => ({ ...x, lon: undefined })); }}
+              aria-invalid={!!errors.lon} aria-describedby={errors.lon ? `${lonId}-err` : undefined}
+            />
+            {errors.lon && <p className="pf-error" id={`${lonId}-err`} role="alert">{errors.lon}</p>}
+          </div>
+          <button className="btn" type="submit" disabled={!dirty}>Save location</button>
+        </form>
+      </details>
 
       <p className="set-help loc-privacy">
-        Lumen only keeps these two numbers. The weather is looked up for the area around them. No street address is used or sent anywhere.
+        Lumen keeps only two numbers for your home, never its address. The address you type goes only to OpenStreetMap’s search, and only when you press Search.
       </p>
 
       <div className="set-actions">

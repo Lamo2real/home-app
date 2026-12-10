@@ -122,10 +122,12 @@ locals {
   csp = join("; ", [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'", # inline style attributes from the UI framework
-    "img-src 'self' data: blob:",
+    "style-src 'self' 'unsafe-inline'",                          # inline style attributes from the UI framework
+    "img-src 'self' data: blob: https://tile.openstreetmap.org", # the home's map (Settings → Sun and weather)
     "font-src 'self' data:",
-    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com", # in-app sign-in
+    # In-app sign-in, the home's address search (Nominatim, only when the owner searches), and Get the
+    # app asking GitHub whether the desktop download exists yet (docs/DESKTOP-APP.md).
+    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

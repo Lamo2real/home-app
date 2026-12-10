@@ -7,6 +7,7 @@
  *   from React with useInstall().
  */
 import { useSyncExternalStore } from 'react';
+import type { DesktopOS } from './downloads';
 import { playSound } from './sound';
 
 export type OS = 'windows' | 'mac' | 'linux' | 'chromeos' | 'iphone' | 'ipad' | 'android' | 'unknown';
@@ -137,14 +138,69 @@ export function deviceLine(p: Platform): string {
   return p.browser === 'other' ? where : `${where} · ${BROWSER_NAME[p.browser]}`;
 }
 
-/** "Get the app for Mac" (sidebar), or just "Get the app". */
+/**
+ * The sidebar item: "Download for Mac" on a computer that has a download (docs/DESKTOP-APP.md),
+ * "Get the app for Chromebook" elsewhere, or just "Get the app".
+ */
 export function getAppLabel(p: Platform): string {
+  if (p.os === 'mac' || p.os === 'windows' || p.os === 'linux') return `Download for ${OS_NAME[p.os]}`;
   return p.os === 'unknown' ? 'Get the app' : `Get the app for ${OS_NAME[p.os]}`;
 }
 
 /** "Put Lumen on this Mac", "Put Lumen on this Windows computer" (the Settings row's status line). */
 export function putOnLine(p: Platform): string {
   return `Put Lumen on this ${OS_THING[p.os]}`;
+}
+
+// ---------- the desktop app (docs/DESKTOP-APP.md) ----------
+
+/** What the Lumen desktop shell tells the page: ` LumenDesktop/<version>` in the user agent, and this. */
+export type DesktopShell = { version: string; os: string };
+
+declare global {
+  interface Window { __LUMEN_DESKTOP__?: { version?: string; os?: string } }
+}
+
+/** The desktop shell Lumen is running in, or null in a browser. Pure, for tests. */
+export function detectDesktopShell(ua: string, injected?: { version?: string; os?: string } | null): DesktopShell | null {
+  const m = / LumenDesktop\/([^\s;)]+)/.exec(ua);
+  if (!m && !injected) return null;
+  const version = String(injected?.version || m?.[1] || '').trim();
+  const os = String(injected?.os || '').toLowerCase();
+  return { version, os };
+}
+
+/** "Mac", "Windows", "Linux": the shell's own word for its OS, else the detected one. */
+function shellOsName(shell: DesktopShell, fallback: OS): string {
+  if (/mac|darwin/.test(shell.os)) return 'Mac';
+  if (/win/.test(shell.os)) return 'Windows';
+  if (/linux/.test(shell.os)) return 'Linux';
+  // The desktop app only exists for these three; anything else is just "desktop".
+  return fallback === 'mac' || fallback === 'windows' || fallback === 'linux' ? OS_NAME[fallback] : 'desktop';
+}
+
+/** "Lumen for Mac 1.0.0" (Settings → Me inside the desktop app). */
+export function desktopAppName(shell: DesktopShell, fallback: OS): string {
+  return `Lumen for ${shellOsName(shell, fallback)}${shell.version ? ` ${shell.version}` : ''}`;
+}
+
+function currentShell(): DesktopShell | null {
+  if (typeof navigator === 'undefined') return null;
+  const injected = typeof window === 'undefined' ? undefined : window.__LUMEN_DESKTOP__;
+  return detectDesktopShell(navigator.userAgent ?? '', injected);
+}
+
+/** A download of the desktop app from this browser: `lumen.install.downloaded` = { os, at }. */
+export type Downloaded = { os: DesktopOS; at: number };
+export const DOWNLOADED_KEY = 'lumen.install.downloaded';
+
+export function readDownloaded(raw: string | null): Downloaded | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<Downloaded>;
+    if ((v.os === 'mac' || v.os === 'windows' || v.os === 'linux') && typeof v.at === 'number') return { os: v.os, at: v.at };
+  } catch { /* a broken value is no download */ }
+  return null;
 }
 
 // ---------- install store ----------
@@ -167,6 +223,12 @@ export type InstallSnapshot = {
   dismissed: boolean;
   /** Installed while in the browser and the quiet "Lumen is installed" line has not been shown before. */
   installedNote: boolean;
+  /** Running inside the Lumen desktop app (counts as running). */
+  desktop: DesktopShell | null;
+  /** The desktop app was downloaded from this browser: the nudges stop. */
+  downloaded: Downloaded | null;
+  /** Installed during this visit (for the "Lumen is installed" message). */
+  justInstalled: boolean;
 };
 
 export type PromptResult = 'accepted' | 'dismissed' | 'unavailable';
@@ -191,6 +253,7 @@ let known = false;
 
 function runningInstalled(): boolean {
   if (typeof window === 'undefined') return false;
+  if (currentShell()) return true;
   if ((navigator as { standalone?: boolean }).standalone) return true;
   if (typeof matchMedia !== 'function') return false;
   if (APP_MODES.some((m) => matchMedia(`(display-mode: ${m})`).matches)) return true;
@@ -208,7 +271,7 @@ function currentPlatform(): Platform {
 let deferred: BeforeInstallPromptEvent | null = null;
 let snap: InstallSnapshot = {
   installed: false, running: false, platform: { os: 'unknown', browser: 'other', canInstall: 'unsupported' },
-  canPrompt: false, dismissed: false, installedNote: false,
+  canPrompt: false, dismissed: false, installedNote: false, desktop: null, downloaded: null, justInstalled: false,
 };
 const listeners = new Set<() => void>();
 let started = false;
@@ -229,8 +292,10 @@ function set(patch: Partial<Omit<InstallSnapshot, 'installed'>>) {
 
 /** Installed just now (the browser said so): the success sound, once. */
 function installedNow() {
-  if (!known) playSound('success');
+  const fresh = !known;
+  if (fresh) playSound('success');
   markInstalled();
+  if (fresh) set({ justInstalled: true });
 }
 
 function markInstalled() {
@@ -257,6 +322,9 @@ export function startInstallCapture(): void {
     canPrompt: false,
     dismissed: false,
     installedNote: known && !running && !storage()?.getItem(NOTE_KEY),
+    desktop: currentShell(),
+    downloaded: readDownloaded(storage()?.getItem(DOWNLOADED_KEY) ?? null),
+    justInstalled: false,
   };
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -297,6 +365,18 @@ export async function promptInstall(): Promise<PromptResult> {
   } catch { /* the browser refused to show it */ }
   set({ dismissed: true });
   return 'dismissed';
+}
+
+/** The owner clicked a desktop download: remember it, so the nudges stop on this browser. */
+export function markDownloaded(os: DesktopOS, now = Date.now()): void {
+  const d: Downloaded = { os, at: now };
+  try { storage()?.setItem(DOWNLOADED_KEY, JSON.stringify(d)); } catch { /* private mode: only this visit */ }
+  set({ downloaded: d });
+}
+
+/** The "Lumen is installed" message has been shown. */
+export function clearJustInstalled(): void {
+  set({ justInstalled: false });
 }
 
 /** The quiet "Lumen is installed" line has been shown; it won't come back after this visit. */

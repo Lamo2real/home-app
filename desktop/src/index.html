@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Lumen</title>
+  <link rel="stylesheet" href="offline.css" />
+</head>
+<body>
+  <!-- The only page inside the app. It opens Lumen straight away, and shows this note when there is no internet. -->
+  <main id="offline" hidden aria-live="polite">
+    <img src="icon.svg" alt="" width="96" height="96" />
+    <h1>No internet</h1>
+    <p>Lumen needs the internet to talk to your lights.<br />Check your Wi-Fi, then press Try again.</p>
+    <button id="retry" type="button">Try again</button>
+    <p id="trying" class="quiet" hidden>Trying…</p>
+  </main>
+  <script src="offline.js"></script>
+</body>
+</html>

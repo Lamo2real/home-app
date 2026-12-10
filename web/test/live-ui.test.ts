@@ -86,7 +86,7 @@ describe('coordinates typed by hand', () => {
     expect(fmtCoord(-0.00001)).toBe('0');
   });
   it('explains every geolocation failure with what to do instead', () => {
-    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/type the two numbers below/i);
+    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/search for your home’s address above/i);
     expect(geolocationError(1)).toContain('isn’t allowed to see where you are');
   });
 });
@@ -99,7 +99,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     await render(s, () => createElement(LocationSettings));
     expect(el.textContent).toContain('Not set yet');
     expect(getCurrentPosition).not.toHaveBeenCalled();
-    await act(async () => button(/Use where I am now/)!.click());
+    await act(async () => button(/I’m at home right now/)!.click());
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(s.get().layout.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 0 });
     expect(input('First number (latitude)').value).toBe('59.3293');
@@ -111,12 +111,12 @@ describe('Settings → Sun and weather → where the home is', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1 } as GeolocationPositionError) } });
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    await act(async () => button(/Use where I am now/)!.click());
+    await act(async () => button(/I’m at home right now/)!.click());
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('isn’t allowed to see where you are');
     expect(s.get().layout.site).toBeUndefined();
 
     vi.stubGlobal('navigator', { ...navigator, geolocation: undefined });
-    await act(async () => button(/Use where I am now/)!.click());
+    await act(async () => button(/I’m at home right now/)!.click());
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('can’t tell where you are');
   });
 
@@ -143,7 +143,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(el.textContent).toContain('59.3293, 18.0686');
     expect(el.textContent).toContain('Stockholm area');
     expect(el.textContent).toContain('North is at the bottom of your plan.');
-    expect(el.textContent).toMatch(/No street address is used or sent/);
+    expect(el.textContent).toMatch(/Lumen keeps only two numbers for your home, never its address/);
 
     // One tap only asks, in a dialog: nothing is removed yet, and "Keep" (focused) leaves it all as it was.
     const dialog = () => document.querySelector('[role="alertdialog"]');
@@ -173,17 +173,21 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(el.textContent).not.toContain('Lumen forgot where your home is.');
   });
 
-  it('with a location saved, this device’s location is a plain "Change…" button, not the main action', async () => {
+  it('this device’s location is only a small secondary button, never run by itself', async () => {
+    const getCurrentPosition = vi.fn();
+    vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    expect(button(/Use where I am now/)!.className).toBe('btn primary');
+    const device = button(/I’m at home right now — use this (phone|tablet|computer)’s location/)!;
+    expect(device.className).toBe('btn small ghost');
     await act(async () => { s.setSite(SITE); });
-    const replace = button(/Change to where I am now/)!;
-    expect(replace.className).toBe('btn');
-    expect(button(/Use where I am now/)).toBeUndefined();
+    expect(button(/I’m at home right now/)!.className).toBe('btn small ghost');
+    // The main action is the address search.
+    expect(button(/^\s*Search$/)!.className).toBe('btn primary');
+    expect(getCurrentPosition).not.toHaveBeenCalled();
   });
 
-  it('"Change to where I am now" asks first, and can be undone', async () => {
+  it('"I’m at home right now" asks first when a home is saved, and can be undone', async () => {
     const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 48.8566, longitude: 2.3522, accuracy: 30 } } as GeolocationPosition));
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
     const { s } = await hueStore(SITE);
@@ -191,7 +195,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     const dialog = () => document.querySelector('[role="alertdialog"]');
 
     // One tap only asks; keeping it changes nothing and never asks the device.
-    await act(async () => button(/Change to where I am now/)!.click());
+    await act(async () => button(/I’m at home right now/)!.click());
     expect(dialog()!.textContent).toContain('Move your home to where you are now?');
     expect(document.activeElement).toBe(button(/^Keep it where it is$/));
     await act(async () => button(/^Keep it where it is$/)!.click());
@@ -200,7 +204,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(s.get().layout.site).toEqual(SITE);
 
     // Yes: moved, with an Undo that puts the old place back.
-    await act(async () => button(/Change to where I am now/)!.click());
+    await act(async () => button(/I’m at home right now/)!.click());
     await act(async () => button(/^Yes, my home is here$/)!.click());
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(s.get().layout.site).toMatchObject({ lat: 48.8566, lon: 2.3522, northDeg: SITE.northDeg });

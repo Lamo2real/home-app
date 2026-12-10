@@ -1,0 +1,42 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #14100d;
+  color: #f4ede3;
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, system-ui, sans-serif;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 24px;
+  box-sizing: border-box;
+}
+main[hidden], [hidden] { display: none; }
+img { border-radius: 22px; }
+h1 { margin: 8px 0 0; font-size: 28px; font-weight: 650; }
+p { margin: 0; color: #bcb0a1; }
+.quiet { color: #93877a; font-size: 15px; }
+button {
+  margin-top: 12px;
+  min-width: 160px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 14px;
+  background: #f2b35c;
+  color: #1d140a;
+  font: inherit;
+  font-weight: 650;
+  cursor: default;
+}
+button:hover { background: #f6c47b; }
+button:focus-visible { outline: 3px solid #f4ede3; outline-offset: 3px; }
+button:disabled { opacity: .6; }

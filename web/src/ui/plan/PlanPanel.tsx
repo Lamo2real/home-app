@@ -17,6 +17,7 @@ import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField, DegField, IntField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
+import { toolHelpText, useTouch } from './input';
 import { LampIcon, wallMount } from './lamps';
 import type { Tool, ToolOptions } from './types';
 import { cm, fmtArea } from './viewport';
@@ -291,6 +292,7 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
 
 function RoomInspector(p: Props & { id: string }) {
   const commit = useCommit(p.store);
+  const touch = useTouch();
   const r = p.layout.rooms.find((x) => x.id === p.id);
   if (!r) return null;
   const id = r.id;
@@ -319,7 +321,7 @@ function RoomInspector(p: Props & { id: string }) {
       </Group>
       <section className="plan-group">
         <h3 className="plan-group-title">Corners</h3>
-        <p className="plan-note">Drag a corner on the plan, or tap a + on an edge to add one.</p>
+        <p className="plan-note">Drag a corner on the plan, or {touch ? 'tap' : 'click'} a + on an edge to add one.</p>
         <ol className="plan-corners">
           {r.polygon.map((pt, i) => (
             <li key={i} className="plan-corner">
@@ -520,20 +522,16 @@ function ShadeSection({ store, id, shade }: { store: Store; id: string; shade: S
 // ---------- tool panels ----------
 
 function ToolHelp({ tool }: { tool: Tool }) {
-  const text: Partial<Record<Tool, string>> = {
-    wall: 'Click where a wall starts, then where it ends. Keep clicking to draw the next wall. Esc or a double-click finishes. Ends snap to other walls within 15 cm; hold Shift for 45° steps.',
-    room: 'Drag a rectangle, or click each corner and click the first corner again to close the outline (Enter also closes it).',
-    door: 'Click on a wall to add a door. Then drag it along the wall, or type its distance from the wall start.',
-    window: 'Click on a wall to add a window. Then drag it along the wall, or type its distance from the wall start.',
-  };
-  return <p className="plan-tool-help">{text[tool]}</p>;
+  const touch = useTouch();
+  return <p className="plan-tool-help">{toolHelpText(tool, touch)}</p>;
 }
 
 function FurniturePicker(p: Props) {
+  const touch = useTouch();
   const items = FURNITURE_CATALOG.filter((c) => c.category === p.category);
   return (
     <>
-      <p className="plan-tool-help">Pick a piece, then click the plan where it stands. Its size can be typed exactly afterwards.</p>
+      <p className="plan-tool-help">{toolHelpText('furniture', touch)}</p>
       <div className="plan-cats" role="group" aria-label="Furniture categories">
         {FURNITURE_CATEGORIES.map((c) => (
           <button key={c.id} className="chip plan-cat" aria-pressed={p.category === c.id} onClick={() => p.onCategory(c.id)}>{c.label}</button>
@@ -558,9 +556,11 @@ function LampPicker(p: Props) {
   const unplaced = (p.home?.lights ?? []).filter((l) => !placed.has(l.id));
   const rooms = new Map((p.home?.rooms ?? []).map((r) => [r.id, r.name]));
   const kind = p.options.lampKind;
-  const how = kind === 'wall' ? 'then click near a wall: it goes on the nearest wall, facing into the room.'
-    : kind === 'strip' || kind === 'track' ? `then drag on the plan from where it starts to where it ends. A click places ${cm(lampKind(kind).defaults.length ?? 1)} cm.`
-    : 'then click the plan where it is.';
+  const touch = useTouch();
+  const click = touch ? 'tap' : 'click';
+  const how = kind === 'wall' ? `then ${click} near a wall: it goes on the nearest wall, facing into the room.`
+    : kind === 'strip' || kind === 'track' ? `then drag on the plan from where it starts to where it ends. A ${click} places ${cm(lampKind(kind).defaults.length ?? 1)} cm.`
+    : `then ${click} the plan where it is.`;
   return (
     <>
       <p className="plan-tool-help">Pick a type, {how}{unplaced.length ? ' Pick a Hue light first to place it linked.' : ''}</p>
@@ -608,6 +608,7 @@ function LampPicker(p: Props) {
 
 function Overview(p: Props) {
   const l = p.layout;
+  const touch = useTouch();
   const named = (ref: ElementRef): string => {
     switch (ref.type) {
       case 'room': return l.rooms.find((r) => r.id === ref.id)?.name ?? 'Room';
@@ -706,7 +707,7 @@ function Overview(p: Props) {
           <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={16} /> Restore the sample home</button>
         </div>
       </section>
-      <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">
+      {!touch && <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">
         <h3 className="plan-group-title">Keys</h3>
         <dl>
           <dt>Arrows</dt><dd>Move 1 cm (Shift: 10 cm)</dd>
@@ -715,7 +716,7 @@ function Overview(p: Props) {
           <dt>⌘ Z / ⇧⌘ Z</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Finish drawing, clear the selection</dd>
         </dl>
-      </section>
+      </section>}
     </>
   );
 }

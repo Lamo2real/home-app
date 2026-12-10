@@ -10,6 +10,7 @@ import {
 } from '../../lib/layout-edit';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
+import { isTouchNow } from './input';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
@@ -328,7 +329,7 @@ export function PlanCanvas(p: Props) {
       }
       case 'door': case 'window': {
         const hitWall = wallUnder(l, at, view.scale);
-        if (!hitWall) { refuse(`Tap on a wall to put a ${tool} in it.`); return; }
+        if (!hitWall) { refuse(`${isTouchNow() ? 'Tap' : 'Click'} on a wall to put a ${tool} in it.`); return; }
         // Snap the near edge (what the fields show and take), not the centre.
         const width = tool === 'door' ? DOOR_DEFAULTS.width : WINDOW_DEFAULTS.width;
         const pos = r6(snapLen(hitWall.at - width / 2) + width / 2);
@@ -571,7 +572,7 @@ export function PlanCanvas(p: Props) {
       setRect(null);
       if (cancelled) return;
       const end = snapAt(toPlan(view, ...localOf(e)), { ends: true });
-      if (Math.abs(end[0] - g.start[0]) < 0.1 || Math.abs(end[1] - g.start[1]) < 0.1) { refuse('Drag a bigger rectangle, or tap the corners one by one.'); return; }
+      if (Math.abs(end[0] - g.start[0]) < 0.1 || Math.abs(end[1] - g.start[1]) < 0.1) { refuse(`Drag a bigger rectangle, or ${isTouchNow() ? 'tap' : 'click'} the corners one by one.`); return; }
       const id = newId('room');
       if (edit((l) => addRoomRect(l, g.start, end, { id }))) p.onCreated({ type: 'room', id });
       return;
@@ -594,7 +595,7 @@ export function PlanCanvas(p: Props) {
     const length = snapLen(distance(a, b));
     const name = lampKind(kind).label;
     if (length < range[0] - 1e-9 || length > range[1] + 1e-9) {
-      refuse(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or tap for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
+      refuse(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or ${isTouchNow() ? 'tap' : 'click'} for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
       return;
     }
     const rotation = rotationAlong(a, b);

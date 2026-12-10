@@ -107,7 +107,8 @@ On macOS 15 and later, right-click → Open no longer skips this step. Show the 
   never shown. This is the owner's main requirement.
 - **In the browser on a machine that downloaded the app:** after the owner clicks a download, the browser
   remembers it (`lumen.install.downloaded` = `{ os, at }`). The nudges stop: no welcome card and no
-  reminders. The sidebar item turns into a quiet "Lumen is on this computer · Download again" line.
+  reminders. The sidebar item turns into a quiet "On this computer" row, with a small
+  "Download again" link on the same row.
 - A web page can't reliably tell whether the native app is installed, so the offer isn't hidden more
   aggressively than that.
 
@@ -115,3 +116,36 @@ On macOS 15 and later, right-click → Open no longer skips this step. Show the 
 
 Keep docs/INSTALL-AND-SETTINGS.md §3: the welcome card, reminders and the phone chip. On desktop their
 main action is now the download.
+
+## Owner feedback (2026-12-10, 18:08): the download must be the obvious action
+
+The owner looked at Get the app on a Mac in Chrome. They didn't see a download, only guidance to use
+the browser's File menu, which they don't want. The rules are now strict:
+
+- **Mac, Windows and Linux always lead with one big download button** for that OS's file, labelled
+  with the OS and the format:
+  - "Download Lumen for Mac (.dmg)"
+  - "Download Lumen for Windows (.exe)"
+  - "Download Lumen for Linux (.AppImage)", with a .deb link underneath
+- **Browser-install steps are never the main content on a desktop OS.** At most there is one small
+  text link, "or install from the browser instead", collapsed by default. Never use the File → Add to
+  Dock steps as the Mac path.
+- **The main button never turns into "Download again".** After a click it stays the same button. A
+  small line under it says "Your download has started. Can't find it? Look in your Downloads folder, or
+  click the button again."
+- **The sidebar item** says "Download for Mac" with a download icon on one line, and never wraps
+  or truncates. After a download it becomes "On this computer", with "Download again" as a
+  small secondary link on the same row.
+- **Phones and tablets keep the right path for their OS:** iPhone and iPad use Add to Home Screen,
+  Android uses Install (that OS's compatible format).
+- **The files must exist before the button points at them.** `desktop.yml` must have published the
+  `desktop-latest` release at least once before the web build that shows the buttons is deployed. After
+  merging, run the desktop workflow and confirm that all four files download, then deploy.
+- **The page checks too.** Before it shows a download button, Get the app asks
+  `https://api.github.com/repos/Lamo2real/home-app/releases/tags/desktop-latest` (in `downloads.ts`; the CSP
+  `connect-src` allows `https://api.github.com`). The answer is kept in `sessionStorage`
+  (`lumen.release.check`) for 10 minutes.
+  - 404: "The download for Mac is being prepared. Try again in a few minutes.", with the browser install
+    as the small fallback link.
+  - Any other failure (offline, rate limit, no answer in 5 s): the button shows anyway.
+- A click on a download plays the Droplet sound.

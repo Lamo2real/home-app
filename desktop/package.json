@@ -1,0 +1,17 @@
+{
+  "name": "lumen-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Lumen for Mac, Windows and Linux: a small Tauri window around the live Lumen web app.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "sh scripts/icons.sh"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

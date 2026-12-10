@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  detectPlatform, deviceLine, deviceOf, getAppLabel, getInstallSnapshot, noteInstalledSeen, promptInstall, putOnLine,
-  resetInstallForTests, startInstallCapture, subscribeInstall, type UAData,
+  DOWNLOADED_KEY, desktopAppName, detectDesktopShell, detectPlatform, deviceLine, deviceOf, getAppLabel, getInstallSnapshot,
+  markDownloaded, noteInstalledSeen, promptInstall, putOnLine, readDownloaded, resetInstallForTests, startInstallCapture,
+  subscribeInstall, type UAData,
 } from '../src/lib/install';
 
 // Real user agent strings, as the browsers send them.
@@ -103,7 +104,9 @@ describe('detectPlatform', () => {
     expect(putOnLine(detectPlatform(UA.winEdge))).toBe('Put Lumen on this Windows computer');
     expect(putOnLine(detectPlatform(UA.linuxChrome))).toBe('Put Lumen on this Linux computer');
     expect(deviceLine(detectPlatform('curl/8'))).toBe('This device');
-    expect(getAppLabel(detectPlatform(UA.winEdge))).toBe('Get the app for Windows');
+    expect(getAppLabel(detectPlatform(UA.winEdge))).toBe('Download for Windows');
+    expect(getAppLabel(detectPlatform(UA.macChrome))).toBe('Download for Mac');
+    expect(getAppLabel(detectPlatform(UA.linuxChrome))).toBe('Download for Linux');
     expect(getAppLabel(detectPlatform(UA.chromeos))).toBe('Get the app for Chromebook');
     expect(getAppLabel(detectPlatform('curl/8'))).toBe('Get the app');
     expect(putOnLine(detectPlatform(UA.macChrome))).toBe('Put Lumen on this Mac');
@@ -248,5 +251,85 @@ describe('install store', () => {
     } finally {
       delete nav.getInstalledRelatedApps;
     }
+  });
+});
+
+// ---------- the desktop app (docs/DESKTOP-APP.md) ----------
+
+describe('desktop shell detection', () => {
+  it('reads " LumenDesktop/<version>" from the user agent', () => {
+    expect(detectDesktopShell(`${UA.macSafari18} LumenDesktop/1.0.0`)).toEqual({ version: '1.0.0', os: '' });
+    expect(detectDesktopShell(`${UA.winEdge} LumenDesktop/1.2.3-beta`)).toEqual({ version: '1.2.3-beta', os: '' });
+    expect(detectDesktopShell(UA.macSafari18)).toBeNull();
+    expect(detectDesktopShell('LumenDesktopX')).toBeNull();
+  });
+
+  it('reads window.__LUMEN_DESKTOP__ too, which wins', () => {
+    expect(detectDesktopShell(UA.macChrome, { version: '1.0.0', os: 'macos' })).toEqual({ version: '1.0.0', os: 'macos' });
+    expect(detectDesktopShell(`${UA.linuxChrome} LumenDesktop/0.9.0`, { os: 'linux' })).toEqual({ version: '0.9.0', os: 'linux' });
+  });
+
+  it('names it for Settings → Me', () => {
+    expect(desktopAppName({ version: '1.0.0', os: 'macos' }, 'mac')).toBe('Lumen for Mac 1.0.0');
+    expect(desktopAppName({ version: '1.0.0', os: 'windows' }, 'unknown')).toBe('Lumen for Windows 1.0.0');
+    expect(desktopAppName({ version: '2.0.0', os: 'linux' }, 'linux')).toBe('Lumen for Linux 2.0.0');
+    expect(desktopAppName({ version: '1.0.0', os: '' }, 'mac')).toBe('Lumen for Mac 1.0.0');
+    expect(desktopAppName({ version: '', os: 'darwin' }, 'mac')).toBe('Lumen for Mac');
+  });
+});
+
+describe('install store: desktop app and downloads', () => {
+  const realUA = navigator.userAgent;
+  beforeEach(() => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => disk.get(k) ?? null,
+      setItem: (k: string, v: string) => { disk.set(k, String(v)); },
+      removeItem: (k: string) => { disk.delete(k); },
+      clear: () => disk.clear(),
+    });
+    resetInstallForTests();
+    vi.stubGlobal('matchMedia', fakeMatchMedia([]));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete window.__LUMEN_DESKTOP__;
+    Object.defineProperty(navigator, 'userAgent', { value: realUA, configurable: true });
+  });
+
+  it('inside the desktop app (user agent): installed and running, so no offer anywhere', () => {
+    Object.defineProperty(navigator, 'userAgent', { value: `${UA.macSafari18} LumenDesktop/1.0.0`, configurable: true });
+    startInstallCapture();
+    expect(getInstallSnapshot()).toMatchObject({ installed: true, running: true, desktop: { version: '1.0.0' }, installedNote: false });
+  });
+
+  it('inside the desktop app (window.__LUMEN_DESKTOP__): installed and running', () => {
+    window.__LUMEN_DESKTOP__ = { version: '1.0.0', os: 'windows' };
+    startInstallCapture();
+    expect(getInstallSnapshot()).toMatchObject({ installed: true, running: true, desktop: { version: '1.0.0', os: 'windows' } });
+  });
+
+  it('a download click is remembered (lumen.install.downloaded) and survives a reload', () => {
+    startInstallCapture();
+    expect(getInstallSnapshot().downloaded).toBeNull();
+    markDownloaded('mac', 1234);
+    expect(getInstallSnapshot()).toMatchObject({ downloaded: { os: 'mac', at: 1234 }, installed: false });
+    expect(JSON.parse(localStorage.getItem(DOWNLOADED_KEY)!)).toEqual({ os: 'mac', at: 1234 });
+    resetInstallForTests();
+    startInstallCapture();
+    expect(getInstallSnapshot().downloaded).toEqual({ os: 'mac', at: 1234 });
+  });
+
+  it('ignores a broken downloaded value', () => {
+    expect(readDownloaded('{"os":"amiga","at":1}')).toBeNull();
+    expect(readDownloaded('nope')).toBeNull();
+    expect(readDownloaded(null)).toBeNull();
+    expect(readDownloaded('{"os":"linux","at":5}')).toEqual({ os: 'linux', at: 5 });
+  });
+
+  it('installing during this visit flags justInstalled (for the "Lumen is installed" message)', () => {
+    startInstallCapture();
+    window.dispatchEvent(new Event('appinstalled'));
+    expect(getInstallSnapshot().justInstalled).toBe(true);
   });
 });

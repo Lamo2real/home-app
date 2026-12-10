@@ -73,12 +73,22 @@ async function linkedHome(page: Page, opts: { site?: Site | null; sky?: Api['sky
 }
 
 const isPhone = (name: string) => name.startsWith('iphone');
-const timeControl = (page: Page) => page.getByRole('group', { name: 'Time of day in the model' });
+/** The time-of-day pill on Home (docs/TIME-AND-LOCATION.md §1). */
+const timePill = (page: Page) => page.getByRole('button', { name: /^Time of day:/ });
+type Choice = 'Now' | 'Sunrise' | 'Afternoon' | 'Sunset' | 'Blue hour' | 'Night';
+/** Opens the time-of-day menu and picks a row. */
+async function choose(page: Page, name: Choice) {
+  await timePill(page).click();
+  await page.getByRole('listbox', { name: 'Time of day in the model' }).getByRole('option', { name: new RegExp(`^${name}`) }).click();
+}
+/** The pill shows this choice. */
+const expectChoice = (page: Page, name: Choice) =>
+  expect(timePill(page)).toHaveAccessibleName(name === 'Now' ? 'Time of day: Now, the real sun and weather' : `Time of day: ${name}`);
 const readout = (page: Page) => page.locator('.sky-chip .sky-summary');
 
 async function openHome(page: Page) {
   await page.goto('/');
-  await expect(timeControl(page)).toBeVisible();
+  await expect(timePill(page)).toBeVisible();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 
@@ -155,7 +165,7 @@ for (const scene of [
     await page.clock.setFixedTime(scene.at);
     const api = await linkedHome(page, { site: SITE, sky: scene.sky });
     await openHome(page);
-    await expect(timeControl(page).getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
+    await expectChoice(page, 'Now');
     await expect(readout(page)).toHaveText(scene.text);
     await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
@@ -169,12 +179,12 @@ for (const scene of [
       // stays in shade, clearly darker than under the fixed Afternoon mood, which has no roof and
       // sun on every floor. Without the shadow stand-ins Live lit it like Afternoon (ratio ~1).
       const shaded = await floorBrightness(page, 'Bedroom');
-      await timeControl(page).getByRole('button', { name: 'Afternoon' }).click();
+      await choose(page, 'Afternoon');
       await expect.poll(() => page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('preset');
       await engineSettled(page);
       const open = await floorBrightness(page, 'Bedroom');
       expect(shaded, `bedroom floor: live ${shaded.toFixed(1)} vs afternoon ${open.toFixed(1)}`).toBeLessThan(open * 0.9);
-      await timeControl(page).getByRole('button', { name: 'Live' }).click();
+      await choose(page, 'Now');
       await liveDrawn(page);
     }
 
@@ -205,44 +215,46 @@ test('the weather service down: the last reading stays, and the readout says so'
 });
 
 test('Live is the default once the home has a location, and the choice is remembered', async ({ page }, info) => {
+  const phone = isPhone(info.project.name);
   await page.clock.setFixedTime(MIDDAY);
   const api = await linkedHome(page, { site: null });
   await openHome(page);
-  const live = timeControl(page).getByRole('button', { name: 'Live' });
   // No location: a fixed mood shows, Live is not on.
-  await expect(live).toHaveAttribute('aria-pressed', 'false');
-  await expect(timeControl(page).locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(timePill(page)).not.toHaveAccessibleName(/Now/);
   expect(await page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('preset');
 
-  // Live chosen without a location: one line pointing to Settings.
-  await live.click();
-  const prompt = page.getByRole('status').filter({ hasText: 'Live needs to know where the home is.' });
-  await expect(prompt).toBeVisible();
-  await expect(live).toHaveAttribute('aria-pressed', 'true');
-  await engineSettled(page);
-  await shot(page, `${SHOTS}/live-${info.project.name}-no-location.png`);
-  await prompt.getByRole('button', { name: 'Set the location in Settings' }).click();
+  // Now without a location: its row says so, and picking it goes to where the home is set.
+  await timePill(page).click();
+  await expect(page.getByRole('option', { name: /^Now/ })).toContainText('Set where your home is');
+  await page.getByRole('option', { name: /^Now/ }).click();
   await expect(page).toHaveURL(/\/settings\/sun$/);
   await expect(page.getByRole('heading', { name: 'Sun and weather' })).toBeVisible();
+
+  // Back on Home: one line pointing to Settings.
+  await goTo(page, 'Home', phone);
+  const prompt = page.getByRole('status').filter({ hasText: 'Live needs to know where the home is.' });
+  await expect(prompt).toBeVisible();
+  await expectChoice(page, 'Now');
+  await engineSettled(page);
+  await shot(page, `${SHOTS}/live-${info.project.name}-no-location.png`);
 
   // A location arrives (another device): Live runs.
   api.layout = { ...api.layout, site: { ...SITE }, version: api.layout.version + 1 };
   await page.evaluate(() => localStorage.removeItem('lumen.sky'));
   await openHome(page);
-  await expect(live).toHaveAttribute('aria-pressed', 'true');
+  await expectChoice(page, 'Now');
   await expect(readout(page)).toHaveText(/^Sunny · sun/);
 
   // A fixed mood picked is remembered on this device...
-  await timeControl(page).getByRole('button', { name: 'Night' }).click();
+  await choose(page, 'Night');
   await expect(readout(page)).toHaveCount(0);
   await openHome(page);
-  await expect(timeControl(page).getByRole('button', { name: 'Night' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(live).toHaveAttribute('aria-pressed', 'false');
+  await expectChoice(page, 'Night');
   // ...and so is Live.
-  await live.click();
+  await choose(page, 'Now');
   await expect(readout(page)).toBeVisible();
   await openHome(page);
-  await expect(live).toHaveAttribute('aria-pressed', 'true');
+  await expectChoice(page, 'Now');
   expect(await page.evaluate(() => localStorage.getItem('lumen.sky'))).toBe('live');
 });
 
@@ -266,9 +278,14 @@ test('Settings: the location from this device, only when asked for', async ({ pa
   await expect(section).toContainText('Not set yet');
   expect(await page.evaluate(() => (window as unknown as { __geoAsks: number }).__geoAsks)).toBe(0);
 
-  await section.getByRole('button', { name: 'Use where I am now' }).click();
+  await section.getByRole('button', { name: /I’m at home right now — use this (phone|computer)’s location/ }).click();
+  await section.getByText('Or type the two numbers').click();
   await expect(section.getByLabel('Latitude')).toHaveValue('59.3293');
   await expect(section.getByLabel('Longitude')).toHaveValue('18.0686');
+  // The two number fields are as round as the Save location button beside them (R3, 12 px).
+  for (const el of [section.getByLabel('Latitude'), section.getByLabel('Longitude'), section.getByRole('button', { name: 'Save location' })]) {
+    expect(await el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('12px');
+  }
   await expect(section).toContainText('59.3293, 18.0686');
   await expect(section.getByRole('status')).toContainText('Found you');
   await expect.poll(() => api.puts.at(-1)?.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 0 });
@@ -285,7 +302,7 @@ test('Settings: the location from this device, only when asked for', async ({ pa
 
   // Home: Live is on (never chosen otherwise) and asks the API for the weather there.
   await goTo(page, 'Home', phone);
-  await expect(timeControl(page).getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
+  await expectChoice(page, 'Now');
   await expect(readout(page)).toHaveText(/^Sunny · sun/);
   await expect.poll(() => api.skyCalls).toBeGreaterThanOrEqual(1);
 });
@@ -300,7 +317,7 @@ test('Settings: location access refused says what to do instead', async ({ page 
   });
   await openHome(page);
   await goToSun(page, isPhone(info.project.name));
-  await page.getByRole('button', { name: 'Use where I am now' }).click();
+  await page.getByRole('button', { name: /I’m at home right now/ }).click();
   await expect(page.getByRole('alert')).toContainText('Lumen isn’t allowed to see where you are');
 });
 

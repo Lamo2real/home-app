@@ -44,9 +44,10 @@ function loadWorker(
   caches = fakeCaches(),
 ) {
   const handlers: Record<string, Handler> = {};
+  const skips: number[] = [];
   const self = {
     addEventListener: (type: string, fn: Handler) => { handlers[type] = fn; },
-    skipWaiting: async () => {},
+    skipWaiting: async () => { skips.push(Date.now()); },
     clients: { claim: async () => {} },
   };
   new Function('self', 'caches', 'fetch', 'location', source)(self, caches.api, fetcher, new URL(ORIGIN));
@@ -67,7 +68,9 @@ function loadWorker(
     await Promise.all(waits);
     return body;
   };
-  return { caches, lifecycle, request };
+  /** A message from the page, as postMessage delivers it. */
+  const message = (data: unknown, ports: { postMessage: (m: unknown) => void }[] = []) => handlers.message?.({ data, ports });
+  return { caches, lifecycle, request, message, skips };
 }
 
 const page = (html: string) => async () => new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
@@ -125,6 +128,34 @@ describe('service worker', () => {
     const sw = loadWorker(stampServiceWorker(SOURCE, 'v1'), page('x'));
     expect(await sw.request('/api/home', 'cors')).toBeUndefined();
     expect(await sw.request('/config.json', 'cors')).toBeUndefined();
+  });
+});
+
+describe('waiting for Update now (docs/UPDATES.md)', () => {
+  it('install does not call skipWaiting: a new build waits', async () => {
+    const sw = loadWorker(stampServiceWorker(SOURCE, 'v1'), page('x'));
+    await sw.lifecycle('install');
+    expect(sw.skips).toHaveLength(0);
+    // Not even mentioned in the install handler's code.
+    const install = SOURCE.slice(SOURCE.indexOf("addEventListener('install'"), SOURCE.indexOf("addEventListener('message'"));
+    expect(install).not.toMatch(/skipWaiting\(/);
+  });
+
+  it('SKIP_WAITING from the page makes it take over', async () => {
+    const sw = loadWorker(stampServiceWorker(SOURCE, 'v1'), page('x'));
+    sw.message({ type: 'SOMETHING_ELSE' });
+    sw.message(null);
+    expect(sw.skips).toHaveLength(0);
+    sw.message({ type: 'SKIP_WAITING' });
+    expect(sw.skips).toHaveLength(1);
+  });
+
+  it('GET_VERSION answers with the build version on the given port', () => {
+    const sw = loadWorker(stampServiceWorker(SOURCE, 'build-42'), page('x'));
+    const got: unknown[] = [];
+    sw.message({ type: 'GET_VERSION' }, [{ postMessage: (m) => got.push(m) }]);
+    expect(got).toEqual([{ version: 'build-42' }]);
+    sw.message({ type: 'GET_VERSION' }); // no port: nothing to answer, no crash
   });
 });
 

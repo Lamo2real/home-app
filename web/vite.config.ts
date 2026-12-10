@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -30,8 +31,19 @@ export function swVersion(): Plugin {
   };
 }
 
+/** The build stamp shown in Settings → Me: UTC build time and the commit, "2026-12-10 14:05 · a1b2c3d". */
+function buildStamp(): string {
+  const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  let sha = (process.env.GITHUB_SHA ?? '').slice(0, 7);
+  if (!sha) {
+    try { sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no git */ }
+  }
+  return sha ? `${when} · ${sha}` : when;
+}
+
 export default defineConfig({
   plugins: [react(), swVersion()],
+  define: { __LUMEN_VERSION__: JSON.stringify(buildStamp()) },
   server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
   build: {
     target: 'es2022',
