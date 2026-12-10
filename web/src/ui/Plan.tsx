@@ -8,6 +8,7 @@ import {
 } from '../lib/layout-edit';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
+import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
 import { DEFAULT_SNAP, SNAP_STEPS, type Draft, type Tool, type ToolOptions } from './plan/types';
 import { fitView, layoutBounds, type Insets, type Size, type View } from './plan/viewport';
@@ -304,6 +305,7 @@ export function PlanPage() {
             <Scan size={18} strokeWidth={1.8} />
           </button>
         </div>
+        <NorthCompass store={store} layout={layout} />
         {drawing && (
           <div className="plan-drawing glass">
             <span role="status">{drawing.text}</span>

@@ -1,8 +1,41 @@
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse,
+  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
+import { clearSkyDiffuse, clearSkyDirect, sunPosition } from '../lib/sun';
 import type { Provider } from './types';
+
+/**
+ * Where the demo home stands: central Stockholm, rounded to 2 decimals (~1 km), so Live works in
+ * the demo. The living room's windows (plan top) face south.
+ */
+export const DEMO_SITE: Site = { lat: 59.33, lon: 18.07, northDeg: 180 };
+
+/** The demo layout as the demo provider and the store start from: the sample home, with its site. */
+export function demoHomeLayout(): HomeLayout {
+  return { ...(structuredClone(demoLayout) as HomeLayout), site: { ...DEMO_SITE } };
+}
+
+/**
+ * A plausible sky for the demo: mostly clear with a few clouds drifting through the day (no
+ * network, the same for everyone at a given time), radiation from the clear-sky model.
+ */
+export function demoSky(site: Site, now: Date): SkyResponse {
+  const { altitudeDeg } = sunPosition(now, site.lat, site.lon);
+  const hours = now.getTime() / 3_600_000;
+  // 5..40 %, changing over a few hours.
+  const cloudCover = Math.round(22 + 17 * Math.sin(hours / 2.3) * Math.cos(hours / 5.1));
+  const cloud = cloudCover / 100;
+  return {
+    cloudCover,
+    directRadiation: Math.round(clearSkyDirect(altitudeDeg) * (1 - 0.7 * cloud)),
+    diffuseRadiation: Math.round(clearSkyDiffuse(altitudeDeg) * (1 + 0.8 * cloud)),
+    isDay: altitudeDeg > -0.833,
+    condition: cloudCover >= 25 ? 'partly_cloudy' : 'clear',
+    fetchedAt: new Date(Math.floor(now.getTime() / 600_000) * 600_000).toISOString(),
+    stale: false,
+  };
+}
 
 const NAMES: Record<string, [string, string]> = {
   'demo-living-ceiling': ['Ceiling', 'ceiling_round'],
@@ -64,7 +97,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export class DemoProvider implements Provider {
   readonly kind = 'demo' as const;
-  private layout: HomeLayout = structuredClone(demoLayout) as HomeLayout;
+  private layout: HomeLayout = demoHomeLayout();
   private home: HomeState = initialHome(this.layout);
   private scenes: AppScene[] = [];
 
@@ -122,6 +155,11 @@ export class DemoProvider implements Provider {
   async deleteScene(id: string) { this.scenes = this.scenes.filter((x) => x.id !== id); }
   async hueAuthorizeUrl(): Promise<string> { throw new Error('Sign in to connect your Hue bridge.'); }
   async unlinkHue() {}
+
+  async getSky(): Promise<SkyResponse | null> {
+    await wait(30);
+    return this.layout.site ? demoSky(this.layout.site, new Date()) : null;
+  }
 
   /** Tests: make a light stop answering. */
   setReachable(id: string, reachable: boolean) {

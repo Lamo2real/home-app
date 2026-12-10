@@ -17,5 +17,6 @@ locals {
     "GET /api/scenes"                  = true
     "PUT /api/scenes/{id}"             = true
     "DELETE /api/scenes/{id}"          = true
+    "GET /api/sky"                     = true
   }
 }

@@ -7,12 +7,13 @@ import {
 } from '../../lib/catalog';
 import {
   addOpening, DOOR_DEFAULTS, insertVertex, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex, removeVertex,
-  renameLayout, resizeFurniture, roomArea, rotateFurniture, sameRef, setFixtureHeight, setFixtureKind, setFurnitureElevation,
+  renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureHeight, setFixtureKind, setFurnitureElevation,
   setFurnitureKind, setWallAngle, setWallLength, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning,
 } from '../../lib/layout-edit';
 import type { Store } from '../../state/store';
-import { CmField, DegField, SelectField, TextField, type CommitOpts } from './fields';
+import { navigate } from '../context';
+import { CmField, DegField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
 import type { Tool, ToolOptions } from './types';
 import { cm, fmtArea } from './viewport';
 
@@ -507,6 +508,23 @@ function Overview(p: Props) {
       <Group title="Home">
         <TextField label="Name" value={l.name} emptyError="Give your home a name." onCommit={(v) => p.store.editLayout((x) => renameLayout(x, v))} />
       </Group>
+      {/* North only matters once there are walls (and windows) to face a way. */}
+      {l.walls.length > 0 && <section className="plan-group" aria-labelledby="plan-north-h">
+        <h3 className="plan-group-title" id="plan-north-h">Which way is north</h3>
+        {l.site ? (
+          <>
+            <p className="plan-note">For the Live sky: the sun comes in through the windows that face it. Drag the compass, or type the angle clockwise from the top of the plan.</p>
+            <div className="plan-fields">
+              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => p.store.editLayout((x) => setNorth(x, v), o)} help="0° means the top of the plan is north." />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="plan-note">Set where the home is first. Then north can be set here, so the sun comes in through the right windows.</p>
+            <button className="btn small" onClick={() => navigate('/settings')}>Set the location in Settings</button>
+          </>
+        )}
+      </section>}
       {l.rooms.length > 0 && (
         <section className="plan-group">
           <h3 className="plan-group-title">Rooms</h3>

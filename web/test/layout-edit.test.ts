@@ -13,6 +13,7 @@ import {
   roomAt, rotateFurniture, sameRef, setFixtureHeight, setFixtureKind, setFurnitureElevation, setFurnitureKind,
   setRoomPolygon, setWallAngle, setWallLength, signedArea, snap, snapPoint, snapToWallEnds, translate, updateOpening,
   updateRoom, updateWall, validate, wallAngle, wallEndsAt, wallJoints, wallLength, elementBounds, type Point,
+  normalizeNorth, setNorth, setSite, validLatitude, validLongitude,
 } from '../src/lib/layout-edit';
 
 const demo = () => structuredClone(demoLayout) as HomeLayout;
@@ -651,5 +652,67 @@ describe('elementBounds', () => {
     expect(s).toEqual([1.5, 0, 2.5, 2]);
     expect(elementBounds(l, { type: 'fixture', id: 'f' })).toEqual([0.85, 0.85, 1.15, 1.15]);
     expect(elementBounds(l, { type: 'fixture', id: 'nope' })).toBeNull();
+  });
+});
+
+describe('site (live sun)', () => {
+  const site = { lat: 59.32934567, lon: 18.06861234, northDeg: 0 };
+
+  it('sets a site to 4 decimals, north to one decimal in [0, 360)', () => {
+    const l = deepFreeze(demo());
+    const out = setSite(l, { ...site, northDeg: -90 });
+    expect(out.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 270 });
+    expect(out.placeholder).toBe(false);
+    expect(out.rooms).toBe(l.rooms); // the rest is shared
+    expect(l.site).toBeUndefined();
+    expect(setSite(l, { lat: 1, lon: 2 }).site).toEqual({ lat: 1, lon: 2, northDeg: 0 });
+    expect(setSite(l, { lat: -0.00001, lon: 0 }).site!.lat).toBe(0);
+    expect(Object.is(setSite(l, { lat: -0.00001, lon: 0 }).site!.lat, -0)).toBe(false);
+  });
+
+  it('a patch changes only what it names; the same values change nothing', () => {
+    const l = setSite(demo(), site);
+    const turned = setSite(l, { northDeg: 12.34 });
+    expect(turned.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 12.3 });
+    expect(setSite(turned, { northDeg: 12.3 })).toBe(turned);
+    expect(setSite(turned, { lat: 59.32931 })).toBe(turned); // same at 4 decimals
+    expect(setNorth(turned, 372.3).site!.northDeg).toBe(12.3 + 0);
+    expect(setNorth(turned, 359.97).site!.northDeg).toBe(0);
+  });
+
+  it('refuses what cannot be a place, and a new site without both coordinates', () => {
+    const l = demo();
+    expect(setSite(l, { lat: 91, lon: 0 })).toBe(l);
+    expect(setSite(l, { lat: 0, lon: -180.5 })).toBe(l);
+    expect(setSite(l, { lat: Number.NaN, lon: 0 })).toBe(l);
+    expect(setSite(l, { lat: 10 })).toBe(l);
+    expect(setSite(l, { northDeg: 90 })).toBe(l);
+    expect(setNorth(l, 90)).toBe(l);
+    const withSite = setSite(l, site);
+    expect(setSite(withSite, { northDeg: Number.POSITIVE_INFINITY })).toBe(withSite);
+    expect(setSite(l, { lat: 90, lon: 180 }).site).toEqual({ lat: 90, lon: 180, northDeg: 0 });
+    expect(setSite(l, { lat: -90, lon: -180 }).site).toEqual({ lat: -90, lon: -180, northDeg: 0 });
+  });
+
+  it('null removes the site (and nothing to remove changes nothing)', () => {
+    const l = demo();
+    expect(setSite(l, null)).toBe(l);
+    const withSite = setSite(l, site);
+    const out = setSite(withSite, null);
+    expect('site' in out).toBe(false);
+    expect(out.walls).toBe(withSite.walls);
+  });
+
+  it('north wraps and keeps one decimal', () => {
+    expect(normalizeNorth(0)).toBe(0);
+    expect(normalizeNorth(360)).toBe(0);
+    expect(normalizeNorth(-0.04)).toBe(0);
+    expect(normalizeNorth(-45)).toBe(315);
+    expect(normalizeNorth(725.26)).toBe(5.3);
+    expect(normalizeNorth(Number.NaN)).toBe(0);
+    expect(validLatitude(90)).toBe(true);
+    expect(validLatitude('1')).toBe(false);
+    expect(validLongitude(-180)).toBe(true);
+    expect(validLongitude(181)).toBe(false);
   });
 });

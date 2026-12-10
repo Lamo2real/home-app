@@ -5,6 +5,8 @@ Items:
                                    `doc`), optimistic `version`
 - `HOME#default` / `SCENE#<id>`    custom AppScene as JSON in `doc`
 - `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `ttl` 10 minutes ahead
+- `SKY#<lat>,<lon>` / `SKY`        last good Open-Meteo answer for coordinates rounded to 2 decimals (~1 km) as
+                                   JSON in `doc`, `fetched` (epoch seconds), `ttl` a day ahead (docs/LIVE-SUN.md)
 
 Documents are stored as JSON strings so floats (xy, positions) never need Decimal conversion.
 """
@@ -113,6 +115,29 @@ class Store:
 
     def delete_scene(self, scene_id: str) -> None:
         self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": f"SCENE#{scene_id}"}})
+
+    # ---- sky cache -----------------------------------------------------------------------------------
+    def get_sky(self, key: str) -> tuple[float, dict[str, Any]] | None:
+        """(fetched epoch seconds, document) of the last good answer for `key`, or None.
+
+        Expired items are ignored too: DynamoDB TTL deletes lazily."""
+        item = self._db.get_item(TableName=self._table, Key={"pk": {"S": f"SKY#{key}"}, "sk": {"S": "SKY"}}).get("Item")
+        if not item or int(item["ttl"]["N"]) < self._clock.now():
+            return None
+        doc: dict[str, Any] = json.loads(item["doc"]["S"])
+        return float(item["fetched"]["N"]), doc
+
+    def put_sky(self, key: str, fetched: float, doc: dict[str, Any], keep_seconds: int) -> None:
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": f"SKY#{key}"},
+                "sk": {"S": "SKY"},
+                "doc": {"S": json.dumps(doc, separators=(",", ":"))},
+                "fetched": {"N": repr(float(fetched))},
+                "ttl": {"N": str(int(fetched) + keep_seconds)},
+            },
+        )
 
     # ---- OAuth state --------------------------------------------------------------------------------
     def put_oauth_state(self, state: str, sub: str) -> None:

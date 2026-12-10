@@ -5,6 +5,7 @@ import { activeScene } from '../lib/scenes';
 import { matchRooms } from '../lib/placement';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { LocationSettings } from './LocationSettings';
 
 // ---------- Rooms ----------
 
@@ -318,6 +319,8 @@ export function SettingsPage({ email, onSignOut, onSignIn }: { email?: string; o
               </>
             )}
           </section>
+
+          {(status === 'ready' || status === 'unlinked') && <LocationSettings />}
 
           {home && status === 'ready' && (
             <section className="panel set-card" aria-labelledby="model-h">

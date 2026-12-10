@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 RoomArchetype = Literal[
@@ -147,6 +147,44 @@ class Furniture(_In):
     size: tuple[Size, Size, Size] | None = None
 
 
+# docs/LIVE-SUN.md "Where the home is": the home's location, kept to 4 decimals (~10 m). Strict floats so a
+# boolean or a numeric string is refused rather than read as a coordinate.
+SITE_DECIMALS = 4
+
+
+def _site_round(value: float) -> float:
+    return round(value, SITE_DECIMALS) + 0.0  # + 0.0 turns -0.0 into 0.0
+
+
+Latitude = Annotated[float, Field(ge=-90, le=90, strict=True, allow_inf_nan=False), AfterValidator(_site_round)]
+Longitude = Annotated[float, Field(ge=-180, le=180, strict=True, allow_inf_nan=False), AfterValidator(_site_round)]
+
+
+def _north_normalise(value: float) -> float:
+    """North as the web keeps it (layout-edit normalizeNorth): [0, 360), one decimal, half up like Math.round."""
+    deg = math.floor((value % 360.0) * 10 + 0.5) / 10
+    return 0.0 if deg >= 360 else deg + 0.0
+
+
+NorthDeg = Annotated[float, Field(ge=-360, le=360, strict=True, allow_inf_nan=False), AfterValidator(_north_normalise)]
+
+
+class Site(BaseModel):
+    """Only these three numbers: any other key (an address, say) is dropped, never stored."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+
+    lat: Latitude
+    lon: Longitude
+    north_deg: NorthDeg = 0.0  # absent = 0: plan "up" is north
+
+    @model_validator(mode="after")
+    def _north_always_present(self) -> Site:
+        # The contract makes northDeg required; dump() drops unset defaults, so mark it set.
+        self.__pydantic_fields_set__.add("north_deg")
+        return self
+
+
 class HomeLayout(_In):
     version: Annotated[int, Field(ge=0)]
     name: LayoutName
@@ -155,6 +193,7 @@ class HomeLayout(_In):
     walls: Annotated[list[Wall], Field(max_length=MAX_WALLS)]
     fixtures: Annotated[list[Fixture], Field(max_length=MAX_FIXTURES)]
     furniture: Annotated[list[Furniture], Field(max_length=MAX_FURNITURE)]
+    site: Site | None = None
 
     @model_validator(mode="after")
     def _unique_ids(self) -> HomeLayout:
@@ -229,6 +268,20 @@ class HomeState(TypedDict):
     lights: list[LightOut]
     hueScenes: list[HueSceneOut]
     fetchedAt: str
+
+
+# ---- GET /api/sky (docs/LIVE-SUN.md "Weather") --------------------------------------------------------
+SkyCondition = Literal["clear", "partly_cloudy", "overcast", "fog", "rain", "snow", "thunder"]
+
+
+class SkyResponse(TypedDict):
+    cloudCover: float  # percent, 0..100
+    directRadiation: float  # W/m2 on a horizontal surface, >= 0
+    diffuseRadiation: float  # W/m2, >= 0
+    isDay: bool
+    condition: SkyCondition
+    fetchedAt: str  # when the backend got this answer from Open-Meteo (ISO 8601 UTC)
+    stale: bool  # true when Open-Meteo could not be reached and this is the last good answer
 
 
 class CommandResult(TypedDict):

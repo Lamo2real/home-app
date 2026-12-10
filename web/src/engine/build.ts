@@ -3,6 +3,11 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Fixture, Furniture, HomeLayout, LayoutRoom, Wall } from '../../../shared/contract';
 
 export const WALL_HEIGHT = 2.5;
+/**
+ * Layer of shadow-only stand-ins: only the sun's shadow camera sees it, so they block sunlight
+ * but are never drawn and never picked (the main camera and the raycaster see layer 0 only).
+ */
+export const SHADOW_LAYER = 1;
 const DEG = Math.PI / 180;
 
 // ---------- materials (one palette, shared) ----------
@@ -40,6 +45,8 @@ export const M = {
   shade: std('#e9dfcf', 0.7, { side: THREE.DoubleSide }),
   neutral: std('#c4b9aa', 0.85),
   neutralBase: std('#5a4d42', 0.9),
+  /** Shadow-only stand-ins (SHADOW_LAYER): never drawn, only their depth matters. */
+  shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
 };
 
 const FLOOR: Record<NonNullable<LayoutRoom['floor']>, THREE.Material> = {
@@ -65,13 +72,29 @@ export function isSharedMaterial(m: THREE.Material) {
  * The shared palette stays (the next build uses it again); textures are shared and stay too.
  */
 export function disposeObject(o: THREE.Object3D) {
+  // Shadow stand-ins share their geometry with the drawn piece: free each thing once.
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
+    if (m.geometry) geos.add(m.geometry);
     const mat = m.material as THREE.Material | THREE.Material[] | undefined;
     if (!mat) return;
-    for (const x of Array.isArray(mat) ? mat : [mat]) if (!SHARED.has(x)) x.dispose();
+    for (const x of Array.isArray(mat) ? mat : [mat]) if (!SHARED.has(x)) mats.add(x);
   });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
+
+/** A shadow-only twin of a geometry: blocks the sun, is never drawn and never picked. */
+export function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
+  const m = new THREE.Mesh(geo, M.shadowOnly);
+  m.castShadow = true;
+  m.receiveShadow = false;
+  m.layers.set(SHADOW_LAYER);
+  m.raycast = () => {};
+  m.userData = { decor: true, shadowOnly: true };
+  return m;
 }
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -144,6 +167,11 @@ export function buildGridHint() {
 
 // ---------- walls ----------
 
+/**
+ * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
+ * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
+ * full-height shadow-only twins that block the sun instead.
+ */
 export function buildWalls(walls: Wall[]) {
   const group = new THREE.Group();
   group.name = 'walls';
@@ -201,8 +229,9 @@ export function buildWalls(walls: Wall[]) {
       const pw = p.x1 - p.x0;
       const ph = p.y1 - p.y0;
       if (pw <= 0.001 || ph <= 0.001) continue;
-      const m = mesh(new THREE.BoxGeometry(pw, ph, t), exterior ? M.plasterOuter : M.plaster);
+      const m = mesh(new THREE.BoxGeometry(pw, ph, t), exterior ? M.plasterOuter : M.plaster, false);
       m.position.set((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 0);
+      m.userData = { wallPiece: true };
       wall.add(m);
       if (p.y1 >= h - 1e-3) {
         const cap = mesh(new THREE.BoxGeometry(pw, 0.012, t + 0.002), M.wallCap, false);
@@ -211,6 +240,71 @@ export function buildWalls(walls: Wall[]) {
       }
     }
     group.add(wall);
+  }
+  return group;
+}
+
+/**
+ * Full-height shadow-only twins of every solid wall piece built by buildWalls, so the sun enters
+ * only through the openings whatever the dollhouse cut does to the drawn walls. Window glass has
+ * no twin: it lets the sun through. The twins share the walls' geometry: the walls own it, so
+ * dropping this group must not free it (see releaseWallShadows).
+ */
+export function buildWallShadows(walls: THREE.Group) {
+  const group = new THREE.Group();
+  group.name = 'wall-shadows';
+  group.userData = { shadowOnly: true };
+  for (const wall of walls.children) {
+    if (!wall.userData.wall) continue;
+    const twin = new THREE.Group();
+    twin.position.copy(wall.position);
+    twin.rotation.copy(wall.rotation);
+    for (const piece of wall.children) {
+      if (!piece.userData.wallPiece) continue;
+      const c = shadowCaster((piece as THREE.Mesh).geometry);
+      c.position.copy(piece.position);
+      twin.add(c);
+    }
+    if (twin.children.length) group.add(twin);
+  }
+  return group;
+}
+
+/** The tallest wall of a plan (the default height when it has none), metres. */
+export function wallTop(walls: Wall[]): number {
+  let top = 0;
+  for (const w of walls) {
+    if (!finitePoint(w.a) || !finitePoint(w.b) || Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) <= 1e-3) continue;
+    top = Math.max(top, finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT);
+  }
+  return top;
+}
+
+/** Rooms open to the sky: no roof over them. */
+const OPEN_AIR = new Set<LayoutRoom['archetype']>(['balcony']);
+
+/**
+ * A shadow-only lid over every indoor room at the top of the walls. The model has no ceiling
+ * (it is a dollhouse seen from above), but a real sun must not shine in from above: with the lid
+ * it comes in through the window openings only. Empty without walls (nothing to hold it up).
+ */
+export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
+  const group = new THREE.Group();
+  group.name = 'shadow-roof';
+  group.userData = { shadowOnly: true };
+  const top = wallTop(walls);
+  if (top <= 0) return group;
+  for (const room of rooms) {
+    if (OPEN_AIR.has(room.archetype)) continue;
+    const pts = (room.polygon ?? []).filter(finitePoint);
+    if (pts.length < 3) continue;
+    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const lid = shadowCaster(geo);
+    lid.position.y = top;
+    lid.name = `roof:${room.id}`;
+    group.add(lid);
   }
   return group;
 }

@@ -144,6 +144,21 @@ export function DegField({ label, value, onCommit, disabled, help }: { label: st
   );
 }
 
+/** A compass angle 0..360 (north on the plan), one decimal. Arrow keys step 1°, Shift 15°, and wrap round. */
+export function NorthField({ label, value, onCommit, disabled, help }: { label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => void; disabled?: boolean; help?: string }) {
+  return (
+    <NumberField
+      label={label} shown={fmtDeg(value)} unit="°" disabled={disabled} help={help}
+      parse={parseDeg}
+      step={(b, dir, big) => {
+        const next = Math.round((b + dir * (big ? 15 : 1)) * 10) / 10;
+        return ((next % 360) + 360) % 360;
+      }}
+      onCommit={onCommit}
+    />
+  );
+}
+
 /** Free text (a name), committed on Enter or blur; empty is refused. */
 export function TextField({ label, value, onCommit, maxLength = 80, emptyError = 'Give it a name.' }: { label: string; value: string; onCommit: (v: string) => void; maxLength?: number; emptyError?: string }) {
   const id = useId();

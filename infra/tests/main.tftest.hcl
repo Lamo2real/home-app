@@ -96,7 +96,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 13
+    condition     = length(aws_apigatewayv2_route.routes) == 14
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -105,6 +105,7 @@ run "plan" {
       aws_apigatewayv2_route.routes["GET /api/hue/callback"].authorization_type == "NONE",
       aws_apigatewayv2_route.routes["GET /api/home"].authorization_type == "JWT",
       aws_apigatewayv2_route.routes["PUT /api/layout"].authorization_type == "JWT",
+      aws_apigatewayv2_route.routes["GET /api/sky"].authorization_type == "JWT",
     ])
     error_message = "Only health and the Hue callback may be unauthenticated"
   }

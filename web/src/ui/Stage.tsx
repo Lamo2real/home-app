@@ -1,12 +1,14 @@
-import { CloudMoon, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { CloudMoon, CloudSun, Hand, Maximize2, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { TimeOfDay } from '../../../shared/contract';
 import { createHouse, type Anchor, type House } from '../engine';
 import { moveFurniture } from '../lib/layout-edit';
 import { activeScene } from '../lib/scenes';
-import type { AppState } from '../state/store';
+import { liveView } from '../state/live';
+import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { LivePrompt, SkyReadout } from './SkyReadout';
 
 const TIMES: { id: TimeOfDay; label: string; Icon: typeof Sun }[] = [
   { id: 'sunrise', label: 'Sunrise', Icon: Sunrise },
@@ -42,6 +44,11 @@ export function Stage({ visible }: { visible: boolean }) {
   const selection = useApp((s) => s.selection);
   const focusRoom = useApp((s) => s.focusRoom);
   const timeOfDay = useApp((s) => s.timeOfDay);
+  const live = useApp(liveSelected);
+  const liveOn = useApp(liveActive);
+  const site = useApp((s) => s.layout.site);
+  const sky = useApp((s) => s.sky);
+  const now = useApp((s) => s.now);
   const editMode = useApp((s) => s.editMode);
   const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
@@ -94,7 +101,13 @@ export function Stage({ visible }: { visible: boolean }) {
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
   useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
-  useEffect(() => { houseRef.current?.setTimeOfDay(timeOfDay); }, [timeOfDay, ready]);
+  // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
+  const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);
+  useEffect(() => {
+    const h = houseRef.current;
+    if (!h) return;
+    if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
+  }, [sunView, timeOfDay, ready]);
   useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); }, [editMode, ready]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
@@ -164,7 +177,7 @@ export function Stage({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="stage" data-tod={timeOfDay} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} />
       {failed && (
         <div className="stage-fallback">
@@ -228,8 +241,11 @@ export function Stage({ visible }: { visible: boolean }) {
         )}
         <span className="spacer" />
         <div className="segmented glass" role="group" aria-label="Time of day in the model">
+          <button className="seg seg-live" aria-pressed={live} onClick={() => store.setLive()} title="Live: the real sun and weather" aria-label="Live">
+            <CloudSun size={16} strokeWidth={1.8} /><span className="seg-label">Live</span>
+          </button>
           {TIMES.map(({ id, label, Icon }) => (
-            <button key={id} className="seg" aria-pressed={timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
+            <button key={id} className="seg" aria-pressed={!live && timeOfDay === id} onClick={() => store.setTimeOfDay(id)} title={label} aria-label={label}>
               <Icon size={16} strokeWidth={1.8} /><span className="seg-label">{label}</span>
             </button>
           ))}
@@ -244,6 +260,8 @@ export function Stage({ visible }: { visible: boolean }) {
           <Maximize2 size={16} strokeWidth={1.8} />
         </button>
       </div>
+
+      {!selectedLight && !editMode && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
       {!selectedLight && (
         <div className="scenebar-wrap">

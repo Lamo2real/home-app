@@ -223,3 +223,60 @@ sign-in screens call the user pool API at `https://cognito-idp.<region>.amazonaw
 client: `InitiateAuth` (`USER_PASSWORD_AUTH`, `REFRESH_TOKEN_AUTH`), `RespondToAuthChallenge`
 (`NEW_PASSWORD_REQUIRED`, `SOFTWARE_TOKEN_MFA`), `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`.
 `/config.json` `auth` is now `{ "clientId": "…" }` (§8). The HTTP API is unchanged: Bearer access token.
+
+## v1.4 (2026-12-10) — live sun
+
+Spec: `docs/LIVE-SUN.md`.
+
+Layout (§5), added: an optional `site`, set in Settings → Location and the Plan's compass handle.
+
+```ts
+type HomeLayout = { /* …as §5… */ site?: Site };
+
+type Site = {
+  lat: number;       // degrees, WGS84, -90..90, kept to 4 decimals (~10 m)
+  lon: number;       // degrees, WGS84, -180..180, kept to 4 decimals
+  northDeg: number;  // clockwise angle in degrees from plan "up" (-z) to true north, 0..360; 0 = plan up is north
+};
+```
+
+The API accepts `northDeg` in -360..360 (missing = 0) and stores it normalised to [0, 360) with one
+decimal, always present. Any other key in `site` is dropped, never stored. The app drops a `site` it
+reads back without finite, in-range `lat`, `lon` and `northDeg`.
+
+Directions in the model: plan x = layout x, plan y = layout z, plan "up" is -z, y is up. A compass
+azimuth `A` (0 = north, 90 = east, clockwise seen from above) points along plan angle `northDeg + A`,
+measured clockwise from plan up, i.e. `(x, z) = (sin(northDeg + A), -cos(northDeg + A))`.
+`web/src/lib/sun.ts` `sunDirectionInModel` implements this.
+
+The street address is never stored or sent. Only `lat`/`lon` leave the browser, inside the layout.
+
+HTTP API (§7), added:
+
+| Method | Path | Body / query | Response |
+| --- | --- | --- | --- |
+| GET | `/api/sky` | | `SkyResponse` for the layout's `site` |
+
+```ts
+type SkyCondition = 'clear' | 'partly_cloudy' | 'overcast' | 'fog' | 'rain' | 'snow' | 'thunder';
+type SkyResponse = {
+  cloudCover: number;        // total cloud cover, % 0..100
+  directRadiation: number;   // direct shortwave radiation on a horizontal plane, W/m² (>= 0), instant value
+  diffuseRadiation: number;  // diffuse shortwave radiation on a horizontal plane, W/m² (>= 0), instant value
+  isDay: boolean;
+  condition: SkyCondition;
+  fetchedAt: string;         // ISO 8601 UTC, when Open-Meteo answered
+  stale: boolean;            // true: Open-Meteo failed and this is the last good answer
+};
+```
+
+Errors: 409 `no_site` when there is no layout or the layout has no `site`; 502 `sky_unavailable` when
+Open-Meteo fails and there is no cached answer to fall back to.
+
+Backend rules: ask Open-Meteo (keyless) with `lat`/`lon` rounded to 2 decimals (~1 km); never send or
+log coordinates with more than 2 decimals. Cache the answer per rounded location for 10 minutes; when
+Open-Meteo fails, serve the last good answer with `stale: true`. The app refreshes every 10 minutes while
+visible and computes the sun's position itself (no network).
+
+Engine (§6): `TimeOfDay` is unchanged; the app's **Live** mode is not a `TimeOfDay` value but drives the
+engine from `sunPosition` / `liveSky` in `web/src/lib/sun.ts`.

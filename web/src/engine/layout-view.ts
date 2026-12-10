@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
 import {
-  EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildWalls, disposeObject,
+  EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildShadowRoof, buildWallShadows, buildWalls, disposeObject,
   placeFurniture, pointInPolygon, sourceOffset, type FixtureView,
 } from './build';
 
@@ -46,6 +46,10 @@ export class LayoutView {
   layout: HomeLayout;
   bounds = defaultBounds();
   walls: THREE.Group | null = null;
+  /** Shadow-only lid over the rooms (see buildShadowRoof); casts only while `shadowRoof` is on. */
+  roof: THREE.Group | null = null;
+  /** Shadow-only full-height twins of the walls (geometry owned by `walls`). */
+  wallShadows: THREE.Group | null = null;
 
   private readonly maxLights: number;
   private floors: THREE.Group | null = null;
@@ -55,6 +59,7 @@ export class LayoutView {
   private readonly furnitureGroup = new THREE.Group();
   private readonly furniture = new Map<string, FurnitureEntry>();
   private readonly fixtureEntries = new Map<string, FixtureEntry>();
+  private roofOn = false;
   private selected: EngineRef | null = null;
   private outline: THREE.Object3D | null = null;
 
@@ -84,11 +89,22 @@ export class LayoutView {
 
     const wallsKey = JSON.stringify(walls);
     if (wallsKey !== this.wallsKey) {
+      // The twins share the walls' geometry: unhook them first, the walls free it.
+      this.wallShadows?.removeFromParent();
       this.drop(this.walls);
       this.walls = buildWalls(walls);
       this.root.add(this.walls);
+      this.wallShadows = buildWallShadows(this.walls);
+      this.root.add(this.wallShadows);
       this.wallsKey = wallsKey;
       structure = true;
+    }
+
+    if (structure || !this.roof) {
+      this.drop(this.roof);
+      this.roof = buildShadowRoof(rooms, walls);
+      this.roof.visible = this.roofOn;
+      this.root.add(this.roof);
     }
 
     const empty = rooms.length === 0 && walls.length === 0;
@@ -256,6 +272,16 @@ export class LayoutView {
     this.selected = ref ? { kind: ref.kind, id: ref.id } : null;
     this.clearOutline();
     this.applyHighlight();
+  }
+
+  /** On: the roof blocks the sun (Live mode). Off: the open dollhouse the fixed moods light from above. */
+  get shadowRoof(): boolean {
+    return this.roofOn;
+  }
+
+  set shadowRoof(on: boolean) {
+    this.roofOn = on;
+    if (this.roof) this.roof.visible = on;
   }
 
   get highlighted(): EngineRef | null {

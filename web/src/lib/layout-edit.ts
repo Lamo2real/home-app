@@ -10,7 +10,7 @@
  * Units: metres. Plan x = layout x, plan y = layout z; heights are the layout y.
  */
 import type {
-  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Wall,
+  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Site, Wall,
 } from '../../../shared/contract';
 import { archetypeLabel, catalogItem, defaultFloor, lampKind, UNKNOWN_FURNITURE_SIZE, type FloorKind } from './catalog';
 
@@ -303,6 +303,53 @@ export function emptyLayout(name = 'My home'): HomeLayout {
 export function renameLayout(l: HomeLayout, name: string): HomeLayout {
   const n = clipName(name.trim());
   return n === l.name ? l : touch(l, { name: n });
+}
+
+// ---------- site (docs/LIVE-SUN.md) ----------
+
+/** Decimals kept for latitude and longitude (~10 m), as the API stores them. */
+export const SITE_DECIMALS = 4;
+const roundTo = (v: number, decimals: number) => {
+  const k = 10 ** decimals;
+  const out = Math.round(v * k) / k;
+  return Object.is(out, -0) ? 0 : out;
+};
+
+/** A compass angle in [0, 360), one decimal (359.96 wraps to 0). */
+export function normalizeNorth(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  const d = roundTo(((deg % 360) + 360) % 360, 1);
+  return d >= 360 ? 0 : d;
+}
+
+export const validLatitude = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= -90 && v <= 90;
+export const validLongitude = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= -180 && v <= 180;
+
+/**
+ * Sets where the home is and which way it faces (CONTRACT v1.4 `site`). `patch` changes only the
+ * fields it names; a new site needs both `lat` and `lon` (`northDeg` defaults to 0). Coordinates
+ * are kept to 4 decimals, north to one decimal in [0, 360). `null` removes the site. A value out of
+ * range, or a patch that changes nothing, returns the same layout.
+ */
+export function setSite(l: HomeLayout, patch: Partial<Site> | null): HomeLayout {
+  if (patch === null) {
+    if (!l.site) return l;
+    const { site: _gone, ...rest } = l;
+    return touch(rest as HomeLayout, {});
+  }
+  const cur = l.site;
+  const lat = patch.lat !== undefined ? patch.lat : cur?.lat;
+  const lon = patch.lon !== undefined ? patch.lon : cur?.lon;
+  const north = patch.northDeg !== undefined ? patch.northDeg : cur?.northDeg ?? 0;
+  if (!validLatitude(lat) || !validLongitude(lon) || !Number.isFinite(north)) return l;
+  const site: Site = { lat: roundTo(lat, SITE_DECIMALS), lon: roundTo(lon, SITE_DECIMALS), northDeg: normalizeNorth(north) };
+  if (cur && cur.lat === site.lat && cur.lon === site.lon && cur.northDeg === site.northDeg) return l;
+  return touch(l, { site });
+}
+
+/** Which way is north on the plan (clockwise from plan up). Needs a site: without one, nothing changes. */
+export function setNorth(l: HomeLayout, deg: number): HomeLayout {
+  return l.site ? setSite(l, { northDeg: deg }) : l;
 }
 
 /** True when the element the ref names exists in the layout. */

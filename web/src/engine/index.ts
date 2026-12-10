@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { disposeObject } from './build';
+import { SHADOW_LAYER, disposeObject } from './build';
 import { LayoutView, type EngineRef } from './layout-view';
+import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 
 export type { EngineRef } from './layout-view';
+export type { LiveSky } from './sun';
 
 export type Quality = 'high' | 'low';
 export type Anchor = { x: number; y: number; visible: boolean };
@@ -23,7 +25,16 @@ export type House = {
   /** Redraws only what changed; keeps the camera. During a drag the new layout waits for the drop. */
   setLayout(layout: HomeLayout): void;
   setState(home: HomeState | null, pending: Set<string>): void;
+  /** One of the fixed moods (preset mode). Switches Live off. */
   setTimeOfDay(t: TimeOfDay): void;
+  /**
+   * The real sky right now (Live mode, docs/LIVE-SUN.md). Switches the fixed moods off. The rooms
+   * get a shadow-only roof so the sun comes in through the window openings only. Draws one frame
+   * and one shadow pass per call; a sun below the horizon or ~0 intensity is off and casts nothing.
+   */
+  setLiveSky(sky: LiveSky): void;
+  /** Which kind of sky was applied last. */
+  readonly skyMode: SkyMode;
   focusRoom(roomId: string | null): void;
   /** On: lamps and furniture can be dragged, and a tap on furniture selects it. */
   setEditMode(on: boolean): void;
@@ -47,6 +58,8 @@ export type House = {
   dispose(): void;
 };
 
+export type SkyMode = 'preset' | 'live';
+
 type Sky = { sun: string; sunIntensity: number; sunDir: [number, number, number]; sky: string; ground: string; hemi: number; exposure: number; lampGain: number };
 
 export const SKIES: Record<TimeOfDay, Sky> = {
@@ -56,6 +69,20 @@ export const SKIES: Record<TimeOfDay, Sky> = {
   blue_hour: { sun: '#7389c4', sunIntensity: 0.35, sunDir: [-5, 4, -4], sky: '#4c5e8e', ground: '#16120f', hemi: 0.32, exposure: 1.15, lampGain: 1 },
   night: { sun: '#8ea2d6', sunIntensity: 0.16, sunDir: [-3, 8, -5], sky: '#26304e', ground: '#0d0b0a', hemi: 0.16, exposure: 1.2, lampGain: 1 },
 };
+
+/** Shadow softness of the fixed moods (0 crisp .. 1 soft). */
+export const PRESET_SHADOW_SOFTNESS = 0.3;
+
+/** A fixed mood as a resolved sky, so both modes go through one path. */
+export function presetSky(t: TimeOfDay): ResolvedSky {
+  const s = SKIES[t] ?? SKIES.night;
+  const direction = new THREE.Vector3(...s.sunDir).normalize();
+  return {
+    sunColor: s.sun, sunIntensity: s.sunIntensity, direction, castShadow: direction.y > 0 && s.sunIntensity > 0,
+    hemiSky: s.sky, hemiGround: s.ground, hemiIntensity: s.hemi, exposure: s.exposure, lampGain: s.lampGain,
+    shadowSoftness: PRESET_SHADOW_SOFTNESS,
+  };
+}
 
 const GAIN: Record<string, number> = { ceiling: 7, pendant: 5, floor_lamp: 4.5, table_lamp: 2.4, strip: 2.6, spot: 3.2, bulb: 4 };
 /** Canvas resolution for this screen: capped so 3x phones and big monitors stay cheap. */
@@ -78,7 +105,8 @@ export async function createHouse(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // PCF (not PCFSoft): the only filter that honours shadow.radius, which Live drives from cloud cover.
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.style.display = 'block';
@@ -103,12 +131,19 @@ export async function createHouse(
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
+  const shadowMapSize = quality === 'high' ? 2048 : 1024;
+  sun.shadow.mapSize.setScalar(shadowMapSize);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = 2;
   const sc = sun.shadow.camera;
-  sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 0.5; sc.far = 40;
+  // The shadow pass also sees the shadow-only stand-ins (full-height walls, the roof).
+  sc.layers.enable(SHADOW_LAYER);
+  // three's shadow pass tests each object's layers against the MAIN camera, not the shadow camera
+  // (WebGLShadowMap.renderObject), so the main camera must see SHADOW_LAYER too or the stand-ins
+  // never cast. They draw nothing in the main pass (no colour, no depth write) and cannot be picked
+  // (raycast is a no-op and the raycaster stays on layer 0).
+  camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.ShadowMaterial({ opacity: 0.25 }));
@@ -188,14 +223,12 @@ export async function createHouse(
     camDir.y = 0;
     if (camDir.lengthSq() < 1e-6) return;
     camDir.normalize();
-    let changed = false;
+    // Shadows do not change: full-height shadow-only twins (build.ts) block the sun, not these.
     walls.traverse((o) => {
       const u = o.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number };
       if (!u.wall || !u.exterior) return;
-      const target = u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
-      if (o.scale.y !== target) { o.scale.y = target; changed = true; }
+      o.scale.y = u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
     });
-    if (changed) renderer.shadowMap.needsUpdate = true;
   }
 
   // ---------- building ----------
@@ -204,6 +237,7 @@ export async function createHouse(
   function build(next: HomeLayout): boolean {
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
+    if (r.structure) fitShadow();
     if (r.structure || r.fixtures.size) renderer.shadowMap.needsUpdate = true;
     if (r.changed) {
       anchorsDirty = true;
@@ -230,23 +264,58 @@ export async function createHouse(
     v.pool.visible = intensity > 0.002;
   }
 
-  let currentSky = SKIES[opts.timeOfDay ?? 'night'];
+  let currentSky: ResolvedSky = presetSky(opts.timeOfDay ?? 'night');
+  let skyMode: SkyMode = 'preset';
   let lastHome: HomeState | null = null;
 
-  function setTimeOfDay(t: TimeOfDay) {
-    const s = SKIES[t];
+  /** Fits the sun's shadow box tightly around the home, the light along the sun from its centre. */
+  function fitShadow() {
+    const fit = fitSunShadow(model.bounds, currentSky.direction, ground.position.y);
+    sun.position.copy(fit.position);
+    sun.target.position.copy(fit.target);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+    sc.left = fit.left; sc.right = fit.right; sc.top = fit.top; sc.bottom = fit.bottom;
+    sc.near = fit.near; sc.far = fit.far;
+    sc.updateProjectionMatrix();
+    const texel = Math.max(fit.right - fit.left, fit.top - fit.bottom) / shadowMapSize;
+    sun.shadow.radius = shadowRadiusFor(currentSky.shadowSoftness, texel);
+    sun.shadow.bias = shadowBiasFor(fit.near, fit.far);
+  }
+
+  /** Lamps not mid-fade take the new lamp gain at once (fading ones pick it up on their next frame). */
+  function reapplyLamps() {
+    for (const [id, v] of views) {
+      if (tweens.has(id) || !v.userColor || v.userIntensity === undefined) continue;
+      applyLamp(id, v.userColor, v.userIntensity);
+    }
+  }
+
+  function applySky(s: ResolvedSky, mode: SkyMode) {
+    const lampGainChanged = Math.abs(s.lampGain - currentSky.lampGain) > 1e-6;
     currentSky = s;
-    sun.color.set(s.sun);
-    sun.intensity = s.sunIntensity;
-    sun.position.set(...s.sunDir).normalize().multiplyScalar(18);
-    hemi.color.set(s.sky);
-    hemi.groundColor.set(s.ground);
-    hemi.intensity = s.hemi;
+    skyMode = mode;
+    model.shadowRoof = mode === 'live';
+    sun.color.set(s.sunColor);
+    sun.intensity = s.castShadow ? s.sunIntensity : 0;
+    sun.castShadow = s.castShadow;
+    hemi.color.set(s.hemiSky);
+    hemi.groundColor.set(s.hemiGround);
+    hemi.intensity = s.hemiIntensity;
     renderer.toneMappingExposure = s.exposure;
-    (ground.material as THREE.ShadowMaterial).opacity = Math.min(0.32, s.sunIntensity * 0.12);
+    (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
+    fitShadow();
     renderer.shadowMap.needsUpdate = true;
-    if (lastHome) setState(lastHome, pending, true);
+    if (lampGainChanged) reapplyLamps();
     requestRender();
+  }
+
+  function setTimeOfDay(t: TimeOfDay) {
+    applySky(presetSky(t), 'preset');
+  }
+
+  function setLiveSky(p: LiveSky) {
+    applySky(resolveLiveSky(p), 'live');
   }
 
   function setState(home: HomeState | null, nextPending: Set<string>, instant = false, only?: Set<string>) {
@@ -582,6 +651,8 @@ export async function createHouse(
     },
     setState: (h, p) => setState(h, p),
     setTimeOfDay,
+    setLiveSky,
+    get skyMode() { return skyMode; },
     focusRoom,
     setEditMode(on) {
       editMode = on;

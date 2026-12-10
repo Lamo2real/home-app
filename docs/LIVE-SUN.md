@@ -10,7 +10,8 @@ strong as it really is, and disappears when it is cloudy or below the horizon.
   location is set). The five fixed moods stay for previewing.
 - In Live mode a small glass readout next to it says what the sky is doing, for example
   "Sunny · sun 24° high in the south-west · 610 W/m²", "Overcast · no direct sun",
-  "Sun below the horizon · sets 15:12 / rises 08:41". Tapping it opens a card with sunrise,
+  "Sun below the horizon · set 15:12 / rises 08:41" (before dawn the sunrise comes first:
+  "rises 08:41 / sets 15:12"). Tapping it opens a card with sunrise,
   sunset, cloud cover, direct and diffuse light, and when the weather was last updated.
 - Sun patches fall on floors, walls and furniture through the window openings drawn in the Plan, and
   move through the day. Cloud cover softens and dims the direct light and raises the soft sky light;
@@ -32,12 +33,15 @@ strong as it really is, and disappears when it is cloudy or below the horizon.
   formulas, no network): azimuth and altitude, plus sunrise/sunset. The engine converts it to a
   direction in the model using `northDeg`.
 - **Weather** comes from the API: `GET /api/sky` returns current cloud cover (%), direct and diffuse
-  shortwave radiation (W/m²), `isDay`, a short condition (clear, partly cloudy, overcast, fog, rain,
+  shortwave radiation (W/m², Open-Meteo's instant values, not its 15-minute means), `isDay`, a short condition (clear, partly cloudy, overcast, fog, rain,
   snow) and `fetchedAt`. The backend asks Open-Meteo (keyless) for the site's coordinates rounded
   to 2 decimals (~1 km), caches the answer for 10 minutes, and keeps serving the last good answer
   (flagged stale) if Open-Meteo is down. The app refreshes it every 10 minutes while visible.
 - **Light model**: direct sun intensity follows the direct radiation (clamped and eased so night
-  and full sun both look right); sun colour warms near the horizon; sky (hemisphere) light follows
-  the diffuse radiation and cloud cover; shadow softness grows with cloud cover. Glass in windows
+  and full sun both look right), held against the clear sky at the time it was measured; sun colour warms near the horizon; sky (hemisphere) light follows
+  the diffuse radiation and cloud cover; shadow softness grows with cloud cover. The sun also bounces off floors and walls into
+  the soft light, so a sunny room is always brighter than an overcast one. The directional light
+  fades out over the last 4° above the horizon and is off below it: twilight and moonlight are soft
+  light only, never a sun patch. The readout's "up" follows the sunrise and sunset it shows. Glass in windows
   never casts shadows. Rendering stays on demand: the sun moves in small steps (every 30 s, no
   continuous animation), each step renders one frame.

@@ -1,17 +1,25 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, TimeOfDay, Wall,
+  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse, TimeOfDay, Wall,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
-import { elementExists, emptyLayout, History, JOIN_TOLERANCE, roomAt, updateRoom, type ElementRef } from '../lib/layout-edit';
+import {
+  elementExists, emptyLayout, History, JOIN_TOLERANCE, normalizeNorth, roomAt, setSite, updateRoom, validLatitude, validLongitude,
+  type ElementRef,
+} from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
+import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 
 export type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error';
 export type Selection = { kind: 'light'; id: string } | null;
 export type Pending = { target: LightTarget; since: number };
+/** The owner's choice of sky in the 3D home: the real one, or one of the fixed moods. Null: not chosen yet. */
+export type SkyPref = 'live' | 'preset' | null;
+/** Where the weather for Live stands: 'unavailable' keeps showing the last good answer, if any. */
+export type SkyStatus = 'idle' | 'loading' | 'ok' | 'unavailable' | 'no_site';
 
 export type AppState = {
   status: Status;
@@ -25,7 +33,15 @@ export type AppState = {
   customScenes: AppScene[];
   selection: Selection;
   focusRoom: string | null;        // layout room id
+  /** The fixed mood shown when Live is off (or has no site to work from). */
   timeOfDay: TimeOfDay;
+  /** Live or a fixed mood, as the owner chose (kept on this device). */
+  skyPref: SkyPref;
+  /** The last weather from `GET /api/sky` for the site; null until one arrives. */
+  sky: SkyResponse | null;
+  skyStatus: SkyStatus;
+  /** The sun's clock (ms): moved on every 30 s while Live runs, so the sun moves in small steps. */
+  now: number;
   editMode: boolean;
   /** Element selected on the Plan (docs/LAYOUT-EDITOR.md). */
   planSelection: ElementRef | null;
@@ -35,6 +51,82 @@ export type AppState = {
 };
 
 const CONFIRM_TIMEOUT = 4000;
+/** localStorage key of the owner's sky choice: 'live', or the fixed mood picked (a TimeOfDay). */
+export const SKY_PREF_KEY = 'lumen.sky';
+/** After a failed weather fetch, try again this much later (ms). */
+export const SKY_RETRY_MS = 60_000;
+
+/** Live is what the owner picked, or (never having picked) the default once the home has a location. */
+export function liveSelected(s: Pick<AppState, 'skyPref' | 'layout'>): boolean {
+  return s.skyPref === 'live' || (s.skyPref === null && !!s.layout.site);
+}
+
+/** Live is picked and can run: the home has a location. Otherwise the fixed mood shows. */
+export function liveActive(s: Pick<AppState, 'skyPref' | 'layout'>): boolean {
+  return liveSelected(s) && !!s.layout.site;
+}
+
+/** The weather is asked for per ~1 km (2 decimals), like the API does: a key per place. */
+export const skyKey = (site: Site) => `${site.lat.toFixed(2)},${site.lon.toFixed(2)}`;
+
+const finiteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const CONDITIONS = new Set(['clear', 'partly_cloudy', 'overcast', 'fog', 'rain', 'snow', 'thunder']);
+
+/** A `GET /api/sky` answer the light model can use, or null when it is not one. */
+export function cleanSky(v: unknown): SkyResponse | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (!finiteNum(o.cloudCover) || !finiteNum(o.directRadiation) || !finiteNum(o.diffuseRadiation)) return null;
+  if (typeof o.condition !== 'string' || !CONDITIONS.has(o.condition)) return null;
+  const fetchedAt = typeof o.fetchedAt === 'string' && !Number.isNaN(Date.parse(o.fetchedAt)) ? o.fetchedAt : null;
+  if (!fetchedAt) return null;
+  return {
+    cloudCover: Math.min(100, Math.max(0, o.cloudCover)),
+    directRadiation: Math.max(0, o.directRadiation),
+    diffuseRadiation: Math.max(0, o.diffuseRadiation),
+    isDay: o.isDay === true,
+    condition: o.condition as SkyResponse['condition'],
+    fetchedAt,
+    stale: o.stale === true,
+  };
+}
+
+/**
+ * A layout's `site` the app can use: finite coordinates in range and a finite north (normalised to
+ * [0, 360)), and nothing else (no other field rides along). Undefined when it is not one.
+ */
+export function cleanSite(v: unknown): Site | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  if (!validLatitude(o.lat) || !validLongitude(o.lon) || !finiteNum(o.northDeg)) return undefined;
+  return { lat: o.lat, lon: o.lon, northDeg: normalizeNorth(o.northDeg) };
+}
+
+/** A layout from the provider with its `site` checked (see cleanSite): a broken site is dropped. */
+export function withCleanSite(layout: HomeLayout): HomeLayout {
+  if (!('site' in layout)) return layout;
+  const site = cleanSite(layout.site);
+  const { site: _raw, ...rest } = layout;
+  return site ? { ...rest, site } : rest;
+}
+
+const TIMES_OF_DAY: readonly TimeOfDay[] = ['sunrise', 'afternoon', 'sunset', 'blue_hour', 'night'];
+
+/** The sky choice kept on this device: Live, a fixed mood, or nothing chosen yet. */
+export function readSkyPref(): { pref: SkyPref; timeOfDay: TimeOfDay | null } {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(SKY_PREF_KEY);
+    if (v === 'live') return { pref: 'live', timeOfDay: null };
+    if (TIMES_OF_DAY.includes(v as TimeOfDay)) return { pref: 'preset', timeOfDay: v as TimeOfDay };
+  } catch { /* unreadable: nothing chosen */ }
+  return { pref: null, timeOfDay: null };
+}
+
+function writeSkyPref(v: 'live' | TimeOfDay) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SKY_PREF_KEY, v);
+  } catch { /* private mode: kept for this session only */ }
+}
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 export const OFFERED_KEY = 'lumen.hue.offered';
 
@@ -196,6 +288,12 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   if (base) {
     if (local.name !== base.name) next.name = local.name;
     if (local.placeholder !== base.placeholder) next.placeholder = local.placeholder;
+    // The site as a whole: the location and north are set together (Settings, the Plan's compass).
+    if (canon(local.site) !== canon(base.site)) {
+      if (local.site) next.site = structuredClone(local.site); else delete next.site;
+    }
+  } else if (local.site && !fresh.site) {
+    next.site = structuredClone(local.site);
   }
   if (local.walls || fresh.walls) next.walls = mergeWalls(base?.walls, local.walls ?? [], next.walls ?? []);
   if (local.furniture || fresh.furniture) next.furniture = mergeById(base?.furniture, local.furniture ?? [], next.furniture ?? []).items;
@@ -231,7 +329,7 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
 /** Same layout content (a save only changes the version, keeping every part). */
 function sameContent(a: HomeLayout, b: HomeLayout): boolean {
   return a === b || (a.rooms === b.rooms && a.walls === b.walls && a.fixtures === b.fixtures
-    && a.furniture === b.furniture && a.name === b.name && a.placeholder === b.placeholder);
+    && a.furniture === b.furniture && a.name === b.name && a.placeholder === b.placeholder && a.site === b.site);
 }
 
 function defaultTimeOfDay(d = new Date()): TimeOfDay {
@@ -267,8 +365,18 @@ export class Store {
   private visible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
   /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
   private offered = new Map<string, Set<string>>();
+  /** Live: the 30 s sun step and the weather refresh, running only while visible and in use. */
+  private liveRunning = false;
+  private sunTimer: ReturnType<typeof setInterval> | null = null;
+  private skyTimer: ReturnType<typeof setTimeout> | null = null;
+  private skyInFlight = false;
+  /** The place (2 decimals) the weather in state is for, and when it may be asked for again. */
+  private skyFor: string | null = null;
+  private skyNextAt = 0;
+  private syncingLive = false;
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
+    const chosen = readSkyPref();
     this.state = {
       status: opts.status ?? 'booting',
       mode: provider.kind,
@@ -281,7 +389,11 @@ export class Store {
       customScenes: [],
       selection: null,
       focusRoom: null,
-      timeOfDay: defaultTimeOfDay(),
+      timeOfDay: chosen.timeOfDay ?? defaultTimeOfDay(),
+      skyPref: chosen.pref,
+      sky: null,
+      skyStatus: 'idle',
+      now: Date.now(),
       editMode: false,
       planSelection: null,
       layoutHistory: { canUndo: false, canRedo: false },
@@ -296,6 +408,7 @@ export class Store {
   private set(patch: Partial<AppState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
+    this.syncLive();
   }
 
   get scenes(): AppScene[] { return [...BUILT_IN_SCENES, ...this.state.customScenes]; }
@@ -333,7 +446,8 @@ export class Store {
         this.enterUnlinked();
         return;
       }
-      const [layout, scenes] = await Promise.all([this.provider.getLayout(), this.provider.listScenes()]);
+      const [loaded, scenes] = await Promise.all([this.provider.getLayout(), this.provider.listScenes()]);
+      const layout = loaded && withCleanSite(loaded);
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again.
       const initial = layout
@@ -378,6 +492,7 @@ export class Store {
     this.visible = visible;
     if (visible && this.state.status === 'ready') { void this.refresh(); this.schedule(); }
     else if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
+    this.syncLive();
   }
 
   setOnline(online: boolean) {
@@ -636,7 +751,104 @@ export class Store {
 
   select(selection: Selection) { this.set({ selection }); }
   setFocusRoom(focusRoom: string | null) { this.set({ focusRoom }); }
-  setTimeOfDay(timeOfDay: TimeOfDay) { this.set({ timeOfDay }); }
+  /** A fixed mood, chosen by the owner: Live stays off (on this device) until chosen again. */
+  setTimeOfDay(timeOfDay: TimeOfDay) {
+    writeSkyPref(timeOfDay);
+    this.set({ timeOfDay, skyPref: 'preset' });
+  }
+
+  /** Live: the real sun and weather over the home (docs/LIVE-SUN.md). Remembered on this device. */
+  setLive() {
+    writeSkyPref('live');
+    this.set({ skyPref: 'live', now: Date.now() });
+  }
+
+  /** Where the home is: one undoable layout edit, saved and synced like any other. */
+  setSite(site: Partial<Site> | null): boolean {
+    return this.editLayout((l) => setSite(l, site));
+  }
+
+  // ---------- live sky ----------
+
+  /**
+   * Starts or stops Live's clocks to match the state: the sun steps every 30 s and the weather is
+   * asked for every 10 minutes, only while the app is visible, signed in and Live has a site.
+   */
+  private syncLive() {
+    if (this.syncingLive) return;
+    this.syncingLive = true;
+    try {
+      const s = this.state;
+      const run = this.visible && (s.status === 'ready' || s.status === 'unlinked') && liveActive(s);
+      if (run && !this.liveRunning) {
+        this.liveRunning = true;
+        this.sunTimer = setInterval(() => this.set({ now: Date.now() }), SUN_STEP_MS);
+        // Back from the background (or just switched on): the sun moves to where it is now.
+        this.set({ now: Date.now() });
+      } else if (!run && this.liveRunning) {
+        this.liveRunning = false;
+        if (this.sunTimer) { clearInterval(this.sunTimer); this.sunTimer = null; }
+        if (this.skyTimer) { clearTimeout(this.skyTimer); this.skyTimer = null; }
+      }
+      if (run) this.maybeFetchSky();
+    } finally {
+      this.syncingLive = false;
+    }
+  }
+
+  /** Asks for the weather when it is due, and keeps one timer for the next time it will be. */
+  private maybeFetchSky() {
+    const site = this.state.layout.site;
+    if (!site) return;
+    const key = skyKey(site);
+    if (key !== this.skyFor) {
+      // Another place: the weather in hand is for somewhere else.
+      this.skyFor = key;
+      this.skyNextAt = 0;
+      if (this.state.sky || this.state.skyStatus !== 'idle') this.set({ sky: null, skyStatus: 'idle' });
+    }
+    // The API reads the site from the saved layout: a site set here is asked about once it is saved.
+    if (this.skyInFlight || this.saveTimer || this.saving) return;
+    const wait = this.skyNextAt - Date.now();
+    if (wait > 0) {
+      this.skyTimer ??= setTimeout(() => { this.skyTimer = null; this.syncLive(); }, wait);
+      return;
+    }
+    if (this.skyTimer) { clearTimeout(this.skyTimer); this.skyTimer = null; }
+    void this.fetchSky(key);
+  }
+
+  private async fetchSky(key: string) {
+    this.skyInFlight = true;
+    let next = SKY_RETRY_MS;
+    if (!this.state.sky) this.set({ skyStatus: 'loading' });
+    try {
+      const raw = await this.provider.getSky();
+      if (key !== this.skyFor) { next = 0; return; } // moved meanwhile: ask again for the new place
+      if (raw === null) {
+        this.set({ sky: null, skyStatus: 'no_site' });
+        return;
+      }
+      const sky = cleanSky(raw);
+      if (!sky) { this.set({ skyStatus: 'unavailable' }); return; }
+      next = SKY_REFRESH_MS;
+      this.set({ sky, skyStatus: 'ok' });
+    } catch (e) {
+      if (e instanceof ProviderError && e.code === 'signed_out') { this.fail(e); return; }
+      // Keep the last good weather: the light stays as it was rather than jumping to a clear sky.
+      if (key === this.skyFor) this.set({ skyStatus: 'unavailable' });
+    } finally {
+      this.skyInFlight = false;
+      this.skyNextAt = Date.now() + next;
+      this.syncLive();
+    }
+  }
+
+  /** Ask for the weather again now (the readout's retry). */
+  refreshSky() {
+    this.skyNextAt = 0;
+    this.syncLive();
+  }
   setEditMode(editMode: boolean) { this.set({ editMode }); }
   dismissMessage() { this.set({ message: null }); }
 
@@ -714,17 +926,19 @@ export class Store {
     return true;
   }
 
-  /** "Start from an empty plan" (keeps the name). Undoable. */
+  /** "Start from an empty plan" (keeps the name, and where the home is). Undoable. */
   clearLayout() {
-    const name = this.state.layout.name;
-    this.editLayout(() => emptyLayout(name));
+    const { name, site } = this.state.layout;
+    this.editLayout(() => (site ? { ...emptyLayout(name), site } : emptyLayout(name)));
   }
 
   /** "Restore the sample home": the demo apartment, without its demo Hue links when signed in to Hue. Undoable. */
   restoreSampleLayout() {
     const sample = structuredClone(demoLayout) as HomeLayout;
     const layout = this.provider.kind === 'demo' ? sample : unlinkedCopy(sample);
-    this.editLayout(() => ({ ...layout, placeholder: false }));
+    // The sample is a floor plan: the home stays where it is (and faces the way it did).
+    const site = this.state.layout.site;
+    this.editLayout(() => ({ ...layout, placeholder: false, ...(site ? { site } : {}) }));
   }
 
   setPlanSelection(planSelection: ElementRef | null) {
@@ -734,12 +948,13 @@ export class Store {
 
   private applyLayout(layout: HomeLayout) {
     const sel = this.state.planSelection;
+    // Queued first: whatever reacts to the new layout (Live's weather) sees a save on its way.
+    this.queueLayoutSave();
     this.set({
       layout,
       layoutHistory: { canUndo: this.history.canUndo, canRedo: this.history.canRedo },
       planSelection: sel && elementExists(layout, sel) ? sel : null,
     });
-    this.queueLayoutSave();
   }
 
   /**
@@ -799,12 +1014,16 @@ export class Store {
     } finally {
       this.saving = false;
       if (this.saveAgain) { this.saveAgain = false; void this.saveLayoutNow(); }
+      // A site saved just now: the API can answer for it (it said there was none before).
+      if (this.state.skyStatus === 'no_site') this.skyNextAt = 0;
+      this.syncLive();
     }
   }
 
   /** Another device saved first: put this device's edits on top of its copy and save once more. */
   private async resolveConflict() {
-    const fresh = await this.provider.getLayout().catch(() => null);
+    const loaded = await this.provider.getLayout().catch(() => null);
+    const fresh = loaded && withCleanSite(loaded);
     if (!fresh) { this.set({ message: "Couldn't save the layout. Try again in a moment." }); return; }
     const local = this.state.layout;
     const merged = rebaseLayout(this.savedLayout, local, fresh);

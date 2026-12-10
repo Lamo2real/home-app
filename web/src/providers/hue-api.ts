@@ -1,5 +1,5 @@
 import type {
-  ApiError, AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse,
+  ApiError, AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse, SkyResponse,
 } from '../../../shared/contract';
 import { ProviderError, type Provider } from './types';
 
@@ -66,4 +66,9 @@ export class HueApiProvider implements Provider {
   async deleteScene(id: string) { await this.call('DELETE', `/scenes/${encodeURIComponent(id)}`); }
   async hueAuthorizeUrl() { return (await this.call<{ url: string }>('GET', '/hue/authorize')).url; }
   async unlinkHue() { await this.call('DELETE', '/hue/link'); }
+
+  async getSky(): Promise<SkyResponse | null> {
+    try { return await this.call<SkyResponse>('GET', '/sky'); }
+    catch (e) { if (e instanceof ProviderError && e.code === 'no_site') return null; throw e; }
+  }
 }
