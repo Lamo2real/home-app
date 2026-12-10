@@ -91,9 +91,9 @@ for (const os of Object.keys(UAS) as Desk[]) {
     await expect(card.getByRole('button', { name: 'Install from the browser', exact: true })).toBeVisible();
     await instead.click();
 
-    // The sidebar: "Download Lumen for <OS>" with its icon, on one line, not cut off.
+    // The sidebar: "Download for <OS>" with its icon, on one line, not cut off.
     const side = page.locator('.side-getapp');
-    await expect(side).toHaveText(`Download Lumen for ${name}`);
+    await expect(side).toHaveText(`Download for ${name}`);
     const fits = await side.evaluate((b) => ({ h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth }));
     expect(fits.h).toBeLessThanOrEqual(48);
     expect(fits.sw).toBeLessThanOrEqual(fits.cw);

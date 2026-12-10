@@ -133,7 +133,7 @@ the browser's File menu, which they don't want. The rules are now strict:
 - **The main button never turns into "Download again".** After a click it stays the same button. A
   small line under it says "Your download has started. Can't find it? Look in your Downloads folder, or
   click the button again."
-- **The sidebar item** says "Download Lumen for Mac" with a download icon on one line, and never wraps
+- **The sidebar item** says "Download for Mac" with a download icon on one line, and never wraps
   or truncates. After a download it becomes "On this computer", with "Download again" as a
   small secondary link on the same row.
 - **Phones and tablets keep the right path for their OS:** iPhone and iPad use Add to Home Screen,

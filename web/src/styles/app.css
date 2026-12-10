@@ -1206,7 +1206,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   margin-top: 12px; color: var(--text); background: var(--accent-soft); padding: 8px 9px; /* 9 + B 1 = S4 10: icons on one column */
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); min-height: var(--tap);
 }
-/* One line, never cut off: "Download Lumen for Windows" is the longest. The narrow sidebar (264 px) takes the smaller type. */
+/* One line, never cut off: "Download for Windows" is the longest. The narrow sidebar (264 px) takes the smaller type. */
 .side-getapp { white-space: nowrap; gap: 8px; padding-right: 6px; }
 @media (max-width: 1439px) { .side-getapp { font-size: var(--fs-s); } }
 .side-getapp-label { min-width: 0; }

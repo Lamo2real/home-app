@@ -138,7 +138,7 @@ function SideRooms() {
 }
 
 /**
- * "Download Lumen for Mac", on one line, until Lumen is installed; then, once, a quiet line saying so.
+ * "Download for Mac", on one line, until Lumen is installed; then, once, a quiet line saying so.
  * After a download from this browser: "On this computer", with a small "Download again" link on
  * the same row (docs/DESKTOP-APP.md).
  */

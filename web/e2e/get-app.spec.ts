@@ -62,7 +62,7 @@ test('This device is highlighted and matches the device; other devices have step
     await expect(card.locator('a.getapp-download')).toBeVisible();
     await expect(card.locator('.getapp-step').first()).toBeVisible();
     await expect(card).not.toContainText('Add to Dock');
-    await expect(page.locator('.side-getapp')).toHaveText(`Download Lumen for ${want.label}`);
+    await expect(page.locator('.side-getapp')).toHaveText(`Download for ${want.label}`);
     await expect(page.locator('.side-getapp')).toHaveAttribute('aria-current', 'page');
   }
 

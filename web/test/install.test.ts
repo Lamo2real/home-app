@@ -104,9 +104,9 @@ describe('detectPlatform', () => {
     expect(putOnLine(detectPlatform(UA.winEdge))).toBe('Put Lumen on this Windows computer');
     expect(putOnLine(detectPlatform(UA.linuxChrome))).toBe('Put Lumen on this Linux computer');
     expect(deviceLine(detectPlatform('curl/8'))).toBe('This device');
-    expect(getAppLabel(detectPlatform(UA.winEdge))).toBe('Download Lumen for Windows');
-    expect(getAppLabel(detectPlatform(UA.macChrome))).toBe('Download Lumen for Mac');
-    expect(getAppLabel(detectPlatform(UA.linuxChrome))).toBe('Download Lumen for Linux');
+    expect(getAppLabel(detectPlatform(UA.winEdge))).toBe('Download for Windows');
+    expect(getAppLabel(detectPlatform(UA.macChrome))).toBe('Download for Mac');
+    expect(getAppLabel(detectPlatform(UA.linuxChrome))).toBe('Download for Linux');
     expect(getAppLabel(detectPlatform(UA.chromeos))).toBe('Get the app for Chromebook');
     expect(getAppLabel(detectPlatform('curl/8'))).toBe('Get the app');
     expect(putOnLine(detectPlatform(UA.macChrome))).toBe('Put Lumen on this Mac');
