@@ -1,0 +1,287 @@
+import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { AuthError, PASSWORD_RULES, type Auth, type Step } from '../auth/auth';
+import { BrandMark } from './BrandMark';
+
+type Notice = { text: string; tone: 'ok' | 'info' };
+
+type View =
+  | { kind: 'sign_in'; notice?: Notice }
+  | Extract<Step, { kind: 'new_password' }>
+  | Extract<Step, { kind: 'mfa' }>
+  | { kind: 'forgot' }
+  | { kind: 'reset'; email: string };
+
+/** Lumen's own sign-in: same room, same light as the app. */
+export function SignIn({ auth, onSignedIn, reason }: { auth: Auth; onSignedIn: () => void; reason?: string | null }) {
+  const [view, setView] = useState<View>(() => ({ kind: 'sign_in', notice: reason ? { text: reason, tone: 'info' } : undefined }));
+  const [email, setEmail] = useState(() => auth.email ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try { await work(); } catch (e) {
+      // A challenge step that timed out can't be retried: start the sign-in again.
+      if (e instanceof AuthError && e.code === 'SessionExpired') setView({ kind: 'sign_in' });
+      setError(e instanceof AuthError ? e.message : 'Something went wrong. Try again.');
+    } finally { setBusy(false); }
+  }
+
+  const go = (v: View) => { setError(null); setView(v); };
+  const after = (step: Step) => (step.kind === 'done' ? onSignedIn() : go(step));
+  const back = <BackLink onClick={() => go({ kind: 'sign_in' })} />;
+
+  switch (view.kind) {
+    case 'sign_in':
+      return (
+        <Frame title="Your home, lit." text="Sign in to see your apartment and every Hue lamp in it, live.">
+          <SignInForm
+            email={email} setEmail={setEmail} busy={busy} error={error} notice={view.notice}
+            onSubmit={(password) => run(async () => after(await auth.signIn(email, password)))}
+            onForgot={() => go({ kind: 'forgot' })}
+          />
+          <a className="auth-demo" href="/?demo=1">Look around the demo</a>
+        </Frame>
+      );
+
+    case 'new_password':
+      return (
+        <Frame title="Choose your password" text="You signed in with a temporary password. Pick one that only you know." top={back}>
+          <NewPasswordForm
+            busy={busy} error={error} cta="Save and sign in" email={view.email}
+            onSubmit={(password) => run(async () => after(await auth.setNewPassword(view, password)))}
+          />
+        </Frame>
+      );
+
+    case 'mfa':
+      return (
+        <Frame title="Enter your code" text="Open your authenticator app and type the 6-digit code for Lumen." top={back}>
+          <CodeForm busy={busy} error={error} cta="Verify"
+            onSubmit={(code) => run(async () => after(await auth.confirmMfa(view, code)))} />
+        </Frame>
+      );
+
+    case 'forgot':
+      return (
+        <Frame title="Reset your password" text="We’ll email you a code to set a new one." top={back}>
+          <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); void run(async () => {
+            if (!isEmail(email)) throw new AuthError('invalid', 'Enter the email address you sign in with.');
+            await auth.forgotPassword(email); go({ kind: 'reset', email: email.trim().toLowerCase() });
+          }); }}>
+            <Field label="Email">
+              {(id) => <input id={id} className="input auth-input" type="email" autoComplete="username" inputMode="email"
+                autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />}
+            </Field>
+            <ErrorLine error={error} />
+            <Submit busy={busy}>Send code</Submit>
+          </form>
+        </Frame>
+      );
+
+    case 'reset':
+      return (
+        <Frame title="Check your email" text={`If ${view.email} has a Lumen account, a code is on its way. It can take a minute.`} top={<BackLink onClick={() => go({ kind: 'forgot' })} />}>
+          <ResetForm busy={busy} error={error} email={view.email}
+            onSubmit={(code, password) => run(async () => {
+              await auth.confirmForgotPassword(view.email, code, password);
+              go({ kind: 'sign_in', notice: { text: 'Password changed. Sign in with your new one.', tone: 'ok' } });
+            })} />
+        </Frame>
+      );
+  }
+}
+
+function Frame({ title, text, top, children }: { title: string; text: string; top?: ReactNode; children: ReactNode }) {
+  return (
+    <main className="splash auth">
+      <div className="auth-glow" aria-hidden />
+      <div className="splash-card auth-card">
+        <div className="auth-top">{top}</div>
+        <BrandMark />
+        <h1 className="splash-title">{title}</h1>
+        <p className="splash-text">{text}</p>
+        {children}
+      </div>
+    </main>
+  );
+}
+
+const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+function SignInForm({ email, setEmail, busy, error, notice, onSubmit, onForgot }: {
+  email: string; setEmail: (v: string) => void; busy: boolean; error: string | null; notice?: Notice;
+  onSubmit: (password: string) => void; onForgot: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  return (
+    <form className="auth-form" noValidate onSubmit={(e: FormEvent) => {
+      e.preventDefault();
+      // Read the fields too: browsers can autofill without telling React until the first keypress.
+      const form = e.currentTarget as HTMLFormElement;
+      const typedEmail = (form.elements.namedItem('email') as HTMLInputElement | null)?.value ?? email;
+      const typedPassword = (form.elements.namedItem('password') as HTMLInputElement | null)?.value ?? password;
+      if (typedEmail !== email) setEmail(typedEmail);
+      if (!isEmail(typedEmail)) return setHint('Enter the email address you sign in with.');
+      if (!typedPassword) return setHint('Enter your password.');
+      setHint(null);
+      onSubmit(typedPassword);
+    }}>
+      {notice && <p className={`auth-notice ${notice.tone}`} role="status">{notice.tone === 'ok' && <Check size={16} aria-hidden />}{notice.text}</p>}
+      <Field label="Email">
+        {(id) => <input id={id} className="input auth-input" type="email" name="email" autoComplete="username" inputMode="email"
+          autoCapitalize="none" spellCheck={false} required value={email} autoFocus={!email}
+          onChange={(e) => setEmail(e.target.value)} />}
+      </Field>
+      <Field label="Password" aside={<button type="button" className="auth-link" onClick={onForgot}>Forgot password?</button>}>
+        {(id) => <PasswordInput id={id} name="password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus={!!email} />}
+      </Field>
+      <ErrorLine error={hint ?? error} />
+      <Submit busy={busy}>Sign in</Submit>
+    </form>
+  );
+}
+
+function NewPasswordForm({ busy, error, cta, email, onSubmit }: {
+  busy: boolean; error: string | null; cta: string; email: string; onSubmit: (password: string) => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  const ok = PASSWORD_RULES.every((r) => r.test(password));
+  return (
+    <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); if (ok) { setHint(null); onSubmit(password); } else setHint('Your password needs everything on the list.'); }}>
+      {/* Lets password managers save the new password against the right account. */}
+      <input type="email" autoComplete="username" value={email} readOnly hidden />
+      <Field label="New password">
+        {(id) => <PasswordInput id={id} value={password} onChange={setPassword} autoComplete="new-password" autoFocus describedBy="new-password-rules" />}
+      </Field>
+      <Rules password={password} id="new-password-rules" />
+      <ErrorLine error={hint ?? error} />
+      <Submit busy={busy}>{cta}</Submit>
+    </form>
+  );
+}
+
+function ResetForm({ busy, error, email, onSubmit }: {
+  busy: boolean; error: string | null; email: string; onSubmit: (code: string, password: string) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  return (
+    <form className="auth-form" noValidate onSubmit={(e) => {
+      e.preventDefault();
+      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return setHint('Enter the 6-digit code from the email.');
+      if (!PASSWORD_RULES.every((r) => r.test(password))) return setHint('Your password needs everything on the list.');
+      setHint(null);
+      onSubmit(code, password);
+    }}>
+      <input type="email" autoComplete="username" value={email} readOnly hidden />
+      <Field label="Code from the email">
+        {(id) => <CodeInput id={id} value={code} onChange={setCode} autoFocus />}
+      </Field>
+      <Field label="New password">
+        {(id) => <PasswordInput id={id} value={password} onChange={setPassword} autoComplete="new-password" />}
+      </Field>
+      <Rules password={password} id="reset-password-rules" />
+      <ErrorLine error={hint ?? error} />
+      <Submit busy={busy}>Set password</Submit>
+    </form>
+  );
+}
+
+function CodeForm({ busy, error, cta, onSubmit }: { busy: boolean; error: string | null; cta: string; onSubmit: (code: string) => void }) {
+  const [code, setCode] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  return (
+    <form className="auth-form" noValidate onSubmit={(e) => {
+      e.preventDefault();
+      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return setHint('Enter the 6-digit code.');
+      setHint(null);
+      onSubmit(code);
+    }}>
+      <Field label="6-digit code">
+        {(id) => <CodeInput id={id} value={code} onChange={setCode} autoFocus />}
+      </Field>
+      <ErrorLine error={hint ?? error} />
+      <Submit busy={busy}>{cta}</Submit>
+    </form>
+  );
+}
+
+function Field({ label, aside, children }: { label: string; aside?: ReactNode; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="auth-field">
+      <div className="auth-label-row">
+        <label htmlFor={id} className="auth-label">{label}</label>
+        {aside}
+      </div>
+      {children(id)}
+    </div>
+  );
+}
+
+function PasswordInput({ id, name, value, onChange, autoComplete, autoFocus, describedBy }: {
+  id: string; name?: string; value: string; onChange: (v: string) => void; autoComplete: string; autoFocus?: boolean; describedBy?: string;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="auth-password">
+      <input id={id} name={name} className="input auth-input" type={shown ? 'text' : 'password'} autoComplete={autoComplete}
+        autoCapitalize="none" spellCheck={false} required value={value} autoFocus={autoFocus}
+        aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="auth-reveal" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown}
+        onClick={() => setShown((s) => !s)}>
+        {shown ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+      </button>
+    </div>
+  );
+}
+
+function CodeInput({ id, value, onChange, autoFocus }: { id: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <input id={id} className="input auth-input auth-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*"
+      maxLength={7} required value={value} autoFocus={autoFocus} placeholder="123456"
+      onChange={(e) => onChange(e.target.value.replace(/[^\d ]/g, ''))} />
+  );
+}
+
+function Rules({ password, id }: { password: string; id: string }) {
+  return (
+    <ul className="auth-rules" id={id} aria-label="Password rules">
+      {PASSWORD_RULES.map((r) => {
+        const met = r.test(password);
+        return (
+          <li key={r.label} data-met={met}>
+            <span className="auth-rule-dot" aria-hidden>{met && <Check size={11} strokeWidth={3} />}</span>
+            {r.label}<span className="sr-only">{met ? ', done' : ', not yet'}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ErrorLine({ error }: { error: string | null }) {
+  return <p className="auth-error" role="alert" aria-live="assertive">{error}</p>;
+}
+
+function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <button type="submit" className="btn primary large auth-submit" disabled={busy} aria-busy={busy}>
+      {busy ? <span className="auth-spinner" aria-label="Working" /> : children}
+    </button>
+  );
+}
+
+function BackLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="auth-back" onClick={onClick}>
+      <ArrowLeft size={16} aria-hidden /> Back
+    </button>
+  );
+}

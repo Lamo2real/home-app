@@ -191,8 +191,7 @@ The deployed app fetches `/config.json` (written at deploy):
 
 ```json
 { "apiBase": "/api", "region": "eu-north-1",
-  "auth": { "domain": "https://<prefix>.auth.eu-north-1.amazoncognito.com", "clientId": "…",
-            "redirectPath": "/auth/callback", "logoutPath": "/" } }
+  "auth": { "clientId": "…" } }
 ```
 
 No `/config.json`, or `?demo=1`: the app runs on the demo provider with no sign-in.
@@ -216,3 +215,11 @@ HTTP API error codes (§7), added: `hue_client_not_configured` (409; the app tre
 
 Hue tokens (§7): the Philips refresh token does not expire, so `refreshExpiresAt` is `null`.
 `/api/me` reads the email with Cognito AdminGetUser (access tokens carry no email).
+
+## v1.2 (2026-12-10) — sign-in inside the app
+
+The Cognito hosted login page, its domain and the `/auth/callback` redirect are gone. The app's own
+sign-in screens call the user pool API at `https://cognito-idp.<region>.amazonaws.com/` with the public
+client: `InitiateAuth` (`USER_PASSWORD_AUTH`, `REFRESH_TOKEN_AUTH`), `RespondToAuthChallenge`
+(`NEW_PASSWORD_REQUIRED`, `SOFTWARE_TOKEN_MFA`), `ForgotPassword`, `ConfirmForgotPassword`, `RevokeToken`.
+`/config.json` `auth` is now `{ "clientId": "…" }` (§8). The HTTP API is unchanged: Bearer access token.

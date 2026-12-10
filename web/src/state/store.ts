@@ -83,6 +83,17 @@ export class Store {
 
   // ---------- lifecycle ----------
 
+  /** Called by the sign-in screen once Cognito has issued tokens. */
+  signedIn() {
+    this.set({ status: 'booting', message: null });
+    void this.boot();
+  }
+
+  /** Back to the sign-in screen (session ended or user asked to switch account). */
+  signedOut() {
+    this.set({ status: 'signed_out' });
+  }
+
   async boot() {
     if (this.state.status === 'signed_out') return;
     try {
@@ -106,7 +117,7 @@ export class Store {
   }
 
   private fail(e: unknown) {
-    if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out' }); return; }
+    if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
     if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.set({ status: 'unlinked' }); return; }
     const message = e instanceof Error ? e.message : 'Something went wrong.';
     if (this.state.status === 'ready') this.set({ message });

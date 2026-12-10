@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
@@ -8,6 +8,7 @@ import { Store } from './state/store';
 import { BrandMark } from './ui/BrandMark';
 import { StoreContext, useAppStore, useApp } from './ui/context';
 import { Shell } from './ui/Shell';
+import { SignIn } from './ui/SignIn';
 import './styles/app.css';
 
 async function loadConfig(): Promise<RuntimeConfig | null> {
@@ -32,16 +33,7 @@ async function boot(): Promise<Boot> {
     void store.boot();
     return { store, auth: null };
   }
-  const auth = new Auth(cfg.auth);
-  if (location.pathname === cfg.auth.redirectPath) {
-    try {
-      const back = await auth.completeSignIn(new URLSearchParams(location.search));
-      history.replaceState(null, '', back);
-    } catch (e) {
-      history.replaceState(null, '', '/');
-      sessionStorage.setItem('lumen.authError', e instanceof Error ? e.message : 'Sign-in failed.');
-    }
-  }
+  const auth = new Auth(cfg.auth, cfg.region);
   const provider = new HueApiProvider(cfg.apiBase, () => auth.accessToken());
   const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
   void store.boot();
@@ -77,18 +69,11 @@ function Gate({ auth }: { auth: Auth | null }) {
   const store = useAppStore();
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
-  const [authError] = useState(() => { const e = sessionStorage.getItem('lumen.authError'); sessionStorage.removeItem('lumen.authError'); return e; });
-  const signIn = auth ? () => void auth.signIn() : undefined;
-  const signOut = auth ? () => auth.signOut() : undefined;
+  const signOut = auth ? () => void auth.signOut() : undefined;
+  const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {
-    return (
-      <Splash title="Your home, lit." text="Sign in to see your apartment and every Hue lamp in it, live.">
-        {authError && <p className="notice warn" role="alert" style={{ textAlign: 'left' }}>{authError}</p>}
-        <button className="btn primary large" onClick={signIn}>Sign in</button>
-        <a className="btn ghost large" href="/?demo=1">Look around the demo</a>
-      </Splash>
-    );
+    return <SignIn auth={auth} reason={message} onSignedIn={() => store.signedIn()} />;
   }
   if (status === 'booting') {
     return <Splash title="Lumen" text="Finding your lights…" />;

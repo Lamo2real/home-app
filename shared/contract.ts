@@ -117,5 +117,5 @@ export type MeResponse = {
 export type RuntimeConfig = {
   apiBase: string;
   region: string;
-  auth: { domain: string; clientId: string; redirectPath: string; logoutPath: string };
+  auth: { clientId: string }; // Cognito app client; sign-in calls cognito-idp.<region>.amazonaws.com
 };

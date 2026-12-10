@@ -1,28 +1,43 @@
 import type { RuntimeConfig } from '../../../shared/contract';
 
 /**
- * Cognito managed login with authorization code + PKCE. No client secret in the browser.
+ * Sign-in inside the app, talking to the Cognito user pool API directly (no hosted page).
+ * Public client, no secret. The password goes over TLS to Cognito only, never to our API.
  * The refresh token is kept in localStorage so the installed app stays signed in (30 days);
- * the access token lives in memory only.
+ * access and ID tokens live in memory only.
  */
 
 type Tokens = { accessToken: string; expiresAt: number; refreshToken?: string; email?: string };
+type AuthResult = { AccessToken: string; ExpiresIn: number; IdToken?: string; RefreshToken?: string };
+type InitiateResponse = { AuthenticationResult?: AuthResult; ChallengeName?: string; Session?: string };
+
+/** What the sign-in screen has to show next. */
+export type Step =
+  | { kind: 'done' }
+  | { kind: 'new_password'; email: string; session: string }
+  | { kind: 'mfa'; email: string; session: string };
+
+export class AuthError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
 
 const KEY = 'lumen.auth';
-const VERIFIER = 'lumen.pkce';
 
-const b64url = (buf: ArrayBuffer | Uint8Array) =>
-  btoa(String.fromCharCode(...new Uint8Array(buf as ArrayBuffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-function randomString(bytes = 32) {
-  const a = new Uint8Array(bytes);
-  crypto.getRandomValues(a);
-  return b64url(a);
-}
-
-async function challenge(verifier: string) {
-  return b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-}
+const MESSAGES: Record<string, string> = {
+  NotAuthorizedException: 'That email and password don’t match.',
+  UserNotFoundException: 'That email and password don’t match.',
+  PasswordResetRequiredException: 'You need a new password. Use “Forgot password” to get a code.',
+  InvalidPasswordException: 'That password doesn’t meet the rules below.',
+  CodeMismatchException: 'That code isn’t right. Check it and try again.',
+  ExpiredCodeException: 'That code has expired. Ask for a new one.',
+  LimitExceededException: 'Too many attempts. Wait a few minutes and try again.',
+  TooManyRequestsException: 'Too many attempts. Wait a few minutes and try again.',
+  TooManyFailedAttemptsException: 'Too many attempts. Wait a few minutes and try again.',
+  UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
+  SessionExpired: 'That took too long. Sign in again.',
+  InvalidParameterException: 'Check the details and try again.',
+  network: 'No connection. Check your internet and try again.',
+};
 
 function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
@@ -43,83 +58,152 @@ function decodeEmail(idToken?: string): string | undefined {
 export class Auth {
   private tokens: Tokens | null = null;
   private refreshing: Promise<string | null> | null = null;
+  private endpoint: string;
 
-  constructor(private cfg: RuntimeConfig['auth']) {}
-
-  private get redirectUri() { return `${location.origin}${this.cfg.redirectPath}`; }
+  constructor(private cfg: RuntimeConfig['auth'], region: string, private fetcher: typeof fetch = (...a) => fetch(...a)) {
+    this.endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
+  }
 
   get email() { return this.tokens?.email ?? readStored().email; }
   get hasSession() { return !!readStored().refreshToken || !!this.tokens; }
 
-  async signIn() {
-    const verifier = randomString(48);
-    const state = randomString(16);
-    sessionStorage.setItem(VERIFIER, JSON.stringify({ verifier, state, back: location.pathname }));
-    const url = new URL(`${this.cfg.domain}/oauth2/authorize`);
-    url.search = new URLSearchParams({
-      response_type: 'code',
-      client_id: this.cfg.clientId,
-      redirect_uri: this.redirectUri,
-      scope: 'openid email profile',
-      state,
-      code_challenge_method: 'S256',
-      code_challenge: await challenge(verifier),
-    }).toString();
-    location.assign(url.toString());
+  private async call<T>(action: string, body: Record<string, unknown>, keepalive = false): Promise<T> {
+    let res: Response;
+    try {
+      res = await this.fetcher(this.endpoint, {
+        method: 'POST',
+        keepalive,
+        headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}` },
+        body: JSON.stringify({ ClientId: this.cfg.clientId, ...body }),
+      });
+    } catch {
+      throw new AuthError('network', MESSAGES.network!);
+    }
+    const json = await res.json().catch(() => ({})) as Record<string, unknown>;
+    if (!res.ok) {
+      const code = String(json.__type ?? 'Unknown').split('#').pop()!;
+      const raw = typeof json.message === 'string' ? json.message : '';
+      // Cognito reports lockout and expired challenge sessions as NotAuthorized with specific messages.
+      const mapped = code !== 'NotAuthorizedException' ? code
+        : /attempts exceeded/i.test(raw) ? 'LimitExceededException'
+        : /session/i.test(raw) ? 'SessionExpired' : code;
+      throw new AuthError(mapped, MESSAGES[mapped] ?? 'Something went wrong. Try again.');
+    }
+    return json as T;
   }
 
-  /** Call on /auth/callback. Returns the path to go back to. */
-  async completeSignIn(params: URLSearchParams): Promise<string> {
-    const saved = JSON.parse(sessionStorage.getItem(VERIFIER) ?? 'null') as { verifier: string; state: string; back: string } | null;
-    sessionStorage.removeItem(VERIFIER);
-    const code = params.get('code');
-    if (params.get('error')) throw new Error(params.get('error_description') ?? 'Sign-in was cancelled.');
-    if (!saved || !code || params.get('state') !== saved.state) throw new Error('Sign-in expired. Please try again.');
-    await this.exchange({
-      grant_type: 'authorization_code', code, redirect_uri: this.redirectUri, code_verifier: saved.verifier,
-    });
-    return saved.back && saved.back !== this.cfg.redirectPath ? saved.back : '/';
-  }
-
-  private async exchange(body: Record<string, string>) {
-    const res = await fetch(`${this.cfg.domain}/oauth2/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: this.cfg.clientId, ...body }),
-    });
-    if (!res.ok) throw new Error('Could not sign in. Please try again.');
-    const j = await res.json() as { access_token: string; expires_in: number; refresh_token?: string; id_token?: string };
+  private accept(r: AuthResult, email?: string) {
     const prev = readStored();
     this.tokens = {
-      accessToken: j.access_token,
-      expiresAt: Date.now() + (j.expires_in - 60) * 1000,
-      refreshToken: j.refresh_token ?? prev.refreshToken,
-      email: decodeEmail(j.id_token) ?? prev.email,
+      accessToken: r.AccessToken,
+      expiresAt: Date.now() + (r.ExpiresIn - 60) * 1000,
+      refreshToken: r.RefreshToken ?? prev.refreshToken,
+      email: decodeEmail(r.IdToken) ?? email ?? prev.email,
     };
     store({ refreshToken: this.tokens.refreshToken, email: this.tokens.email });
   }
 
-  /** A valid access token, refreshing silently when needed. Null when signed out. */
+  private next(r: InitiateResponse, email: string): Step {
+    if (r.AuthenticationResult) { this.accept(r.AuthenticationResult, email); return { kind: 'done' }; }
+    if (r.ChallengeName === 'NEW_PASSWORD_REQUIRED' && r.Session) return { kind: 'new_password', email, session: r.Session };
+    if (r.ChallengeName === 'SOFTWARE_TOKEN_MFA' && r.Session) return { kind: 'mfa', email, session: r.Session };
+    throw new AuthError('unsupported', 'This account needs a sign-in step Lumen doesn’t support yet.');
+  }
+
+  async signIn(email: string, password: string): Promise<Step> {
+    const e = email.trim().toLowerCase();
+    const r = await this.call<InitiateResponse>('InitiateAuth', {
+      AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: e, PASSWORD: password },
+    });
+    return this.next(r, e);
+  }
+
+  async setNewPassword(step: Extract<Step, { kind: 'new_password' }>, password: string): Promise<Step> {
+    const r = await this.call<InitiateResponse>('RespondToAuthChallenge', {
+      ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: step.session,
+      ChallengeResponses: { USERNAME: step.email, NEW_PASSWORD: password },
+    });
+    return this.next(r, step.email);
+  }
+
+  async confirmMfa(step: Extract<Step, { kind: 'mfa' }>, code: string): Promise<Step> {
+    const r = await this.call<InitiateResponse>('RespondToAuthChallenge', {
+      ChallengeName: 'SOFTWARE_TOKEN_MFA', Session: step.session,
+      ChallengeResponses: { USERNAME: step.email, SOFTWARE_TOKEN_MFA_CODE: code.replace(/\s/g, '') },
+    });
+    return this.next(r, step.email);
+  }
+
+  /**
+   * Sends a reset code by email. Every outcome that could reveal whether (or in what state) an
+   * account exists looks like success; only rate limits and lost connections are reported.
+   */
+  async forgotPassword(email: string): Promise<void> {
+    try {
+      await this.call('ForgotPassword', { Username: email.trim().toLowerCase() });
+    } catch (e) {
+      const neutral = ['NotAuthorizedException', 'UserNotFoundException', 'InvalidParameterException', 'SessionExpired', 'UserNotConfirmedException'];
+      if (e instanceof AuthError && neutral.includes(e.code)) return;
+      throw e;
+    }
+  }
+
+  async confirmForgotPassword(email: string, code: string, password: string): Promise<void> {
+    await this.call('ConfirmForgotPassword', {
+      Username: email.trim().toLowerCase(), ConfirmationCode: code.replace(/\s/g, ''), Password: password,
+    });
+  }
+
+  /**
+   * A valid access token, refreshing silently when needed. Null when signed out (no session, or
+   * Cognito rejected the refresh token). Throws AuthError('network') when offline: the session is
+   * still good and is kept for the next try.
+   */
   async accessToken(): Promise<string | null> {
     if (this.tokens && this.tokens.expiresAt > Date.now()) return this.tokens.accessToken;
     const refreshToken = this.tokens?.refreshToken ?? readStored().refreshToken;
     if (!refreshToken) return null;
-    this.refreshing ??= this.exchange({ grant_type: 'refresh_token', refresh_token: refreshToken })
-      .then(() => this.tokens!.accessToken)
-      .catch(() => { this.clear(); return null; })
+    this.refreshing ??= this.call<InitiateResponse>('InitiateAuth', {
+      AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: refreshToken },
+    })
+      .then((r) => {
+        if (!r.AuthenticationResult) throw new AuthError('refresh', 'Session ended.');
+        this.accept(r.AuthenticationResult);
+        return this.tokens!.accessToken;
+      })
+      .catch((e: unknown) => {
+        if (e instanceof AuthError && e.code === 'network') throw e;
+        this.clear({ keepEmail: true });
+        return null;
+      })
       .finally(() => { this.refreshing = null; });
     return this.refreshing;
   }
 
-  clear() {
+  /** Forgets the session. keepEmail leaves the address for the sign-in field (session expired). */
+  clear(opts: { keepEmail?: boolean } = {}) {
+    const email = this.email;
     this.tokens = null;
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try {
+      if (opts.keepEmail && email) localStorage.setItem(KEY, JSON.stringify({ email }));
+      else localStorage.removeItem(KEY);
+    } catch { /* ignore */ }
   }
 
+  /** Revokes the refresh token at Cognito (keepalive, so it survives the reload) and starts over. */
   signOut() {
+    const refreshToken = this.tokens?.refreshToken ?? readStored().refreshToken;
     this.clear();
-    const url = new URL(`${this.cfg.domain}/logout`);
-    url.search = new URLSearchParams({ client_id: this.cfg.clientId, logout_uri: `${location.origin}${this.cfg.logoutPath}` }).toString();
-    location.assign(url.toString());
+    if (refreshToken) void this.call('RevokeToken', { Token: refreshToken }, true).catch(() => undefined);
+    location.assign('/');
   }
 }
+
+/** Mirrors the user pool's password policy (infra/auth.tf) so the screen can show it live. */
+export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
+  { label: '12 or more characters', test: (p) => p.length >= 12 },
+  { label: 'An uppercase letter', test: (p) => /[A-Z]/.test(p) },
+  { label: 'A lowercase letter', test: (p) => /[a-z]/.test(p) },
+  { label: 'A number', test: (p) => /[0-9]/.test(p) },
+  { label: 'A symbol', test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+];

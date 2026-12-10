@@ -9,7 +9,8 @@ export default defineConfig({
   workers: 2,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
-  use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
+  // Service workers are blocked so network stubs see every request (WebKit routes SW traffic past them).
+  use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure', serviceWorkers: 'block' },
   webServer: {
     command: 'npx vite build --logLevel error && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',

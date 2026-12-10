@@ -125,7 +125,7 @@ locals {
     "style-src 'self' 'unsafe-inline'", # inline style attributes from the UI framework
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' https://${local.auth_domain}",
+    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com", # in-app sign-in
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

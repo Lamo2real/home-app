@@ -1,5 +1,5 @@
 // Lumen service worker: the app shell works offline; light state never comes from cache.
-const SHELL = 'lumen-shell-v1';
+const SHELL = 'lumen-shell-v2';
 const ASSETS = 'lumen-assets-v1';
 
 self.addEventListener('install', (e) => {
@@ -17,7 +17,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/config.json' || url.pathname.startsWith('/auth/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/config.json') return;
 
   if (url.pathname.startsWith('/assets/')) {
     // Hashed file names: cache first, forever.

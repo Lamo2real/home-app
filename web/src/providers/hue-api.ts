@@ -10,7 +10,11 @@ export class HueApiProvider implements Provider {
   constructor(private base: string, private token: () => Promise<string | null>) {}
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const token = await this.token();
+    let token: string | null;
+    try { token = await this.token(); } catch {
+      // Could not reach Cognito to refresh: the session is still good, the network isn't.
+      throw new ProviderError('network', 'No connection. Check your internet and try again.');
+    }
     if (!token) throw new ProviderError('signed_out', 'Your session ended. Sign in again.', 401);
     let res: Response;
     try {

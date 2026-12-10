@@ -133,15 +133,15 @@ run "plan" {
   assert {
     condition = (
       aws_cognito_user_pool_client.web.generate_secret == false &&
-      contains(aws_cognito_user_pool_client.web.callback_urls, "https://d111111abcdef8.cloudfront.net/auth/callback") &&
-      contains(aws_cognito_user_pool_client.web.callback_urls, "http://localhost:5173/auth/callback") &&
-      contains(aws_cognito_user_pool_client.web.logout_urls, "https://d111111abcdef8.cloudfront.net/")
+      toset(aws_cognito_user_pool_client.web.explicit_auth_flows) == toset(["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]) &&
+      aws_cognito_user_pool_client.web.prevent_user_existence_errors == "ENABLED" &&
+      aws_cognito_user_pool_client.web.allowed_oauth_flows_user_pool_client == false &&
+      length(aws_cognito_user_pool_client.web.callback_urls) == 0 &&
+      !contains(aws_cognito_user_pool_client.web.write_attributes, "email") &&
+      aws_cognito_user_pool_client.web.access_token_validity == 15 &&
+      aws_cognito_user_pool_client.web.refresh_token_validity == 30
     )
-    error_message = "Public client with CloudFront and localhost callbacks"
-  }
-  assert {
-    condition     = aws_cognito_user_pool_domain.main.domain == "home-app-123456789012"
-    error_message = "Default auth domain prefix is home-app-<account>"
+    error_message = "Public client for in-app sign-in, no secret, no user enumeration"
   }
 
   # ---- Data
@@ -175,7 +175,7 @@ run "plan" {
     error_message = "index.html, sw.js, manifest and config.json need no-cache behaviours"
   }
   assert {
-    condition     = strcontains(aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy, "connect-src 'self' https://home-app-123456789012.auth.eu-north-1.amazoncognito.com")
+    condition     = strcontains(aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy, "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com")
     error_message = "CSP must allow the Cognito domain"
   }
 
@@ -185,7 +185,7 @@ run "plan" {
     error_message = "Hue callback URL"
   }
   assert {
-    condition     = jsondecode(output.config_json).apiBase == "/api" && jsondecode(output.config_json).auth.redirectPath == "/auth/callback" && jsondecode(output.config_json).auth.clientId == "exampleclientid0000000000"
+    condition     = jsondecode(output.config_json).apiBase == "/api" && jsondecode(output.config_json).auth.clientId == "exampleclientid0000000000"
     error_message = "config.json must match CONTRACT.md section 8"
   }
 }

@@ -10,11 +10,6 @@ output "user_pool_client_id" {
   value = aws_cognito_user_pool_client.web.id
 }
 
-output "auth_domain" {
-  description = "Full Cognito managed-login URL, as config.json `auth.domain` expects."
-  value       = "https://${local.auth_domain}"
-}
-
 output "hue_callback_url" {
   description = "Register this as the callback URL of the Hue Remote API app at developers.meethue.com."
   value       = "${local.app_origin}/api/hue/callback"
@@ -42,10 +37,7 @@ output "config_json" {
     apiBase = "/api"
     region  = var.region
     auth = {
-      domain       = "https://${local.auth_domain}"
-      clientId     = aws_cognito_user_pool_client.web.id
-      redirectPath = "/auth/callback"
-      logoutPath   = "/"
+      clientId = aws_cognito_user_pool_client.web.id
     }
   })
 }

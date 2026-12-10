@@ -1,8 +1,6 @@
 locals {
-  account_id         = data.aws_caller_identity.current.account_id
-  auth_domain_prefix = var.auth_domain_prefix != "" ? var.auth_domain_prefix : "${var.name}-${local.account_id}"
-  auth_domain        = "${local.auth_domain_prefix}.auth.${var.region}.amazoncognito.com"
-  app_origin         = "https://${aws_cloudfront_distribution.site.domain_name}"
+  account_id = data.aws_caller_identity.current.account_id
+  app_origin = "https://${aws_cloudfront_distribution.site.domain_name}"
 
   # CONTRACT.md section 7. Only health and the Hue OAuth callback are reachable without a Cognito token.
   routes = {

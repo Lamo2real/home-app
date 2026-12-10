@@ -5,7 +5,7 @@ resource "aws_cognito_user_pool" "main" {
   auto_verified_attributes = ["email"]
   mfa_configuration        = "OPTIONAL"
   deletion_protection      = "ACTIVE"
-  user_pool_tier           = "ESSENTIALS" # managed login; free for the first 10,000 monthly active users
+  user_pool_tier           = "ESSENTIALS" # free for the first 10,000 monthly active users
 
   admin_create_user_config {
     allow_admin_create_user_only = true
@@ -35,52 +35,45 @@ resource "aws_cognito_user_pool" "main" {
     case_sensitive = false
   }
 
+  # An email change only takes effect once the new address is verified.
+  user_attribute_update_settings {
+    attributes_require_verification_before_update = ["email"]
+  }
+
   lifecycle {
     prevent_destroy = true
   }
 }
 
-resource "aws_cognito_user_pool_domain" "main" {
-  domain                = local.auth_domain_prefix
-  user_pool_id          = aws_cognito_user_pool.main.id
-  managed_login_version = 2
-}
-
-# Public SPA client: authorization code + PKCE (PKCE is done by the web app; no client secret).
+# Public SPA client. Lumen has its own sign-in screens (web/src/ui/SignIn.tsx) that call the user pool
+# API directly with USER_PASSWORD_AUTH over TLS; there is no hosted login page, domain or redirect.
 resource "aws_cognito_user_pool_client" "web" {
-  name                                 = "${var.name}-web"
-  user_pool_id                         = aws_cognito_user_pool.main.id
-  generate_secret                      = false
-  allowed_oauth_flows_user_pool_client = true
-  allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email", "profile"]
-  supported_identity_providers         = ["COGNITO"]
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
-  prevent_user_existence_errors        = "ENABLED"
-  enable_token_revocation              = true
+  name                          = "${var.name}-web"
+  user_pool_id                  = aws_cognito_user_pool.main.id
+  generate_secret               = false
+  explicit_auth_flows           = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  prevent_user_existence_errors = "ENABLED"
+  enable_token_revocation       = true
 
-  callback_urls = [
-    "${local.app_origin}/auth/callback",
-    "${var.local_dev_origin}/auth/callback",
-  ]
-  logout_urls = [
-    "${local.app_origin}/",
-    "${var.local_dev_origin}/",
-  ]
+  # Tokens from InitiateAuth carry aws.cognito.signin.user.admin (self-service). Limit what they can
+  # write so a leaked token can never change the sign-in email (the recovery address).
+  read_attributes  = ["email", "email_verified", "name"]
+  write_attributes = ["name"]
 
-  access_token_validity  = 1
-  id_token_validity      = 1
+  # No hosted login: clear the OAuth settings explicitly (omitting them keeps the old values).
+  allowed_oauth_flows_user_pool_client = false
+  allowed_oauth_flows                  = []
+  allowed_oauth_scopes                 = []
+  callback_urls                        = []
+  logout_urls                          = []
+
+  # Short-lived access, month-long session: the app refreshes silently every 15 minutes.
+  access_token_validity  = 15
+  id_token_validity      = 15
   refresh_token_validity = 30
   token_validity_units {
-    access_token  = "hours"
-    id_token      = "hours"
+    access_token  = "minutes"
+    id_token      = "minutes"
     refresh_token = "days"
   }
-}
-
-# Managed login (v2) needs a branding style per client; Cognito's default look is fine.
-resource "aws_cognito_managed_login_branding" "web" {
-  user_pool_id                = aws_cognito_user_pool.main.id
-  client_id                   = aws_cognito_user_pool_client.web.id
-  use_cognito_provided_values = true
 }
