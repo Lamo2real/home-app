@@ -414,7 +414,8 @@ function begin(id) {
     [3, 'Ceiling shot: no arrow; a dashed ring M4 says point up.'],
     [4, 'Columns ≥ 900: mini | side, each MW. Below: one column.'],
     [5, 'Review row: item button (icon, name, summary) FLEX · Remove / Put back TG. Tap the row to open the fields.'],
-    [6, 'Fields: kind FILL, then width, depth, height, turned in WF columns; unit box U the same for cm and °.'],
+    [6, 'Fields (rev C): kind FILL, then width, depth, height, off the floor, turned in WF columns: the Plan\'s own cm/° fields, unit U inside the input, range refused with "Use 1 to 5000 cm." under the field.'],
+    [7, 'A failed room read: the reason, then Try again (H2 48, primary) and Next. No Try again after the room-read limit.'],
     [0, 'Rev B ✓ flag icon inset FP = IP = 4, in line with the item icons (rev A ✕ 0).'],
     [0, 'Rev B ✓ fields pad right 0: kind select ends at the toggle edge (rev A ✕ 4 short).'],
     [0, 'Rev B ✓ unit U = 1.5em for cm and °: all inputs WIN (rev A ✕ 170.3 vs 181.8).'],
@@ -535,23 +536,22 @@ function begin(id) {
   iconBox(jx + (4 + 7) * J, fy + 8.7 * J, 14 * J); R(jx + 24 * J, fy + 2 * J, 190 * J, 13.4 * J, 'slotf'); T(jx + 220 * J, fy + 12 * J, 'FLAG · FP = IP ✓ · ICON CENTRED', 'sl');
   // fields
   const fdy = fy + 17.4 * J, fl = 4 * J, wf = 197.5 * J, col2 = jx + fl + wf + 12 * J;
-  R(jx, fdy, jw, 242.2 * J, 'phantom');
+  R(jx, fdy, jw, 322.6 * J, 'phantom');
   const fr = (x, y, lab, sel) => {
-    R(x, y, sel ? 407 * J : 60 * J, 12 * J, 'slotf'); T(x + (sel ? 407 : 60) * J + 4, y + 10 * J, 'LABEL', 'sl');
-    if (sel) { R(x, y + 21.4 * J, 407 * J, 48 * J, 'obj', 12 * J); T(x + 10, y + 21.4 * J + 26, 'KIND · FILL', 'sl'); }
-    else { R(x, y + 21.4 * J, 171.5 * J, 48 * J, 'obj', 12 * J); R(x + 179.5 * J, y + 39 * J, 18 * J, 12 * J, 'slotf'); T(x + 10, y + 21.4 * J + 26, lab, 'sl'); }
+    if (sel) { R(x, y, 407 * J, 12 * J, 'slotf'); T(x + 407 * J + 4, y + 10 * J, 'LABEL', 'sl'); R(x, y + 21.4 * J, 407 * J, 48 * J, 'obj', 12 * J); T(x + 10, y + 21.4 * J + 26, 'KIND · FILL', 'sl'); }
+    else { R(x, y, 60 * J, 12 * J, 'slotf'); R(x, y + 22.4 * J, 197.5 * J, 48 * J, 'obj', 10 * J); R(x + 168.5 * J, y + 40.4 * J, 18 * J, 12 * J, 'slotf'); T(x + 10, y + 22.4 * J + 26, lab, 'sl'); }
   };
   fr(jx + fl, fdy + 8 * J, '', true);
   fr(jx + fl, fdy + 85.4 * J, 'WIDTH', false); fr(col2, fdy + 85.4 * J, 'DEPTH', false);
-  fr(jx + fl, fdy + 162.8 * J, 'HEIGHT', false); fr(col2, fdy + 162.8 * J, 'TURNED', false);
-  const fb = fdy + 242.2 * J;
+  fr(jx + fl, fdy + 163.8 * J, 'HEIGHT', false); fr(col2, fdy + 163.8 * J, 'OFF THE FLOOR', false);
+  fr(jx + fl, fdy + 242.2 * J, 'TURNED', false);
+  const fb = fdy + 322.6 * J;
   dimH(jx + fl, jx + fl + wf, fb + 16, fb - 10 * J, fb - 10 * J, 'WF 197.5', { below: true });
   dimH(jx + fl + wf, col2, fb + 16, fb - 10 * J, fb - 10 * J, 'S20', { below: true });
-  dimH(col2, col2 + 171.5 * J, fb + 44, fb - 10 * J, fb - 10 * J, 'WIN = WF − S5 − U', { below: true });
-  dimH(col2 + 179.5 * J, col2 + 197.5 * J, fb + 44, fb - 10 * J, fb - 10 * J, 'U', { below: true, dx: 16 });
-  dimV(fdy + 162.8 * J, fdy + 232.2 * J, jx - 12, jx, jx, 'FH 69.4', { side: 'l' });
+  dimH(col2 + 168.5 * J, col2 + 186.5 * J, fb + 44, fb - 10 * J, fb - 10 * J, 'U IN · R 11', { below: true, dx: 16 });
+  dimV(fdy + 163.8 * J, fdy + 234.2 * J, jx - 12, jx, jx, 'FH 70.4', { side: 'l' });
   dimV(fdy, fdy + 8 * J, jx - 12, jx, jx, 'FL TOP 8', { side: 'l', dy: -6 });
-  dimV(fdy + 232.2 * J, fb, jx - 12, jx, jx, 'FL BTM 10', { side: 'l', dy: 6 });
+  dimV(fdy + 312.6 * J, fb, jx - 12, jx, jx, 'FL BTM 10', { side: 'l', dy: 6 });
   L(jx + jw, jy - 4, jx + jw, fb + 4, 'center'); T(jx + jw + 4, fdy + 40, 'TG EDGE ✓', 'sl');
   nb(jx + jw + 12, fdy + 120, 6);
 
@@ -590,9 +590,9 @@ function begin(id) {
     ['S16', 'items-gap', '6'], ['S17', 'row-gap', '8'], ['IP', 'item-pad-x', '4'], ['I1', 'item icon', '18'], ['S18', 'icon-gap', '10'],
     ['FP', 'flag inset = IP', '4 ✓'], ['I2', 'flag icon', '14'], ['S19', 'flag-gap', '6'], ['FL', 'fields pad t·r·b·l', '8·0·10·4 ✓'],
     ['S20', 'field-gap', '8 · 12'], ['WS', 'side width', '411 / 328'], ['WF', '(WS − FL − S20) ÷ 2', '197.5 / 156'],
-    ['U', 'unit 1.5em (cm, °)', '18 ✓'], ['WIN', 'WF − S5 − U', '171.5 / 130 ✓'], ['FH', 'lh + 4 + H3', '69.4'], ['FG', 'flag row: 4 + lh', '21.4'], ['FD', 'fields block', '242.2'], ['AH', '2·H2 + S6 (wraps)', '108'],
+    ['U', 'unit inside, right 11 (cm, °)', '18'], ['WIN', 'input = WF (rev C)', '197.5 / 156'], ['FH', 'lh + 5 + H3 (kind: + 4)', '70.4 (69.4)'], ['FG', 'flag row: 4 + lh', '21.4'], ['FD', 'fields block (rev C)', '322.6'], ['AH', '2·H2 + S6 (wraps)', '108'],
   ]);
-  T(tx, ty + 4, 'REV B FIXES: FP · FL · U · ICON', 'tbh');
+  T(tx, ty + 4, 'REV B FIXES: FP · FL · U · ICON · REV C: PLAN FIELDS, OFF THE FLOOR', 'tbh');
 })();
 </script>
 </body>

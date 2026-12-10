@@ -65,6 +65,9 @@ type Api = {
   s3: { url: string; body: Buffer; type: string }[];
   calls: string[];
   ai: boolean;
+  roomReads: { room: { id: string }; ceilingCm?: number; photoIds: string[] }[];
+  /** How many room reads fail (the job ends 'failed') before they work. */
+  failRoomReads: number;
 };
 
 function homeFor(): HomeState {
@@ -72,8 +75,11 @@ function homeFor(): HomeState {
 }
 
 /** A signed-in home with the import API and S3 stubbed. */
-async function deployed(page: Page, opts: { ai?: boolean } = {}): Promise<Api> {
-  const api: Api = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true };
+async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number } = {}): Promise<Api> {
+  const api: Api = {
+    layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
+    roomReads: [], failRoomReads: opts.failRoomReads ?? 0,
+  };
   await page.addInitScript(() => {
     if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
     // Records the click sounds (Droplet starts at 900 Hz, Step down at 440 Hz).
@@ -103,9 +109,9 @@ async function deployed(page: Page, opts: { ai?: boolean } = {}): Promise<Api> {
 
   let n = 0;
   let underlay: unknown = null;
-  const jobs = new Map<string, { polls: number; result: unknown; type: string }>();
-  const job = (id: string, status: string, result: unknown, type: string) => ({
-    job: { id, scanId: 's_test', type, status, createdAt: '2026-12-10T12:00:00.000Z', updatedAt: '2026-12-10T12:00:00.000Z', model: 'claude-sonnet-5-5', attempts: 1, usage: { inputTokens: 1, outputTokens: 1, calls: 1 }, result, error: null },
+  const jobs = new Map<string, { polls: number; result: unknown; type: string; fail?: boolean }>();
+  const job = (id: string, status: string, result: unknown, type: string, error: unknown = null) => ({
+    job: { id, scanId: 's_test', type, status, createdAt: '2026-12-10T12:00:00.000Z', updatedAt: '2026-12-10T12:00:00.000Z', model: 'claude-sonnet-5-5', attempts: 1, usage: { inputTokens: 1, outputTokens: 1, calls: 1 }, result, error },
   });
   await page.route('**/api/import**', async (r: Route) => {
     const req = r.request();
@@ -133,15 +139,21 @@ async function deployed(page: Page, opts: { ai?: boolean } = {}): Promise<Api> {
     }
     if (path === '/import/scans/s_test/room-read') {
       const body = req.postDataJSON();
-      const id = `j_${body.room.id}`;
-      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room' });
+      api.roomReads.push(body);
+      const id = `j_${body.room.id}_${api.roomReads.length}`;
+      const fail = api.failRoomReads > 0;
+      if (fail) api.failRoomReads--;
+      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room', fail });
       return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
     }
     const jm = path.match(/^\/import\/jobs\/(.+)$/);
     if (jm) {
       const j = jobs.get(jm[1]!)!;
       j.polls++;
-      return r.fulfill({ json: j.polls < 2 ? job(jm[1]!, 'running', null, j.type) : job(jm[1]!, 'done', j.result, j.type) });
+      if (j.polls < 2) return r.fulfill({ json: job(jm[1]!, 'running', null, j.type) });
+      return r.fulfill({ json: j.fail
+        ? job(jm[1]!, 'failed', null, j.type, { code: 'ai_unavailable', message: 'The AI is busy. Try again in a minute.' })
+        : job(jm[1]!, 'done', j.result, j.type) });
     }
     if (path === '/import/underlay' && req.method() === 'PUT') {
       const b = req.postDataJSON();
@@ -196,6 +208,24 @@ async function generatedPlan(page: Page, opts: { w?: number; h?: number; photo?:
   const exif = Buffer.from('Exif\0\0MM\0*GPSLatitude 59.3293N GPSLongitude 18.0686E DateTimeOriginal 2026:12:10', 'latin1');
   const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif]);
   return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
+}
+
+/** A generated one-page PDF floor plan (A4 landscape): an outside wall and one inside wall, drawn as lines. */
+function generatedPdf(): Buffer {
+  const content = '1 1 1 rg 0 0 842 595 re f 0 0 0 RG 8 w 80 120 682 355 re S 4 w 490 120 m 490 475 l S';
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << >> >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let out = '%PDF-1.4\n';
+  const at: number[] = [];
+  objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
 }
 
 /** Width and height from a JPEG's SOF segment. */
@@ -348,12 +378,19 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   }
   expect(jpegSize(photos[0]!.body)).toEqual({ w: 1536, h: 2048 });
 
-  // Step 4: per-room review.
+  // Step 4: per-room review. Each read was told the room's ceiling height (the sample's walls: 250 cm).
   await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 rooms', { timeout: 30_000 });
+  expect(api.roomReads.map((b) => b.ceilingCm)).toEqual([250, 250]);
   await expect(page.getByText('The sofa was made to fit the room.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Plant' }).click();
   await page.getByRole('button', { name: /^Sofa/ }).click();
-  const width = page.getByLabel('Width in cm');
+  const width = page.getByLabel('Width', { exact: true });
+  // A size that does not fit is refused with the range and the error sound, never silently changed.
+  await width.fill('6000');
+  await width.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Use 1 to 5000 cm.' })).toBeVisible();
+  expect(await sounds(page)).toContain(440);
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('230 × 95 cm · fabric');
   await width.fill('210');
   await width.press('Enter');
   await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('210 × 95 cm · fabric');
@@ -390,6 +427,62 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('a failed room read says why, plays the error sound, and can be tried again', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { failRoomReads: 1 });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await page.getByLabel('How long is the line?').fill('1000');
+  await page.getByRole('button', { name: 'Read my plan' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+
+  // The only read failed: the review shows the reason (not "Your home is ready"), with Step down.
+  await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Your home is ready' })).toHaveCount(0);
+  expect(await sounds(page)).toContain(440);
+  const again = page.getByRole('button', { name: 'Try again' });
+  const box = await again.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+  await shot(page, info, '4-failed');
+
+  // Try again: a new job with the same kept photo, then the furniture to review.
+  await again.click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(2);
+  expect(api.roomReads[1]!.photoIds).toEqual(api.roomReads[0]!.photoIds);
+  expect(api.calls.some((c) => c.startsWith('DELETE /import/scans/s_test/photos'))).toBe(false); // kept until the end
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await expect(page.getByRole('heading', { name: 'Your home is ready' })).toBeVisible();
+  await expect(page.getByText('Everything can still be moved and changed in the Plan.')).toBeVisible();
+  expect((await layoutOf(page)).furniture.map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
+  expect(errors).toEqual([]);
+});
+
+test('when every room read fails, the end says so', async ({ page }) => {
+  test.setTimeout(120_000);
+  await deployed(page, { failRoomReads: 5 });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await page.getByLabel('How long is the line?').fill('1000');
+  await page.getByRole('button', { name: 'Read my plan' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Lumen could not read your photos. You can add furniture in the Plan.')).toBeVisible();
+});
+
 test('without the AI: ask the owner, and tracing still works', async ({ page }, info) => {
   const errors = watchErrors(page);
   const api = await deployed(page, { ai: false });
@@ -398,11 +491,17 @@ test('without the AI: ask the owner, and tracing still works', async ({ page }, 
   await page.getByRole('button', { name: 'Use my own floor plan' }).click();
   await expect(page.getByText('Ask the owner to connect the AI.')).toBeVisible();
   await expect(page.getByTestId('cost')).toHaveCount(0);
-  // A PDF: what to do instead, with the error sound.
+  // A PDF that won't open: what to do instead, with the error sound.
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%generated\n') });
   await expect(page.getByRole('alert')).toContainText('take a screenshot of the plan');
   expect(await sounds(page)).toContain(440);
   await shot(page, info, 'no-ai');
+
+  // A real one-page PDF: page 1 is drawn, and the scale step opens with it.
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: generatedPdf() });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel('How long is the line?')).toBeVisible();
+  await page.getByRole('button', { name: 'Pick another picture' }).click();
 
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1000 }) });
   await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);

@@ -7,7 +7,14 @@ import { playSound } from '../../lib/sound';
 import { MiniPlan } from './MiniPlan';
 import type { Picture } from './PlanImage';
 
-export type RoomJob = { status: 'running' } | { status: 'done'; result: RoomResult } | { status: 'failed'; error: string };
+/**
+ * One room's furniture read. A failed read keeps the photos it was given so "Try again" can start a new
+ * job with them; `canRetry` is false when trying again cannot help (the scan's room-read limit).
+ */
+export type RoomJob =
+  | { status: 'running' }
+  | { status: 'done'; result: RoomResult }
+  | { status: 'failed'; error: string; photoIds: string[]; canRetry: boolean };
 
 type Taken = { url: string; photoId: string };
 

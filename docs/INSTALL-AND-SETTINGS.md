@@ -10,21 +10,24 @@ Two goals:
 
 ### How it installs
 
-Lumen is a Progressive Web App, so it installs straight from the site: no download file, no installer
-and no security warnings. Once installed it gets:
-- its own icon on the desktop, in the Start menu, the Dock or the app launcher
+**Computers (Mac, Windows, Linux) lead with the free desktop download.** The full rules are in
+[DESKTOP-APP.md](DESKTOP-APP.md) (owner decision 2026-12-10): one big button for this computer's file
+("Download Lumen for Mac (.dmg)", ".exe" on Windows, ".AppImage" plus a ".deb" link on Linux), the
+first-open steps for the unsigned build, and the version and SHA-256 under the button. Installing from
+the browser is only a small collapsed link under it ("or install from the browser instead"): the
+browser's own install dialog where it offers one, the address-bar steps in Chrome and Edge, otherwise
+which browser to use. The Mac path is never **File → Add to Dock**.
+
+**Phones, tablets and Chromebooks** install Lumen as a Progressive Web App, straight from the site: no
+download file, no installer and no security warnings. Once installed it gets:
+- its own icon on the home screen or in the app launcher
 - its own window, with no browser bars
 - updates on its own
 
-Native installers (.dmg, .exe, .AppImage) are deliberately not offered. Unsigned installers trigger
-"this app can't be opened" or SmartScreen warnings, which is the opposite of idiot-proof. Signing them
-needs paid Apple and Windows developer certificates, which the owner hasn't chosen to pay for.
-
 | Platform | Browser | What the owner does |
 |---|---|---|
-| Windows, macOS, Linux, ChromeOS | Chrome, Edge, Brave, Opera, Arc, Vivaldi (Chromium) | One button, **Install Lumen**, opens the browser's own install dialog (`beforeinstallprompt`). On Windows the dialog offers a desktop shortcut. If the browser doesn't offer the prompt, show the menu steps for that browser instead. |
-| macOS | Safari 17+ | 2 picture steps: **File → Add to Dock**, then **Add**. |
-| macOS / Windows / Linux | Firefox | Firefox can't install web apps. Say so plainly, with a **Copy link** button and "open it in Chrome or Edge" (Safari on a Mac). |
+| Windows, macOS, Linux | any | The desktop download (see [DESKTOP-APP.md](DESKTOP-APP.md)). Browser install is the collapsed secondary link. |
+| ChromeOS | Chrome | One button, **Install Lumen**, opens the browser's own install dialog (`beforeinstallprompt`). If the browser doesn't offer the prompt, show the menu steps instead. |
 | iPhone / iPad | Safari, and any browser on iOS 26+ | 3 picture steps: **Share** (□↑) → **Add to Home Screen** → **Add**. |
 | Android | Chrome, Edge, Samsung Internet | **Install Lumen** button (prompt). Fallback: **⋮ menu → Install app** (Add to Home screen). |
 

@@ -150,3 +150,25 @@ test('running as the installed app: no offer anywhere, and /get-app goes to Sett
   await expect(page.locator('.side-getapp')).toHaveCount(0);
   await expect(page.locator('.side-installed')).toHaveCount(0);
 });
+
+test('the desktop download shows the version and the file SHA-256 from the release', async ({ page }) => {
+  const mac = 'c'.repeat(64), win = 'd'.repeat(64);
+  const body = [
+    '| Computer | File | SHA-256 |', '|---|---|---|',
+    `| Mac | [Lumen-mac.dmg](https://example.invalid/Lumen-mac.dmg) | \`${mac}\` |`,
+    `| Windows | [Lumen-windows-setup.exe](https://example.invalid/Lumen-windows-setup.exe) | \`${win}\` |`,
+  ].join('\n');
+  await page.unroute('https://api.github.com/**');
+  await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'desktop-latest', name: 'Lumen desktop 1.2.3', body }) }));
+  await openGetApp(page);
+  // The Windows tile is a desktop on every project: its download shows the line and the full hash folded away.
+  await page.locator('.getapp-tile[data-device="windows"]').click();
+  const steps = page.getByTestId('getapp-steps-windows');
+  const check = steps.getByTestId('getapp-check');
+  await expect(check).toContainText(`Version 1.2.3 · SHA-256: ${'d'.repeat(12)}…`);
+  await expect(check.locator('.getapp-hash')).toBeHidden();
+  await check.getByText('Check the file').click();
+  await expect(check.locator('.getapp-hash')).toHaveText(win);
+  const box = await check.locator('summary').boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+});

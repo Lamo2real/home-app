@@ -4,6 +4,7 @@ import type { Room } from '../../../shared/contract';
 import { activeScene } from '../lib/scenes';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { ConfirmDialog } from './settings/ConfirmDialog';
 
 // ---------- Rooms ----------
 
@@ -86,7 +87,7 @@ function RoomPanel({ room }: { room: Room }) {
           </p>
         </div>
         {real && (
-          <button className="switch" role="switch" aria-checked={anyOn} aria-label={`${room.name} ${anyOn ? 'off' : 'on'}`}
+          <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name}
             onClick={() => store.setRoomOn(room.id, !anyOn)} />
         )}
       </div>
@@ -111,7 +112,7 @@ function RoomPanel({ room }: { room: Room }) {
                 </span>
               </span>
             </button>
-            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name} ${v.shown.on ? 'off' : 'on'}`}
+            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={real ? `${v.light.name}, ${room.name}` : v.light.name}
               disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
           </div>
         ))}
@@ -130,6 +131,10 @@ export function ScenesPage() {
   const status = useApp((s) => s.status);
   const [scope, setScope] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  // Deleting a saved scene asks first: it can't be brought back (the bridge forgets it).
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const scenes = store.scenes;
   const active = useMemo(() => (home ? activeScene(scenes, home, scope) : null), [home, scenes, scope]);
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
@@ -186,11 +191,30 @@ export function ScenesPage() {
               </button>
               {!s.builtIn && (
                 <button className="btn small ghost card-actions"
-                  aria-label={`Delete ${s.name}`} onClick={() => void store.deleteCustomScene(s.id)}><Trash2 size={14} /></button>
+                  aria-label={`Delete ${s.name}`} onClick={() => setDeleting({ id: s.id, name: s.name })}><Trash2 size={14} /></button>
               )}
             </div>
           ))}
         </div>
+
+        {deleting && (
+          <ConfirmDialog
+            title={`Delete the scene “${deleting.name}”?`}
+            confirmLabel="Delete"
+            busy={deleteBusy}
+            error={deleteFailed ? 'Lumen couldn’t delete it. Check your internet and try again.' : null}
+            onCancel={() => { if (!deleteBusy) { setDeleting(null); setDeleteFailed(false); } }}
+            onConfirm={async () => {
+              setDeleteBusy(true);
+              const ok = await store.deleteCustomScene(deleting.id); // Droplet when done, Step down if it fails
+              setDeleteBusy(false);
+              setDeleteFailed(!ok);
+              if (ok) setDeleting(null);
+            }}
+          >
+            <p>You can't get it back.</p>
+          </ConfirmDialog>
+        )}
 
         {mode === 'hue' && !!home && (
           <section className="section">

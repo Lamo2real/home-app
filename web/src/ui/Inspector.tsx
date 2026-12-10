@@ -19,6 +19,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const store = useAppStore();
   const view = useApp((s) => viewLight(s, lightId));
   const editMode = useApp((s) => s.editMode);
+  const demo = useApp((s) => s.mode === 'demo');
   // Slider positions follow the hand while dragging; the bulb's state is still the truth shown elsewhere.
   const [drag, setDrag] = useState<{ brightness?: number; kelvin?: number }>({});
   useEffect(() => setDrag({}), [lightId]);
@@ -55,7 +56,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           </p>
         </div>
         <button
-          className="switch" role="switch" aria-checked={shown.on} aria-label={shown.on ? 'Turn off' : 'Turn on'}
+          className="switch" role="switch" aria-checked={shown.on} aria-label={light.name}
           onClick={() => store.toggleLight(light.id)} disabled={!light.reachable}
         />
       </div>
@@ -114,7 +115,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       )}
 
       <div className="insp-foot">
-        <span>{light.reachable ? 'Confirmed by the bridge' : 'Unreachable'}</span>
+        <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
         {editMode ? (
           <span className="btn small ghost" aria-hidden="true"><Move size={14} /> Drag the dot to move</span>
         ) : (
@@ -123,6 +124,12 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       </div>
     </section>
   );
+}
+
+/** Where the lamp's state comes from, in plain words (PRODUCT.md "Never pretend"). */
+export function lampTruth(demo: boolean, reachable: boolean): string {
+  if (demo) return 'Pretend lamp (demo)';
+  return reachable ? 'The lamp says it’s done' : 'Lumen can’t reach this lamp. Is it switched on at the wall?';
 }
 
 function near(a: string, b: string) {

@@ -8,7 +8,7 @@
 export const MAX_SIDE = 2048;
 export const JPEG_QUALITY = 0.86;
 
-/** Kinds of file the picker takes. PDFs are recognised so the screen can say what to do instead. */
+/** Kinds of file the picker takes: any picture, HEIC (where the browser can open it), and PDF (page 1). */
 export const ACCEPT = 'image/*,.heic,.heif,.pdf,application/pdf';
 
 export type FileKind = 'image' | 'pdf' | 'other';
@@ -81,6 +81,12 @@ export type Decoded = { width: number; height: number; source: CanvasImageSource
 export type ReencodeDeps = {
   decode: (file: Blob) => Promise<Decoded>;
   encode: (src: Decoded, width: number, height: number, quality: number) => Promise<Blob>;
+  /**
+   * Turns a HEIC/HEIF into a picture `decode` can open, for a browser with no HEIC decoder of its own.
+   * Only called when `decode` failed on a HEIC. None by default: every free HEIC decoder needs `eval` or
+   * WebAssembly, which the site's CSP (script-src 'self') does not allow, so such a browser gets HeicUnreadable.
+   */
+  heic?: (file: Blob) => Promise<Blob>;
 };
 export type Reencoded = { blob: Blob; width: number; height: number };
 
@@ -119,10 +125,30 @@ async function browserEncode(src: Decoded, width: number, height: number, qualit
 
 export const BROWSER_DEPS: ReencodeDeps = { decode: browserDecode, encode: browserEncode };
 
-/** Thrown when the browser cannot open the picture (a HEIC on a browser that has no HEIC decoder). */
+/** Thrown when the browser cannot open the picture. */
 export class UnreadableImage extends Error {
   code = 'unreadable_image';
   constructor() { super("This picture doesn't open here. Take a screenshot of it and add that."); }
+}
+
+/** Thrown when this browser cannot open a HEIC photo (Chrome, Edge, Firefox and Windows have no HEIC decoder). */
+export class HeicUnreadable extends Error {
+  code = 'unreadable_heic';
+  constructor() { super("This browser can't open HEIC photos. Add it from an iPhone or a Mac (Safari), or take a screenshot of it and add that."); }
+}
+
+/** Thrown when a PDF cannot be opened (locked with a password, broken, or no pages). */
+export class UnreadablePdf extends Error {
+  code = 'unreadable_pdf';
+  constructor() { super("This PDF doesn't open here. Open it, take a screenshot of the plan, and add that."); }
+}
+
+/** True for a HEIC/HEIF file: by its type, its name, or its `ftyp` box (the bytes say so even when the name doesn't). */
+export function isHeic(head: Uint8Array, f: { type?: string; name?: string } = {}): boolean {
+  if (/^image\/hei[cf]/.test(f.type ?? '') || /\.hei[cf]$/i.test(f.name ?? '')) return true;
+  if (head.length < 12) return false;
+  const box = String.fromCharCode(...head.subarray(4, 12));
+  return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(box);
 }
 
 /** A blob's bytes (FileReader where Blob.arrayBuffer is missing: older WebKit). */
@@ -139,7 +165,17 @@ export async function blobBytes(b: Blob): Promise<Uint8Array> {
 /** Re-encodes any picture the browser can open to a clean JPEG of at most `max` px on the long side. */
 export async function reencodeImage(file: Blob, deps: ReencodeDeps = BROWSER_DEPS, max = MAX_SIDE): Promise<Reencoded> {
   let decoded: Decoded;
-  try { decoded = await deps.decode(file); } catch { throw new UnreadableImage(); }
+  try { decoded = await deps.decode(file); } catch {
+    // No HEIC decoder in this browser: use the given one if there is one, else say what to do instead.
+    const head = (await blobBytes(file.slice(0, 16))).subarray(0, 16);
+    if (!isHeic(head, file as Partial<File>)) throw new UnreadableImage();
+    if (!deps.heic) throw new HeicUnreadable();
+    try { decoded = await deps.decode(await deps.heic(file)); } catch { throw new HeicUnreadable(); }
+  }
+  return encodeDecoded(decoded, deps, max);
+}
+
+async function encodeDecoded(decoded: Decoded, deps: Pick<ReencodeDeps, 'encode'>, max: number): Promise<Reencoded> {
   try {
     const { width, height } = fitWithin(decoded.width, decoded.height, max);
     const raw = await deps.encode(decoded, width, height, JPEG_QUALITY);
@@ -148,4 +184,39 @@ export async function reencodeImage(file: Blob, deps: ReencodeDeps = BROWSER_DEP
   } finally {
     decoded.close?.();
   }
+}
+
+// ---------- PDF ----------
+
+/** Draws page 1 of a PDF with its long side `max` px. */
+export type PdfRender = (bytes: Uint8Array, max: number) => Promise<Decoded>;
+
+/** pdf.js (Apache-2.0), loaded only when a PDF is added, so the app stays small. */
+const browserPdf: PdfRender = async (bytes, max) => {
+  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const task = pdfjs.getDocument({ data: bytes });
+  try {
+    const doc = await task.promise;
+    const page = await doc.getPage(1);
+    const one = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: max / Math.max(one.width, one.height) });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    await page.render({ canvas, viewport }).promise;
+    return { width: canvas.width, height: canvas.height, source: canvas };
+  } finally {
+    void task.destroy();
+  }
+};
+
+/**
+ * Page 1 of a floor plan PDF as a clean JPEG, long side `max` px (docs/LAYOUT-IMPORT.md step 1). It goes
+ * through the same encode and metadata strip as a photo. A PDF that won't open throws UnreadablePdf.
+ */
+export async function reencodePdf(file: Blob, deps: Pick<ReencodeDeps, 'encode'> & { pdf?: PdfRender } = BROWSER_DEPS, max = MAX_SIDE): Promise<Reencoded> {
+  let decoded: Decoded;
+  try { decoded = await (deps.pdf ?? browserPdf)(await blobBytes(file), max); } catch { throw new UnreadablePdf(); }
+  return encodeDecoded(decoded, deps, max);
 }

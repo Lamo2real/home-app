@@ -6,6 +6,7 @@ import { DEMO_SITE, demoHomeLayout, demoSky, DemoProvider } from '../src/provide
 import { HueApiProvider } from '../src/providers/hue-api';
 import { ProviderError } from '../src/providers/types';
 import {
+  clock,
   conditionLabel, describeSun, DIRECT_SUN_MIN, hasDirectSun, liveView, readingAltitude, READING_MAX_AGE_MS, SKY_REFRESH_MS, SUN_STEP_MS,
 } from '../src/state/live';
 import {
@@ -385,6 +386,22 @@ describe('store: Live clocks', () => {
     expect(p.calls.getSky).toBe(calls + 1);
   });
 
+  it('saving the location for the first time turns Live on, even after a fixed mood was previewed', async () => {
+    const { s } = await hue(null);
+    s.setTimeOfDay('sunset');
+    expect(liveActive(s.get())).toBe(false);
+    s.setSite({ lat: STOCKHOLM.lat, lon: STOCKHOLM.lon });
+    expect(liveActive(s.get())).toBe(true);
+    expect(storage.map.get(SKY_PREF_KEY)).toBe('live');
+  });
+
+  it('moving a home that already has a location keeps a fixed mood', async () => {
+    const { s } = await hue();
+    s.setTimeOfDay('sunset');
+    s.setSite({ lat: STOCKHOLM.lat + 0.1, lon: STOCKHOLM.lon });
+    expect(liveActive(s.get())).toBe(false);
+  });
+
   it('a fixed mood stops Live and is remembered; Live again too', async () => {
     const { s, p } = await hue();
     s.setTimeOfDay('night');
@@ -545,5 +562,15 @@ describe('store: Live clocks', () => {
     expect(liveActive(s.get())).toBe(true);
     expect(s.get().sky?.condition).toMatch(/clear|partly_cloudy/);
     s.setVisible(false);
+  });
+});
+
+describe('clock', () => {
+  it('has no leading zero on the hour, so the phone readout fits ("2:48 PM", not "02:48 PM")', () => {
+    const at = new Date(Date.UTC(2026, 0, 1, 14, 48));
+    expect(clock(at, 'en-US', 'UTC')).toBe('2:48 PM');
+    expect(clock(new Date(Date.UTC(2026, 0, 1, 8, 33)), 'en-US', 'UTC')).toBe('8:33 AM');
+    expect(clock(at, 'en-GB', 'UTC')).toBe('14:48');
+    expect(clock(new Date(Date.UTC(2026, 0, 1, 8, 33)), 'en-GB', 'UTC')).toBe('08:33');
   });
 });

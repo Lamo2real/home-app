@@ -338,7 +338,9 @@ p { margin: 0; text-wrap: pretty; }
 .scope-note button:hover { color: var(--text); background: rgba(255,236,214,.08); }
 .empty-note { display: grid; gap: 4px; max-width: min(440px, calc(100vw - 32px)); padding: 14px 18px; border-radius: var(--radius); text-align: center; font-size: var(--fs-s); color: var(--text-2); line-height: 1.45; }
 .empty-note strong { color: var(--text); font-weight: 600; }
-.empty-note .btn { justify-self: center; margin-top: 6px; }
+.empty-note .btn { justify-self: center; margin-top: 6px; min-height: var(--tap); }
+.empty-note-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.empty-note-actions .btn { margin-top: 6px; }
 .scope-note.wrap { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--radius-s); padding: 7px 12px; }
 .scope-note .scope-link { width: auto; height: auto; border-radius: 6px; padding: 2px 6px 2px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .scope-note .scope-link:hover { background: none; color: var(--text); }
@@ -376,6 +378,11 @@ p { margin: 0; text-wrap: pretty; }
 /* Under the open time-of-day menu: out of the way, so nothing shows through it. */
 body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .sky-chip { max-width: min(520px, 100%); height: var(--ctl-h); padding: 0 12px; gap: 8px; color: var(--text-2); font-weight: 500; }
+/* A phone: a long readout ("Sun below the horizon · set 2:48 PM / rises 8:33 AM") wraps to two lines, never cut off. */
+@media (max-width: 479px) {
+  .sky-chip { height: auto; min-height: var(--ctl-h); padding-block: 4px; }
+  .sky-chip .sky-summary { white-space: normal; line-height: 1.25; text-align: left; }
+}
 .sky-chip:hover { color: var(--text); }
 .sky-chip[aria-expanded='true'] { color: var(--text); border-color: var(--line-strong); }
 .sky-chip svg { flex: none; color: var(--danger); }
@@ -1242,6 +1249,10 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .getapp-done { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: var(--fs-l); margin: 0; }
 .getapp-done svg { flex: none; color: var(--ok); margin-top: 2px; }
 .getapp-hint { grid-column: 1 / -1; margin: 0; font-size: var(--fs-s); color: var(--text-2); }
+/* Version and SHA-256 under the download button: small, the full hash folded away. */
+.getapp-check { grid-column: 1 / -1; margin: 6px 0 0; }
+.getapp-check-more > summary { display: inline-flex; align-items: center; min-height: var(--tap); font-size: var(--fs-s); color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.getapp-hash { display: block; margin-top: 4px; font-size: var(--fs-xs); overflow-wrap: anywhere; user-select: all; }
 
 .getapp-others .section-sub { margin: 4px 0 14px; }
 .getapp-tiles { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1588,9 +1599,15 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .own-plan { display: grid; gap: 8px; margin-top: 12px; }
 .plan-group .own-plan { margin-top: 0; }
 .own-plan .btn { justify-content: flex-start; min-height: var(--tap); }
+/* Settings → My home: its buttons fit their words, like "Draw my floor plan" and "Move my lamps" below them. */
+.own-plan:not([data-compact]) > .btn, .own-plan:not([data-compact]) .own-plan-picture > .btn { justify-self: start; }
 .own-plan-picture { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-m); background: rgba(255, 236, 214, 0.04); border: 1px solid var(--line); }
 .own-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); font-size: var(--fs-s); }
 .own-plan-opacity { display: grid; gap: 2px; font-size: var(--fs-s); color: var(--text-2); }
+.own-plan-move { display: grid; gap: 4px; font-size: var(--fs-s); color: var(--text-2); }
+.own-plan-move-title { color: var(--text); font-weight: 600; }
+.own-plan-move-help { font-size: var(--fs-xs); }
+.own-plan-move-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .own-plan-opacity > span { display: flex; justify-content: space-between; }
 
 /* ---------- Use my own floor plan ---------- */

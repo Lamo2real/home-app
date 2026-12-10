@@ -93,7 +93,7 @@ export function PlanPage() {
   const importApi = useMemo(() => importApiFor(store.provider), [store]);
   useEffect(() => { void loadUnderlay(importApi); }, [importApi]);
   const { image: underlayImage, prefs: underlayPrefs } = useImportState();
-  const underlay = underlayImage && underlayPrefs.visible ? { ...underlayImage, opacity: underlayPrefs.opacity } : null;
+  const underlay = underlayImage && underlayPrefs.visible ? { ...underlayImage, opacity: underlayPrefs.opacity, offset: underlayPrefs.offset } : null;
 
   const warnings = useMemo(() => validate(layout), [layout]);
   const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);

@@ -4,7 +4,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { DOWNLOADS, buttonText, desktopOf, useRelease, type DesktopOS } from '../lib/downloads';
+import { DOWNLOADS, buttonText, desktopOf, shortHash, useRelease, useReleaseInfo, type DesktopOS } from '../lib/downloads';
 import {
   BROWSER_NAME, DEVICE_NAME, DEVICE_THING, DEVICES, OS_NAME, OS_THING, deviceLine, deviceOf, markDownloaded, useInstall,
   type Browser, type DeviceKind, type OS, type Platform,
@@ -298,6 +298,7 @@ export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: bo
         )}
       </div>
       <p className="getapp-hint">{d.note}</p>
+      {release === 'ready' && <FileCheck file={d.main.file} />}
       <p className="getapp-started" role="status" data-testid="getapp-started">
         {started ? "Your download has started. Can't find it? Look in your Downloads folder, or click the button again." : ''}
       </p>
@@ -308,6 +309,32 @@ export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: bo
         <p className="getapp-hint">
           For helpers who use the terminal: <code>chmod +x Lumen-linux.AppImage</code>. For the .deb file: <code>sudo apt install ./Lumen-linux.deb</code>.
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The version and the file's SHA-256 (docs/DESKTOP-APP.md), small, under the button: the start of the
+ * hash in the line, the whole hash folded away under "Check the file" for whoever wants to compare.
+ */
+function FileCheck({ file }: { file: string }) {
+  const info = useReleaseInfo();
+  const sum = info?.sha256[file];
+  if (!info || (!info.version && !sum)) return null;
+  return (
+    <div className="getapp-check" data-testid="getapp-check">
+      <p className="getapp-hint">
+        {info.version && <>Version {info.version}</>}
+        {info.version && sum && ' · '}
+        {sum && <>SHA-256: <code>{shortHash(sum)}</code></>}
+      </p>
+      {sum && (
+        <details className="getapp-check-more">
+          <summary>Check the file</summary>
+          <p className="getapp-hint">The SHA-256 of <code>{file}</code> is:</p>
+          <code className="getapp-hash">{sum}</code>
+        </details>
       )}
     </div>
   );

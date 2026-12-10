@@ -119,7 +119,9 @@ function SideRooms() {
           return (
             <div className="side-room" key={r.id} data-focused={!!layoutRoom && focus === layoutRoom}>
               <button className="side-room-btn" onClick={() => { navigate('/'); store.setFocusRoom(layoutRoom); }}
-                aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}>
+                aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}
+                title={layoutRoom ? undefined : `${r.name} isn’t on your floor plan yet. Match it in Settings, My home.`}
+                aria-describedby={layoutRoom ? undefined : `side-room-why-${r.id}`}>
                 <div className="side-room-name">{r.name}</div>
                 <div className="side-room-meta num">
                   <span className="glow-dots" aria-hidden="true">
@@ -130,7 +132,8 @@ function SideRooms() {
                   {on.length ? `${on.length} on` : 'Off'}
                 </div>
               </button>
-              <button className="switch small" role="switch" aria-checked={on.length > 0} aria-label={`${r.name} ${on.length ? 'off' : 'on'}`}
+              {!layoutRoom && <span className="sr-only" id={`side-room-why-${r.id}`}>{r.name} isn’t on your floor plan yet. Match it in Settings, My home.</span>}
+              <button className="switch small" role="switch" aria-checked={on.length > 0} aria-label={r.name}
                 onClick={() => store.setRoomOn(r.id, on.length === 0)} />
             </div>
           );

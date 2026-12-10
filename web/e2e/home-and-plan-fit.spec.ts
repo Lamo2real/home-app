@@ -1,0 +1,193 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+/**
+ * Things that must fit on every screen: the lamp buttons on the 3D home, the room names on the Plan,
+ * the live-sky chip, and the help when there is nothing to show yet. Demo home, no network.
+ */
+const SHOTS = 'review';
+mkdirSync(SHOTS, { recursive: true });
+const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return errors;
+}
+
+/** Waits until the lamp buttons stop moving (the camera has framed the home). */
+async function hotspotsSettled(page: Page) {
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  let last = '';
+  await expect.poll(async () => {
+    const now = await page.locator('.hotspot').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.transform).join('|'));
+    const same = now === last && now !== '';
+    last = now;
+    return same;
+  }, { intervals: [300, 300, 500, 500, 1000] }).toBe(true);
+}
+
+async function hotspotCentres(page: Page) {
+  return page.locator('.hotspot').evaluateAll((els) => els
+    .filter((e) => (e as HTMLElement).style.visibility !== 'hidden')
+    .map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') ?? '', x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+}
+
+test('every lamp button on the 3D home is on screen and none sits on another', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const sizes = isPhone(info) ? [{ width: 360, height: 780 }, { width: 375, height: 812 }, { width: 402, height: 874 }] : [page.viewportSize()!];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto('/?demo=1');
+    await hotspotsSettled(page);
+    const spots = await hotspotCentres(page);
+    expect(spots.length).toBeGreaterThan(5);
+    for (const s of spots) {
+      expect(s.x, `${s.name} at ${size.width}`).toBeGreaterThanOrEqual(0);
+      expect(s.x, `${s.name} at ${size.width}`).toBeLessThanOrEqual(size.width);
+      expect(s.y, `${s.name} at ${size.width}`).toBeGreaterThanOrEqual(0);
+      expect(s.y, `${s.name} at ${size.width}`).toBeLessThanOrEqual(size.height);
+    }
+    for (let i = 0; i < spots.length; i++) {
+      for (let j = i + 1; j < spots.length; j++) {
+        const d = Math.hypot(spots[i]!.x - spots[j]!.x, spots[i]!.y - spots[j]!.y);
+        expect(d, `${spots[i]!.name} / ${spots[j]!.name} at ${size.width}`).toBeGreaterThanOrEqual(47.5);
+      }
+    }
+    if (size.width === 402 || !isPhone(info)) await page.screenshot({ path: `${SHOTS}/fit-${info.project.name}-${size.width}.png` });
+  }
+});
+
+test('the live-sky readout is never cut off', async ({ page }) => {
+  await page.goto('/?demo=1');
+  const chip = page.locator('.sky-summary');
+  await expect(chip).toBeVisible();
+  const { sw, cw } = await chip.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+  expect(sw).toBeLessThanOrEqual(cw);
+  const box = (await page.locator('.sky-chip').boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+});
+
+test('an empty plan says what to do on Home, and lamps not on the plan too', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await expect(page.getByTestId('home-empty')).toHaveCount(0);
+
+  // Lamps not put on the plan: the note, the Plan, and the lamp list.
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.map(({ hueLightId: _h, ...f }) => f) })));
+  const note = page.getByTestId('home-empty');
+  await expect(note).toContainText('Put your lamps on the plan');
+  await expect(note.getByRole('button', { name: 'Use the lamp list' })).toBeVisible();
+
+  // No walls at all.
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] })));
+  await expect(note).toContainText('Your home isn’t drawn yet');
+  for (const name of ['Use my own floor plan', 'Draw my floor plan', 'Use the lamp list']) {
+    const b = (await note.getByRole('button', { name }).boundingBox())!;
+    expect(b.height, name).toBeGreaterThanOrEqual(48);
+  }
+  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible(); // the lamps still work
+  await page.screenshot({ path: `${SHOTS}/home-empty-${info.project.name}.png` });
+
+  // The sidebar's room buttons say why they can't show a room.
+  if (!isPhone(info)) {
+    const room = page.locator('.side-room-btn').first();
+    await expect(room).toBeDisabled();
+    await expect(room).toHaveAttribute('title', /isn’t on your floor plan yet/);
+    const why = await room.getAttribute('aria-describedby');
+    await expect(page.locator(`#${why}`)).toContainText('isn’t on your floor plan yet');
+  }
+
+  await note.getByRole('button', { name: 'Use the lamp list' }).click();
+  await expect(page).toHaveURL(/\/rooms/);
+  expect(errors).toEqual([]);
+});
+
+test('room names on the Plan are not covered by lamps or wall lengths', async ({ page }, info) => {
+  await page.goto('/plan?demo=1');
+  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await page.waitForTimeout(400);
+  const clashes = await page.evaluate(() => {
+    const out: string[] = [];
+    const labels = [...document.querySelectorAll<SVGTextElement>('.pl-room-label')].map((e) => ({ name: e.textContent ?? '', r: e.getBoundingClientRect() }));
+    const dims = [...document.querySelectorAll<SVGTextElement>('.pl-dim')].map((e) => ({ name: e.textContent ?? '', r: e.getBoundingClientRect() }));
+    const lamps = [...document.querySelectorAll<SVGCircleElement>('.pl-fixture .pl-hit-area')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, rad: r.width / 2 - 4 }; // the hit area is the symbol + 4
+    });
+    const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    for (const l of labels) {
+      for (const d of dims) if (hit(l.r, d.r)) out.push(`${l.name} / wall ${d.name}`);
+      for (const c of lamps) {
+        const x = Math.max(l.r.left, Math.min(c.x, l.r.right)), y = Math.max(l.r.top, Math.min(c.y, l.r.bottom));
+        if (Math.hypot(c.x - x, c.y - y) < c.rad - 1) out.push(`${l.name} / lamp`);
+      }
+    }
+    for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (hit(labels[i]!.r, labels[j]!.r)) out.push(`${labels[i]!.name} / ${labels[j]!.name}`);
+    return { out, count: labels.length };
+  });
+  await page.screenshot({ path: `${SHOTS}/plan-labels-${info.project.name}.png` });
+  expect(clashes.count).toBeGreaterThan(3);
+  expect(clashes.out).toEqual([]);
+});
+
+test('Settings, My home: its buttons all fit their words', async ({ page }) => {
+  await page.goto('/settings/home?demo=1');
+  const own = page.getByRole('button', { name: 'Use my own floor plan' });
+  const draw = page.getByRole('button', { name: 'Draw my floor plan' });
+  await expect(own).toBeVisible();
+  const a = (await own.boundingBox())!, b = (await draw.boundingBox())!;
+  const parent = (await own.locator('..').boundingBox())!;
+  expect(a.width).toBeLessThan(parent.width - 20);
+  expect(Math.abs(a.height - b.height)).toBeLessThan(1);
+  expect(a.height).toBeGreaterThanOrEqual(48);
+});
+
+test('a plan picture to trace starts centred on the home and moves by exact cm', async ({ page }, info) => {
+  await page.goto('/plan/import?demo=1');
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 800;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 800);
+    g.strokeStyle = '#111'; g.lineWidth = 12; g.strokeRect(100, 100, 1000, 600);
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.getByLabel('How long is the line?').fill('1040');
+  await page.getByRole('button', { name: 'Trace it by hand' }).click();
+  await expect(page).toHaveURL(/\/plan/);
+  const image = page.locator('image.pl-underlay');
+  await expect(image).toHaveCount(1);
+  await page.waitForTimeout(300);
+
+  // Centred on the walls already drawn (the sample home), not with its corner in the middle.
+  const centre = async () => page.evaluate(() => {
+    const img = document.querySelector('image.pl-underlay')!.getBoundingClientRect();
+    const walls = [...document.querySelectorAll('.pl-wall')].map((w) => w.getBoundingClientRect());
+    const l = Math.min(...walls.map((w) => w.left)), r = Math.max(...walls.map((w) => w.right));
+    const t = Math.min(...walls.map((w) => w.top)), b = Math.max(...walls.map((w) => w.bottom));
+    return { img: [img.x + img.width / 2, img.y + img.height / 2], walls: [(l + r) / 2, (t + b) / 2], scale: img.width };
+  });
+  const c0 = await centre();
+  expect(Math.abs(c0.img[0]! - c0.walls[0]!)).toBeLessThan(3);
+  expect(Math.abs(c0.img[1]! - c0.walls[1]!)).toBeLessThan(3);
+
+  // Move it with the exact fields under "Your own floor plan".
+  if (isPhone(info)) {
+    const expand = page.getByRole('button', { name: 'Expand the inspector' });
+    if (await expand.isVisible()) await expand.click();
+  }
+  const move = page.getByRole('group', { name: 'Move the picture' });
+  await move.scrollIntoViewIfNeeded();
+  const x = move.getByLabel('X', { exact: true });
+  const before = Number(await x.inputValue());
+  await x.fill(String(before + 100));
+  await x.press('Enter');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lumen.underlay') ?? '{}').offset);
+  expect(Math.round(saved[0] * 100)).toBe(before + 100);
+  await expect.poll(async () => (await centre()).img[0]! - c0.img[0]!).toBeGreaterThan(3); // 1 m to the right
+});

@@ -159,10 +159,10 @@ test('room switch on the Rooms page turns the room off and back on', async ({ pa
   await page.getByRole('button', { name: 'Evening' }).click();
   await settled(page);
   await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Rooms' }).click();
-  const sw = page.locator('main').getByRole('switch', { name: 'Kitchen off' });
+  const sw = page.locator('main').getByRole('switch', { name: 'Kitchen', exact: true });
   await sw.click();
   await settled(page);
-  await expect(page.locator('main').getByRole('switch', { name: 'Kitchen on' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('main').getByRole('switch', { name: 'Kitchen', exact: true })).toHaveAttribute('aria-checked', 'false');
 });
 
 test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ page }) => {

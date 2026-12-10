@@ -61,9 +61,14 @@ export function conditionLabel(sky: SkyResponse | null, sunShining: boolean): st
   return CONDITION[sky.condition] ?? null;
 }
 
-/** Hours and minutes in the device's own time zone and style (15:12, or 3:12 PM). */
+/**
+ * Hours and minutes in the device's own time zone and style: 15:12 and 08:41 on a 24-hour clock, 3:12 PM
+ * and 8:41 AM on a 12-hour one (no leading zero there, so the phone readout fits).
+ */
 export function clock(d: Date, locale?: string, timeZone?: string): string {
-  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', timeZone });
+  const cycle = new Intl.DateTimeFormat(locale, { hour: 'numeric', timeZone }).resolvedOptions().hourCycle;
+  const twelve = cycle === 'h11' || cycle === 'h12';
+  return d.toLocaleTimeString(locale, { hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', timeZone });
 }
 
 const compassWords: Record<CompassPoint, string> = {

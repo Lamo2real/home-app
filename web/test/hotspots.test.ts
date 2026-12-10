@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { spreadSpots } from '../src/lib/hotspots';
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+describe('lamp buttons never sit on top of each other', () => {
+  it('leaves buttons that are far enough apart where they are', () => {
+    const out = spreadSpots([{ id: 'a', x: 10, y: 10 }, { id: 'b', x: 100, y: 10 }]);
+    expect(out.get('a')).toEqual({ x: 10, y: 10 });
+    expect(out.get('b')).toEqual({ x: 100, y: 10 });
+  });
+
+  it('pushes close buttons apart to 48 px, each moving as little as the other', () => {
+    const out = spreadSpots([{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 120, y: 100 }]);
+    expect(dist(out.get('a')!, out.get('b')!)).toBeGreaterThanOrEqual(48);
+    expect(100 - out.get('a')!.x).toBeCloseTo(out.get('b')!.x - 120, 5);
+  });
+
+  it('parts buttons that are exactly on top of each other, and a cluster of four', () => {
+    const spots = [{ id: 'a', x: 200, y: 200 }, { id: 'b', x: 200, y: 200 }, { id: 'c', x: 210, y: 205 }, { id: 'd', x: 195, y: 190 }];
+    const out = spreadSpots(spots);
+    const p = [...out.values()];
+    for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) expect(dist(p[i]!, p[j]!)).toBeGreaterThanOrEqual(47.9);
+  });
+
+  it('keeps buttons inside the box', () => {
+    const out = spreadSpots([{ id: 'a', x: 30, y: 30 }, { id: 'b', x: 35, y: 30 }], 48, { l: 24, t: 24, r: 400, b: 400 });
+    for (const q of out.values()) { expect(q.x).toBeGreaterThanOrEqual(24); expect(q.y).toBeGreaterThanOrEqual(24); }
+    expect(dist(out.get('a')!, out.get('b')!)).toBeGreaterThanOrEqual(47.9);
+  });
+
+  it('a pinned button (being dragged) stays put and the other makes room', () => {
+    const out = spreadSpots([{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 110, y: 100 }], 48, undefined, 40, new Set(['a']));
+    expect(out.get('a')).toEqual({ x: 100, y: 100 });
+    expect(dist(out.get('a')!, out.get('b')!)).toBeGreaterThanOrEqual(48);
+  });
+});

@@ -1,9 +1,11 @@
-import { CircleAlert, Lamp, Sofa } from 'lucide-react';
+import { CircleAlert, Lamp, RotateCcw, Sofa } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { FixtureKind, HomeLayout } from '../../../../shared/contract';
 import { FURNITURE_CATALOG, LAMP_KINDS } from '../../lib/catalog';
+import { LIMITS } from '../../lib/layout-edit';
 import { itemLabel, itemSummary, patchItem, reviewItems, roomFlags, type ReviewItem } from '../../lib/import-merge';
 import type { ProposedFurniture, ProposedLamp } from '../../lib/layoutImport';
+import { CmField, DegField } from '../plan/fields';
 import { MiniPlan } from './MiniPlan';
 import type { RoomJob } from './TourStep';
 
@@ -17,15 +19,21 @@ export function ReviewStep(p: {
   layout: HomeLayout;
   jobs: Record<string, RoomJob>;
   onApply: (roomId: string, items: ReviewItem[]) => void;
+  /** Starts a new read of a failed room with the photos it kept. */
+  onRetry: (roomId: string, photoIds: string[]) => void;
   onDone: () => void;
+  /** A message about the last room added (some things could not be added). */
+  notice?: string | null;
 }) {
-  const roomIds = useMemo(() => p.layout.rooms.map((r) => r.id).filter((id) => p.jobs[id] && p.jobs[id]!.status !== 'running'), [p.layout.rooms, p.jobs]);
+  // Every room that was sent to be read, in plan order. A room being read again stays in its place.
+  const roomIds = useMemo(() => p.layout.rooms.map((r) => r.id).filter((id) => p.jobs[id]), [p.layout.rooms, p.jobs]);
   const [ri, setRi] = useState(0);
-  const [items, setItems] = useState<Record<string, ReviewItem[]>>(() => {
-    const out: Record<string, ReviewItem[]> = {};
-    for (const [id, j] of Object.entries(p.jobs)) if (j.status === 'done') out[id] = reviewItems(j.result);
-    return out;
-  });
+  // The owner's edits, per room; a room read again starts from its new result.
+  const [edited, setItems] = useState<Record<string, ReviewItem[]>>({});
+  const itemsOf = (id: string): ReviewItem[] => {
+    const j = p.jobs[id];
+    return edited[id] ?? (j?.status === 'done' ? reviewItems(j.result) : []);
+  };
   const [open, setOpen] = useState<string | null>(null);
   const uid = useId();
 
@@ -33,7 +41,7 @@ export function ReviewStep(p: {
   const room = p.layout.rooms.find((r) => r.id === roomId);
   const job = roomId ? p.jobs[roomId] : undefined;
   if (!roomId || !room || !job) return null;
-  const list = items[roomId] ?? [];
+  const list = itemsOf(roomId);
   const accepted = list.filter((i) => i.accepted).length;
 
   const next = () => {
@@ -41,7 +49,7 @@ export function ReviewStep(p: {
     if (ri + 1 < roomIds.length) setRi(ri + 1); else p.onDone();
   };
   const set = (key: string, fn: (it: ReviewItem) => ReviewItem) =>
-    setItems((m) => ({ ...m, [roomId]: (m[roomId] ?? []).map((it) => (it.key === key ? fn(it) : it)) }));
+    setItems((m) => ({ ...m, [roomId]: (m[roomId] ?? itemsOf(roomId)).map((it) => (it.key === key ? fn(it) : it)) }));
   const add = (all: boolean) => {
     const use = all ? list.map((i) => ({ ...i, accepted: true })) : list;
     p.onApply(roomId, use);
@@ -49,16 +57,39 @@ export function ReviewStep(p: {
   };
 
   const head = (
-    <p className="imp-tour-count" role="status"><strong>{room.name}</strong> {ri + 1} of {roomIds.length} rooms</p>
+    <>
+      <p className="imp-tour-count" role="status"><strong>{room.name}</strong> {ri + 1} of {roomIds.length} rooms</p>
+      {p.notice && <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {p.notice}</p>}
+    </>
   );
+
+  if (job.status === 'running') {
+    return (
+      <div className="imp-review">
+        {head}
+        <div className="imp-progress" role="status">
+          <div className="imp-progress-bar" aria-hidden="true"><span /></div>
+          <strong>Lumen is looking at your photos again</strong>
+          <p>This takes about 20 to 60 seconds.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (job.status === 'failed') {
     return (
       <div className="imp-review">
         {head}
         <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {job.error}</p>
-        <p className="imp-help">You can add this room's furniture and lamps in the Plan.</p>
-        <div className="imp-actions"><button className="btn primary large" onClick={next}>Next</button></div>
+        <p className="imp-help">{job.canRetry ? 'Try again, or add this room\'s furniture and lamps in the Plan.' : 'You can add this room\'s furniture and lamps in the Plan.'}</p>
+        <div className="imp-actions">
+          {job.canRetry && job.photoIds.length > 0 && (
+            <button className="btn primary large" onClick={() => { setItems(({ [roomId]: _old, ...rest }) => rest); p.onRetry(roomId, job.photoIds); }}>
+              <RotateCcw size={18} aria-hidden="true" /> Try again
+            </button>
+          )}
+          <button className={job.canRetry && job.photoIds.length ? 'btn large' : 'btn primary large'} onClick={next}>Next</button>
+        </div>
       </div>
     );
   }
@@ -116,19 +147,15 @@ export function ReviewStep(p: {
   );
 }
 
-/** "Tap to fix": the kind and exact sizes, in cm. */
+/** Sizes and heights the review accepts: the Plan editor's own ranges, in cm. */
+const SIZE_CM = LIMITS.size * 100;
+
+/**
+ * "Tap to fix": the kind and exact sizes, in cm. The same fields as the Plan, with the same ranges, so a
+ * size that does not fit is refused with the allowed range and the error sound, never silently changed.
+ */
 function ItemFields({ id, it, onPatch }: { id: string; it: ReviewItem; onPatch: (p: Partial<ProposedFurniture> | Partial<ProposedLamp>) => void }) {
-  const num = (label: string, value: number, set: (v: number) => void, unit = 'cm') => (
-    <label className="imp-field">
-      <span>{label}</span>
-      <span className="imp-cm-field">
-        <input className="input imp-input" inputMode="numeric" defaultValue={Math.round(value)} aria-label={`${label} in ${unit}`}
-          onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && v >= 0) set(v); else e.target.value = String(Math.round(value)); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-        <span aria-hidden="true">{unit}</span>
-      </span>
-    </label>
-  );
+  const toCm = (metres: number) => Math.round(metres * 100);
   if (it.type === 'furniture') {
     const f = it.item;
     const [w, h, d] = f.sizeCm;
@@ -140,10 +167,12 @@ function ItemFields({ id, it, onPatch }: { id: string; it: ReviewItem; onPatch: 
             {FURNITURE_CATALOG.map((c) => <option key={c.kind} value={c.kind}>{c.label}</option>)}
           </select>
         </label>
-        {num('Width', w, (v) => onPatch({ sizeCm: [v, h, d] }))}
-        {num('Depth', d, (v) => onPatch({ sizeCm: [w, h, v] }))}
-        {num('Height', h, (v) => onPatch({ sizeCm: [w, v, d] }))}
-        {num('Turned', f.rotation ?? 0, (v) => onPatch({ rotation: v }), '°')}
+        <CmField label="Width" value={cm(w)} min={1} max={SIZE_CM} onCommit={(v) => onPatch({ sizeCm: [toCm(v), h, d] })} />
+        <CmField label="Depth" value={cm(d)} min={1} max={SIZE_CM} onCommit={(v) => onPatch({ sizeCm: [w, h, toCm(v)] })} />
+        <CmField label="Height" value={cm(h)} min={1} max={SIZE_CM} onCommit={(v) => onPatch({ sizeCm: [w, toCm(v), d] })} />
+        <CmField label="Off the floor" value={cm(f.position[1])} min={0} max={SIZE_CM}
+          onCommit={(v) => onPatch({ position: [f.position[0], toCm(v), f.position[2]] })} />
+        <DegField label="Turned" value={f.rotation ?? 0} onCommit={(v) => onPatch({ rotation: v })} />
       </div>
     );
   }
@@ -156,7 +185,8 @@ function ItemFields({ id, it, onPatch }: { id: string; it: ReviewItem; onPatch: 
           {LAMP_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
         </select>
       </label>
-      {num('Height', l.position[1], (v) => onPatch({ position: [l.position[0], v, l.position[2]] }))}
+      <CmField label="Height" value={cm(l.position[1])} min={0} max={SIZE_CM}
+        onCommit={(v) => onPatch({ position: [l.position[0], toCm(v), l.position[2]] })} />
     </div>
   );
 }

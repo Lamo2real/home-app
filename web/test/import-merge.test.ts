@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import { emptyLayout } from '../src/lib/layout-edit';
-import { applyRoomFill, flagsFor, itemSummary, patchItem, planToLayout, reviewItems, roomFlags } from '../src/lib/import-merge';
+import { applyRoomFill, flagsFor, itemSummary, patchItem, planToLayout, reviewItems, roomCeilingCm, roomFlags } from '../src/lib/import-merge';
+import { doneText } from '../src/ui/import/ImportPage';
 import type { PlanResult, RoomResult } from '../src/lib/layoutImport';
 
 const PLAN: PlanResult = {
@@ -136,5 +137,36 @@ describe('room proposal into the layout', () => {
     const l = emptyLayout();
     const items = reviewItems(ROOM).map((it) => ({ ...it, accepted: false }));
     expect(applyRoomFill(l, 'x', items).layout).toBe(l);
+  });
+});
+
+describe('room read: the ceiling height sent', () => {
+  const room = { id: 'r', name: 'Hall', archetype: 'hallway' as const, polygon: [[0, 0], [4, 0], [4, 3], [0, 3]] as [number, number][] };
+  const withWalls = (walls: HomeLayout['walls']): HomeLayout => ({ ...emptyLayout('x'), rooms: [room], walls });
+
+  it('uses the highest wall along the room, in whole cm', () => {
+    const l = withWalls([
+      { a: [0, 0], b: [4, 0], height: 2.8 },
+      { a: [4, 0], b: [4, 3], height: 2.6 },
+      { a: [10, 0], b: [14, 0], height: 4.0 }, // another room's wall
+    ]);
+    expect(roomCeilingCm(l, 'r')).toBe(280);
+  });
+
+  it('falls back to the default wall height and stays within 200 to 500 cm', () => {
+    expect(roomCeilingCm(withWalls([]), 'r')).toBe(250);
+    expect(roomCeilingCm(withWalls([{ a: [0, 0], b: [4, 0], height: 9 }]), 'r')).toBe(500);
+    expect(roomCeilingCm(withWalls([{ a: [0, 0], b: [4, 0], height: 1.2 }]), 'r')).toBe(200);
+    expect(roomCeilingCm(withWalls([{ a: [0, 0], b: [4, 0] }]), 'r')).toBe(250);
+  });
+});
+
+describe('the last screen of the import', () => {
+  it('says so when no photo could be read', () => {
+    const failed = { status: 'failed' as const, error: 'x', photoIds: ['p'], canRetry: true };
+    expect(doneText({ a: failed, b: failed }, false)).toBe('Lumen could not read your photos. You can add furniture in the Plan.');
+    expect(doneText({ a: failed, b: { status: 'done', result: { kind: 'room', units: 'cm', roomId: 'b', furniture: [], lamps: [], flags: [], notes: '' } } }, false))
+      .toBe('Everything can still be moved and changed in the Plan.');
+    expect(doneText({}, true)).toBe('You can add furniture and lamps in the Plan any time.');
   });
 });

@@ -367,7 +367,59 @@ export async function createHouse(
     const portrait = camera.aspect < 0.9;
     const longX = size.x >= size.z;
     const azimuth = portrait === longX ? -0.62 + Math.PI / 2 : -0.62;
-    return viewFor(center, Math.hypot(size.x, size.z) * (portrait ? 0.86 : 0.8), portrait ? 0.78 : 0.86, azimuth);
+    const polar = portrait ? 0.78 : 0.86;
+    const v = viewFor(center, Math.hypot(size.x, size.z) * (portrait ? 0.86 : 0.8), polar, azimuth);
+    // The whole home and every lamp must be on screen and clear of the bars (a phone in portrait
+    // crops the turned footprint otherwise): move back until they all project inside.
+    if (bounds.isEmpty()) return v;
+    const pts: THREE.Vector3[] = [];
+    for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) pts.push(new THREE.Vector3(x, y, z));
+    for (const [, f] of views) pts.push(f.source.clone());
+    const dist = fitDistance(center, polar, azimuth, v.pos.distanceTo(center), pts);
+    controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
+    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
+  }
+
+  /**
+   * Where the home has to fit, in canvas pixels: under the top bar and the sky row, above the scene bar,
+   * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable.
+   */
+  function fitInsets(w: number) {
+    const phone = w < 768;
+    const top = 12 + 48 + 8 + 48 + 8; // S1 + top bar + S6 + sky row + S6
+    const bottom = phone ? 12 + 48 + 8 : 12 + 60 + 8; // S9 + scene bar (chips on the phone) + S6
+    const m = 24;
+    return { l: m, r: m, t: top + m, b: bottom + m };
+  }
+
+  const fitCam = new THREE.PerspectiveCamera();
+  const fitV = new THREE.Vector3();
+  /** The smallest distance (not less than `base`) at which every point projects inside the free area. */
+  function fitDistance(center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[]): number {
+    const w = renderer.domElement.clientWidth || el.clientWidth;
+    const h = renderer.domElement.clientHeight || el.clientHeight;
+    if (!w || !h) return base;
+    const ins = fitInsets(w);
+    if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
+    fitCam.copy(camera);
+    const fits = (d: number) => {
+      fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
+      fitCam.lookAt(center);
+      fitCam.updateMatrixWorld();
+      for (const p of pts) {
+        fitV.copy(p).project(fitCam);
+        if (fitV.z > 1) return false;
+        const x = (fitV.x * 0.5 + 0.5) * w, y = (-fitV.y * 0.5 + 0.5) * h;
+        if (x < ins.l || x > w - ins.r || y < ins.t || y > h - ins.b) return false;
+      }
+      return true;
+    };
+    if (fits(base)) return base;
+    let lo = base, hi = base * 1.5;
+    for (let i = 0; i < 8 && !fits(hi); i++) { lo = hi; hi *= 1.5; }
+    if (!fits(hi)) return hi;
+    for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    return hi;
   }
 
   function viewFor(center: THREE.Vector3, span: number, polar: number, azimuth: number) {

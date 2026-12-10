@@ -12,11 +12,22 @@ piece stays fully editable afterwards (see the full-control rule).
 
 1. **Add your floor plan.**
    - A photo or file of the plan: JPG, PNG, HEIC or PDF (first page).
+     - A PDF's first page is drawn in the browser with pdf.js (free, loaded only when a PDF is added)
+       at 2048 px on the long side, then re-encoded like a photo. A locked or broken PDF gets "Open it,
+       take a screenshot of the plan, and add that."
+     - A HEIC opens where the browser can decode it (Safari on iPhone, iPad and Mac). Chrome, Edge,
+       Firefox and Windows have no HEIC decoder, and every free one for the page needs `eval` or
+       WebAssembly, which the site's CSP (`script-src 'self'`) does not allow. There the owner reads
+       "This browser can't open HEIC photos. Add it from an iPhone or a Mac (Safari), or take a
+       screenshot of it and add that." (iPhones hand the page a JPEG anyway when a photo is picked.)
    - Then one known measurement for scale: "Draw a line over something you know the length of, and
      type it in cm". This defaults to the longest outside wall.
 2. **Lumen reads the plan** (about 20–60 s, with a progress card). It proposes outer walls, inner
    walls, doors, windows and rooms with names, all in cm.
    - The owner sees the proposal over the plan image, adjusts it, and taps **Use this layout**.
+     Adjusting here means: rename a room, change its type, and leave rooms or walls out. Exact changes
+     (moving wall ends, wall length and thickness, doors and windows) are made in the Plan right after
+     **Use this layout**, with the plan picture shown underneath, where every piece has cm fields.
    - The current layout is kept as a backup, with "Undo / go back to my old layout".
    - The plan image stays as a faint underlay in the Plan editor, with an on/off toggle, for tracing.
 3. **Photo tour.** For each room, Lumen shows a small plan with a "stand here" dot and an arrow for
@@ -30,10 +41,19 @@ piece stays fully editable afterwards (see the full-control rule).
    - a kind from Lumen's existing catalog
    - width, depth and height in cm
    - position and rotation against the walls
-   - a colour or material
+   - a colour or material, shown in the review to help tell items apart. The layout does not store
+     colour or material yet (`Furniture` in CONTRACT.md has no such field), so the 3D view draws each
+     kind in its own default materials.
    - lamps it sees, mapped to the 11 light types
 
    The owner reviews room by room (Accept all / tap an item to fix / remove), then the 3D view updates.
+   "Tap an item to fix" uses the Plan's own cm fields and ranges: a size that does not fit is refused
+   with the allowed range and the error sound, never silently changed. Anything that still cannot be
+   added is counted and said ("1 thing could not be added. You can add it in the Plan.").
+   Every room that was sent to be read is in the review, failed ones too: the reason, then **Try again**
+   (a new job with the photos the room kept) unless the scan's room-read limit was reached. When every
+   read failed, the last screen says "Lumen could not read your photos. You can add furniture in the Plan."
+   Each room read sends `ceilingCm`: the highest wall along the room (250 cm when there are none), 200–500.
 
 ## Backend
 
