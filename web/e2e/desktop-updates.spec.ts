@@ -116,7 +116,7 @@ for (const os of Object.keys(UAS) as Desk[]) {
     await expect(card).not.toContainText('Download again');
     await expect(card.getByTestId('getapp-started')).toHaveText("Your download has started. Can't find it? Look in your Downloads folder, or click the button again.");
     const row = page.getByTestId('side-downloaded');
-    await expect(row).toContainText('Lumen is on this computer');
+    await expect(row).toContainText('On this computer');
     const again = row.getByRole('link', { name: 'Download again' });
     await expect(again).toHaveAttribute('href', `${RELEASE}/${file}`);
     await expect(page.locator('.side-getapp')).toHaveCount(0);

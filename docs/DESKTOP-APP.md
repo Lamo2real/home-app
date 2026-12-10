@@ -107,7 +107,7 @@ On macOS 15 and later, right-click → Open no longer skips this step. Show the 
   never shown. This is the owner's main requirement.
 - **In the browser on a machine that downloaded the app:** after the owner clicks a download, the browser
   remembers it (`lumen.install.downloaded` = `{ os, at }`). The nudges stop: no welcome card and no
-  reminders. The sidebar item turns into a quiet "Lumen is on this computer" row, with a small
+  reminders. The sidebar item turns into a quiet "On this computer" row, with a small
   "Download again" link on the same row.
 - A web page can't reliably tell whether the native app is installed, so the offer isn't hidden more
   aggressively than that.
@@ -134,7 +134,7 @@ the browser's File menu, which they don't want. The rules are now strict:
   small line under it says "Your download has started. Can't find it? Look in your Downloads folder, or
   click the button again."
 - **The sidebar item** says "Download Lumen for Mac" with a download icon on one line, and never wraps
-  or truncates. After a download it becomes "Lumen is on this computer", with "Download again" as a
+  or truncates. After a download it becomes "On this computer", with "Download again" as a
   small secondary link on the same row.
 - **Phones and tablets keep the right path for their OS:** iPhone and iPad use Add to Home Screen,
   Android uses Install (that OS's compatible format).

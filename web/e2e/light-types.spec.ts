@@ -42,7 +42,8 @@ async function homeArea(page: Page) {
 
 async function openPanel(page: Page) {
   const expand = page.getByRole('button', { name: 'Expand the inspector' });
-  if (await expand.isVisible()) await expand.click();
+  // The sheet may expand by itself as the selection lands; then the button is gone and that is fine.
+  if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {});
 }
 
 async function pickLamp(page: Page, label: string) {

@@ -1518,7 +1518,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pic-drag > svg { transform: rotate(90deg); }
 .pic-drag .pic-item { display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; background: rgba(255, 236, 214, 0.08); color: var(--text-2); }
 
-/* One row, never wrapping or overlapping: icon, "Lumen is on this computer", and the small "Download again"
+/* One row, never wrapping or overlapping: icon, "On this computer", and the small "Download again"
    link at the end. It reaches 8 px into the sidebar's side padding to fit; the narrow sidebar (264 px) drops
    the icon. */
 .side-downloaded {
