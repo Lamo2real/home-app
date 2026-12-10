@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-RS-001 · Rooms page · Motion</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; flex: none; transform-origin: 50% 50%;
+    background: #fff; --sans: Arimo, Helvetica, Arial, sans-serif; font-family: var(--sans); }
+  .ground { position: absolute; inset: 0; background: #fff; }
+  .dw-cam { position: absolute; left: 0; top: 0; width: 1900px; height: 1060px; transform-origin: 0 0; will-change: transform; }
+  .dw-cam svg { position: absolute; left: 100px; top: 0; width: 1700px; height: 1060px; overflow: visible; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+  .ghost { stroke: #888; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage" role="img" aria-label="Animated dimensional drawing UI-RS-001, rooms page: the room panel plan draws in, the layer stack lifts into an exploded view, then the full sheet with details and tables resolves."></div></div>
+<script>
+/* Kit shim (same API as Claude Motion / the headless player). */
+var SCENES = {};
+var kit = (function () {
+  const stage = document.getElementById('stage');
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const eo = x => 1 - Math.pow(1 - x, 3);
+  const ei = x => x * x * x;
+  const eio = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  return { seg, lerp, eo, ei, eio, clamp01, stage, width: 1920, height: 1080,
+    h: s => { const d = document.createElement('div'); d.innerHTML = s.trim(); return d.firstElementChild; },
+    css: s => { const st = document.createElement('style'); st.textContent = s; stage.appendChild(st); },
+    scene: (id, o) => { SCENES[id] = o; } };
+})();
+
+/* The sheet builder, verbatim from rooms-scenes.html (sheet 1). */
+function buildSheet() {
+
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+/* ===================================================== SHEET 1 · ROOMS */
+begin('s1');
+title(30, 40, 'Notes', 'Rooms page · room panel · light row');
+notes(30, 72, 440, [
+  [0, 'All codes resolve in the tables at right. Phone = 402 vw (one column); desktop = 1512 vw (two columns).'],
+  [0, 'Panel height closes: HP = 2·B + S6 + HD + S9 + H3 + S10 + N·H5 + S7 = 126.1 + 64.5·N. REV A N=1 190.6; rev B HP = 2·B + S6 + HD + S9 + H3 + S10 + N·H5 + S7 = 140.1 + 65·N (N=4 400.1 ✓).'],
+  [1, 'Room switch Z2 = 51 × 31 with a ::before hit box 51 × T1 48. ✓'],
+  [2, 'Light-row switch is Z2 51 × 31 too (hit 51 × 48); both switches share one centre line (x 343.5 P). ✓'],
+  [3, 'Brightness slider H3 = T1 48, thumb 6 × 36 = H3 − 2·6. ✓'],
+  [4, 'Light-row button H4 = T1 48 and FILLs the row (grid 1fr auto, spacer gone); S11 8 → H5 = 65. ✓'],
+  [5, '"All off" action H1 = T1 48. ✓'],
+  [6, 'Panel bottom inset S7 + S11 = 8 + 8 = 16 = S6. ✓'],
+  [7, 'Page inset S1 = max(S1, safe-area-inset-left/right) at every breakpoint. ✓'],
+]);
+
+// ---- page layout schematics (under notes)
+title(30, 390, 'Page layout', 'Scale 0.25:1 phone · 0.17:1 desktop · schematic');
+{ // phone
+  const k = 0.25, x = 40, y = 440, W = 402 * k, H = 874 * k;
+  rect(x, y, W, H, 14, 'obj');
+  hatch(x, y + H - 64 * k, W, 64 * k, 0);
+  txt(x + W / 2, y + H - 7, 'TAB BAR · H 64 + SAFE-B', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  const ix = x + 16 * k, iw = W - 32 * k;
+  slot(ix, y + 28 * k, iw, 68 * k, 'PAGE HEAD');
+  rect(ix, y + 118 * k, iw, 190 * k, 22 * k, 'inset');
+  rect(ix, y + 320 * k, iw, 120 * k, 22 * k, 'inset');
+  rect(ix, y + 452 * k, iw, 150 * k, 22 * k, 'inset');
+  txt(ix + iw / 2, y + 118 * k + 30, 'PANEL', 'sl', { 'text-anchor': 'middle' });
+  dimH(x, ix, y + H + 12, y + H, y + H, 'S1', { below: true, dx: -12 });
+  dimH(x, x + W, y + H + 36, y + H, y + H, 'W 402', { below: true });
+  dimV(y, y + 28 * k, x + W + 16, x + W, null, 'S2+S3', { side: 'r' });
+  dimV(y + 96 * k, y + 118 * k, x + W + 16, null, x + W, 'S4', { side: 'r' });
+  dimV(y + 308 * k, y + 320 * k, x + W + 16, null, x + W, 'S5', { side: 'r' });
+  txt(x + W / 2, y + H + 62, '1 COLUMN · FILL', 'sl', { 'text-anchor': 'middle' });
+}
+{ // desktop
+  const k = 0.17, x = 200, y = 440, W = 1512 * k, H = 982 * k, sb = 288 * k;
+  rect(x, y, W, H, 8, 'obj');
+  hatch(x, y, sb, H); txt(x + sb / 2, y + H / 2, 'SIDEBAR', 'sl', { 'text-anchor': 'middle', transform: `rotate(-90 ${x + sb / 2} ${y + H / 2})` });
+  const ix = x + (340 - 0) * k, iw = 1120 * k;
+  slot(ix, y + 48 * k, iw, 80 * k, 'PAGE HEAD');
+  const cw = 554 * k;
+  rect(ix, y + 150 * k, cw, 384 * k, 22 * k, 'inset'); rect(ix + cw + 12 * k, y + 150 * k, cw, 384 * k, 22 * k, 'inset');
+  rect(ix, y + 546 * k, cw, 255 * k, 22 * k, 'inset'); rect(ix + cw + 12 * k, y + 546 * k, cw, 255 * k, 22 * k, 'inset');
+  dimH(ix, ix + iw, y - 10, y + 48 * k, y + 48 * k, 'MW 1120 · CENTRED');
+  dimH(x, x + sb, y + H + 14, y + H, y + H, 'SB', { below: true });
+  dimH(ix, ix + cw, y + H + 14, y + 801 * k, y + 801 * k, 'COL · FLEX', { below: true });
+  txt(x + W / 2, y + H + 44, '2 COLUMNS ≥ 900 · 3 COLUMNS ≥ 1700', 'sl', { 'text-anchor': 'middle' });
+}
+
+// ---- PLAN VIEW: room panel, scale 1:1, N = 3
+const PX = 610, PY = 130, PW = 370;
+title(PX, 48, 'Plan view · room panel', 'Scale 1:1 · phone width · N = 3 rows');
+{
+  const B = 1, S6 = 16, HD = 42.1, S9 = 14, H3 = 34, S10 = 10, H5 = 64.5, S7 = 8, N = 3;
+  const HP = 2 * B + S6 + HD + S9 + H3 + S10 + N * H5 + S7;
+  const x0 = PX, y0 = PY, cx0 = PX + B + S6, cx1 = PX + PW - B - S6;
+  rect(x0, y0, PW, HP, 22, 'obj');
+  const hy = y0 + B + S6;
+  // head
+  const swW = 51, swH = 31, swx = cx1 - swW, hcy = hy + HD / 2;
+  slot(cx0, hy, swx - 12 - cx0, 21.3, 'TITLE SLOT · FLEX');
+  slot(cx0, hy + 23.3, swx - 12 - cx0, 18.8, 'META SLOT · FLEX');
+  rect(swx, hcy - swH / 2, swW, swH, swH / 2, 'hug'); circ(swx + swW - 15.5, hcy, 13.5, 'objf', { 'stroke-width': 0.9 });
+  rect(swx, hcy - 24, swW, 48, 0, 'ghost');
+  nb(swx - 8, hcy - 26, 1);
+  // slider
+  const sy = hy + HD + S9;
+  rect(cx0, sy, cx1 - cx0, H3, 12, 'inset');
+  rect(cx0, sy, (cx1 - cx0) * 0.55, H3, 12, 'hug');
+  rect(cx0 + (cx1 - cx0) * 0.55 - 3, sy + 6, 6, 22, 3, 'objf', { 'stroke-width': 1 });
+  txt(cx0 + 10, sy + H3 / 2 + 3, 'TRACK · FILL', 'sl');
+  rect(cx0, sy + H3 / 2 - 24, cx1 - cx0, 48, 0, 'ghost');
+  nb(cx1 + 14, sy + 6, 3);
+  // rows
+  let ry = sy + H3 + S10;
+  line(cx0, ry, cx1, ry, 'thin'); ry += 1;
+  for (let i = 0; i < N; i++) {
+    const top = ry + i * H5, c = top + 10 + 43.5 / 2;
+    rect(cx0, c - 14, 28, 28, 9, 'hug');
+    slot(cx0 + 40, top + 10, 78, 21.8, 'NAME · HUG');
+    slot(cx0 + 40, top + 10 + 25, 66, 14, 'META · HUG');
+    slot(cx0 + 130, top + 10, cx1 - 40 - 12 - cx0 - 130, 43.5, i === 0 ? 'SPACER · 1FR' : '');
+    rect(cx1 - 40, c - 12, 40, 24, 12, 'hug'); circ(cx1 - 12, c, 10, 'objf', { 'stroke-width': 0.9 });
+    if (i < N - 1) line(cx0, top + H5 - 1, cx1, top + H5 - 1, 'thin');
+    if (i === 0) { rect(cx0, top + 10, 118, 43.5, 0, 'ghost'); nb(cx0 + 124, top + 6, 4); nb(cx1 - 50, c - 18, 2); }
+  }
+  // centre lines
+  line(swx + swW / 2, hy - 30, swx + swW / 2, y0 + HP + 10, 'cl');
+  line(cx1 - 20, hy - 30, cx1 - 20, y0 + HP + 10, 'cl');
+  // top chain
+  dimH(x0, cx0, y0 - 18, y0, hy, 'B+S6', { dx: -14 });
+  dimH(cx0, swx - 12, y0 - 18, hy, hy, 'HEAD · FLEX');
+  dimH(swx - 12, swx, y0 - 18, hy, hcy - swH / 2, 'S8', { dy: -10 });
+  dimH(swx, swx + swW, y0 - 18, hcy - swH / 2, hcy - swH / 2, 'Z2W');
+  dimH(cx1, x0 + PW, y0 - 18, hy, y0, 'S6', { dx: 10 });
+  dimH(x0, x0 + PW, y0 - 44, y0, y0, 'W · FILL · 370 PH / 554 DT');
+  // left region chain
+  const L = x0 - 26;
+  dimV(y0, hy, L, x0, null, 'B+S6', { side: 'l' });
+  dimV(hy, hy + HD, L, null, null, 'HD · HUG', { side: 'l' });
+  dimV(hy + HD, sy, L, null, null, 'S9', { side: 'l' });
+  dimV(sy, sy + H3, L, null, null, 'H3', { side: 'l' });
+  dimV(sy + H3, sy + H3 + S10, L, null, null, 'S10', { side: 'l' });
+  dimV(sy + H3 + S10, y0 + HP - S7 - B, L, null, null, 'N·H5', { side: 'l' });
+  dimV(y0 + HP - S7 - B, y0 + HP, L, null, null, 'S7+B', { side: 'l' });
+  dimV(y0, y0 + HP, L - 70, x0, x0, 'HP (REF 319.6 · N=3)');
+  // right row chain (row 1)
+  const R = x0 + PW + 30, rt = ry;
+  dimV(rt, rt + 10, R, cx1, null, 'S11', { side: 'r' });
+  dimV(rt + 10, rt + 53.5, R, null, null, 'H4', { side: 'r' });
+  dimV(rt + 53.5, rt + 63.5, R, null, null, 'S11', { side: 'r' });
+  dimV(rt, rt + 64.5, R + 50, null, null, 'H5', { side: 'r' });
+  dimV(hcy - swH / 2, hcy + swH / 2, R, swx + swW, null, 'Z2H', { side: 'r' });
+  dimV(sy, sy + H3, R, cx1, null, 'H3', { side: 'r' });
+  // bottom chain (row 2 contents)
+  const by = y0 + HP + 26, r2 = ry + H5;
+  dimH(cx0, cx0 + 28, by, r2 + 40, r2 + 40, 'Z1', { below: true });
+  dimH(cx0 + 28, cx0 + 40, by, r2 + 40, r2 + 40, 'S12', { below: true, dy: 12 });
+  dimH(cx0 + 40, cx0 + 118, by, null, null, 'HUG', { below: true });
+  dimH(cx0 + 118, cx0 + 130, by, null, null, 'S12', { below: true, dy: 12 });
+  dimH(cx0 + 130, cx1 - 52, by, null, null, '1FR · FLEX', { below: true });
+  dimH(cx1 - 52, cx1 - 40, by, null, null, 'S12', { below: true, dy: 12 });
+  dimH(cx1 - 40, cx1, by, r2 + 44, r2 + 44, 'Z3W', { below: true });
+  // radius callouts
+  rad(x0, y0 + HP, 22, 'bl', 'R1', 30);
+  rad(cx0, sy + H3, 12, 'bl', 'R3', 26);
+  callout(cx0 + 2, ry + 22, x0 - 120, ry + 150, 'R5 · Z1 ORB', 'l');
+  callout(swx + 4, hcy - 12, swx + 70, y0 - 70, 'R6 = Z2H ÷ 2', 'r');
+  nb(x0 + PW - 12, y0 + HP + 14, 6);
+  // detail refs
+  detailRef(swx + swW / 2, hcy, 34, 'DETAIL A', x0 + PW + 110, y0 - 40);
+  detailRef(cx0 + 60, sy + H3 / 2, 28, 'DETAIL B', x0 - 80, sy - 30);
+  detailRef(x0 + 14, y0 + 14, 22, 'DETAIL C', x0 - 60, y0 - 70);
+}
+
+// ---- DETAIL A: switches 3:1 with touch target
+{
+  const x = 1200, y = 120, k = 2.4;
+  title(x, y - 30, 'Detail A · switches', 'Scale 2.4:1 · drawn vs hit area');
+  // Z2
+  const w = 51 * k, h = 31 * k, cy = y + 80;
+  rect(x, cy - h / 2, w, h, h / 2, 'hug'); circ(x + w - 15.5 * k, cy, 13.5 * k, 'objf');
+  rect(x, cy - 24 * k, w, 48 * k, 0, 'ghost');
+  line(x - 8, cy, x + w + 8, cy, 'cl');
+  dimH(x, x + w, cy - 24 * k - 14, cy - 24 * k, cy - 24 * k, 'Z2W 51');
+  dimV(cy - h / 2, cy + h / 2, x - 16, x, x, 'Z2H 31', { side: 'l' });
+  dimV(cy - 24 * k, cy + 24 * k, x + w + 18, x + w, x + w, 'T1', { side: 'r' });
+  dimV(cy - h / 2 + 2 * k, cy - h / 2 + 2 * k + 27 * k, x + w + 54, null, null, 'K 27', { side: 'r' });
+  txt(x + w / 2, cy + 24 * k + 16, 'ROOM · MEAS HIT 48 ✓', 'sl', { 'text-anchor': 'middle' }); nb(x + w / 2 - 70, cy + 24 * k + 13, 1);
+  // Z3
+  const x2 = x + 300, cy2 = cy, w2 = 40 * k, h2 = 24 * k;
+  rect(x2, cy2 - h2 / 2, w2, h2, h2 / 2, 'hug'); circ(x2 + w2 - 12 * k, cy2, 10 * k, 'objf');
+  rect(x2 - 4 * k, cy2 - 24 * k, 48 * k, 48 * k, 0, 'ghost');
+  rect(x2, cy2 - h / 2, w, h, h / 2, 'phantom');
+  dimH(x2, x2 + w2, cy2 + 24 * k + 14, cy2 + h2 / 2, cy2 + h2 / 2, 'Z3W 40', { below: true });
+  dimV(cy2 - h2 / 2, cy2 + h2 / 2, x2 - 30, x2 - 4 * k, x2 - 4 * k, 'Z3H 24', { side: 'l' });
+  dimV(cy2 - 24 * k, cy2 + 24 * k, x2 + w + 18, x2 + w, x2 + w, 'T1', { side: 'r' });
+  txt(x2 + w / 2, cy2 + 24 * k + 44, 'ROW · NOW Z2 51 × 31 (PHANTOM) ✓', 'sl', { 'text-anchor': 'middle' }); nb(x2 + w / 2 - 128, cy2 + 24 * k + 41, 2);
+}
+
+// ---- DETAIL B: slider 2:1
+{
+  const x = 560, y = 640, k = 2;
+  title(x, y, 'Detail B · brightness slider', 'Scale 2:1 · track, thumb, hit');
+  const ty = y + 70, w = 200, h = 34 * k;
+  rect(x, ty, w, h, 12 * k, 'inset'); rect(x, ty, w * 0.55, h, 12 * k, 'hug');
+  const tx = x + w * 0.55 - 3 * k; rect(tx, ty + 6 * k, 6 * k, 22 * k, 3 * k, 'objf');
+  rect(x, ty + h / 2 - 24 * k, w, 48 * k, 0, 'ghost');
+  line(x - 10, ty + h / 2, x + w + 10, ty + h / 2, 'cl');
+  dimV(ty, ty + h, x - 14, x, x, 'H3 34', { side: 'l' });
+  dimV(ty + h / 2 - 24 * k, ty + h / 2 + 24 * k, x + w + 16, x + w, x + w, 'T1 48', { side: 'r' });
+  dimV(ty, ty + 6 * k, tx + 6 * k + 16, tx + 6 * k, null, 'TI 6', { side: 'r' });
+  dimV(ty + 6 * k, ty + 28 * k, tx - 18, tx, tx, 'TH 22', { side: 'l' });
+  dimH(tx, tx + 6 * k, ty + h + 48 + 14, ty + 28 * k, ty + 28 * k, 'TW 6', { below: true });
+  rad(x, ty, 12 * k, 'tl', 'R3 12', 22);
+  txt(x, ty + h + 92, 'SYS: H3 = T1 · TH = H3 − 2·6 = 36', 'sl'); nb(x + 230, ty + h + 89, 3);
+}
+
+// ---- DETAIL C: nested corner 4:1
+{
+  const x = 880, y = 640, k = 4;
+  title(x, y, 'Detail C · nested corner', 'Scale 4:1 · shared centre');
+  const ox = x + 10, oy = y + 40, R1 = 22 * k, B = 1 * k, S6 = 16 * k, R2 = 5 * k;
+  const ext = 150;
+  el('path', { d: `M${ox},${oy + ext} V${oy + R1} A${R1},${R1} 0 0 1 ${ox + R1},${oy} H${ox + ext}`, class: 'obj' });
+  el('path', { d: `M${ox + B},${oy + ext} V${oy + R1} A${R1 - B},${R1 - B} 0 0 1 ${ox + R1},${oy + B} H${ox + ext}`, class: 'thin' });
+  const ix = ox + B + S6, iy = oy + B + S6;
+  el('path', { d: `M${ix},${oy + ext} V${iy + R2} A${R2},${R2} 0 0 1 ${ix + R2},${iy} H${ox + ext}`, class: 'obj', style: 'stroke-dasharray:6 3' });
+  const ccx = ox + R1, ccy = oy + R1;
+  circ(ccx, ccy, 2, '', { fill: '#000' }); line(ccx - 8, ccy, ccx + 8, ccy, 'cl'); line(ccx, ccy - 8, ccx, ccy + 8, 'cl');
+  dimH(ox, ox + B, oy + ext + 16, oy + ext, oy + ext, 'B', { below: true, dx: -10 });
+  dimH(ox + B, ix, oy + ext + 16, oy + ext, oy + ext, 'S6', { below: true });
+  rad(ox, oy, R1, 'tl', 'R1 22', 30);
+  callout(ix + R2 * 0.3, iy + R2 * 0.3, ox + ext + 30, oy + 30, 'R2 = R1 − B − S6\n= 22 − 1 − 16 = 5');
+  callout(ccx, ccy, ox + ext + 30, oy + 100, 'SHARED CENTRE');
+  txt(x, oy + ext + 52, 'APPLIES TO ANY SURFACE TOUCHING A PANEL CORNER', 'sl');
+}
+
+// ---- Exploded axonometric
+{
+  const x0 = 70, y0 = 935; title(30, 745, 'Exploded view', 'Layer stack · not to scale');
+  const layers = [
+    ['PAGE CANVAS', 0, 'objf', 200, 120],
+    ['PANEL · R1 · B', 46, 'inset', 170, 100],
+    ['SLIDER TRACK + ROW RULES', 92, 'inset', 150, 80],
+    ['SWITCHES · ORBS · THUMB', 138, 'hug', 130, 60],
+  ];
+  layers.forEach(([lab, z, cls, w, h], i) => {
+    const g = el('g', { transform: `matrix(.94,.17,-.34,.47,${x0 + 130 + i * 10},${y0 - z})` });
+    const r = el('rect', { x: -w / 2 + 40, y: -h / 2, width: w, height: h, rx: i === 0 ? 0 : 14, class: cls, 'vector-effect': 'non-scaling-stroke' }, g);
+    const lx = 30, ly = y0 - z - 4;
+    line(lx + 150, ly - 6, x0 + 100 + i * 10, ly + 6, "ldr");
+    txt(lx, ly - 4, lab, 'sl');
+  });
+}
+
+// ---- Tables (right column)
+{
+  let y = 345; const x = 1390;
+  y = table(x, y, 'Spacing', [
+    ['S1', 'page-pad-x', 'max(16|36|56, safe-l/r) ✓'],
+    ['S2', 'page-pad-top', '20+safe-t · 40 · 48'],
+    ['S3', 'head-mt', '8'],
+    ['S4', 'head-mb', '22'],
+    ['S5', 'grid-gap', '12'],
+    ['S6', 'panel-pad', '16'],
+    ['S7', 'panel-pad-b', '8'],
+    ['S8', 'head-gap', '12'],
+    ['S9', 'slider-mt', '14'],
+    ['S10', 'rows-mt', '10'],
+    ['S11', 'row-pad-y', '8 ✓'],
+    ['S12', 'row-gap', '12'],
+    ['SB', 'sidebar', '264 · 288 ≥1440'],
+    ['MW', 'page-max-w', '1120'],
+  ]);
+  y = table(x, y, 'Size', [
+    ['T1', 'touch-min', '48'],
+    ['H1', 'head-action', '48 ✓'],
+    ['HD', 'panel-head', '21.3+2+18.8 = 42.1'],
+    ['H3', 'slider', '48 ✓'],
+    ['H4', 'row-btn', '48 · FILL ✓'],
+    ['H5', 'row = 2·S11+H4+B', '65 ✓'],
+    ['HP', 'panel', '126.1 + 64.5·N'],
+    ['Z1', 'orb', '28'],
+    ['Z2', 'switch W×H', '51 × 31 · K 27'],
+    ['Z3', 'row switch', 'Z2 51 × 31 ✓'],
+    ['TW·TH', 'thumb', '6 × 36 ✓'],
+    ['TI', 'thumb-inset', '6'],
+  ]);
+  y = table(x, y, 'Radius', [
+    ['R1', 'panel (radius-l)', '22'],
+    ['R2', 'inner = R1−B−S6', '22−1−16 = 5'],
+    ['R3', 'slider · btn', '--radius-m 12 ✓'],
+    ['R5', 'orb', '--radius-xs 9 ✓'],
+    ['R6', 'pill = h ÷ 2', '999'],
+    ['B', 'border', '1'],
+  ]);
+}
+{ // title for table column top: misc / grid
+  let y = 40; const x = 1390;
+  // keep top-right clear for detail A; grid table placed below it instead
+}
+
+
+}
+
+/* ---------------- scene ---------------- */
+const { seg, lerp, eo, eio, clamp01 } = kit;
+const SPEED = 0.85;           /* scene time = real time / SPEED */
+const DURATION = 10;          /* real seconds */
+const OX = 100;               /* sheet x offset inside the 1900-wide camera plane */
+/* Camera keys in sheet coordinates (+OX applied below). */
+const DW_CAM = [
+  { t: 0,    cx: 815, cy: 150, z: 4.3 }, { t: 2.3,  cx: 822, cy: 154, z: 4.1 },
+  { t: 4.2,  cx: 790, cy: 318, z: 1.62 }, { t: 5.0,  cx: 786, cy: 322, z: 1.6 },
+  { t: 7.2,  cx: 330, cy: 870, z: 1.75 }, { t: 7.7,  cx: 332, cy: 868, z: 1.72 },
+  { t: 9.2,  cx: 850, cy: 530, z: 1.0 },  { t: 12,   cx: 850, cy: 530, z: 0.99 }];
+
+kit.scene('drawing', {
+  init(kit) {
+    const root = kit.h('<div class="ground"><div class="dw-cam"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div></div>');
+    kit.stage.append(root);
+    this.cam = root.querySelector('.dw-cam').style;
+    buildSheet();
+    const svg = document.getElementById('s1');
+
+    /* Layer stack of the exploded view: groups with an axonometric matrix. */
+    const LAY = this.layers = [];
+    svg.querySelectorAll(':scope > g[transform^="matrix"]').forEach((g, i) => {
+      const M = g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      LAY.push({ g, iso: M, i, r: g.firstElementChild });
+    });
+    const Z0 = Math.max(...LAY.map(l => l.iso[5]));   /* ty of the bottom layer */
+
+    /* Every leaf mark, classified by region (bbox centre in sheet units). */
+    const leaves = [...svg.querySelectorAll('rect,circle,line,path,polyline,polygon,text')]
+      .filter(e => !e.closest('defs') && !e.closest('g[transform^="matrix"]'));
+    const ANNOT = /(^| )(dim|ext|ldr|cl|phantom|dt|sl|vt|vs|nt|tt|tc)( |$)/;
+    const FADE = /(^| )(slot|cl|phantom|ghost|env|tcell|thead)( |$)/;
+    const R = { border: [], plan1: [], plan2: [], explode: [], notes: [], layout: [], detA: [], detB: [], detC: [], tables: [] };
+    for (const e of leaves) {
+      const c = e.getAttribute('class') || '';
+      const b = e.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const tag = e.tagName;
+      const it = { e, k: (tag === 'text' || FADE.test(c) || (e.getAttribute('fill') || '').startsWith('url') || e.closest('.nb') && tag === 'text') ? 'f' : 'd',
+        an: tag === 'text' || ANNOT.test(c) || !!e.closest('.nb') || (tag === 'circle' && !c), last: -1 };
+      let reg;
+      if (/(^| )sheet( |$)/.test(c)) reg = 'border';
+      else if (cx < 480) reg = cy < 375 ? 'notes' : cy < 730 ? 'layout' : 'explode';
+      else if (cx >= 1380 && cy >= 330) reg = 'tables';
+      else if (cx >= 1180 && cy < 330) reg = 'detA';
+      else if (cy >= 620) reg = cx < 870 ? 'detB' : 'detC';
+      else {
+        const inHead = b.x >= 560 && b.x + b.width <= 1010 && b.y >= 78 && b.y + b.height <= 215 && !/(^| )cl( |$)/.test(c);
+        reg = (inHead || R.plan1.length + R.plan2.length === 0) ? 'plan1' : 'plan2';
+      }
+      R[reg].push(it);
+    }
+    const REG = this.reg = [];
+    /* Geometry first, then its annotation; spread a list over [a, a+span] with each mark taking d. */
+    const lay = (list, a, span, d, split = true) => {
+      const ord = split ? list.filter(x => !x.an).concat(list.filter(x => x.an)) : list;
+      const n = ord.length, s = n > 1 ? Math.max(0, span - d) / (n - 1) : 0;
+      ord.forEach((it, i) => { it.a = a + i * s; it.b = it.a + d; if (it.k === 'd') it.e.setAttribute('pathLength', '1'); it.e.style.opacity = 0; REG.push(it); });
+    };
+    /* plan1[0] is the panel outline: draw it slowly from the first frame. */
+    const outline = R.plan1.shift();
+    lay([outline], -0.9, 2.4, 2.4);
+    lay(R.plan1, -0.35, 2.55, 0.5);
+    lay(R.plan2, 2.3, 2.1, 0.5);
+    lay(R.explode, 5.0, 2.0, 0.45, false);          /* leaders + labels follow the lifting layers */
+    lay(R.border, 7.2, 1.0, 1.0);
+    lay(R.notes, 7.35, 0.5, 0.3);
+    lay(R.layout, 7.55, 0.5, 0.35);
+    lay(R.detA, 7.85, 0.45, 0.35);
+    lay(R.detB, 8.1, 0.45, 0.35);
+    lay(R.detC, 8.35, 0.45, 0.35);
+    lay(R.tables, 8.6, 0.6, 0.3, false);
+    /* Layer lift: flat at z = 0, then rise to its z. Strokes first, fills after. */
+    LAY.forEach((L, i) => {
+      L.a = 4.4 + i * 0.32; L.z = Z0 - L.iso[5];
+      L.flat = [L.iso[0], L.iso[1], L.iso[2], L.iso[3], L.iso[4] - 0, Z0];
+      L.g.style.opacity = 0; L.last = -1;
+    });
+    this.end = DURATION / SPEED;
+  },
+  render(t) {
+    t = t / SPEED;
+    let i = 0; while (i < DW_CAM.length - 2 && t > DW_CAM[i + 1].t) i++;
+    const c0 = DW_CAM[i], c1 = DW_CAM[i + 1], p = eio(seg(t, c0.t, c1.t));
+    const z = Math.exp(lerp(Math.log(c0.z), Math.log(c1.z), p)), cx = lerp(c0.cx, c1.cx, p) + OX, cy = lerp(c0.cy, c1.cy, p);
+    this.cam.transform = 'translate(' + (960 - cx * z) + 'px,' + (540 - cy * z) + 'px) scale(' + z + ')';
+    for (const it of this.reg) {
+      let v = clamp01((t - it.a) / (it.b - it.a)); v = Math.round(v * 400) / 400;
+      if (v === it.last) continue; it.last = v; const s = it.e.style;
+      if (it.k === 'f') { s.opacity = eo(v); continue; }
+      const e = eio(v); s.opacity = Math.min(1, v * 6);
+      if (v >= 1) { s.strokeDasharray = ''; s.strokeDashoffset = ''; } else { s.strokeDasharray = '1 2'; s.strokeDashoffset = 1 - e; }
+      s.fillOpacity = eo(seg(v, .55, 1));
+    }
+    for (const L of this.layers) {
+      const v = Math.round(eio(seg(t, L.a + 0.25, L.a + 1.5)) * 400) / 400;
+      const so = Math.round(eo(seg(t, L.a, L.a + 0.45)) * 400) / 400;
+      const fo = Math.round(eo(seg(t, L.a + 0.55, L.a + 1.25)) * 400) / 400;
+      const key = v + '|' + so + '|' + fo; if (key === L.last) continue; L.last = key;
+      L.g.style.opacity = so > 0 ? 1 : 0;
+      L.r.style.strokeOpacity = so; L.r.style.fillOpacity = fo;
+      const M = L.iso.slice(); M[5] = lerp(L.flat[5], L.iso[5], v);
+      L.g.setAttribute('transform', 'matrix(' + M.join(',') + ')');
+    }
+  },
+});
+
+/* ---------------- player ---------------- */
+(function () {
+  const SC = SCENES.drawing; SC.init(kit);
+  const stage = kit.stage;
+  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = 'scale(' + s + ')'; };
+  fit(); addEventListener('resize', fit);
+  const R = t => SC.render(Math.max(0, Math.min(DURATION, t)));
+  window.R = R; window.DURATION = DURATION;
+  const q = new URLSearchParams(location.search);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let start = null, raf = 0;
+  window.__DONE__ = false;
+  const tick = now => { if (start == null) start = now; const t = (now - start) / 1000; R(t);
+    if (t < DURATION) raf = requestAnimationFrame(tick); else window.__DONE__ = true; };
+  const play = () => { cancelAnimationFrame(raf); if (reduce.matches) { R(DURATION); window.__DONE__ = true; return; } start = null; raf = requestAnimationFrame(tick); };
+  if (q.has('t')) { R(parseFloat(q.get('t')) || 0); window.__DONE__ = true; }
+  else play();
+  /* Click or Space replays (reduced motion: shows the finished sheet). */
+  addEventListener('click', play);
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); play(); } });
+  reduce.addEventListener('change', play);
+  window.__READY__ = true;
+})();
+</script>
+</body>
+</html>

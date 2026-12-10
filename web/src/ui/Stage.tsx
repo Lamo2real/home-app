@@ -192,7 +192,7 @@ export function Stage({ visible }: { visible: boolean }) {
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
           >
-            {r.name}
+            <span className="room-tag-pill">{r.name}</span>
           </button>
         ))}
 

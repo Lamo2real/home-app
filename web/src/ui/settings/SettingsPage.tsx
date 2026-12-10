@@ -30,12 +30,13 @@ function useWide(): boolean {
 
 /**
  * "Stockholm area · north set" (§2 list). North 0 is also the starting value, so it is only "set" once
- * it has been turned; until then the row says so in amber, because a wrong north puts the sun on the wrong side.
+ * it has been turned, or the owner confirmed it on the compass (`confirmed`, kept per home on this
+ * device); until then the row says so in amber, because a wrong north puts the sun on the wrong side.
  */
-export function sunStatus(site: Site | undefined | null): { tone: Tone; text: string } {
+export function sunStatus(site: Site | undefined | null, confirmed = false): { tone: Tone; text: string } {
   if (!site) return { tone: 'warn', text: 'Not set up yet' };
   const where = areaName(site.lat, site.lon) ?? 'Home place saved';
-  return site.northDeg ? { tone: 'ok', text: `${where} · north set` } : { tone: 'warn', text: `${where} · north not set yet` };
+  return site.northDeg || confirmed ? { tone: 'ok', text: `${where} · north set` } : { tone: 'warn', text: `${where} · north not set yet` };
 }
 
 /** Each row's one-line status, in words and colour. */
@@ -44,6 +45,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
   const me = useApp((s) => s.me);
   const home = useApp((s) => s.home);
   const layout = useApp((s) => s.layout);
+  const northConfirmed = useApp((s) => s.northConfirmed);
   const { platform } = useInstall();
   const lights = home?.lights.length ?? 0;
   const rooms = layout.rooms.length;
@@ -52,7 +54,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
       : { tone: 'warn', text: 'Not connected yet — tap to connect' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
-    sun: sunStatus(layout.site),
+    sun: sunStatus(layout.site, northConfirmed),
     app: { tone: 'info', text: putOnLine(platform) },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
@@ -84,6 +86,8 @@ export function SettingsPage({ screen, ...props }: SettingsProps & { screen: Scr
 
   const Title = wide ? 'h2' : 'h1';
   const open = screen !== null;
+  // Desktop never shows an empty panel: with no row chosen, the first row (My lights) is open.
+  const shown: ScreenId | null = screen ?? (wide ? rows[0] ?? null : null);
 
   return (
     <div className="page settings-page">
@@ -105,7 +109,7 @@ export function SettingsPage({ screen, ...props }: SettingsProps & { screen: Scr
                   const s = statuses[id];
                   return (
                     <li key={id}>
-                      <button className="set-row-btn" data-screen={id} aria-current={screen === id ? 'page' : undefined}
+                      <button className="set-row-btn" data-screen={id} aria-current={shown === id ? 'page' : undefined}
                         onClick={() => navigate(settingsPath(id))}>
                         <span className="set-row-icon" data-screen={id}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
                         <span className="set-row-text">
@@ -120,20 +124,22 @@ export function SettingsPage({ screen, ...props }: SettingsProps & { screen: Scr
               </ul>
             </nav>
           )}
-          {open ? (
-            <section className="set-screen" aria-labelledby="set-screen-h" data-screen={screen}>
-              <button className="btn ghost set-back" aria-label="Back to Settings" onClick={() => navigate(SETTINGS)}>
-                <ArrowLeft size={20} /> Settings
-              </button>
-              <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(screen)}</Title>
+          {shown ? (
+            <section className="set-screen" aria-labelledby="set-screen-h" data-screen={shown}>
+              {open ? (
+                <button className="btn ghost set-back" aria-label="Back to Settings" onClick={() => navigate(SETTINGS)}>
+                  <ArrowLeft size={20} /> Settings
+                </button>
+              ) : wide && (
+                // Desktop keeps the Back slot even with nothing to go back to, so the title sits at the
+                // same y whether the screen opened by default or by a click (docs/drawings/settings.html M1).
+                <span className="set-back-slot" aria-hidden="true" />
+              )}
+              <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(shown)}</Title>
               <SubHeadingLevel value={wide ? 3 : 2}>
-                <Screen id={screen} {...props} />
+                <Screen id={shown} {...props} />
               </SubHeadingLevel>
             </section>
-          ) : wide ? (
-            <div className="set-screen set-placeholder">
-              <p>Pick a row on the left. It opens here.</p>
-            </div>
           ) : null}
         </div>
       </div>

@@ -329,3 +329,58 @@ test('a door field refuses a value that does not fit instead of changing it', as
   await expect(page.locator('.pf-error')).toContainText(/Use 0 to \d+ cm\./);
   expect((await layout(page)).walls[1]!.openings!.at(-1)).toEqual(before);
 });
+
+/** Every box's layout height and width (not mid-animation transforms), for the 48 px touch rule. */
+async function sizes(page: Page, selector: string) {
+  return page.locator(selector).evaluateAll((els) =>
+    els.filter((e) => (e as HTMLElement).offsetParent !== null)
+      .map((e) => { const h = e as HTMLElement; return { text: (h.textContent ?? '').trim(), w: h.offsetWidth, h: h.offsetHeight }; }));
+}
+function expectTall(found: { text: string; w: number; h: number }[], min = 48) {
+  expect(found.length).toBeGreaterThan(0);
+  for (const f of found) expect.soft(f.h, `"${f.text}" is ${f.h} px tall`).toBeGreaterThanOrEqual(min - 0.5);
+}
+
+test('every Plan button is a full 48 px touch target, start-over to the drawing pill', async ({ page }, info) => {
+  await openPanel(page);
+  // The Furniture and Lamps lists open from their titles.
+  expectTall(await sizes(page, '.plan-details > summary'));
+  expectTall(await sizes(page, '.plan-start .btn'));
+
+  await page.getByRole('button', { name: 'Start from an empty plan' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  expectTall(await sizes(page, '.plan-dialog-actions .btn'));
+  await page.screenshot({ path: `${SHOTS}/plan-dialog-${info.project.name}.png` });
+  await dialog.getByRole('button', { name: 'Empty the plan' }).click();
+  await expect.poll(async () => (await layout(page)).walls.length).toBe(0);
+
+  await page.keyboard.press('Escape');
+  const card = page.getByRole('region', { name: 'Draw your home' });
+  await expect(card).toBeVisible();
+  expectTall(await sizes(page, '.plan-empty-actions .btn'));
+  await page.screenshot({ path: `${SHOTS}/plan-empty-${info.project.name}.png` });
+
+  await card.getByRole('button', { name: 'Draw walls' }).click();
+  const cancel = page.locator('.plan-drawing').getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeVisible();
+  expectTall(await sizes(page, '.plan-drawing .btn'));
+  await page.screenshot({ path: `${SHOTS}/plan-drawing-${info.project.name}.png` });
+  await cancel.click();
+  await expect(page.locator('.plan-drawing')).toBeHidden();
+});
+
+test('the toolbar never ends a row with a lone divider', async ({ page }) => {
+  // Every visible divider has a control after it on the same row.
+  const dangling = await page.locator('.plan-toolbar').evaluate((bar) => {
+    const kids = [...bar.children].filter((e) => getComputedStyle(e).display !== 'none');
+    return kids.flatMap((e, i) => {
+      if (!e.classList.contains('plan-sep')) return [];
+      const next = kids[i + 1];
+      if (!next) return ['last'];
+      const a = e.getBoundingClientRect(), b = next.getBoundingClientRect();
+      return Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 4 ? [`sep ${i}`] : [];
+    });
+  });
+  expect(dangling).toEqual([]);
+});

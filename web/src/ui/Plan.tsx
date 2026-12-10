@@ -6,6 +6,7 @@ import type { FurnitureCategory } from '../lib/catalog';
 import {
   deleteElement, duplicateElement, elementBounds, newId, nudge, validate, type ElementRef, type NudgeDirection,
 } from '../lib/layout-edit';
+import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
 import { fixtureBounds } from './plan/lamps';
@@ -165,7 +166,9 @@ export function PlanPage() {
     if (t !== 'select') store.setPlanSelection(null);
   }, [store]);
 
+  // Plan edits committed (add, delete; undo and redo in the store) play the success sound.
   const onCreated = useCallback((ref: ElementRef) => {
+    playSound('success');
     store.setPlanSelection(ref);
     if (PLACING.includes(tool)) {
       setToolState('select');
@@ -176,7 +179,7 @@ export function PlanPage() {
   const onDelete = useCallback(() => {
     const sel = store.get().planSelection;
     if (!sel) return;
-    store.editLayout((l) => deleteElement(l, sel));
+    if (store.editLayout((l) => deleteElement(l, sel))) playSound('success');
     store.setPlanSelection(null);
   }, [store]);
 
@@ -184,12 +187,13 @@ export function PlanPage() {
     const sel = store.get().planSelection;
     if (!sel || (sel.type !== 'furniture' && sel.type !== 'fixture')) return;
     const id = newId(sel.type === 'furniture' ? 'fu' : 'fx');
-    if (store.editLayout((l) => duplicateElement(l, sel, id))) store.setPlanSelection({ type: sel.type, id });
+    if (store.editLayout((l) => duplicateElement(l, sel, id))) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
   }, [store]);
 
   const doConfirm = () => {
     if (confirm === 'empty') store.clearLayout();
     if (confirm === 'sample') store.restoreSampleLayout();
+    if (confirm) playSound('success');
     setConfirm(null);
     setDraft(null);
     store.setPlanSelection(null);
@@ -230,7 +234,7 @@ export function PlanPage() {
         e.preventDefault();
         const ref = draft.points.length >= 3 ? commitPolygon(store, draft.points) : null;
         setDraft(null);
-        if (ref) store.setPlanSelection(ref);
+        if (ref) { playSound('success'); store.setPlanSelection(ref); }
         return;
       }
       if (!sel) return;
@@ -299,7 +303,7 @@ export function PlanPage() {
           </button>
           <span className="plan-sep" aria-hidden="true" />
           <label className="plan-snap" title="Snap to grid">
-            <Magnet size={16} strokeWidth={1.8} aria-hidden="true" />
+            <Magnet size={18} strokeWidth={1.8} aria-hidden="true" />
             <span className="sr-only">Snap</span>
             <select className="plan-snap-select" value={snapStep} onChange={(e) => changeSnap(Number(e.target.value))} aria-label="Snap">
               {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}

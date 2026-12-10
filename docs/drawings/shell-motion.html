@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-SHELL-001 · App shell · motion</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light; --ink: #000; --g1: #333; --g2: #666; --g3: #999; --g4: #c8c8c8; --g5: #e4e4e4; --g6: #f3f3f3; --paper: #fff; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .ol { fill: none; stroke: #000; stroke-width: 1.6; }
+  .ol2 { fill: none; stroke: #000; stroke-width: 1; }
+  .dl { stroke: #000; stroke-width: .7; fill: none; }
+  .ex { stroke: #000; stroke-width: .55; fill: none; }
+  .slot { fill: none; stroke: #555; stroke-width: .8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 1; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 1; }
+  .ph { fill: none; stroke: #666; stroke-width: .8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: .8; stroke-dasharray: 10 3 2 3; }
+  .cl { stroke: #888; stroke-width: .6; stroke-dasharray: 14 3 2 3; fill: none; }
+  .hit { fill: none; stroke: #000; stroke-width: .9; stroke-dasharray: 2 2; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; fill: #333; }
+  .vt { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; fill: #555; }
+  .nt { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .tt { font-size: 10px; }
+  .th { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .xx { stroke: #888; stroke-width: .6; }
+  .nsg { vector-effect: non-scaling-stroke; }
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  svg#stage { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="App shell dimensional drawing, animated">
+  <g id="cam"><g id="s1"></g></g>
+</svg>
+<script>
+/* Dimensional drawing motion · UI-SHELL-001 sheet 1 (desktop sidebar).
+   render(t) is a pure function of scene time t (seconds). On-screen time = t * SPEED. */
+const SPEED = 0.85, END = 11;
+const clamp01 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+const lerp = (a, b, p) => a + (b - a) * p;
+const eo = (p) => 1 - Math.pow(1 - p, 3);
+const eio = (p) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const seg = (t, a, b) => clamp01((t - a) / (b - a));
+const q = (v) => Math.round(v * 400) / 400;
+
+const REG = [], MORPH = [];
+let __win = { start: 0, stagger: 0, dur: 0.4, n: 0 }, __morph = null;
+function at(start, stagger, dur) { __win = { start, stagger, dur, n: 0 }; }
+function __reg(e) {
+  if (e.closest('defs') || e.tagName === 'g' || e.tagName === 'tspan') return;
+  const a = __win.start + __win.n * __win.stagger; __win.n++;
+  REG.push({ e, a, b: a + __win.dur, m: __morph });
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+function begin(id) {
+  const svg = document.getElementById(id);
+  const el = (tag, a = {}, txt, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in a) e.setAttribute(k, a[k]);
+    if (txt != null) e.textContent = txt;
+    parent.appendChild(e); __reg(e); return e;
+  };
+  const defs = el('defs');
+  const m = el('marker', { id: 'ar-' + id, viewBox: '0 0 7 7', refX: 7, refY: 3.5, markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, null, defs);
+  el('path', { d: 'M0,0 L7,3.5 L0,7 z', fill: '#000' }, null, m);
+  const p = el('pattern', { id: 'h-' + id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, null, defs);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: '#777', 'stroke-width': 1 }, null, p);
+  el('rect', { x: 8, y: 8, width: 1684, height: 1044, rx: 14, fill: 'none', stroke: '#000', 'stroke-width': 1.2 });
+  const AR = `url(#ar-${id})`, HATCH = `url(#h-${id})`;
+  const line = (x1, y1, x2, y2, cls = 'dl', extra = {}) => el('line', { x1, y1, x2, y2, class: cls, ...extra });
+  const text = (x, y, s, cls = 'dt', extra = {}) => el('text', { x, y, class: cls, ...extra }, s);
+  function dimH(x1, x2, y, e1, e2, label, o = {}) {
+    const sg = (a, b) => (b > a ? 1 : -1);
+    if (e1 != null) line(x1, e1 + 3 * sg(e1, y), x1, y + 5 * sg(e1, y), 'ex');
+    if (e2 != null) line(x2, e2 + 3 * sg(e2, y), x2, y + 5 * sg(e2, y), 'ex');
+    const span = Math.abs(x2 - x1);
+    if (span < 28) {
+      line(x1 - 16, y, x1, y, 'dl', { 'marker-end': AR }); line(x2 + 16, y, x2, y, 'dl', { 'marker-end': AR }); line(x1, y, x2, y);
+    } else line(x1, y, x2, y, 'dl', { 'marker-start': AR, 'marker-end': AR });
+    const tx = (x1 + x2) / 2 + (o.dx || 0), ty = o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0);
+    text(tx, ty, label, 'dt', { 'text-anchor': o.anchor || 'middle' });
+  }
+  function dimV(y1, y2, x, e1, e2, label, o = {}) {
+    const sg = (a, b) => (b > a ? 1 : -1);
+    if (e1 != null) line(e1 + 3 * sg(e1, x), y1, x + 5 * sg(e1, x), y1, 'ex');
+    if (e2 != null) line(e2 + 3 * sg(e2, x), y2, x + 5 * sg(e2, x), y2, 'ex');
+    const span = Math.abs(y2 - y1);
+    if (span < 28) {
+      line(x, y1 - 14, x, y1, 'dl', { 'marker-end': AR }); line(x, y2 + 14, x, y2, 'dl', { 'marker-end': AR }); line(x, y1, x, y2);
+    } else line(x, y1, x, y2, 'dl', { 'marker-start': AR, 'marker-end': AR });
+    const my = (y1 + y2) / 2 + 4 + (o.dy || 0);
+    if (o.side === 'l') text(x - 5 + (o.dx || 0), my, label, 'dt', { 'text-anchor': 'end' });
+    else if (o.side === 'r') text(x + 5 + (o.dx || 0), my, label, 'dt', { 'text-anchor': 'start' });
+    else text(x - 4, (y1 + y2) / 2, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 4} ${(y1 + y2) / 2})` });
+  }
+  function callout(px, py, ex, ey, label, dir = 'r') {
+    el('circle', { cx: px, cy: py, r: 1.8, fill: '#000' });
+    const sx = ex + (dir === 'r' ? 14 : -14);
+    el('polyline', { points: `${px},${py} ${ex},${ey} ${sx},${ey}`, class: 'dl' });
+    text(sx + (dir === 'r' ? 4 : -4), ey + 3.5, label, 'nt', { 'text-anchor': dir === 'r' ? 'start' : 'end' });
+  }
+  function rad(cx, cy, r, c, label, len = 26) {
+    const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+    const ox = cx + sx * r, oy = cy + sy * r;
+    const px = ox - sx * r * 0.7071, py = oy - sy * r * 0.7071;
+    const qx = px - sx * len * 0.7071, qy = py - sy * len * 0.7071;
+    line(qx, qy, px, py, 'dl', { 'marker-end': AR });
+    text(qx - sx * 3, qy - (sy > 0 ? 3 : -11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+  }
+  function nb(x, y, n) {
+    el('rect', { x: x - 7, y: y - 7, width: 14, height: 14, fill: '#fff', stroke: '#000', 'stroke-width': .9 });
+    text(x, y + 3.5, String(n), 'tt', { 'text-anchor': 'middle', 'font-weight': 700 });
+  }
+  function detailRef(cx, cy, r, label, lx, ly) {
+    el('circle', { cx, cy, r, fill: 'none', stroke: '#000', 'stroke-width': .8, 'stroke-dasharray': '5 3' });
+    const a = Math.atan2(ly - cy, lx - cx);
+    line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'dl');
+    text(lx + (lx > cx ? 3 : -3), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', 'font-size': 10 });
+  }
+  function view(x, y, title, sub) { text(x, y, title, 'vt'); text(x, y + 14, sub, 'vs'); }
+  function table(x, y, title, rows, w = [40, 112, 200]) {
+    const W = w[0] + w[1] + w[2];
+    el('rect', { x, y, width: W, height: 18, fill: '#e4e4e4', stroke: '#000', 'stroke-width': .8 });
+    text(x + 6, y + 12.5, title, 'th');
+    let yy = y + 18;
+    for (const r of rows) {
+      const h = 16;
+      el('rect', { x, y: yy, width: W, height: h, fill: r[3] ? '#f3f3f3' : '#fff', stroke: '#000', 'stroke-width': .5 });
+      line(x + w[0], yy, x + w[0], yy + h, 'ex'); line(x + w[0] + w[1], yy, x + w[0] + w[1], yy + h, 'ex');
+      text(x + 5, yy + 11.5, r[0], 'tt', { 'font-weight': 700 });
+      text(x + w[0] + 5, yy + 11.5, r[1], 'tt');
+      text(x + w[0] + w[1] + 5, yy + 11.5, r[2], 'tt');
+      yy += h;
+    }
+    return yy + 14;
+  }
+  function notes(x, y, w, items, title = 'NOTES') {
+    text(x, y, title, 'vt');
+    let yy = y + 20;
+    const maxc = Math.floor(w / 6.4);
+    for (const [n, t] of items) {
+      const words = t.split(' '); const lines = []; let cur = '';
+      for (const wd of words) { if ((cur + ' ' + wd).trim().length > maxc) { lines.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+      lines.push(cur.trim());
+      if (n) nb(x + 7, yy - 4, n);
+      lines.forEach((l, i) => text(x + (n ? 22 : 0), yy + i * 13.5, l, 'nt'));
+      yy += lines.length * 13.5 + 6;
+    }
+    return yy;
+  }
+  const rect = (x, y, w, h, cls, extra = {}) => el('rect', { x, y, width: w, height: h, class: cls, ...extra });
+  const xbox = (x, y, w, h, rx = 0) => { rect(x, y, w, h, 'ol2', { rx }); line(x, y, x + w, y + h, 'xx'); line(x + w, y, x, y + h, 'xx'); };
+  const slot = (x, y, w, h, label, rx = 0) => { rect(x, y, w, h, 'slot', { rx }); if (label) text(x + 4, y + h / 2 + 3, label, 'sl'); };
+  return { svg, el, line, text, dimH, dimV, callout, rad, nb, detailRef, view, table, notes, rect, xbox, slot, AR, HATCH };
+}
+
+/* ================= SHEET 1 · DESKTOP SIDEBAR ================= */
+(() => {
+  at(7.25, 0, 0.9); const k = begin('s1');
+  const { el, line, text, dimH, dimV, callout, rad, nb, detailRef, view, table, notes, rect, xbox, slot, HATCH } = k;
+
+  at(7.55, 0.012, 0.35); notes(30, 40, 380, [
+    [1, 'Sidebar shows at viewport ≥ 768. W1 steps at 1440 and 2200 (root font 17 at ≥ 2200).'],
+    [2, 'Top pad S2 adds env(safe-area-inset-top). Bottom pad S1 has no safe-area term.'],
+    [3, 'Nav item H1 and get-app H3 have min-height T1 = 48. ✓'],
+    [4, 'Room switch Z2 stays 40 × 24; a ::before gives it a 48 × 48 hit area. The room button fills the row (55.1). ✓'],
+    [5, 'Get-app pads 9 + B 1 = S4 10, so its icon sits on the nav icon column (x 29). ✓'],
+    [6, 'Lead column: nav icon centre 38 = brand-mark centre 38; nav label 62 = brand label 62 (icon margin-inline 5, gap 10). ✓'],
+    [7, 'Block gaps S7 = S8 = --side-gap 16; item gaps S9 = S10 = S11 = 12. ✓'],
+    [0, 'Rooms list (side-list) is FLEX and scrolls; get-app and footer stay pinned to the bottom.'],
+    [0, 'Footer email is the .side-email class (max-width 120). ✓'],
+  ]);
+
+  /* ---- PLAN VIEW ---- */
+  const s = 0.85, X0 = 560, Y0 = 110;
+  const P = (x) => X0 + x * s, Q = (y) => Y0 + y * s;
+  at(3.7, 0.08, 0.45); view(P(0), 52, 'Plan view · sidebar', 'SCALE 0.85:1 · VIEWPORT 1512 × 982 · W1 = 288');
+  at(0, 0, 1.15); rect(P(0), Q(0), 288 * s, 982 * s, 'ol');
+  at(2.6, 0.08, 0.5); rect(P(288), Q(0), 36, 982 * s, 'ph');
+  text(P(288) + 22, Q(560), 'MAIN · FLEX', 'sl', { transform: `rotate(-90 ${P(288) + 22} ${Q(560)})` });
+  at(0.75, 0.12, 0.45); // brand
+  rect(P(14), Q(18), 259 * s, 57.4 * s, 'ph');
+  xbox(P(24), Q(26.7), 28 * s, 28 * s, 9 * s);
+  slot(P(62), Q(22), 150 * s, 17 * s, 'TITLE SLOT');
+  slot(P(62), Q(42), 150 * s, 17.4 * s, 'SUB SLOT');
+  at(1.35, 0.03, 0.35); // nav
+  for (let i = 0; i < 5; i++) {
+    const y = 75.4 + i * 50;
+    rect(P(14), Q(y), 259 * s, 48 * s, i === 0 ? 'hug' : 'slot', { rx: 10 * s, ...(i === 0 ? { fill: '#e4e4e4' } : {}) });
+    xbox(P(29), Q(y + 15), 18 * s, 18 * s);
+    slot(P(62), Q(y + 13.1), 140 * s, 21.75 * s, i === 0 ? 'LABEL · CURRENT' : 'LABEL SLOT · FLEX');
+  }
+  at(2.45, 0.011, 0.35); // section
+  rect(P(14), Q(339.4), 259 * s, 526.2 * s, 'ph');
+  slot(P(24), Q(339.4), 60 * s, 17.4 * s, 'TITLE');
+  for (let i = 0; i < 6; i++) {
+    const y = 364.8 + i * 57.2;
+    rect(P(14), Q(y), 259 * s, 55.1 * s, 'slot', { rx: 10 * s });
+    slot(P(24), Q(y + 8), 191 * s, 21.75 * s, 'NAME SLOT · FLEX');
+    for (let d = 0; d < 4; d++) el('circle', { cx: P(27 + d * 9), cy: Q(y + 33), r: 3 * s, fill: '#c8c8c8', stroke: '#000', 'stroke-width': .5 });
+    slot(P(62), Q(y + 29.8), 50 * s, 17.4 * s, 'META');
+    rect(P(223), Q(y + 15.6), 40 * s, 24 * s, 'hug', { rx: 12 * s });
+  }
+  text(P(30), Q(800), 'ROOMS LIST · FLEX · SCROLLS', 'sl');
+  at(3.2, 0.04, 0.35); // getapp
+  rect(P(14), Q(877.6), 259 * s, 48 * s, 'inset', { rx: 10 * s });
+  xbox(P(29), Q(892.6), 18 * s, 18 * s);
+  slot(P(62), Q(890.7), 150 * s, 21.75 * s, 'LABEL SLOT');
+  at(3.35, 0.04, 0.35); // foot
+  line(P(14), Q(937.6), P(273), Q(937.6), 'ol2');
+  el('circle', { cx: P(27.5), cy: Q(959.3), r: 3.5 * s, fill: '#999' });
+  slot(P(38), Q(950.6), 135 * s, 17.4 * s, 'STATUS · HUG');
+  slot(P(190), Q(950.6), 70 * s, 17.4 * s, 'META');
+
+  at(1.75, 0.07, 0.4); // dims top
+  dimH(P(0), P(288), Q(0) - 30, Q(0), Q(0), 'W1 = 264 | 288 | 320');
+  dimH(P(0), P(14), Q(0) - 12, Q(0), Q(0), 'S1', { dx: -24 });
+  dimH(P(273), P(288), Q(0) - 12, Q(0), Q(0), 'S1', { dx: 24 });
+  at(3.5, 0.05, 0.35); dimH(P(14), P(273), Q(982) + 16, Q(968), Q(968), 'FILL = W1 − 2·S1 = 259', { below: true });
+  at(2.75, 0.03, 0.35); // left region chain
+  const LX = P(0) - 36;
+  const chain = [[0, 18, 'S2'], [18, 75.4, 'H5'], [75.4, 323.4, 'NAV = 5·H1+4·S6'], [323.4, 339.4, 'S7'], [339.4, 865.6, 'FLEX'], [865.6, 877.6, 'S9'], [877.6, 925.6, 'H3'], [925.6, 937.6, 'S10'], [937.6, 968, 'H4'], [968, 982, 'S1']];
+  chain.forEach(([a, b, l], i) => dimV(Q(a), Q(b), LX, P(0), null, l, { side: 'l', dy: (b - a) < 20 ? (i % 2 ? 6 : -6) * 0 : 0 }));
+  dimV(Q(0), Q(982), P(288) + 14, P(288), P(288), '(REF 982) = 100% VIEWPORT', { dy: 0 });
+  nb(P(0) - 16, Q(0) - 16, 1); nb(P(0) - 16, Q(9) + 4, 2);
+  at(3.55, 0.03, 0.4); // detail refs
+  detailRef(P(144), Q(99), 30, 'A', P(288) + 46, Q(70));
+  detailRef(P(144), Q(392), 38, 'B', P(288) + 46, Q(330));
+  detailRef(P(144), Q(901), 30, 'C', P(288) + 46, Q(850));
+  detailRef(P(144), Q(953), 24, 'D', P(288) + 46, Q(985));
+  detailRef(P(40), Q(47), 26, 'E', P(288) + 46, Q(20));
+  nb(P(245), Q(99), 3); nb(P(280), Q(392), 4); nb(P(280), Q(901), 5);
+  line(P(38), Q(10), P(38), Q(320), 'cl');
+  nb(P(33), Q(300), 6);
+  nb(P(280), Q(306), 7);
+
+  /* ---- DETAILS (1.5:1) ---- */
+  const DX = 905, d = 1.2;
+  at(7.6, 0.008, 0.35); // DETAIL A · nav item
+  view(DX, 52, 'Detail A · nav item', 'SCALE 1.2:1 · BUTTON.NAV-ITEM · ×5');
+  let y0 = 104;
+  rect(DX, y0, 259 * d, 48 * d, 'hug', { rx: 10 * d });
+  rect(DX, y0, 259 * d, 48 * d, 'hit', { rx: 10 * d });
+  xbox(DX + 15 * d, y0 + 15 * d, 18 * d, 18 * d);
+  slot(DX + 48 * d, y0 + 13.1 * d, 140 * d, 21.75 * d, 'LABEL SLOT · FLEX');
+  slot(DX + 215 * d, y0 + 11 * d, 34 * d, 17.4 * d, 'COUNT');
+  dimH(DX, DX + 10 * d, y0 - 14, y0, y0, 'S4', { dx: -18 });
+  dimH(DX + 15 * d, DX + 33 * d, y0 - 14, y0 + 15 * d, y0 + 15 * d, 'I1', { dy: -0 });
+  dimH(DX + 38 * d, DX + 48 * d, y0 - 14, y0 + 15 * d, y0 + 13.1 * d, 'S12', { dx: 16 });
+  dimH(DX + 249 * d, DX + 259 * d, y0 - 14, y0, y0, 'S4', { dx: 18 });
+  dimV(y0, y0 + 13.1 * d, DX + 259 * d + 18, DX + 259 * d, null, '(T1−LH)÷2', { side: 'r' });
+  dimV(y0 + 13.1 * d, y0 + 34.85 * d, DX + 259 * d + 18, null, null, 'LH', { side: 'r' });
+  dimV(y0 + 34.85 * d, y0 + 48 * d, DX + 259 * d + 18, null, DX + 259 * d, '', { side: 'r' });
+  dimV(y0, y0 + 48 * d, DX + 259 * d + 58, DX + 259 * d, DX + 259 * d, 'H1 = T1 48', { side: 'r' });
+  rad(DX, y0, 10 * d, 'tl', 'R1', 20);
+  text(DX, y0 + 48 * d + 22, 'H1 = MIN-HEIGHT T1 48 · ICON MARGIN-INLINE 5 · GAP S12 10 ✓', 'sl');
+
+  at(7.85, 0.008, 0.35); // DETAIL B · room row
+  y0 = 250;
+  view(DX, 205, 'Detail B · room row', 'SCALE 1.2:1 · DIV.SIDE-ROOM · GRID 1FR AUTO');
+  rect(DX, y0, 259 * d, 55.1 * d, 'ol2', { rx: 10 * d });
+  slot(DX, y0, 201 * d, 55.1 * d, '');
+  text(DX + 4, y0 - 3, 'ROOM BUTTON · FILLS THE ROW 201 × 55.1 ✓', 'sl');
+  slot(DX + 10 * d, y0 + 8 * d, 191 * d, 21.75 * d, 'NAME SLOT · ELLIPSIS');
+  for (let i = 0; i < 4; i++) el('circle', { cx: DX + (13 + i * 9) * d, cy: y0 + 35.5 * d, r: 3 * d, fill: '#c8c8c8', stroke: '#000', 'stroke-width': .6 });
+  slot(DX + 50 * d, y0 + 29.75 * d, 60 * d, 17.4 * d, 'META');
+  rect(DX + 209 * d, y0 + 15.55 * d, 40 * d, 24 * d, 'hug', { rx: 12 * d });
+  el('circle', { cx: DX + 237 * d, cy: y0 + 27.55 * d, r: 10 * d, fill: '#fff', stroke: '#000', 'stroke-width': .8 });
+  rect(DX + 205 * d, y0 + 3.55 * d, 48 * d, 48 * d, 'hit');
+  dimH(DX, DX + 10 * d, y0 + 55.1 * d + 14, y0 + 55.1 * d, y0 + 55.1 * d, 'S4', { below: true, dx: -16 });
+  dimH(DX + 201 * d, DX + 209 * d, y0 + 55.1 * d + 14, y0 + 55.1 * d, y0 + 39.55 * d, 'S13', { below: true, dx: -12 });
+  dimH(DX + 209 * d, DX + 249 * d, y0 + 55.1 * d + 14, y0 + 39.55 * d, y0 + 39.55 * d, 'Z2w = 40', { below: true, dx: 4 });
+  dimH(DX + 249 * d, DX + 259 * d, y0 + 55.1 * d + 14, y0 + 55.1 * d, y0 + 55.1 * d, 'S15 = S4', { below: true, dx: 26 });
+  dimV(y0, y0 + 8 * d, DX + 259 * d + 18, DX + 259 * d, null, 'S14', { side: 'r' });
+  dimV(y0 + 15.55 * d, y0 + 39.55 * d, DX + 259 * d + 18, DX + 249 * d, DX + 249 * d, 'Z2h 24 · HIT 48 ✓', { side: 'r' });
+  dimV(y0 + 47.1 * d, y0 + 55.1 * d, DX + 259 * d + 18, null, DX + 259 * d, 'S14', { side: 'r' });
+  dimV(y0, y0 + 55.1 * d, DX + 259 * d + 80, DX + 259 * d, DX + 259 * d, 'H2 = 55.1', { side: 'r' });
+  rad(DX + 209 * d, y0 + 15.55 * d, 12 * d, 'tl', 'R4', 18);
+
+  at(8.1, 0.008, 0.35); // DETAIL C · get-app
+  y0 = 420;
+  view(DX, 372, 'Detail C · get-app item', 'SCALE 1.2:1 · NAV-ITEM + SIDE-GETAPP · INSET SURFACE');
+  rect(DX, y0, 259 * d, 48 * d, 'inset', { rx: 10 * d });
+  rect(DX, y0, 259 * d, 48 * d, 'hit', { rx: 10 * d });
+  xbox(DX + 15 * d, y0 + 15 * d, 18 * d, 18 * d);
+  slot(DX + 48 * d, y0 + 13.1 * d, 150 * d, 21.75 * d, 'LABEL SLOT · FLEX');
+  line(DX + 15 * d, y0 - 8, DX + 15 * d, y0 + 66, 'cl'); text(DX + 259 * d - 4, y0 - 6, 'CL = NAV ICON EDGE ✓', 'sl', { 'text-anchor': 'end' });
+  dimH(DX, DX + 1 * d, y0 + 48 * d + 14, y0 + 48 * d, y0 + 48 * d, 'B', { below: true, dx: -20 });
+  dimH(DX + 1 * d, DX + 10 * d, y0 + 48 * d + 14, y0 + 48 * d, y0 + 33 * d, '9 + B = S4', { below: true, dx: 26 });
+  dimV(y0, y0 + 48 * d, DX + 259 * d + 18, DX + 259 * d, DX + 259 * d, 'H3 = MIN T1 48 ✓', { side: 'r' });
+  nb(DX + 15 * d + 34, y0 + 24 * d, 5);
+  rad(DX + 259 * d, y0, 10 * d, 'tr', 'R1', 20);
+
+  at(8.3, 0.008, 0.35); // DETAIL D · footer
+  y0 = 560;
+  view(DX, 524, 'Detail D · footer', 'SCALE 1.2:1 · DIV.SIDE-FOOT');
+  line(DX, y0, DX + 259 * d, y0, 'ol2');
+  el('circle', { cx: DX + 13.5 * d, cy: y0 + 21.7 * d, r: 3.5 * d, fill: '#999' });
+  slot(DX + 24 * d, y0 + 13 * d, 125 * d, 17.4 * d, 'STATUS · HUG');
+  slot(DX + 180 * d, y0 + 13 * d, 69 * d, 17.4 * d, '.SIDE-EMAIL ≤ 120');
+  dimV(y0, y0 + 12 * d, DX + 259 * d + 18, DX + 259 * d, null, 'S11', { side: 'r' });
+  dimV(y0 + 12 * d, y0 + 30.4 * d, DX + 259 * d + 18, null, DX + 259 * d, 'LH-XS', { side: 'r' });
+  dimV(y0, y0 + 30.4 * d, DX + 259 * d + 70, DX + 259 * d, DX + 259 * d, 'H4 = 30.4', { side: 'r' });
+  dimH(DX, DX + 10 * d, y0 + 30.4 * d + 14, y0 + 30.4 * d, y0 + 30.4 * d, 'S4', { below: true, dx: -16 });
+  dimH(DX + 10 * d, DX + 17 * d, y0 + 30.4 * d + 14, y0 + 25 * d, y0 + 25 * d, 'Z4', { below: true, dx: 14 });
+  dimH(DX + 17 * d, DX + 24 * d, y0 + 30.4 * d + 30, y0 + 25 * d, y0 + 25 * d, 'S16', { below: true, dx: 14 });
+  text(DX + 130 * d, y0 + 30.4 * d + 27, 'GAP FLEX ↔ HUG = S17', 'sl');
+
+  at(8.5, 0.008, 0.35); // DETAIL E · brand + lead column
+  y0 = 712;
+  view(DX, 655, 'Detail E · brand & lead column', 'SCALE 1.2:1 · DIV.BRAND OVER NAV-ITEM');
+  rect(DX, y0, 259 * d, 57.4 * d, 'ph');
+  xbox(DX + 10 * d, y0 + 8.7 * d, 28 * d, 28 * d, 9 * d);
+  slot(DX + 48 * d, y0 + 4 * d, 120 * d, 17 * d, 'TITLE SLOT');
+  slot(DX + 48 * d, y0 + 24 * d, 120 * d, 17.4 * d, 'SUB SLOT');
+  const ny = y0 + 57.4 * d;
+  rect(DX, ny, 259 * d, 48 * d, 'slot', { rx: 10 * d });
+  xbox(DX + 15 * d, ny + 15 * d, 18 * d, 18 * d);
+  slot(DX + 48 * d, ny + 13.1 * d, 120 * d, 21.75 * d, 'LABEL SLOT');
+  line(DX + 24 * d, y0 - 6, DX + 24 * d, ny + 48 * d + 8, 'cl');
+  line(DX + 48 * d, y0 - 6, DX + 48 * d, ny + 48 * d + 8, 'ex', { 'stroke-dasharray': '3 2' });
+  text(DX, ny + 48 * d + 24, 'ICON CL = MARK CL (Δc 0) · LABEL EDGE = NAME EDGE (Δx 0) ✓', 'sl');
+  dimV(y0, y0 + 4 * d, DX + 259 * d + 18, DX + 259 * d, null, 'S3', { side: 'r' });
+  dimV(y0 + 41.4 * d, y0 + 57.4 * d, DX + 259 * d + 18, null, DX + 259 * d, 'S8', { side: 'r' });
+  dimV(y0, y0 + 57.4 * d, DX + 259 * d + 70, DX + 259 * d, DX + 259 * d, 'H5 = 57.4', { side: 'r' });
+  dimH(DX + 10 * d, DX + 38 * d, y0 - 10, y0 + 8.7 * d, y0 + 8.7 * d, 'Z1 = 28');
+  dimH(DX + 38 * d, DX + 48 * d, y0 - 10, y0 + 8.7 * d, y0 + 4 * d, 'S18', { dx: 20 });
+  rad(DX + 10 * d, y0 + 8.7 * d, 9 * d, 'tl', 'R5 xs', 16);
+  nb(DX + 259 * d - 10, ny + 20 * d, 6);
+
+  /* ---- EXPLODED LAYER STACK ---- */
+  at(4.35, 0.1, 0.45); view(30, 560, 'Exploded view · layer stack', 'AXONOMETRIC · NOT TO SCALE');
+  const ex = (z, sc = 0.3, tx = 250, ty = 975) => `matrix(${.94 * sc},${.17 * sc},${-.34 * sc},${.47 * sc},${tx},${ty - z})`;
+  const layers = [
+    [0, 'CANVAS · --BG (PAGE)', '#f3f3f3'],
+    [100, 'SIDEBAR SURFACE · --BG-RAISED + B', '#e4e4e4'],
+    [200, 'ITEM STATE · HOVER / CURRENT / INSET', '#c8c8c8'],
+    [300, 'SLOTS & CONTROLS', '#fff'],
+  ];
+  layers.forEach(([z, label, f], i) => {
+    at(i === 0 ? 4.45 : 4.6 + i * 0.1, 0.02, i === 0 ? 0.7 : 0.3); __morph = i === 0 ? null : { z, i, start: 4.6 + i * 0.1 }; const g = el('g', { transform: ex(z) }); if (__morph) { __morph.g = g; MORPH.push(__morph); }
+    el('rect', { x: 0, y: -400, width: i === 0 ? 520 : 288, height: 800, style: `fill:${f}`, stroke: '#000', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }, null, g);
+    if (i === 2) { for (let n = 0; n < 5; n++) el('rect', { x: 14, y: -330 + n * 50, width: 259, height: 48, rx: 10, style: 'fill:#999', 'vector-effect': 'non-scaling-stroke', stroke: '#000', 'stroke-width': .5 }, null, g); el('rect', { x: 14, y: 300, width: 259, height: 48, rx: 10, style: 'fill:#999' }, null, g); }
+    if (i === 3) { for (let n = 0; n < 5; n++) el('rect', { x: 24, y: -320 + n * 42, width: 120, height: 20, style: 'fill:none', stroke: '#555', 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke' }, null, g); for (let n = 0; n < 6; n++) el('rect', { x: 225, y: -140 + n * 57, width: 40, height: 24, rx: 12, style: 'fill:#c8c8c8', stroke: '#000', 'vector-effect': 'non-scaling-stroke' }, null, g); }
+    __morph = null; at(6.1 + i * 0.15, 0.08, 0.35); const ly = 975 - z - 10;
+    line(32, ly, 190, ly, 'dl'); el('circle', { cx: 190, cy: ly, r: 1.8, fill: '#000' });
+    text(32, ly - 4, label, 'sl', { 'text-anchor': 'start' });
+  });
+
+  at(8.0, 0.0035, 0.3); /* ---- TABLES ---- */
+  let ty = 40; const TX = 1340;
+  ty = table(TX, ty, 'Spacing', [
+    ['S1', 'sidebar-pad', '14 (x, bottom)'],
+    ['S2', 'sidebar-pad-top', '18 + safe-t'],
+    ['S3', 'brand-pad-top', '4'],
+    ['S4', 'item-pad-x', '10'],
+    ['S5', 'item-pad-y', '9'],
+    ['S6', 'nav-gap', '2'],
+    ['S7', 'section-mt', '--side-gap 16 ✓'],
+    ['S8', 'brand-pad-bottom', '--side-gap 16 ✓'],
+    ['S9', 'getapp-mt', '12 (item gap) ✓'],
+    ['S10', 'foot-mt', '12 (item gap) ✓'],
+    ['S11', 'foot-pad-top', '12 (item gap) ✓'],
+    ['S12', 'item-icon-gap', '10 (+ icon margin 5) ✓'],
+    ['S13', 'room-col-gap', '8'],
+    ['S14', 'room-btn-pad-y', '8'],
+    ['S15', 'room-pad-right', '10 = S4 ✓'],
+    ['S16', 'status-gap', '7'],
+    ['S17', 'foot-gap', '10'],
+    ['S18', 'brand-gap', '10'],
+    ['S19', 'list-bleed', '4 (−m / +p)'],
+  ]);
+  ty = table(TX, ty, 'Size', [
+    ['W1', 'sidebar-w', '264 | 288 ≥1440 | 320 ≥2200'],
+    ['FILL', 'item-w', 'W1 − 2·S1 = 259'],
+    ['LH', 'line-height m', '15 × 1.45 = 21.75'],
+    ['LH-XS', 'line-height xs', '12 × 1.45 = 17.4'],
+    ['H1', 'nav-item', 'min-height T1 = 48 ✓'],
+    ['H2', 'room-row = btn', '2·S14 + LH + LH-XS = 55.1 ✓'],
+    ['H3', 'getapp', 'min-height T1 = 48 ✓'],
+    ['H4', 'foot', 'B + S11 + LH-XS = 30.4'],
+    ['H5', 'brand', 'S3 + 17 + 3 + LH-XS + S8 = 57.4'],
+    ['NAV', 'nav stack', '5·H1 + 4·S6 = 248'],
+    ['Z1', 'brand-mark', '28'],
+    ['I1', 'nav icon', '18'],
+    ['Z2', 'switch.small', '40 × 24 · hit 48 × 48 ✓'],
+    ['Z3', 'glow-dot', '6, gap 3'],
+    ['Z4', 'status-dot', '7 + 3 ring'],
+    ['B', 'border', '1 (--line)'],
+    ['T1', 'touch-min', '48'],
+  ]);
+  ty = table(TX, ty, 'Radius', [
+    ['R1', '--radius-s', '10 (nav, room, get-app)'],
+    ['R4', 'pill', 'h ÷ 2 (999)'],
+    ['R5', 'brand-mark', '--radius-xs 9 ✓'],
+  ]);
+  table(TX, ty, 'Chain check', [
+    ['Σ', 'S2+H5+NAV+S7', '18+57.4+248+16'],
+    ['', '+FLEX+S9+H3', '+526.2+12+48'],
+    ['', '+S10+H4+S1', '+12+30.4+14 = 982.1 ✓'],
+  ]);
+})();
+
+
+/* ---- classify after layout ---- */
+for (const r of REG) {
+  const e = r.e, cs = getComputedStyle(e);
+  if (r.m) { r.k = 'm'; continue; }
+  if (e.tagName === 'text' || cs.stroke === 'none' || (cs.strokeDasharray && cs.strokeDasharray !== 'none')) { r.k = 'f'; continue; }
+  r.k = 'd';
+  r.fill = cs.fill !== 'none' && cs.fill !== 'transparent';
+  e.setAttribute('pathLength', 1);
+  e.style.strokeDasharray = '1 2';
+}
+/* flat (plan) -> iso matrices for the lifting layers */
+const PX = 560, PY = 110, s = 0.85;
+const FLAT = [s, 0, 0, (982 * s) / 800, PX, PY + 400 * (982 * s) / 800];
+const isoM = (z) => [.94 * .3, .17 * .3, -.34 * .3, .47 * .3, 250, 975 - z];
+
+const CAM = [
+  { t: 0,    cx: 690, cy: 150, z: 4.4 },
+  { t: 2.3,  cx: 690, cy: 160, z: 4.2 },
+  { t: 4.1,  cx: 690, cy: 530, z: 1.12 },
+  { t: 4.8,  cx: 470, cy: 585, z: 1.1 },
+  { t: 6.0,  cx: 430, cy: 615, z: 1.15 },
+  { t: 7.0,  cx: 255, cy: 800, z: 1.75 },
+  { t: 7.3,  cx: 255, cy: 800, z: 1.75 },
+  { t: 9.2,  cx: 850, cy: 530, z: 1.0 },
+  { t: 11,   cx: 850, cy: 530, z: 0.988 },
+];
+function camAt(t) {
+  let i = 0; while (i < CAM.length - 2 && t > CAM[i + 1].t) i++;
+  const A = CAM[i], B = CAM[i + 1], p = eio(seg(t, A.t, B.t));
+  return { cx: lerp(A.cx, B.cx, p), cy: lerp(A.cy, B.cy, p), z: Math.exp(lerp(Math.log(A.z), Math.log(B.z), p)) };
+}
+const cam = document.getElementById('cam');
+const set = (e, prop, v) => { const k = '_' + prop; if (e[k] !== v) { e[k] = v; e.style[prop] = v; } };
+function render(t) {
+  const c = camAt(t);
+  cam.setAttribute('transform', 'translate(' + q(960 - c.cx * c.z) + ' ' + q(540 - c.cy * c.z) + ') scale(' + q(c.z * 1000) / 1000 + ')');
+  for (const m of MORPH) {
+    const p = eio(seg(t, m.start, m.start + 1.4)), I = isoM(m.z);
+    const M = FLAT.map((v, j) => q(lerp(v, I[j], p) * 1000) / 1000);
+    const key = M.join(','); if (m.key !== key) { m.key = key; m.g.setAttribute('transform', 'matrix(' + key + ')'); }
+  }
+  for (const r of REG) {
+    const e = r.e;
+    if (r.k === 'f') { set(e, 'opacity', String(q(eo(seg(t, r.a, r.b))))); continue; }
+    if (r.k === 'm') {
+      set(e, 'strokeOpacity', String(q(seg(t, r.a, r.a + 0.2))));
+      set(e, 'fillOpacity', String(q(eo(seg(t, r.m.start + 0.55, r.m.start + 1.25)))));
+      set(e, 'opacity', t >= r.a ? '1' : '0');
+      continue;
+    }
+    const p = seg(t, r.a, r.b);
+    set(e, 'strokeDashoffset', String(q(1 - eio(p))));
+    set(e, 'opacity', String(q(clamp01(p * 6))));
+    if (r.fill) set(e, 'fillOpacity', String(q(eo(seg(p, 0.55, 1)))));
+  }
+}
+window.__film = { render, END, SPEED, duration: END * SPEED };
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const fixed = new URLSearchParams(location.search).get('t');
+let t0 = null, raf = 0;
+function frame(now) {
+  if (t0 === null) t0 = now;
+  const t = Math.min(END, (now - t0) / 1000 / SPEED);
+  render(t);
+  if (t < END) raf = requestAnimationFrame(frame); else window.__filmDone = true;
+}
+function play() {
+  cancelAnimationFrame(raf); window.__filmDone = false;
+  if (reduce.matches) { render(END); window.__filmDone = true; return; }
+  t0 = null; raf = requestAnimationFrame(frame);
+}
+if (fixed !== null) { render(+fixed); window.__filmDone = true; }
+else { play(); document.addEventListener('click', play); reduce.addEventListener('change', play); }
+</script>
+</body>
+</html>

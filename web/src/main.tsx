@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
+import { startSoundUnlock } from './lib/sound';
 import { DemoProvider } from './providers/demo';
 import { HueApiProvider } from './providers/hue-api';
 import { Store } from './state/store';
@@ -15,6 +16,8 @@ import './styles/app.css';
 
 // Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
 startInstallCapture();
+// The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
+startSoundUnlock();
 
 async function loadConfig(): Promise<RuntimeConfig | null> {
   const params = new URLSearchParams(location.search);

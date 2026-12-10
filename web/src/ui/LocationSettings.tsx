@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import type { Site } from '../../../shared/contract';
 import { SITE_DECIMALS } from '../lib/layout-edit';
 import { areaName, northWords } from '../lib/places';
+import { playSound } from '../lib/sound';
 import { navigate, useApp, useAppStore } from './context';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 import { useHeading } from './settings/headings';
@@ -77,27 +78,29 @@ export function LocationSettings() {
     const a = parseCoordinate(lat, 90);
     const b = parseCoordinate(lon, 180);
     setErrors({ lat: a.ok ? undefined : a.error, lon: b.ok ? undefined : b.error });
-    if (!a.ok || !b.ok) return;
+    if (!a.ok || !b.ok) { playSound('error'); return; }
     store.setSite({ lat: a.value, lon: b.value });
+    playSound('success');
     setMovedFrom(null);
     setGeo({ busy: false, error: null, done: 'Saved. Lumen now knows where your home is.' });
   };
 
   const useDevice = (from: Site | null = null) => {
-    if (typeof window !== 'undefined' && window.isSecureContext === false) { setGeo({ busy: false, error: geolocationError('insecure'), done: null }); return; }
+    if (typeof window !== 'undefined' && window.isSecureContext === false) { playSound('error'); setGeo({ busy: false, error: geolocationError('insecure'), done: null }); return; }
     const g = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
-    if (!g) { setGeo({ busy: false, error: geolocationError('unsupported'), done: null }); return; }
+    if (!g) { playSound('error'); setGeo({ busy: false, error: geolocationError('unsupported'), done: null }); return; }
     setGeo({ busy: true, error: null, done: null });
     g.getCurrentPosition(
       (pos) => {
         const next: Partial<Site> = { lat: pos.coords.latitude, lon: pos.coords.longitude };
         store.setSite(next);
+        playSound('success');
         setMovedFrom(from);
         const acc = pos.coords.accuracy;
         setGeo({ busy: false, error: null, done: Number.isFinite(acc) && acc > 0 ? `Found you, to within about ${acc >= 1000 ? `${Math.round(acc / 1000)} km` : `${Math.max(10, Math.round(acc / 10) * 10)} m`}.` : 'Found you.' });
         setErrors({});
       },
-      (err) => setGeo({ busy: false, error: geolocationError(err.code), done: null }),
+      (err) => { playSound('error'); setGeo({ busy: false, error: geolocationError(err.code), done: null }); },
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 10 * 60_000 },
     );
   };
@@ -131,7 +134,7 @@ export function LocationSettings() {
         <p className="loc-done" role="status">
           <span>{geo.done}{movedFrom && site ? ' Your home moved to here.' : ''}</span>
           {movedFrom && site && (
-            <button className="btn small" onClick={() => { store.setSite(movedFrom); setMovedFrom(null); setGeo({ busy: false, error: null, done: 'Your home is back where it was.' }); }}>
+            <button className="btn small" onClick={() => { store.setSite(movedFrom); playSound('success'); setMovedFrom(null); setGeo({ busy: false, error: null, done: 'Your home is back where it was.' }); }}>
               <Undo2 size={14} /> Undo
             </button>
           )}
@@ -183,7 +186,7 @@ export function LocationSettings() {
         </button>
         {site && (
           <button className="btn ghost danger" onClick={() => setRemoval('confirm')}>
-            <Trash2 size={15} /> Forget where my home is…
+            <Trash2 size={16} /> Forget where my home is…
           </button>
         )}
       </div>
@@ -194,7 +197,7 @@ export function LocationSettings() {
           cancelLabel="Keep"
           confirmLabel="Yes, forget where my home is"
           onCancel={() => setRemoval(null)}
-          onConfirm={() => { store.setSite(null); setMovedFrom(null); setGeo({ busy: false, error: null, done: null }); setRemoval('done'); }}
+          onConfirm={() => { store.setSite(null); playSound('success'); setMovedFrom(null); setGeo({ busy: false, error: null, done: null }); setRemoval('done'); }}
         >
           <p>The real sun and the north setting go with it, on every device. You can undo this right after.</p>
         </ConfirmDialog>

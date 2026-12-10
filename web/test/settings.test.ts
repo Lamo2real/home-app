@@ -8,6 +8,7 @@ import { ConfirmDialog, dialogKey, nextFocus } from '../src/ui/settings/ConfirmD
 import { landing, SCREENS, screenFor, isSettingsPath, settingsPath, tabFor, visibleScreens } from '../src/ui/settings/routes';
 import { SettingsPage, sunStatus } from '../src/ui/settings/SettingsPage';
 import { GetAppPanel } from '../src/ui/GetApp';
+import { getSoundSettings, resetSoundForTests, SOUND_KEY } from '../src/lib/sound';
 import { FakeHue } from './fake-provider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -229,6 +230,104 @@ describe('Settings list and screens', () => {
     expect(sunStatus({ lat: 59.3293, lon: 18.0686, northDeg: 180 })).toEqual({ tone: 'ok', text: 'Stockholm area · north set' });
     expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 })).toEqual({ tone: 'warn', text: 'Gothenburg area · north not set yet' });
     expect(sunStatus({ lat: 0, lon: -150, northDeg: 90 })).toEqual({ tone: 'ok', text: 'Home place saved · north set' });
+    // A home whose north really is 0°: set once the owner turned or confirmed the compass.
+    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 }, true)).toEqual({ tone: 'ok', text: 'Gothenburg area · north set' });
+  });
+
+  it('the Sun and weather row says "north set" for a 0° north the owner confirmed', async () => {
+    const s = await hueStore();
+    s.setSite({ lat: 59.3293, lon: 18.0686 });
+    await render(() => createElement(SettingsPage, { screen: null }), s);
+    const row = () => [...el.querySelectorAll('.set-row-btn')].find((r) => r.textContent!.includes('Sun and weather'))!;
+    expect(row().textContent).toContain('north not set yet');
+    await act(async () => s.confirmNorth());
+    expect(row().textContent).toContain('Stockholm area · north set');
+  });
+
+  it('desktop: with no row chosen, the first row (My lights) is open, not an empty panel', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }));
+    await render(() => createElement(SettingsPage, { screen: null }), await hueStore());
+    expect(el.textContent).not.toContain('Pick a row');
+    const screen = el.querySelector('.set-screen')!;
+    expect(screen.getAttribute('data-screen')).toBe('lights');
+    expect(screen.querySelector('h2')!.textContent).toBe('My lights');
+    expect(screen.textContent).toContain('Your lights are connected');
+    expect(el.querySelector('.set-row-btn[data-screen="lights"]')!.getAttribute('aria-current')).toBe('page');
+    // Nothing to go back to: the list is right there.
+    expect(el.querySelector('button[aria-label="Back to Settings"]')).toBeNull();
+  });
+
+  it('desktop: a deep link still opens its own screen', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }));
+    history.replaceState(null, '', '/settings/help');
+    await render(() => createElement(SettingsPage, { screen: 'help' }), await hueStore());
+    expect(el.querySelector('.set-screen')!.getAttribute('data-screen')).toBe('help');
+    expect(el.querySelector('.set-row-btn[data-screen="help"]')!.getAttribute('aria-current')).toBe('page');
+    expect(el.querySelector('.set-row-btn[data-screen="lights"]')!.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('phone: the list alone, no screen opened by itself', async () => {
+    await render(() => createElement(SettingsPage, { screen: null }), await hueStore());
+    expect(el.querySelector('.set-screen')).toBeNull();
+    expect(el.querySelector('.set-list')).not.toBeNull();
+  });
+
+  describe('Me → Sounds', () => {
+    beforeEach(() => resetSoundForTests());
+
+    async function me() {
+      await render(() => createElement(SettingsPage, { screen: 'me', email: 'me@example.com', onSignOut: () => {} }), await hueStore());
+      const toggle = el.querySelector<HTMLButtonElement>('.sound-toggle')!;
+      const slider = el.querySelector<HTMLInputElement>('.sound-slider')!;
+      return { toggle, slider, value: () => el.querySelector('.sound-volume-value')!.textContent };
+    }
+    const setRange = (input: HTMLInputElement, v: number) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(v));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it('a big switch, on by default, and a 0–100 % slider at 70 % that steps in 5s', async () => {
+      const { toggle, slider, value } = await me();
+      expect(toggle.getAttribute('role')).toBe('switch');
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(toggle.textContent).toContain('On');
+      expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['0', '100', '5', '70']);
+      expect(slider.labels![0]!.textContent).toBe('How loud');
+      expect(value()).toBe('70 %');
+      expect(slider.getAttribute('aria-valuetext')).toBe('70 %');
+      expect([...el.querySelectorAll('.sound-samples button')].map((b) => b.textContent)).toEqual([
+        'Hear the “it worked” sound', 'Hear the “oops” sound',
+      ]);
+    });
+
+    it('moving the slider shows the new % and is remembered on this device', async () => {
+      const { slider, value } = await me();
+      await setRange(slider, 35);
+      expect(value()).toBe('35 %');
+      expect(getSoundSettings().volume).toBe(35);
+      expect(JSON.parse(localStorage.getItem(SOUND_KEY)!)).toEqual({ on: true, volume: 35 });
+    });
+
+    it('off: the slider and the sample buttons are greyed out and inert', async () => {
+      const { toggle, slider } = await me();
+      await act(async () => toggle.click());
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(toggle.textContent).toContain('Off');
+      const more = el.querySelector<HTMLElement>('.sound-more')!;
+      expect(more.hasAttribute('inert')).toBe(true);
+      expect(more.getAttribute('data-off')).toBe('true');
+      expect(slider.disabled).toBe(true);
+      expect([...el.querySelectorAll<HTMLButtonElement>('.sound-samples button')].every((b) => b.disabled)).toBe(true);
+      expect(JSON.parse(localStorage.getItem(SOUND_KEY)!)).toEqual({ on: false, volume: 70 });
+      await act(async () => toggle.click());
+      expect(more.hasAttribute('inert')).toBe(false);
+      expect(slider.disabled).toBe(false);
+    });
+
+    it('is there in the demo too', async () => {
+      await render(() => createElement(SettingsPage, { screen: 'me' }), await hueStore());
+      expect(el.querySelector('.sound-toggle')).not.toBeNull();
+    });
   });
 
   it('headings never skip a level: phone h1 → h2, desktop h1 → h2 → h3', async () => {

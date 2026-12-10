@@ -161,7 +161,7 @@ function SideFoot({ email }: { email?: string }) {
         <span className="status-dot" />
         {mode === 'demo' ? 'Demo · simulated lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
-      {email && <span style={{ marginLeft: 'auto', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>{email}</span>}
+      {email && <span className="side-email">{email}</span>}
     </div>
   );
 }
