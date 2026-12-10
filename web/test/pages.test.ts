@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '../src/providers/types';
 import { Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
-import { RoomsPage, ScenesPage, SettingsPage } from '../src/ui/Pages';
+import { RoomsPage, ScenesPage } from '../src/ui/Pages';
+import { SettingsPage } from '../src/ui/settings/SettingsPage';
 import { FakeHue, hueHome } from './fake-provider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +50,7 @@ describe('Rooms page (finding 25)', () => {
     expect(el.textContent).not.toContain('Loading your lights');
     expect(buttons(/All off/)).toHaveLength(0);
     await act(async () => buttons(/Open Settings/)[0]!.click());
-    expect(location.pathname).toBe('/settings');
+    expect(location.pathname).toBe('/settings/lights');
   });
 
   it('linked with an empty bridge: says what to do', async () => {
@@ -109,29 +110,38 @@ describe('Scenes page (findings 26, 15)', () => {
 });
 
 describe('Settings page (findings 9, 27, 30)', () => {
+  /** Buttons anywhere in the document: the confirm dialog is drawn over the whole app. */
+  const anyButton = (label: RegExp) => [...document.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''));
+
   it('back from Philips: tidies the URL without booting a second time', async () => {
-    history.replaceState(null, '', '/settings?hue=linked');
+    history.replaceState(null, '', '/settings/lights?hue=linked');
     const p = new FakeHue();
     const s = await store(p); // main.tsx's boot on this load
-    await render(s, () => createElement(SettingsPage, {}));
+    await render(s, () => createElement(SettingsPage, { screen: 'lights' }));
     expect(location.search).toBe('');
+    expect(location.pathname).toBe('/settings/lights');
     expect(p.calls.me).toBe(1);
     expect(p.calls.fetchHome).toBe(1);
   });
 
   it('a failed disconnect shows the error and lets the owner try again', async () => {
     const reload = vi.fn();
-    vi.stubGlobal('location', { reload, search: '', pathname: '/settings' });
+    vi.stubGlobal('location', { reload, search: '', pathname: '/settings/lights' });
     const p = new FakeHue();
     p.onUnlink = () => Promise.reject(new ProviderError('hue_unavailable', 'Hue answered 502.', 502));
-    await render(await store(p), () => createElement(SettingsPage, {}));
-    const btn = buttons(/Disconnect/)[0]! as HTMLButtonElement;
-    await act(async () => btn.click());
-    expect(el.textContent).toContain('Hue answered 502.');
-    expect(btn.disabled).toBe(false);
+    await render(await store(p), () => createElement(SettingsPage, { screen: 'lights' }));
+    // Disconnecting asks first: nothing happens until the red button is pressed.
+    await act(async () => buttons(/Disconnect my lights/)[0]!.click());
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(p.calls.unlinkHue ?? 0).toBe(0);
+    const yes = anyButton(/Yes, disconnect my lights/)! as HTMLButtonElement;
+    await act(async () => yes.click());
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Hue answered 502.');
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('try again');
+    expect(yes.disabled).toBe(false);
     expect(reload).not.toHaveBeenCalled();
     p.onUnlink = null;
-    await act(async () => btn.click());
+    await act(async () => yes.click());
     expect(reload).toHaveBeenCalledOnce();
   });
 });

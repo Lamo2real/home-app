@@ -1,0 +1,58 @@
+/**
+ * Settings routes (docs/INSTALL-AND-SETTINGS.md §2): the list at /settings and one screen per row at
+ * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
+ */
+
+export type ScreenId = 'lights' | 'home' | 'sun' | 'app' | 'me' | 'help';
+
+/** The rows of the Settings list, in order. */
+export const SCREENS: readonly { id: ScreenId; label: string }[] = [
+  { id: 'lights', label: 'My lights' },
+  { id: 'home', label: 'My home' },
+  { id: 'sun', label: 'Sun and weather' },
+  { id: 'app', label: 'Get the app' },
+  { id: 'me', label: 'Me' },
+  { id: 'help', label: 'Help' },
+];
+
+export const SETTINGS = '/settings';
+export const settingsPath = (id: ScreenId) => `${SETTINGS}/${id}`;
+export const screenLabel = (id: ScreenId) => SCREENS.find((s) => s.id === id)!.label;
+
+/** /settings, /settings/ or /settings/<anything>. */
+export function isSettingsPath(path: string): boolean {
+  return path === SETTINGS || path.startsWith(`${SETTINGS}/`);
+}
+
+/**
+ * Which screen a path opens: null for the list itself, undefined when the path isn't Settings.
+ * An unknown /settings/<x> (an old link, a typo) is the list, never a blank page.
+ */
+export function screenFor(path: string): ScreenId | null | undefined {
+  if (!isSettingsPath(path)) return undefined;
+  const id = path.slice(SETTINGS.length + 1).replace(/\/+$/, '');
+  return SCREENS.some((s) => s.id === id) ? (id as ScreenId) : null;
+}
+
+/** The rows to show. Get the app goes away once Lumen is installed. */
+export function visibleScreens(installed: boolean): ScreenId[] {
+  return SCREENS.map((s) => s.id).filter((id) => id !== 'app' || !installed);
+}
+
+/** The tab a path lights up. Settings, its screens and /get-app all light Settings. */
+export function tabFor(path: string, tabs: readonly string[]): string {
+  if (isSettingsPath(path) || path === '/get-app') return SETTINGS;
+  return tabs.includes(path) ? path : '/';
+}
+
+/**
+ * Where to send a page load, before the Shell draws, or null to stay.
+ * - Back from Philips (`/settings?hue=linked|error`): the My lights screen, keeping the query.
+ * - Signed in without a bridge: Settings is the first stop; its screens and /get-app may stay.
+ */
+export function landing(pathname: string, search: string, unlinked: boolean): string | null {
+  const hue = new URLSearchParams(search).get('hue');
+  if (hue && screenFor(pathname) === null) return settingsPath('lights') + search;
+  if (unlinked && !isSettingsPath(pathname) && pathname !== '/get-app') return SETTINGS + search;
+  return null;
+}

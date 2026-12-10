@@ -1,9 +1,13 @@
-import { Blinds, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
+import { Blinds, CircleCheck, Download, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
-import { RoomsPage, ScenesPage, SettingsPage } from './Pages';
+import { GetAppPage } from './GetApp';
+import { RoomsPage, ScenesPage } from './Pages';
 import { PlanPage } from './Plan';
+import { screenFor, tabFor } from './settings/routes';
+import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
 
 const TABS = [
@@ -29,7 +33,12 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const store = useAppStore();
   const message = useApp((s) => s.message);
   const online = useApp((s) => s.online);
-  const current = TABS.find((t) => t.path === path)?.path ?? '/';
+  const getApp = path === '/get-app';
+  // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
+  // reached from Settings) but is its own page, with no 3D view behind it.
+  const tab = tabFor(path, TABS.map((t) => t.path));
+  const current = getApp ? null : tab;
+  const screen = screenFor(path) ?? null;
 
   useEffect(() => { store.select(null); }, [current, store]);
 
@@ -51,6 +60,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
           ))}
         </nav>
         <SideRooms />
+        <SideGetApp active={getApp} />
         <SideFoot email={props.email} />
       </aside>
 
@@ -59,7 +69,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         {current === '/rooms' && <RoomsPage />}
         {current === '/plan' && <PlanPage />}
         {current === '/scenes' && <ScenesPage />}
-        {current === '/settings' && <SettingsPage {...props} />}
+        {current === '/settings' && <SettingsPage {...props} screen={screen} />}
+        {getApp && <GetAppPage />}
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
         {online && message && (
           <div className="toast glass" role="alert">
@@ -71,7 +82,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
 
       <nav className="tabbar" aria-label="Navigation">
         {TABS.map(({ path: p, label, Icon }) => (
-          <button key={p} className="tab" aria-current={current === p ? 'page' : undefined} onClick={() => navigate(p)}>
+          <button key={p} className="tab" aria-current={tab === p ? 'page' : undefined} onClick={() => navigate(p)}>
             <Icon size={22} strokeWidth={1.7} />
             {label}
           </button>
@@ -116,6 +127,23 @@ function SideRooms() {
         })}
       </div>
     </section>
+  );
+}
+
+/** "Get the app for Mac", until Lumen is installed; then, once, a quiet line saying so. */
+function SideGetApp({ active }: { active: boolean }) {
+  const { installed, running, installedNote, platform } = useInstall();
+  useEffect(() => { if (installedNote) noteInstalledSeen(); }, [installedNote]);
+  if (running) return null;
+  if (installed) {
+    return installedNote
+      ? <p className="side-installed" role="status"><CircleCheck size={16} strokeWidth={1.8} /> Lumen is installed. Open it from your desktop.</p>
+      : null;
+  }
+  return (
+    <button className="nav-item side-getapp" aria-current={active ? 'page' : undefined} onClick={() => navigate('/get-app')}>
+      <Download size={18} strokeWidth={1.8} /> {getAppLabel(platform)}
+    </button>
   );
 }
 

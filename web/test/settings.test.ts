@@ -1,0 +1,353 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetInstallForTests, startInstallCapture } from '../src/lib/install';
+import { Store } from '../src/state/store';
+import { StoreContext } from '../src/ui/context';
+import { ConfirmDialog, dialogKey, nextFocus } from '../src/ui/settings/ConfirmDialog';
+import { landing, SCREENS, screenFor, isSettingsPath, settingsPath, tabFor, visibleScreens } from '../src/ui/settings/routes';
+import { SettingsPage, sunStatus } from '../src/ui/settings/SettingsPage';
+import { GetAppPanel } from '../src/ui/GetApp';
+import { FakeHue } from './fake-provider';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
+
+describe('Settings routes', () => {
+  it('has the six rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Get the app', 'Me', 'Help']);
+    expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
+      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/app', '/settings/me', '/settings/help'],
+    );
+  });
+
+  it('knows which screen a path opens', () => {
+    expect(screenFor('/settings')).toBeNull();
+    expect(screenFor('/settings/')).toBeNull();
+    expect(screenFor('/settings/lights')).toBe('lights');
+    expect(screenFor('/settings/help/')).toBe('help');
+    expect(screenFor('/settings/nope')).toBeNull(); // an old or mistyped link shows the list
+    expect(screenFor('/settingsx')).toBeUndefined();
+    expect(screenFor('/')).toBeUndefined();
+    expect(isSettingsPath('/settings/sun')).toBe(true);
+    expect(isSettingsPath('/settingsy')).toBe(false);
+  });
+
+  it('lights the Settings tab for Settings, its screens and /get-app', () => {
+    expect(tabFor('/settings', TABS)).toBe('/settings');
+    for (const s of SCREENS) expect(tabFor(settingsPath(s.id), TABS)).toBe('/settings');
+    expect(tabFor('/get-app', TABS)).toBe('/settings');
+    expect(tabFor('/plan', TABS)).toBe('/plan');
+    expect(tabFor('/somewhere', TABS)).toBe('/');
+  });
+
+  it('hides Get the app once Lumen is installed', () => {
+    expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'app', 'me', 'help']);
+    expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'me', 'help']);
+  });
+
+  it('lands a return from Philips on My lights, keeping the query', () => {
+    expect(landing('/settings', '?hue=linked', false)).toBe('/settings/lights?hue=linked');
+    expect(landing('/settings', '?hue=error&reason=invalid_state', true)).toBe('/settings/lights?hue=error&reason=invalid_state');
+    expect(landing('/settings/lights', '?hue=linked', false)).toBeNull();
+  });
+
+  it('sends a signed-in owner with no bridge to Settings, but lets Settings screens and /get-app stay', () => {
+    expect(landing('/', '', true)).toBe('/settings');
+    expect(landing('/rooms', '?x=1', true)).toBe('/settings?x=1');
+    expect(landing('/settings', '', true)).toBeNull();
+    expect(landing('/settings/sun', '', true)).toBeNull();
+    expect(landing('/get-app', '', true)).toBeNull();
+    expect(landing('/rooms', '', false)).toBeNull();
+  });
+});
+
+describe('Confirm dialog logic', () => {
+  it('Escape cancels, Tab is kept inside, other keys are left alone', () => {
+    expect(dialogKey('Escape')).toBe('cancel');
+    expect(dialogKey('Esc')).toBe('cancel');
+    expect(dialogKey('Tab')).toBe('trap');
+    expect(dialogKey('Enter')).toBeNull();
+    expect(dialogKey(' ')).toBeNull();
+  });
+
+  it('Tab wraps round both ends; focus from outside lands at an end', () => {
+    expect(nextFocus(2, 0, false)).toBe(1);
+    expect(nextFocus(2, 1, false)).toBe(0);
+    expect(nextFocus(2, 0, true)).toBe(1);
+    expect(nextFocus(3, 2, true)).toBe(1);
+    expect(nextFocus(3, -1, false)).toBe(0);
+    expect(nextFocus(3, -1, true)).toBe(2);
+    expect(nextFocus(0, 0, false)).toBe(-1);
+  });
+});
+
+let root: Root | null = null;
+let el: HTMLElement;
+
+async function render(node: () => ReturnType<typeof createElement>, store?: Store) {
+  el = document.createElement('div');
+  document.body.append(el);
+  root = createRoot(el);
+  await act(async () => {
+    root!.render(store ? createElement(StoreContext.Provider, { value: store }, node()) : node());
+  });
+}
+
+const key = (k: string, shiftKey = false) =>
+  act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })); });
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  history.replaceState(null, '', '/settings');
+  const disk = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => disk.get(k) ?? null,
+    setItem: (k: string, v: string) => { disk.set(k, String(v)); },
+    removeItem: (k: string) => { disk.delete(k); },
+    clear: () => disk.clear(),
+  });
+  resetInstallForTests();
+  startInstallCapture();
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  el?.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('Confirm dialog', () => {
+  async function open() {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    const opener = document.createElement('button');
+    opener.textContent = 'Disconnect…';
+    document.body.append(opener);
+    opener.focus();
+    await render(() => createElement(ConfirmDialog, {
+      title: 'Disconnect your lights?', confirmLabel: 'Yes, disconnect my lights', onConfirm, onCancel,
+      children: 'Lumen stops turning your lights on and off.',
+    }));
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    const [risky, safe] = [...dialog.querySelectorAll('button')];
+    return { onConfirm, onCancel, opener, dialog, risky: risky!, safe: safe! };
+  }
+
+  it('names the action, says what happens, and focuses the safe button', async () => {
+    const { dialog, risky, safe, opener } = await open();
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent).toBe('Disconnect your lights?');
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)!.textContent).toContain('stops turning your lights');
+    expect(safe.textContent).toBe('Cancel');
+    expect(safe.className).toContain('large');
+    expect(risky.textContent).toBe('Yes, disconnect my lights');
+    expect(risky.className).toContain('danger');
+    expect(document.activeElement).toBe(safe);
+    opener.remove();
+  });
+
+  it('Escape and the backdrop cancel; only the red button confirms', async () => {
+    const { onConfirm, onCancel, risky, opener } = await open();
+    await key('Escape');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      document.querySelector('[data-testid="confirm-backdrop"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    // A press inside the box is not the backdrop.
+    await act(async () => { risky.parentElement!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    await key('Enter'); // Enter on the focused safe button is the browser's click, not a confirm
+    expect(onConfirm).not.toHaveBeenCalled();
+    await act(async () => risky.click());
+    expect(onConfirm).toHaveBeenCalledOnce();
+    opener.remove();
+  });
+
+  it('keeps Tab inside, and gives focus back on close', async () => {
+    const { risky, safe, opener } = await open();
+    await key('Tab');
+    expect(document.activeElement).toBe(risky);
+    await key('Tab');
+    expect(document.activeElement).toBe(safe);
+    await key('Tab', true);
+    expect(document.activeElement).toBe(risky);
+    await act(async () => root!.unmount());
+    root = null;
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('gives focus back to the button that was tapped even when tapping did not focus it (Safari)', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Forget where my home is…';
+    document.body.append(opener);
+    (document.activeElement as HTMLElement | null)?.blur();
+    opener.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(document.activeElement).toBe(document.body);
+    await render(() => createElement(ConfirmDialog, {
+      title: 'Forget where your home is?', confirmLabel: 'Yes', onConfirm: () => {}, onCancel: () => {}, children: 'x',
+    }));
+    expect(document.activeElement!.textContent).toBe('Cancel');
+    await act(async () => root!.unmount());
+    root = null;
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+});
+
+describe('Settings list and screens', () => {
+  async function hueStore(linked = true) {
+    const p = new FakeHue();
+    p.linked = linked;
+    const s = new Store(p);
+    s.setVisible(false);
+    await s.boot();
+    return s;
+  }
+
+  it('the list: big rows with an icon, a name and a status in words', async () => {
+    await render(() => createElement(SettingsPage, { screen: null, email: 'me@example.com', onSignOut: () => {} }), await hueStore());
+    expect(el.querySelector('h1')!.textContent).toBe('Settings');
+    const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
+    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['My lights', 'My home', 'Sun and weather', 'Get the app', 'Me', 'Help']);
+    expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
+    expect(rows[0]!.textContent).toContain('Connected · 2 lights');
+    expect(rows[0]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
+    expect(rows[2]!.textContent).toContain('Not set up yet');
+    expect(rows[3]!.textContent).toMatch(/^Get the appPut Lumen on this/);
+    expect(rows[4]!.textContent).toContain('me@example.com');
+    expect(rows[5]!.textContent).toContain('Something not working?');
+    await act(async () => rows[2]!.click());
+    expect(location.pathname).toBe('/settings/sun');
+  });
+
+  it('Sun and weather status names the area and says whether north is set', () => {
+    expect(sunStatus(undefined)).toEqual({ tone: 'warn', text: 'Not set up yet' });
+    expect(sunStatus({ lat: 59.3293, lon: 18.0686, northDeg: 180 })).toEqual({ tone: 'ok', text: 'Stockholm area · north set' });
+    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 })).toEqual({ tone: 'warn', text: 'Gothenburg area · north not set yet' });
+    expect(sunStatus({ lat: 0, lon: -150, northDeg: 90 })).toEqual({ tone: 'ok', text: 'Home place saved · north set' });
+  });
+
+  it('headings never skip a level: phone h1 → h2, desktop h1 → h2 → h3', async () => {
+    const outline = () => [...el.querySelectorAll('h1, h2, h3, h4, h5')].map((h) => h.tagName);
+    history.replaceState(null, '', '/settings/home');
+    await render(() => createElement(SettingsPage, { screen: 'home' }), await hueStore());
+    expect(outline()).toEqual(['H1', 'H2', 'H2']);
+    await act(async () => root!.unmount());
+    el.remove();
+
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }));
+    history.replaceState(null, '', '/settings/app');
+    await render(() => createElement(SettingsPage, { screen: 'app' }), await hueStore());
+    expect(outline()).toEqual(['H1', 'H2', 'H3', 'H3']);
+    await act(async () => [...el.querySelectorAll<HTMLButtonElement>('.getapp-tile')][0]!.click());
+    expect(outline()).toEqual(['H1', 'H2', 'H3', 'H3', 'H4']);
+  });
+
+  it('My lights: no file paths or raw codes, only plain words (details folded away)', async () => {
+    history.replaceState(null, '', '/settings/lights?hue=error&reason=access_denied');
+    const s = await hueStore(false);
+    await render(() => createElement(SettingsPage, { screen: 'lights' }), s);
+    const alert = el.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Connecting didn’t finish.');
+    const details = alert.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('access_denied');
+    expect(alert.textContent!.replace(details.textContent!, '')).not.toMatch(/access_denied|Details:/);
+  });
+
+  it('not connected: the row says so in amber, with what to do', async () => {
+    await render(() => createElement(SettingsPage, { screen: null }), await hueStore(false));
+    const row = el.querySelector('.set-row-btn')!;
+    expect(row.textContent).toContain('Not connected yet — tap to connect');
+    expect(row.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
+  });
+
+  it('installed: no Get the app row', async () => {
+    localStorage.setItem('lumen.installed', '1');
+    resetInstallForTests();
+    startInstallCapture();
+    await render(() => createElement(SettingsPage, { screen: null }), await hueStore());
+    expect([...el.querySelectorAll('.set-row-name')].map((n) => n.textContent)).not.toContain('Get the app');
+  });
+
+  it('a screen on the phone: big back button, its own title, no list', async () => {
+    history.replaceState(null, '', '/settings/help');
+    await render(() => createElement(SettingsPage, { screen: 'help' }), await hueStore());
+    expect(el.querySelector('.set-list')).toBeNull();
+    expect(el.querySelector('h1')!.textContent).toBe('Help');
+    const back = el.querySelector<HTMLButtonElement>('button[aria-label="Back to Settings"]')!;
+    expect(back.textContent).toBe(' Settings');
+    expect(back).toBeTruthy();
+    const questions = [...el.querySelectorAll('.help-q')].map((q) => q.textContent!.trim());
+    expect(questions).toEqual([
+      'A lamp doesn’t turn on', 'How do I add a new bulb?', 'How do I add a lamp to the plan?',
+      'The sun looks wrong', 'I’m offline', 'How do I get the app?',
+    ]);
+    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(6);
+    await act(async () => back.click());
+    expect(location.pathname).toBe('/settings');
+  });
+
+  it('My lights, not connected: the plain steps and one verb button', async () => {
+    await render(() => createElement(SettingsPage, { screen: 'lights' }), await hueStore(false));
+    expect(el.textContent).toContain('Hue Bridge (the small white box your lights talk to)');
+    expect(el.querySelectorAll('.steps li')).toHaveLength(3);
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.includes('Connect my lights'))).toBe(true);
+    for (const jargon of ['OAuth', 'API', 'bridge ID', 'standalone']) expect(el.textContent).not.toContain(jargon);
+  });
+
+  it('Me: signing out asks first, and Cancel keeps you signed in', async () => {
+    const onSignOut = vi.fn();
+    await render(() => createElement(SettingsPage, { screen: 'me', email: 'me@example.com', onSignOut }), await hueStore());
+    expect(el.textContent).toContain('me@example.com');
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Sign out'))!.click());
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Sign out of Lumen?');
+    expect(document.activeElement!.textContent).toBe('Cancel');
+    await act(async () => (document.activeElement as HTMLButtonElement).click());
+    expect(onSignOut).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Sign out'))!.click());
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Yes, sign me out')!.click());
+    expect(onSignOut).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Get the app wording per device', () => {
+  async function panelAs(userAgent: string, maxTouchPoints = 0) {
+    vi.stubGlobal('navigator', { ...navigator, userAgent, maxTouchPoints, userAgentData: undefined, standalone: undefined });
+    resetInstallForTests();
+    startInstallCapture();
+    await render(() => createElement(GetAppPanel));
+    return el.querySelector('[data-testid="getapp-this"]')!.textContent!;
+  }
+
+  it('old Safari on a Mac is never told to open Lumen in Safari again', async () => {
+    const text = await panelAs('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15');
+    expect(text).toContain('This Safari is too old');
+    expect(text).toContain('open it in Chrome');
+    expect(text).toContain('update your Mac');
+    expect(text).not.toMatch(/open it in Safari/);
+  });
+
+  it('iPhone: step 1 says what to do when Share is behind ⋯ (Safari on iOS 26)', async () => {
+    const text = await panelAs('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', 5);
+    expect(text).toContain('Tap Share at the bottom');
+    expect(text).toContain('Can\'t see it? Tap ⋯ (three dots) first.');
+  });
+
+  it('Windows and Linux read as devices: "this Windows computer", "on the Linux computer"', async () => {
+    const text = await panelAs('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70');
+    expect(text).toContain('Your Windows computer · Edge');
+    expect(text).toContain('Edge can put Lumen on this Windows computer as an app');
+    await act(async () => el.querySelector<HTMLButtonElement>('.getapp-tile[data-device="linux"]')!.click());
+    const other = el.querySelector('[data-testid="getapp-steps-linux"]')!.textContent!;
+    expect(other).toContain('On a Linux computer');
+    expect(other).toContain('Open this link on the Linux computer in Chrome');
+    expect(el.textContent).not.toMatch(/this Windows(?! computer)|the Linux(?! computer)/);
+  });
+});

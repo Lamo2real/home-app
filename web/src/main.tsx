@@ -2,6 +2,7 @@ import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
+import { startInstallCapture } from './lib/install';
 import { DemoProvider } from './providers/demo';
 import { HueApiProvider } from './providers/hue-api';
 import { Store } from './state/store';
@@ -9,7 +10,11 @@ import { BrandMark } from './ui/BrandMark';
 import { StoreContext, useAppStore, useApp } from './ui/context';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
+import { landing } from './ui/settings/routes';
 import './styles/app.css';
+
+// Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
+startInstallCapture();
 
 async function loadConfig(): Promise<RuntimeConfig | null> {
   const params = new URLSearchParams(location.search);
@@ -85,10 +90,9 @@ function Gate({ auth }: { auth: Auth | null }) {
       </Splash>
     );
   }
-  if (status === 'unlinked') {
-    // Signed in, no bridge yet: Settings is the first stop.
-    if (location.pathname !== '/settings') history.replaceState(null, '', '/settings' + location.search);
-  }
+  // Back from Philips: My lights. Signed in with no bridge yet: Settings is the first stop.
+  const to = landing(location.pathname, location.search, status === 'unlinked');
+  if (to) history.replaceState(null, '', to);
   return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : () => { sessionStorage.removeItem('lumen.demo'); location.assign('/'); }} />;
 }
 

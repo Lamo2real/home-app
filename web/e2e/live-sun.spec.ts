@@ -86,6 +86,13 @@ async function goTo(page: Page, name: 'Home' | 'Plan' | 'Settings', phone: boole
   await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name }).click();
 }
 
+/** Settings → Sun and weather, where the home's location is set. */
+async function goToSun(page: Page, phone: boolean) {
+  await goTo(page, 'Settings', phone);
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Sun and weather/ }).click();
+  await expect(page.getByRole('heading', { name: 'Sun and weather' })).toBeVisible();
+}
+
 function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -215,7 +222,8 @@ test('Live is the default once the home has a location, and the choice is rememb
   await engineSettled(page);
   await shot(page, `${SHOTS}/live-${info.project.name}-no-location.png`);
   await prompt.getByRole('button', { name: 'Set the location in Settings' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/sun$/);
+  await expect(page.getByRole('heading', { name: 'Sun and weather' })).toBeVisible();
 
   // A location arrives (another device): Live runs.
   api.layout = { ...api.layout, site: { ...SITE }, version: api.layout.version + 1 };
@@ -253,23 +261,23 @@ test('Settings: the location from this device, only when asked for', async ({ pa
     g.getCurrentPosition = (...a: Parameters<Geolocation['getCurrentPosition']>) => { w.__geoAsks++; return get(...a); };
   });
   await openHome(page);
-  await goTo(page, 'Settings', phone);
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Location' }) });
+  await goToSun(page, phone);
+  const section = page.getByRole('region', { name: 'Where is your home?' });
   await expect(section).toContainText('Not set yet');
   expect(await page.evaluate(() => (window as unknown as { __geoAsks: number }).__geoAsks)).toBe(0);
 
-  await section.getByRole('button', { name: 'Use this device’s location' }).click();
+  await section.getByRole('button', { name: 'Use where I am now' }).click();
   await expect(section.getByLabel('Latitude')).toHaveValue('59.3293');
   await expect(section.getByLabel('Longitude')).toHaveValue('18.0686');
   await expect(section).toContainText('59.3293, 18.0686');
-  await expect(section.getByRole('status')).toContainText('Set from this device');
+  await expect(section.getByRole('status')).toContainText('Found you');
   await expect.poll(() => api.puts.at(-1)?.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 0 });
   await shot(page, `${SHOTS}/live-${info.project.name}-settings-location.png`, true);
 
   // Typed by hand: checked, and kept to 4 decimals.
   await section.getByLabel('Latitude').fill('95');
   await section.getByRole('button', { name: 'Save location' }).click();
-  await expect(section.getByText('Latitude is between -90 and 90.')).toBeVisible();
+  await expect(section.getByText('The first number must be between -90 and 90.')).toBeVisible();
   await section.getByLabel('Latitude').fill('57,70887');
   await section.getByLabel('Longitude').fill('11.97456');
   await section.getByRole('button', { name: 'Save location' }).click();
@@ -291,9 +299,9 @@ test('Settings: location access refused says what to do instead', async ({ page 
     Object.defineProperty(navigator.geolocation, 'getCurrentPosition', { value: deny });
   });
   await openHome(page);
-  await goTo(page, 'Settings', isPhone(info.project.name));
-  await page.getByRole('button', { name: 'Use this device’s location' }).click();
-  await expect(page.getByRole('alert')).toContainText('Location access is turned off for Lumen');
+  await goToSun(page, isPhone(info.project.name));
+  await page.getByRole('button', { name: 'Use where I am now' }).click();
+  await expect(page.getByRole('alert')).toContainText('Lumen isn’t allowed to see where you are');
 });
 
 test('Plan: north typed or dragged on the compass is saved and survives a reload', async ({ page }, info) => {

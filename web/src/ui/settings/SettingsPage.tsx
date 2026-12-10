@@ -1,0 +1,154 @@
+import { ArrowLeft, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { putOnLine, useInstall } from '../../lib/install';
+import { areaName } from '../../lib/places';
+import type { Site } from '../../../../shared/contract';
+import { navigate, useApp } from '../context';
+import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
+import { SubHeadingLevel } from './headings';
+import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
+
+const ICON: Record<ScreenId, LucideIcon> = {
+  lights: Lightbulb, home: House, sun: Sun, app: Download, me: UserRound, help: CircleHelp,
+};
+
+/** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
+const WIDE = '(min-width: 768px)';
+function useWide(): boolean {
+  const query = () => (typeof matchMedia === 'function' ? !!matchMedia(WIDE)?.matches : false);
+  const [wide, setWide] = useState(query);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(WIDE);
+    if (!mq?.addEventListener) return;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/**
+ * "Stockholm area · north set" (§2 list). North 0 is also the starting value, so it is only "set" once
+ * it has been turned; until then the row says so in amber, because a wrong north puts the sun on the wrong side.
+ */
+export function sunStatus(site: Site | undefined | null): { tone: Tone; text: string } {
+  if (!site) return { tone: 'warn', text: 'Not set up yet' };
+  const where = areaName(site.lat, site.lon) ?? 'Home place saved';
+  return site.northDeg ? { tone: 'ok', text: `${where} · north set` } : { tone: 'warn', text: `${where} · north not set yet` };
+}
+
+/** Each row's one-line status, in words and colour. */
+function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: string }> {
+  const mode = useApp((s) => s.mode);
+  const me = useApp((s) => s.me);
+  const home = useApp((s) => s.home);
+  const layout = useApp((s) => s.layout);
+  const { platform } = useInstall();
+  const lights = home?.lights.length ?? 0;
+  const rooms = layout.rooms.length;
+  return {
+    lights: mode === 'demo' ? { tone: 'info', text: 'Pretend lights (demo)' }
+      : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
+      : { tone: 'warn', text: 'Not connected yet — tap to connect' },
+    home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
+    sun: sunStatus(layout.site),
+    app: { tone: 'info', text: putOnLine(platform) },
+    me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
+    help: { tone: 'info', text: 'Something not working?' },
+  };
+}
+
+/**
+ * Settings (docs/INSTALL-AND-SETTINGS.md §2): a list of big rows, each opening one screen.
+ * Phone: list → screen → back. Desktop: the list stays on the left, the screen shows on the right.
+ */
+export function SettingsPage({ screen, ...props }: SettingsProps & { screen: ScreenId | null }) {
+  const wide = useWide();
+  const { installed } = useInstall();
+  const mode = useApp((s) => s.mode);
+  const statuses = useStatuses(props.email);
+  const rows = visibleScreens(installed);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const last = useRef<ScreenId | null>(screen);
+
+  // Keyboard and screen-reader users land where they went: on the screen's title, or back on its row.
+  useEffect(() => {
+    const was = last.current;
+    last.current = screen;
+    if (was === screen) return;
+    if (screen) heading.current?.focus();
+    else if (was) list.current?.querySelector<HTMLButtonElement>(`[data-screen="${was}"]`)?.focus();
+  }, [screen]);
+
+  const Title = wide ? 'h2' : 'h1';
+  const open = screen !== null;
+
+  return (
+    <div className="page settings-page">
+      <div className="page-inner">
+        {(wide || !open) && (
+          <header className="page-head">
+            <div>
+              <h1 className="page-title">Settings</h1>
+              <p className="page-sub">{mode === 'demo' ? 'You are trying the demo home.' : 'Pick what you want to change.'}</p>
+            </div>
+          </header>
+        )}
+        <div className="settings-split" data-open={open}>
+          {(wide || !open) && (
+            <nav aria-label="Settings">
+              <ul className="set-list" ref={list}>
+                {rows.map((id) => {
+                  const Icon = ICON[id];
+                  const s = statuses[id];
+                  return (
+                    <li key={id}>
+                      <button className="set-row-btn" data-screen={id} aria-current={screen === id ? 'page' : undefined}
+                        onClick={() => navigate(settingsPath(id))}>
+                        <span className="set-row-icon" data-screen={id}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+                        <span className="set-row-text">
+                          <span className="set-row-name">{screenLabel(id)}</span>
+                          <StatusText tone={s.tone}>{s.text}</StatusText>
+                        </span>
+                        <ChevronRight className="set-row-go" size={20} aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          )}
+          {open ? (
+            <section className="set-screen" aria-labelledby="set-screen-h" data-screen={screen}>
+              <button className="btn ghost set-back" aria-label="Back to Settings" onClick={() => navigate(SETTINGS)}>
+                <ArrowLeft size={20} /> Settings
+              </button>
+              <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(screen)}</Title>
+              <SubHeadingLevel value={wide ? 3 : 2}>
+                <Screen id={screen} {...props} />
+              </SubHeadingLevel>
+            </section>
+          ) : wide ? (
+            <div className="set-screen set-placeholder">
+              <p>Pick a row on the left. It opens here.</p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
+  switch (id) {
+    case 'lights': return <LightsScreen {...props} />;
+    case 'home': return <HomeScreen />;
+    case 'sun': return <SunScreen />;
+    case 'app': return <AppScreen />;
+    case 'me': return <MeScreen {...props} />;
+    case 'help': return <HelpScreen />;
+  }
+}
+

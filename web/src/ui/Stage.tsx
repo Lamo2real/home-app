@@ -283,7 +283,7 @@ export function Stage({ visible }: { visible: boolean }) {
             <div className="empty-note glass" role="status">
               <strong>Connect your Hue Bridge</strong>
               <span>Lumen shows and controls your lamps once it can reach your bridge.</span>
-              <button className="btn primary small" onClick={() => navigate('/settings')}>Go to Settings</button>
+              <button className="btn primary small" onClick={() => navigate('/settings/lights')}>Go to Settings</button>
             </div>
           )}
           {!editMode && !notLinked && noLamps && (
