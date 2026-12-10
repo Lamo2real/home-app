@@ -97,8 +97,15 @@ jobs:
 
       - name: Check the Mac app is signed (ad-hoc), as Apple silicon requires
         if: runner.os == 'macOS'
+        # Tauri removes the loose .app once the .dmg is packed, so check the app inside the .dmg itself.
         run: |
-          app="${{ matrix.bundle-dir }}/macos/Lumen.app"
+          shopt -s nullglob
+          dmgs=("${{ matrix.bundle-dir }}"/dmg/*.dmg)
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg, found ${#dmgs[@]}"; exit 1; }
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "${dmgs[0]}"
+          trap 'hdiutil detach "$mnt" -quiet || true' EXIT
+          app="$mnt/Lumen.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | tee sig.txt
           grep -q "Signature=adhoc" sig.txt
