@@ -1,0 +1,452 @@
+import { ArrowLeft, Camera, Check, CircleAlert, FileImage, Info, Undo2 } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { RoomArchetype } from '../../../../shared/contract';
+import { ARCHETYPES } from '../../lib/catalog';
+import { ACCEPT, fileKind, reencodeImage } from '../../lib/import-image';
+import { applyRoomFill, planToLayout, type ReviewItem } from '../../lib/import-merge';
+import { cmPerPx, defaultLine, parseCm, scaleBody, scaleProblem, type ScaleLine } from '../../lib/import-scale';
+import { forgetBackup, keepBackup, keepLocalUnderlay, useImportState } from '../../lib/import-store';
+import {
+  importApiFor, importErrorText, waitForJob, type ImportInfo, type Job, type PlanResult, type RoomResult, type UploadKind,
+} from '../../lib/layoutImport';
+import { planTour, type RoomShots } from '../../lib/shot-planner';
+import { playSound } from '../../lib/sound';
+import { navigate, useApp, useAppStore } from '../context';
+import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
+import { ReviewStep } from './ReviewStep';
+import { TourStep, type RoomJob } from './TourStep';
+
+type Step =
+  | { id: 'start' }
+  | { id: 'scale'; pic: Picture }
+  | { id: 'reading'; pic: Picture }
+  | { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string }
+  | { id: 'applied' }
+  | { id: 'tour' }
+  | { id: 'filling' }
+  | { id: 'review' }
+  | { id: 'done' };
+
+const STEP_NO: Record<Step['id'], number> = { start: 1, scale: 1, reading: 2, proposal: 2, applied: 2, tour: 3, filling: 4, review: 4, done: 4 };
+const STEP_NAMES = ['Your plan', 'Check it', 'Photos', 'Furniture'];
+
+async function toPicture(file: Blob): Promise<Picture> {
+  const r = await reencodeImage(file);
+  return { ...r, url: URL.createObjectURL(r.blob) };
+}
+
+/** Plan → "Use my own floor plan" (docs/LAYOUT-IMPORT.md). Route /plan/import. */
+export function ImportPage() {
+  const store = useAppStore();
+  const layout = useApp((s) => s.layout);
+  const api = useMemo(() => importApiFor(store.provider), [store]);
+  const { backup } = useImportState();
+
+  const [info, setInfo] = useState<ImportInfo | null>(null);
+  const [infoError, setInfoError] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>({ id: 'start' });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [line, setLine] = useState<ScaleLine | null>(null);
+  const [cmText, setCmText] = useState('');
+  const [jobs, setJobs] = useState<Record<string, RoomJob>>({});
+  const [skippedTour, setSkippedTour] = useState(false);
+  const [tour, setTour] = useState<RoomShots[]>([]);
+  const scan = useRef<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const uid = useId();
+
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    api.info().then((i) => { if (live) setInfo(i); }).catch((e) => { if (live) setInfoError(importErrorText(e)); });
+    return () => { live = false; abort.current?.abort(); };
+  }, [api]);
+
+  const ai = !!api && !!info?.aiConnected;
+  const fail = useCallback((e: unknown) => { setError(importErrorText(e)); playSound('error'); }, []);
+
+  const ensureScan = useCallback(async () => {
+    if (!api) throw new Error('no api');
+    if (!scan.current) scan.current = (await api.createScan()).id;
+    return scan.current;
+  }, [api]);
+
+  const upload = useCallback(async (kind: UploadKind, blob: Blob) => {
+    if (!api) throw new Error('no api');
+    const scanId = await ensureScan();
+    const [ticket] = await api.uploadUrls(scanId, [{ kind, bytes: blob.size }]);
+    if (!ticket) throw new Error('No upload link came back. Try again.');
+    await api.upload(ticket, blob);
+    return ticket.photoId;
+  }, [api, ensureScan]);
+
+  // The owner's changes to a proposal. Proposal ids (r1, w1, …) only mean something inside one result, so
+  // these start empty for every new proposal: a name typed for the last read's r1 never lands on this one's.
+  const [removedRooms, setRemovedRooms] = useState<Set<string>>(new Set());
+  const [removedWalls, setRemovedWalls] = useState<Set<string>>(new Set());
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [types, setTypes] = useState<Record<string, RoomArchetype>>({});
+  const [pick, setPick] = useState<ProposalPick>(null);
+  const showProposal = (s: Extract<Step, { id: 'proposal' }>) => {
+    setRemovedRooms(new Set());
+    setRemovedWalls(new Set());
+    setNames({});
+    setTypes({});
+    setPick(null);
+    setStep(s);
+  };
+
+  // Photos and plan copies are only needed while the flow runs. They go as soon as it reaches the end
+  // (also when every room read failed, or rooms were skipped) and when the owner leaves this page.
+  // The kept underlay is a separate copy and stays. The 30-day rule removes anything a closed tab left.
+  const underlaySaving = useRef<Promise<unknown>>(Promise.resolve());
+  const cleanedScan = useRef<string | null>(null);
+  const cleanUp = useCallback(() => {
+    const id = scan.current;
+    if (!api || !id || cleanedScan.current === id) return;
+    cleanedScan.current = id;
+    void underlaySaving.current.finally(() => api.deletePhotos(id, true).catch(() => {}));
+  }, [api]);
+  useEffect(() => cleanUp, [cleanUp]);
+  useEffect(() => { if (step.id === 'done') cleanUp(); }, [step.id, cleanUp]);
+
+  // ----- step 1: the plan picture -----
+  const onPlanFile = async (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    const kind = fileKind(file);
+    if (kind === 'pdf') { setError("Lumen can't open PDFs yet. Open the PDF, take a screenshot of the plan, and add that."); playSound('error'); return; }
+    if (kind === 'other') { setError('That is not a picture. Add a photo or screenshot of your floor plan.'); playSound('error'); return; }
+    setBusy(true);
+    try {
+      const pic = await toPicture(file);
+      setLine(defaultLine(pic.width, pic.height));
+      setCmText('');
+      setStep({ id: 'scale', pic });
+      playSound('success');
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  const cm = parseCm(cmText);
+  const problem = line ? scaleProblem(line, cm) : null;
+  const scale = line ? cmPerPx(line, cm) : null;
+
+  // ----- step 2: read it, or trace it by hand -----
+  const read = async (pic: Picture) => {
+    if (!api || !line || cm === null) return;
+    setError(null);
+    setStep({ id: 'reading', pic });
+    const ctl = new AbortController();
+    abort.current = ctl;
+    try {
+      const photoId = await upload('plan', pic.blob);
+      const started = await api.planRead(await ensureScan(), photoId, scaleBody(line, cm));
+      const job = await waitForJob(api, started, { signal: ctl.signal });
+      if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read that plan.');
+      showProposal({ id: 'proposal', pic, plan: job.result, photoId });
+      playSound('success');
+    } catch (e) {
+      if ((e as { code?: string }).code === 'cancelled') return;
+      setStep({ id: 'scale', pic });
+      fail(e);
+    }
+  };
+
+  /** Puts the plan picture under the Plan for tracing (with or without the AI). */
+  const keepUnderlay = async (pic: Picture, k: number, photoId?: string) => {
+    await keepLocalUnderlay({ blob: pic.blob, widthPx: pic.width, heightPx: pic.height, cmPerPx: k });
+    if (!api) return;
+    const id = photoId ?? await upload('plan', pic.blob);
+    await api.keepUnderlay(await ensureScan(), id, k);
+  };
+
+  const trace = async (pic: Picture) => {
+    if (scale === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await keepUnderlay(pic, scale);
+      playSound('success');
+      navigate('/plan');
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  // ----- step 2b: use the proposal -----
+  const applyLayout = async (s: Extract<Step, { id: 'proposal' }>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const rooms: Record<string, { name?: string; archetype?: RoomArchetype }> = {};
+      for (const r of s.plan.rooms) {
+        const name = names[r.id]?.trim();
+        rooms[r.id] = { ...(name ? { name } : {}), ...(types[r.id] ? { archetype: types[r.id] } : {}) };
+      }
+      const merged = planToLayout(store.get().layout, s.plan, { removedRooms, removedWalls, rooms });
+      keepBackup(store.get().layout);
+      store.editLayout(() => merged.layout);
+      store.setPlanSelection(null);
+      setTour(planTour(store.get().layout));
+      setStep({ id: 'applied' });
+      playSound('success');
+      // The underlay is a nice-to-have: the layout is in even if keeping the picture fails.
+      underlaySaving.current = keepUnderlay(s.pic, s.plan.cmPerPx, s.photoId).catch(() => {});
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  const undoImport = () => {
+    const b = backup;
+    if (!b) return;
+    store.editLayout(() => ({ ...b.layout, version: store.get().layout.version }));
+    forgetBackup();
+    playSound('success');
+    navigate('/plan');
+  };
+
+  // ----- step 3/4: photos, then furniture -----
+
+  const startRoomRead = useCallback((roomId: string, photoIds: string[]) => {
+    if (!api) return;
+    const room = store.get().layout.rooms.find((r) => r.id === roomId);
+    if (!room || !photoIds.length) return;
+    setJobs((j) => ({ ...j, [roomId]: { status: 'running' } }));
+    (async () => {
+      const scanId = await ensureScan();
+      const req = {
+        room: { id: room.id, name: room.name, archetype: room.archetype, polygon: room.polygon.map(([x, z]) => [Math.round(x * 1000) / 10, Math.round(z * 1000) / 10] as [number, number]) },
+        photoIds: photoIds.slice(0, info?.limits.photosPerRoomRead ?? 6),
+      };
+      const job: Job<RoomResult> = await waitForJob(api, await api.roomRead(scanId, req));
+      if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
+      setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result! } }));
+    })().catch((e) => setJobs((j) => ({ ...j, [roomId]: { status: 'failed', error: importErrorText(e) } })));
+  }, [api, ensureScan, info, store]);
+
+  const pending = Object.values(jobs).filter((j) => j.status === 'running').length;
+  useEffect(() => {
+    if (step.id !== 'filling' || pending) return;
+    const any = Object.values(jobs).some((j) => j.status === 'done');
+    if (any) playSound('success');
+    setStep({ id: any ? 'review' : 'done' });
+  }, [step.id, pending, jobs]);
+
+  const applyRoom = (roomId: string, items: ReviewItem[]) => {
+    const { layout: next, added } = applyRoomFill(store.get().layout, roomId, items);
+    if (added) { store.editLayout(() => next); playSound('success'); }
+  };
+
+  const finish = () => {
+    setStep({ id: 'done' }); // the 'done' effect deletes the scan's photos
+    playSound('success');
+  };
+
+  // ----- screens -----
+  const n = STEP_NO[step.id];
+  let body: ReactNode;
+  switch (step.id) {
+    case 'start':
+      body = (
+        <>
+          <p className="imp-lead">Add a picture of your floor plan. Lumen draws your walls and rooms from it. Then you check them.</p>
+          <AiState api={!!api} info={info} infoError={infoError} />
+          <label className="btn primary large imp-file" data-busy={busy || undefined}>
+            <FileImage size={18} aria-hidden="true" /> {busy ? 'Opening…' : 'Add your floor plan'}
+            <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { void onPlanFile(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          <p className="imp-help">A photo or a screenshot of the plan works. For a PDF, take a screenshot of it.</p>
+        </>
+      );
+      break;
+    case 'scale': {
+      const pic = step.pic;
+      body = (
+        <>
+          <p className="imp-lead">Drag the ends of the line onto something you know the length of, like the longest outside wall. Then type how long it is.</p>
+          {line && <ScaleCanvas pic={pic} line={line} onLine={setLine} />}
+          <div className="imp-cm">
+            <label htmlFor={`${uid}-cm`}>How long is the line?</label>
+            <div className="imp-cm-field">
+              <input id={`${uid}-cm`} className="input imp-input" inputMode="decimal" autoComplete="off" placeholder="540" value={cmText}
+                onChange={(e) => setCmText(e.target.value)} aria-describedby={`${uid}-cm-help`} />
+              <span aria-hidden="true">cm</span>
+            </div>
+            <p id={`${uid}-cm-help`} className="imp-help" role={cmText && problem ? 'alert' : undefined}>{cmText && problem ? problem : 'Measure it, or read it off the plan.'}</p>
+          </div>
+          <AiState api={!!api} info={info} infoError={infoError} compact />
+          <div className="imp-actions">
+            {ai && <button className="btn primary large" disabled={!!problem || busy} onClick={() => void read(pic)}>Read my plan</button>}
+            <button className={ai ? 'btn large' : 'btn primary large'} disabled={!!problem || busy} onClick={() => void trace(pic)}>Trace it by hand</button>
+            <button className="btn ghost large" onClick={() => { setStep({ id: 'start' }); setError(null); }}>Pick another picture</button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'reading':
+      body = (
+        <Progress title="Lumen is reading your plan" text="This takes about 20 to 60 seconds. You can wait here.">
+          <button className="btn large" onClick={() => { abort.current?.abort(); setStep({ id: 'scale', pic: step.pic }); }}>Stop</button>
+        </Progress>
+      );
+      break;
+    case 'proposal': {
+      const { plan, pic } = step;
+      const sel = pick?.type === 'room' ? plan.rooms.find((r) => r.id === pick.id) : null;
+      const selWall = pick?.type === 'wall' ? plan.walls.find((w) => w.id === pick.id) : null;
+      const toggle = (set: Set<string>, id: string) => { const s = new Set(set); if (s.has(id)) s.delete(id); else s.add(id); return s; };
+      const kept = plan.rooms.filter((r) => !removedRooms.has(r.id)).length;
+      body = (
+        <>
+          <p className="imp-lead">Here is what Lumen found. Tap a room or a wall to change it. You can change everything later in the Plan too.</p>
+          <ProposalCanvas pic={pic} plan={plan} removedRooms={removedRooms} removedWalls={removedWalls} names={names} pick={pick} onPick={setPick} />
+          <p className="imp-count" role="status">{plan.walls.length - removedWalls.size} walls · {kept} rooms</p>
+          {plan.flags.length > 0 && (
+            <ul className="imp-flags" aria-label="Things Lumen changed">
+              {plan.flags.map((f, i) => <li key={i}><CircleAlert size={14} aria-hidden="true" /> {f.message}</li>)}
+            </ul>
+          )}
+          {selWall && (
+            <div className="imp-edit glass-soft" role="region" aria-label="Selected wall">
+              <strong>This wall</strong>
+              <button className="btn large" onClick={() => setRemovedWalls((s) => toggle(s, selWall.id))}>
+                {removedWalls.has(selWall.id) ? 'Put this wall back' : 'Leave this wall out'}
+              </button>
+            </div>
+          )}
+          <h2 className="imp-sub">Rooms</h2>
+          <ul className="imp-rooms">
+            {plan.rooms.map((r) => {
+              const off = removedRooms.has(r.id);
+              return (
+                <li key={r.id} data-off={off || undefined} data-selected={sel?.id === r.id || undefined}>
+                  <input className="input imp-input" aria-label={`Name of ${r.name}`} value={names[r.id] ?? r.name} disabled={off}
+                    onFocus={() => setPick({ type: 'room', id: r.id })} onChange={(e) => setNames((m) => ({ ...m, [r.id]: e.target.value }))} />
+                  <select className="select imp-select" aria-label={`Type of ${names[r.id] ?? r.name}`} value={types[r.id] ?? r.archetype} disabled={off}
+                    onChange={(e) => setTypes((m) => ({ ...m, [r.id]: e.target.value as RoomArchetype }))}>
+                    {ARCHETYPES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                  </select>
+                  <button className="btn imp-toggle" onClick={() => setRemovedRooms((s) => toggle(s, r.id))}
+                    aria-label={off ? `Put ${names[r.id] ?? r.name} back` : `Leave ${names[r.id] ?? r.name} out`}>
+                    {off ? 'Put back' : 'Leave out'}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="imp-actions">
+            <button className="btn primary large" disabled={busy || (!kept && removedWalls.size === plan.walls.length)} onClick={() => void applyLayout(step)}><Check size={18} /> Use this layout</button>
+            <button className="btn ghost large" onClick={() => setStep({ id: 'scale', pic })}>Back</button>
+          </div>
+          <p className="imp-help">Your old layout is kept. You can go back to it.</p>
+        </>
+      );
+      break;
+    }
+    case 'applied':
+      body = (
+        <>
+          <Done title="Your walls and rooms are in" text="Next, take a few photos of each room. Lumen then suggests the furniture and lamps it sees." />
+          <UndoBar onUndo={backup ? undoImport : undefined} />
+          <div className="imp-actions">
+            {ai && tour.length > 0 && <button className="btn primary large" onClick={() => setStep({ id: 'tour' })}><Camera size={18} /> Start the photo tour</button>}
+            <button className={ai && tour.length ? 'btn large' : 'btn primary large'} onClick={() => navigate('/plan')}>Open the Plan</button>
+          </div>
+        </>
+      );
+      break;
+    case 'tour':
+      body = (
+        <TourStep
+          layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
+          onRoomDone={startRoomRead} jobs={jobs}
+          onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
+        />
+      );
+      break;
+    case 'filling':
+      body = <Progress title="Lumen is looking at your photos" text={`${pending} ${pending === 1 ? 'room' : 'rooms'} to go. This takes about 20 to 60 seconds a room.`} />;
+      break;
+    case 'review':
+      body = <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onDone={finish} />;
+      break;
+    case 'done':
+      body = (
+        <>
+          <Done title="Your home is ready" text={skippedTour && !Object.keys(jobs).length ? 'You can add furniture and lamps in the Plan any time.' : 'Everything can still be moved and changed in the Plan.'} />
+          <UndoBar onUndo={backup ? undoImport : undefined} />
+          <div className="imp-actions">
+            <button className="btn primary large" onClick={() => navigate('/')}>See it in 3D</button>
+            <button className="btn large" onClick={() => navigate('/plan')}>Open the Plan</button>
+          </div>
+        </>
+      );
+      break;
+  }
+
+  return (
+    <div className="page imp" data-step={step.id}>
+      <div className="imp-inner">
+        <button className="btn ghost imp-back" onClick={() => { abort.current?.abort(); navigate('/plan'); }}><ArrowLeft size={18} /> Plan</button>
+        <h1 className="page-title">Use my own floor plan</h1>
+        <ol className="imp-steps" aria-label="Steps">
+          {STEP_NAMES.map((s, i) => (
+            <li key={s} aria-current={i + 1 === n ? 'step' : undefined} data-done={i + 1 < n || undefined}>{s}</li>
+          ))}
+        </ol>
+        <section className="imp-card" aria-live="polite">
+          {body}
+          {error && <p className="notice warn imp-error" role="alert"><CircleAlert size={16} aria-hidden="true" /> {error}</p>}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function AiState({ api, info, infoError, compact }: { api: boolean; info: ImportInfo | null; infoError: string | null; compact?: boolean }) {
+  if (!api) {
+    return compact ? null : (
+      <p className="notice info"><Info size={16} aria-hidden="true" /> In the demo Lumen can't read plans. You can still put your plan under the Plan and trace it.</p>
+    );
+  }
+  if (infoError) return <p className="notice warn"><CircleAlert size={16} aria-hidden="true" /> {infoError}</p>;
+  if (!info) return compact ? null : <p className="imp-help">Checking…</p>;
+  if (!info.aiConnected) {
+    return (
+      <p className="notice info imp-no-ai" role="status"><Info size={16} aria-hidden="true" />
+        <span><strong>Ask the owner to connect the AI.</strong> You can still put your plan under the Plan and trace it.</span>
+      </p>
+    );
+  }
+  return <p className="imp-cost" data-testid="cost">{info.costHint || 'About $0.05–0.30 per home scan'}. You check everything before it is used.</p>;
+}
+
+function Progress({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="imp-progress" role="status">
+      <div className="imp-progress-bar" aria-hidden="true"><span /></div>
+      <strong>{title}</strong>
+      <p>{text}</p>
+      {children && <div className="imp-actions">{children}</div>}
+    </div>
+  );
+}
+
+function Done({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="imp-done">
+      <span className="imp-done-mark" aria-hidden="true"><Check size={22} /></span>
+      <h2>{title}</h2>
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function UndoBar({ onUndo }: { onUndo?: () => void }) {
+  if (!onUndo) return null;
+  return (
+    <div className="imp-undo">
+      <span>Your old layout is kept.</span>
+      <button className="btn large" onClick={onUndo}><Undo2 size={18} /> Undo / go back to my old layout</button>
+    </div>
+  );
+}

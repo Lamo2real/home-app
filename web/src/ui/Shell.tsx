@@ -7,6 +7,7 @@ import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
 import { RoomsPage, ScenesPage } from './Pages';
+import { ImportPage } from './import/ImportPage';
 import { PlanPage } from './Plan';
 import { screenFor, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
@@ -40,7 +41,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
   // reached from Settings) but is its own page, with no 3D view behind it.
-  const tab = tabFor(path, TABS.map((t) => t.path));
+  // Plan → "Use my own floor plan" (docs/LAYOUT-IMPORT.md) is part of the Plan tab.
+  const importing = path === '/plan/import';
+  const tab = importing ? '/plan' : tabFor(path, TABS.map((t) => t.path));
   const current = getApp ? null : tab;
   const screen = screenFor(path) ?? null;
 
@@ -71,7 +74,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       <main className="main" data-home={current === '/' || undefined}>
         <Stage visible={current === '/'} />
         {current === '/rooms' && <RoomsPage />}
-        {current === '/plan' && <PlanPage />}
+        {current === '/plan' && (importing ? <ImportPage /> : <PlanPage />)}
         {current === '/scenes' && <ScenesPage />}
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}

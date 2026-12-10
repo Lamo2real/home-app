@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import {
+  blobBytes, fileKind, fitWithin, hasJpegMetadata, MAX_SIDE, reencodeImage, stripJpegMetadata, UnreadableImage, type ReencodeDeps,
+} from '../src/lib/import-image';
+
+const seg = (marker: number, payload: number[]) => [0xff, marker, ((payload.length + 2) >> 8) & 0xff, (payload.length + 2) & 0xff, ...payload];
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+
+/** A generated JPEG-shaped byte string: JFIF, an EXIF block with a GPS tag, a comment, a table, the scan. */
+function jpegWithExif(): Uint8Array {
+  return Uint8Array.from([
+    0xff, 0xd8,
+    ...seg(0xe0, [...ascii('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+    ...seg(0xe1, [...ascii('Exif'), 0, 0, ...ascii('MM'), 0, 42, ...ascii('GPSLatitude 59.3293 N'), 0]),
+    ...seg(0xe1, [...ascii('http://ns.adobe.com/xap/1.0/'), 0, ...ascii('<x:xmpmeta/>')]),
+    ...seg(0xe2, [...ascii('ICC_PROFILE'), 0, 1, 1]),
+    ...seg(0xfe, ascii('taken at home')),
+    ...seg(0xdb, [0, ...new Array(64).fill(1)]),
+    0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x12, 0x34, 0xff, 0x00, 0x56,
+    0xff, 0xd9,
+  ]);
+}
+
+const text = (b: Uint8Array) => String.fromCharCode(...b);
+
+describe('picture re-encode', () => {
+  it('keeps the long side at most 2048 px and never enlarges', () => {
+    expect(fitWithin(4032, 3024)).toEqual({ width: 2048, height: 1536 });
+    expect(fitWithin(3024, 4032)).toEqual({ width: 1536, height: 2048 });
+    expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(0, 600)).toEqual({ width: 1, height: 1 });
+  });
+
+  it('cuts EXIF, GPS, XMP, ICC and comments out of a JPEG, keeping the picture', () => {
+    const src = jpegWithExif();
+    expect(hasJpegMetadata(src)).toBe(true);
+    const out = stripJpegMetadata(src);
+    expect(hasJpegMetadata(out)).toBe(false);
+    const s = text(out);
+    expect(s).not.toContain('Exif');
+    expect(s).not.toContain('GPS');
+    expect(s).not.toContain('xmpmeta');
+    expect(s).not.toContain('taken at home');
+    expect(s).toContain('JFIF');
+    // The scan data and the end marker are untouched.
+    expect([...out.slice(-8)]).toEqual([0, 0x12, 0x34, 0xff, 0x00, 0x56, 0xff, 0xd9]);
+    expect(out[0]).toBe(0xff);
+    expect(out[1]).toBe(0xd8);
+  });
+
+  it('leaves bytes that are not a JPEG alone', () => {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47]);
+    expect(stripJpegMetadata(png)).toBe(png);
+  });
+
+  it('re-encodes through the canvas at the capped size and strips what the encoder left', async () => {
+    const calls: [number, number, number][] = [];
+    let closed = false;
+    const deps: ReencodeDeps = {
+      decode: async () => ({ width: 4000, height: 3000, source: {} as CanvasImageSource, close: () => { closed = true; } }),
+      // An encoder that (wrongly) keeps EXIF: the strip must still catch it.
+      encode: async (_s, w, h, q) => { calls.push([w, h, q]); return new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }); },
+    };
+    const out = await reencodeImage(new Blob(['x']), deps);
+    expect(out.width).toBe(MAX_SIDE);
+    expect(out.height).toBe(1536);
+    expect(calls[0]![0]).toBe(2048);
+    expect(out.blob.type).toBe('image/jpeg');
+    expect(hasJpegMetadata(await blobBytes(out.blob))).toBe(false);
+    expect(closed).toBe(true);
+  });
+
+  it('says what to do when a picture does not open here', async () => {
+    const deps: ReencodeDeps = { decode: async () => { throw new Error('no heic'); }, encode: async () => new Blob() };
+    await expect(reencodeImage(new Blob(['x']), deps)).rejects.toBeInstanceOf(UnreadableImage);
+    await expect(reencodeImage(new Blob(['x']), deps)).rejects.toThrow('Take a screenshot of it');
+  });
+
+  it('knows a PDF from a picture', () => {
+    expect(fileKind({ type: 'application/pdf', name: 'plan.pdf' })).toBe('pdf');
+    expect(fileKind({ type: '', name: 'PLAN.PDF' })).toBe('pdf');
+    expect(fileKind({ type: 'image/heic', name: 'IMG_1.HEIC' })).toBe('image');
+    expect(fileKind({ type: '', name: 'plan.heic' })).toBe('image');
+    expect(fileKind({ type: 'text/plain', name: 'notes.txt' })).toBe('other');
+  });
+});

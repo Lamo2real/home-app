@@ -11,6 +11,7 @@ import { APP_VERSION } from '../../lib/version';
 import { navigate, useApp, useAppStore } from '../context';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
+import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 import { settingsPath } from './routes';
@@ -229,6 +230,8 @@ export function HomeScreen() {
       )}
 
       <H className="set-sub">Change the home</H>
+      <p className="set-help">Add a picture of your floor plan. Lumen draws your walls and rooms, then fills them from a few photos. You check everything first.</p>
+      <OwnPlanControls store={store} />
       <div className="set-actions">
         <button className="btn large" onClick={() => navigate('/plan')}><PencilRuler size={18} /> Draw my floor plan</button>
         {home && (

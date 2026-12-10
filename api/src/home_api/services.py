@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import boto3
 import httpx
+from botocore.config import Config
 
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
 from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
+from home_api.importer.photos import PhotoBucket
+from home_api.importer.store import ImportStore
 from home_api.secrets import SecretsStore
 from home_api.sky import SKY_TIMEOUT, SkyService
 from home_api.store import Store
 from home_api.users import UserDirectory
+
+if TYPE_CHECKING:
+    from mypy_boto3_lambda import LambdaClient
 
 
 @dataclass
@@ -28,6 +35,9 @@ class Services:
     http: httpx.Client
     users: UserDirectory
     sky: SkyService
+    imports: ImportStore
+    photos: PhotoBucket
+    lambdas: LambdaClient
 
 
 def build_services(
@@ -50,7 +60,15 @@ def build_services(
         headers={"User-Agent": "home-app/1 (+aws-lambda)"},
         follow_redirects=False,
     )
-    store = Store(boto3.client("dynamodb", region_name=region), settings.table_name, clock)
+    ddb = boto3.client("dynamodb", region_name=region)
+    store = Store(ddb, settings.table_name, clock)
+    # Regional virtual-hosted URLs (https://<bucket>.s3.<region>.amazonaws.com), as the site's CSP allows.
+    s3 = boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=f"https://s3.{region}.amazonaws.com",
+        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+    )
     secrets = SecretsStore(boto3.client("secretsmanager", region_name=region), clock)
     tokens = TokenManager(secrets, settings.hue_client_secret_id, settings.hue_tokens_secret_id, http, clock)
     return Services(
@@ -66,6 +84,9 @@ def build_services(
             settings.user_pool_id,
         ),
         sky=SkyService(sky_http, store, clock),
+        imports=ImportStore(ddb, settings.table_name, clock),
+        photos=PhotoBucket(s3, settings.import_bucket),
+        lambdas=boto3.client("lambda", region_name=region),
     )
 
 

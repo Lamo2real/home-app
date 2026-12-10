@@ -52,6 +52,34 @@ resource "aws_iam_role_policy" "api" {
         Action   = ["cognito-idp:AdminGetUser"]
         Resource = aws_cognito_user_pool.main.arn
       },
+      {
+        # "Is the AI connected?" The key itself is only used by the worker.
+        Sid      = "ReadAnthropicKey"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = aws_secretsmanager_secret.anthropic.arn
+      },
+      {
+        # Presigned PUT URLs are signed with this role, so it needs PutObject on scan files; reading checks
+        # uploads and copies the plan to the underlay; deleting is the owner's "delete photos".
+        Sid      = "ImportFiles"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+        Resource = ["${aws_s3_bucket.import.arn}/scans/*", "${aws_s3_bucket.import.arn}/underlay/*"]
+      },
+      {
+        Sid       = "ImportListScan"
+        Effect    = "Allow"
+        Action    = ["s3:ListBucket"]
+        Resource  = aws_s3_bucket.import.arn
+        Condition = { StringLike = { "s3:prefix" = ["scans/*"] } }
+      },
+      {
+        Sid      = "StartImportJob"
+        Effect   = "Allow"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = aws_lambda_function.import.arn
+      },
     ]
   })
 }
@@ -79,6 +107,9 @@ resource "aws_lambda_function" "api" {
       HUE_TOKENS_SECRET_ID    = aws_secretsmanager_secret.hue_tokens.name
       USER_POOL_ID            = aws_cognito_user_pool.main.id
       APP_VERSION             = var.app_version
+      IMPORT_BUCKET           = aws_s3_bucket.import.bucket
+      IMPORT_WORKER_FUNCTION  = aws_lambda_function.import.function_name
+      ANTHROPIC_SECRET_ID     = aws_secretsmanager_secret.anthropic.name
       POWERTOOLS_SERVICE_NAME = "home-api"
       POWERTOOLS_LOG_LEVEL    = "INFO"
     }

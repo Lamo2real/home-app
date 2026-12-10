@@ -190,6 +190,31 @@ resource "aws_iam_policy" "svc_boundary" {
         Action   = ["cognito-idp:AdminGetUser"]
         Resource = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
       },
+      {
+        # Layout import (docs/LAYOUT-IMPORT.md): the Lambdas read the owner's Anthropic key, never write it.
+        Sid      = "AnthropicKeyRead"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = "arn:aws:secretsmanager:${local.region_arn}:secret:lumen/anthropic-api-key-*"
+      },
+      {
+        Sid      = "ImportFiles"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "arn:aws:s3:::${var.name}-import-${local.account}/*"
+      },
+      {
+        Sid      = "ImportList"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = "arn:aws:s3:::${var.name}-import-${local.account}"
+      },
+      {
+        Sid      = "StartImportWorker"
+        Effect   = "Allow"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = "arn:aws:lambda:${local.region_arn}:function:${var.name}-import"
+      },
     ]
   })
 }
@@ -223,6 +248,14 @@ resource "aws_iam_role_policy" "deploy" {
         Effect   = "Allow"
         Action   = ["s3:*"]
         Resource = ["arn:aws:s3:::${var.name}-site-${local.account}", "arn:aws:s3:::${var.name}-site-${local.account}/*"]
+      },
+      {
+        # Bucket configuration only: object ARNs are not listed, so the deploy role cannot read the owner's
+        # floor plans or photos.
+        Sid      = "ImportBucket"
+        Effect   = "Allow"
+        Action   = ["s3:*"]
+        Resource = "arn:aws:s3:::${var.name}-import-${local.account}"
       },
       {
         Sid    = "CloudFront"
@@ -261,7 +294,7 @@ resource "aws_iam_role_policy" "deploy" {
           "secretsmanager:DeleteSecret", "secretsmanager:TagResource", "secretsmanager:UntagResource",
           "secretsmanager:GetResourcePolicy",
         ]
-        Resource = "arn:aws:secretsmanager:${local.region_arn}:secret:${var.name}/*"
+        Resource = ["arn:aws:secretsmanager:${local.region_arn}:secret:${var.name}/*", "arn:aws:secretsmanager:${local.region_arn}:secret:lumen/anthropic-api-key-*"]
       },
       {
         Sid    = "Cognito"
@@ -309,7 +342,9 @@ resource "aws_iam_role_policy" "deploy" {
           "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction",
           "lambda:AddPermission", "lambda:RemovePermission", "lambda:GetPolicy", "lambda:ListVersionsByFunction",
           "lambda:GetFunctionCodeSigningConfig", "lambda:GetRuntimeManagementConfig", "lambda:TagResource",
-          "lambda:UntagResource", "lambda:ListTags",
+          "lambda:UntagResource", "lambda:ListTags", "lambda:PutFunctionEventInvokeConfig",
+          "lambda:GetFunctionEventInvokeConfig", "lambda:UpdateFunctionEventInvokeConfig",
+          "lambda:DeleteFunctionEventInvokeConfig",
         ]
         Resource = "arn:aws:lambda:${local.region_arn}:function:${var.name}-*"
       },

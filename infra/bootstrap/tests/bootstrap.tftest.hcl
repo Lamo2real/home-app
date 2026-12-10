@@ -50,6 +50,23 @@ run "creates_provider_and_scoped_role" {
     error_message = "Creating or editing service roles must require the permissions boundary"
   }
   assert {
+    condition = alltrue([
+      for st in jsondecode(aws_iam_role_policy.deploy.policy).Statement :
+      !anytrue([for r in flatten([st.Resource]) : startswith(r, "arn:aws:s3:::home-app-import-")]) || flatten([st.Resource]) == ["arn:aws:s3:::home-app-import-123456789012"]
+    ])
+    error_message = "Deploy role may configure the import bucket but never touch its objects (the owner's photos)"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
+      st.Action == ["secretsmanager:GetSecretValue"] && st.Resource == "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-*"
+      ]) && !anytrue([
+      for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
+      contains(flatten([st.Action]), "secretsmanager:PutSecretValue") && strcontains(jsonencode(st.Resource), "anthropic")
+    ])
+    error_message = "Service roles may read the Anthropic key but never write it"
+  }
+  assert {
     condition     = output.state_bucket == "home-app-tfstate-123456789012"
     error_message = "State bucket name"
   }

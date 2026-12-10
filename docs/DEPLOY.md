@@ -90,6 +90,19 @@ Prompts for the Client ID, the Client Secret (hidden) and the App ID (the app na
 `home-app/hue-client`. Values never reach shell history, process arguments or Terraform state. The API
 picks them up within 5 minutes.
 
+## 5b. Connect the AI for "Use my own floor plan" (optional)
+
+```bash
+AWS_PROFILE=awslab scripts/bootstrap-aws.sh        # once after this feature lands: the service-role boundary
+                                                   # now allows the import bucket, worker and key secret
+AWS_PROFILE=awslab scripts/set-anthropic-key.sh
+```
+
+Prompts for the Anthropic API key (hidden, never an argument) and writes `lumen/anthropic-api-key`. It
+never reaches shell history, process arguments, logs, the browser or Terraform state. Without it the
+import screen says "Ask the owner to connect the AI" and tracing over the plan still works
+(docs/LAYOUT-IMPORT.md).
+
 ## 6. Add household members
 
 ```bash

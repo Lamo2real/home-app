@@ -7,14 +7,15 @@ dependencies = [
   "aws-lambda-powertools>=3.41,<4",
   "pydantic>=2.14,<3",
   "httpx>=0.29,<0.30",
+  "anthropic>=1,<2",
 ]
 
 [dependency-groups]
 dev = [
   # boto3 ships with the python3.13 Lambda runtime; pinned here only for tests and typing.
   "boto3==1.44.22",
-  "boto3-stubs[dynamodb,secretsmanager,cognito-idp]==1.44.21",
-  "moto[dynamodb,secretsmanager,cognitoidp]>=5.2.7,<6",
+  "boto3-stubs[dynamodb,secretsmanager,cognito-idp,s3,lambda]==1.44.21",
+  "moto[dynamodb,secretsmanager,cognitoidp,s3]>=5.2.7,<6",
   "pytest>=9.2,<10",
   "respx>=0.23.1,<0.24",
   "ruff>=0.17.6",

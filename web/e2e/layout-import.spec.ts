@@ -1,0 +1,419 @@
+import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import type { HomeLayout, HomeState } from '../../shared/contract';
+
+/**
+ * docs/LAYOUT-IMPORT.md: floor plan → proposal → photo tour → furniture review, with the API and S3
+ * stubbed at the network. Every picture here is generated; no real photo or plan is used.
+ */
+const SHOTS = 'review';
+mkdirSync(SHOTS, { recursive: true });
+const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/import-${info.project.name}-${step}.png` });
+const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
+
+const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
+const BUCKET = 'https://lumen-test-bucket.s3.eu-north-1.amazonaws.com';
+
+/** 10 m × 4.5 m, a living room and a bedroom, a door between them and a window. Centimetres, plan image top-left origin. */
+/** Lined up with the generated plan picture: its outside walls start 110 cm right and 81 cm down of the picture's corner. */
+const PLAN_RESULT = {
+  kind: 'plan', units: 'cm', image: { widthPx: 2048, heightPx: 1365 }, cmPerPx: 0.5955,
+  walls: [
+    { id: 'w1', a: [110, 81], b: [1110, 81], outer: true, thicknessCm: 20, openings: [{ kind: 'window', atCm: 300, widthCm: 140, sillCm: 90, headCm: 210 }] },
+    { id: 'w2', a: [1110, 81], b: [1110, 531], outer: true, thicknessCm: 20 },
+    { id: 'w3', a: [1110, 531], b: [110, 531], outer: true, thicknessCm: 20 },
+    { id: 'w4', a: [110, 531], b: [110, 81], outer: true, thicknessCm: 20 },
+    { id: 'w5', a: [710, 81], b: [710, 531], thicknessCm: 10, openings: [{ kind: 'door', atCm: 155, widthCm: 90 }] }, // the gap in the picture: 155 to 245 cm
+    { id: 'w6', a: [210, 181], b: [210, 182] }, // a speck the owner leaves out
+  ],
+  rooms: [
+    { id: 'r1', name: 'Living room', archetype: 'living_room', polygon: [[110, 81], [710, 81], [710, 531], [110, 531]] },
+    { id: 'r2', name: 'Bedroom', archetype: 'bedroom', polygon: [[710, 81], [1110, 81], [1110, 531], [710, 531]] },
+  ],
+  flags: [{ path: 'walls[1].thicknessCm', code: 'clamped', message: 'One wall was very thick. Lumen made it 20 cm.' }],
+  notes: '',
+};
+
+function roomResult(body: { room: { id: string; polygon: [number, number][] } }) {
+  const xs = body.room.polygon.map((p) => p[0]), zs = body.room.polygon.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const living = Math.min(...xs) < 300;
+  return living
+    ? {
+      kind: 'room', units: 'cm', roomId: body.room.id,
+      furniture: [
+        { id: 'f1', kind: 'sofa', sizeCm: [230, 80, 95], position: [cx, 0, cz + 120], rotation: 0, color: '#8a8f99', material: 'fabric', confidence: 0.9 },
+        { id: 'f2', kind: 'coffee_table', sizeCm: [110, 38, 60], position: [cx, 0, cz], rotation: 0, color: '#9a6b43', material: 'wood', confidence: 0.7 },
+        { id: 'f3', kind: 'plant', sizeCm: [45, 100, 45], position: [cx - 220, 0, cz - 150], rotation: 0, confidence: 0.4 },
+      ],
+      lamps: [{ id: 'l1', kind: 'pendant', position: [cx, 170, cz], confidence: 0.7 }],
+      flags: [{ path: 'furniture[0].sizeCm', code: 'clamped', message: 'The sofa was made to fit the room.' }],
+      notes: '',
+    }
+    : {
+      kind: 'room', units: 'cm', roomId: body.room.id,
+      furniture: [{ id: 'f1', kind: 'bed', sizeCm: [180, 55, 210], position: [cx, 0, cz], rotation: 90, color: '#d9d4cc', material: 'fabric', confidence: 0.8 }],
+      lamps: [{ id: 'l1', kind: 'ceiling', position: [cx, 245, cz], confidence: 0.8 }],
+      flags: [], notes: '',
+    };
+}
+
+type Api = {
+  layout: HomeLayout;
+  puts: HomeLayout[];
+  uploads: { kind: string; bytes: number }[];
+  s3: { url: string; body: Buffer; type: string }[];
+  calls: string[];
+  ai: boolean;
+};
+
+function homeFor(): HomeState {
+  return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
+}
+
+/** A signed-in home with the import API and S3 stubbed. */
+async function deployed(page: Page, opts: { ai?: boolean } = {}): Promise<Api> {
+  const api: Api = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true };
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
+    // Records the click sounds (Droplet starts at 900 Hz, Step down at 440 Hz).
+    const w = window as unknown as { __sounds: number[] };
+    w.__sounds = [];
+    const set = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
+  });
+  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
+  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
+  });
+  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await page.route('**/api/home', (r) => r.fulfill({ json: homeFor() }));
+  await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
+  await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
+  await page.route('**/api/layout', async (r) => {
+    if (r.request().method() === 'PUT') {
+      const body = r.request().postDataJSON() as HomeLayout;
+      api.puts.push(body);
+      api.layout = { ...body, version: body.version + 1 };
+    }
+    return r.fulfill({ json: api.layout });
+  });
+
+  let n = 0;
+  let underlay: unknown = null;
+  const jobs = new Map<string, { polls: number; result: unknown; type: string }>();
+  const job = (id: string, status: string, result: unknown, type: string) => ({
+    job: { id, scanId: 's_test', type, status, createdAt: '2026-12-10T12:00:00.000Z', updatedAt: '2026-12-10T12:00:00.000Z', model: 'claude-sonnet-5-5', attempts: 1, usage: { inputTokens: 1, outputTokens: 1, calls: 1 }, result, error: null },
+  });
+  await page.route('**/api/import**', async (r: Route) => {
+    const req = r.request();
+    const path = new URL(req.url()).pathname.replace(/^\/api/, '');
+    api.calls.push(`${req.method()} ${path}${new URL(req.url()).search}`);
+    if (path === '/import' && req.method() === 'GET') {
+      return r.fulfill({ json: {
+        aiConnected: api.ai, scansToday: 0, costHint: 'About $0.05–0.30 per home scan', underlay,
+        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
+      } });
+    }
+    if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-10T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
+    if (path === '/import/scans/s_test/uploads') {
+      const { files } = req.postDataJSON() as { files: { kind: string; bytes: number }[] };
+      api.uploads.push(...files);
+      return r.fulfill({ json: { uploads: files.map((f) => {
+        const id = `p_${++n}`;
+        return { photoId: id, kind: f.kind, method: 'PUT', url: `${BUCKET}/scans/s_test/${id}.jpg?X-Amz-Signature=test`, headers: { 'Content-Type': 'image/jpeg' }, expiresAt: '2026-12-10T12:10:00.000Z' };
+      }) } });
+    }
+    if (path === '/import/scans/s_test/plan-read') {
+      if (!api.ai) return r.fulfill({ status: 409, json: { error: { code: 'ai_not_connected', message: 'Ask the owner to connect the AI.' } } });
+      jobs.set('j_plan', { polls: 0, result: PLAN_RESULT, type: 'plan' });
+      return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
+    }
+    if (path === '/import/scans/s_test/room-read') {
+      const body = req.postDataJSON();
+      const id = `j_${body.room.id}`;
+      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room' });
+      return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
+    }
+    const jm = path.match(/^\/import\/jobs\/(.+)$/);
+    if (jm) {
+      const j = jobs.get(jm[1]!)!;
+      j.polls++;
+      return r.fulfill({ json: j.polls < 2 ? job(jm[1]!, 'running', null, j.type) : job(jm[1]!, 'done', j.result, j.type) });
+    }
+    if (path === '/import/underlay' && req.method() === 'PUT') {
+      const b = req.postDataJSON();
+      underlay = { url: `${BUCKET}/underlay/plan.jpg?X-Amz-Signature=test`, widthPx: 2048, heightPx: 1365, cmPerPx: b.cmPerPx, updatedAt: '2026-12-10T12:00:00.000Z' };
+      return r.fulfill({ json: { underlay } });
+    }
+    if (path === '/import/underlay' && req.method() === 'DELETE') { underlay = null; return r.fulfill({ json: { ok: true } }); }
+    if (path === '/import/scans/s_test/photos') return r.fulfill({ json: { deleted: 3 } });
+    return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: path } } });
+  });
+  // S3: takes the PUTs (CORS preflight first) and serves the kept underlay back.
+  const s3cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT,GET', 'access-control-allow-headers': 'content-type' };
+  await page.route(`${BUCKET}/**`, async (r) => {
+    const req = r.request();
+    if (req.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: s3cors });
+    if (req.method() === 'PUT') {
+      api.s3.push({ url: req.url(), body: req.postDataBuffer()!, type: req.headers()['content-type'] ?? '' });
+      return r.fulfill({ status: 200, headers: s3cors, body: '' });
+    }
+    const plan = api.s3[0];
+    return r.fulfill({ status: plan ? 200 : 404, headers: { ...s3cors, 'content-type': 'image/jpeg' }, body: plan?.body ?? '' });
+  });
+  return api;
+}
+
+/** A generated floor plan (2400 × 1600, bigger than 2048) as a JPEG with a fake EXIF block carrying GPS. */
+async function generatedPlan(page: Page, opts: { w?: number; h?: number; photo?: boolean } = {}): Promise<Buffer> {
+  const dataUrl = await page.evaluate(({ w, h, photo }) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d')!;
+    if (photo) {
+      // A "room photo": a floor, two walls and a window, in soft colours.
+      g.fillStyle = '#d8cbb8'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#b89a78'; g.fillRect(0, h * 0.65, w, h * 0.35);
+      g.fillStyle = '#9fc2db'; g.fillRect(w * 0.6, h * 0.15, w * 0.25, h * 0.3);
+      g.fillStyle = '#6e7480'; g.fillRect(w * 0.1, h * 0.5, w * 0.4, h * 0.2);
+    } else {
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+      const k = w / 1000 * 0.82, ox = w * 0.09, oy = h * 0.1;
+      g.strokeStyle = '#111'; g.lineWidth = 20 * k;
+      g.strokeRect(ox, oy, 1000 * k, 450 * k);
+      g.lineWidth = 10 * k;
+      g.beginPath(); g.moveTo(ox + 600 * k, oy); g.lineTo(ox + 600 * k, oy + 155 * k); g.moveTo(ox + 600 * k, oy + 245 * k); g.lineTo(ox + 600 * k, oy + 450 * k); g.stroke();
+      g.fillStyle = '#111'; g.font = `${28 * k}px sans-serif`;
+      g.fillText('LIVING', ox + 230 * k, oy + 230 * k); g.fillText('BED', ox + 760 * k, oy + 230 * k);
+      g.fillText('10.00 m', ox + 450 * k, oy - 20 * k);
+    }
+    return c.toDataURL('image/jpeg', 0.9);
+  }, { w: opts.w ?? 2400, h: opts.h ?? 1600, photo: !!opts.photo });
+  const jpeg = Buffer.from(dataUrl.split(',')[1]!, 'base64');
+  const exif = Buffer.from('Exif\0\0MM\0*GPSLatitude 59.3293N GPSLongitude 18.0686E DateTimeOriginal 2026:12:10', 'latin1');
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif]);
+  return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
+}
+
+/** Width and height from a JPEG's SOF segment. */
+function jpegSize(b: Buffer): { w: number; h: number } {
+  let i = 2;
+  while (i < b.length) {
+    const m = b[i + 1]!;
+    const len = b.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xc3) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  return { w: 0, h: 0 };
+}
+
+const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
+const layoutOf = (page: Page) => page.evaluate(() => window.__lumenStore!.get().layout);
+
+async function openPlan(page: Page, info: TestInfo) {
+  await page.goto('/plan');
+  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  if (isPhone(info)) {
+    const expand = page.getByRole('button', { name: 'Expand the inspector' });
+    if (await expand.isVisible()) await expand.click();
+  }
+}
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/409|Conflict/.test(m.text())) errors.push(m.text()); });
+  return errors;
+}
+
+test('the whole flow: plan, proposal, photo tour, furniture review', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page);
+  await openPlan(page, info);
+  await page.getByRole('button', { name: 'Use my own floor plan' }).first().click();
+  await expect(page).toHaveURL(/\/plan\/import$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Use my own floor plan' })).toBeVisible();
+  // The cost before anything starts, and the arrow cursor on the picker.
+  await expect(page.getByTestId('cost')).toContainText('About $0.05–0.30 per home scan');
+  expect(await page.locator('label.imp-file').evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
+  await shot(page, info, '1-start');
+
+  // Step 1: the plan picture, then the scale line.
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible();
+  const read = page.getByRole('button', { name: 'Read my plan' });
+  await expect(read).toBeDisabled();
+  const cm = page.getByLabel('How long is the line?');
+  await cm.fill('3');
+  await expect(page.getByRole('alert')).toHaveText('The length must be 10 to 5000 cm.');
+  await cm.fill('1000');
+  await expect(read).toBeEnabled();
+  // Keyboard nudge of one end changes the line (and the scale).
+  await page.getByRole('slider', { name: 'End of the line' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await shot(page, info, '1-scale');
+
+  // Step 2: reading (progress card), then the proposal.
+  await read.click();
+  await expect(page.getByText('Lumen is reading your plan')).toBeVisible();
+  await shot(page, info, '2-reading');
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('One wall was very thick. Lumen made it 20 cm.')).toBeVisible();
+  // The plan went up re-encoded: JPEG, at most 2048 px, no EXIF or GPS.
+  expect(api.uploads[0]).toMatchObject({ kind: 'plan' });
+  const planPut = api.s3[0]!;
+  expect(planPut.type).toBe('image/jpeg');
+  expect(planPut.body.length).toBe(api.uploads[0]!.bytes);
+  expect(planPut.body.includes(Buffer.from('Exif'))).toBe(false);
+  expect(planPut.body.includes(Buffer.from('GPS'))).toBe(false);
+  expect(jpegSize(planPut.body)).toEqual({ w: 2048, h: 1365 });
+  const planRead = api.calls.indexOf('POST /import/scans/s_test/plan-read');
+  expect(planRead).toBeGreaterThan(0);
+
+  // Changes belong to one read: rename and leave out, go back, read again, and they are gone.
+  await page.getByLabel('Name of Bedroom').fill('Old name');
+  await page.getByRole('button', { name: 'Leave Living room out' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Read my plan' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel('Name of Bedroom')).toHaveValue('Bedroom');
+  await expect(page.getByRole('button', { name: 'Leave Living room out' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('6 walls · 2 rooms');
+
+  // Adjust: rename the bedroom, leave out the speck of a wall.
+  await page.getByLabel('Name of Bedroom').fill("Emma's room");
+  await page.getByLabel("Type of Emma's room").selectOption('kids_bedroom');
+  await page.locator('[data-wall="w6"]').dispatchEvent('click');
+  await page.getByRole('button', { name: 'Leave this wall out' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('5 walls · 2 rooms');
+  await shot(page, info, '2-proposal');
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await expect(page.getByRole('heading', { name: 'Your walls and rooms are in' })).toBeVisible();
+  const imported = await layoutOf(page);
+  expect(imported.walls).toHaveLength(5);
+  expect(imported.walls[0]!.a).toEqual([1.1, 0.81]);
+  expect(imported.walls[0]!.b).toEqual([11.1, 0.81]);
+  expect(imported.walls[4]!.openings).toEqual([{ kind: 'door', at: 2, width: 0.9, head: 2.1 }]); // atCm 155 is where it starts: centre 200 cm
+  expect(imported.rooms.map((r) => [r.name, r.archetype])).toEqual([['Living room', 'living_room'], ["Emma's room", 'kids_bedroom']]);
+  expect(imported.furniture).toEqual([]);
+  expect(imported.fixtures).toEqual([]);
+  expect(await sounds(page)).toContain(900);
+  await expect(page.getByRole('button', { name: 'Undo / go back to my old layout' })).toBeVisible();
+  await shot(page, info, '2-applied');
+
+  // Step 3: the photo tour. Doorway first, a plan with a dot and an arrow, one sentence.
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  const count = page.locator('.imp-tour-count');
+  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await expect(page.locator('.imp-tour-say')).toHaveText(/^Stand in the living room doorway\. Point at the far (left|right) corner\.$/);
+  await expect(page.getByRole('img', { name: /The dot is where to stand\. The arrow is where to point\./ })).toBeVisible();
+  const camera = page.locator('input[type=file][capture=environment]');
+  await expect(camera).toHaveAttribute('accept', 'image/*');
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 3024, h: 4032, photo: true }) });
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await shot(page, info, '3-tour');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  for (let i = 2; i <= 5; i++) await page.getByRole('button', { name: 'Skip this photo' }).click();
+  await expect(count).toHaveText("Emma's room 2 of 2 · photo 1 of 4");
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText("Emma's room 2 of 2 · photo 2 of 4");
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+  const thumb = page.getByRole('img', { name: "Photo 2 of the Emma's room" });
+  await expect(thumb).toBeVisible();
+  const first = await thumb.getAttribute('src');
+  // Retake: the button says so, and the new photo replaces the old one.
+  await expect(page.locator('label.imp-file', { hasText: 'Take it again' })).toBeVisible();
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1200, h: 1600, photo: true }) });
+  await expect(thumb).not.toHaveAttribute('src', first!);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText("Emma's room 2 of 2 · photo 3 of 4");
+  await page.getByRole('button', { name: 'Skip this photo' }).click();
+  await expect(page.locator('.imp-tour-say')).toHaveText("Stand in the middle of Emma's room. Point the phone up at the ceiling.");
+  await shot(page, info, '3-ceiling');
+  await page.getByRole('button', { name: 'Skip this photo' }).click();
+  // Every photo went up clean, the long side at most 2048 px.
+  const photos = api.s3.slice(2); // after the plan, uploaded once for each of the two reads
+  expect(photos).toHaveLength(4); // 3 kept + 1 retaken
+  for (const p of photos) {
+    expect(p.body.includes(Buffer.from('Exif'))).toBe(false);
+    const s = jpegSize(p.body);
+    expect(Math.max(s.w, s.h)).toBeLessThanOrEqual(2048);
+  }
+  expect(jpegSize(photos[0]!.body)).toEqual({ w: 1536, h: 2048 });
+
+  // Step 4: per-room review.
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 rooms', { timeout: 30_000 });
+  await expect(page.getByText('The sofa was made to fit the room.')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Plant' }).click();
+  await page.getByRole('button', { name: /^Sofa/ }).click();
+  const width = page.getByLabel('Width in cm');
+  await width.fill('210');
+  await width.press('Enter');
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('210 × 95 cm · fabric');
+  await shot(page, info, '4-review');
+  await page.getByRole('button', { name: 'Add 3 to my home' }).click();
+  await expect(page.locator('.imp-tour-count')).toHaveText("Emma's room 2 of 2 rooms");
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await expect(page.getByRole('heading', { name: 'Your home is ready' })).toBeVisible();
+  await shot(page, info, '5-done');
+
+  const done = await layoutOf(page);
+  const [living, bedroom] = done.rooms;
+  expect(done.furniture.map((f) => [f.kind, f.roomId])).toEqual([['sofa', living!.id], ['coffee_table', living!.id], ['bed', bedroom!.id]]);
+  expect(done.furniture[0]!.size).toEqual([2.1, 0.8, 0.95]);
+  expect(done.fixtures.map((f) => [f.kind, f.roomId])).toEqual([['pendant', living!.id], ['ceiling', bedroom!.id]]);
+  // Saved like any edit, and the photos were cleared.
+  await expect.poll(() => api.puts.at(-1)?.furniture.length ?? 0).toBe(3);
+  expect(api.calls).toContain('DELETE /import/scans/s_test/photos?includePlan=true');
+
+  // The plan picture is under the Plan, can be turned off, and the old layout comes back with Undo.
+  await page.getByRole('button', { name: 'Open the Plan' }).click();
+  await expect(page.locator('image.pl-underlay')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Show my plan picture under the plan' }).click();
+  await expect(page.locator('image.pl-underlay')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show my plan picture under the plan' }).click();
+  await expect(page.locator('image.pl-underlay')).toHaveCount(1);
+  await shot(page, info, '6-underlay');
+  if (isPhone(info)) {
+    const expand = page.getByRole('button', { name: 'Expand the inspector' });
+    if (await expand.isVisible()) await expand.click();
+  }
+  await page.getByRole('button', { name: 'Undo / go back to my old layout' }).click();
+  await expect.poll(async () => (await layoutOf(page)).walls.length).toBe(SAMPLE.walls.length);
+  expect(errors).toEqual([]);
+});
+
+test('without the AI: ask the owner, and tracing still works', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const api = await deployed(page, { ai: false });
+  // The second way in: Settings → My home.
+  await page.goto('/settings/home');
+  await page.getByRole('button', { name: 'Use my own floor plan' }).click();
+  await expect(page.getByText('Ask the owner to connect the AI.')).toBeVisible();
+  await expect(page.getByTestId('cost')).toHaveCount(0);
+  // A PDF: what to do instead, with the error sound.
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%generated\n') });
+  await expect(page.getByRole('alert')).toContainText('take a screenshot of the plan');
+  expect(await sounds(page)).toContain(440);
+  await shot(page, info, 'no-ai');
+
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1000 }) });
+  await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
+  await page.getByLabel('How long is the line?').fill('1000');
+  await page.getByRole('button', { name: 'Trace it by hand' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  await expect(page.locator('image.pl-underlay')).toHaveCount(1);
+  expect(api.calls).toContain('PUT /import/underlay');
+  expect(api.calls.some((c) => c.endsWith('/plan-read'))).toBe(false);
+  // The layout was not touched.
+  expect((await layoutOf(page)).walls).toHaveLength(SAMPLE.walls.length);
+  await shot(page, info, 'trace');
+  expect(errors).toEqual([]);
+});

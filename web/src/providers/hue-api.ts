@@ -41,6 +41,9 @@ export class HueApiProvider implements Provider {
     return json as T;
   }
 
+  /** An authenticated call to any `/api/*` route (the layout-import client, src/lib/layoutImport.ts). */
+  request<T>(method: string, path: string, body?: unknown): Promise<T> { return this.call<T>(method, path, body); }
+
   me() { return this.call<MeResponse>('GET', '/me'); }
   fetchHome() { return this.call<HomeState>('GET', '/home'); }
 
