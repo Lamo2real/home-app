@@ -85,18 +85,20 @@ class HueClient:
         timeout = self._timeout(deadline, path)
         return self._http.request(
             method,
-            f"{CLIP_PREFIX}/{path}",
+            f"{CLIP_PREFIX}/{path}" if path else CLIP_PREFIX,
             json=body,
             headers=headers,
             timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
         )
 
     def get_resources(self, rtype: str) -> list[dict[str, Any]]:
+        """One resource type, or every resource in ONE call when `rtype` is "" (GET /clip/v2/resource)."""
         resp = self.request("GET", rtype)
+        name = rtype or "resource"
         if resp.status_code != 200:
-            raise HueApiError(resp.status_code, rtype, retry_after(resp) if resp.status_code == 429 else None)
+            raise HueApiError(resp.status_code, name, retry_after(resp) if resp.status_code == 429 else None)
         try:
             data = resp.json().get("data", [])
         except (ValueError, AttributeError) as exc:
-            raise HueApiError(502, rtype) from exc
+            raise HueApiError(502, name) from exc
         return [item for item in data if isinstance(item, dict)]

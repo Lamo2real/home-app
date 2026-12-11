@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 import re
 import secrets
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlencode
 
@@ -124,17 +123,29 @@ def _hue_failure(exc: HueApiError) -> ApiError:
 
 
 def _fetch(rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
-    """Fetch `rtypes` from Hue in parallel. Returns what worked and what failed."""
+    """Fetch `rtypes` from Hue without bursts: the Hue cloud answers 429 to several calls at once.
+
+    More than two types due (a first load, or the slow ones are due): ONE call to `resource`, split by type.
+    Otherwise (the lights, every few seconds): one call per type, one after the other.
+    """
     svc = get_services()
     got: dict[str, list[dict[str, Any]]] = {}
     errors: list[HueApiError] = []
-    with ThreadPoolExecutor(max_workers=len(rtypes)) as pool:
-        futures = {rtype: pool.submit(svc.hue.get_resources, rtype) for rtype in rtypes}
-        for rtype, future in futures.items():
-            try:
-                got[rtype] = future.result()
-            except HueApiError as exc:
-                errors.append(exc)
+    if len(rtypes) > 2:
+        try:
+            everything = svc.hue.get_resources("")
+        except HueApiError as exc:
+            return got, [exc]
+        for rtype in rtypes:
+            got[rtype] = [item for item in everything if item.get("type") == rtype]
+        return got, errors
+    for rtype in rtypes:
+        try:
+            got[rtype] = svc.hue.get_resources(rtype)
+        except HueApiError as exc:
+            errors.append(exc)
+            if exc.status in (401, 403, 429):
+                break  # asking again now only makes it worse
     return got, errors
 
 
