@@ -1,10 +1,13 @@
-"""Claude reads the plan or the room photos (Anthropic Messages API, vision + one strict tool).
+"""Claude reads the plan or the room photos (Claude on Amazon Bedrock, vision + one strict tool).
 
+- Calls go to Bedrock's `bedrock-runtime` InvokeModel API through the Anthropic SDK's `AnthropicBedrock`
+  client, signed with the worker Lambda's IAM role. There is no API key or secret anywhere.
+- The model ids are EU cross-region inference profiles (config, set by Terraform), so requests stay in EU regions.
 - Images go in as base64 JPEG blocks; the answer must be one call of the strict tool.
-- `claude-sonnet-5-5` first. When its answer fails validation twice, one more try on `claude-opus-5-5`.
+- Sonnet first. When its answer fails validation twice (a refusal counts), one more try on Opus. Bedrock has
+  no server-side `fallbacks`, so this escalation is the fallback.
 - Every call's token usage is added up and returned, also when the read fails, so the job can record it.
-- The API key is passed to the SDK client only. It is never logged, stored with the job, or returned; error
-  messages from the SDK are not logged either (only their type), since they can echo request details.
+- Error messages from the SDK are never logged (only their type and status): they can echo request details.
 """
 
 from __future__ import annotations
@@ -20,12 +23,15 @@ from pydantic import BaseModel, ValidationError
 from home_api.importer import limits
 from home_api.log import logger
 
-# Builds an SDK client for a key. Tests pass a stub with the same `beta.messages.create`.
-ClientFactory = Callable[[str, float], Any]
+# Builds an SDK client for one call's timeout. Tests pass a stub with the same `messages.create`.
+ClientFactory = Callable[[float], Any]
+
+NOT_ENABLED = "The AI isn't switched on in AWS yet."
 
 
-def default_client_factory(api_key: str, timeout: float) -> Any:
-    return anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=limits.SDK_MAX_RETRIES)
+def default_client_factory(timeout: float) -> Any:
+    # Region and credentials come from the Lambda environment (AWS_REGION and the function's role).
+    return anthropic.AnthropicBedrock(timeout=timeout, max_retries=limits.SDK_MAX_RETRIES)
 
 
 @dataclass
@@ -105,8 +111,8 @@ def _tool_input(message: Any, tool_name: str) -> Any:
 
 def read(
     *,
-    api_key: str,
     client_factory: ClientFactory,
+    models: Sequence[str] = limits.model_plan(),
     tool: dict[str, Any],
     raw_model: type[BaseModel],
     prompt: str,
@@ -119,7 +125,7 @@ def read(
     content.append({"type": "text", "text": prompt})
     retry_note = ""
     model: str | None = None
-    for attempt, model in enumerate(limits.MODEL_PLAN, start=1):
+    for attempt, model in enumerate(models, start=1):
         remaining = time_left() - limits.WORKER_RESERVE_SECONDS
         if remaining < 20:
             return ReadOutcome(None, model, attempt - 1, usage, "ai_unavailable", "The AI took too long. Try again.")
@@ -128,8 +134,8 @@ def read(
         if retry_note:
             messages = [{"role": "user", "content": [*content, {"type": "text", "text": retry_note}]}]
         try:
-            client = client_factory(api_key, timeout)
-            message = client.beta.messages.create(
+            client = client_factory(timeout)
+            message = client.messages.create(
                 model=model,
                 max_tokens=limits.MAX_OUTPUT_TOKENS,
                 system=SYSTEM,
@@ -137,14 +143,13 @@ def read(
                 tools=[tool],
                 tool_choice={"type": "auto"},  # forced tool use is refused on these models; the prompt asks for it
                 output_config={"effort": limits.EFFORT},
-                # On a safety decline the API retries on a fallback model inside the same call.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
             )
-        except anthropic.AuthenticationError:
-            logger.warning("ai call failed", extra={"errorType": "AuthenticationError", "model": model})
-            message_text = "The AI key did not work. Ask the owner to connect the AI."
-            return ReadOutcome(None, model, attempt, usage, "ai_not_connected", message_text)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as exc:
+            # Bedrock's AccessDeniedException (403): the role may not use the model, or the model is not switched
+            # on for the account yet (the admin's first call starts it; this role can't). 404: not offered there.
+            status = getattr(exc, "status_code", None)
+            logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
+            return ReadOutcome(None, model, attempt, usage, "ai_not_connected", NOT_ENABLED)
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             # After the SDK's own retries. Log the type and status only: never the message or the request.
             status = getattr(exc, "status_code", None)
@@ -173,5 +178,5 @@ def read(
             "exactly as the schema says."
         )
     return ReadOutcome(
-        None, model, len(limits.MODEL_PLAN), usage, "ai_unreadable", "The AI could not read this. Try clearer pictures."
+        None, model, len(models), usage, "ai_unreadable", "The AI could not read this. Try clearer pictures."
     )

@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from home_api.importer import limits
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -15,7 +17,9 @@ class Settings:
     hue_devicetype: str = "home-app#aws"
     import_bucket: str = ""
     import_worker_function: str = ""
-    anthropic_secret_id: str = "lumen/anthropic-api-key"  # noqa: S105 - a secret name, not a value
+    # Claude on Amazon Bedrock (EU inference profile ids); the worker's IAM role is the only credential.
+    bedrock_primary_model: str = limits.PRIMARY_MODEL
+    bedrock_escalation_model: str = limits.ESCALATION_MODEL
 
     @staticmethod
     def from_env() -> Settings:
@@ -27,5 +31,6 @@ class Settings:
             version=os.environ.get("APP_VERSION", "dev"),
             import_bucket=os.environ.get("IMPORT_BUCKET", ""),
             import_worker_function=os.environ.get("IMPORT_WORKER_FUNCTION", ""),
-            anthropic_secret_id=os.environ.get("ANTHROPIC_SECRET_ID", "lumen/anthropic-api-key"),
+            bedrock_primary_model=os.environ.get("BEDROCK_PRIMARY_MODEL") or limits.PRIMARY_MODEL,
+            bedrock_escalation_model=os.environ.get("BEDROCK_ESCALATION_MODEL") or limits.ESCALATION_MODEL,
         )

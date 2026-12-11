@@ -447,7 +447,7 @@ function AiState({ api, info, infoError, compact }: { api: boolean; info: Import
   if (!info.aiConnected) {
     return (
       <p className="notice info imp-no-ai" role="status"><Info size={16} aria-hidden="true" />
-        <span><strong>Ask the owner to connect the AI.</strong> You can still put your plan under the Plan and trace it.</span>
+        <span><strong>The AI isn't switched on in AWS yet.</strong> You can still put your plan under the Plan and trace it.</span>
       </p>
     );
   }

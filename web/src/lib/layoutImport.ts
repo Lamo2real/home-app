@@ -24,6 +24,7 @@ export type ImportLimits = {
 export type Underlay = { url: string; expiresAt?: string; widthPx: number; heightPx: number; cmPerPx: number; updatedAt?: string };
 
 export type ImportInfo = {
+  /** False while Amazon Bedrock says the Claude models are not switched on for this AWS account. */
   aiConnected: boolean;
   limits: ImportLimits;
   scansToday: number;
@@ -199,7 +200,7 @@ export async function waitForJob<R extends PlanResult | RoomResult>(
 export function importErrorText(e: unknown): string {
   const code = (e as { code?: string } | null)?.code;
   switch (code) {
-    case 'ai_not_connected': return 'Ask the owner to connect the AI. You can still trace your plan by hand.';
+    case 'ai_not_connected': return "The AI isn't switched on in AWS yet. You can still trace your plan by hand.";
     case 'daily_limit': return 'That is all the home scans for today. Try again tomorrow.';
     case 'room_read_limit': return 'Lumen has looked at enough rooms for this scan. Add the rest in the Plan.';
     case 'plan_read_limit': return 'Lumen has read this plan 3 times already. Start a new scan to try again.';

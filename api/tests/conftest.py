@@ -88,7 +88,6 @@ def aws() -> Iterator[dict[str, Any]]:
         # As Terraform creates them: no value yet.
         sm.create_secret(Name="home-app/hue-client")
         sm.create_secret(Name="home-app/hue-tokens")
-        sm.create_secret(Name="lumen/anthropic-api-key")
         s3 = boto3.client("s3", region_name="eu-north-1")
         s3.create_bucket(Bucket=IMPORT_BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-north-1"})
         idp = boto3.client("cognito-idp", region_name="eu-north-1")

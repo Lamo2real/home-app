@@ -11,7 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import limits, photos
-from home_api.importer.jobs import ai_key, new_id, scan_or_404, start_job
+from home_api.importer.ai import NOT_ENABLED
+from home_api.importer.jobs import ai_ready, new_id, scan_or_404, start_job
 from home_api.importer.jpeg import jpeg_size
 from home_api.importer.proposals import CEILING_CM, DEFAULT_CEILING_CM, MAX_COORD_CM
 from home_api.models import MAX_ROOM_CORNERS, LayoutId, LayoutName, RoomArchetype
@@ -103,8 +104,8 @@ def _underlay(svc: Services) -> dict[str, Any] | None:
 
 
 def _require_ai(svc: Services) -> None:
-    if ai_key(svc) is None:
-        raise ApiError(409, "ai_not_connected", "Ask the owner to connect the AI.")
+    if not ai_ready(svc):
+        raise ApiError(409, "ai_not_connected", NOT_ENABLED)
 
 
 def _require_upload(svc: Services, object_key: str) -> None:
@@ -120,7 +121,7 @@ def overview() -> dict[str, Any]:
     claims(router)
     svc = get_services()
     return {
-        "aiConnected": ai_key(svc) is not None,
+        "aiConnected": ai_ready(svc),
         "limits": _limits(),
         "scansToday": svc.imports.scans_today(),
         "costHint": limits.COST_HINT,

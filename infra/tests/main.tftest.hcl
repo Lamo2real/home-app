@@ -204,7 +204,7 @@ run "plan" {
   }
 }
 
-# ---- Layout import (docs/LAYOUT-IMPORT.md): private bucket, worker, key secret without a value ----------
+# ---- Layout import (docs/LAYOUT-IMPORT.md): private bucket, worker, Claude on Bedrock with the worker's role --
 run "import" {
   command = plan
 
@@ -223,13 +223,6 @@ run "import" {
     values = {
       arn           = "arn:aws:lambda:eu-north-1:123456789012:function:home-app-import"
       function_name = "home-app-import"
-    }
-  }
-  override_resource {
-    target          = aws_secretsmanager_secret.anthropic
-    override_during = plan
-    values = {
-      arn = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-AbCdEf"
     }
   }
 
@@ -283,21 +276,54 @@ run "import" {
     error_message = "CORS: PUT only, from the Lumen origin only"
   }
 
-  # ---- Secret: the contract name, no value in Terraform
-  assert {
-    condition     = aws_secretsmanager_secret.anthropic.name == "lumen/anthropic-api-key"
-    error_message = "The Anthropic key secret name is part of the contract"
-  }
-
   # ---- Worker
   assert {
     condition = (
       aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
       aws_lambda_function.import.timeout == 300 &&
       aws_lambda_function.import.runtime == "python3.13" &&
-      aws_lambda_function.import.environment[0].variables.ANTHROPIC_SECRET_ID == "lumen/anthropic-api-key"
+      aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "eu.anthropic.claude-sonnet-5-5" &&
+      aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "eu.anthropic.claude-opus-5-5"
     )
-    error_message = "Worker: python3.13, 5 minutes, its own handler, the key secret by name"
+    error_message = "Worker: python3.13, 5 minutes, its own handler, the Bedrock model ids from Terraform"
+  }
+  assert {
+    condition = alltrue([
+      for k in concat(keys(aws_lambda_function.import.environment[0].variables), keys(aws_lambda_function.api.environment[0].variables)) :
+      !strcontains(upper(k), "ANTHROPIC")
+      ]) && !anytrue([
+      for k in keys(aws_lambda_function.import.environment[0].variables) : strcontains(k, "SECRET")
+      ]) && !anytrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement : anytrue([for a in flatten([st.Action]) : startswith(a, "secretsmanager:")])
+    ])
+    error_message = "No Anthropic key or secret anywhere: the worker reaches Claude through Bedrock with its IAM role only"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
+      st.Effect == "Allow" && st.Action == ["bedrock:InvokeModel"] && toset(st.Resource) == toset([
+        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-5",
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-opus-5-5",
+      ])
+    ])
+    error_message = "Worker: InvokeModel on the two EU inference profiles and the foundation models they route to, nothing more"
+  }
+  assert {
+    condition = length([
+      for st in concat(jsondecode(aws_iam_role_policy.import.policy).Statement, jsondecode(aws_iam_role_policy.api.policy).Statement) :
+      st if anytrue([for a in flatten([st.Action]) : startswith(a, "bedrock:") && a != "bedrock:InvokeModel"]) ||
+      (st.Effect == "Allow" && contains(flatten([st.Action]), "bedrock:InvokeModel") && st.Sid != "ClaudeOnBedrock")
+    ]) == 0 && !strcontains(aws_iam_role_policy.api.policy, "bedrock:")
+    error_message = "Only the worker may call Bedrock, and only InvokeModel (no streaming, no admin)"
+  }
+  assert {
+    condition = !anytrue([
+      for st in concat(jsondecode(aws_iam_role_policy.import.policy).Statement, jsondecode(aws_iam_role_policy.api.policy).Statement) :
+      strcontains(jsonencode(st.Resource), "lumen/")
+    ])
+    error_message = "The Anthropic key secret is gone: no role reads lumen/* secrets"
   }
   assert {
     condition     = aws_lambda_function_event_invoke_config.import.maximum_retry_attempts == 0
@@ -322,7 +348,7 @@ run "import" {
     error_message = "Worker may delete room photos only"
   }
 
-  # ---- API: starts the worker, signs uploads, reads the key secret
+  # ---- API: starts the worker, signs uploads
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.api.policy).Statement :

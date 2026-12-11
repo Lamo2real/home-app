@@ -133,7 +133,7 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
       }) } });
     }
     if (path === '/import/scans/s_test/plan-read') {
-      if (!api.ai) return r.fulfill({ status: 409, json: { error: { code: 'ai_not_connected', message: 'Ask the owner to connect the AI.' } } });
+      if (!api.ai) return r.fulfill({ status: 409, json: { error: { code: 'ai_not_connected', message: "The AI isn't switched on in AWS yet." } } });
       jobs.set('j_plan', { polls: 0, result: PLAN_RESULT, type: 'plan' });
       return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
     }
@@ -483,13 +483,13 @@ test('when every room read fails, the end says so', async ({ page }) => {
   await expect(page.getByText('Lumen could not read your photos. You can add furniture in the Plan.')).toBeVisible();
 });
 
-test('without the AI: ask the owner, and tracing still works', async ({ page }, info) => {
+test('without the AI: not switched on in AWS yet, and tracing still works', async ({ page }, info) => {
   const errors = watchErrors(page);
   const api = await deployed(page, { ai: false });
   // The second way in: Settings → My home.
   await page.goto('/settings/home');
   await page.getByRole('button', { name: 'Use my own floor plan' }).click();
-  await expect(page.getByText('Ask the owner to connect the AI.')).toBeVisible();
+  await expect(page.getByText("The AI isn't switched on in AWS yet.")).toBeVisible();
   await expect(page.getByTestId('cost')).toHaveCount(0);
   // A PDF that won't open: what to do instead, with the error sound.
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%generated\n') });

@@ -115,13 +115,13 @@ run "deploy_policy_invariants" {
     condition = alltrue(flatten([
       for st in concat(jsondecode(aws_iam_role_policy.deploy.policy).Statement, jsondecode(aws_iam_policy.deploy_guardrails.policy).Statement, jsondecode(aws_iam_policy.deploy_tag_guardrails.policy).Statement) : [
         for r in flatten([st.Resource]) : (
-          r == "*" || strcontains(r, "home-app") || strcontains(r, ":secret:lumen/") ||
+          r == "*" || strcontains(r, "home-app") ||
           startswith(r, "arn:aws:cloudfront::123456789012:") || startswith(r, "arn:aws:apigateway:eu-north-1::/") ||
           r == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/*"
         )
       ] if st.Effect == "Allow"
     ]))
-    error_message = "Every Allow resource is a home-app-*/lumen/* name or an account-scoped id-only service"
+    error_message = "Every Allow resource is a home-app-* name or an account-scoped id-only service"
   }
   assert {
     condition = alltrue([
@@ -177,9 +177,9 @@ run "deploy_policy_invariants" {
         ["dynamodb:CreateTable", "arn:aws:dynamodb:eu-north-1:123456789012:table/home-app"],
         ["dynamodb:UpdateContinuousBackups", "arn:aws:dynamodb:eu-north-1:123456789012:table/home-app"],
         ["dynamodb:DescribeTimeToLive", "arn:aws:dynamodb:eu-north-1:123456789012:table/home-app-jobs"],
-        ["secretsmanager:CreateSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-AbCdEf"],
+        ["secretsmanager:CreateSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app/new-key-AbCdEf"],
         ["secretsmanager:DescribeSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app/hue-client-AbCdEf"],
-        ["secretsmanager:DeleteSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/other-key-AbCdEf"],
+        ["secretsmanager:DeleteSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app-other-AbCdEf"],
         ["lambda:CreateFunction", "arn:aws:lambda:eu-north-1:123456789012:function:home-app-import"],
         ["lambda:PutFunctionEventInvokeConfig", "arn:aws:lambda:eu-north-1:123456789012:function:home-app-import"],
         ["lambda:AddPermission", "arn:aws:lambda:eu-north-1:123456789012:function:home-app-api"],
@@ -233,7 +233,7 @@ run "deploy_policy_invariants" {
   assert {
     condition = alltrue([
       for c in [
-        ["secretsmanager:GetSecretValue", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-AbCdEf"],
+        ["secretsmanager:GetSecretValue", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app/new-key-AbCdEf"],
         ["secretsmanager:GetSecretValue", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app/hue-tokens-AbCdEf"],
         ["secretsmanager:BatchGetSecretValue", "*"],
         ["secretsmanager:PutResourcePolicy", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:home-app/hue-tokens-AbCdEf"],
@@ -288,6 +288,11 @@ run "deploy_policy_invariants" {
         ["lambda:UpdateFunctionCode", "arn:aws:lambda:eu-north-1:123456789012:function:other-app"],
         ["dynamodb:DeleteTable", "arn:aws:dynamodb:eu-north-1:123456789012:table/other"],
         ["secretsmanager:DeleteSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:prod/db-AbCdEf"],
+        ["secretsmanager:CreateSecret", "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/anthropic-api-key-AbCdEf"],
+        ["bedrock:InvokeModel", "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-sonnet-5-5"],
+        ["bedrock:PutFoundationModelEntitlement", "*"],
+        ["bedrock:CreateModelInvocationJob", "*"],
+        ["aws-marketplace:Subscribe", "*"],
         ["iam:CreateRole", "arn:aws:iam::123456789012:role/other-admin"],
         ["iam:PassRole", "arn:aws:iam::123456789012:role/other-admin"],
         ["sqs:DeleteQueue", "arn:aws:sqs:eu-north-1:123456789012:other-queue"],
@@ -300,7 +305,7 @@ run "deploy_policy_invariants" {
           anytrue([for p in flatten([st.Resource]) : length(regexall("^${replace(replace(p, ".", "\\."), "*", ".*")}$", c[1])) > 0])
       ])
     ])
-    error_message = "Nothing outside home-app-*/lumen/* names (or outside the listed service families) may be allowed"
+    error_message = "Nothing outside home-app-* names (or outside the listed service families) may be allowed; no Bedrock admin or model access"
   }
   assert {
     condition = (
@@ -375,20 +380,34 @@ run "boundary_invariants" {
   assert {
     condition = alltrue(flatten([
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : [
-        for r in flatten([st.Resource]) : r != "*" && (strcontains(r, "home-app") || strcontains(r, ":secret:lumen/") || r == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/*")
+        for r in flatten([st.Resource]) : r != "*" && (
+          strcontains(r, "home-app") || r == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/*" ||
+          (st.Sid == "ClaudeOnBedrock" && contains(["arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*", "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-*"], r))
+        )
       ] if st.Effect == "Allow"
     ])) && alltrue(flatten([for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : [for a in flatten([st.Action]) : !strcontains(a, "*")] if st.Effect == "Allow"]))
-    error_message = "The boundary allows named runtime actions on home-app-*/lumen/* resources only"
+    error_message = "The boundary allows named runtime actions on home-app-* resources (and Claude on Bedrock) only"
   }
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
-      st.Effect == "Allow" && contains(st.Action, "secretsmanager:GetSecretValue") && st.Resource == "arn:aws:secretsmanager:eu-north-1:123456789012:secret:lumen/*"
-      ]) && !anytrue([
-      for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
-      st.Effect == "Allow" && contains(flatten([st.Action]), "secretsmanager:PutSecretValue") && strcontains(jsonencode(st.Resource), "lumen/")
-    ])
-    error_message = "Service roles may read lumen/* keys (the Anthropic key) but never write them"
+      st.Effect == "Allow" && st.Action == ["bedrock:InvokeModel"] && st.Resource == [
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*",
+        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-*",
+      ] && try(st.Condition, null) == null
+      ]) && length([
+      for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : st
+      if st.Effect == "Allow" && strcontains(jsonencode(st.Action), "bedrock:")
+    ]) == 1
+    error_message = "Service roles may invoke Anthropic Claude models in EU regions (EU inference profiles in eu-north-1), and nothing else in Bedrock"
+  }
+  assert {
+    condition     = !strcontains(aws_iam_policy.svc_boundary.policy, "lumen/") && !strcontains(aws_iam_role_policy.deploy.policy, "lumen/")
+    error_message = "The lumen/* secrets were only for the Anthropic key, which is gone (Claude comes through Bedrock)"
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.deploy.policy, "bedrock:")
+    error_message = "The deploy role needs no Bedrock permissions (no model access, no admin)"
   }
   assert {
     condition = anytrue([
