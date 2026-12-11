@@ -254,7 +254,8 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
   // The real ranges, so a value that would not fit is refused with why instead of being moved.
   const whole = (m: number) => Math.floor(m * 100 + 1e-6);
   const edgeMax = Math.max(0, whole(len - o.width));
-  const widthMax = Math.min(SIZE, Math.max(1, whole(len - Math.max(0, edge))));
+  // Any width up to the whole wall: a wider opening slides along the wall so it still fits.
+  const widthMax = Math.min(SIZE, Math.max(1, whole(len)));
   const widthMin = Math.min(10, widthMax);
   const sillMax = Math.max(0, cm(head) - 10);
   const headMax = Math.max(10, whole(wallH));
@@ -272,8 +273,13 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
       <Group title="On its wall" note={`The wall is ${cm(len)} cm long. ${cm(len - o.at - o.width / 2)} cm from this ${o.kind} to the wall's end.`}>
         <CmField label="From wall start" help="To the near edge." value={edge} min={0} max={edgeMax}
           onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { at: v + cur(l).width / 2 }))} />
-        <CmField label="Width" value={o.width} min={widthMin} max={widthMax}
-          onCommit={commit((l, v: number) => { const c = cur(l); return updateOpening(l, wi, oi, { width: v, at: c.at - c.width / 2 + v / 2 }); })} />
+        <CmField label="Width" help="It moves along the wall if it needs room." value={o.width} min={widthMin} max={widthMax}
+          onCommit={commit((l, v: number) => {
+            const c = cur(l);
+            // Keep the near edge where it is when it fits; otherwise move the opening back so it ends at the wall's end.
+            const start = Math.min(Math.max(0, c.at - c.width / 2), Math.max(0, len - v));
+            return updateOpening(l, wi, oi, { width: v, at: start + v / 2 });
+          })} />
       </Group>
       <Group title="Height" note="Above the floor. The head is the top of the opening.">
         {o.kind === 'window' && (
