@@ -707,6 +707,30 @@ test('on a computer, the plan can be dropped on the page', async ({ page }, info
   expect(errors).toEqual([]);
 });
 
+test('rooms already drawn: skip straight to the photos', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await deployed(page);
+  await openPlan(page, info);
+  const rooms = await page.evaluate(() => window.__lumenStore!.get().layout.rooms.length);
+  test.skip(rooms === 0, 'needs a home with rooms');
+  await page.goto('/plan/import');
+  const skip = page.getByTestId('skip-to-photos').getByRole('button', { name: 'Skip to the photos' });
+  await expect(skip).toBeVisible();
+  expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await skip.click();
+  // A computer first offers the phone's QR code; this test uses the computer's own camera.
+  if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
+  await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible();
+  // Back on step 1 with an empty home: nothing to photograph, so no skip.
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click().catch(() => {});
+  await page.goto('/plan/import');
+  await expect(page.getByTestId('skip-to-photos')).toBeVisible();
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] })));
+  await expect(page.locator('label.imp-file')).toBeVisible();
+  await expect(page.getByTestId('skip-to-photos')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 // ---- the daily AI-read budget and scan reuse (docs/LAYOUT-IMPORT.md "Cost guards") ----------------------------------
 
 const planFile = async (page: Page) => ({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
