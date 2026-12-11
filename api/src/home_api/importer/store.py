@@ -6,6 +6,8 @@
 - `JOB#<id>` / `JOB`                      job document as JSON in `doc`, its input in `input`, the proposal
                                           zlib-compressed in `resz`; `ttl` 30 days ahead
 - `HOME#default` / `UNDERLAY`             the kept floor-plan underlay: S3 key, size, scale
+- `HOME#default` / `AIOFF`                `at`: when Bedrock last said the Claude models are not switched on for
+                                          this AWS account (removed after the next call that reaches a model)
 
 Counters only go up through conditional updates, so two requests at once can never pass a limit.
 """
@@ -239,3 +241,31 @@ class ImportStore:
 
     def delete_underlay(self) -> None:
         self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}})
+
+    # ---- "the AI isn't switched on in AWS yet" -----------------------------------------------------------
+    # Only GetItem and UpdateItem, which is all the worker role has on the table.
+    def ai_off_at(self) -> float | None:
+        item = self._db.get_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}}).get("Item")
+        return float(item["at"]["N"]) if item and "at" in item else None
+
+    def set_ai_off(self) -> None:
+        self._db.update_item(
+            TableName=self._table,
+            Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}},
+            UpdateExpression="SET #a = :now",
+            ExpressionAttributeNames={"#a": "at"},
+            ExpressionAttributeValues={":now": {"N": str(int(self._clock.now()))}},
+        )
+
+    def clear_ai_off(self) -> None:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}},
+                UpdateExpression="REMOVE #a",
+                ConditionExpression="attribute_exists(#a)",
+                ExpressionAttributeNames={"#a": "at"},
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise

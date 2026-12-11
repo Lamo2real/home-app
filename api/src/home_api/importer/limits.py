@@ -16,10 +16,20 @@ UNDERLAY_URL_SECONDS = 900
 SCAN_TTL_SECONDS = 30 * 24 * 3600
 COST_HINT = "About $0.05\u20130.30 per home scan"  # en dash, as the UI shows it
 
-# The AI: start on Sonnet (vision, cheaper); move to Opus only after two failed validations.
-PRIMARY_MODEL = "claude-sonnet-5-5"
-ESCALATION_MODEL = "claude-opus-5-5"
-MODEL_PLAN = (PRIMARY_MODEL, PRIMARY_MODEL, ESCALATION_MODEL)
+# The AI: Claude on Amazon Bedrock, through the EU cross-region inference profiles (requests stay in EU
+# regions). Start on Sonnet (vision, cheaper); move to Opus only after two failed validations. Terraform sets
+# BEDROCK_PRIMARY_MODEL / BEDROCK_ESCALATION_MODEL; these are the defaults.
+PRIMARY_MODEL = "eu.anthropic.claude-sonnet-5-5"
+ESCALATION_MODEL = "eu.anthropic.claude-opus-5-5"
+
+
+def model_plan(primary: str = PRIMARY_MODEL, escalation: str = ESCALATION_MODEL) -> tuple[str, str, str]:
+    return (primary, primary, escalation)
+
+
+# After Bedrock says the models are not switched on for this account, the app shows that for this long
+# before it lets the owner try again (the owner may have just switched the models on).
+AI_OFF_RECHECK_SECONDS = 600
 MAX_OUTPUT_TOKENS = 16_000
 EFFORT = "medium"
 # Per-call HTTP timeout ceiling (seconds). The worker also keeps every call inside its own 5-minute limit.

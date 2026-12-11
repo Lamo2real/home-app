@@ -7,6 +7,8 @@ dependencies = [
   "aws-lambda-powertools>=3.41,<4",
   "pydantic>=2.14,<3",
   "httpx>=0.29,<0.30",
+  # Claude on Amazon Bedrock (anthropic.AnthropicBedrock). Its SigV4 signing uses boto3/botocore, which the
+  # python3.13 Lambda runtime provides, so the "bedrock" extra is not bundled (see build.sh and the dev group).
   "anthropic>=1,<2",
 ]
 

@@ -53,13 +53,6 @@ resource "aws_iam_role_policy" "api" {
         Resource = aws_cognito_user_pool.main.arn
       },
       {
-        # "Is the AI connected?" The key itself is only used by the worker.
-        Sid      = "ReadAnthropicKey"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = aws_secretsmanager_secret.anthropic.arn
-      },
-      {
         # Presigned PUT URLs are signed with this role, so it needs PutObject on scan files; reading checks
         # uploads and copies the plan to the underlay; deleting is the owner's "delete photos".
         Sid      = "ImportFiles"
@@ -109,7 +102,6 @@ resource "aws_lambda_function" "api" {
       APP_VERSION             = var.app_version
       IMPORT_BUCKET           = aws_s3_bucket.import.bucket
       IMPORT_WORKER_FUNCTION  = aws_lambda_function.import.function_name
-      ANTHROPIC_SECRET_ID     = aws_secretsmanager_secret.anthropic.name
       POWERTOOLS_SERVICE_NAME = "home-api"
       POWERTOOLS_LOG_LEVEL    = "INFO"
     }

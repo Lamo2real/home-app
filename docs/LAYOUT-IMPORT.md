@@ -1,8 +1,12 @@
 # Your own layout: floor plan + guided photos → AI builds the home
 
 From the owner (2026-12-10). The owner chose:
-- **AI inside the app.** Claude, through Anthropic's API, called by Lumen's backend.
+- **AI inside the app.** Claude, called by Lumen's backend.
 - **Private S3 storage** in the owner's AWS account.
+
+Owner decision (2026-12-11): **everything comes through AWS.** Claude runs on **Amazon Bedrock** in the
+owner's AWS account and is billed by AWS. There is no Anthropic account, no API key and no secret: the
+worker Lambda's IAM role is the only credential.
 
 The owner adds their own floor plan. Lumen then asks for photos at specific places, so it can fill
 in every room's furniture. Everything the AI makes is a **proposal** that the owner checks. Every
@@ -66,25 +70,60 @@ piece stays fully editable afterwards (see the full-control rule).
   - A lifecycle rule deletes objects after 30 days. A finished scan deletes its photos straight away,
     except the floor-plan underlay, which the owner can delete in Settings.
   - CORS allows only the Lumen origin to PUT.
-- **AI:**
-  - A Lambda job calls Anthropic's Messages API with the images (base64) and a strict JSON tool
-    schema. It is asynchronous: the API returns a job id and the UI polls the job.
-  - Model: `claude-sonnet-5-5`, which has vision and costs less. Escalate to `claude-opus-5-5` only
-    when validation fails twice.
+- **AI (Claude on Amazon Bedrock):**
+  - A Lambda job (the worker) sends the images (base64) and a strict JSON tool schema to Claude through
+    Bedrock's `bedrock-runtime` **InvokeModel** API, with the Anthropic Python SDK's `AnthropicBedrock`
+    client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
+    job id and the UI polls the job.
+  - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
+    processed in EU regions: `eu.anthropic.claude-sonnet-5-5` (vision, costs less) first, and
+    `eu.anthropic.claude-opus-5-5` only when validation fails twice. Both ids are Terraform variables
+    (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
+    and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
+  - Bedrock has no server-side `fallbacks` (Anthropic's refusal fallback): a refusal counts as an unusable
+    answer, so it is asked again and then escalated to Opus like a failed validation.
   - The results are validated with pydantic against Lumen's layout contract. Results that are out of
     range are clamped or dropped and flagged in the review.
-- **API key:**
-  - Stored only in Secrets Manager (`lumen/anthropic-api-key`). The owner enters it with
-    `scripts/set-anthropic-key.sh` (`read -s`, never an argument).
-  - The key is never logged, returned or sent to the browser. If no key is set, the UI says "Ask the
-    owner to connect the AI" and tracing still works.
+- **Access (IAM):**
+  - The worker role may call only `bedrock:InvokeModel` (no streaming, no admin), only on the two
+    inference profiles (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-...`) and
+    the foundation models they route to in EU regions (`arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-...`):
+    a call through a cross-region profile is authorized on both.
+  - The service boundary (`infra/bootstrap`) caps every service role at exactly that: InvokeModel on
+    Anthropic Claude profiles and models in EU regions, nothing else in Bedrock. The deploy role has no
+    Bedrock permissions.
+  - When Bedrock refuses (AccessDenied 403, or 401/404: the models are not switched on for the account yet,
+    or the boundary does not allow them yet), the job fails with `ai_not_connected` and "The AI isn't
+    switched on in AWS yet." The API remembers that for 10 minutes (`HOME#default` / `AIOFF` in DynamoDB):
+    `GET /api/import` then says `aiConnected: false` and plan reads answer `409 ai_not_connected`, while
+    tracing still works. After 10 minutes the owner can try again; the first call that reaches a model
+    clears it.
+  - SDK error messages are never logged (only their type and status), since they can echo request details.
+- **Owner step, once (AWS console, as the admin):** in commercial regions Bedrock switches a model on the
+  first time someone invokes it, by starting an AWS Marketplace subscription in the background; there is
+  no access request to submit (the **Model access** page is for GovCloud only). The first caller needs
+  `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`. The
+  worker role has only `bedrock:InvokeModel`, on purpose, so its own calls can never start the
+  subscription: the admin must make the first call. Open the Bedrock console in **eu-north-1 (Stockholm)**
+  → **Model catalog**, open **Claude Sonnet 5.5** and then **Claude Opus 5.5** in the playground, and run
+  one prompt on each. The account needs a valid AWS Marketplace payment method; no use-case form is needed
+  (only for Anthropic models older than Claude Opus 4.7). CLI alternative and status check:
+  docs/DEPLOY.md section 5b. Calls can still be refused for a few minutes afterwards (AWS says up to
+  2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
+  the app says "The AI isn't switched on in AWS yet".
 - **Cost guards:**
   - At most 3 plan reads, 30 room reads and 60 photos per scan, and 5 scans per day.
   - The UI shows "About $0.05–0.30 per home scan" before starting.
   - Each job's token usage is recorded in DynamoDB.
+  - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
+    page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
+    global ones on Claude 4.5 and later models; Lumen uses EU profiles so the photos stay in the EU. There
+    is no monthly fee and nothing is charged when no one scans. The recorded token usage per scan is what
+    to compare with the bill.
 - **Privacy:**
   - Photos are never put in the repo, tests or logs. Tests use generated images.
-  - The address and photos are never sent anywhere except S3 and Anthropic.
+  - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock in
+    EU regions.
 
 ## UI rules
 
@@ -96,8 +135,8 @@ piece stays fully editable afterwards (see the full-control rule).
 ## Tests
 
 - Unit tests for the scale maths, the image re-encode and EXIF strip, and the proposal-to-layout merge.
-- pytest with a stubbed Anthropic client: schema validation, clamping, cost caps, and the key never
-  appearing in logs.
+- pytest with a stubbed Bedrock client: schema validation, clamping, cost caps, escalation, token usage,
+  the "not switched on in AWS" state, and SDK error text never appearing in logs.
 - Terraform tests for the bucket (private, encrypted, lifecycle, CORS).
 - e2e with stubbed API and S3 for the whole flow on the phone and desktop.
 
@@ -139,8 +178,9 @@ What the import screen needs before it starts.
 }
 ```
 
-`aiConnected` is false when `lumen/anthropic-api-key` has no value: the UI says "Ask the owner to connect
-the AI" and tracing (plan upload + underlay) still works. `underlay`, when set:
+`aiConnected` is false for 10 minutes after Bedrock refused a call (the Claude models are not switched on
+for the AWS account yet): the UI says "The AI isn't switched on in AWS yet" and tracing (plan upload +
+underlay) still works. `underlay`, when set:
 
 ```json
 { "url": "https://<bucket>.s3.eu-north-1.amazonaws.com/underlay/plan.jpg?X-Amz-...", "expiresAt": "...",
@@ -222,7 +262,7 @@ Poll every 2 s until `status` is `done` or `failed`. `404 no_job`.
   "id": "j_9a8b7c6d5e4f3a2b", "scanId": "s_...", "type": "plan",
   "status": "queued",
   "createdAt": "...", "updatedAt": "...",
-  "model": "claude-sonnet-5-5", "attempts": 1,
+  "model": "eu.anthropic.claude-sonnet-5-5", "attempts": 1,
   "usage": { "inputTokens": 5120, "outputTokens": 2210, "calls": 1 },
   "result": null,
   "error": null
@@ -230,7 +270,8 @@ Poll every 2 s until `status` is `done` or `failed`. `404 no_job`.
 ```
 
 `status`: `queued` → `running` → `done` | `failed`. `model` is the model of the last call
-(`claude-sonnet-5-5`, or `claude-opus-5-5` after two failed validations). `error` when failed:
+(`eu.anthropic.claude-sonnet-5-5`, or `eu.anthropic.claude-opus-5-5` after two failed validations; the
+configured Bedrock model ids). `error` when failed:
 `{ "code": "ai_not_connected" | "ai_unavailable" | "ai_unreadable" | "no_photo" | "internal_error",
 "message": "..." }`.
 

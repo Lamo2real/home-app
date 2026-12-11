@@ -160,20 +160,24 @@ resource "aws_iam_role" "deploy" {
 # Owner decision 2026-12-10: allow by NAME PREFIX per service family, so a new Lumen feature that adds a
 # "${var.name}-*" bucket, function, table, queue... deploys from CI without re-running this bootstrap.
 # Naming conventions the main stack must follow (docs/DEPLOY.md "What the deploy role may manage"):
-#   buckets "${var.name}-<purpose>-<account id>", everything else "${var.name}-*", secrets "${var.name}/*",
-#   "${var.name}-*" or "lumen/*" (Lumen's owner-set keys, e.g. lumen/anthropic-api-key).
+#   buckets "${var.name}-<purpose>-<account id>", everything else "${var.name}-*", secrets "${var.name}/*" or
+#   "${var.name}-*". Claude comes through Amazon Bedrock with the worker's role (owner decision 2026-12-11):
+#   service roles may invoke Anthropic Claude models in EU regions, and nothing else in Bedrock.
 # The hard rules are explicit Deny statements, so no later Allow (or resource policy) can undo them:
 #   no self-modification, no unbounded roles, no secret values, no table items, no object data outside the
 #   site bucket, no IAM users/groups/identity providers, the state bucket only as Terraform state, no invoking
 #   functions or opening them/buckets to others, no distribution/user pool/HTTP API not tagged app=${var.name}.
 locals {
-  brand = "lumen" # Lumen's own well-known names (owner-set secrets such as lumen/anthropic-api-key)
-
   buckets     = "arn:aws:s3:::${var.name}-*-${local.account}"
   site_bucket = "arn:aws:s3:::${var.name}-site-${local.account}"
   secret_arn  = "arn:aws:secretsmanager:${local.region_arn}:secret"
   app_secrets = ["${local.secret_arn}:${var.name}/*", "${local.secret_arn}:${var.name}-*"]
-  all_secrets = concat(local.app_secrets, ["${local.secret_arn}:${local.brand}/*"])
+  # Claude on Bedrock: the EU cross-region inference profiles in this region, and the foundation models they
+  # route to in any EU region (a call through a profile is authorized on both).
+  claude_on_bedrock = [
+    "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*",
+    "arn:aws:bedrock:${local.region_arn}:inference-profile/eu.anthropic.claude-*",
+  ]
   tables = [
     "arn:aws:dynamodb:${local.region_arn}:table/${var.name}",   # the main single table
     "arn:aws:dynamodb:${local.region_arn}:table/${var.name}/*", # its indexes, streams, backups
@@ -231,11 +235,12 @@ resource "aws_iam_policy" "svc_boundary" {
         Resource = local.app_secrets
       },
       {
-        # Owner-set keys under lumen/ (the Anthropic key, docs/LAYOUT-IMPORT.md): read, never write.
-        Sid      = "LumenSecretsRead"
+        # The layout import's AI (docs/LAYOUT-IMPORT.md): Anthropic Claude models only, EU regions only,
+        # non-streaming invoke only. No other Bedrock action (no admin, no model access, no other providers).
+        Sid      = "ClaudeOnBedrock"
         Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-        Resource = "${local.secret_arn}:${local.brand}/*"
+        Action   = ["bedrock:InvokeModel"]
+        Resource = local.claude_on_bedrock
       },
       {
         # One user by name (the API's e-mail lookup), and only in Lumen's own pools: no listing.
@@ -390,7 +395,7 @@ resource "aws_iam_role_policy" "deploy" {
           "secretsmanager:UntagResource", "secretsmanager:GetResourcePolicy", "secretsmanager:DeleteResourcePolicy",
           "secretsmanager:ValidateResourcePolicy", "secretsmanager:ListSecretVersionIds",
         ]
-        Resource = local.all_secrets
+        Resource = local.app_secrets
       },
       # ---- Lambda
       {

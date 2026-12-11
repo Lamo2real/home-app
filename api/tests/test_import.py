@@ -1,5 +1,6 @@
-"""Layout import (docs/LAYOUT-IMPORT.md): routes, cost guards, the worker with a stubbed Anthropic client,
-validation, clamping, escalation, photo deletion, and the API key never leaking. Images are generated here."""
+"""Layout import (docs/LAYOUT-IMPORT.md): routes, cost guards, the worker with a stubbed Bedrock client,
+validation, clamping, escalation, photo deletion, the "AI isn't switched on in AWS" state, and SDK error text never
+leaking. Images are generated here."""
 
 from __future__ import annotations
 
@@ -14,15 +15,18 @@ import anthropic
 import httpx2
 import pytest
 
-from home_api.importer import limits, photos, proposals, worker
+from home_api.config import Settings
+from home_api.importer import ai, limits, photos, proposals, worker
 from home_api.importer.ai import Usage
 from home_api.importer.jobs import run_job
 from home_api.importer.jpeg import jpeg_size
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, Ctx, call, event
 
-KEY = "sk-ant-api03-SYNTHETIC-never-log-me-7f3a"
-SONNET, OPUS = "claude-sonnet-5-5", "claude-opus-5-5"
+# Stands in for request details an SDK error message could echo (AWS ids, signed headers): never logged.
+SECRET = "X-Amz-Security-Token=SYNTHETIC-never-log-me-7f3a"
+SONNET, OPUS = "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-opus-5-5"
+BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/eu.anthropic.claude-sonnet-5-5/invoke"
 
 
 # ---- helpers ------------------------------------------------------------------------------------------
@@ -41,10 +45,6 @@ def make_jpeg(width: int, height: int, filler: int = 64) -> bytes:
         + b"\x00" * filler
         + b"\xff\xd9"
     )
-
-
-def set_key(svc: Services, key: str = KEY) -> None:
-    svc.secrets.put_json(svc.settings.anthropic_secret_id, {"apiKey": key})
 
 
 def new_scan() -> str:
@@ -72,17 +72,15 @@ def upload(svc: Services, scan_id: str, kind: str, data: bytes) -> str:
 
 
 class Stub:
-    """Stands in for anthropic.Anthropic: `beta.messages.create` returns queued answers and records calls."""
+    """Stands in for anthropic.AnthropicBedrock: `messages.create` returns queued answers and records calls."""
 
     def __init__(self, answers: list[Any]) -> None:
         self.answers = list(answers)
         self.calls: list[dict[str, Any]] = []
-        self.keys: list[str] = []
         self.timeouts: list[float] = []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+        self.messages = SimpleNamespace(create=self._create)
 
-    def factory(self, api_key: str, timeout: float) -> Stub:
-        self.keys.append(api_key)
+    def factory(self, timeout: float) -> Stub:
         self.timeouts.append(timeout)
         return self
 
@@ -196,20 +194,52 @@ def test_every_route_needs_sign_in(svc: Services) -> None:
         assert (status, body["error"]["code"]) == (401, "unauthorized"), path
 
 
-def test_overview_says_when_the_ai_is_not_connected(svc: Services) -> None:
+def denied(message: str = "You don't have access to the model with the specified model ID.") -> Exception:
+    """Bedrock's AccessDeniedException, as the SDK raises it (HTTP 403)."""
+    req = httpx2.Request("POST", BEDROCK)
+    return anthropic.PermissionDeniedError(message, response=httpx2.Response(403, request=req), body=None)
+
+
+def test_overview(svc: Services) -> None:
     status, body, _ = call(event("GET", "/api/import", claims=USER))
     assert status == 200
-    assert body["aiConnected"] is False
+    assert body["aiConnected"] is True  # nothing to set up in the app: the worker's IAM role is the credential
     assert body["underlay"] is None
     assert body["limits"]["scansPerDay"] == 5
     assert body["limits"]["photosPerScan"] == 60
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
     assert body["costHint"] == "About $0.05\u20130.30 per home scan"
-    set_key(svc)
-    _, body, _ = call(event("GET", "/api/import", claims=USER))
-    assert body["aiConnected"] is True
-    assert KEY not in json.dumps(body)
+
+
+def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
+    """Bedrock refuses (models not switched on yet): the job says so, the overview shows it and plan reads wait;
+    after the recheck time the owner can try again, and a call that reaches a model clears it."""
+    scan_id = new_scan()
+    job = run(svc, start_plan(svc, scan_id), Stub([denied()]))
+    assert (job["status"], job["error"]) == (
+        "failed",
+        {"code": "ai_not_connected", "message": "The AI isn't switched on in AWS yet."},
+    )
+    _, over, _ = call(event("GET", "/api/import", claims=USER))
+    assert over["aiConnected"] is False
+    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    path = f"/api/import/scans/{scan_id}/plan-read"
+    body = {"photoId": plan, "scale": {"pxLength": 500, "cm": 500}}
+    status, out, _ = call(event("POST", path, claims=USER, body=body))
+    assert (status, out["error"]) == (
+        409,
+        {"code": "ai_not_connected", "message": "The AI isn't switched on in AWS yet."},
+    )
+    clock.advance(limits.AI_OFF_RECHECK_SECONDS)
+    _, over, _ = call(event("GET", "/api/import", claims=USER))
+    assert over["aiConnected"] is True
+    job = run(svc, start_plan(svc, scan_id), Stub([tool_answer("submit_plan", plan_data())]))
+    assert job["status"] == "done"
+    assert svc.imports.ai_off_at() is None
+    # A later refusal marks it again; a job that never reached a model leaves the mark alone.
+    run(svc, start_plan(svc, new_scan()), Stub([denied()]))
+    assert svc.imports.ai_off_at() == clock.now()
 
 
 def test_five_scans_a_day(svc: Services, clock: Any) -> None:
@@ -284,14 +314,11 @@ def test_plan_and_photo_limits_do_not_leak_when_one_fails(svc: Services) -> None
 
 
 # ---- plan read --------------------------------------------------------------------------------------------
-def test_plan_read_needs_the_ai_key_and_the_upload(svc: Services) -> None:
+def test_plan_read_needs_the_upload(svc: Services) -> None:
     scan_id = new_scan()
     plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
     body = {"photoId": plan, "scale": {"pxLength": 500, "cm": 500}}
     path = f"/api/import/scans/{scan_id}/plan-read"
-    status, out, _ = call(event("POST", path, claims=USER, body=body))
-    assert (status, out["error"]["code"]) == (409, "ai_not_connected")
-    set_key(svc)
     status, out, _ = call(event("POST", path, claims=USER, body={**body, "photoId": "p_0123456789abcdef"}))
     assert (status, out["error"]["code"]) == (404, "no_photo")
     status, out, _ = call(event("POST", path, claims=USER, body={**body, "scale": {"pxLength": 0, "cm": 500}}))
@@ -307,7 +334,6 @@ def test_plan_read_needs_the_ai_key_and_the_upload(svc: Services) -> None:
 
 
 def test_three_plan_reads_per_scan(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     for _ in range(3):
         start_plan(svc, scan_id)
@@ -324,7 +350,6 @@ def test_three_plan_reads_per_scan(svc: Services) -> None:
 
 
 def test_worker_unavailable_gives_the_plan_read_back(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     plan = upload(svc, scan_id, "plan", make_jpeg(100, 80))
     svc.lambdas.fail = True  # type: ignore[attr-defined]
@@ -336,7 +361,6 @@ def test_worker_unavailable_gives_the_plan_read_back(svc: Services) -> None:
 
 
 def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     job_id = start_plan(svc, scan_id)
     stub = Stub([tool_answer("submit_plan", plan_data())])
@@ -365,15 +389,16 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     assert ("walls[1].b", "clamped") in codes
     assert ("walls[2]", "dropped") in codes
     assert ("rooms[1]", "dropped") in codes
-    # The request: Sonnet, images as base64 JPEG, one strict tool, auto tool choice, refusal fallback.
+    # The request: Sonnet's EU inference profile, images as base64 JPEG, one strict tool, auto tool choice,
+    # no Anthropic-only parameters (Bedrock has no server-side fallbacks).
     req = stub.calls[0]
     assert req["model"] == SONNET
     assert req["tools"][0]["strict"] is True and req["tools"][0]["name"] == "submit_plan"
     assert req["tool_choice"] == {"type": "auto"}
-    assert req["fallbacks"] == "default"
+    assert req["output_config"] == {"effort": "medium"}
+    assert "fallbacks" not in req and "betas" not in req
     img = req["messages"][0]["content"][0]
     assert img["type"] == "image" and img["source"]["media_type"] == "image/jpeg"
-    assert stub.keys == [KEY]
     # Scan totals and the plan file is kept (only room photos are deleted).
     _, scan, _ = call(event("GET", f"/api/import/scans/{scan_id}", claims=USER))
     assert scan["scan"]["usage"] == {"inputTokens": 1000, "outputTokens": 200, "calls": 1}
@@ -381,7 +406,6 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
 
 
 def test_two_validation_failures_escalate_to_opus(svc: Services) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     stub = Stub(
         [
@@ -399,7 +423,6 @@ def test_two_validation_failures_escalate_to_opus(svc: Services) -> None:
 
 
 def test_three_failures_fail_the_job_and_still_record_usage(svc: Services) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     bad = [tool_answer("submit_plan", {"walls": []}), tool_answer("submit_plan", {}, stop="max_tokens")]
     stub = Stub([*bad, tool_answer("submit_plan", {}, stop="refusal")])
@@ -410,24 +433,33 @@ def test_three_failures_fail_the_job_and_still_record_usage(svc: Services) -> No
     assert job["usage"]["calls"] == 3
 
 
-def test_api_errors_fail_without_escalating(svc: Services) -> None:
-    set_key(svc)
-    req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
-    r401, r529 = httpx2.Response(401, request=req), httpx2.Response(529, request=req)
+def test_api_errors_fail_without_escalating(svc: Services, clock: Any) -> None:
+    req = httpx2.Request("POST", BEDROCK)
+
+    def res(status: int) -> httpx2.Response:
+        return httpx2.Response(status, request=req)
+
     cases: list[tuple[Exception, str]] = [
-        (anthropic.AuthenticationError("bad " + KEY, response=r401, body=None), "ai_not_connected"),
-        (anthropic.InternalServerError("boom", response=r529, body=None), "ai_unavailable"),
+        (denied(), "ai_not_connected"),
+        (anthropic.AuthenticationError("signature", response=res(401), body=None), "ai_not_connected"),
+        (anthropic.NotFoundError("no such model", response=res(404), body=None), "ai_not_connected"),
+        (
+            anthropic.BadRequestError("on-demand throughput isn't supported", response=res(400), body=None),
+            "ai_unavailable",
+        ),
+        (anthropic.RateLimitError("ThrottlingException", response=res(429), body=None), "ai_unavailable"),
+        (anthropic.InternalServerError("boom", response=res(503), body=None), "ai_unavailable"),
         (anthropic.APITimeoutError(request=req), "ai_unavailable"),
     ]
     for exc, code in cases:
+        clock.advance(86400)  # a new day: scans left, and the AI is on again
         job_id = start_plan(svc, new_scan())
         stub = Stub([exc])
         job = run(svc, job_id, stub)
-        assert (job["status"], job["error"]["code"], len(stub.calls)) == ("failed", code, 1)
+        assert (job["status"], job["error"]["code"], len(stub.calls)) == ("failed", code, 1), exc
 
 
 def test_no_time_left_fails_without_calling(svc: Services) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     stub = Stub([])
     job = run(svc, job_id, stub, seconds=30)
@@ -435,23 +467,47 @@ def test_no_time_left_fails_without_calling(svc: Services) -> None:
 
 
 def test_call_timeouts_stay_inside_the_worker_limit(svc: Services) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     stub = Stub([tool_answer("submit_plan", plan_data())])
     run(svc, job_id, stub, seconds=200)
     assert stub.timeouts[0] * (limits.SDK_MAX_RETRIES + 1) <= 200 - limits.WORKER_RESERVE_SECONDS
 
 
-def test_key_removed_after_start_fails_politely(svc: Services) -> None:
-    set_key(svc)
+def test_model_ids_are_config(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TABLE_NAME", TABLE)
+    monkeypatch.setenv("BEDROCK_PRIMARY_MODEL", "eu.anthropic.claude-sonnet-9")
+    monkeypatch.setenv("BEDROCK_ESCALATION_MODEL", "eu.anthropic.claude-opus-9")
+    settings = Settings.from_env()
+    assert (settings.bedrock_primary_model, settings.bedrock_escalation_model) == (
+        "eu.anthropic.claude-sonnet-9",
+        "eu.anthropic.claude-opus-9",
+    )
+    monkeypatch.setattr(svc, "settings", settings)
     job_id = start_plan(svc, new_scan())
-    svc.secrets.put_json(svc.settings.anthropic_secret_id, {})
-    job = run(svc, job_id, Stub([]))
-    assert (job["status"], job["error"]["code"]) == ("failed", "ai_not_connected")
+    bad = tool_answer("submit_plan", {"walls": "nope"})
+    stub = Stub([bad, bad, tool_answer("submit_plan", plan_data())])
+    job = run(svc, job_id, stub)
+    assert [c["model"] for c in stub.calls] == [
+        "eu.anthropic.claude-sonnet-9", "eu.anthropic.claude-sonnet-9", "eu.anthropic.claude-opus-9"
+    ]  # fmt: skip
+    assert job["model"] == "eu.anthropic.claude-opus-9"
+    monkeypatch.delenv("BEDROCK_PRIMARY_MODEL")
+    monkeypatch.delenv("BEDROCK_ESCALATION_MODEL")
+    assert Settings.from_env().bedrock_primary_model == SONNET
+    assert Settings.from_env().bedrock_escalation_model == OPUS
+
+
+def test_default_client_is_bedrock_with_the_lambda_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No API key: the SDK's Bedrock client signs with the AWS credential chain (the worker's role)."""
+    monkeypatch.setenv("AWS_REGION", "eu-north-1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    client = ai.default_client_factory(42.0)
+    assert isinstance(client, anthropic.AnthropicBedrock)
+    assert str(client.base_url).rstrip("/") == "https://bedrock-runtime.eu-north-1.amazonaws.com"
+    assert (client.aws_region, client.timeout, client.max_retries) == ("eu-north-1", 42.0, limits.SDK_MAX_RETRIES)
 
 
 def test_job_runs_once(svc: Services) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     stub = Stub([tool_answer("submit_plan", plan_data())])
     run(svc, job_id, stub)
@@ -460,7 +516,6 @@ def test_job_runs_once(svc: Services) -> None:
 
 
 def test_worker_handler(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
-    set_key(svc)
     job_id = start_plan(svc, new_scan())
     stub = Stub([tool_answer("submit_plan", plan_data())])
     monkeypatch.setattr(worker, "client_factory", stub.factory)
@@ -495,7 +550,6 @@ def start_room(svc: Services, scan_id: str, count: int = 2) -> tuple[str, list[s
 
 
 def test_room_read_validation(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     path = f"/api/import/scans/{scan_id}/room-read"
     seven = [f"p_{i:016x}" for i in range(7)]
@@ -515,7 +569,6 @@ def test_room_read_validation(svc: Services) -> None:
 
 
 def test_room_read_clamps_maps_and_deletes_photos(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     job_id, _ = start_room(svc, scan_id)
     stub = Stub([tool_answer("submit_room", room_data())])
@@ -555,7 +608,6 @@ def test_room_read_clamps_maps_and_deletes_photos(svc: Services) -> None:
 
 
 def test_room_reads_per_scan_are_capped_even_for_the_same_photos(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     _, ids = start_room(svc, scan_id, count=1)
     path = f"/api/import/scans/{scan_id}/room-read"
@@ -570,7 +622,6 @@ def test_room_reads_per_scan_are_capped_even_for_the_same_photos(svc: Services) 
 
 
 def test_worker_unavailable_gives_the_room_read_back(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     photo = upload(svc, scan_id, "photo", make_jpeg(100, 80))
     svc.lambdas.fail = True  # type: ignore[attr-defined]
@@ -603,7 +654,6 @@ def test_room_flags_use_the_result_index_when_an_earlier_item_is_left_out() -> N
 
 
 def test_failed_room_read_keeps_photos_for_a_retry(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     job_id, _ = start_room(svc, scan_id, count=1)
     bad = tool_answer("submit_room", {"furniture": 1})
@@ -612,7 +662,6 @@ def test_failed_room_read_keeps_photos_for_a_retry(svc: Services) -> None:
 
 
 def test_missing_photo_at_run_time(svc: Services) -> None:
-    set_key(svc)
     scan_id = new_scan()
     job_id, ids = start_room(svc, scan_id, count=1)
     svc.photos.delete([photos.key(scan_id, "photo", ids[0])])
@@ -668,42 +717,44 @@ def test_underlay_refuses_a_non_jpeg(svc: Services) -> None:
     assert (status, body["error"]["code"]) == (400, "not_jpeg")
 
 
-# ---- the key never leaks ----------------------------------------------------------------------------------
-def test_key_never_logged_stored_or_returned(
-    svc: Services, aws: dict[str, Any], capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+# ---- request details in SDK errors never leak ------------------------------------------------------------
+def test_error_text_never_logged_stored_or_returned(
+    svc: Services,
+    aws: dict[str, Any],
+    clock: Any,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    # botocore's own DEBUG wire dump is off in Lambda (POWERTOOLS_LOG_LEVEL=INFO) and would show any secret it reads.
+    # botocore's own DEBUG wire dump is off in Lambda (POWERTOOLS_LOG_LEVEL=INFO) and would show signed headers.
     caplog.set_level(logging.INFO, logger="botocore")
-    set_key(svc)
-    req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages", headers={"x-api-key": KEY})
+    req = httpx2.Request("POST", BEDROCK, headers={"x-amz-security-token": SECRET})
     scan_id = new_scan()
     answers: list[Any] = [
         tool_answer("submit_plan", plan_data()),
-        anthropic.AuthenticationError(
-            f"invalid x-api-key {KEY}", response=httpx2.Response(401, request=req), body=None
-        ),
-        tool_answer("submit_plan", {"bad": KEY}),
-        tool_answer("submit_plan", {"bad": KEY}),
-        anthropic.APIConnectionError(message=f"failed {KEY}", request=req),
-        RuntimeError(f"unexpected {KEY}"),
+        denied(f"User is not authorized to perform bedrock:InvokeModel ({SECRET})"),
+        tool_answer("submit_plan", {"bad": SECRET}),
+        tool_answer("submit_plan", {"bad": SECRET}),
+        anthropic.APIConnectionError(message=f"failed {SECRET}", request=req),
+        RuntimeError(f"unexpected {SECRET}"),
     ]
     stub = Stub(answers)
     responses = []
     for _ in range(4):
+        clock.advance(limits.AI_OFF_RECHECK_SECONDS)  # past the "not switched on" pause after the 403
         job_id = start_plan(svc, scan_id) if len(responses) < 3 else start_plan(svc, new_scan())
         responses.append(run(svc, job_id, stub))
-    # The unexpected error is logged with its stack: the message must not carry the key either.
+    # The unexpected error is logged with where it happened: its message must not appear either.
     assert [r["status"] for r in responses] == ["done", "failed", "failed", "failed"]
     out = capsys.readouterr()
     logs = out.out + out.err + caplog.text
-    assert "ai call failed" in logs or "import job failed" in logs
-    assert KEY not in logs
-    assert KEY not in json.dumps(responses)
+    assert "ai call failed" in logs and "import job failed" in logs
+    assert SECRET not in logs
+    assert SECRET not in json.dumps(responses)
     for item in aws["ddb"].scan(TableName=TABLE)["Items"]:
-        assert KEY not in json.dumps(item, default=str)
+        assert SECRET not in json.dumps(item, default=str)
     _, over, _ = call(event("GET", "/api/import", claims=USER))
-    assert KEY not in json.dumps(over)
+    assert SECRET not in json.dumps(over)
 
 
 # ---- units ----------------------------------------------------------------------------------------------

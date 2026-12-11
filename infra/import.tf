@@ -1,11 +1,20 @@
 # ---- Layout import (docs/LAYOUT-IMPORT.md) -------------------------------------------------------------
-# A private bucket for floor plans and room photos, a worker Lambda that asks Claude to read them, and the
-# Anthropic API key secret (created WITHOUT a value: the owner sets it with scripts/set-anthropic-key.sh).
+# A private bucket for floor plans and room photos, and a worker Lambda that asks Claude to read them. Claude
+# runs on Amazon Bedrock and is called with the worker's own IAM role: no API key, no secret, nothing outside AWS.
 
 locals {
   import_bucket   = "${var.name}-import-${local.account_id}"
   import_endpoint = "https://${local.import_bucket}.s3.${var.region}.amazonaws.com"
   import_worker   = "${var.name}-import"
+
+  # Bedrock: each model id is an EU cross-region inference profile in this region ("eu.anthropic.claude-...").
+  # A call through a profile needs InvokeModel on the profile AND on the foundation model in every EU region
+  # the profile may route to (the "eu-*" wildcard; foundation-model ARNs have no account id).
+  bedrock_models = toset([var.bedrock_primary_model, var.bedrock_escalation_model])
+  bedrock_invoke_arns = flatten([for m in local.bedrock_models : [
+    "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${m}",
+    "arn:aws:bedrock:eu-*::foundation-model/${trimprefix(m, "eu.")}",
+  ]])
 }
 
 # ---- Bucket ------------------------------------------------------------------------------------------
@@ -92,14 +101,6 @@ resource "aws_s3_bucket_cors_configuration" "import" {
   }
 }
 
-# ---- Anthropic API key ---------------------------------------------------------------------------------
-# No aws_secretsmanager_secret_version on purpose (see data.tf): the key never reaches Terraform state.
-resource "aws_secretsmanager_secret" "anthropic" {
-  name                    = "lumen/anthropic-api-key"
-  description             = "Anthropic API key for the layout import: {apiKey}. Set by the owner (scripts/set-anthropic-key.sh)."
-  recovery_window_in_days = 7
-}
-
 # ---- Worker Lambda -------------------------------------------------------------------------------------
 resource "aws_iam_role" "import" {
   name                 = "${var.name}-svc-import"
@@ -133,10 +134,11 @@ resource "aws_iam_role_policy" "import" {
         Resource = aws_dynamodb_table.main.arn
       },
       {
-        Sid      = "ReadAnthropicKey"
+        # Claude on Bedrock (non-streaming InvokeModel only), the two configured models and nothing else.
+        Sid      = "ClaudeOnBedrock"
         Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = aws_secretsmanager_secret.anthropic.arn
+        Action   = ["bedrock:InvokeModel"]
+        Resource = local.bedrock_invoke_arns
       },
       {
         Sid      = "ReadScanFiles"
@@ -172,12 +174,13 @@ resource "aws_lambda_function" "import" {
 
   environment {
     variables = {
-      TABLE_NAME              = aws_dynamodb_table.main.name
-      IMPORT_BUCKET           = aws_s3_bucket.import.bucket
-      ANTHROPIC_SECRET_ID     = aws_secretsmanager_secret.anthropic.name
-      APP_VERSION             = var.app_version
-      POWERTOOLS_SERVICE_NAME = "home-import"
-      POWERTOOLS_LOG_LEVEL    = "INFO"
+      TABLE_NAME               = aws_dynamodb_table.main.name
+      IMPORT_BUCKET            = aws_s3_bucket.import.bucket
+      BEDROCK_PRIMARY_MODEL    = var.bedrock_primary_model
+      BEDROCK_ESCALATION_MODEL = var.bedrock_escalation_model
+      APP_VERSION              = var.app_version
+      POWERTOOLS_SERVICE_NAME  = "home-import"
+      POWERTOOLS_LOG_LEVEL     = "INFO"
     }
   }
 
@@ -194,4 +197,15 @@ resource "aws_lambda_function_event_invoke_config" "import" {
   function_name                = aws_lambda_function.import.function_name
   maximum_retry_attempts       = 0
   maximum_event_age_in_seconds = 600
+}
+
+# The old Anthropic key slot (lumen/anthropic-api-key) is no longer used: the AI runs on Amazon Bedrock.
+# The deploy role is no longer allowed to touch lumen/* secrets, so Terraform forgets the slot instead of
+# deleting it. It never held a key. An admin can delete it once:
+#   aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1
+removed {
+  from = aws_secretsmanager_secret.anthropic
+  lifecycle {
+    destroy = false
+  }
 }

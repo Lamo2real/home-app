@@ -42,7 +42,7 @@ AWS_PROFILE=awslab scripts/bootstrap-aws.sh
 Runs `infra/bootstrap` with local state: the Terraform state bucket (versioned, encrypted, TLS only,
 S3 native locking), the GitHub OIDC provider (reused if the account already has one) and the role
 `home-app-github-deploy`, which only the `production` environment of this repo (deploys from `main`)
-can assume and which can only manage `home-app-*` (and `lumen/*` secret) resources (see
+can assume and which can only manage `home-app-*` resources (see
 [What the deploy role may manage](#what-the-deploy-role-may-manage)). It then sets the repo variables
 `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET`, creates the `production` environment (deployments from
 `main` only) and writes `infra/backend.hcl`. Keep `infra/bootstrap/terraform.tfstate` somewhere safe
@@ -62,7 +62,7 @@ Allowed by name prefix, in this account and region (`infra/bootstrap/main.tf`):
 | S3 | buckets `home-app-<purpose>-<account id>` (configuration, CORS, lifecycle, public access block); object data only in the site bucket; a bucket policy, ACL, replication or inventory only on the site bucket |
 | Lambda | functions and layers `home-app-*`, with their versions, aliases, invoke configs and event source mappings; invoke permissions only for AWS services (API Gateway, EventBridge, SNS, S3); never function URLs, never invoking a function |
 | DynamoDB | tables `home-app` and `home-app-*` (never items) |
-| Secrets Manager | `home-app/*`, `home-app-*`, `lumen/*`: create, describe, update, tag, delete (never the value, never a resource policy) |
+| Secrets Manager | `home-app/*`, `home-app-*`: create, describe, update, tag, delete (never the value, never a resource policy) |
 | CloudWatch Logs | log groups `/aws/lambda/home-app-*`, `/aws/vendedlogs/home-app-*`, `/home-app/*`, `home-app-*` |
 | API Gateway | HTTP APIs tagged `app=home-app`; a new API must carry the tag when it is created (the default tags do this), and the tag can never be added or removed later |
 | CloudFront | distributions tagged `app=home-app` (a new one must carry it); functions `home-app-*`; this account's OACs, cache, origin request and response headers policies (they cannot carry tags, see below) |
@@ -71,9 +71,13 @@ Allowed by name prefix, in this account and region (`infra/bootstrap/main.tf`):
 | IAM | roles and managed policies `home-app-*`, **only** with the boundary `home-app-svc-boundary` attached; `iam:PassRole` of those roles to Lambda and API Gateway only |
 
 Every role CI creates is capped by `home-app-svc-boundary`: logs, table items, `home-app/*` secrets (read
-and write), `lumen/*` secrets (read only), S3 objects in `home-app-*-<account id>` buckets, invoking
-`home-app-*` functions, `home-app-*` queues, topics and buses, and looking up one user by name in pools
-tagged `app=home-app`. Nothing else. Secrets, table items, user lookups and invokes work only from code
+and write), S3 objects in `home-app-*-<account id>` buckets, invoking `home-app-*` functions, `home-app-*`
+queues, topics and buses, looking up one user by name in pools tagged `app=home-app`, and calling Claude on
+Amazon Bedrock: `bedrock:InvokeModel` on Anthropic Claude models in EU regions
+(`arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*`) and on the EU inference profiles in this region
+(`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-*`). Nothing else, and nothing
+else in Bedrock (no streaming, no other providers, no model access or admin). The deploy role has no
+Bedrock permissions at all: switching the models on is the admin's one-time step (section 5b). Secrets, table items, user lookups and invokes work only from code
 running in a `home-app-*` function (Lambda's `lambda:SourceFunctionArn`), so a role whose trust policy names
 someone else gets none of them; S3 objects additionally allow presigned URLs, which the import photos use.
 
@@ -89,7 +93,7 @@ never touches a CloudFront distribution, Cognito user pool or HTTP API (or its s
 `terraform -chdir=infra/bootstrap test` pins these rules offline, and CI runs it on every pull request.
 
 Naming rules for new resources in `infra/`: `home-app-*` for everything (buckets end in `-<account id>`),
-Lambda secrets under `home-app/`, owner-set keys under `lumen/`, and every role with
+Lambda secrets under `home-app/`, and every role with
 `permissions_boundary = ".../policy/home-app-svc-boundary"`. Keep `home-app-github-*` for admin-made
 roles only.
 
@@ -159,18 +163,45 @@ Prompts for the Client ID, the Client Secret (hidden) and the App ID (the app na
 `home-app/hue-client`. Values never reach shell history, process arguments or Terraform state. The API
 picks them up within 5 minutes.
 
-## 5b. Connect the AI for "Use my own floor plan" (optional)
+## 5b. Switch on the AI for "Use my own floor plan" (optional)
 
-```bash
-AWS_PROFILE=awslab scripts/set-anthropic-key.sh
-```
+The floor-plan AI is Claude on **Amazon Bedrock**, called with the import worker's IAM role: no Anthropic
+account, no API key, no secret, and it is billed on the AWS bill (docs/LAYOUT-IMPORT.md).
 
-(Run the one-time bootstrap re-run from section 2 first if you have not since December 2026: the
-boundary then covers the import bucket, worker and key secret.) Prompts for the Anthropic API key (hidden,
-never an argument) and writes `lumen/anthropic-api-key`. It
-never reaches shell history, process arguments, logs, the browser or Terraform state. Without it the
-import screen says "Ask the owner to connect the AI" and tracing over the plan still works
-(docs/LAYOUT-IMPORT.md).
+1. **Bootstrap, once** (admin + MFA): re-run `scripts/bootstrap-aws.sh` (section 2) after the Bedrock
+   change is deployed from `main`, so the boundary allows `bedrock:InvokeModel` on Anthropic Claude in EU
+   regions. It can run before or after that deploy: the deploy no longer deletes the old `lumen/anthropic-api-key`
+   slot, it only forgets it (a `removed` block in `infra/import.tf`). The slot never held a key; an admin
+   can delete it once with `aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1`.
+   (Done on 2026-12-11: the boundary already allows Bedrock.)
+2. **Switch the two models on, once** (AWS console, signed in as the admin): in commercial regions Bedrock
+   has no access request to submit any more (the old **Model access** page is for GovCloud only). A
+   model is switched on the first time someone invokes it: Bedrock then starts its AWS Marketplace
+   subscription in the background. That works only if whoever makes that first call has
+   `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`.
+   The worker role deliberately has none of them (only `bedrock:InvokeModel`), so the worker cannot
+   switch the models on itself and the admin has to make the first call:
+   - Bedrock console → region **Europe (Stockholm) eu-north-1** → **Model catalog** → **Claude Sonnet 5.5**
+     → open it in the playground and run one short prompt. Then the same for **Claude Opus 5.5**.
+   - The account needs a valid payment method for AWS Marketplace purchases. No use-case form is needed:
+     Anthropic's first-time-use form applies only to models older than Claude Opus 4.7.
+   - By invoking a third-party model for the first time you accept its end user licence agreement
+     (AWS Service Terms, Serverless Third-Party Model License Agreements).
+   - Command-line alternative (admin + MFA, AWS CLI 2.27.42 or later), per model, with the foundation
+     model id (the profile id without `eu.`, e.g. `anthropic.claude-sonnet-5-5`):
+     `aws bedrock list-foundation-model-agreement-offers --model-id <id> --region eu-north-1`, then
+     `aws bedrock create-foundation-model-agreement --model-id <id> --offer-token <token> --region eu-north-1`.
+   - Check with `aws bedrock get-foundation-model-availability --model-id <id> --region eu-north-1`:
+     `agreementAvailability.status` must be `AVAILABLE` (`PENDING` means still being set up; calls are
+     refused until it is `AVAILABLE`).
+   - After the first call, AWS says calls can still be refused for up to 2 minutes (longer while the
+     agreement is `PENDING`). If the status is `AVAILABLE`, the region offers the model and calls are
+     still refused, AWS says some models need extra account-level access: contact AWS Sales.
+
+Until both are done the import screen says "The AI isn't switched on in AWS yet" and tracing over the plan
+still works. After a refusal the app waits 10 minutes before it tries Bedrock again, on top of AWS's own
+few minutes after the models are switched on. The model ids are
+Terraform variables (`bedrock_primary_model`, `bedrock_escalation_model`, EU inference profiles only).
 
 ## 6. Add household members
 
@@ -203,6 +234,7 @@ self sign-up.
 | Item | Estimate |
 | --- | --- |
 | Secrets Manager, 2 secrets | ~$0.80 |
+| Claude on Amazon Bedrock (floor-plan import, pay per token, EU inference profiles) | $0 when unused; about $0.05–0.30 per home scan |
 | CloudFront, S3, Lambda, API Gateway, DynamoDB (a few thousand requests a day) | well under $1, mostly free tier |
 | Cognito Essentials (a handful of users) | $0 (first 10,000 MAU free) |
 | CloudWatch logs (30-day retention) | cents |

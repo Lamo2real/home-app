@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from home_api.clock import iso
 from home_api.errors import ApiError
-from home_api.importer import ai, photos, proposals
+from home_api.importer import ai, limits, photos, proposals
 from home_api.importer.jpeg import jpeg_size
 from home_api.log import logger
 
@@ -20,16 +20,20 @@ if TYPE_CHECKING:
     from home_api.services import Services
 
 JobType = Literal["plan", "room"]
-KEY_FIELD = "apiKey"
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(8)}"
 
 
-def ai_key(svc: Services, *, fresh: bool = False) -> str | None:
-    value = svc.secrets.get_json(svc.settings.anthropic_secret_id, fresh=fresh).get(KEY_FIELD)
-    return value if isinstance(value, str) and value.strip() else None
+def ai_ready(svc: Services) -> bool:
+    """False for a while after Bedrock said the Claude models are not switched on for this AWS account."""
+    off_at = svc.imports.ai_off_at()
+    return off_at is None or svc.clock.now() - off_at >= limits.AI_OFF_RECHECK_SECONDS
+
+
+def ai_models(svc: Services) -> tuple[str, str, str]:
+    return limits.model_plan(svc.settings.bedrock_primary_model, svc.settings.bedrock_escalation_model)
 
 
 def start_job(svc: Services, scan_id: str, job_type: JobType, job_input: dict[str, Any]) -> dict[str, Any]:
@@ -98,10 +102,7 @@ def _run(
     time_left: Callable[[], float],
     client_factory: ai.ClientFactory,
 ) -> None:
-    key = ai_key(svc, fresh=True)
-    if key is None:
-        _finish(svc, job, error=("ai_not_connected", "Ask the owner to connect the AI."))
-        return
+    models = ai_models(svc)
     bucket = svc.photos
     images: list[bytes] = []
     for object_key in job_input["keys"]:
@@ -117,8 +118,8 @@ def _run(
         width, height = size
         cm_per_px = float(job_input["scale"]["cm"]) / float(job_input["scale"]["pxLength"])
         outcome = ai.read(
-            api_key=key,
             client_factory=client_factory,
+            models=models,
             tool=proposals.PLAN_TOOL,
             raw_model=proposals.RawPlan,
             prompt=ai.plan_prompt(width, height, cm_per_px),
@@ -133,8 +134,8 @@ def _run(
     else:
         room = job_input["room"]
         outcome = ai.read(
-            api_key=key,
             client_factory=client_factory,
+            models=models,
             tool=proposals.ROOM_TOOL,
             raw_model=proposals.RawRoom,
             prompt=ai.room_prompt(
@@ -153,6 +154,10 @@ def _run(
     job["attempts"] = outcome.attempts
     job["usage"] = outcome.usage.as_dict()
     svc.imports.add_usage(job["scanId"], job["usage"])
+    if outcome.error_code == "ai_not_connected":
+        svc.imports.set_ai_off()
+    elif outcome.usage.calls:
+        svc.imports.clear_ai_off()  # a model answered: the AI is on
     logger.info(
         "import job usage",
         extra={"jobId": job["id"], "type": job["type"], "model": outcome.model, **job["usage"]},
