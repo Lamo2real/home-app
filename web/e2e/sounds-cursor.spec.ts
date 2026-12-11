@@ -174,10 +174,15 @@ test.describe('sounds', () => {
     expect((await sounds(page)).includes(440)).toBe(false);
 
     await (isPhone(info) ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Plan' }).click();
-    await page.locator('[data-hit="wall"]').first().click({ force: true });
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
     const length = page.getByLabel('Length', { exact: true });
+    // On a phone the tap can land before the Plan has drawn, or the sheet can stay closed: try until the
+    // wall's Length field is there.
+    await expect(async () => {
+      await page.locator('[data-hit="wall"]').first().click({ force: true, timeout: 5000 });
+      const expand = page.getByRole('button', { name: 'Expand the inspector' });
+      if (await expand.isVisible()) await expand.click({ timeout: 5000 });
+      await expect(length).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 60_000 });
     // A too-small length is made to fit now; only text that is no number is refused.
     await length.fill('long');
     await length.press('Enter');
