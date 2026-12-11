@@ -27,7 +27,8 @@ jobs:
   # slow, and one machine for all four sizes passed the time limit.
   e2e:
     name: e2e (${{ matrix.project }})
-    if: ${{ inputs.browser-tests != false }}
+    # A pull request has no inputs (and GitHub treats a missing input as equal to false), so check the event.
+    if: ${{ github.event_name == 'pull_request' || inputs.browser-tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
