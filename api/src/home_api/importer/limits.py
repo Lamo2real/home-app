@@ -19,7 +19,7 @@ COST_HINT = "About $0.05\u20130.30 per home scan"  # en dash, as the UI shows it
 # The AI: Claude on Amazon Bedrock, through the EU cross-region inference profiles (requests stay in EU
 # regions). Start on Sonnet (vision, cheaper); move to Opus only after two failed validations. Terraform sets
 # BEDROCK_PRIMARY_MODEL / BEDROCK_ESCALATION_MODEL; these are the defaults.
-PRIMARY_MODEL = "eu.anthropic.claude-sonnet-5-5"
+PRIMARY_MODEL = "eu.anthropic.claude-opus-5-5"
 ESCALATION_MODEL = "eu.anthropic.claude-opus-5-5"
 
 

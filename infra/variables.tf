@@ -40,7 +40,7 @@ variable "api_burst_limit" {
 variable "bedrock_primary_model" {
   description = "Bedrock inference profile for the first reads (vision, cheaper)."
   type        = string
-  default     = "eu.anthropic.claude-sonnet-5-5"
+  default     = "eu.anthropic.claude-opus-5-5"
   validation {
     condition     = can(regex("^eu\\.anthropic\\.claude-[a-z0-9-]+$", var.bedrock_primary_model))
     error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-sonnet-5-5."
