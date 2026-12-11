@@ -69,6 +69,23 @@ test('the live-sky readout is never cut off', async ({ page }) => {
   expect(box.height).toBeGreaterThanOrEqual(48);
 });
 
+test('a new home with no lamps and no plan offers the floor plan first', async ({ page }) => {
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await page.evaluate(() => {
+    const st = window.__lumenStore! as unknown as { get(): { home: { lights: unknown[] } }; set(p: object): void; setVisible(v: boolean): void; editLayout(op: (l: object) => object): boolean };
+    st.setVisible(false); // no demo refresh putting the lamps back while the test looks
+    st.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] }));
+    st.set({ mode: 'hue', home: { ...st.get().home, lights: [] } });
+  });
+  const card = page.getByTestId('home-add-plan');
+  await expect(card).toContainText('Add your floor plan');
+  const own = card.getByRole('button', { name: 'Use my own floor plan' });
+  expect((await own.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await own.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Use my own floor plan' })).toBeVisible();
+});
+
 test('an empty plan says what to do on Home, and lamps not on the plan too', async ({ page }, info) => {
   const errors = watchErrors(page);
   await page.goto('/?demo=1');

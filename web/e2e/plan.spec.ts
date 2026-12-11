@@ -306,6 +306,8 @@ test('an empty plan says where to start, and the Wall tool says what a tap does'
   await emptyPlan(page);
   const card = page.getByRole('region', { name: 'Draw your home' });
   await expect(card).toBeVisible();
+  // The owner's own floor plan comes first: it is the quickest way to the real home.
+  await expect(card.getByRole('button').first()).toHaveText('Use my own floor plan');
   await card.getByRole('button', { name: 'Draw walls' }).click();
   await expect(card).toBeHidden();
   const verb = isPhone(info) ? 'Tap' : 'Click';
