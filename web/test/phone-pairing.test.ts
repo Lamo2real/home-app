@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator';
 import { describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import {
-  codeIsGone, createPairingApi, createSnapApi, phoneProgress, phoneTourBody, qrPath, roomsToRead, SNAP_KEY, snapErrorText, snapUrl,
+  CODE_GONE_TEXT, codeIsGone, createPairingApi, createSnapApi, phoneProgress, phoneTourBody, qrPath, roomsToRead, SNAP_KEY, snapErrorText, snapUrl,
   takeSnapCode, wantsPhone,
 } from '../src/lib/phone-pairing';
 import type { RoomShots } from '../src/lib/shot-planner';
@@ -135,7 +135,8 @@ describe('phone camera: the phone page', () => {
     const api = createSnapApi('/api', CODE, f as unknown as typeof fetch);
     const err = await api.session().catch((e: unknown) => e);
     expect(codeIsGone(err)).toBe(true);
-    expect(snapErrorText(err)).toBe('This code is too old. Scan the new code on your computer.');
+    expect(snapErrorText(err)).toBe(CODE_GONE_TEXT);
+    expect(snapErrorText({ code: 'no_pairing' })).toBe('This code has run out. On your computer, tap Show a new code and scan it again.');
     expect(codeIsGone({ code: 'network' })).toBe(false);
   });
 

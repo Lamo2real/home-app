@@ -220,9 +220,30 @@ started on the computer (the Mac app or a desktop browser).
   room, the small plan with the dot and the arrow, one sentence, **Take the photo** (the phone's camera,
   `<input capture="environment">`), **Skip this photo**, **Skip <room>**, **Stop the photo tour**. Each photo is
   re-encoded in the phone's browser exactly like on the computer (JPEG, at most 2048 px, no EXIF or GPS). The
-  end is **Done**: "Go back to your computer." A code that no longer works says "This code does not work any
-  more. Scan the new code on your computer." Droplet on success, Step down on error, 48 px targets, the arrow
+  end is **Done**: "Go back to your computer." A code that no longer works (stopped, too old or replaced) says
+  "This code has run out. On your computer, tap Show a new code and scan it again." Droplet on success, Step down on error, 48 px targets, the arrow
   cursor. Works in iPhone Safari and Android Chrome (no camera permission prompt: the system camera opens).
+- **Back from another app** (owner bug 2026-12-11: on an iPhone the owner went to Slack, came back, and
+  **Take the photo** showed the press but the camera never opened). iOS stops a page in the background, so a
+  photo that was saving can hang for ever and leave the button off. Now:
+  - every call has a time limit (`web/src/lib/timeout.ts`, AbortController): 15 s for each API call, 30 s for
+    the photo's bytes to S3, 90 s for a whole photo, so "Saving the photo…" always ends;
+  - when the page comes back (`visibilitychange` → visible, or `pageshow`), a photo that was saving while it
+    was away is given up (`web/src/lib/photo-attempt.ts`): one Step down and
+    "That photo didn't save. Take it again.", and the button works at once. If it saved after all (its late
+    answer comes back good and no newer photo was started, or `/snap`'s new look at the API lists it), the
+    photo is kept and those words go away, so the page never says both "didn't save" and "saved";
+  - the camera input's own `change`/`cancel` listeners are taken off when React lets go of it (React 19
+    StrictMode attaches a ref twice in `npm run dev`; without this one photo was saved twice);
+  - the camera `<input>` is made new (a new React key) on coming back and after every photo or closed camera,
+    because iOS Safari can stop opening an input that was there in the background or after a cancelled
+    camera. The tap target is the `<label>` itself (the tap lets the browser open the camera), at least 48 px
+    high; the input is hidden with `sr-only`, never `display: none` or `visibility: hidden`;
+  - `/snap` asks the API again (`/api/snap/session`): a code that ran out shows the words above; photos saved
+    meanwhile show as "This photo is saved."; the computer is told the phone's place again. The tour stays
+    where it is on the phone. The code is kept in `sessionStorage` for that tab (never in the URL path or
+    query, never logged), so a reload, or iOS loading a tab it put away, goes on at the same room and photo.
+  - The same fixes work for the computer's own camera tour (the shared `TourStep`).
 - **The computer** asks every 2 seconds where the phone is and shows "Your phone is connected", the place
   ("Living room · room 1 of 2 · photo 2 of 5") and each photo as it arrives (a 15-minute presigned link).
   A room's read starts as soon as the phone moves past it, as with the computer's camera; when the phone says
@@ -256,7 +277,9 @@ started on the computer (the Mac app or a desktop browser).
   second, phone-sized page opens `/snap#<code>`, takes photos and the computer shows them and reads the
   rooms; Stop keeps the photos and a new code works; the computer's camera goes on from the phone's place
   with its photos; an old code that cannot be renewed stops asking with one error sound; a phone gets no QR
-  code).
+  code; an upload that never answers, then away and back: the button and the input work again, on `/snap` and
+  on the computer's own tour; a reload of `/snap` goes on with the kept code; a code that ran out while away),
+  vitest (`test/phone-resume.test.ts`: time limits, the given-up photo, the code kept for the tab).
 
 ## UI rules
 

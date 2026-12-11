@@ -3,16 +3,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { reencodeImage } from '../../lib/import-image';
 import { codeIsGone, createSnapApi, snapErrorText, takeSnapCode, type SnapSession, type TourAt } from '../../lib/phone-pairing';
 import { playSound } from '../../lib/sound';
+import { isTimeout } from '../../lib/timeout';
 import { BrandMark } from '../BrandMark';
 import type { Picture } from '../import/PlanImage';
 import { TourStep } from '../import/TourStep';
 
 type State =
   | { id: 'loading' }
-  | { id: 'tour'; session: SnapSession }
+  | { id: 'tour'; session: SnapSession; given: Given }
   | { id: 'finishing'; error?: string }
   | { id: 'done' }
   | { id: 'gone'; text: string };
+
+/** Photos the API says are saved, keyed `room:shot` (the phone has no picture of them after a reload). */
+type Given = Record<string, { url: string; photoId: string }>;
+const givenFrom = (s: SnapSession): Given => Object.fromEntries(s.taken.map((t) => [`${t.room}:${t.shot}`, { url: '', photoId: '' }]));
+const sameGiven = (a: Given, b: Given) => Object.keys(a).sort().join() === Object.keys(b).sort().join();
 
 async function toPicture(file: Blob): Promise<Picture> {
   const r = await reencodeImage(file); // JPEG, at most 2048 px, no EXIF or GPS: the same as on the computer
@@ -22,7 +28,9 @@ async function toPicture(file: Blob): Promise<Picture> {
 /**
  * `/snap#<code>`: the phone's page for the photo tour (docs/LAYOUT-IMPORT.md "Phone camera"). No sign-in: the
  * code from the computer's QR code opens that one scan's tour. The same guided tour as on the computer; the
- * photos go to the computer, which starts the room reads.
+ * photos go to the computer, which starts the room reads. The code is kept for this tab (sessionStorage), so a
+ * reload, or iOS reloading a tab it put away, goes on with it. Back from another app, the page asks the API
+ * again: a code that ran out says so, and photos saved meanwhile show as saved.
  */
 export function SnapPage({ apiBase }: { apiBase: string | null }) {
   const [code] = useState(() => takeSnapCode(location, sessionStorage, () => history.replaceState(null, '', '/snap')));
@@ -48,11 +56,32 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
     api.session().then((session) => {
       if (!live) return;
       at.current = session.at;
-      setState(session.done ? { id: 'done' } : { id: 'tour', session });
+      setState(session.done ? { id: 'done' } : { id: 'tour', session, given: givenFrom(session) });
       playSound('success');
     }).catch((e) => { if (live) gone(e); });
     return () => { live = false; };
   }, [api, gone]);
+
+  // Back from another app: is the code still good, and what is saved? The tour stays where it is on this phone
+  // (only the phone moves it), and the computer is told that place again in case the last word got lost.
+  const touring = state.id === 'tour';
+  useEffect(() => {
+    if (!api || !touring) return;
+    let live = true;
+    const check = () => {
+      if (document.visibilityState === 'hidden') return;
+      api.session().then((session) => {
+        if (!live) return;
+        if (session.done) { setState({ id: 'done' }); return; }
+        const given = givenFrom(session);
+        setState((s) => (s.id === 'tour' && !sameGiven(s.given, given) ? { ...s, given } : s));
+        api.move(at.current).catch(() => {});
+      }).catch((e) => { if (live && codeIsGone(e)) gone(e); });
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => { live = false; document.removeEventListener('visibilitychange', check); window.removeEventListener('pageshow', check); };
+  }, [api, touring, gone]);
 
   const onMove = useCallback((next: TourAt) => {
     at.current = next;
@@ -63,6 +92,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
     if (!api) throw new Error('no api');
     try { return await api.sendPhoto(blob, place); } catch (e) {
       if (codeIsGone(e)) gone(e);
+      if (isTimeout(e)) throw e; // the tour says "That photo didn't save. Take it again."
       throw Object.assign(new Error(snapErrorText(e)), { code: 'snap' });
     }
   }, [api, gone]);
@@ -90,7 +120,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       const s = state.session;
       const start = s.tour[s.at.room] ? { room: s.at.room, shot: Math.min(s.at.shot, s.tour[s.at.room]!.shots.length - 1) } : { room: 0, shot: 0 };
       body = (
-        <TourStep layout={s.plan} tour={s.tour} prepare={toPicture} upload={upload} start={start} onMove={onMove}
+        <TourStep layout={s.plan} tour={s.tour} prepare={toPicture} upload={upload} start={start} onMove={onMove} given={state.given}
           onRoomDone={() => {}} onFinish={() => void finish()} />
       );
       break;

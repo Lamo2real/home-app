@@ -15,6 +15,7 @@ const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const BUCKET = 'https://lumen-test-bucket.s3.eu-north-1.amazonaws.com';
 const CODES = ['PhoneCodeNumberOne_AAA', 'PhoneCodeNumberTwo_BBB', 'PhoneCodeNumberThreeCC'];
+const GONE = 'This code has run out. On your computer, tap Show a new code and scan it again.';
 
 const PLAN_RESULT = {
   kind: 'plan', units: 'cm', image: { widthPx: 2048, heightPx: 1365 }, cmPerPx: 0.5955,
@@ -189,6 +190,7 @@ async function phone(page: Page, w: World) {
     const body = req.postDataJSON() as Record<string, unknown>;
     w.phoneCalls.push({ route, body, url: req.url(), headers: req.headers() });
     if (!w.code || body.code !== w.code) return r.fulfill({ status: 404, json: { error: { code: 'no_pairing', message: 'This code does not work any more. Scan the new code on your computer.' } } });
+    if (w.expired) return r.fulfill({ status: 410, json: { error: { code: 'pairing_expired', message: 'This code is too old. Scan the new code on your computer.' } } });
     const pb = w.pairingBodies.at(-1)!;
     if (route === 'session') {
       w.connected = true;
@@ -380,7 +382,7 @@ test('Stop turns the code off at once, keeps the photos, and a new code works', 
   const ph = await newPhone(browser, w);
   await ph.goto(old);
   await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
-  await expect(ph.getByRole('alert')).toHaveText('This code does not work any more. Scan the new code on your computer.');
+  await expect(ph.getByRole('alert')).toHaveText(GONE);
   expect(await sounds(ph)).toContain(440);
   await shot(ph, info, '4-phone-gone');
 
@@ -434,4 +436,152 @@ test('on a phone there is no QR code: the tour opens the camera straight away', 
   await expect(page.getByRole('img', { name: /QR code/ })).toHaveCount(0);
   expect(w.calls.filter((c) => c.includes('/pairing'))).toEqual([]);
   await shot(page, info, '5-phone-own-camera');
+});
+
+// ---------- back from another app (the owner went to Slack and came back) ----------
+
+/** A world with a live code and a small two-room tour, without the computer's page. */
+function phoneWorld(): World {
+  const w = newWorld();
+  const shotAt = (text: string) => ({ kind: 'corner', stand: [0.4, 0.4], look: [3.6, 3.6], text });
+  w.pairingBodies.push({
+    tour: [
+      { roomId: 'r1', shots: [shotAt('Stand in the corner with the dot.'), shotAt('Now the other corner.')] },
+      { roomId: 'r2', shots: [shotAt('Stand in the corner with the dot.'), shotAt('Now the other corner.')] },
+    ],
+    plan: {
+      rooms: [
+        { id: 'r1', name: 'Living room', archetype: 'living_room', polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] },
+        { id: 'r2', name: 'Bedroom', archetype: 'bedroom', polygon: [[4, 0], [8, 0], [8, 4], [4, 4]] },
+      ],
+      walls: [{ a: [0, 0], b: [8, 0] }, { a: [8, 0], b: [8, 4] }, { a: [8, 4], b: [0, 4] }, { a: [0, 4], b: [0, 0] }, { a: [4, 0], b: [4, 4] }],
+    },
+  });
+  w.code = CODES[0]!;
+  return w;
+}
+
+/** The page goes to the background (another app) and comes back. */
+async function awayAndBack(page: Page) {
+  await page.evaluate(async () => {
+    const set = (v: 'hidden' | 'visible') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    set('hidden');
+    await new Promise((r) => setTimeout(r, 50));
+    set('visible');
+  });
+}
+
+/** S3 PUTs that never answer while `hang.on` (iOS stopped the page half way through the upload). */
+async function hangingS3(page: Page) {
+  const hang = { on: true, held: 0 };
+  await page.route(`${BUCKET}/**`, async (r) => {
+    if (hang.on && r.request().method() === 'PUT') { hang.held++; return; } // never answered
+    return r.fallback();
+  });
+  return hang;
+}
+
+/** A hanging photo, the page away and back: the button works again and the next photo saves. */
+async function recoversFromHang(page: Page, take: () => Promise<Buffer>) {
+  const hang = await hangingS3(page);
+  const camera = page.locator('input[type=file][capture=environment]');
+  await camera.evaluate((e) => { e.dataset.old = '1'; });
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await take() });
+  await expect(page.locator('label.imp-file', { hasText: 'Saving the photo…' })).toBeVisible();
+  await expect(camera).toBeDisabled();
+  await expect.poll(() => hang.held).toBe(1);
+
+  await awayAndBack(page);
+  await expect(page.getByRole('alert')).toHaveText("That photo didn't save. Take it again.");
+  const label = page.locator('label.imp-file', { hasText: 'Take the photo' });
+  await expect(label).toBeVisible();
+  expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await label.evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
+  await expect(camera).toBeEnabled();
+  await expect(camera).toHaveCount(1);
+  await expect(page.locator('input[data-old]')).toHaveCount(0); // a new input, not the one from before
+  // Hidden for the eye only: the input can still be opened by a tap on its label.
+  const look = await camera.evaluate((e) => ({ display: getComputedStyle(e).display, visibility: getComputedStyle(e).visibility }));
+  expect(look.display).not.toBe('none');
+  expect(look.visibility).toBe('visible');
+  expect(await sounds(page)).toContain(440);
+
+  hang.on = false;
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await take() });
+  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+}
+
+test('back from another app on /snap, a photo stuck saving is given up and the camera button works again', async ({ browser }, info) => {
+  test.setTimeout(90_000);
+  const w = phoneWorld();
+  const ph = await newPhone(browser, w);
+  const errors = watchErrors(ph);
+  await ph.goto(`/snap#${CODES[0]}`);
+  await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 2');
+  await recoversFromHang(ph, () => picture(ph, 'photo'));
+  await expect(ph.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  expect(w.photos).toHaveLength(1);
+  await shot(ph, info, '6-phone-back');
+  expect(errors).toEqual([]);
+  await ph.context().close();
+});
+
+test('a reload of /snap goes on with the code kept for the tab, at the same photo', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const w = phoneWorld();
+  const ph = await newPhone(browser, w);
+  await ph.goto(`/snap#${CODES[0]}`);
+  const count = ph.locator('.imp-tour-count');
+  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 2');
+  expect(new URL(ph.url()).pathname + new URL(ph.url()).hash).toBe('/snap');
+  await ph.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  await expect(ph.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+
+  // The tab is reloaded (or iOS put it away and loads it again): no code in the address bar, still works.
+  await ph.reload();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 2');
+  await expect(ph.getByText('This photo is saved.')).toBeVisible();
+  await ph.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 2');
+  await expect.poll(() => w.at).toEqual({ room: 0, shot: 1 });
+  await ph.reload();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 2');
+  // The code is never in a URL the page asked for.
+  for (const c of w.phoneCalls) expect(c.url).not.toContain(CODES[0]);
+  expect(await ph.evaluate(() => location.href)).not.toContain(CODES[0]);
+  await ph.context().close();
+});
+
+test('back from another app with a code that ran out: plain words to get a new one', async ({ browser }, info) => {
+  test.setTimeout(90_000);
+  const w = phoneWorld();
+  const ph = await newPhone(browser, w);
+  await ph.goto(`/snap#${CODES[0]}`);
+  await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 2');
+  w.expired = true;
+  await awayAndBack(ph);
+  await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
+  await expect(ph.getByRole('alert')).toHaveText(GONE);
+  expect(await sounds(ph)).toContain(440);
+  await shot(ph, info, '7-phone-ran-out');
+  // A reload still says so (the old code is kept for the tab, and the API still refuses it).
+  await ph.reload();
+  await expect(ph.getByRole('alert')).toHaveText(GONE);
+  await ph.context().close();
+});
+
+test("the computer's own camera tour also comes back from a stuck photo", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const w = newWorld();
+  await computer(page, w);
+  await toPhotoStep(page);
+  if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await recoversFromHang(page, () => picture(page, 'photo'));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
 });
