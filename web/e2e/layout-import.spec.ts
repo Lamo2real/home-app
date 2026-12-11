@@ -719,7 +719,13 @@ test('rooms already drawn: skip straight to the photos', async ({ page }, info) 
   expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await skip.click();
   // A computer first offers the phone's QR code; this test uses the computer's own camera.
-  if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
+  // The QR screen can still be setting up its code when first shown: press until the camera tour opens.
+  if (!isPhone(info)) {
+    await expect(async () => {
+      await page.getByRole('button', { name: "Use this computer's camera instead" }).click({ timeout: 3000 });
+      await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+  }
   await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible();
   // Back on step 1 with an empty home: nothing to photograph, so no skip.
   await page.getByRole('button', { name: 'Stop the photo tour' }).click().catch(() => {});
