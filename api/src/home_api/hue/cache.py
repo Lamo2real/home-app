@@ -1,0 +1,236 @@
+"""Fewer calls to the Hue cloud: a shared cache of CLIP resources and a shared back-off after a 429.
+
+Every open app polls GET /api/home, and each answer needs seven CLIP resource types. Asking Hue for all seven
+on every poll is what got the home rate limited (Hue answered 429 and the app showed a dead end). So:
+
+- light and grouped_light (what changes when someone flips a switch) are fetched at most every `FAST_SECONDS`;
+- room, device, scene, bridge and zigbee_connectivity at most every `SLOW_SECONDS`;
+- after a light command or scene recall the fast types are marked dirty, so the next poll fetches them again;
+- when Hue answers 429, nobody calls Hue until the back-off ends: Retry-After when Hue sends it, else 30 s,
+  doubling on each 429 in a row up to 5 minutes. A successful fetch ends the back-off.
+
+The cache lives in this container (so a warm container answers most polls without any I/O) and in DynamoDB
+(so every container shares the snapshot, the dirty mark and the back-off). DynamoDB items, all under
+`HOME#default` (one Query reads them together):
+
+- `HUE#RES#<type>`  raw CLIP list as zlib-compressed JSON in `docz`, `fetched` (epoch seconds)
+- `HUE#BACKOFF`     `until`, `delay` (seconds), `since` (epoch seconds of the first 429 in a row)
+- `HUE#DIRTY`       `at` (epoch seconds of the last light command)
+- `HUE#RESET`       `at` (epoch seconds of the last link, unlink or revoked link): anything fetched before it
+                    belonged to another link and is dropped by every container on its next sync
+
+The shared cache is an optimisation: when DynamoDB fails, the container's own copy and Hue still work.
+"""
+
+from __future__ import annotations
+
+import json
+import zlib
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import BotoCoreError, ClientError
+
+from home_api.clock import Clock
+from home_api.log import logger
+from home_api.store import HOME_PK
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
+
+FAST_TYPES = ("light", "grouped_light")
+SLOW_TYPES = ("room", "device", "scene", "zigbee_connectivity", "bridge")
+FAST_SECONDS = 2.0
+SLOW_SECONDS = 60.0
+BACKOFF_FIRST = 30.0
+BACKOFF_MAX = 300.0
+RETRY_AFTER_MAX = 3600.0  # never trust a Retry-After longer than an hour
+# Per-type items stay far below the 400 KB item cap; anything bigger is kept in this container only.
+MAX_STORED_BYTES = 350_000
+SK_PREFIX = "HUE#"
+SK_RES = "HUE#RES#"
+SK_BACKOFF = "HUE#BACKOFF"
+SK_DIRTY = "HUE#DIRTY"
+SK_RESET = "HUE#RESET"
+
+
+def _max_age(rtype: str) -> float:
+    return FAST_SECONDS if rtype in FAST_TYPES else SLOW_SECONDS
+
+
+@dataclass
+class Entry:
+    fetched: float
+    data: list[dict[str, Any]]
+
+
+@dataclass
+class Backoff:
+    until: float
+    delay: float
+    since: float
+
+
+@dataclass
+class Snapshot:
+    """What this container knows. `synced` is when it last read DynamoDB."""
+
+    entries: dict[str, Entry] = field(default_factory=dict)
+    backoff: Backoff | None = None
+    dirty_at: float = 0.0
+    reset_at: float = 0.0
+    synced: float = 0.0
+
+
+class HueCache:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+        self._db = client
+        self._table = table
+        self._clock = clock
+        self.mem = Snapshot()
+
+    # ---- what is due ---------------------------------------------------------------------------------
+    def due(self, types: tuple[str, ...]) -> list[str]:
+        """Types that must be fetched from Hue now (ignoring any back-off)."""
+        now = self._clock.now()
+        out: list[str] = []
+        for rtype in types:
+            entry = self.mem.entries.get(rtype)
+            old = entry is None or now - entry.fetched >= _max_age(rtype)
+            dirty = entry is not None and rtype in FAST_TYPES and entry.fetched < self.mem.dirty_at
+            if old or dirty:
+                out.append(rtype)
+        return out
+
+    def backing_off(self) -> Backoff | None:
+        b = self.mem.backoff
+        return b if b is not None and b.until > self._clock.now() else None
+
+    def sync(self) -> None:
+        """Merge DynamoDB into this container's copy (newer wins). Errors are logged and ignored."""
+        try:
+            items = self._query()
+        except (ClientError, BotoCoreError, ValueError, KeyError, zlib.error) as exc:
+            logger.warning("hue cache read failed", extra={"errorType": type(exc).__name__})
+            return
+        backoff: Backoff | None = None
+        for item in items:
+            if item["sk"]["S"] == SK_RESET:
+                self.mem.reset_at = max(self.mem.reset_at, float(item["at"]["N"]))
+        for item in items:
+            sk = item["sk"]["S"]
+            if sk.startswith(SK_RES):
+                rtype = sk[len(SK_RES) :]
+                fetched = float(item["fetched"]["N"])
+                mine = self.mem.entries.get(rtype)
+                if fetched > self.mem.reset_at and (mine is None or fetched > mine.fetched):
+                    data = json.loads(zlib.decompress(item["docz"]["B"]))
+                    if isinstance(data, list):
+                        self.mem.entries[rtype] = Entry(fetched, [d for d in data if isinstance(d, dict)])
+            elif sk == SK_BACKOFF:
+                backoff = Backoff(float(item["until"]["N"]), float(item["delay"]["N"]), float(item["since"]["N"]))
+            elif sk == SK_DIRTY:
+                self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
+        # A link change elsewhere: what this container still holds belongs to the old link.
+        self.mem.entries = {k: e for k, e in self.mem.entries.items() if e.fetched > self.mem.reset_at}
+        # DynamoDB is the shared truth for the back-off: another container may have ended it.
+        self.mem.backoff = backoff
+        self.mem.synced = self._clock.now()
+
+    def _query(self) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        kwargs: dict[str, Any] = {
+            "TableName": self._table,
+            "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
+            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": SK_PREFIX}},
+        }
+        while True:
+            page = self._db.query(**kwargs)
+            items.extend(page.get("Items", []))
+            if "LastEvaluatedKey" not in page:
+                return items
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    # ---- updates -------------------------------------------------------------------------------------
+    def save(self, rtype: str, data: list[dict[str, Any]], fetched: float) -> None:
+        if fetched <= self.mem.reset_at:
+            return  # asked before the link changed: it belongs to the old link
+        self.mem.entries[rtype] = Entry(fetched, data)
+        docz = zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 6)
+        if len(docz) > MAX_STORED_BYTES:
+            logger.warning("hue cache item too large to share", extra={"resource": rtype, "bytes": len(docz)})
+            return
+        self._put(
+            {
+                "sk": {"S": SK_RES + rtype},
+                "docz": {"B": docz},
+                "fetched": {"N": repr(float(fetched))},
+            }
+        )
+
+    def rate_limited(self, retry_after: float | None) -> Backoff:
+        """Hue answered 429: start (or lengthen) the back-off and share it."""
+        now = self._clock.now()
+        prev = self.mem.backoff
+        if retry_after is not None and retry_after > 0:
+            delay = min(retry_after, RETRY_AFTER_MAX)
+        elif prev is not None and prev.until > now - 2 * BACKOFF_MAX:
+            delay = min(max(prev.delay, BACKOFF_FIRST / 2) * 2, BACKOFF_MAX)
+        else:
+            delay = BACKOFF_FIRST
+        since = prev.since if prev is not None and prev.until > now - 2 * BACKOFF_MAX else now
+        backoff = Backoff(now + delay, delay, since)
+        self.mem.backoff = backoff
+        logger.warning("hue rate limited, backing off", extra={"delay": delay})
+        self._put(
+            {
+                "sk": {"S": SK_BACKOFF},
+                "until": {"N": repr(backoff.until)},
+                "delay": {"N": repr(backoff.delay)},
+                "since": {"N": repr(backoff.since)},
+            }
+        )
+        return backoff
+
+    def recovered(self) -> None:
+        """A fetch worked: end any back-off (here and for every container)."""
+        ended = self.mem.backoff
+        if ended is None:
+            return
+        self.mem.backoff = None
+        try:
+            # Only the back-off this container read: a newer 429 from another container stays in force.
+            self._db.delete_item(
+                TableName=self._table,
+                Key={"pk": {"S": HOME_PK}, "sk": {"S": SK_BACKOFF}},
+                ConditionExpression="#u = :u",
+                ExpressionAttributeNames={"#u": "until"},
+                ExpressionAttributeValues={":u": {"N": repr(ended.until)}},
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})
+        except BotoCoreError as exc:
+            logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})
+
+    def forget(self) -> None:
+        """Hue was linked, unlinked or refused the link: nothing cached belongs to the current link.
+
+        The back-off stays: Hue's limit is not reset by linking again.
+        """
+        at = self._clock.now()
+        self.mem.entries = {}
+        self.mem.reset_at = at
+        self._put({"sk": {"S": SK_RESET}, "at": {"N": repr(at)}})
+
+    def mark_lights_dirty(self) -> None:
+        """A light command or scene recall went out: the next poll fetches lights again."""
+        at = self._clock.now()
+        self.mem.dirty_at = at
+        self._put({"sk": {"S": SK_DIRTY}, "at": {"N": repr(at)}})
+
+    def _put(self, attrs: dict[str, Any]) -> None:
+        try:
+            self._db.put_item(TableName=self._table, Item={"pk": {"S": HOME_PK}, **attrs})
+        except (ClientError, BotoCoreError) as exc:
+            logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})

@@ -652,6 +652,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .toast button { color: var(--text-2); }
 /* Dismiss: 48 tall, corner nested in the toast: R2 = R1 − B − S = 22 − 1 − 10. */
 .toast .btn { height: var(--tap); border-radius: calc(var(--radius-l) - 1px - 10px); }
+/* Hue busy: a quiet note, not an alarm. Nothing to press, so it never catches a tap meant for the home. */
+.toast.quiet { padding: 10px 14px; color: var(--text-2); pointer-events: none; }
 
 .empty { padding: 28px; text-align: center; color: var(--text-2); display: grid; gap: 12px; justify-items: center; }
 

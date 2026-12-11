@@ -170,9 +170,26 @@ def set_linked(svc: Services, clock: FakeClock, expires_in: float = 6 * 24 * 360
     )
 
 
+CLIP_TYPES = ("light", "room", "device", "grouped_light", "scene", "zigbee_connectivity", "bridge")
+
+
+def _all_resources(request: httpx.Request) -> httpx.Response:
+    """GET /resource as Hue answers it: every type in one list. Built from the per-type mocks, so a test that
+    makes one type fail (or counts its calls) still sees that through the single combined call."""
+    data: list[Any] = []
+    with httpx.Client(base_url=HUE) as client:
+        for rtype in CLIP_TYPES:
+            resp = client.get(f"/route/clip/v2/resource/{rtype}", headers=dict(request.headers))
+            if resp.status_code != 200:
+                return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content)
+            data.extend(resp.json().get("data", []))
+    return httpx.Response(200, json={"errors": [], "data": data})
+
+
 def mock_clip(hue: respx.MockRouter) -> None:
-    for rtype in ("light", "room", "device", "grouped_light", "scene", "zigbee_connectivity", "bridge"):
+    for rtype in CLIP_TYPES:
         hue.get(f"/route/clip/v2/resource/{rtype}").respond(200, json=fixture(f"clip_{rtype}.json"))
+    hue.get("/route/clip/v2/resource").mock(side_effect=_all_resources)
 
 
 def event(

@@ -87,7 +87,9 @@ def test_get_home_fetches_all_resources_with_both_headers(
     status, body, _ = call(event("GET", "/api/home", claims=USER))
     assert status == 200
     assert len(body["lights"]) == 5
-    assert len(hue.calls) == 7
+    # A first load is ONE call to Hue (GET /resource): several at once make the Hue cloud answer 429.
+    every = "/route/clip/v2/resource"
+    assert [c.request.url.path for c in hue.calls if c.request.url.path == every] == [every]
     for c in hue.calls:
         assert c.request.headers["authorization"] == "Bearer synthetic-access-token-AAAA"
         assert c.request.headers["hue-application-key"] == "synthetic-app-key-CCCC"

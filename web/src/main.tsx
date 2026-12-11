@@ -88,6 +88,14 @@ function Gate({ auth }: { auth: Auth | null }) {
   if (status === 'booting') {
     return <Splash title="Lumen" text="Finding your lights…" />;
   }
+  if (status === 'hue_busy') {
+    // Hue said "too many requests" before the home loaded: no dead end, the app tries again by itself.
+    return (
+      <Splash title="Hue is busy" text="Trying again by itself…">
+        <button className="btn primary large" onClick={() => { void store.retry(); }}>Try again</button>
+      </Splash>
+    );
+  }
   if (status === 'error') {
     return (
       <Splash title="Can't reach your home right now" text={message ?? 'Something went wrong.'}>

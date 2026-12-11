@@ -27,10 +27,21 @@ def timeout_within(remaining: float) -> httpx.Timeout:
 class HueApiError(Exception):
     """Hue answered `status`, or could not be reached: 504 for a timeout, 502 for any other network error."""
 
-    def __init__(self, status: int, path: str) -> None:
+    def __init__(self, status: int, path: str, retry_after: float | None = None) -> None:
         super().__init__(f"Hue answered {status} for {path}")
         self.status = status
         self.path = path
+        self.retry_after = retry_after
+
+
+def retry_after(resp: httpx.Response) -> float | None:
+    """Seconds from a Retry-After header (the delay form; an HTTP date is ignored)."""
+    raw = resp.headers.get("retry-after", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if value > 0 else None
 
 
 class HueClient:
@@ -74,18 +85,20 @@ class HueClient:
         timeout = self._timeout(deadline, path)
         return self._http.request(
             method,
-            f"{CLIP_PREFIX}/{path}",
+            f"{CLIP_PREFIX}/{path}" if path else CLIP_PREFIX,
             json=body,
             headers=headers,
             timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
         )
 
     def get_resources(self, rtype: str) -> list[dict[str, Any]]:
+        """One resource type, or every resource in ONE call when `rtype` is "" (GET /clip/v2/resource)."""
         resp = self.request("GET", rtype)
+        name = rtype or "resource"
         if resp.status_code != 200:
-            raise HueApiError(resp.status_code, rtype)
+            raise HueApiError(resp.status_code, name, retry_after(resp) if resp.status_code == 429 else None)
         try:
             data = resp.json().get("data", [])
         except (ValueError, AttributeError) as exc:
-            raise HueApiError(502, rtype) from exc
+            raise HueApiError(502, name) from exc
         return [item for item in data if isinstance(item, dict)]

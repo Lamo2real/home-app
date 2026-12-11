@@ -37,7 +37,17 @@ export type HomeState = {
   rooms: Room[];
   lights: Light[];
   hueScenes: HueScene[];
+  /** When Hue last told the backend the lights' state. */
   fetchedAt: string;
+  /**
+   * True when Hue is busy (rate limited) or down and this is the backend's last good snapshot
+   * (CONTRACT.md §2). Optional: the demo and older backends leave it out.
+   */
+  stale?: boolean;
+  /** With `stale`: since when Hue has been refusing (ISO 8601 UTC). */
+  staleSince?: string;
+  /** With `stale` and a back-off: seconds until the backend asks Hue again. */
+  retryInSeconds?: number;
 };
 
 export type LightCommand = {

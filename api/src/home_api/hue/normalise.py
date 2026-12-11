@@ -174,6 +174,7 @@ def normalise(resources: dict[str, list[dict[str, Any]]], fetched_at: str) -> Ho
         "lights": lights_out,
         "hueScenes": scenes_out,
         "fetchedAt": fetched_at,
+        "stale": False,
     }
     bridges = resources.get("bridge", [])
     if bridges:

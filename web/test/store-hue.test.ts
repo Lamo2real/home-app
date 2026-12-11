@@ -548,3 +548,128 @@ describe('auto-placement never undoes the owner\'s lamp edits', () => {
     expect(next.get().layout.fixtures.some((f) => f.hueLightId === 'l1')).toBe(false);
   });
 });
+
+describe('Hue busy (rate limited): never a dead end', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const busy = () => new ProviderError('hue_rate_limited', 'Hue is busy. Try again in a moment.', 503);
+
+  it('busy on the first load waits calmly and tries again by itself, 3 s then 6 s, into the home', async () => {
+    const p = new FakeHue();
+    p.onFetch = () => Promise.reject(busy());
+    const { s } = await booted(p);
+    expect(s.get().status).toBe('hue_busy');
+    expect(s.get().message).toBeNull();
+    expect(p.calls.fetchHome).toBe(1);
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(p.calls.fetchHome).toBe(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(p.calls.fetchHome).toBe(2);
+    expect(s.get().status).toBe('hue_busy');
+    await vi.advanceTimersByTimeAsync(5800); // 8.9 s in: the next try is at 3 + 6 = 9 s
+    expect(p.calls.fetchHome).toBe(2);
+    p.onFetch = null; // Hue answers again
+    await vi.advanceTimersByTimeAsync(200);
+    expect(p.calls.fetchHome).toBe(3);
+    expect(s.get().status).toBe('ready');
+    expect(s.get().home).not.toBeNull();
+  });
+
+  it('the automatic retries stop at one a minute', async () => {
+    const p = new FakeHue();
+    p.onFetch = () => Promise.reject(busy());
+    await booted(p);
+    // 3 + 6 + 12 + 24 + 48 = 93 s, then every 60 s.
+    await vi.advanceTimersByTimeAsync(93_000);
+    expect(p.calls.fetchHome).toBe(6);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(p.calls.fetchHome).toBe(6);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(p.calls.fetchHome).toBe(7);
+  });
+
+  it('Try again on the busy screen goes at once and cancels the timer', async () => {
+    const p = new FakeHue();
+    p.onFetch = () => Promise.reject(busy());
+    const { s } = await booted(p);
+    p.onFetch = null;
+    await s.retry();
+    expect(s.get().status).toBe('ready');
+    const fetches = p.calls.fetchHome;
+    await vi.advanceTimersByTimeAsync(10_000); // hidden: no poll, and no leftover retry
+    expect(p.calls.fetchHome).toBe(fetches);
+  });
+
+  it('a busy poll keeps the home on screen with a quiet note and slows polling down', async () => {
+    const p = new FakeHue();
+    const s = new Store(p);
+    await s.boot(); // visible: polls every 5 s
+    expect(s.get().status).toBe('ready');
+    p.onFetch = () => Promise.reject(busy());
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(s.get().status).toBe('ready');
+    expect(s.get().home).not.toBeNull();
+    expect(s.get().hueBusy).toBe(true);
+    expect(s.get().message).toBeNull(); // no alarm toast, no error sound
+    const n = p.calls.fetchHome!;
+    await vi.advanceTimersByTimeAsync(9900); // the next poll waits 10 s, then 20 s
+    expect(p.calls.fetchHome).toBe(n);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(p.calls.fetchHome).toBe(n + 1);
+    await vi.advanceTimersByTimeAsync(19_900);
+    expect(p.calls.fetchHome).toBe(n + 1);
+    p.onFetch = null;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(p.calls.fetchHome).toBe(n + 2);
+    expect(s.get().hueBusy).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000); // back to every 5 s
+    expect(p.calls.fetchHome).toBe(n + 3);
+    s.setVisible(false);
+  });
+
+  it('a stale snapshot shows the note, honours retryInSeconds and does not fail waiting commands', async () => {
+    const p = new FakeHue();
+    const s = new Store(p);
+    await s.boot();
+    p.apply = false;
+    p.onFetch = async () => ({ ...structuredClone(p.home), stale: true, staleSince: '2026-12-11T21:10:00Z', retryInSeconds: 30 });
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(s.get().hueBusy).toBe(true);
+    const n = p.calls.fetchHome!;
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(p.calls.fetchHome).toBe(n);
+    expect(s.get().failed.l1).toBeUndefined(); // stale: not a reason to call the command failed
+    expect(s.get().pending.l1).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(p.calls.fetchHome).toBe(n + 1);
+    s.setVisible(false);
+  });
+
+  it('a busy scene recall tells the owner it did not happen', async () => {
+    const p = new FakeHue();
+    const s = new Store(p);
+    await s.boot();
+    p.recallHueScene = () => Promise.reject(busy());
+    await s.recallHueScene('s1');
+    expect(s.get().status).toBe('ready');
+    expect(s.get().hueBusy).toBe(true);
+    expect(s.get().message).toBe('Hue is busy. Try that scene again in a moment.');
+    s.setVisible(false);
+  });
+
+  it('polls wait 1.5 s while a command waits to be confirmed', async () => {
+    const p = new FakeHue();
+    const s = new Store(p);
+    await s.boot();
+    p.apply = false;
+    s.toggleLight('l1');
+    const n = p.calls.fetchHome!;
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(p.calls.fetchHome).toBe(n);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(p.calls.fetchHome).toBe(n + 1);
+    s.setVisible(false);
+  });
+});

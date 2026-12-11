@@ -16,7 +16,8 @@ import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 import { playSound } from '../lib/sound';
 
-export type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error';
+/** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
+export type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
 export type Selection = { kind: 'light'; id: string } | null;
 export type Pending = { target: LightTarget; since: number };
 /** The owner's choice of sky in the 3D home: the real one, or one of the fixed moods. Null: not chosen yet. */
@@ -56,9 +57,28 @@ export type AppState = {
    * is also the starting value, so this is how a home whose north really is 0° shows "north set".
    */
   northConfirmed: boolean;
+  /**
+   * Hue is busy (rate limited) or the API served its last good snapshot (`stale`): the home stays on
+   * screen with a quiet note, and polling slows down until Hue answers again.
+   */
+  hueBusy: boolean;
 };
 
 const CONFIRM_TIMEOUT = 4000;
+/** Poll every this many ms normally, and while a command waits for the lamp to confirm it. */
+export const POLL_MS = 5000;
+export const DEMO_POLL_MS = 3000;
+export const PENDING_POLL_MS = 1500;
+/** While Hue is busy, polls slow down: doubling from POLL_MS up to this. */
+export const BUSY_POLL_MAX_MS = 60_000;
+/** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
+export const BUSY_RETRY_FIRST_MS = 3000;
+export const BUSY_RETRY_MAX_MS = 60_000;
+
+/** Hue (or the API on its behalf) said "too many requests". */
+export function isRateLimited(e: unknown): boolean {
+  return e instanceof ProviderError && (e.code === 'hue_rate_limited' || e.status === 429);
+}
 /** localStorage key of the owner's sky choice: 'live', or the fixed mood picked (a TimeOfDay). */
 export const SKY_PREF_KEY = 'lumen.sky';
 /** After a failed weather fetch, try again this much later (ms). */
@@ -402,6 +422,11 @@ export class Store {
   private skyFor: string | null = null;
   private skyNextAt = 0;
   private syncingLive = false;
+  /** Polling gap while Hue is busy (0: not busy). */
+  private busyPollMs = 0;
+  /** Hue busy before the first load: the automatic retry, and the gap before the next one. */
+  private busyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private busyRetryMs = 0;
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     const chosen = readSkyPref();
@@ -428,6 +453,7 @@ export class Store {
       lastSync: null,
       online: typeof navigator === 'undefined' ? true : navigator.onLine,
       northConfirmed: false,
+      hueBusy: false,
     };
     this.history = new History(this.state.layout);
   }
@@ -456,6 +482,7 @@ export class Store {
 
   /** Back to the sign-in screen (session ended or user asked to switch account). */
   signedOut() {
+    this.stopBusyRetry();
     this.set({ status: 'signed_out' });
   }
 
@@ -467,8 +494,24 @@ export class Store {
 
   /** "Try again" on the error screen: back to the splash (so it can't be pressed twice), then boot. */
   retry(): Promise<void> {
+    this.stopBusyRetry();
     this.set({ status: 'booting', message: null });
     return this.boot();
+  }
+
+  private stopBusyRetry() {
+    if (this.busyRetryTimer) { clearTimeout(this.busyRetryTimer); this.busyRetryTimer = null; }
+  }
+
+  /** Hue busy before the home ever loaded: a calm screen, and another go by itself (3 s, 6 s, 12 s … 60 s). */
+  private waitForHue() {
+    this.stopBusyRetry();
+    this.busyRetryMs = this.busyRetryMs ? Math.min(this.busyRetryMs * 2, BUSY_RETRY_MAX_MS) : BUSY_RETRY_FIRST_MS;
+    this.set({ status: 'hue_busy', message: null });
+    this.busyRetryTimer = setTimeout(() => {
+      this.busyRetryTimer = null;
+      if (this.state.status === 'hue_busy') void this.boot();
+    }, this.busyRetryMs);
   }
 
   private async runBoot() {
@@ -495,6 +538,8 @@ export class Store {
       if (!layout && this.provider.kind === 'hue') this.queueLayoutSave();
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
+      this.stopBusyRetry();
+      this.busyRetryMs = 0;
       this.set({ status: 'ready', message: null });
       this.schedule();
     } catch (e) {
@@ -516,6 +561,12 @@ export class Store {
   private fail(e: unknown) {
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
     if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
+    if (isRateLimited(e)) {
+      // Never a dead end: a loaded home stays on screen with a quiet note; before that, a calm wait.
+      if (this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); }
+      else this.waitForHue();
+      return;
+    }
     const message = e instanceof Error ? e.message : 'Something went wrong.';
     if (this.state.status === 'ready') this.set({ message });
     else this.set({ status: 'error', message });
@@ -538,7 +589,7 @@ export class Store {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     if (!this.visible || this.state.status !== 'ready') return;
     const busy = Object.keys(this.state.pending).length > 0;
-    const every = busy ? 700 : this.provider.kind === 'demo' ? 3000 : 5000;
+    const every = this.busyPollMs || (busy ? PENDING_POLL_MS : this.provider.kind === 'demo' ? DEMO_POLL_MS : POLL_MS);
     this.pollTimer = setTimeout(async () => { await this.refresh(); this.schedule(); }, every);
   }
 
@@ -551,6 +602,7 @@ export class Store {
     try {
       const home = await this.provider.fetchHome();
       if (this.state.status === 'unlinked' || this.state.status === 'signed_out') return false;
+      if (home.stale) this.slowDown(home.retryInSeconds); else this.busyPollMs = 0;
       this.reconcile(home);
       if (this.state.message && this.state.status === 'ready') this.set({ message: null });
       return true;
@@ -558,6 +610,13 @@ export class Store {
       this.fail(e);
       return false;
     }
+  }
+
+  /** Hue is busy: poll half as often as last time (from POLL_MS, up to a minute), or when the API says. */
+  private slowDown(retryInSeconds?: number) {
+    const doubled = this.busyPollMs ? this.busyPollMs * 2 : POLL_MS * 2;
+    const hint = retryInSeconds && retryInSeconds > 0 ? retryInSeconds * 1000 : 0;
+    this.busyPollMs = Math.min(Math.max(doubled, hint), BUSY_POLL_MAX_MS);
   }
 
   private reconcile(home: HomeState) {
@@ -570,7 +629,8 @@ export class Store {
       const p = pending[l.id];
       if (p) {
         if (matches(l, p.target)) { delete pending[l.id]; delete failed[l.id]; delete targets[l.id]; }
-        else if (now - p.since > CONFIRM_TIMEOUT) {
+        // A stale snapshot says nothing new about the lamp: wait for a fresh one before calling it failed.
+        else if (!home.stale && now - p.since > CONFIRM_TIMEOUT) {
           delete pending[l.id];
           failed[l.id] = l.reachable ? 'timeout' : 'unreachable';
           targets[l.id] = p.target;
@@ -594,7 +654,7 @@ export class Store {
     // A command that never confirmed failed (CONTRACT §3). A confirmation plays nothing: the
     // success sound already played when the command was sent.
     if (timedOut) playSound('error');
-    this.set({ home, pending, failed, layout, lastSync: now });
+    this.set({ home, pending, failed, layout, lastSync: now, hueBusy: home.stale === true });
   }
 
   /**
@@ -789,7 +849,11 @@ export class Store {
   async recallHueScene(id: string) {
     playSound('success');
     try { await this.provider.recallHueScene(id); await this.refresh(); }
-    catch (e) { this.fail(e); }
+    catch (e) {
+      // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
+      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
+      this.fail(e);
+    }
   }
 
   // ---------- model ----------
