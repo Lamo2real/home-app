@@ -180,12 +180,80 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock in
     EU regions.
 
+## Phone camera
+
+The owner asked (2026-12-11) for the photo tour to be done with the phone's camera, also when the scan was
+started on the computer (the Mac app or a desktop browser).
+
+- **On a computer** (a mouse or trackpad, not a phone or tablet), step 3 opens with **"Take the photos with
+  your phone"**: a big QR code, one sentence ("Open the camera on your phone and point it at this code."),
+  and **"Use this computer's camera instead"** as the second choice (the tour as before). On a phone or
+  tablet the camera tour starts straight away, no QR code.
+- **The QR code** says `https://<site>/snap#<code>`. It is drawn in the page as SVG with the MIT
+  `qrcode-generator` package: no outside QR service, no picture download. The code is after the `#`, so it is
+  never sent to CloudFront or API Gateway in a URL and is never in an access log.
+- **The code:** 128 random bits (`secrets.token_urlsafe(16)`, 22 characters), made by the signed-in owner for
+  one scan. Only its SHA-256 is stored (DynamoDB `PAIR#<sha256>` / `PAIR`, plus `SCAN#<id>` / `PAIRING`
+  pointing at the scan's current one). It works for **30 minutes** from when it was made. **Stop** on the
+  computer turns it off at once but keeps the photos and the place in the tour (the item gets `stoppedAt`
+  and ends now; the computer still shows the photos, and **Continue** still works). A new code for the same scan (**Show a new code**, or the automatic one when
+  the old code gets too old: "The old code got too old. Here is a new one. Your photos are kept.") replaces
+  the old one, which stops working, and carries the photos taken so far and the place in the tour over (also
+  after Stop). If a new code cannot be made (for example the 20-codes limit), the computer stops asking: one
+  Step down, "The code is off", and the choices **Show a new code** and **Use this computer's camera instead**.
+- **Use this computer's camera instead** (after the phone started) stops the code and goes on from where the
+  phone was: rooms the phone finished are read already, and the photos of the room it is in are kept and sent
+  with that room.
+- **The phone page `/snap`** needs no sign-in. It takes the code off the address bar (kept for this tab only,
+  so a reload works; a new code scanned into the same tab starts again). It shows the same guided tour: the
+  room, the small plan with the dot and the arrow, one sentence, **Take the photo** (the phone's camera,
+  `<input capture="environment">`), **Skip this photo**, **Skip <room>**, **Stop the photo tour**. Each photo is
+  re-encoded in the phone's browser exactly like on the computer (JPEG, at most 2048 px, no EXIF or GPS). The
+  end is **Done**: "Go back to your computer." A code that no longer works says "This code does not work any
+  more. Scan the new code on your computer." Droplet on success, Step down on error, 48 px targets, the arrow
+  cursor. Works in iPhone Safari and Android Chrome (no camera permission prompt: the system camera opens).
+- **The computer** asks every 2 seconds where the phone is and shows "Your phone is connected", the place
+  ("Living room · room 1 of 2 · photo 2 of 5") and each photo as it arrives (a 15-minute presigned link).
+  A room's read starts as soon as the phone moves past it, as with the computer's camera; when the phone says
+  it is done (or the owner presses **Continue**), the rest start, the code is stopped, and the flow goes on to
+  the furniture review exactly as before. Leaving the step stops the code too. **Skip <room>** on the phone
+  moves on; photos already taken of that room are still read.
+- **What the code can do, and nothing else:** read that one scan's shot list and the small plan (room
+  outlines, names and types, wall lines: no lamps, furniture, lights, scenes or settings), ask for upload links
+  for room photos of that scan (one at a time; the scan's 60-photo cap counts), say a photo finished uploading
+  (the API checks it is a JPEG of at most 2048 px with no EXIF, XMP, ICC or comment segments, or deletes it),
+  and say where the phone is or that it is done. It cannot read or change the layout, lights, scenes,
+  settings, plans, jobs or any other scan, and cannot start an AI read: the computer starts the room reads.
+- **Limits:** 800 calls per code in all (a full tour needs about 300), 20 codes per scan, and API Gateway
+  throttles each of the four `/api/snap/*` routes on its own at 5 requests a second (burst 10:
+  `snap_rate_limit`, `snap_burst_limit`). The rest of the API keeps its own 20/40. API Gateway's throttle is
+  shared by every caller (HTTP APIs have no per-caller limit and cannot take AWS WAF), so a flood of junk
+  calls can slow the owner's phone down for a while; it cannot open anything (128-bit codes). The phone tries
+  again by itself after API Gateway's own 429 (after 1, 2 and 4 seconds) and then says "Too many people are
+  sending right now. Wait a moment and try again." Per-caller limits would need an AWS WAF rate rule on the
+  CloudFront `/api/snap/*` path (a paid add-on, not set up).
+- **Infra:** the four `POST /api/snap/*` routes are the only import routes without the Cognito authorizer
+  (`infra/locals.tf` `snap_routes`); the three pairing routes for the owner keep it. The CSP needs nothing
+  new: the QR code is inline SVG, phone thumbnails are `blob:`, uploads and the computer's thumbnails go to
+  the import bucket, which `connect-src` and `img-src` already allow. Terraform tests check the exact set of
+  unauthenticated routes, that the phone's routes are POST only, their throttle, and the CSP.
+- **Code:** `api/src/home_api/importer/pairing.py`, `routes/pairing.py` (owner), `routes/snap.py` (phone);
+  `web/src/lib/phone-pairing.ts`, `web/src/ui/import/PhoneTour.tsx`, `QrCode.tsx`, `web/src/ui/snap/SnapPage.tsx`.
+- **Tests:** pytest (`tests/test_pairing.py`: issue, hash only, expiry, revoke, replace with photos kept,
+  Stop keeps photos and place, one scan only, every owner route refused with a code, upload scope, clean-JPEG check, caps), vitest
+  (`test/phone-pairing.test.ts`), Playwright (`e2e/phone-camera.spec.ts`: the computer shows the QR code, a
+  second, phone-sized page opens `/snap#<code>`, takes photos and the computer shows them and reads the
+  rooms; Stop keeps the photos and a new code works; the computer's camera goes on from the phone's place
+  with its photos; an old code that cannot be renewed stops asking with one error sound; a phone gets no QR
+  code).
+
 ## UI rules
 
 - Plain words for a 7-year-old. 48 px targets. The cursor is always the default arrow.
 - Droplet sound on success, Step down on error.
 - Dimensional drawing and motion film for the import flow, the capture guide and the review screens.
-- Works on the phone first (the camera) and on desktop (file pick).
+- Works on the phone first (the camera). On a computer the photos are taken with the phone ("Phone
+  camera"); the computer's own camera or a file pick is the second choice.
 
 ## Tests
 
@@ -202,7 +270,8 @@ measurements → **Use this layout**. The scale line is only asked for when the 
 
 ## API
 
-All routes are owner-only (Cognito JWT, like every other `/api/*` route) and return JSON. Errors use the
+All routes are owner-only (Cognito JWT, like every other `/api/*` route), except the phone camera's four
+`/api/snap/*` routes (below), and return JSON. Errors use the
 usual shape `{ "error": { "code": "...", "message": "..." } }`; `message` is plain words the UI may show.
 Times are ISO 8601 UTC (`2026-12-10T12:00:00.000Z`). **All AI lengths are centimetres.** Plan
 coordinates are `[x, z]` like the layout contract: origin at the top-left of the plan image, `x` to the
@@ -428,6 +497,40 @@ Keeps an uploaded plan as the Plan editor's underlay (tracing works without the 
 ### `DELETE /api/import/underlay`
 
 `200` → `{ "ok": true }` (also when there was none).
+
+### `POST /api/import/scans/{scanId}/pairing` (owner) → 201
+
+A new phone code for the scan ("Phone camera" above). Body: the tour and the small plan, in metres like the
+layout. `tour`: 1 to 60 rooms, each `{ roomId, shots: [{ kind: "doorway"|"corner"|"ceiling", stand: [x, z],
+look: [x, z], text }] }` (1 to 8 shots a room, 60 in all, `text` at most 200 characters; every `roomId` must be
+in `plan.rooms`). `plan`: `{ rooms: [{ id, name, archetype, polygon }], walls: [{ a, b, thickness? }] }`. Any
+other field is dropped. Answer: `{ "pairing": { "code", "status": "waiting", "expiresAt", "at": { "room": 0,
+"shot": 0 }, "done": false, "photos": [] } }`. The code is in this answer only. Errors: `404 no_scan`,
+`400 invalid_request`, `429 pairing_limit` (20 a scan).
+
+### `GET /api/import/scans/{scanId}/pairing` (owner)
+
+`{ "pairing": { "status": "waiting"|"connected"|"done"|"expired"|"stopped", "expiresAt", "at": { "room", "shot" }, "done",
+"photos": [{ "room", "shot", "photoId", "url" }] } }`. `url` is a presigned GET, 15 minutes. `404 no_pairing`
+when no code was ever made. A stopped code still answers (`"status": "stopped"`), with its photos.
+
+### `DELETE /api/import/scans/{scanId}/pairing` (owner)
+
+Stop: the code stops working at once; the photos and the place in the tour stay (the next code carries them
+over). `{ "stopped": true|false }` (`false` when there was no code, or it was already stopped).
+
+### `POST /api/snap/session|uploads|photos|progress` (the phone: no sign-in)
+
+Every body carries `"code"`. An unknown, malformed or stopped code: `404 no_pairing`; one older than 30
+minutes: `410 pairing_expired`; over 800 calls: `429 pairing_busy`. API Gateway's own throttle answers `429`
+with `{ "message": "Too Many Requests" }` and no `error`: the phone waits and tries again.
+
+| Route | Body (besides `code`) | Answer |
+|---|---|---|
+| `session` | | `{ tour, plan, at, done, taken: [{ room, shot }], expiresAt, limits: { maxUploadBytes, maxSide: 2048 } }` |
+| `uploads` | `{ bytes }` | `{ upload: { photoId, method: "PUT", url, headers: { "Content-Type": "image/jpeg" }, expiresAt } }`; `413 too_large`, `429 photo_limit` |
+| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour) |
+| `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour) |
 
 ### Notes for the web
 

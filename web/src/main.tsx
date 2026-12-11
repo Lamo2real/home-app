@@ -12,6 +12,7 @@ import { BrandMark } from './ui/BrandMark';
 import { StoreContext, useAppStore, useApp } from './ui/context';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
+import { SnapPage } from './ui/snap/SnapPage';
 import { landing } from './ui/settings/routes';
 import './styles/app.css';
 
@@ -113,13 +114,24 @@ function Splash({ title, text, children }: { title: string; text: string; childr
   );
 }
 
-boot().then((ctx) => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App ctx={ctx} />
-    </StrictMode>,
-  );
-});
+if (location.pathname === '/snap') {
+  // The phone camera's page (docs/LAYOUT-IMPORT.md "Phone camera"): no sign-in, no home, only the photo tour.
+  void loadConfig().then((cfg) => {
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <SnapPage apiBase={cfg?.apiBase ?? null} />
+      </StrictMode>,
+    );
+  });
+} else {
+  boot().then((ctx) => {
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <App ctx={ctx} />
+      </StrictMode>,
+    );
+  });
+}
 
 // The service worker, and the new-version pop-up (docs/UPDATES.md): checks on launch, on coming back to
 // the foreground, and every 30 minutes. Production only: no worker (and no pop-up) in dev.

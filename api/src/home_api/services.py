@@ -13,6 +13,7 @@ from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
 from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
+from home_api.importer.pairing import PairingStore
 from home_api.importer.photos import PhotoBucket
 from home_api.importer.store import ImportStore
 from home_api.secrets import SecretsStore
@@ -36,6 +37,7 @@ class Services:
     users: UserDirectory
     sky: SkyService
     imports: ImportStore
+    pairings: PairingStore
     photos: PhotoBucket
     lambdas: LambdaClient
 
@@ -85,6 +87,7 @@ def build_services(
         ),
         sky=SkyService(sky_http, store, clock),
         imports=ImportStore(ddb, settings.table_name, clock),
+        pairings=PairingStore(ddb, settings.table_name, clock),
         photos=PhotoBucket(s3, settings.import_bucket),
         lambdas=boto3.client("lambda", region_name=region),
     )

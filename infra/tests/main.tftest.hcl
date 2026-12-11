@@ -96,7 +96,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 24
+    condition     = length(aws_apigatewayv2_route.routes) == 31
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -107,11 +107,46 @@ run "plan" {
       aws_apigatewayv2_route.routes["PUT /api/layout"].authorization_type == "JWT",
       aws_apigatewayv2_route.routes["GET /api/sky"].authorization_type == "JWT",
     ])
-    error_message = "Only health and the Hue callback may be unauthenticated"
+    error_message = "Only health, the Hue callback and the phone camera may be unauthenticated"
   }
   assert {
-    condition     = length([for k, r in aws_apigatewayv2_route.routes : k if r.authorization_type == "NONE"]) == 2
-    error_message = "Exactly two unauthenticated routes"
+    condition = toset([for k, r in aws_apigatewayv2_route.routes : k if r.authorization_type == "NONE"]) == toset([
+      "GET /api/health", "GET /api/hue/callback",
+      "POST /api/snap/session", "POST /api/snap/uploads", "POST /api/snap/photos", "POST /api/snap/progress",
+    ])
+    error_message = "Exactly these unauthenticated routes: health, the Hue callback and the phone camera's four"
+  }
+  assert {
+    condition = alltrue([
+      for k, r in aws_apigatewayv2_route.routes : r.authorizer_id == null if r.authorization_type == "NONE"
+    ])
+    error_message = "Unauthenticated routes carry no authorizer"
+  }
+  # ---- The phone camera (docs/LAYOUT-IMPORT.md "Phone camera")
+  assert {
+    condition = (
+      length([for k in keys(aws_apigatewayv2_route.routes) : k if strcontains(k, "/api/snap/")]) == 4 &&
+      alltrue([for k in keys(aws_apigatewayv2_route.routes) : startswith(k, "POST ") if strcontains(k, "/api/snap/")])
+    )
+    error_message = "The phone has exactly four routes, all POST (the code travels in the body, never the URL)"
+  }
+  assert {
+    condition = alltrue([
+      for k in ["POST", "GET", "DELETE"] : aws_apigatewayv2_route.routes["${k} /api/import/scans/{id}/pairing"].authorization_type == "JWT"
+    ])
+    error_message = "Making, reading and stopping a phone code needs the Cognito token"
+  }
+  assert {
+    condition = (
+      toset(keys(local.snap_throttle)) == toset(local.snap_routes) &&
+      alltrue([for k, t in local.snap_throttle : t.rate == 5 && t.burst == 10])
+    )
+    # (the stage's route_settings come from local.snap_throttle; their set is only known after apply)
+    error_message = "Each phone route is throttled on its own at 5 rps / 10 burst"
+  }
+  assert {
+    condition     = !strcontains(local.csp, "qr") && !strcontains(local.csp, "*") && strcontains(local.csp, "img-src 'self' data: blob:")
+    error_message = "The QR code is drawn in the page: no outside QR service, no wildcards; photos show from blob: URLs"
   }
   assert {
     condition     = aws_apigatewayv2_authorizer.cognito.jwt_configuration[0].issuer == "https://cognito-idp.eu-north-1.amazonaws.com/eu-north-1_EXAMPLE"
@@ -371,7 +406,7 @@ run "import" {
   assert {
     condition = alltrue([
       for k, r in aws_apigatewayv2_route.routes : r.authorization_type == "JWT" if startswith(k, "GET /api/import") || strcontains(k, " /api/import")
-    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 10
-    error_message = "All 10 import routes need the Cognito token"
+    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 13
+    error_message = "All 13 import routes (the 3 phone-code routes too) need the Cognito token"
   }
 }

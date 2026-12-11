@@ -161,7 +161,7 @@ Rules: the engine draws only while something changes (tween, drag, damping, resi
 
 ## 7. HTTP API (backend)
 
-Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gateway). JSON in and out. Every route except `/api/hue/callback` and `/api/health` requires `Authorization: Bearer <Cognito access token>`. Errors: `{ error: { code: string, message: string } }` with a matching HTTP status.
+Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gateway). JSON in and out. Every route except `/api/hue/callback`, `/api/health` and the phone camera's four `POST /api/snap/*` routes (docs/LAYOUT-IMPORT.md "Phone camera": a pairing code in the body opens one scan's photo tour, nothing else) requires `Authorization: Bearer <Cognito access token>`. Errors: `{ error: { code: string, message: string } }` with a matching HTTP status.
 
 | Method | Path | Body / query | Response |
 | --- | --- | --- | --- |
