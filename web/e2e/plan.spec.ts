@@ -210,6 +210,29 @@ test('a door slides along its wall and keeps its exact width', async ({ page }) 
   await expect(page.locator('.notice.warn')).toHaveCount(0);
 });
 
+test('a wider door near the wall\'s end moves back along the wall instead of being refused', async ({ page }) => {
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
+  await page.getByRole('button', { name: 'Add a door', exact: true }).click();
+  const len = await page.evaluate(() => { const w = window.__lumenStore!.get().layout.walls[1]!; return Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); });
+  const from = page.getByLabel('Gap to the start corner', { exact: true });
+  const width = page.getByLabel('Width', { exact: true });
+  await width.fill('51');
+  await width.press('Enter');
+  const nearEnd = Math.floor(len * 100) - 60; // a 51 cm opening fits, an 81 cm one does not
+  await from.fill(String(nearEnd));
+  await from.press('Enter');
+  await width.fill('81');
+  await width.press('Enter');
+  await expect(page.locator('.pf-error')).toHaveText([]);
+  // 81 cm wide, still on the wall, and never on top of another door or window.
+  await expect.poll(async () => Math.round((await layout(page)).walls[1]!.openings!.at(-1)!.width * 100)).toBe(81);
+  const all = (await layout(page)).walls[1]!.openings!;
+  const o = all.at(-1)!;
+  expect(o.at + o.width / 2).toBeLessThanOrEqual(len + 1e-6);
+  expect(o.at - o.width / 2).toBeGreaterThanOrEqual(-1e-6);
+  for (const x of all.slice(0, -1)) expect(Math.min(o.at + o.width / 2, x.at + x.width / 2) - Math.max(o.at - o.width / 2, x.at - x.width / 2)).toBeLessThanOrEqual(1e-6);
+});
+
 test('phone: the inspector is a bottom sheet inside the screen; desktop: a column beside the plan', async ({ page }, info) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'furniture', id: 'living-sofa' }));
   const panel = page.locator('.plan-panel');
