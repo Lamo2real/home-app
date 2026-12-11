@@ -94,8 +94,18 @@ function homeFor(): HomeState {
 }
 
 /** A signed-in home with the import API and S3 stubbed. */
-/** `planScale`: false, every plan read finds no scale; a list, one entry per read in order (true when missing). */
-async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number; planScale?: boolean | boolean[] } = {}): Promise<Api> {
+/**
+ * `planScale`: false, every plan read finds no scale; a list, one entry per read in order (true when missing).
+ * `readsToday` / `readsPerDay`: the daily AI-read budget the overview reports; `readsLeft`: how many plan reads the
+ * API still starts before it answers `429 daily_limit`. `failPlanReads`: error codes the next plan jobs end with.
+ * Scans are `s_test`, then `s_test2`, `s_test3`, … `fullScan`: the first scan (`s_test`) has taken all its photos
+ * (`photo_limit` on room-photo uploads) or room reads (`room_read_limit`).
+ */
+async function deployed(page: Page, opts: {
+  ai?: boolean; failRoomReads?: number; planScale?: boolean | boolean[];
+  readsToday?: number; readsPerDay?: number; readsLeft?: number; failPlanReads?: string[];
+  fullScan?: 'photo_limit' | 'room_read_limit';
+} = {}): Promise<Api> {
   const api: Api = {
     layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
     roomReads: [], failRoomReads: opts.failRoomReads ?? 0, planReads: [],
@@ -128,8 +138,12 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
   });
 
   let n = 0;
+  let scans = 0;
   let underlay: unknown = null;
-  const jobs = new Map<string, { polls: number; result: unknown; type: string; fail?: boolean }>();
+  const jobs = new Map<string, { polls: number; result: unknown; type: string; fail?: string }>();
+  const failPlans = [...(opts.failPlanReads ?? [])];
+  let readsLeft = opts.readsLeft ?? Infinity;
+  const resetAt = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString();
   const job = (id: string, status: string, result: unknown, type: string, error: unknown = null) => ({
     job: { id, scanId: 's_test', type, status, createdAt: '2026-12-10T12:00:00.000Z', updatedAt: '2026-12-10T12:00:00.000Z', model: 'claude-sonnet-5-5', attempts: 1, usage: { inputTokens: 1, outputTokens: 1, calls: 1 }, result, error },
   });
@@ -139,33 +153,50 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
     api.calls.push(`${req.method()} ${path}${new URL(req.url()).search}`);
     if (path === '/import' && req.method() === 'GET') {
       return r.fulfill({ json: {
-        aiConnected: api.ai, scansToday: 0, costHint: 'About $0.05–0.30 per home scan', underlay,
-        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
+        aiConnected: api.ai, aiReadsToday: opts.readsToday ?? 0, aiReadsResetAt: resetAt, costHint: 'About $0.05–0.30 per home scan', underlay,
+        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
       } });
     }
-    if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-10T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
-    if (path === '/import/scans/s_test/uploads') {
+    // A scan the API has forgotten (expired): every call on it is 404 no_scan.
+    if (path.startsWith('/import/scans/s_gone')) return r.fulfill({ status: 404, json: { error: { code: 'no_scan', message: 'That scan was not found. Start again.' } } });
+    if (path === '/import/scans') {
+      const id = ++scans === 1 ? 's_test' : `s_test${scans}`;
+      return r.fulfill({ status: 201, json: { scan: { id, createdAt: '2026-12-10T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
+    }
+    const sm = path.match(/^\/import\/scans\/(s_test\d*)(\/.*)$/);
+    const scanId = sm?.[1];
+    const sub = sm?.[2];
+    const full = scanId === 's_test' ? opts.fullScan : undefined;
+    if (sub === '/uploads') {
       const { files } = req.postDataJSON() as { files: { kind: string; bytes: number }[] };
+      if (full === 'photo_limit' && files.some((f) => f.kind === 'photo')) {
+        return r.fulfill({ status: 429, json: { error: { code: 'photo_limit', message: 'That is all the photos one scan can take.' } } });
+      }
       api.uploads.push(...files);
       return r.fulfill({ json: { uploads: files.map((f) => {
         const id = `p_${++n}`;
-        return { photoId: id, kind: f.kind, method: 'PUT', url: `${BUCKET}/scans/s_test/${id}.jpg?X-Amz-Signature=test`, headers: { 'Content-Type': 'image/jpeg' }, expiresAt: '2026-12-10T12:10:00.000Z' };
+        return { photoId: id, kind: f.kind, method: 'PUT', url: `${BUCKET}/scans/${scanId}/${id}.jpg?X-Amz-Signature=test`, headers: { 'Content-Type': 'image/jpeg' }, expiresAt: '2026-12-10T12:10:00.000Z' };
       }) } });
     }
-    if (path === '/import/scans/s_test/plan-read') {
+    if (sub === '/plan-read') {
       if (!api.ai) return r.fulfill({ status: 409, json: { error: { code: 'ai_not_connected', message: "The AI isn't switched on in AWS yet." } } });
+      if (readsLeft <= 0) return r.fulfill({ status: 429, json: { error: { code: 'daily_limit', message: 'That is all the AI reads for today. More after midnight (UTC).' } } });
+      readsLeft--;
       api.planReads.push(req.postDataJSON());
       const found = Array.isArray(opts.planScale) ? opts.planScale[api.planReads.length - 1] ?? true : opts.planScale !== false;
-      jobs.set('j_plan', { polls: 0, result: found ? PLAN_RESULT : PLAN_NO_SCALE, type: 'plan' });
+      jobs.set('j_plan', { polls: 0, result: found ? PLAN_RESULT : PLAN_NO_SCALE, type: 'plan', ...(failPlans.length ? { fail: failPlans.shift()! } : {}) });
       return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
     }
-    if (path === '/import/scans/s_test/room-read') {
+    if (sub === '/room-read') {
+      if (full === 'room_read_limit') {
+        return r.fulfill({ status: 429, json: { error: { code: 'room_read_limit', message: 'That is enough room reads for this scan. Start a new scan.' } } });
+      }
       const body = req.postDataJSON();
       api.roomReads.push(body);
       const id = `j_${body.room.id}_${api.roomReads.length}`;
       const fail = api.failRoomReads > 0;
       if (fail) api.failRoomReads--;
-      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room', fail });
+      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room', ...(fail ? { fail: 'ai_busy' } : {}) });
       return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
     }
     const jm = path.match(/^\/import\/jobs\/(.+)$/);
@@ -174,7 +205,7 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
       j.polls++;
       if (j.polls < 2) return r.fulfill({ json: job(jm[1]!, 'running', null, j.type) });
       return r.fulfill({ json: j.fail
-        ? job(jm[1]!, 'failed', null, j.type, { code: 'ai_unavailable', message: 'The AI is busy. Try again in a minute.' })
+        ? job(jm[1]!, 'failed', null, j.type, { code: j.fail, message: 'Server text the app does not show as is.' })
         : job(jm[1]!, 'done', j.result, j.type) });
     }
     if (path === '/import/underlay' && req.method() === 'PUT') {
@@ -183,7 +214,7 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
       return r.fulfill({ json: { underlay } });
     }
     if (path === '/import/underlay' && req.method() === 'DELETE') { underlay = null; return r.fulfill({ json: { ok: true } }); }
-    if (path === '/import/scans/s_test/photos') return r.fulfill({ json: { deleted: 3 } });
+    if (sub === '/photos') return r.fulfill({ json: { deleted: 3 } });
     return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: path } } });
   });
   // S3: takes the PUTs (CORS preflight first) and serves the kept underlay back.
@@ -482,7 +513,7 @@ test('a failed room read says why, plays the error sound, and can be tried again
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
 
   // The only read failed: the review shows the reason (not "Your home is ready"), with Step down.
-  await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy right now. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Your home is ready' })).toHaveCount(0);
   expect(await sounds(page)).toContain(440);
   const again = page.getByRole('button', { name: 'Try again' });
@@ -663,4 +694,140 @@ test('on a computer, the plan can be dropped on the page', async ({ page }, info
   await expect(page.locator('.imp-card[data-drop]')).toHaveCount(0);
   expect(api.planReads).toHaveLength(1);
   expect(errors).toEqual([]);
+});
+
+// ---- the daily AI-read budget and scan reuse (docs/LAYOUT-IMPORT.md "Cost guards") ----------------------------------
+
+const planFile = async (page: Page) => ({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+const scansCreated = (api: Api) => api.calls.filter((c) => c === 'POST /import/scans').length;
+
+test('one scan for the whole visit and the next: retries and coming back do not make new scans', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { failPlanReads: ['ai_timeout'] });
+  await page.goto('/plan/import');
+  // The first read fails: the reason in plain words, and tracing by hand still there.
+  await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+  await expect(page.getByRole('alert')).toContainText('The AI took too long to answer. Try again.', { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Trace it by hand' })).toBeVisible();
+  expect(await sounds(page)).toContain(440);
+  await shot(page, info, 'read-failed');
+  // Try again on the same picture: the same scan, and the plan is not uploaded twice.
+  await page.getByLabel('How long is the line?').fill('1000');
+  await page.getByRole('button', { name: 'Read my plan' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  expect(api.planReads).toHaveLength(2);
+  expect(api.planReads[1]!.photoId).toBe(api.planReads[0]!.photoId);
+  expect(api.uploads.filter((u) => u.kind === 'plan')).toHaveLength(1);
+  // Leave and come back (a reload too): still the same scan.
+  await page.locator('.imp-back').click();
+  await expect(page).toHaveURL(/\/plan$/);
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  expect(api.planReads).toHaveLength(3);
+  expect(scansCreated(api)).toBe(1);
+  expect(await page.evaluate(() => sessionStorage.getItem('lumen.import.scan'))).toBe('s_test');
+  expect(errors).toEqual([]);
+});
+
+test('a scan the API no longer has is made again, once', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    sessionStorage.setItem('lumen.import.scan', 's_gone');
+  });
+  const api = await deployed(page);
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  expect(api.calls.filter((c) => c.startsWith('POST /import/scans/s_gone'))).toHaveLength(1);
+  expect(scansCreated(api)).toBe(1);
+  expect(api.planReads).toHaveLength(1);
+  expect(await page.evaluate(() => sessionStorage.getItem('lumen.import.scan'))).toBe('s_test');
+  expect(errors.filter((e) => !/404/.test(e))).toEqual([]);
+});
+
+const startTour = async (page: Page) => {
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+};
+const storedScan = (page: Page) => page.evaluate(() => sessionStorage.getItem('lumen.import.scan'));
+
+test('a scan that has taken all its photos: the photo goes on a new scan, the room is read there, and the end lets go of it', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { fullScan: 'photo_limit' });
+  await startTour(page);
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  expect(await storedScan(page)).toBe('s_test2');
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.calls.filter((c) => c.endsWith('/room-read'))).toEqual(['POST /import/scans/s_test2/room-read']);
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await expect(page.getByRole('heading', { name: 'Your home is ready' })).toBeVisible();
+  // The flow is over: the next import in this tab starts on a new scan.
+  await expect.poll(() => storedScan(page)).toBeNull();
+  expect(errors.filter((e) => !/429/.test(e))).toEqual([]);
+});
+
+test('a scan that has had all its room reads is let go: the next import starts a new one', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { fullScan: 'room_read_limit' });
+  await startTour(page);
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Lumen has looked at enough rooms for this scan.' })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => storedScan(page)).toBeNull();
+  // Back later in the same tab: a new scan, and its rooms are read.
+  await startTour(page);
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  expect(await storedScan(page)).toBe('s_test2');
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.calls.filter((c) => c.endsWith('/room-read'))).toEqual(['POST /import/scans/s_test/room-read', 'POST /import/scans/s_test2/room-read']);
+  expect(errors.filter((e) => !/429/.test(e))).toEqual([]);
+});
+
+test.describe('today\'s AI reads used up', () => {
+  test.use({ timezoneId: 'Europe/Stockholm' });
+
+  test('the first screen says when more come, and tracing by hand still works', async ({ page }, info) => {
+    const errors = watchErrors(page);
+    const api = await deployed(page, { readsToday: 40, readsPerDay: 40 });
+    await page.goto('/plan/import');
+    // Reads start again at midnight UTC: 01:00 in Stockholm in winter.
+    await expect(page.getByTestId('out-of-reads')).toContainText("You've used today's AI reads. More at 01:00.");
+    await expect(page.getByTestId('cost')).toHaveCount(0);
+    await shot(page, info, 'out-of-reads');
+    await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+    await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
+    await page.getByLabel('How long is the line?').fill('1000');
+    const trace = page.getByRole('button', { name: 'Trace it by hand' });
+    await expect(trace).toBeEnabled();
+    await trace.click();
+    await expect(page).toHaveURL(/\/plan$/);
+    expect(api.calls.some((c) => c.endsWith('/plan-read'))).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('when the API turns a read away, the same plain words, and tracing stays', async ({ page }) => {
+    const errors = watchErrors(page);
+    await deployed(page, { readsLeft: 0 });
+    await page.goto('/plan/import');
+    await expect(page.getByTestId('cost')).toBeVisible();
+    await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+    await expect(page.getByTestId('out-of-reads')).toContainText("You've used today's AI reads. More at 01:00.", { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
+    await page.getByLabel('How long is the line?').fill('1000');
+    await expect(page.getByRole('button', { name: 'Trace it by hand' })).toBeEnabled();
+    expect(errors.filter((e) => !/429/.test(e))).toEqual([]);
+  });
 });

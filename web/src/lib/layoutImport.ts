@@ -12,7 +12,8 @@ import { blobBytes } from './import-image';
 // ---------- types (mirroring the API section) ----------
 
 export type ImportLimits = {
-  scansPerDay: number;
+  /** AI reads (plan reads + room reads) per UTC day. Creating a scan is free; a read that fails before any model call gives its slot back. */
+  aiReadsPerDay: number;
   planReadsPerScan: number;
   roomReadsPerScan: number;
   photosPerScan: number;
@@ -27,7 +28,10 @@ export type ImportInfo = {
   /** False while Amazon Bedrock says the Claude models are not switched on for this AWS account. */
   aiConnected: boolean;
   limits: ImportLimits;
-  scansToday: number;
+  /** AI reads holding a slot today (UTC). */
+  aiReadsToday: number;
+  /** When today's AI reads start again: the next UTC midnight. */
+  aiReadsResetAt?: string;
   costHint: string;
   underlay: Underlay | null;
 };
@@ -224,21 +228,107 @@ export async function waitForJob<R extends PlanResult | RoomResult>(
   return cur;
 }
 
-/** One plain sentence for an import error code (the API's own message is used when it has one). */
-export function importErrorText(e: unknown): string {
+/** The next UTC midnight, when the day's AI reads start again. */
+export function nextUtcMidnight(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+/** "01:00": when the AI reads start again, in this device's time. */
+export function resetTimeText(resetAt?: string | null, now: Date = new Date()): string {
+  const at = resetAt ? new Date(resetAt) : null;
+  const when = at && !Number.isNaN(at.getTime()) && at.getTime() > now.getTime() ? at : nextUtcMidnight(now);
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(when);
+}
+
+/** The sentence when today's AI reads are used up. */
+export const outOfReadsText = (resetAt?: string | null, now?: Date) => `You've used today's AI reads. More at ${resetTimeText(resetAt, now)}.`;
+
+/** True when the overview says today's AI reads are used up. */
+export const outOfReads = (info: ImportInfo | null) => !!info && info.aiReadsToday >= info.limits.aiReadsPerDay;
+
+/**
+ * One plain sentence for an import error code (the API's own message is used when it has one). Codes that end a
+ * read (a job's `error.code`) say why, so the owner is not left guessing. A read that fails never counts toward the
+ * day's AI reads.
+ */
+export function importErrorText(e: unknown, opts: { resetAt?: string | null } = {}): string {
   const code = (e as { code?: string } | null)?.code;
   switch (code) {
     case 'ai_not_connected': return "The AI isn't switched on in AWS yet. You can still trace your plan by hand.";
-    case 'daily_limit': return 'That is all the home scans for today. Try again tomorrow.';
+    case 'daily_limit': return outOfReadsText(opts.resetAt);
     case 'room_read_limit': return 'Lumen has looked at enough rooms for this scan. Add the rest in the Plan.';
-    case 'plan_read_limit': return 'Lumen has read this plan 3 times already. Start a new scan to try again.';
+    case 'plan_read_limit': return 'Lumen has read this plan 3 times already. Try again to start fresh.';
+    case 'plan_limit': return 'That is all the plan pictures one scan can take. Try again to start fresh.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
+    // Why a read failed (the job's error code).
     case 'ai_unreadable': return 'Lumen could not read that. Try a clearer picture.';
+    case 'ai_timeout': return 'The AI took too long to answer. Try again.';
+    case 'ai_busy': return 'The AI is busy right now. Try again in a minute.';
+    case 'ai_unavailable': return 'Lumen could not reach the AI. Try again in a minute.';
+    case 'no_photo': return 'A picture did not finish uploading. Add it again.';
+    case 'bad_photo': return 'A picture could not be opened. Add it again.';
+    case 'worker_unavailable': return 'Lumen could not start reading. Try again.';
+    case 'worker_timeout': return 'Reading stopped before it finished. Try again.';
+    case 'internal_error': return 'Something went wrong while reading. Try again.';
+    case 'timeout': return 'This is taking too long. Try again.';
     case 'network': return 'No connection. Check your internet and try again.';
     default: {
       const msg = (e as { message?: string } | null)?.message;
       return msg && msg.length < 160 ? msg : 'Something went wrong. Try again.';
     }
   }
+}
+
+// ---------- the scan this tab uses ----------
+
+/** Where this tab keeps its scan id, so retries and coming back to the page reuse one scan (docs/LAYOUT-IMPORT.md). */
+export const SCAN_KEY = 'lumen.import.scan';
+const SCAN_ID = /^s_[A-Za-z0-9]{1,32}$/;
+
+function storedScan(): string | null {
+  try {
+    const v = sessionStorage.getItem(SCAN_KEY);
+    return v && SCAN_ID.test(v) ? v : null;
+  } catch { return null; }
+}
+
+function storeScan(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(SCAN_KEY, id);
+    else sessionStorage.removeItem(SCAN_KEY);
+  } catch { /* private mode: the scan lives as long as the page */ }
+}
+
+/** True when `e` is an API error with this code. */
+export const hasCode = (e: unknown, code: string) => (e as { code?: string } | null)?.code === code;
+
+/** True for the API's "that scan is gone" (expired after 30 days, or never existed). */
+export const isNoScan = (e: unknown) => hasCode(e, 'no_scan');
+
+/**
+ * One scan per tab, reused across retries and page visits. A new one is made only when there is none yet, or
+ * after `forget()`: the API said the scan is gone, one of its per-scan caps is reached, or a flow reached its end.
+ */
+export function scanKeeper(api: Pick<ImportApi, 'createScan'>) {
+  let current: string | null = storedScan();
+  let creating: Promise<string> | null = null;
+  return {
+    get: (): Promise<string> => {
+      if (current) return Promise.resolve(current);
+      creating ??= api.createScan().then((scan) => {
+        current = scan.id;
+        storeScan(scan.id);
+        return scan.id;
+      }).finally(() => { creating = null; });
+      return creating;
+    },
+    peek: () => current,
+    /** Forget `id` (only if it is still the current scan): the next `get()` makes a new one. */
+    forget(id?: string | null) {
+      if (id && id !== current) return;
+      current = null;
+      storeScan(null);
+    },
+  };
 }

@@ -56,3 +56,17 @@ variable "bedrock_escalation_model" {
     error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-opus-5-5."
   }
 }
+
+# Layout import cost guard (docs/LAYOUT-IMPORT.md "Cost guards"): AI reads (plan reads + room reads) a UTC day may
+# start. Creating a scan is free; a read that fails before any model call gives its slot back, one that may have
+# called the model stays counted (a hard ceiling on paid reads). One home is about 1 plan read plus 1 room read
+# per room.
+variable "import_ai_reads_per_day" {
+  description = "AI reads (plan + room) the layout import may start per UTC day."
+  type        = number
+  default     = 40
+  validation {
+    condition     = var.import_ai_reads_per_day == floor(var.import_ai_reads_per_day) && var.import_ai_reads_per_day >= 1 && var.import_ai_reads_per_day <= 1000
+    error_message = "Use a whole number of AI reads per day from 1 to 1000."
+  }
+}

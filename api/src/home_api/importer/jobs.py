@@ -1,5 +1,10 @@
 """Import jobs: the API records a job and invokes the worker Lambda asynchronously; the worker reads the images
 with Claude, validates and clamps the answer, stores the proposal and the token usage, and deletes room photos.
+
+Every way a job can fail stores a specific error code (docs/LAYOUT-IMPORT.md "Job errors"). A failure gives the job's
+daily AI read back only when no model call can have been paid for (the worker never started, a picture was missing or
+broken, the AI is not switched on, a queued job the worker never picked up). Once Bedrock may have been called, the
+read stays counted, so the daily budget is a hard ceiling on paid reads however often a read fails and is retried.
 """
 
 from __future__ import annotations
@@ -10,7 +15,7 @@ import traceback
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
-from home_api.clock import iso
+from home_api.clock import iso, parse_iso
 from home_api.errors import ApiError
 from home_api.importer import ai, limits, photos, proposals, scale
 from home_api.importer.jpeg import jpeg_size
@@ -20,6 +25,9 @@ if TYPE_CHECKING:
     from home_api.services import Services
 
 JobType = Literal["plan", "room"]
+
+STOPPED = ("worker_timeout", "Reading stopped before it finished. Try again.")
+BROKE = ("internal_error", "Something went wrong while reading. Try again.")
 
 
 def new_id(prefix: str) -> str:
@@ -37,6 +45,7 @@ def ai_models(svc: Services) -> tuple[str, str, str]:
 
 
 def start_job(svc: Services, scan_id: str, job_type: JobType, job_input: dict[str, Any]) -> dict[str, Any]:
+    """Record the job and hand it to the worker. `job_input["day"]`: the day its daily AI read counts on."""
     now = iso(svc.clock.now())
     job: dict[str, Any] = {
         "id": new_id("j"),
@@ -60,20 +69,49 @@ def start_job(svc: Services, scan_id: str, job_type: JobType, job_input: dict[st
         )
     except Exception as exc:
         logger.warning("worker invoke failed", extra={"errorType": type(exc).__name__})
-        _finish(svc, job, error=("internal_error", "Lumen could not start reading. Try again."))
-        raise ApiError(503, "worker_unavailable", "Lumen could not start reading. Try again.") from exc
+        message = "Lumen could not start reading. Try again."
+        _fail(svc, job, job_input, ("worker_unavailable", message), expect="queued", refund=True)
+        raise ApiError(503, "worker_unavailable", message) from exc
     return job
 
 
-def _finish(svc: Services, job: dict[str, Any], *, error: tuple[str, str] | None = None) -> None:
+def _fail(
+    svc: Services,
+    job: dict[str, Any],
+    job_input: dict[str, Any],
+    error: tuple[str, str],
+    *,
+    expect: str,
+    refund: bool,
+) -> bool:
+    """Mark the job failed with a specific code, only while its stored status is still `expect` (so a job fails at
+    most once). `refund`: give its daily AI read back; only when no model call can have been paid for."""
     job["updatedAt"] = iso(svc.clock.now())
-    if error:
-        job["status"] = "failed"
-        job["error"] = {"code": error[0], "message": error[1]}
-        job["result"] = None
-    else:
-        job["status"] = "done"
-    svc.imports.save_job(job)
+    job["status"] = "failed"
+    job["error"] = {"code": error[0], "message": error[1]}
+    job["result"] = None
+    if not svc.imports.save_job(job, expect=expect):
+        return False
+    day = job_input.get("day")
+    if refund and isinstance(day, str):
+        svc.imports.give_back_daily_read(day)
+    return True
+
+
+def expire_if_stale(svc: Services, job: dict[str, Any]) -> dict[str, Any]:
+    """A job queued or running far longer than the worker may run has lost its worker (Lambda stopped it at its
+    time limit, or the invoke never arrived): fail it with `worker_timeout`. Only a job still queued (never picked
+    up, so no model call) gives its daily read back; a running one may already have called Bedrock."""
+    if job["status"] not in ("queued", "running"):
+        return job
+    if svc.clock.now() - parse_iso(job["updatedAt"]) < limits.JOB_STALE_SECONDS:
+        return job
+    stale = dict(job)
+    job_input = svc.imports.get_job_input(job["id"]) or {}
+    if _fail(svc, stale, job_input, STOPPED, expect=job["status"], refund=job["status"] == "queued"):
+        logger.warning("import job lost its worker", extra={"jobId": job["id"], "was": job["status"]})
+        return stale
+    return svc.imports.get_job(job["id"]) or job
 
 
 def run_job(svc: Services, job_id: str, time_left: Callable[[], float], client_factory: ai.ClientFactory) -> None:
@@ -86,13 +124,14 @@ def run_job(svc: Services, job_id: str, time_left: Callable[[], float], client_f
     job["updatedAt"] = iso(svc.clock.now())
     if not svc.imports.save_job(job, expect="queued"):
         return
+    progress = {"ai": False}  # set just before the first model call: after that a failure keeps the read counted
     try:
-        _run(svc, job, job_input, time_left, client_factory)
+        _run(svc, job, job_input, time_left, client_factory, progress)
     except Exception as exc:
         # Where it failed, but not the message: an exception's text can carry request details.
         where = traceback.format_list(traceback.extract_tb(exc.__traceback__)[-6:])
         logger.error("import job failed", extra={"errorType": type(exc).__name__, "jobId": job_id, "where": where})
-        _finish(svc, job, error=("internal_error", "Something went wrong. Try again."))
+        _fail(svc, job, job_input, BROKE, expect="running", refund=not progress["ai"])
 
 
 def _run(
@@ -101,17 +140,24 @@ def _run(
     job_input: dict[str, Any],
     time_left: Callable[[], float],
     client_factory: ai.ClientFactory,
+    progress: dict[str, bool],
 ) -> None:
     models = ai_models(svc)
     bucket = svc.photos
     images: list[bytes] = []
     for object_key in job_input["keys"]:
         data = bucket.read(object_key)
-        if data is None or jpeg_size(data) is None:
-            _finish(svc, job, error=("no_photo", "A picture is missing. Take it again."))
+        if data is None:
+            missing = ("no_photo", "A picture is missing. Take it again.")
+            _fail(svc, job, job_input, missing, expect="running", refund=True)
+            return
+        if jpeg_size(data) is None:
+            broken = ("bad_photo", "A picture could not be opened. Add it again.")
+            _fail(svc, job, job_input, broken, expect="running", refund=True)
             return
         images.append(data)
 
+    progress["ai"] = True
     if job["type"] == "plan":
         size = jpeg_size(images[0])
         assert size is not None
@@ -174,10 +220,17 @@ def _run(
         extra={"jobId": job["id"], "type": job["type"], "model": outcome.model, **job["usage"]},
     )
     if result is None:
-        _finish(svc, job, error=(outcome.error_code or "ai_unreadable", outcome.error_message or "Try again."))
+        error = (outcome.error_code or "ai_unreadable", outcome.error_message or "Try again.")
+        # Free only when no model call was made (out of time before the first) or the model refused us outright
+        # (not switched on): timeouts, throttles and unreadable answers come after calls that may be billed.
+        unpaid = outcome.usage.calls == 0 and (outcome.attempts == 0 or outcome.error_code == "ai_not_connected")
+        _fail(svc, job, job_input, error, expect="running", refund=unpaid)
         return
     job["result"] = result
-    _finish(svc, job)
+    job["status"] = "done"
+    job["updatedAt"] = iso(svc.clock.now())
+    if not svc.imports.save_job(job, expect="running"):
+        return  # already marked as lost (worker_timeout) by a status poll
     if job["type"] == "room":
         # The photos have done their job: delete them now rather than waiting for the 30-day rule.
         bucket.delete(list(job_input["keys"]))

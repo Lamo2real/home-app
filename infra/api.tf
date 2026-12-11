@@ -102,6 +102,7 @@ resource "aws_lambda_function" "api" {
       APP_VERSION             = var.app_version
       IMPORT_BUCKET           = aws_s3_bucket.import.bucket
       IMPORT_WORKER_FUNCTION  = aws_lambda_function.import.function_name
+      IMPORT_AI_READS_PER_DAY = tostring(var.import_ai_reads_per_day)
       POWERTOOLS_SERVICE_NAME = "home-api"
       POWERTOOLS_LOG_LEVEL    = "INFO"
     }
