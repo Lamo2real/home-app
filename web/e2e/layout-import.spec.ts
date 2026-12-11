@@ -315,7 +315,7 @@ async function openPlan(page: Page, info: TestInfo) {
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
   if (isPhone(info)) {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
+    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
   }
 }
 
@@ -503,7 +503,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await shot(page, info, '6-underlay');
   if (isPhone(info)) {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
+    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
   }
   await page.getByRole('button', { name: 'Undo / go back to my old layout' }).click();
   await expect.poll(async () => (await layoutOf(page)).walls.length).toBe(SAMPLE.walls.length);

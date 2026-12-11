@@ -209,7 +209,7 @@ test('a plan picture to trace starts centred on the home and moves by exact cm',
   // Move it with the exact fields under "Your own floor plan".
   if (isPhone(info)) {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
+    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
   }
   const move = page.getByRole('group', { name: 'Move the picture' });
   await move.scrollIntoViewIfNeeded();

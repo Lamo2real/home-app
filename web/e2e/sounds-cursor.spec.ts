@@ -120,7 +120,7 @@ test.describe('the cursor is always the default arrow', () => {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
     await expect(async () => {
       await page.locator('[data-hit="wall"]').first().click({ force: true });
-      if (await expand.isVisible()) await expand.click();
+      if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 30_000 });
     expect(await cursorOf(length)).toBe('text');
