@@ -205,7 +205,9 @@ def test_overview(svc: Services) -> None:
     assert status == 200
     assert body["aiConnected"] is True  # nothing to set up in the app: the worker's IAM role is the credential
     assert body["underlay"] is None
-    assert body["limits"]["scansPerDay"] == 5
+    assert body["limits"]["aiReadsPerDay"] == limits.AI_READS_PER_DAY == 40
+    assert body["aiReadsToday"] == 0
+    assert body["aiReadsResetAt"] == "2026-12-11T00:00:00.000Z"
     assert body["limits"]["photosPerScan"] == 60
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
@@ -242,15 +244,183 @@ def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
     assert svc.imports.ai_off_at() == clock.now()
 
 
-def test_five_scans_a_day(svc: Services, clock: Any) -> None:
-    for _ in range(5):
-        new_scan()
-    status, body, _ = call(event("POST", "/api/import/scans", claims=USER, body={}))
-    assert (status, body["error"]["code"]) == (429, "daily_limit")
+def reads_today() -> int:
     _, over, _ = call(event("GET", "/api/import", claims=USER))
-    assert over["scansToday"] == 5
+    return int(over["aiReadsToday"])
+
+
+def test_creating_scans_is_free(svc: Services) -> None:
+    """The owner was locked out by "That is all the home scans for today" after a few page visits: creating a
+    scan no longer takes anything from the day."""
+    for _ in range(limits.AI_READS_PER_DAY + 5):
+        new_scan()
+    assert reads_today() == 0
+
+
+def test_a_read_holds_a_daily_slot_and_keeps_it_when_done(svc: Services) -> None:
+    scan_id = new_scan()
+    job_id = start_plan(svc, scan_id)
+    assert reads_today() == 1  # held from the start of the read
+    assert run(svc, job_id, Stub([tool_answer("submit_plan", plan_data())]))["status"] == "done"
+    assert reads_today() == 1
+    room_job, _ = start_room(svc, scan_id, count=1)
+    assert reads_today() == 2
+    assert run(svc, room_job, Stub([tool_answer("submit_room", room_data())]))["status"] == "done"
+    assert reads_today() == 2
+
+
+def test_the_daily_budget(svc: Services, clock: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    monkeypatch.setattr(svc, "settings", replace(svc.settings, import_ai_reads_per_day=2))
+    scan_id = new_scan()
+    for _ in range(2):
+        run(svc, start_plan(svc, scan_id), Stub([tool_answer("submit_plan", plan_data())]))
+    other = new_scan()  # a new scan does not get around it
+    plan = upload(svc, other, "plan", make_jpeg(1000, 800))
+    path = f"/api/import/scans/{other}/plan-read"
+    status, out, _ = call(event("POST", path, claims=USER, body={"photoId": plan}))
+    assert (status, out["error"]["code"]) == (429, "daily_limit")
+    _, scan, _ = call(event("GET", f"/api/import/scans/{other}", claims=USER))
+    assert scan["scan"]["planReads"] == 0  # the scan's own read was given back
+    photo = upload(svc, other, "photo", make_jpeg(100, 80))
+    status, out, _ = call(
+        event("POST", f"/api/import/scans/{other}/room-read", claims=USER, body={"room": ROOM, "photoIds": [photo]})
+    )
+    assert (status, out["error"]["code"]) == (429, "daily_limit")
+    _, over, _ = call(event("GET", "/api/import", claims=USER))
+    assert (over["aiReadsToday"], over["limits"]["aiReadsPerDay"]) == (2, 2)
+    # Midnight UTC: a new day.
     clock.advance(86400)
-    assert new_scan().startswith("s_")
+    assert reads_today() == 0
+    assert call(event("POST", path, claims=USER, body={"photoId": plan}))[0] == 202
+
+
+def test_reads_per_day_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TABLE_NAME", TABLE)
+    for value, want in [("25", 25), (None, 40), ("", 40), ("0", 40), ("abc", 40), ("100000", 40), ("1000", 1000)]:
+        if value is None:
+            monkeypatch.delenv("IMPORT_AI_READS_PER_DAY", raising=False)
+        else:
+            monkeypatch.setenv("IMPORT_AI_READS_PER_DAY", value)
+        assert Settings.from_env().import_ai_reads_per_day == want, value
+
+
+def test_a_read_that_may_have_called_the_model_stays_counted(svc: Services) -> None:
+    """Timed out, throttled, unreachable, unreadable, a crash after a call: Bedrock may have billed them, so the
+    read stays counted and the daily budget stays a hard ceiling on paid reads."""
+    req = httpx2.Request("POST", BEDROCK)
+    bad = tool_answer("submit_plan", {"walls": "nope"})
+    cases: list[tuple[list[Any], str]] = [
+        ([anthropic.APITimeoutError(request=req)], "ai_timeout"),
+        ([anthropic.RateLimitError("ThrottlingException", response=httpx2.Response(429, request=req), body=None)],
+         "ai_busy"),
+        ([anthropic.APIConnectionError(request=req)], "ai_unavailable"),
+        ([bad, bad, bad], "ai_unreadable"),
+        ([RuntimeError("boom")], "internal_error"),
+        ([bad, denied()], "ai_not_connected"),  # the escalation model refused after a paid answer
+    ]  # fmt: skip
+    for n, (answers, code) in enumerate(cases, start=1):
+        job = run(svc, start_plan(svc, new_scan()), Stub(answers))
+        assert (job["status"], job["error"]["code"]) == ("failed", code)
+        assert reads_today() == n, code
+
+
+def test_ai_not_switched_on_gives_the_slot_back(svc: Services) -> None:
+    """Bedrock refused the first call outright: nothing was billed."""
+    job = run(svc, start_plan(svc, new_scan()), Stub([denied()]))
+    assert (job["error"]["code"], reads_today()) == ("ai_not_connected", 0)
+
+
+def test_a_read_that_keeps_failing_cannot_call_the_model_past_the_daily_budget(
+    svc: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Try again in a loop on a plan the AI cannot read: the day's budget stops it, with no model calls after."""
+    from dataclasses import replace
+
+    monkeypatch.setattr(svc, "settings", replace(svc.settings, import_ai_reads_per_day=3))
+    bad = tool_answer("submit_plan", {"walls": "nope"})
+    calls = 0
+    for _ in range(3):
+        stub = Stub([bad, bad, bad])
+        run(svc, start_plan(svc, new_scan()), stub)
+        calls += len(stub.calls)
+    scan_id = new_scan()
+    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    status, out, _ = call(event("POST", f"/api/import/scans/{scan_id}/plan-read", claims=USER, body={"photoId": plan}))
+    assert (status, out["error"]["code"], calls, reads_today()) == (429, "daily_limit", 9, 3)
+
+
+def test_no_time_left_gives_the_slot_back(svc: Services) -> None:
+    job = run(svc, start_plan(svc, new_scan()), Stub([]), seconds=30)
+    assert (job["error"]["code"], reads_today()) == ("ai_timeout", 0)
+
+
+def test_missing_or_broken_upload_gives_the_slot_back(svc: Services) -> None:
+    scan_id = new_scan()
+    job_id, ids = start_room(svc, scan_id, count=1)
+    svc.photos.delete([photos.key(scan_id, "photo", ids[0])])
+    assert (run(svc, job_id, Stub([]))["error"]["code"], reads_today()) == ("no_photo", 0)
+    job_id, ids = start_room(svc, scan_id, count=1)
+    svc.photos._s3.put_object(Bucket=IMPORT_BUCKET, Key=photos.key(scan_id, "photo", ids[0]), Body=b"not a jpeg")
+    assert (run(svc, job_id, Stub([]))["error"]["code"], reads_today()) == ("bad_photo", 0)
+
+
+def test_worker_start_failure_gives_the_slot_back(svc: Services) -> None:
+    scan_id = new_scan()
+    plan = upload(svc, scan_id, "plan", make_jpeg(100, 80))
+    svc.lambdas.fail = True  # type: ignore[attr-defined]
+    status, out, _ = call(event("POST", f"/api/import/scans/{scan_id}/plan-read", claims=USER, body={"photoId": plan}))
+    assert (status, out["error"]["code"]) == (503, "worker_unavailable")
+    assert reads_today() == 0
+    # The job is stored failed with its reason, not left queued.
+    job_id = next(iter(_job_ids(svc)))
+    assert svc.imports.get_job(job_id)["error"]["code"] == "worker_unavailable"  # type: ignore[index]
+
+
+def _job_ids(svc: Services) -> list[str]:
+    items = svc.imports._db.scan(TableName=TABLE)["Items"]
+    return [i["pk"]["S"].removeprefix("JOB#") for i in items if i["pk"]["S"].startswith("JOB#")]
+
+
+def test_a_job_that_lost_its_worker_fails_and_gives_the_slot_back(svc: Services, clock: Any) -> None:
+    job_id = start_plan(svc, new_scan())
+    clock.advance(limits.JOB_STALE_SECONDS - 1)
+    _, body, _ = call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
+    assert body["job"]["status"] == "queued" and reads_today() == 1
+    clock.advance(1)
+    _, body, _ = call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
+    assert (body["job"]["status"], body["job"]["error"]["code"]) == ("failed", "worker_timeout")
+    assert reads_today() == 0
+    call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
+    assert reads_today() == 0  # given back once
+    # A late worker does nothing with it.
+    stub = Stub([tool_answer("submit_plan", plan_data())])
+    assert run(svc, job_id, stub)["status"] == "failed" and stub.calls == []
+
+
+def test_a_running_job_that_lost_its_worker_keeps_its_slot(svc: Services, clock: Any) -> None:
+    """Lambda stopped the worker mid-read: it may already have called the model, so the read stays counted."""
+    job_id = start_plan(svc, new_scan())
+    job = svc.imports.get_job(job_id)
+    assert job is not None
+    job["status"] = "running"
+    assert svc.imports.save_job(job, expect="queued")
+    clock.advance(limits.JOB_STALE_SECONDS)
+    _, body, _ = call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
+    assert (body["job"]["status"], body["job"]["error"]["code"]) == ("failed", "worker_timeout")
+    assert reads_today() == 1
+
+
+def test_a_slot_given_back_on_a_new_day_stays_on_its_own_day(svc: Services, clock: Any) -> None:
+    """A read started just before midnight that fails after it gives back yesterday's slot, not today's."""
+    clock.advance(86400 - (clock.now() % 86400) - 10)
+    job_id = start_plan(svc, new_scan())
+    clock.advance(20)
+    run(svc, start_plan(svc, new_scan()), Stub([tool_answer("submit_plan", plan_data())]))
+    assert reads_today() == 1
+    run(svc, job_id, Stub([denied()]))
+    assert reads_today() == 1
 
 
 def test_upload_urls_are_presigned_for_jpeg_and_exact_size(svc: Services) -> None:
@@ -448,12 +618,12 @@ def test_api_errors_fail_without_escalating(svc: Services, clock: Any) -> None:
             anthropic.BadRequestError("on-demand throughput isn't supported", response=res(400), body=None),
             "ai_unavailable",
         ),
-        (anthropic.RateLimitError("ThrottlingException", response=res(429), body=None), "ai_unavailable"),
+        (anthropic.RateLimitError("ThrottlingException", response=res(429), body=None), "ai_busy"),
         (anthropic.InternalServerError("boom", response=res(503), body=None), "ai_unavailable"),
-        (anthropic.APITimeoutError(request=req), "ai_unavailable"),
+        (anthropic.APITimeoutError(request=req), "ai_timeout"),
     ]
     for exc, code in cases:
-        clock.advance(86400)  # a new day: scans left, and the AI is on again
+        clock.advance(86400)  # the AI is on again
         job_id = start_plan(svc, new_scan())
         stub = Stub([exc])
         job = run(svc, job_id, stub)
@@ -464,7 +634,7 @@ def test_no_time_left_fails_without_calling(svc: Services) -> None:
     job_id = start_plan(svc, new_scan())
     stub = Stub([])
     job = run(svc, job_id, stub, seconds=30)
-    assert (job["status"], job["error"]["code"], stub.calls) == ("failed", "ai_unavailable", [])
+    assert (job["status"], job["error"]["code"], stub.calls) == ("failed", "ai_timeout", [])
 
 
 def test_call_timeouts_stay_inside_the_worker_limit(svc: Services) -> None:

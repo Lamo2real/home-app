@@ -12,7 +12,7 @@ from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import limits, photos
 from home_api.importer.ai import NOT_ENABLED
-from home_api.importer.jobs import ai_ready, new_id, scan_or_404, start_job
+from home_api.importer.jobs import ai_ready, expire_if_stale, new_id, scan_or_404, start_job
 from home_api.importer.jpeg import jpeg_size
 from home_api.importer.proposals import CEILING_CM, DEFAULT_CEILING_CM, MAX_COORD_CM
 from home_api.models import MAX_ROOM_CORNERS, LayoutId, LayoutName, RoomArchetype
@@ -96,9 +96,9 @@ def _parse[M: BaseModel](model: type[M]) -> M:
         raise ApiError(400, "invalid_request", _first_error(exc)) from exc
 
 
-def _limits() -> dict[str, int]:
+def _limits(svc: Services) -> dict[str, int]:
     return {
-        "scansPerDay": limits.SCANS_PER_DAY,
+        "aiReadsPerDay": svc.settings.import_ai_reads_per_day,
         "planReadsPerScan": limits.PLAN_READS_PER_SCAN,
         "roomReadsPerScan": limits.ROOM_READS_PER_SCAN,
         "photosPerScan": limits.PHOTOS_PER_SCAN,
@@ -141,8 +141,9 @@ def overview() -> dict[str, Any]:
     svc = get_services()
     return {
         "aiConnected": ai_ready(svc),
-        "limits": _limits(),
-        "scansToday": svc.imports.scans_today(),
+        "limits": _limits(svc),
+        "aiReadsToday": svc.imports.reads_today(),
+        "aiReadsResetAt": iso(svc.imports.reset_at()),
         "costHint": limits.COST_HINT,
         "underlay": _underlay(svc),
     }
@@ -150,11 +151,26 @@ def overview() -> dict[str, Any]:
 
 @router.post("/api/import/scans")
 def create_scan() -> Response[str]:
+    """Free: a scan only groups uploads and reads. The daily budget counts AI reads, not scans."""
     claims(router)
     svc = get_services()
-    if not svc.imports.take_daily_scan():
-        raise ApiError(429, "daily_limit", "That is enough scans for today. Try again tomorrow.")
     return json_response(201, {"scan": svc.imports.create_scan(new_id("s"))})
+
+
+def _start_read(
+    svc: Services, scan_id: str, job_type: Literal["plan", "room"], counter: str, job_input: dict[str, Any]
+) -> dict[str, Any]:
+    """Hold one of today's AI reads, then start the job. Both are given back when the worker cannot be started;
+    a job that fails later gives the daily read back itself only if no model call was made (importer/jobs.py)."""
+    day = svc.imports.take_daily_read(svc.settings.import_ai_reads_per_day)
+    if day is None:
+        svc.imports.give_back(scan_id, counter, 1)
+        raise ApiError(429, "daily_limit", "That is all the AI reads for today. More after midnight (UTC).")
+    try:
+        return start_job(svc, scan_id, job_type, {**job_input, "day": day})
+    except ApiError:
+        svc.imports.give_back(scan_id, counter, 1)
+        raise
 
 
 @router.get("/api/import/scans/<scan_id>")
@@ -212,12 +228,7 @@ def plan_read(scan_id: str) -> Response[str]:
         job_input["scale"] = {"pxLength": req.scale.px_length, "cm": req.scale.cm}
     if req.page is not None and req.page.usable():
         job_input["page"] = {"widthMm": req.page.width_mm, "heightMm": req.page.height_mm}
-    try:
-        job = start_job(svc, scan_id, "plan", job_input)
-    except ApiError:
-        svc.imports.give_back(scan_id, "planReads", 1)
-        raise
-    return json_response(202, {"job": job})
+    return json_response(202, {"job": _start_read(svc, scan_id, "plan", "planReads", job_input)})
 
 
 @router.post("/api/import/scans/<scan_id>/room-read")
@@ -239,12 +250,8 @@ def room_read(scan_id: str) -> Response[str]:
     if not svc.imports.take(scan_id, "roomReads", 1, limits.ROOM_READS_PER_SCAN):
         raise ApiError(429, "room_read_limit", "That is enough room reads for this scan. Start a new scan.")
     room = {"id": req.room.id, "name": req.room.name, "archetype": req.room.archetype, "polygon": poly}
-    try:
-        job = start_job(svc, scan_id, "room", {"keys": keys, "room": room, "ceilingCm": req.ceiling_cm})
-    except ApiError:
-        svc.imports.give_back(scan_id, "roomReads", 1)
-        raise
-    return json_response(202, {"job": job})
+    job_input = {"keys": keys, "room": room, "ceilingCm": req.ceiling_cm}
+    return json_response(202, {"job": _start_read(svc, scan_id, "room", "roomReads", job_input)})
 
 
 def _area(poly: list[list[float]]) -> float:
@@ -256,10 +263,11 @@ def get_job(job_id: str) -> dict[str, Any]:
     claims(router)
     if not photos.ID_PATTERN.match(job_id) or not job_id.startswith("j_"):
         raise ApiError(404, "no_job", "That job was not found.")
-    job = get_services().imports.get_job(job_id)
+    svc = get_services()
+    job = svc.imports.get_job(job_id)
     if job is None:
         raise ApiError(404, "no_job", "That job was not found.")
-    return {"job": job}
+    return {"job": expire_if_stale(svc, job)}
 
 
 @router.delete("/api/import/scans/<scan_id>/photos")

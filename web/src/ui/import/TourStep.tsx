@@ -1,10 +1,10 @@
 import { Camera, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
-import type { HomeLayout } from '../../../../shared/contract';
+import { useEffect, useState } from 'react';
+import type { LayoutRoom } from '../../../../shared/contract';
 import { importErrorText, type RoomResult } from '../../lib/layoutImport';
 import { roomWord, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
-import { MiniPlan } from './MiniPlan';
+import { MiniPlan, type MiniLayout } from './MiniPlan';
 import type { Picture } from './PlanImage';
 
 /**
@@ -18,23 +18,38 @@ export type RoomJob =
 
 type Taken = { url: string; photoId: string };
 
+/** A place in the tour: room index and shot index. */
+export type TourAt = { room: number; shot: number };
+/** What the tour needs of the home: the rooms (names for the words) and the walls for the small plan. */
+export type TourLayout = {
+  rooms: readonly Pick<LayoutRoom, 'id' | 'name' | 'archetype' | 'polygon'>[];
+  walls: MiniLayout['walls'];
+};
+
 /**
  * The photo tour (docs/LAYOUT-IMPORT.md, step 3): one room at a time, one shot at a time, with a small
  * plan showing where to stand and which way to point. The phone's camera opens straight away; a
- * computer picks a file. Every shot can be skipped or taken again.
+ * computer picks a file. Every shot can be skipped or taken again. The phone page (/snap, docs/LAYOUT-IMPORT.md
+ * "Phone camera") shows this same tour: it starts where the tour got to and says where it is with `onMove`.
  */
 export function TourStep(p: {
-  layout: HomeLayout;
+  layout: TourLayout;
   tour: RoomShots[];
   prepare: (file: Blob) => Promise<Picture>;
-  upload: (blob: Blob) => Promise<string>;
+  upload: (blob: Blob, at: TourAt) => Promise<string>;
   onRoomDone: (roomId: string, photoIds: string[]) => void;
-  jobs: Record<string, RoomJob>;
+  jobs?: Record<string, RoomJob>;
   onFinish: (stoppedEarly: boolean) => void;
+  start?: TourAt;
+  /** Photos already taken (by the phone), keyed `room:shot`: shown and sent with their room like the rest. */
+  given?: Record<string, Taken>;
+  onMove?: (at: TourAt) => void;
 }) {
-  const [ri, setRi] = useState(0);
-  const [si, setSi] = useState(0);
-  const [taken, setTaken] = useState<Record<string, Taken>>({});
+  const [ri, setRi] = useState(p.start?.room ?? 0);
+  const [si, setSi] = useState(p.start?.shot ?? 0);
+  const { onMove } = p;
+  useEffect(() => { onMove?.({ room: ri, shot: si }); }, [onMove, ri, si]);
+  const [taken, setTaken] = useState<Record<string, Taken>>(() => ({ ...p.given }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,9 +84,9 @@ export function TourStep(p: {
     setError(null);
     try {
       const pic = await p.prepare(file);
-      const photoId = await p.upload(pic.blob);
+      const photoId = await p.upload(pic.blob, { room: ri, shot: si });
       setTaken((t) => {
-        if (t[key]) URL.revokeObjectURL(t[key]!.url);
+        if (t[key]?.url.startsWith('blob:')) URL.revokeObjectURL(t[key]!.url);
         return { ...t, [key]: { url: pic.url, photoId } };
       });
       playSound('success');

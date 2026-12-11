@@ -1,4 +1,4 @@
-import type { Furniture, HomeLayout, LayoutRoom } from '../../../../shared/contract';
+import type { Furniture, LayoutRoom, Wall } from '../../../../shared/contract';
 import type { Point } from '../../lib/layout-edit';
 import type { Shot } from '../../lib/shot-planner';
 
@@ -10,6 +10,12 @@ function viewBoxFor(poly: Point[], pad = 0.8): string {
   return `${x0} ${y0} ${w} ${h}`;
 }
 
+/** What the small plan draws: room outlines and wall lines (a whole HomeLayout, or the phone's copy of the tour's plan). */
+export type MiniLayout = {
+  rooms: readonly Pick<LayoutRoom, 'id' | 'polygon'>[];
+  walls: readonly Pick<Wall, 'a' | 'b' | 'thickness'>[];
+};
+
 const pts = (poly: Point[]) => poly.map((p) => p.join(',')).join(' ');
 
 /**
@@ -17,8 +23,8 @@ const pts = (poly: Point[]) => poly.map((p) => p.join(',')).join(' ');
  * to point for a photo, or the furniture and lamps proposed for it. Plan metres, plan y down.
  */
 export function MiniPlan(p: {
-  layout: HomeLayout;
-  room: LayoutRoom;
+  layout: MiniLayout;
+  room: Pick<LayoutRoom, 'id' | 'polygon'>;
   shot?: Shot;
   furniture?: { key: string; f: Pick<Furniture, 'position' | 'rotation' | 'size'>; on: boolean; selected?: boolean }[];
   lamps?: { key: string; at: Point; on: boolean; selected?: boolean }[];
