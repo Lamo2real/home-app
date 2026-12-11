@@ -28,7 +28,7 @@ async function freeArea(page: Page) {
 
 async function openPanel(page: Page) {
   const expand = page.getByRole('button', { name: 'Expand the inspector' });
-  if (await expand.isVisible()) await expand.click();
+  if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
 }
 
 async function tool(page: Page, name: string) {

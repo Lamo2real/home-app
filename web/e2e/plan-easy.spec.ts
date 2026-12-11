@@ -147,3 +147,18 @@ test('phone: drawing walls keeps the sheet down, so every tap lands on the plan'
   await expect(page.locator('.plan-panel')).toHaveAttribute('data-open', 'true');
   await expect(page.getByLabel('Length', { exact: true })).toBeVisible();
 });
+
+test('a selection near the top is brought out from under the tool bar, whatever its height', async ({ page }) => {
+  const l = await layout(page);
+  const top = l.walls.map((w, i) => ({ i, y: Math.min(w.a[1], w.b[1]) })).sort((a, b) => a.y - b.y)[0]!.i;
+  const line = page.locator(`line.pl-hit[data-hit="wall"][data-i="${top}"]`);
+  const barBottom = async () => (await page.getByRole('toolbar', { name: 'Plan tools' }).boundingBox())!.y + (await page.getByRole('toolbar', { name: 'Plan tools' }).boundingBox())!.height;
+  // Pan the plan (a trackpad scroll) so that wall sits under the bar, then pick it.
+  const y0 = (await line.boundingBox())!.y;
+  const target = (await page.getByRole('toolbar', { name: 'Plan tools' }).boundingBox())!.y + 20;
+  await page.evaluate((dy) => document.querySelector('.plan-svg')!.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaX: 0.5, clientX: 200, clientY: 300, bubbles: true, cancelable: true })), y0 - target);
+  await page.waitForTimeout(200);
+  expect((await line.boundingBox())!.y).toBeLessThan(await barBottom());
+  await page.evaluate((index) => window.__lumenStore!.setPlanSelection({ type: 'wall', index }), top);
+  await expect.poll(async () => (await page.locator(`line.pl-hit[data-hit="wall"][data-i="${top}"]`).first().boundingBox())!.y, { timeout: 3000 }).toBeGreaterThanOrEqual(await barBottom());
+});
