@@ -184,6 +184,11 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
     }
     if (path === '/import/underlay' && req.method() === 'DELETE') { underlay = null; return r.fulfill({ json: { ok: true } }); }
     if (path === '/import/scans/s_test/photos') return r.fulfill({ json: { deleted: 3 } });
+    // The phone camera's QR code (e2e/phone-camera.spec.ts tests it): these tests use the computer's camera.
+    if (path === '/import/scans/s_test/pairing') {
+      if (req.method() === 'DELETE') return r.fulfill({ json: { stopped: true } });
+      return r.fulfill({ status: req.method() === 'POST' ? 201 : 200, json: { pairing: { code: 'AbCdEfGhIjKlMnOpQrSt_-', status: 'waiting', expiresAt: '2026-12-10T12:30:00.000Z', at: { room: 0, shot: 0 }, done: false, photos: [] } } });
+    }
     return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: path } } });
   });
   // S3: takes the PUTs (CORS preflight first) and serves the kept underlay back.
@@ -283,6 +288,12 @@ async function openPlan(page: Page, info: TestInfo) {
   }
 }
 
+/** Step 3 with this device's camera: a computer first offers the phone (a QR code), so it picks "this computer". */
+async function startTour(page: Page, info: TestInfo) {
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
+}
+
 function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -377,7 +388,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await shot(page, info, '2-applied');
 
   // Step 3: the photo tour. Doorway first, a plan with a dot and an arrow, one sentence.
-  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await startTour(page, info);
   const count = page.locator('.imp-tour-count');
   await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 5');
   await expect(page.locator('.imp-tour-say')).toHaveText(/^Stand in the living room doorway\. Point at the far (left|right) corner\.$/);
@@ -475,7 +486,7 @@ test('a failed room read says why, plays the error sound, and can be tried again
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Use this layout' }).click();
-  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await startTour(page, info);
   await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
@@ -503,14 +514,14 @@ test('a failed room read says why, plays the error sound, and can be tried again
   expect(errors).toEqual([]);
 });
 
-test('when every room read fails, the end says so', async ({ page }) => {
+test('when every room read fails, the end says so', async ({ page }, info) => {
   test.setTimeout(120_000);
   await deployed(page, { failRoomReads: 5 });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Use this layout' }).click();
-  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+  await startTour(page, info);
   await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();

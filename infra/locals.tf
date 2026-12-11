@@ -2,7 +2,8 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   app_origin = "https://${aws_cloudfront_distribution.site.domain_name}"
 
-  # CONTRACT.md section 7. Only health and the Hue OAuth callback are reachable without a Cognito token.
+  # CONTRACT.md section 7. Only health, the Hue OAuth callback and the phone camera's four /api/snap routes
+  # are reachable without a Cognito token.
   routes = {
     "GET /api/health"                  = false
     "GET /api/me"                      = true
@@ -29,5 +30,19 @@ locals {
     "GET /api/import/jobs/{id}"             = true
     "PUT /api/import/underlay"              = true
     "DELETE /api/import/underlay"           = true
+    "POST /api/import/scans/{id}/pairing"   = true
+    "GET /api/import/scans/{id}/pairing"    = true
+    "DELETE /api/import/scans/{id}/pairing" = true
   }
+
+  # The phone camera (docs/LAYOUT-IMPORT.md "Phone camera"): the phone has no sign-in. The pairing code in the
+  # body opens one scan's photo tour and nothing else; these routes get their own, lower throttle (api.tf).
+  snap_routes = [
+    "POST /api/snap/session",
+    "POST /api/snap/uploads",
+    "POST /api/snap/photos",
+    "POST /api/snap/progress",
+  ]
+  snap_throttle = { for k in local.snap_routes : k => { rate = var.snap_rate_limit, burst = var.snap_burst_limit } }
+  all_routes    = merge(local.routes, { for k in local.snap_routes : k => false })
 }
