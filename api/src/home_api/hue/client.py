@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 import httpx
@@ -35,13 +36,18 @@ class HueApiError(Exception):
 
 
 def retry_after(resp: httpx.Response) -> float | None:
-    """Seconds from a Retry-After header (the delay form; an HTTP date is ignored)."""
-    raw = resp.headers.get("retry-after", "").strip()
-    try:
-        value = float(raw)
-    except ValueError:
-        return None
-    return value if value > 0 else None
+    """Seconds to wait, from Retry-After (the delay form; an HTTP date is ignored) or, when Hue's daily
+    allowance is used up (X-RateLimit-Remaining: 0; 50 000 calls per 24 h), from X-RateLimit-Reset."""
+    waits: list[float] = []
+    for raw in (resp.headers.get("retry-after", ""),):
+        with contextlib.suppress(ValueError):
+            waits.append(float(raw.strip()))
+    remaining = resp.headers.get("x-ratelimit-remaining", "").split(",")[0].strip()
+    if remaining == "0":
+        with contextlib.suppress(ValueError):
+            waits.append(float(resp.headers.get("x-ratelimit-reset", "").split(",")[0].strip()))
+    good = [w for w in waits if w > 0]
+    return max(good) if good else None
 
 
 class HueClient:

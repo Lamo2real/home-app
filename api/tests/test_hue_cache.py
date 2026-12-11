@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from home_api.hue.cache import BACKOFF_FIRST, BACKOFF_MAX, FAST_SECONDS, SLOW_SECONDS, HueCache
+from home_api.hue.cache import BACKOFF_FIRST, BACKOFF_MAX, FAST_SECONDS, HueCache
 from home_api.services import Services
 from home_api.store import HOME_PK
 from tests.conftest import TABLE, USER, FakeClock, call, event, mock_clip, set_client, set_linked
@@ -26,14 +26,24 @@ def linked(svc: Services, clock: FakeClock, hue: respx.MockRouter) -> Services:
 
 
 def calls(hue: respx.MockRouter) -> dict[str, int]:
-    """GET calls per resource type so far."""
+    """How often each resource type was read from Hue so far. One GET /resource reads every type at once."""
     out: dict[str, int] = {}
     for c in hue.calls:
         path = c.request.url.path
-        if c.request.method == "GET" and path.startswith(CLIP):
+        if c.request.method != "GET" or c.request.headers.get("x-test-inner"):
+            continue  # the test mock building GET /resource from the per-type mocks
+        if path == CLIP.rstrip("/"):
+            for rtype in ALL:
+                out[rtype] = out.get(rtype, 0) + 1
+        elif path.startswith(CLIP):
             rtype = path[len(CLIP) :]
             out[rtype] = out.get(rtype, 0) + 1
     return out
+
+
+def hue_requests(hue: respx.MockRouter) -> int:
+    """Real GET calls to Hue (each counts against Hue's daily allowance)."""
+    return sum(1 for c in hue.calls if c.request.method == "GET" and not c.request.headers.get("x-test-inner"))
 
 
 def get_home() -> tuple[int, Any]:
@@ -65,14 +75,11 @@ def test_polls_within_two_seconds_do_not_call_hue(linked: Services, clock: FakeC
 def test_lights_refresh_fast_and_the_rest_slowly(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
     get_home()
     for _ in range(5):
-        clock.advance(5)  # the app's usual poll
+        clock.advance(FAST_SECONDS + 1)  # the app's usual poll
         assert get_home()[0] == 200
-    seen = calls(hue)
-    assert seen["light"] == seen["grouped_light"] == 6
-    assert all(seen[t] == 1 for t in ("room", "device", "scene", "zigbee_connectivity", "bridge"))
-    clock.advance(SLOW_SECONDS)
-    get_home()
-    assert calls(hue)["room"] == 2
+    # Each due poll is ONE call to Hue that reads everything (Hue counts calls, not bytes).
+    assert hue_requests(hue) == 6
+    assert calls(hue) == dict.fromkeys(ALL, 6)
 
 
 def test_cache_is_shared_between_containers(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
@@ -103,27 +110,26 @@ def test_a_light_command_makes_the_next_poll_fetch_lights(
     clock.advance(0.2)
     new_container(linked)  # the dirty mark is shared too
     get_home()
-    seen = calls(hue)
-    assert seen["light"] == seen["grouped_light"] == 2
-    assert seen["room"] == 1
+    assert calls(hue) == dict.fromkeys(ALL, 2)
+    assert hue_requests(hue) == 2
 
 
 def test_429_serves_the_last_snapshot_as_stale(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
     status, first = get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     hue.get(CLIP + "light").respond(429)
     status, body = get_home()
     assert status == 200
     assert body["stale"] is True
     assert body["lights"] == first["lights"]
     assert body["fetchedAt"] == first["fetchedAt"]
-    assert body["staleSince"] == "2026-12-10T12:00:05.000Z"
+    assert body["staleSince"] == "2026-12-10T12:00:07.000Z"
     assert body["retryInSeconds"] == BACKOFF_FIRST
 
 
 def test_no_one_calls_hue_during_the_back_off(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
     get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     light = hue.get(CLIP + "light").respond(429)
     get_home()
     before = light.call_count
@@ -157,7 +163,7 @@ def test_back_off_doubles_to_five_minutes_and_ends_on_success(
 
 def test_retry_after_is_respected(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
     get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     hue.get(CLIP + "light").respond(429, headers={"Retry-After": "90"})
     _, body = get_home()
     assert body["retryInSeconds"] == 90
@@ -178,13 +184,13 @@ def test_other_hue_errors_serve_stale_without_back_off(
     linked: Services, clock: FakeClock, hue: respx.MockRouter
 ) -> None:
     get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     light = hue.get(CLIP + "light")
     light.mock(side_effect=httpx.ConnectError("down"))
     status, body = get_home()
     assert (status, body["stale"]) == (200, True)
     assert "retryInSeconds" not in body
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     get_home()
     assert light.call_count == 3  # asked again: no back-off for a network error
 
@@ -194,7 +200,7 @@ def test_scene_recall_429_starts_the_back_off(linked: Services, clock: FakeClock
     hue.put(CLIP + "scene/s1").respond(429)
     status, body, _ = call(event("POST", "/api/hue/scenes/s1/recall", claims=USER))
     assert (status, body["error"]["code"]) == (503, "hue_rate_limited")
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     _, home = get_home()
     assert home["stale"] is True
     assert calls(hue)["light"] == 1
@@ -213,7 +219,7 @@ def test_command_rate_limited_starts_the_back_off(linked: Services, clock: FakeC
     )
     assert status == 200
     assert body["results"][0]["error"] == "rate_limited"
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     _, home = get_home()
     assert home["stale"] is True
     assert calls(hue)["light"] == 1
@@ -247,7 +253,7 @@ def test_unlink_drops_the_cache_in_every_container(linked: Services, clock: Fake
 
 def test_a_revoked_link_drops_the_cache(linked: Services, clock: FakeClock, hue: respx.MockRouter) -> None:
     get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     light = hue.get(CLIP + "light").respond(403)
     status, body = get_home()
     assert (status, body["error"]["code"]) == (409, "hue_not_linked")
@@ -271,7 +277,7 @@ def test_success_does_not_end_a_newer_back_off_from_another_container(
     linked: Services, clock: FakeClock, hue: respx.MockRouter
 ) -> None:
     get_home()
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     light = hue.get(CLIP + "light").respond(429)
     get_home()  # back-off 1
     clock.advance(BACKOFF_FIRST + 1)
@@ -301,6 +307,41 @@ def test_command_429_with_retry_after_is_not_retried_and_sets_the_back_off(
     )
     assert (status, body["results"][0]["error"]) == (200, "rate_limited")
     assert put.call_count == 1
-    clock.advance(5)
+    clock.advance(FAST_SECONDS + 1)
     _, home = get_home()
-    assert home["retryInSeconds"] == 115
+    assert home["retryInSeconds"] == 120 - (FAST_SECONDS + 1)
+
+
+def test_a_used_up_daily_allowance_waits_until_hue_resets_it(
+    linked: Services, clock: FakeClock, hue: respx.MockRouter
+) -> None:
+    """Hue allows 50 000 calls a day; with none left it says when the allowance comes back."""
+    get_home()
+    clock.advance(FAST_SECONDS + 1)
+    every = hue.get(CLIP.rstrip("/")).respond(
+        429,
+        headers={
+            "X-RateLimit-Limit": "50000, 50000;w=86400",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": "8632",
+        },
+    )
+    status, body = get_home()
+    assert (status, body["stale"], body["retryInSeconds"]) == (200, True, 8632)
+    before = every.call_count
+    clock.advance(BACKOFF_MAX + 1)  # far past the usual back-off: still quiet until the reset
+    assert get_home()[1]["stale"] is True
+    assert every.call_count == before
+
+
+def test_a_day_of_polling_stays_far_below_the_daily_allowance(
+    linked: Services, clock: FakeClock, hue: respx.MockRouter
+) -> None:
+    """A window polling every 5 s for an hour: at most one Hue call per FAST_SECONDS."""
+    get_home()
+    for _ in range(720):
+        clock.advance(5)
+        get_home()
+    per_day = hue_requests(hue) * 24
+    assert per_day <= 86_400 / FAST_SECONDS + 24
+    assert per_day < 20_000

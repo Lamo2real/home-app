@@ -125,13 +125,13 @@ def _hue_failure(exc: HueApiError) -> ApiError:
 def _fetch(rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
     """Fetch `rtypes` from Hue without bursts: the Hue cloud answers 429 to several calls at once.
 
-    More than two types due (a first load, or the slow ones are due): ONE call to `resource`, split by type.
-    Otherwise (the lights, every few seconds): one call per type, one after the other.
+    More than one type due: ONE call to `resource`, split by type (Hue counts every call against a daily
+    allowance of 50 000). A single type: one call.
     """
     svc = get_services()
     got: dict[str, list[dict[str, Any]]] = {}
     errors: list[HueApiError] = []
-    if len(rtypes) > 2:
+    if len(rtypes) > 1:
         try:
             everything = svc.hue.get_resources("")
         except HueApiError as exc:

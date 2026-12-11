@@ -350,8 +350,9 @@ Hue's cloud answered 429 and the app stopped at "Can't reach your home right now
 `GET /api/home` (§7) no longer asks Hue for all seven resource types on every call. A cache shared by every
 Lambda container (DynamoDB, `HOME#default` / `HUE#RES#<type>`, plus each warm container's memory) keeps:
 
-- `light` and `grouped_light`: asked again at most every 2 s, and on the next call after a light command
-  or scene recall (`HUE#DIRTY`);
+- `light` and `grouped_light`: asked again at most every 6 s, and on the next call after a light command
+  or scene recall (`HUE#DIRTY`); whatever is due is read in one call (`GET /clip/v2/resource`), because Hue
+  allows 50 000 calls per app per 24 h;
 - `room`, `device`, `scene`, `zigbee_connectivity`, `bridge`: asked again at most every 60 s.
 
 When Hue answers 429 (to a poll, a command or a scene recall), no container calls Hue for `GET /api/home`

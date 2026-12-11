@@ -70,14 +70,16 @@ All fetched 2026-12-10.
 
 Commands go one at a time, at least 100 ms apart (`grouped_light` counted the same), with one retry
 after 1 s on 429 or 503 (none when a 429's Retry-After asks for longer). A batch stops sending after 10 s (Lambda timeout 15 s); the rest fail with
-`timeout`. `GET /api/home` does not ask Hue on every call (CONTRACT.md v1.6): lights and grouped lights
-come from Hue at most every 2 s (sooner after a command), rooms, devices, scenes, connectivity and the
-bridge at most every 60 s, through a cache every Lambda container shares (DynamoDB `HUE#…` items under
-`HOME#default`, code in `api/src/home_api/hue/cache.py`). After a 429 nobody asks Hue for the home until
-the back-off ends (Retry-After, else 30 s doubling to 5 min); meanwhile the app gets the last good
-snapshot marked `stale` and shows "Hue is busy. Lights may be a few seconds behind." So however many
-windows and phones are open, Hue sees about two GETs every 2 s at most (plus one after each command)
-and five a minute.
+`timeout`. `GET /api/home` does not ask Hue on every call (CONTRACT.md v1.6): Hue allows each app **50 000 cloud
+calls per 24 hours** (`X-RateLimit-Limit: 50000;w=86400`), and on 2026-12-11 Lumen used them all up (windows
+left open all day, 7 calls per refresh). Now the lights come from Hue at most every 6 s (sooner after a
+command), the rest at most every 60 s, and whatever is due is read in ONE call (`GET /clip/v2/resource`),
+through a cache every Lambda container shares (DynamoDB `HUE#…` items under `HOME#default`, code in
+`api/src/home_api/hue/cache.py`). That is at most about 14 400 calls a day however many windows and phones
+are open. After a 429 nobody asks Hue for the home until the back-off ends: Retry-After, or with the daily
+allowance used up (`X-RateLimit-Remaining: 0`) `X-RateLimit-Reset`, else 30 s doubling to 5 min. Meanwhile
+the app gets the last good snapshot marked `stale` and shows "Hue is busy. Lights may be a few seconds
+behind."
 
 ## Secrets
 
