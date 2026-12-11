@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from home_api.importer import scale as scale_maths
 from home_api.importer.limits import FURNITURE_KINDS, LAMP_KINDS, MATERIALS, ROOM_ARCHETYPES
 from home_api.models import FIXTURE_FIELDS, LENGTH_RANGE, MAX_COORD, MAX_ROOM_CORNERS, MAX_ROOMS, MAX_WALLS
 
@@ -67,9 +68,22 @@ class RawRoomShape(_Raw):
     polygon: list[RawPoint]
 
 
+class RawDimension(_Raw):
+    text: str
+    ax: float = Field(allow_inf_nan=False)
+    ay: float = Field(allow_inf_nan=False)
+    bx: float = Field(allow_inf_nan=False)
+    by: float = Field(allow_inf_nan=False)
+
+
 class RawPlan(_Raw):
     walls: list[RawWall]
     rooms: list[RawRoomShape]
+    # The printed measurements and scale: what the API works the scale out from (importer/scale.py). The strict
+    # schema always sends them; the defaults only keep older answers valid.
+    dimensions: list[RawDimension] = Field(default_factory=list)
+    stated_scale: str | None = None
+    paper_size: str | None = None
     notes: str
 
 
@@ -161,6 +175,31 @@ PLAN_TOOL: dict[str, Any] = {
                         },
                     }
                 ),
+            },
+            "dimensions": {
+                "type": "array",
+                "description": (
+                    "Every printed measurement you can read clearly (e.g. '4.20', '420', '4,2 m', '4200', '13' 6\"'), "
+                    "with the two ends of the dimension line it belongs to (the tick marks or arrow heads), in "
+                    "pixels. Leave out any you are not sure of, and room areas like '12 m²'."
+                ),
+                "items": _obj(
+                    {
+                        "text": {"type": "string", "description": "Exactly as printed, with its unit if one is shown."},
+                        "ax": _NUM,
+                        "ay": _NUM,
+                        "bx": _NUM,
+                        "by": _NUM,
+                    }
+                ),
+            },
+            "stated_scale": {
+                "type": ["string", "null"],
+                "description": "A scale printed on the plan, e.g. '1:100', or null.",
+            },
+            "paper_size": {
+                "type": ["string", "null"],
+                "description": "A paper size printed on the plan (e.g. 'A3'), or null.",
             },
             "notes": {"type": "string", "description": "One short plain sentence about anything unclear, or empty."},
         }
@@ -271,9 +310,41 @@ def resized_size(width: int, height: int, max_edge: int = 2576, max_tokens: int 
     return lo, max(round(lo / aspect), 1)
 
 
-def plan_proposal(raw: RawPlan, width_px: int, height_px: int, cm_per_px: float) -> dict[str, Any]:
-    """Pixels of the image Claude saw → centimetres of the uploaded plan, clamped and flagged."""
+def plan_scale(
+    raw: RawPlan, width_px: int, height_px: int, page_mm: tuple[float, float] | None = None
+) -> dict[str, Any]:
+    """The plan result's `scale` block from what Claude read: printed dimensions (in the pixels Claude saw, moved
+    back to the uploaded image), a stated scale and the page's physical size."""
+    seen_w, seen_h = resized_size(width_px, height_px)
+    kx, ky = width_px / seen_w, height_px / seen_h
+    readings = [
+        scale_maths.Reading(d.text, (d.ax * kx, d.ay * ky), (d.bx * kx, d.by * ky)) for d in raw.dimensions[:200]
+    ]
+    doors = [o.width_px * (kx + ky) / 2 for w in raw.walls for o in w.openings if o.kind == "door"]
+    return scale_maths.find_scale(
+        readings=readings,
+        stated=raw.stated_scale,
+        paper=raw.paper_size,
+        page_mm=page_mm,
+        width_px=width_px,
+        height_px=height_px,
+        door_widths_px=doors,
+    )
+
+
+def plan_proposal(
+    raw: RawPlan, width_px: int, height_px: int, cm_per_px: float, scale: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Pixels of the image Claude saw → centimetres of the uploaded plan, clamped and flagged.
+
+    With `scale.source == "none"` the scale is only a first guess and the web always rescales the proposal with
+    the owner's line (`rescalePlan`), which applies the length ranges itself. So lengths that depend on the
+    scale (wall thickness, door and window widths, short walls) are left unclamped and not dropped here:
+    clamping at the guess and scaling afterwards would bend them for good. A wall whose thickness Claude did not
+    give is marked `thicknessDefault`: that thickness is not measured from the picture, so it is never rescaled.
+    """
     flags = Flags()
+    provisional = scale is not None and scale.get("source") == "none"
     seen_w, seen_h = resized_size(width_px, height_px)
     sx = width_px / seen_w * cm_per_px
     sy = height_px / seen_h * cm_per_px
@@ -294,20 +365,23 @@ def plan_proposal(raw: RawPlan, width_px: int, height_px: int, cm_per_px: float)
         a = point(w.ax, w.ay, f"{path}.a")
         b = point(w.bx, w.by, f"{path}.b")
         length = math.dist(a, b)
-        if length < MIN_WALL_CM:
+        if length < (1.0 if provisional else MIN_WALL_CM):
             flags.add(path, "dropped", "A wall was too short to be real.")
             continue
-        thick_default = DEFAULT_THICKNESS_CM[w.outer]
-        thickness = thick_default if w.thickness_px is None else w.thickness_px * s_len
-        thickness = _clamp(thickness, *WALL_THICKNESS_CM, flags, f"{path}.thicknessCm", "A wall thickness")
+        thickness = DEFAULT_THICKNESS_CM[w.outer] if w.thickness_px is None else w.thickness_px * s_len
+        if not provisional:
+            thickness = _clamp(thickness, *WALL_THICKNESS_CM, flags, f"{path}.thicknessCm", "A wall thickness")
         openings: list[dict[str, Any]] = []
         for j, o in enumerate(w.openings):
             opath = f"{path}.openings[{j}]"
             width = o.width_px * s_len
-            if width > length or width < OPENING_WIDTH_CM[0] / 2:
+            if width > length or (not provisional and width < OPENING_WIDTH_CM[0] / 2):
                 flags.add(opath, "dropped", f"A {o.kind} did not fit its wall.")
                 continue
-            width = _clamp(width, OPENING_WIDTH_CM[0], min(OPENING_WIDTH_CM[1], length), flags, opath, f"A {o.kind}")
+            if not provisional:
+                width = _clamp(
+                    width, OPENING_WIDTH_CM[0], min(OPENING_WIDTH_CM[1], length), flags, opath, f"A {o.kind}"
+                )
             at = _clamp(o.at_px * s_len, 0.0, length - width, flags, f"{opath}.atCm", f"A {o.kind} position")
             openings.append({"kind": o.kind, "atCm": _cm(at), "widthCm": _cm(width)})
         walls.append(
@@ -317,6 +391,7 @@ def plan_proposal(raw: RawPlan, width_px: int, height_px: int, cm_per_px: float)
                 "b": b,
                 "outer": w.outer,
                 "thicknessCm": _cm(thickness),
+                **({"thicknessDefault": True} if w.thickness_px is None else {}),
                 "openings": openings,
             }
         )
@@ -348,6 +423,7 @@ def plan_proposal(raw: RawPlan, width_px: int, height_px: int, cm_per_px: float)
         "units": "cm",
         "image": {"widthPx": width_px, "heightPx": height_px},
         "cmPerPx": round(cm_per_px, 6),
+        "scale": scale or scale_maths.owner_scale(cm_per_px),
         "walls": walls,
         "rooms": rooms,
         "flags": flags.items,

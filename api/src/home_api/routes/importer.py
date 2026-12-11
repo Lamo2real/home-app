@@ -44,9 +44,28 @@ class Scale(_Body):
     cm: Annotated[float, Field(gt=1, le=MAX_COORD_CM, allow_inf_nan=False)]
 
 
+PAGE_MM = (10.0, 5000.0)  # page sizes a stated scale can use: over 1 cm, at most 5 m a side
+
+
+class Page(_Body):
+    """The plan's physical page size (a PDF page from pdf.js, or an SVG with absolute units), in millimetres.
+
+    Any positive size is accepted; one outside PAGE_MM is ignored (the plan is read without it) rather than
+    refused, so an SVG exported 1:1 in real units or a huge custom PDF page can still be read.
+    """
+
+    width_mm: Annotated[float, Field(gt=0, allow_inf_nan=False, alias="widthMm")]
+    height_mm: Annotated[float, Field(gt=0, allow_inf_nan=False, alias="heightMm")]
+
+    def usable(self) -> bool:
+        return all(PAGE_MM[0] < v <= PAGE_MM[1] for v in (self.width_mm, self.height_mm))
+
+
 class PlanReadRequest(_Body):
     photo_id: Annotated[PhotoId, Field(alias="photoId")]
-    scale: Scale
+    # Optional: without it the scale is read from the plan (docs/LAYOUT-IMPORT.md "Scale from the plan").
+    scale: Scale | None = None
+    page: Page | None = None
 
 
 class RoomIn(_Body):
@@ -188,7 +207,11 @@ def plan_read(scan_id: str) -> Response[str]:
     _require_upload(svc, object_key)
     if not svc.imports.take(scan_id, "planReads", 1, limits.PLAN_READS_PER_SCAN):
         raise ApiError(429, "plan_read_limit", "That is enough plan reads for this scan. Start a new scan.")
-    job_input = {"keys": [object_key], "scale": {"pxLength": req.scale.px_length, "cm": req.scale.cm}}
+    job_input: dict[str, Any] = {"keys": [object_key]}
+    if req.scale is not None:
+        job_input["scale"] = {"pxLength": req.scale.px_length, "cm": req.scale.cm}
+    if req.page is not None and req.page.usable():
+        job_input["page"] = {"widthMm": req.page.width_mm, "heightMm": req.page.height_mm}
     try:
         job = start_job(svc, scan_id, "plan", job_input)
     except ApiError:

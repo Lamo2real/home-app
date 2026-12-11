@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { clampPx, lineLengthPx, type Px, type ScaleLine } from '../../lib/import-scale';
+import { metres } from '../../lib/import-scale';
 import type { PlanResult } from '../../lib/layoutImport';
 
-export type Picture = { blob: Blob; width: number; height: number; url: string };
+/** `pageMm`: the page's size on paper (a PDF page, or an SVG in real units), sent with the read for a printed 1:100. */
+export type Picture = { blob: Blob; width: number; height: number; url: string; pageMm?: [number, number] };
 
 /** Image pixels per screen pixel of an SVG drawn at the picture's own size (to keep handles 48 px). */
 function usePxPerScreen(w: number) {
@@ -127,6 +129,18 @@ export function ProposalCanvas(p: {
         const cx = px(xs.reduce((a, b) => a + b, 0) / xs.length), cy = px(ys.reduce((a, b) => a + b, 0) / ys.length);
         return <text key={r.id} x={cx} y={cy} className="imp-prop-label" fontSize={15 * k} pointerEvents="none">{p.names[r.id] ?? r.name}</text>;
       })}
+      {/* The printed measurement the scale was read from, so the owner can see which one it was. */}
+      {plan.scale?.source === 'dimensions' && plan.scale.example && (() => {
+        const { a, b, cm } = plan.scale.example;
+        return (
+          <g className="imp-prop-measure" data-testid="scale-measure" pointerEvents="none">
+            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="imp-scale-halo" strokeWidth={7 * k} />
+            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="imp-scale-line" strokeWidth={3 * k} />
+            {[a, b].map((e, i) => <circle key={i} cx={e[0]} cy={e[1]} r={5 * k} className="imp-scale-knob" />)}
+            <text x={(a[0] + b[0]) / 2} y={(a[1] + b[1]) / 2 - 10 * k} className="imp-prop-label" fontSize={14 * k}>{metres(cm)}</text>
+          </g>
+        );
+      })()}
     </svg>
   );
 }

@@ -378,7 +378,8 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
         {"kind": "window", "atCm": 850.0, "widthCm": 150.0},
     ]
     assert r["walls"][1]["b"] == [1000.0, 800.0]  # x and y clamped to the image
-    assert r["walls"][1]["thicknessCm"] == 25.0  # unknown thickness: outer-wall default
+    assert r["walls"][1]["thicknessCm"] == 25.0  # unknown thickness: outer-wall default, marked as such
+    assert r["walls"][1]["thicknessDefault"] is True and "thicknessDefault" not in w1
     assert r["rooms"] == [
         {"id": "r1", "name": "Living room", "archetype": "living_room",
          "polygon": [[0.0, 0.0], [600.0, 0.0], [600.0, 450.0], [0.0, 450.0]]}

@@ -8,14 +8,15 @@
 export const MAX_SIDE = 2048;
 export const JPEG_QUALITY = 0.86;
 
-/** Kinds of file the picker takes: any picture, HEIC (where the browser can open it), and PDF (page 1). */
-export const ACCEPT = 'image/*,.heic,.heif,.pdf,application/pdf';
+/** Kinds of file the picker takes: any picture (PNG, JPG, WebP…), HEIC (where the browser can open it), SVG and PDF. */
+export const ACCEPT = 'image/*,.heic,.heif,.webp,.svg,image/svg+xml,.pdf,application/pdf';
 
-export type FileKind = 'image' | 'pdf' | 'other';
+export type FileKind = 'image' | 'svg' | 'pdf' | 'other';
 
 export function fileKind(f: { type: string; name: string }): FileKind {
   const name = f.name.toLowerCase();
   if (f.type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+  if (f.type === 'image/svg+xml' || name.endsWith('.svg')) return 'svg';
   if (f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/.test(name)) return 'image';
   return 'other';
 }
@@ -175,10 +176,10 @@ export async function reencodeImage(file: Blob, deps: ReencodeDeps = BROWSER_DEP
   return encodeDecoded(decoded, deps, max);
 }
 
-async function encodeDecoded(decoded: Decoded, deps: Pick<ReencodeDeps, 'encode'>, max: number): Promise<Reencoded> {
+async function encodeDecoded(decoded: Decoded, deps: Pick<ReencodeDeps, 'encode'>, max: number, quality = JPEG_QUALITY): Promise<Reencoded> {
   try {
     const { width, height } = fitWithin(decoded.width, decoded.height, max);
-    const raw = await deps.encode(decoded, width, height, JPEG_QUALITY);
+    const raw = await deps.encode(decoded, width, height, quality);
     const bytes = stripJpegMetadata(await blobBytes(raw));
     return { blob: new Blob([bytes as BlobPart], { type: 'image/jpeg' }), width, height };
   } finally {
@@ -188,35 +189,153 @@ async function encodeDecoded(decoded: Decoded, deps: Pick<ReencodeDeps, 'encode'
 
 // ---------- PDF ----------
 
-/** Draws page 1 of a PDF with its long side `max` px. */
-export type PdfRender = (bytes: Uint8Array, max: number) => Promise<Decoded>;
+/** One PDF page, drawn, with its size on paper (pdf.js gives points: 1/72 inch). */
+export type PdfPage = Decoded & { pageMm?: [number, number] };
+/** An open PDF: how many pages, and a page drawn with its long side `max` px. */
+export type PdfDoc = { pages: number; render: (page: number, max: number) => Promise<PdfPage>; close: () => void };
+export type PdfOpener = (bytes: Uint8Array) => Promise<PdfDoc>;
+
+export const ptToMm = (pt: number) => (pt * 25.4) / 72;
 
 /** pdf.js (Apache-2.0), loaded only when a PDF is added, so the app stays small. */
-const browserPdf: PdfRender = async (bytes, max) => {
+const browserPdf: PdfOpener = async (bytes) => {
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   const task = pdfjs.getDocument({ data: bytes });
-  try {
-    const doc = await task.promise;
-    const page = await doc.getPage(1);
-    const one = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: max / Math.max(one.width, one.height) });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(viewport.width));
-    canvas.height = Math.max(1, Math.round(viewport.height));
-    await page.render({ canvas, viewport }).promise;
-    return { width: canvas.width, height: canvas.height, source: canvas };
-  } finally {
-    void task.destroy();
-  }
+  let doc: Awaited<typeof task.promise>;
+  try { doc = await task.promise; } catch (e) { void task.destroy(); throw e; }
+  return {
+    pages: doc.numPages,
+    async render(n, max) {
+      const page = await doc.getPage(n);
+      const one = page.getViewport({ scale: 1 }); // points, rotation applied
+      const viewport = page.getViewport({ scale: max / Math.max(one.width, one.height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      await page.render({ canvas, viewport }).promise;
+      return { width: canvas.width, height: canvas.height, source: canvas, pageMm: [ptToMm(one.width), ptToMm(one.height)] };
+    },
+    close: () => { void task.destroy(); },
+  };
 };
 
+export type PdfDeps = Pick<ReencodeDeps, 'encode'> & { pdf?: PdfOpener };
+
+/** Opens a floor plan PDF. One that won't open (locked with a password, broken, no pages) throws UnreadablePdf. */
+export async function openPdf(file: Blob, deps: PdfDeps = BROWSER_DEPS): Promise<PdfDoc> {
+  let doc: PdfDoc;
+  try { doc = await (deps.pdf ?? browserPdf)(await blobBytes(file)); } catch { throw new UnreadablePdf(); }
+  if (!(doc.pages >= 1)) { doc.close(); throw new UnreadablePdf(); }
+  return doc;
+}
+
+/** The most pages the page picker shows. */
+export const MAX_PDF_PAGES = 20;
+export const THUMB_SIDE = 240;
+
+/** Small pictures of the first pages, for "Which page is your plan?". */
+export async function pdfThumbs(doc: PdfDoc, deps: Pick<ReencodeDeps, 'encode'> = BROWSER_DEPS, max = THUMB_SIDE): Promise<Blob[]> {
+  const out: Blob[] = [];
+  for (let n = 1; n <= Math.min(doc.pages, MAX_PDF_PAGES); n++) {
+    try { out.push((await encodeDecoded(await doc.render(n, max), deps, max, 0.7)).blob); } catch { throw new UnreadablePdf(); }
+  }
+  return out;
+}
+
 /**
- * Page 1 of a floor plan PDF as a clean JPEG, long side `max` px (docs/LAYOUT-IMPORT.md step 1). It goes
- * through the same encode and metadata strip as a photo. A PDF that won't open throws UnreadablePdf.
+ * One page of a floor plan PDF as a clean JPEG, long side `max` px (docs/LAYOUT-IMPORT.md step 1), with the
+ * page's size on paper. It goes through the same encode and metadata strip as a photo.
  */
-export async function reencodePdf(file: Blob, deps: Pick<ReencodeDeps, 'encode'> & { pdf?: PdfRender } = BROWSER_DEPS, max = MAX_SIDE): Promise<Reencoded> {
+export async function pdfPage(doc: PdfDoc, page: number, deps: Pick<ReencodeDeps, 'encode'> = BROWSER_DEPS, max = MAX_SIDE): Promise<Reencoded & { pageMm?: [number, number] }> {
+  let drawn: PdfPage;
+  try { drawn = await doc.render(page, max); } catch { throw new UnreadablePdf(); }
+  const r = await encodeDecoded(drawn, deps, max);
+  return drawn.pageMm ? { ...r, pageMm: drawn.pageMm } : r;
+}
+
+/** Page 1 of a PDF, for a one-page plan. */
+export async function reencodePdf(file: Blob, deps: PdfDeps = BROWSER_DEPS, max = MAX_SIDE): Promise<Reencoded & { pageMm?: [number, number]; pages: number }> {
+  const doc = await openPdf(file, deps);
+  try { return { ...(await pdfPage(doc, 1, deps, max)), pages: doc.pages }; } finally { doc.close(); }
+}
+
+// ---------- SVG ----------
+
+const PX_PER: Record<string, number> = { '': 1, px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72, pc: 16 };
+const MM_PER: Record<string, number> = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6 };
+
+function attr(tag: string, name: string): string | null {
+  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+  return m ? (m[1] ?? m[2] ?? '') : null;
+}
+
+function length(v: string | null): { value: number; unit: string } | null {
+  const m = v ? /^\s*([0-9]*\.?[0-9]+(?:e[-+]?\d+)?)\s*(px|mm|cm|in|pt|pc)?\s*$/i.exec(v) : null;
+  if (!m) return null;
+  const value = Number(m[1]);
+  return value > 0 ? { value, unit: (m[2] ?? '').toLowerCase() } : null;
+}
+
+/**
+ * An SVG's own size: its width and height (in CSS px), else its viewBox. `pageMm` when both are in real units
+ * (mm, cm, in, pt): like a PDF page, that size on paper turns a printed 1:100 into a scale. Null when it has none.
+ */
+export function svgSize(text: string): { width: number; height: number; pageMm?: [number, number] } | null {
+  const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
+  if (!tag) return null;
+  const w = length(attr(tag, 'width')), h = length(attr(tag, 'height'));
+  const vb = attr(tag, 'viewBox')?.trim().split(/[\s,]+/).map(Number);
+  const box = vb && vb.length === 4 && vb[2]! > 0 && vb[3]! > 0 ? { width: vb[2]!, height: vb[3]! } : null;
+  let width: number, height: number;
+  if (w && h) { width = w.value * PX_PER[w.unit]!; height = h.value * PX_PER[h.unit]!; }
+  else if (box && w) { width = w.value * PX_PER[w.unit]!; height = (width * box.height) / box.width; }
+  else if (box && h) { height = h.value * PX_PER[h.unit]!; width = (height * box.width) / box.height; }
+  else if (box) ({ width, height } = box);
+  else return null;
+  const physical = w && h && MM_PER[w.unit] && MM_PER[h.unit];
+  return physical ? { width, height, pageMm: [w.value * MM_PER[w.unit]!, h.value * MM_PER[h.unit]!] } : { width, height };
+}
+
+/**
+ * The SVG text with its root drawn at `width` × `height` px: a viewBox keeps the drawing filling it (one is added
+ * from the old size when it had none), so a small icon-sized SVG is drawn sharp at full size.
+ */
+export function svgAtSize(text: string, own: { width: number; height: number }, width: number, height: number): string {
+  return text.replace(/<svg\b[^>]*>/i, (tag) => {
+    let t = tag.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, '');
+    if (attr(t, 'viewBox') === null) t = t.replace(/<svg\b/i, `<svg viewBox="0 0 ${own.width} ${own.height}"`);
+    return t.replace(/<svg\b/i, `<svg width="${width}" height="${height}"`);
+  });
+}
+
+async function svgDecode(text: string, width: number, height: number): Promise<Decoded> {
+  const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    return { width, height, source: img };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * An SVG floor plan drawn in the browser (as an <img>: no script in it runs) with its long side MAX_SIDE px,
+ * then re-encoded like a photo. One with no size, or one the browser can't draw, throws UnreadableImage.
+ */
+export async function reencodeSvg(
+  file: Blob, deps: Pick<ReencodeDeps, 'encode'> & { svg?: (text: string, width: number, height: number) => Promise<Decoded> } = BROWSER_DEPS, max = MAX_SIDE,
+): Promise<Reencoded & { pageMm?: [number, number] }> {
+  const text = new TextDecoder().decode(await blobBytes(file));
+  const own = svgSize(text);
+  if (!own) throw new UnreadableImage();
+  const k = max / Math.max(own.width, own.height); // vector: drawn at full size, small ones too
+  const width = Math.max(1, Math.round(own.width * k)), height = Math.max(1, Math.round(own.height * k));
   let decoded: Decoded;
-  try { decoded = await (deps.pdf ?? browserPdf)(await blobBytes(file), max); } catch { throw new UnreadablePdf(); }
-  return encodeDecoded(decoded, deps, max);
+  try { decoded = await (deps.svg ?? svgDecode)(svgAtSize(text, own, width, height), width, height); } catch { throw new UnreadableImage(); }
+  const r = await encodeDecoded(decoded, deps, max);
+  return own.pageMm ? { ...r, pageMm: own.pageMm } : r;
 }
