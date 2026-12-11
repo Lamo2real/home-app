@@ -150,7 +150,7 @@ export function ScenesPage() {
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
           </div>
-          <button className="btn" onClick={() => setNaming('')} disabled={!hasLights}><Plus size={16} /> Save current</button>
+          <button className="btn" onClick={() => setNaming('')} disabled={!hasLights}><Plus size={16} /> Save how the lights are now</button>
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">

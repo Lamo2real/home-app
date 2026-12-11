@@ -10,7 +10,7 @@ describe('Plan help matches the input', () => {
   it('with a mouse it says Click, and may mention the keys', () => {
     expect(toolHelpText('wall', false)).toMatch(/^Click/);
     expect(toolHelpText('wall', false)).toContain('Esc');
-    expect(toolHelpText('door', false)).toBe('Click on a wall to add a door. Then drag it along the wall, or type its distance from the wall start.');
+    expect(toolHelpText('door', false)).toBe('Click on a wall to add a door. It goes in a free spot on that wall. Then drag it along the wall, drag its square ends to make it wider or narrower, or type its size.');
     expect(toolHelpText('select', false)).toBeUndefined();
   });
 });

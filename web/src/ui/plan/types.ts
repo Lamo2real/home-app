@@ -9,6 +9,11 @@ export type ToolOptions = {
   lampKind: FixtureKind;
   /** Hue light the next lamp shows (from "Unplaced Hue lights"), if one is picked. */
   lampLight: string | null;
+  /** Width of the next door and window, metres (set before placing, e.g. 81 cm). */
+  doorWidth: number;
+  windowWidth: number;
+  /** The Room tool also puts walls along the new room's sides that have none. */
+  roomWalls: boolean;
 };
 
 /**

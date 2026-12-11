@@ -178,7 +178,8 @@ test.describe('sounds', () => {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
     if (await expand.isVisible()) await expand.click();
     const length = page.getByLabel('Length', { exact: true });
-    await length.fill('0');
+    // A too-small length is made to fit now; only text that is no number is refused.
+    await length.fill('long');
     await length.press('Enter');
     await expect(page.locator('.pf-error')).toBeVisible();
     await expect.poll(async () => (await sounds(page)).includes(440)).toBe(true);

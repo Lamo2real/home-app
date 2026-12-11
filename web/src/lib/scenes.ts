@@ -160,6 +160,10 @@ export function matches(light: Light, t: LightTarget): boolean {
 
 /** Which scene, if any, the home (or a room) is showing right now. */
 export function activeScene(scenes: AppScene[], home: HomeState, roomId: string | null = null): string | null {
+  // Every lamp in view is off: that is "All off", never a scene that just happens to leave this room dark.
+  const ids = roomId ? (home.rooms.find((r) => r.id === roomId)?.lightIds ?? []) : home.lights.map((l) => l.id);
+  const lamps = ids.map((id) => home.lights.find((l) => l.id === id)).filter((l): l is Light => !!l);
+  if (lamps.length > 0 && lamps.every((l) => !l.on)) return scenes.some((s) => s.id === 'off') ? 'off' : null;
   for (const s of scenes) {
     const { expected } = planScene(s, home, roomId);
     if (expected.size === 0) continue;

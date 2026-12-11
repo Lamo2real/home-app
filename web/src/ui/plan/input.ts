@@ -34,11 +34,11 @@ export function toolHelpText(tool: string, touch: boolean): string | undefined {
         : 'Click where a wall starts, then where it ends. Keep clicking to draw the next wall. Esc or a double-click finishes. Ends snap to other walls within 15 cm; hold Shift for 45° steps.';
     case 'room':
       return touch
-        ? 'Drag a rectangle, or tap each corner and tap the first corner again to close the outline.'
-        : 'Drag a rectangle, or click each corner and click the first corner again to close the outline (Enter also closes it).';
+        ? 'Drag a rectangle, or tap each corner and tap the first corner again to close the outline. Then type its exact size.'
+        : 'Drag a rectangle, or click each corner and click the first corner again to close the outline (Enter also closes it). Then type its exact size.';
     case 'door':
     case 'window':
-      return `${v} on a wall to add a ${tool}. Then drag it along the wall, or type its distance from the wall start.`;
+      return `${v} on a wall to add a ${tool}. It goes in a free spot on that wall. Then drag it along the wall, drag its square ends to make it wider or narrower, or type its size.`;
     case 'furniture':
       return `Pick a piece, then ${lv} the plan where it stands. Its size can be typed exactly afterwards.`;
     default:

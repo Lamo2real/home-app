@@ -1,16 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
 import { catalogItem, furnitureLabel, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
-  addFixture, addFurniture, addOpening, addRoomPolygon, addRoomRect, addWall, distance, distanceToWall, DOOR_DEFAULTS,
-  elementBounds, END_SNAP_RADIUS, insertVertex, LIMITS, moveFixture, moveFurniture, moveOpening, moveRoom, moveVertex,
-  moveWall, moveWallEnd, nearestWallDistances, newId, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
-  removeVertex, rotateFurniture, sameRef, setFixtureRotation, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
-  WALL_DEFAULTS, WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
+  addFixture, addFurniture, addOpeningFitted, addRoomPolygon, addRoomRect, addWall, addWallsAlong, distance, distanceToWall,
+  elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
+  moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
+  removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
+  slideOpening, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
+  WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
+import { CmField } from './fields';
 import { isTouchNow } from './input';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
@@ -27,7 +29,11 @@ type Hit =
   | { kind: 'end'; wall: number; end: 'a' | 'b' }
   | { kind: 'vertex'; room: string; index: number }
   | { kind: 'mid'; room: string; edge: number }
-  | { kind: 'rotate'; id: string };
+  | { kind: 'rotate'; id: string }
+  | { kind: 'oend'; wall: number; index: number; side: 'start' | 'end' }
+  | { kind: 'fside'; id: string; sx: -1 | 0 | 1; sy: -1 | 0 | 1 }
+  | { kind: 'edge'; room: string; edge: number }
+  | { kind: 'wlen'; wall: number };
 
 /**
  * What a pointer press is doing. Drags keep where they started in screen pixels and convert it
@@ -36,13 +42,15 @@ type Hit =
  * frame (`sig`): if the wall changes under them (another device's edit merged in), they stop.
  */
 type Gesture =
-  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; wasSelected: boolean }
+  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
   | { type: 'pan'; id: number; sx: number; sy: number; ox: number; oy: number }
   | { type: 'move'; id: number; key: string; ref: ElementRef; sx: number; sy: number; origin: Point; joints?: { a: WallEndRef[]; b: WallEndRef[] }; sig?: string }
   | { type: 'slide'; id: number; key: string; wall: number; index: number; sx: number; sy: number; edge: number; sig: string }
   | { type: 'end'; id: number; key: string; wall: number; end: 'a' | 'b'; ends: WallEndRef[]; sig: string }
   | { type: 'vertex'; id: number; key: string; room: string; index: number }
   | { type: 'rotate'; id: number; key: string; furniture: string }
+  | { type: 'oresize'; id: number; key: string; wall: number; index: number; side: 'start' | 'end'; sig: string }
+  | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { type: 'rect'; id: number; start: Point }
   | { type: 'line'; id: number; start: Point }
   | { type: 'pinch'; d0: number; m0: Point; v0: View };
@@ -77,6 +85,12 @@ type Props = {
   onGesture?: (active: boolean) => void;
   /** Picks a tool (the empty plan's buttons). */
   onTool?: (t: Tool) => void;
+  /** Everything under the last tap (top first, rooms left out): the page offers the others as "Also here". */
+  onAlsoHere?: (refs: ElementRef[]) => void;
+  /** A finger lifted after a tap on the plan: the page ignores the click the browser sends after it. */
+  onTouchTap?: () => void;
+  /** Which end of a selected wall stays put when its length is typed (drawn as a pin). */
+  wallKeep?: 'a' | 'b' | 'mid';
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
   children?: ReactNode;
@@ -92,9 +106,13 @@ export function draftFrom(d: Extract<Draft, { kind: 'wall' }>, l: HomeLayout): P
 }
 
 /** Adds the room a polygon draft outlines. Returns its ref, or null if it can't be drawn. */
-export function commitPolygon(store: Store, points: Point[]): ElementRef | null {
+export function commitPolygon(store: Store, points: Point[], walls = true): ElementRef | null {
   const id = newId('room');
-  return store.editLayout((l) => addRoomPolygon(l, points, { id })) ? { type: 'room', id } : null;
+  const ok = store.editLayout((l) => {
+    const n = addRoomPolygon(l, points, { id, name: nextRoomName(l) });
+    return n !== l && walls ? addWallsAlong(n, n.rooms[n.rooms.length - 1]!.polygon) : n;
+  });
+  return ok ? { type: 'room', id } : null;
 }
 
 const furnitureSize = (f: Furniture): [number, number, number] => f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
@@ -131,19 +149,23 @@ const readHit = (target: EventTarget | null): Hit | null => {
     case 'vertex': return { kind: 'vertex', room: d.id!, index: i };
     case 'mid': return { kind: 'mid', room: d.id!, edge: i };
     case 'rotate': return { kind: 'rotate', id: d.id! };
+    case 'oend': return { kind: 'oend', wall: Number(d.wall), index: i, side: d.side as 'start' | 'end' };
+    case 'fside': return { kind: 'fside', id: d.id!, sx: Number(d.sx) as -1 | 0 | 1, sy: Number(d.sy) as -1 | 0 | 1 };
+    case 'edge': return { kind: 'edge', room: d.id!, edge: i };
+    case 'wlen': return { kind: 'wlen', wall: i };
     default: return null;
   }
 };
 
 /** Nearest wall to `p` within a few pixels of its face, and how far along it `p` is. */
-function wallUnder(l: HomeLayout, p: Point, scale: number): { wall: number; at: number } | null {
+function wallUnder(l: HomeLayout, p: Point, scale: number, reachPx = PICK_PX): { wall: number; at: number } | null {
   let best: { wall: number; at: number } | null = null;
   let bestD = Infinity;
   l.walls.forEach((w, i) => {
     const len = wallLength(w);
     if (len < 0.1) return;
     const d = distanceToWall(w, p);
-    const tol = (w.thickness ?? WALL_DEFAULTS.thickness) / 2 + PICK_PX / scale;
+    const tol = (w.thickness ?? WALL_DEFAULTS.thickness) / 2 + reachPx / scale;
     if (d <= tol && d < bestD) { bestD = d; best = { wall: i, at: Math.min(len, Math.max(0, projectOnWall(w, p))) }; }
   });
   return best;
@@ -177,6 +199,15 @@ export function PlanCanvas(p: Props) {
   const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  /** A size typed straight on the plan: a room side or a wall length, with where it was tapped. */
+  const [editing, setEditing] = useState<
+    | { kind: 'edge'; room: string; edge: number; at: Point }
+    | { kind: 'wall'; wall: number; at: Point }
+    | null
+  >(null);
+  /** The focus ring shows only after a key press, never after a click or a tap. */
+  const [kbd, setKbd] = useState(false);
+  const lastTap = useRef<Point | null>(null);
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -248,8 +279,20 @@ export function PlanCanvas(p: Props) {
     return () => clearTimeout(t);
   }, [hint]);
 
-  // Leaving a drawing tool forgets the hover preview.
-  useEffect(() => { setCursor(null); setRect(null); setLine(null); }, [tool]);
+  // Leaving a drawing tool forgets the hover preview, and any hint about the old tool.
+  useEffect(() => { setCursor(null); setRect(null); setLine(null); setHint(null); }, [tool]);
+  // A new selection closes the size box typed on the plan.
+  const selKey = selection ? JSON.stringify(selection) : '';
+  useEffect(() => { setEditing(null); }, [selKey]);
+
+  // A finger lifting off the plan: the browser would follow it with a mouse click on whatever is
+  // under the finger by then (the sheet that just opened). Cancelling the touchend stops that click.
+  useEffect(() => {
+    const svg = svgRef.current!;
+    const onTouchEnd = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    svg.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => svg.removeEventListener('touchend', onTouchEnd);
+  }, []);
 
   const edit = (op: (l: HomeLayout) => HomeLayout, key?: string) => store.editLayout(op, key ? { coalesceKey: key } : {});
 
@@ -286,13 +329,24 @@ export function PlanCanvas(p: Props) {
     const at = g.plan;
     switch (tool) {
       case 'select': {
-        if (!g.hit) { p.onSelect(null); return; }
-        if (g.hit.kind === 'mid') {
-          const { room, edge } = g.hit;
-          edit((x) => insertVertex(x, room, edge));
-          return;
+        if (!g.hit) { p.onSelect(null); p.onAlsoHere?.([]); return; }
+        if (g.hit.kind === 'mid') { setHint('Drag the + to add a corner there.'); return; }
+        if (g.hit.kind === 'edge') { setEditing({ kind: 'edge', room: g.hit.room, edge: g.hit.edge, at: [g.sx, g.sy] }); return; }
+        if (g.hit.kind === 'wlen') { setEditing({ kind: 'wall', wall: g.hit.wall, at: [g.sx, g.sy] }); return; }
+        if (g.hit.kind !== 'element') return;
+        // Everything under the finger, top first. A second tap on the same spot picks the next one down
+        // (a table under its lamp); the rest are offered as "Also here".
+        const stack = g.stack;
+        // Same spot on the plan (the view may have moved to show the first pick above the sheet).
+        const again = !!lastTap.current && distance(lastTap.current, g.plan) * view.scale < 12;
+        lastTap.current = g.plan;
+        let pick = g.hit.ref;
+        if (g.wasSelected && again && stack.length > 1) {
+          const i = stack.findIndex((r) => sameRef(r, g.hit!.kind === 'element' ? g.hit!.ref : null));
+          pick = stack[(i + 1) % stack.length]!;
         }
-        if (g.hit.kind === 'element') p.onSelect(g.hit.ref);
+        p.onSelect(pick);
+        p.onAlsoHere?.(stack);
         return;
       }
       case 'wall': {
@@ -322,7 +376,7 @@ export function PlanCanvas(p: Props) {
         const pts = draft.points;
         const first = pts[0]!;
         if (pts.length >= 3 && distance(first, q) * view.scale <= PICK_PX) {
-          const ref = commitPolygon(store, pts);
+          const ref = commitPolygon(store, pts, options.roomWalls);
           p.onDraft(null);
           if (ref) p.onCreated(ref); else refuse("That outline can't be drawn. Try again with corners further apart.");
           return;
@@ -333,14 +387,15 @@ export function PlanCanvas(p: Props) {
         return;
       }
       case 'door': case 'window': {
-        const hitWall = wallUnder(l, at, view.scale);
-        if (!hitWall) { refuse(`${isTouchNow() ? 'Tap' : 'Click'} on a wall to put a ${tool} in it.`); return; }
-        // Snap the near edge (what the fields show and take), not the centre.
-        const width = tool === 'door' ? DOOR_DEFAULTS.width : WINDOW_DEFAULTS.width;
+        // A tap near a wall counts: the door or window goes on the nearest wall within reach.
+        const hitWall = wallUnder(l, at, view.scale, 48);
+        if (!hitWall) { refuse(`${isTouchNow() ? 'Tap' : 'Click'} on a wall, or close to one, to put a ${tool} in it.`); return; }
+        // Snap the near edge (what the fields show and take), not the centre. It never lands on another opening.
+        const width = tool === 'door' ? options.doorWidth : options.windowWidth;
         const pos = r6(snapLen(hitWall.at - width / 2) + width / 2);
         let index = -1;
         const ok = edit((x) => {
-          const n = addOpening(x, hitWall.wall, tool, pos);
+          const n = addOpeningFitted(x, hitWall.wall, tool, pos, { width });
           index = (n.walls[hitWall.wall]?.openings?.length ?? 0) - 1;
           return n;
         });
@@ -393,6 +448,21 @@ export function PlanCanvas(p: Props) {
         return { type: 'vertex', id: g.id, key, room: h.room, index: h.edge + 1 };
       }
       case 'rotate': return { type: 'rotate', id: g.id, key, furniture: h.id };
+      case 'oend': {
+        if (!l.walls[h.wall]?.openings?.[h.index]) return pan;
+        return { type: 'oresize', id: g.id, key, wall: h.wall, index: h.index, side: h.side, sig: wallSig(l, h.wall) };
+      }
+      case 'fside': {
+        const f = l.furniture.find((x) => x.id === h.id);
+        if (!f) return pan;
+        return { type: 'fresize', id: g.id, key, furniture: f.id, c: [f.position[0], f.position[2]], rot: f.rotation ?? 0, size: furnitureSize(f), hx: h.sx, hy: h.sy };
+      }
+      case 'edge': return pan;
+      case 'wlen': {
+        const w = l.walls[h.wall];
+        if (!w) return pan;
+        return { type: 'move', id: g.id, key, ref: { type: 'wall', index: h.wall }, sx: g.sx, sy: g.sy, origin: [w.a[0], w.a[1]], joints: wallJoints(l, h.wall), sig: wallSig(l, h.wall) };
+      }
       case 'element': {
         const ref = h.ref;
         // A room fills the floor: dragging it unselected would be a pan gone wrong.
@@ -450,7 +520,7 @@ export function PlanCanvas(p: Props) {
         }
         else if (ref.type === 'wall') {
           if (wallSig(store.get().layout, ref.index) !== g.sig) { abortDrag(); return; }
-          edit((l) => { const w = l.walls[ref.index]; return w ? moveWall(l, ref.index, target[0] - w.a[0], target[1] - w.a[1], g.joints) : l; }, g.key);
+          edit((l) => { const w = l.walls[ref.index]; return w ? moveWallCarry(l, ref.index, target[0] - w.a[0], target[1] - w.a[1], g.joints) : l; }, g.key);
           g.sig = wallSig(store.get().layout, ref.index);
         } else if (ref.type === 'room') {
           edit((l) => {
@@ -468,8 +538,37 @@ export function PlanCanvas(p: Props) {
           if (!w || !o) return l;
           // Snap the near edge, the number the fields show and take.
           const edge = snapLen(g.edge + projectOnWall(w, cur) - projectOnWall(w, toPlan(view, g.sx, g.sy)));
-          return moveOpening(l, g.wall, g.index, r6(edge + o.width / 2));
+          return slideOpening(l, g.wall, g.index, r6(edge + o.width / 2));
         }, g.key);
+        return;
+      }
+      case 'oresize': {
+        if (wallSig(store.get().layout, g.wall) !== g.sig) { abortDrag(); return; }
+        edit((l) => {
+          const w = l.walls[g.wall];
+          return w ? resizeOpeningEdge(l, g.wall, g.index, g.side, snapLen(projectOnWall(w, cur))) : l;
+        }, g.key);
+        return;
+      }
+      case 'fresize': {
+        // The side held moves; the opposite side stays where it was.
+        const t = (g.rot * Math.PI) / 180;
+        const dx = cur[0] - g.c[0], dy = cur[1] - g.c[1];
+        // Plan to the piece's own frame (drawn with rotate(-rot) in screen space).
+        const lx = dx * Math.cos(t) - dy * Math.sin(t);
+        const ly = dx * Math.sin(t) + dy * Math.cos(t);
+        const [w0, h0, d0] = g.size;
+        let x0 = -w0 / 2, x1 = w0 / 2, y0 = -d0 / 2, y1 = d0 / 2;
+        const min = 0.05;
+        if (g.hx === 1) x1 = Math.max(x0 + min, x0 + snapLen(lx - x0));
+        if (g.hx === -1) x0 = Math.min(x1 - min, x1 - snapLen(x1 - lx));
+        if (g.hy === 1) y1 = Math.max(y0 + min, y0 + snapLen(ly - y0));
+        if (g.hy === -1) y0 = Math.min(y1 - min, y1 - snapLen(y1 - ly));
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        // Back to the plan: rotate by -rot.
+        const px = g.c[0] + cx * Math.cos(t) + cy * Math.sin(t);
+        const py = g.c[1] - cx * Math.sin(t) + cy * Math.cos(t);
+        edit((l) => moveFurniture(resizeFurniture(l, g.furniture, [r6(x1 - x0), h0, r6(y1 - y0)]), g.furniture, [r6(px), r6(py)]), g.key);
         return;
       }
       case 'end': {
@@ -505,7 +604,9 @@ export function PlanCanvas(p: Props) {
   const onPointerDown = (e: RPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     const svg = svgRef.current!;
-    svg.focus({ preventScroll: true });
+    // Keys work after a click; a finger never moves focus (no ring, no keyboard), and the ring shows for keys only.
+    setKbd(false);
+    if (e.pointerType !== 'touch') svg.focus({ preventScroll: true });
     try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     const [x, y] = localOf(e);
     pointers.current.set(e.pointerId, [x, y]);
@@ -516,8 +617,20 @@ export function PlanCanvas(p: Props) {
     const wasSelected = hit?.kind === 'element' && sameRef(hit.ref, selection);
     // Pressing an element selects it at once, so a drag that follows moves what is shown selected.
     if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room') p.onSelect(hit.ref);
-    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, wasSelected };
+    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
   };
+
+  /** Every item under a point, top first; rooms are left out (they are picked by tapping open floor). */
+  function hitsAt(clientX: number, clientY: number): ElementRef[] {
+    const out: ElementRef[] = [];
+    const els = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(clientX, clientY) : [];
+    for (const el of els) {
+      const h = readHit(el);
+      if (h?.kind !== 'element' || h.ref.type === 'room') continue;
+      if (!out.some((r) => sameRef(r, h.ref))) out.push(h.ref);
+    }
+    return out;
+  }
 
   function startPinch() {
     const g = gesture.current;
@@ -572,14 +685,22 @@ export function PlanCanvas(p: Props) {
     if (g.id !== e.pointerId) return;
     gesture.current = null;
     setMoving(null);
-    if (g.type === 'pending') { if (!cancelled) tap(g); return; }
+    if (g.type === 'pending') {
+      if (g.touch) p.onTouchTap?.();
+      if (!cancelled) tap(g);
+      return;
+    }
     if (g.type === 'rect') {
       setRect(null);
       if (cancelled) return;
       const end = snapAt(toPlan(view, ...localOf(e)), { ends: true });
       if (Math.abs(end[0] - g.start[0]) < 0.1 || Math.abs(end[1] - g.start[1]) < 0.1) { refuse(`Drag a bigger rectangle, or ${isTouchNow() ? 'tap' : 'click'} the corners one by one.`); return; }
       const id = newId('room');
-      if (edit((l) => addRoomRect(l, g.start, end, { id }))) p.onCreated({ type: 'room', id });
+      const ok = edit((l) => {
+        const n = addRoomRect(l, g.start, end, { id, name: nextRoomName(l) });
+        return n !== l && options.roomWalls ? addWallsAlong(n, n.rooms[n.rooms.length - 1]!.polygon) : n;
+      });
+      if (ok) p.onCreated({ type: 'room', id });
       return;
     }
     if (g.type === 'line') {
@@ -616,7 +737,7 @@ export function PlanCanvas(p: Props) {
     if (tool === 'wall' && draft) { p.onDraft(null); return; }
     if (tool === 'room' && draft?.kind === 'polygon') {
       if (draft.points.length >= 3) {
-        const ref = commitPolygon(store, draft.points);
+        const ref = commitPolygon(store, draft.points, options.roomWalls);
         if (ref) p.onCreated(ref);
       }
       p.onDraft(null);
@@ -631,6 +752,8 @@ export function PlanCanvas(p: Props) {
 
   const s = view.scale;
   const S = (q: Point) => toScreen(view, q);
+  TagBounds.w = size.w;
+  TagBounds.h = size.h;
   const centre = useMemo<Point>(() => {
     const pts = layout.walls.flatMap((w) => [w.a, w.b]);
     return pts.length ? polygonCentroid(pts) : [0, 0];
@@ -702,11 +825,55 @@ export function PlanCanvas(p: Props) {
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
+  // A wall length shows unless a room name or a selection says otherwise (the same rules as drawn below).
+  const dimShown = (d: NonNullable<(typeof dims)[number]>) =>
+    (d.selected || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && !(sel?.type === 'opening' && sel.wall === d.i);
+  const shownDimBoxes = dims.flatMap((d) => (d && dimShown(d) ? [d.box] : []));
+
+  // A selected door or window: its width, and the gap to each corner, on the side of its wall where they
+  // cover no room name or wall length. The width always shows (what it covers fades or steps aside);
+  // a gap that would cover something is left out (the panel lists it too).
+  const openingTags: { key: string; at: Point; text: string; quiet?: boolean; box: Rect }[] = [];
+  if (sel?.type === 'opening') {
+    const w = layout.walls[sel.wall];
+    const o = w?.openings?.[sel.index];
+    if (w && o) {
+      const m = S(pointOnWall(w, o.at));
+      const len = wallLength(w);
+      const nrm: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
+      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      // Outside the home first, away from the furniture.
+      const wm: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+      const outward = (wm[0] + nrm[0] - centre[0]) ** 2 + (wm[1] + nrm[1] - centre[1]) ** 2 >= (wm[0] - nrm[0] - centre[0]) ** 2 + (wm[1] - nrm[1] - centre[1]) ** 2 ? 1 : -1;
+      const gapA = o.at - o.width / 2, gapB = len - o.at - o.width / 2;
+      const blocks = [...placedLabels, ...shownDimBoxes];
+      const crowds = (b: Rect) => blocks.filter((x) => overlaps(b, x)).length;
+      const sideTags = (dir: number) => {
+        const off = (t / 2 + 20) * dir;
+        const at = (q: Point): Point => [q[0] + nrm[0] * off, q[1] + nrm[1] * off];
+        const wide = tagPlace(at(m), `${cm(o.width)} wide`);
+        const gaps = [
+          gapA * s > 34 ? tagPlace(at(S(pointOnWall(w, gapA / 2))), fmtCm(gapA)) : null,
+          gapB * s > 34 ? tagPlace(at(S(pointOnWall(w, len - gapB / 2))), fmtCm(gapB)) : null,
+        ];
+        return { wide, gaps };
+      };
+      const near = sideTags(outward), far = sideTags(-outward);
+      const pick = crowds(far.wide.box) < crowds(near.wide.box) ? far : near;
+      openingTags.push({ key: 'size', ...pick.wide });
+      pick.gaps.forEach((g, i) => {
+        if (g && !crowds(g.box) && !overlaps(g.box, pick.wide.box)) openingTags.push({ key: i ? 'gapB' : 'gapA', quiet: true, ...g });
+      });
+    }
+  }
+  const wideBox = openingTags[0]?.box;
+
   const roomLabels = layout.rooms.map((r) => {
     const placed = labelAt.get(r.id);
     if (!placed) return null;
     const c = placed.at, half = placed.half;
-    const under = !!selBox && c[0] + half > selBox[0] && c[0] - half < selBox[2] && c[1] + 22 > selBox[1] && c[1] - 18 < selBox[3];
+    const under = (!!selBox && c[0] + half > selBox[0] && c[0] - half < selBox[2] && c[1] + 22 > selBox[1] && c[1] - 18 < selBox[3])
+      || (!!wideBox && overlaps(wideBox, labelBox(c, half, placed.lines)));
     return (
       <text key={r.id} className="pl-room-label" data-under={under} data-room-label={r.id} x={c[0]} y={c[1]} textAnchor="middle">
         <tspan x={c[0]} dy="-0.2em">{r.name}</tspan>
@@ -716,14 +883,29 @@ export function PlanCanvas(p: Props) {
   });
 
   // A wall length that still runs into a room name gives way (the selected wall's always shows).
+  // The selected room shows its own side lengths, and a selected door its own size: wall lengths
+  // that would say the same thing again step aside.
   const dimNodes = dims.map((d) => {
-    if (!d) return null;
-    if (!d.selected && placedLabels.some((b) => overlaps(b, d.box))) return null;
+    if (!d || !dimShown(d)) return null;
+    if (!d.selected && wideBox && overlaps(wideBox, d.box)) return null;
     return (
       <text key={`d${d.i}`} className="pl-dim" data-selected={d.selected} data-wall-label={d.i} x={d.at[0]} y={d.at[1]}
         textAnchor="middle" dominantBaseline="central" transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`}>
         {d.text}
       </text>
+    );
+  });
+  // Tapping a wall's length selects the wall; on the selected wall it opens a box to type the length.
+  // Under the doors, furniture and lamps, so a door or a piece standing on a label still gets the tap.
+  const dimHits = dims.map((d) => {
+    if (!d || !dimShown(d)) return null;
+    if (!d.selected && wideBox && overlaps(wideBox, d.box)) return null;
+    const hitW = Math.max(48, d.text.length * 7 + 16);
+    return (
+      <rect key={`dh${d.i}`} className="pl-hit-area" x={d.at[0] - hitW / 2} y={d.at[1] - 16} width={hitW} height={32}
+        transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`} data-hit={d.selected ? 'wlen' : 'wall'} data-i={d.i}>
+        <title>{d.selected ? 'Type this wall’s length' : `Wall, ${d.text} cm`}</title>
+      </rect>
     );
   });
 
@@ -759,7 +941,10 @@ export function PlanCanvas(p: Props) {
       const q = S([x.position[0], x.position[2]]);
       return Math.abs(q[0] - c[0]) < half && Math.abs(q[1] - c[1]) < 14;
     });
-    const fits = s >= 100 && !underLamp && along > label.length * 6.2 + 12 && Math.min(W, D) > 18;
+    const lw = (label.length * 6.2) / 2 + 3;
+    const nameBox: Rect = { l: c[0] - lw, r: c[0] + lw, t: c[1] - 8, b: c[1] + 8 };
+    const crowded = placedLabels.some((b) => overlaps(b, nameBox)) || shownDimBoxes.some((b) => overlaps(b, nameBox));
+    const fits = !underLamp && !crowded && along > label.length * 6.2 + 12 && Math.min(W, D) > 16;
     // The selected piece is drawn again on top of names and lamps (`lifted`, not a hit target).
     const hit = lifted ? {} : { 'data-hit': 'furniture', 'data-id': f.id };
     return (
@@ -810,7 +995,13 @@ export function PlanCanvas(p: Props) {
   if (sel?.type === 'wall' && layout.walls[sel.index]) {
     const w = layout.walls[sel.index]!;
     const a = S(w.a), b = S(w.b);
+    const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    overlay.push(<line key="glow" className="pl-sel-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t + 8} />);
     overlay.push(<line key="sel" className="pl-sel-line" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
+    overlay.push(<StartMark key="start" w={w} view={view} />);
+    const keep = p.wallKeep ?? 'a';
+    const pin = keep === 'a' ? a : keep === 'b' ? b : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as Point;
+    overlay.push(<g key="pin" className="pl-pin" data-keep={keep} pointerEvents="none"><circle cx={pin[0]} cy={pin[1] - 16} r={5} /><line x1={pin[0]} y1={pin[1] - 11} x2={pin[0]} y2={pin[1] - 3} /><title>Stays put when the length changes</title></g>);
     for (const end of ['a', 'b'] as const) {
       const q = end === 'a' ? a : b;
       overlay.push(
@@ -836,7 +1027,7 @@ export function PlanCanvas(p: Props) {
             <g key={`m${i}`} className="pl-mid">
               <circle className="pl-mid-dot" cx={m[0]} cy={m[1]} r={7} />
               <path className="pl-mid-plus" d={`M${m[0] - 3.5} ${m[1]}h7M${m[0]} ${m[1] - 3.5}v7`} />
-              <circle className="pl-hit-area" cx={m[0]} cy={m[1]} r={16} data-hit="mid" data-id={r.id} data-i={i}><title>Add a corner here</title></circle>
+              <circle className="pl-hit-area" cx={m[0]} cy={m[1]} r={18} data-hit="mid" data-id={r.id} data-i={i}><title>Drag to add a corner here</title></circle>
             </g>,
           );
         }
@@ -850,14 +1041,22 @@ export function PlanCanvas(p: Props) {
         const m: Point = [(q[0] + nq[0]) / 2, (q[1] + nq[1]) / 2];
         let n: Point = [-(nq[1] - q[1]) / len, (nq[0] - q[0]) / len];
         if ((m[0] + n[0] - mid[0]) ** 2 + (m[1] + n[1] - mid[1]) ** 2 < (m[0] - n[0] - mid[0]) ** 2 + (m[1] - n[1] - mid[1]) ** 2) n = [-n[0], -n[1]];
-        overlay.push(<SizeTag key={`e${i}`} at={[m[0] + n[0] * 24, m[1] + n[1] * 24]} text={fmtCm(distance(r.polygon[i]!, r.polygon[(i + 1) % r.polygon.length]!))} edge />);
+        overlay.push(<SizeTag key={`e${i}`} at={[m[0] + n[0] * 26, m[1] + n[1] * 26]} text={fmtCm(distance(r.polygon[i]!, r.polygon[(i + 1) % r.polygon.length]!))} edge
+          hit={{ hit: 'edge', id: r.id, i }} label={`Type the length of side ${i + 1} to ${((i + 1) % pts.length) + 1}`} />);
       });
-      pts.forEach((q, i) => overlay.push(
-        <g key={`v${i}`}>
-          <rect className="pl-handle" x={q[0] - 6} y={q[1] - 6} width={12} height={12} rx={3} />
-          <circle className="pl-hit-area" cx={q[0]} cy={q[1]} r={18} data-hit="vertex" data-id={r.id} data-i={i}><title>{`Corner ${i + 1}`}</title></circle>
-        </g>,
-      ));
+      pts.forEach((q, i) => {
+        // The corner's number, outside the room, as the inspector lists it.
+        const out = unitAway(q, mid);
+        overlay.push(
+          <g key={`v${i}`}>
+            <rect className="pl-handle" x={q[0] - 6} y={q[1] - 6} width={12} height={12} rx={3} />
+            <text className="pl-corner-n" x={q[0] + out[0] * 16} y={q[1] + out[1] * 16} textAnchor="middle" dominantBaseline="central" pointerEvents="none">{i + 1}</text>
+            <circle className="pl-hit-area" cx={q[0]} cy={q[1]} r={22} data-hit="vertex" data-id={r.id} data-i={i}>
+              <title>{`Corner ${i + 1}. Drag to move it${isTouchNow() ? '' : ', double-click to remove it'}.`}</title>
+            </circle>
+          </g>,
+        );
+      });
     }
   }
   if (sel?.type === 'furniture') {
@@ -874,7 +1073,20 @@ export function PlanCanvas(p: Props) {
           <line className="pl-rot-stem" x1={0} y1={-D / 2 - 3} x2={0} y2={-reach + 8} />
           <circle className="pl-handle pl-rot" cx={0} cy={-reach} r={8} />
           <path className="pl-rot-icon" d={`M-3.2 ${-reach - 1.5}a3.6 3.6 0 1 0 3.6-2.2`} />
-          <circle className="pl-hit-area" cx={0} cy={-reach} r={20} data-hit="rotate" data-id={f.id}><title>Rotate</title></circle>
+          <circle className="pl-hit-area" cx={0} cy={-reach} r={22} data-hit="rotate" data-id={f.id}><title>Turn it</title></circle>
+          {/* Squares on the sides and corners stretch it; the opposite side stays put. Small pieces get side squares only. */}
+          {([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const).filter(([hx, hy]) => (hx && hy ? W > 40 && D > 40 : true)).map(([hx, hy]) => {
+            const x = (hx * (W + 6)) / 2, y = (hy * (D + 6)) / 2;
+            if (hx === 0 && hy === -1 && D / 2 + 28 - 20 < 22) return null; // the rotate knob sits there
+            return (
+              <g key={`h${hx}${hy}`}>
+                <rect className="pl-handle pl-size-handle" x={x - 5} y={y - 5} width={10} height={10} rx={2} />
+                <circle className="pl-hit-area" cx={x} cy={y} r={hx && hy ? 16 : 18} data-hit="fside" data-id={f.id} data-sx={hx} data-sy={hy}>
+                  <title>Drag to make it bigger or smaller</title>
+                </circle>
+              </g>
+            );
+          })}
         </g>,
       );
       const h = halfExtents(w, d, f.rotation ?? 0);
@@ -902,11 +1114,28 @@ export function PlanCanvas(p: Props) {
     const w = layout.walls[sel.wall];
     const o = w?.openings?.[sel.index];
     if (w && o) {
-      const m = S(pointOnWall(w, o.at));
-      const len = wallLength(w);
-      const nrm: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
-      const off = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) * s + 22;
-      overlay.push(<SizeTag key="size" at={[m[0] + nrm[0] * off, m[1] + nrm[1] * off]} text={`${cm(o.width)} wide`} />);
+      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      const A = S(pointOnWall(w, o.at - o.width / 2)), B = S(pointOnWall(w, o.at + o.width / 2));
+      overlay.push(<line key="glow" className="pl-sel-wall" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 8} />);
+      overlay.push(<StartMark key="start" w={w} view={view} />);
+      for (const g of openingTags) overlay.push(<SizeTag key={g.key} quiet={g.quiet} at={g.at} text={g.text} />);
+      // Square ends: drag one to make the door or window wider or narrower; the other end stays put.
+      // Each end's 44 px target sits mostly outside the door, reaching at most a quarter of the way in,
+      // so a drag from the middle of even a small door still slides it.
+      const doorPx = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const u: Point = doorPx > 0 ? [(B[0] - A[0]) / doorPx, (B[1] - A[1]) / doorPx] : [1, 0];
+      const reachIn = Math.min(22, doorPx / 4);
+      for (const [side, q, dir] of [['start', A, -1], ['end', B, 1]] as const) {
+        const hc: Point = [q[0] + u[0] * dir * (22 - reachIn), q[1] + u[1] * dir * (22 - reachIn)];
+        overlay.push(
+          <g key={`oe-${side}`}>
+            <rect className="pl-handle" x={q[0] - 6} y={q[1] - 6} width={12} height={12} rx={3} />
+            <circle className="pl-hit-area" cx={hc[0]} cy={hc[1]} r={22} data-hit="oend" data-wall={sel.wall} data-i={sel.index} data-side={side}>
+              <title>Drag to make it wider or narrower</title>
+            </circle>
+          </g>,
+        );
+      }
     }
   }
 
@@ -973,12 +1202,11 @@ export function PlanCanvas(p: Props) {
     preview.push(<SizeTag key="h" at={[B[0] + 26, (A[1] + B[1]) / 2]} text={fmtCm(Math.abs(b[1] - a[1]))} />);
   }
   if (cursor && !rect && (tool === 'door' || tool === 'window')) {
-    const hw = wallUnder(layout, cursor, s);
+    const hw = wallUnder(layout, cursor, s, 48);
     const w = hw ? layout.walls[hw.wall] : undefined;
-    if (hw && w) {
-      const width = tool === 'door' ? 0.9 : 1.2;
-      const len = wallLength(w);
-      const at = Math.min(Math.max(hw.at, width / 2), len - width / 2);
+    const width = tool === 'door' ? options.doorWidth : options.windowWidth;
+    const at = hw && w ? fitOpeningAt(w, width, hw.at) : null;
+    if (hw && w && at !== null) {
       const A = S(pointOnWall(w, at - width / 2)), B = S(pointOnWall(w, at + width / 2));
       preview.push(<line key="ghost" className="pl-ghost-opening" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={Math.max(4, (w.thickness ?? 0.12) * s + 2)} />);
     }
@@ -1029,7 +1257,8 @@ export function PlanCanvas(p: Props) {
   return (
     <div className="plan-canvas" ref={wrapRef}>
       <svg
-        ref={svgRef} width={size.w} height={size.h} className="plan-svg" data-tool={tool} tabIndex={0}
+        ref={svgRef} width={size.w} height={size.h} className="plan-svg" data-tool={tool} tabIndex={0} data-kbd={kbd}
+        onKeyDown={() => setKbd(true)}
         role="application" aria-roledescription="floor plan" aria-label="Floor plan, drawn to scale. Sizes in centimetres."
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}
@@ -1058,6 +1287,7 @@ export function PlanCanvas(p: Props) {
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
         <g>{roomNodes}</g>
         <g>{wallNodes}</g>
+        <g>{dimHits}</g>
         <g>{openingNodes}</g>
         <g>{furnitureNodes}</g>
         <g pointerEvents="none">{roomLabels}</g>
@@ -1073,6 +1303,7 @@ export function PlanCanvas(p: Props) {
         <span className="plan-scale-unit">Sizes in cm</span>
       </div>
       {hint && <div className="plan-hint glass" role="status">{hint}</div>}
+      {editing && <SizeEditor store={store} layout={layout} editing={editing} size={size} wallKeep={p.wallKeep ?? 'a'} onClose={() => setEditing(null)} />}
       {empty && (
         <div className="plan-empty">
           <div className="plan-empty-card glass" role="region" aria-labelledby={`${uid}-empty`}>
@@ -1091,12 +1322,58 @@ export function PlanCanvas(p: Props) {
   );
 }
 
-function SizeTag({ at, text, quiet, edge, warn }: { at: Point; text: string; quiet?: boolean; edge?: boolean; warn?: boolean }) {
-  const w = text.length * 6.8 + 12;
+/** Unit vector from `from` towards `p` (straight up when they coincide). */
+function unitAway(p: Point, from: Point): Point {
+  const d = Math.hypot(p[0] - from[0], p[1] - from[1]);
+  return d > 1e-6 ? [(p[0] - from[0]) / d, (p[1] - from[1]) / d] : [0, -1];
+}
+
+/** "S" beside a wall's start: what "gap to the start corner" and "Start" measure from. */
+function StartMark({ w, view }: { w: Wall; view: View }) {
+  const a = toScreen(view, w.a), b = toScreen(view, w.b);
+  const u = unitAway(b, a);
+  const q: Point = [a[0] - u[0] * 16 - u[1] * 14, a[1] - u[1] * 16 + u[0] * 14];
   return (
-    <g className={quiet ? 'pl-tag quiet' : 'pl-tag'} data-edge={edge || undefined} data-warn={warn || undefined} pointerEvents="none">
+    <g className="pl-start" pointerEvents="none">
+      <circle cx={q[0]} cy={q[1]} r={9} />
+      <text x={q[0]} y={q[1]} textAnchor="middle" dominantBaseline="central">S</text>
+      <title>Wall start</title>
+    </g>
+  );
+}
+
+/** Keeps the size tags inside the canvas (never cut off under the inspector or the screen edge). */
+const TagBounds = { w: 0, h: 0 };
+
+/** Where a size tag lands (kept inside the canvas, as SizeTag draws it) and the box it covers. */
+function tagPlace(raw: Point, text: string): { at: Point; text: string; box: Rect } {
+  const w = text.length * 6.8 + 12;
+  const at: Point = TagBounds.w > 0
+    ? [Math.min(TagBounds.w - w / 2 - 4, Math.max(w / 2 + 4, raw[0])), Math.min(TagBounds.h - 14, Math.max(14, raw[1]))]
+    : raw;
+  return { at, text, box: { l: at[0] - w / 2, r: at[0] + w / 2, t: at[1] - 9.5, b: at[1] + 9.5 } };
+}
+
+function SizeTag({ at: raw, text, quiet, edge, warn, hit, label }: {
+  at: Point; text: string; quiet?: boolean; edge?: boolean; warn?: boolean;
+  /** Makes the tag a button on the plan (a 48 px target): data-hit and its data. */
+  hit?: Record<string, string | number>;
+  label?: string;
+}) {
+  const w = text.length * 6.8 + 12;
+  const at: Point = TagBounds.w > 0
+    ? [Math.min(TagBounds.w - w / 2 - 4, Math.max(w / 2 + 4, raw[0])), Math.min(TagBounds.h - 14, Math.max(14, raw[1]))]
+    : raw;
+  return (
+    <g className={quiet ? 'pl-tag quiet' : 'pl-tag'} data-edge={edge || undefined} data-warn={warn || undefined} data-button={hit ? true : undefined}
+      pointerEvents={hit ? undefined : 'none'}>
       <rect x={at[0] - w / 2} y={at[1] - 9.5} width={w} height={19} rx={9.5} />
       <text x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="central">{text}</text>
+      {hit && (
+        <rect className="pl-hit-area" x={at[0] - Math.max(48, w + 8) / 2} y={at[1] - 24} width={Math.max(48, w + 8)} height={48} {...Object.fromEntries(Object.entries(hit).map(([k, v]) => [`data-${k}`, v]))}>
+          <title>{label ?? 'Change this size'}</title>
+        </rect>
+      )}
     </g>
   );
 }
@@ -1278,4 +1555,64 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
         </g>
       );
   }
+}
+
+/** A size typed straight on the plan, where it was tapped: one side of a room, or a wall's length. */
+function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
+  store: Store; layout: HomeLayout; size: Size; wallKeep: 'a' | 'b' | 'mid';
+  editing: { kind: 'edge'; room: string; edge: number; at: Point } | { kind: 'wall'; wall: number; at: Point };
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  /** The box's own height, and where the phone's bottom sheet starts (the box stays above it). */
+  const [fit, setFit] = useState({ h: 140, floor: Infinity });
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const wrap = box?.parentElement;
+    if (!box || !wrap) return;
+    const w = wrap.getBoundingClientRect();
+    const panel = box.closest('.plan')?.querySelector<HTMLElement>('.plan-panel')?.getBoundingClientRect();
+    // A sheet along the bottom (the phone), not the column on the right.
+    const floor = panel && panel.left <= w.left + 1 && panel.top > w.top + 40 ? panel.top - w.top : Infinity;
+    const h = box.offsetHeight;
+    if (h !== fit.h || floor !== fit.floor) setFit({ h, floor });
+  });
+  useEffect(() => {
+    // A mouse click puts the cursor in the box; a finger gets the − and + first (no keyboard popping up).
+    if (!isTouchNow()) ref.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, []);
+  let label = '', value = 0;
+  let apply: (l: HomeLayout, v: number) => HomeLayout;
+  if (editing.kind === 'edge') {
+    const r = layout.rooms.find((x) => x.id === editing.room);
+    const a = r?.polygon[editing.edge], b = r?.polygon[(editing.edge + 1) % (r?.polygon.length ?? 1)];
+    if (!r || !a || !b) return null;
+    label = `Side ${editing.edge + 1} to ${((editing.edge + 1) % r.polygon.length) + 1}`;
+    value = distance(a, b);
+    apply = (l, v) => setRoomEdgeLength(l, editing.room, editing.edge, v);
+  } else {
+    const w = layout.walls[editing.wall];
+    if (!w) return null;
+    label = 'Wall length';
+    value = wallLength(w);
+    apply = (l, v) => setWallLengthKeep(l, editing.wall, v, wallKeep);
+  }
+  const W = Math.min(300, size.w - 16);
+  const left = Math.min(Math.max(8, editing.at[0] - W / 2), Math.max(8, size.w - W - 8));
+  // Below the tap if it fits above the phone's sheet (or the canvas foot), else above the tap.
+  const bottom = Math.min(size.h, fit.floor) - 8;
+  const below = editing.at[1] + 28, above = editing.at[1] - 28 - fit.h;
+  const top = Math.max(8, below + fit.h <= bottom ? below : above >= 8 ? above : bottom - fit.h);
+  return (
+    <div ref={ref} className="plan-size-edit glass" style={{ left, top, width: W }} role="dialog" aria-label={label}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="plan-fields">
+        <CmField label={label} value={value} min={1} max={Math.round(LIMITS.size * 100)}
+          onCommit={(v, o) => { store.editLayout((l) => apply(l, v), o); }} />
+      </div>
+      <div className="plan-size-edit-actions">
+        <button className="btn small primary" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); playSound('success'); }}>Done</button>
+      </div>
+    </div>
+  );
 }

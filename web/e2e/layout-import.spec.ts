@@ -401,6 +401,8 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await page.getByLabel('Name of Bedroom').fill("Emma's room");
   await page.getByLabel("Type of Emma's room").selectOption('kids_bedroom');
   await page.locator('[data-wall="w6"]').dispatchEvent('click');
+  // A chosen wall shows its length, which can be typed (it is left out here).
+  await expect(page.getByRole('region', { name: 'Selected wall' }).getByLabel('Length', { exact: true })).toHaveValue(/^\d+$/);
   await page.getByRole('button', { name: 'Leave this wall out' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('5 walls · 2 rooms');
   await shot(page, info, '2-proposal');
@@ -467,12 +469,11 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await page.getByRole('button', { name: 'Remove Plant' }).click();
   await page.getByRole('button', { name: /^Sofa/ }).click();
   const width = page.getByLabel('Width', { exact: true });
-  // A size that does not fit is refused with the range and the error sound, never silently changed.
+  // A size that does not fit is made to fit, and the field says so (never silently changed).
   await width.fill('6000');
   await width.press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'Use 1 to 5000 cm.' })).toBeVisible();
-  expect(await sounds(page)).toContain(440);
-  await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('230 × 95 cm · fabric');
+  await expect(page.getByText('Made it 5000 cm, the most it can be here.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('5000 × 95 cm · fabric');
   await width.fill('210');
   await width.press('Enter');
   await expect(page.getByRole('button', { name: /^Sofa/ })).toContainText('210 × 95 cm · fabric');
@@ -600,7 +601,8 @@ test('without the AI: not switched on in AWS yet, and tracing still works', asyn
 
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1000 }) });
   await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
-  await page.getByLabel('How long is the line?').fill('1000');
+  // Metres are understood: "10 m" is the same as 1000 cm.
+  await page.getByLabel('How long is the line?').fill('10 m');
   await page.getByRole('button', { name: 'Trace it by hand' }).click();
   await expect(page).toHaveURL(/\/plan$/);
   await expect(page.locator('image.pl-underlay')).toHaveCount(1);

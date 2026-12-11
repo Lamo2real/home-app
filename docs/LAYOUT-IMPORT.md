@@ -45,14 +45,15 @@ measurements → **Use this layout**. The scale line is only asked for when the 
      returns to it unchanged.
    - **No reliable scale:** "Lumen read your plan, but could not find how big it is." The owner drags the
      line onto something they know the length of (it starts on the one measurement Lumen did read, if any,
-     else across the top of the plan) and types it in cm. **Use this size** rescales the proposal the read
+     else across the top of the plan) and types it in cm (or in metres: "5.4 m"; "5400 mm" works too). **Use this size** rescales the proposal the read
      already returned, in the browser. **Trace it by hand** still works.
    - **The read failed** (or was stopped): the scale line, then **Read my plan** reads again with the
      owner's scale, as before.
    - Without the AI (demo, or not switched on in AWS) the plan goes straight to the scale line for tracing.
    - The owner sees the proposal over the plan image, adjusts it, and taps **Use this layout**.
-     Adjusting here means: rename a room, change its type, and leave rooms or walls out. Exact changes
-     (moving wall ends, wall length and thickness, doors and windows) are made in the Plan right after
+     Adjusting here means: rename a room, change its type, leave rooms or walls out, and type a chosen
+     wall's **Length** (its start stays; its end moves, and the walls and room corners joined there
+     follow). Other exact changes (moving wall ends, thickness, doors and windows) are made in the Plan right after
      **Use this layout**, with the plan picture shown underneath, where every piece has cm fields.
    - The current layout is kept as a backup, with "Undo / go back to my old layout".
    - The plan image stays as a faint underlay in the Plan editor, with an on/off toggle, for tracing.

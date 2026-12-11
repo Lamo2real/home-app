@@ -24,7 +24,10 @@ async function freeArea(page: Page) {
   const canvas = (await page.locator('.plan-svg').boundingBox())!;
   const bar = (await page.locator('.plan-toolbar').boundingBox())!;
   const panel = (await page.locator('.plan-panel').boundingBox())!;
-  const top = bar.y + bar.height + 16;
+  // The pill under the tool bar ("Tap the plan to place the …") is not plan either.
+  const pill = page.locator('.plan-drawing');
+  const pillBox = (await pill.isVisible()) ? await pill.boundingBox() : null;
+  const top = Math.max(bar.y + bar.height + 16, pillBox ? pillBox.y + pillBox.height + 12 : 0);
   const sheetTop = panel.x < canvas.x + canvas.width - 1 ? panel.y : canvas.y + canvas.height;
   const bottom = Math.min(canvas.y + canvas.height, sheetTop) - 40;
   return { left: canvas.x + 40, right: canvas.x + canvas.width - 90, top, bottom, cx: canvas.x + canvas.width / 2, cy: (top + bottom) / 2 };
@@ -48,10 +51,13 @@ async function openPanel(page: Page) {
 
 async function pickLamp(page: Page, label: string) {
   await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Lamp', exact: true }).click();
+  // Once a lamp is picked the sheet steps down and a pill says what a tap does; Change brings the list back.
+  const change = page.locator('.plan-drawing').getByRole('button', { name: 'Change' });
+  if (await change.isVisible()) await change.click();
   await openPanel(page);
   const btn = page.getByRole('group', { name: 'Type of lamp' }).getByRole('button', { name: label, exact: true });
   await btn.click();
-  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.plan-drawing')).toContainText(`place the ${label.toLowerCase()}`);
   await page.waitForTimeout(350); // the sheet settles
 }
 
@@ -215,11 +221,14 @@ test('a lamp\'s fields, shade and type are edited exactly; undo and delete work'
   await panel.getByLabel('Style', { exact: true }).selectOption('bell');
   await panel.getByLabel('Colour', { exact: true }).fill('#a0c4de');
   await expect.poll(async () => (await fixture(page, f.id))!.shade).toEqual({ style: 'bell', color: '#a0c4de', diameter: 0.48, height: 0.26 });
-  // Out of range says why and changes nothing.
+  // Too big is made to fit, and the field says so; then it is set back.
   await diameter.fill('400');
   await diameter.press('Enter');
-  await expect(panel.locator('.pf-error')).toContainText('Use 5 to 150 cm.');
-  await diameter.press('Escape');
+  await expect(panel.locator('.pf-note')).toContainText('Made it 150 cm, the most it can be here.');
+  await expect.poll(async () => (await fixture(page, f.id))!.shade!.diameter).toBe(1.5);
+  await diameter.fill('48');
+  await diameter.press('Enter');
+  await expect.poll(async () => (await fixture(page, f.id))!.shade!.diameter).toBe(0.48);
   // The shade's circle is drawn to scale.
   await expect(page.locator(`.pl-fixture[data-id="${f.id}"] .pl-shade`)).toBeAttached();
   await panel.getByText('Shade', { exact: true }).scrollIntoViewIfNeeded();
@@ -245,10 +254,14 @@ test('a lamp\'s fields, shade and type are edited exactly; undo and delete work'
   await arms.press('Enter');
   await expect.poll(async () => (await fixture(page, f.id))!.arms).toBe(8);
   await expect(page.locator(`.pl-fixture[data-id="${f.id}"] .pl-arm`)).toHaveCount(8);
+  // Too few is made to fit, and the field says so; then it is set back.
   await arms.fill('2');
   await arms.press('Enter');
-  await expect(panel.locator('.pf-error')).toContainText('Use 3 to 16.');
-  await arms.press('Escape');
+  await expect(panel.locator('.pf-note')).toContainText('Made it 3, the least it can be.');
+  await expect.poll(async () => (await fixture(page, f.id))!.arms).toBe(3);
+  await arms.fill('8');
+  await arms.press('Enter');
+  await expect.poll(async () => (await fixture(page, f.id))!.arms).toBe(8);
 
   // Track lighting: no shade; length, rotation, tilt and heads.
   await panel.getByLabel('Type', { exact: true }).selectOption('track');
@@ -284,10 +297,13 @@ test('a lamp\'s fields, shade and type are edited exactly; undo and delete work'
   });
   expect(Math.abs(drawn / ppm - 2.4)).toBeLessThan(0.02);
   await expect(page.locator(`.pl-fixture[data-id="${f.id}"] .pl-head`)).toHaveCount(5);
+  // Too much tilt is made to fit, and the field says so; Undo takes it back.
   await tilt.fill('95');
   await tilt.press('Enter');
-  await expect(panel.locator('.pf-error')).toContainText('Use 0 to 90°.');
-  await tilt.press('Escape');
+  await expect(panel.locator('.pf-note')).toContainText('Made it 90°, the most it can be.');
+  await expect.poll(async () => (await fixture(page, f.id))!.tilt).toBe(90);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await fixture(page, f.id))!.tilt).toBe(45);
 
   // Undo goes back one edit at a time.
   await page.getByRole('button', { name: 'Undo' }).click();

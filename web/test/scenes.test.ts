@@ -70,4 +70,12 @@ describe('scenes', () => {
     for (const l of lit.lights) Object.assign(l, expected.get(l.id));
     expect(activeScene(BUILT_IN_SCENES, lit)).toBe('evening');
   });
+
+  it('calls a home or room with every lamp off "All off", not a scene that leaves it dark', () => {
+    const dark: HomeState = structuredClone(home);
+    for (const l of dark.lights) l.on = false;
+    expect(activeScene(BUILT_IN_SCENES, dark)).toBe('off');
+    const room = dark.rooms[0]!;
+    expect(activeScene(BUILT_IN_SCENES, dark, room.id)).toBe('off');
+  });
 });

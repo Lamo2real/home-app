@@ -1423,3 +1423,340 @@ export class History {
     this.stack = this.stack.map((l, i) => fn(l, i === this.index));
   }
 }
+
+// ---------- easy editing: values fit instead of being refused (docs/LAYOUT-EDITOR.md "Easy editing") ----------
+
+const cross2 = (a: Point, b: Point) => a[0] * b[1] - a[1] * b[0];
+const unit = (a: Point, b: Point): Point => {
+  const d = distance(a, b);
+  return d > 0 ? [(b[0] - a[0]) / d, (b[1] - a[1]) / d] : [1, 0];
+};
+
+/** Stretches of a wall (metres from its start) that no other opening uses. `ignore`: an opening to leave out. */
+export function freeSpans(w: Wall, ignore: number | null = null): [number, number][] {
+  const len = wallLength(w);
+  const taken = (w.openings ?? [])
+    .filter((_, i) => i !== ignore)
+    .map((o) => [o.at - o.width / 2, o.at + o.width / 2] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let x = 0;
+  for (const [a, b] of taken) {
+    if (a > x + 1e-9) out.push([x, Math.min(a, len)]);
+    x = Math.max(x, b);
+  }
+  if (x < len - 1e-9) out.push([x, len]);
+  return out.filter(([a, b]) => b - a > 1e-9);
+}
+
+/** Centre nearest `want` where an opening `width` wide fits without touching another; null when none fits. */
+export function fitOpeningAt(w: Wall, width: number, want: number, ignore: number | null = null): number | null {
+  let best: number | null = null;
+  let bestD = Infinity;
+  for (const [a, b] of freeSpans(w, ignore)) {
+    if (b - a + 1e-9 < width) continue;
+    const c = clamp(want, a + width / 2, b - width / 2);
+    const d = Math.abs(c - want);
+    if (d < bestD) { bestD = d; best = r6(c); }
+  }
+  return best;
+}
+
+/**
+ * The free stretch an opening sits in: from the end of the opening before it (or the wall's start)
+ * to the start of the one after it (or the wall's end). Its slide and its stretch stop there.
+ */
+export function openingSpan(w: Wall, index: number): [number, number] {
+  const o = w.openings?.[index];
+  const len = wallLength(w);
+  if (!o) return [0, len];
+  let lo = 0, hi = len;
+  (w.openings ?? []).forEach((p, i) => {
+    if (i === index) return;
+    const p0 = p.at - p.width / 2, p1 = p.at + p.width / 2;
+    if (p.at <= o.at) lo = Math.max(lo, Math.min(p1, o.at - o.width / 2));
+    else hi = Math.min(hi, Math.max(p0, o.at + o.width / 2));
+  });
+  return [lo, hi];
+}
+
+/**
+ * A new door or window where it was asked for, moved to the nearest free stretch of the wall so
+ * it never lands on another opening; narrowed to the widest free stretch when nothing is wide enough.
+ */
+export function addOpeningFitted(
+  l: HomeLayout, wall: number, kind: Opening['kind'], at: number,
+  opts: { width?: number; sill?: number; head?: number } = {},
+): HomeLayout {
+  const w = l.walls[wall];
+  if (!w) return l;
+  let width = opts.width ?? (kind === 'door' ? DOOR_DEFAULTS.width : WINDOW_DEFAULTS.width);
+  let c = fitOpeningAt(w, width, at);
+  if (c === null) {
+    const spans = freeSpans(w);
+    const widest = spans.reduce<[number, number] | null>((m, s) => (!m || s[1] - s[0] > m[1] - m[0] ? s : m), null);
+    if (!widest || widest[1] - widest[0] < MIN_OPENING) return l;
+    width = r6(widest[1] - widest[0]);
+    c = r6((widest[0] + widest[1]) / 2);
+  }
+  return addOpening(l, wall, kind, c, { ...opts, width });
+}
+
+/** Slides an opening to `at`, stopping at the wall's ends and at its neighbours (never onto them). */
+export function slideOpening(l: HomeLayout, wall: number, index: number, at: number): HomeLayout {
+  const w = l.walls[wall];
+  const o = w?.openings?.[index];
+  if (!w || !o || !Number.isFinite(at)) return l;
+  const [lo, hi] = openingSpan(w, index);
+  if (hi - lo + 1e-9 < o.width) return moveOpening(l, wall, index, at);
+  return updateOpening(l, wall, index, { at: r6(clamp(at, lo + o.width / 2, hi - o.width / 2)) });
+}
+
+/**
+ * Moves one edge of a door or window along its wall to `pos` (metres from the wall's start); the
+ * other edge stays put. Stops at the wall's end, at the next opening, and at 10 cm wide.
+ */
+export function resizeOpeningEdge(l: HomeLayout, wall: number, index: number, side: 'start' | 'end', pos: number): HomeLayout {
+  const w = l.walls[wall];
+  const o = w?.openings?.[index];
+  if (!w || !o || !Number.isFinite(pos)) return l;
+  const [lo, hi] = openingSpan(w, index);
+  let s = o.at - o.width / 2, e = o.at + o.width / 2;
+  if (side === 'start') s = clamp(pos, lo, e - MIN_OPENING);
+  else e = clamp(pos, s + MIN_OPENING, hi);
+  return updateOpening(l, wall, index, { width: r6(e - s), at: r6((s + e) / 2) });
+}
+
+/**
+ * A typed width that always fits: the near edge stays where it is; if the opening would run past
+ * the wall's end or into the next opening it slides back towards the wall's start, and it is
+ * capped at the free stretch it sits in (at most the whole wall).
+ */
+export function setOpeningWidthFit(l: HomeLayout, wall: number, index: number, width: number): HomeLayout {
+  const w = l.walls[wall];
+  const o = w?.openings?.[index];
+  if (!w || !o || !Number.isFinite(width)) return l;
+  const [lo, hi] = openingSpan(w, index);
+  const wd = clamp(width, Math.min(MIN_OPENING, hi - lo), hi - lo);
+  const start = clamp(o.at - o.width / 2, lo, hi - wd);
+  return updateOpening(l, wall, index, { width: r6(wd), at: r6(start + wd / 2) });
+}
+
+/** The gap from the wall's start corner to the near edge; stops at the wall's end and at neighbours. */
+export function setOpeningStartGap(l: HomeLayout, wall: number, index: number, gap: number): HomeLayout {
+  const o = l.walls[wall]?.openings?.[index];
+  return o ? slideOpening(l, wall, index, gap + o.width / 2) : l;
+}
+
+/** The gap from the far edge to the wall's end corner. */
+export function setOpeningEndGap(l: HomeLayout, wall: number, index: number, gap: number): HomeLayout {
+  const w = l.walls[wall];
+  const o = w?.openings?.[index];
+  return w && o ? slideOpening(l, wall, index, wallLength(w) - gap - o.width / 2) : l;
+}
+
+/** Which end stays put when a wall's length is typed. */
+export type WallKeep = 'a' | 'b' | 'mid';
+
+type Moves = { ends: Map<string, Point>; corners: Map<string, Point> };
+
+const near = (p: Point, q: Point, tol = JOIN_TOLERANCE * 10) => distance(p, q) <= tol;
+
+/** True when `p` lies on segment a–b, away from its ends. */
+function onSegmentInside(p: Point, a: Point, b: Point, tol = 0.01): boolean {
+  const len = distance(a, b);
+  if (len < MIN_SIZE) return false;
+  const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (len * len);
+  if (t * len <= tol || (1 - t) * len <= tol) return false;
+  const q: Point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return distance(p, q) <= tol;
+}
+
+/** Room corners at `p` go to `to` (each corner only once). */
+function carryCorners(l: HomeLayout, p: Point, to: Point, m: Moves) {
+  for (const r of l.rooms) {
+    r.polygon.forEach((c, i) => {
+      const k = `${r.id}:${i}`;
+      if (!m.corners.has(k) && near(c, p)) m.corners.set(k, to);
+    });
+  }
+}
+
+/**
+ * Plans moving wall `i` by `d` as a whole: what is joined at its ends stretches to follow, room
+ * corners at its ends move with them, and room corners and the ends of walls that meet it partway
+ * along (a T) move across with it, so floors and inner walls stay against it.
+ */
+function planWallShift(l: HomeLayout, i: number, d: Point, m: Moves, joined?: { a: WallEndRef[]; b: WallEndRef[] }) {
+  const w = l.walls[i]!;
+  const u = unit(w.a, w.b);
+  const along = d[0] * u[0] + d[1] * u[1];
+  const dn: Point = [d[0] - u[0] * along, d[1] - u[1] * along];
+  const j = joined ?? wallJoints(l, i);
+  for (const end of ['a', 'b'] as const) {
+    const p = w[end];
+    const to: Point = [p[0] + d[0], p[1] + d[1]];
+    if (!m.ends.has(`${i}:${end}`)) m.ends.set(`${i}:${end}`, to);
+    for (const e of j[end]) if (!m.ends.has(`${e.wall}:${e.end}`)) m.ends.set(`${e.wall}:${e.end}`, to);
+    carryCorners(l, p, to, m);
+  }
+  if (Math.hypot(dn[0], dn[1]) < 1e-9) return;
+  l.walls.forEach((x, k) => {
+    if (k === i) return;
+    for (const end of ['a', 'b'] as const) {
+      const key = `${k}:${end}`;
+      if (!m.ends.has(key) && onSegmentInside(x[end], w.a, w.b)) m.ends.set(key, [x[end][0] + dn[0], x[end][1] + dn[1]]);
+    }
+  });
+  for (const r of l.rooms) {
+    r.polygon.forEach((c, ci) => {
+      const key = `${r.id}:${ci}`;
+      if (!m.corners.has(key) && onSegmentInside(c, w.a, w.b)) m.corners.set(key, [c[0] + dn[0], c[1] + dn[1]]);
+    });
+  }
+}
+
+/** Applies planned moves; refused (same layout) when a wall would collapse or grow past 50 m. */
+function applyMoves(l: HomeLayout, m: Moves): HomeLayout {
+  if (!m.ends.size && !m.corners.size) return l;
+  const walls = l.walls.map((w, i) => {
+    const a = m.ends.get(`${i}:a`), b = m.ends.get(`${i}:b`);
+    return a || b ? { ...w, ...(a ? { a: pt(a) } : {}), ...(b ? { b: pt(b) } : {}) } : w;
+  });
+  for (let i = 0; i < walls.length; i++) {
+    const before = l.walls[i]!, after = walls[i]!;
+    if (after === before) continue;
+    if (wallLength(after) < MIN_SIZE || tooLong(before, after)) return l;
+    if (after.openings) after.openings = after.openings.map((o) => fitOpening(o, wallLength(after), after.height ?? WALL_DEFAULTS.height));
+  }
+  const rooms = l.rooms.map((r) => {
+    let changed = false;
+    const polygon = r.polygon.map((c, i) => {
+      const to = m.corners.get(`${r.id}:${i}`);
+      if (!to) return c;
+      changed = true;
+      return pt(to);
+    });
+    return changed ? { ...r, polygon } : r;
+  });
+  return touch(l, { walls, rooms });
+}
+
+/**
+ * Moves a whole wall by (dx, dz) and keeps the house together: joined walls stretch (as moveWall),
+ * the floors that sit against it and the walls that meet it partway along move with it.
+ */
+export function moveWallCarry(
+  l: HomeLayout, index: number, dx: number, dz: number, joined?: { a: WallEndRef[]; b: WallEndRef[] },
+): HomeLayout {
+  if (!l.walls[index] || !Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return l;
+  const m: Moves = { ends: new Map(), corners: new Map() };
+  planWallShift(l, index, [dx, dz], m, joined);
+  return applyMoves(l, m);
+}
+
+/**
+ * A typed wall length. `keep` says which end stays put (the start, the end, or the middle). A wall
+ * joined at a moving end that runs the same way just gets longer or shorter; one that runs across
+ * moves along with the joint, staying straight, and carries the floors and walls against it.
+ * Room corners at the moving end move with it.
+ */
+export function setWallLengthKeep(l: HomeLayout, index: number, length: number, keep: WallKeep = 'a'): HomeLayout {
+  const w = l.walls[index];
+  if (!w || !Number.isFinite(length)) return l;
+  const len = clamp(length, MIN_SIZE, LIMITS.size);
+  const cur = wallLength(w);
+  const u = cur > 0 ? unit(w.a, w.b) : [1, 0] as Point;
+  const c: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+  const na: Point = keep === 'a' ? w.a : keep === 'b' ? [w.b[0] - u[0] * len, w.b[1] - u[1] * len] : [c[0] - (u[0] * len) / 2, c[1] - (u[1] * len) / 2];
+  const nb: Point = keep === 'b' ? w.b : [na[0] + u[0] * len, na[1] + u[1] * len];
+  const m: Moves = { ends: new Map(), corners: new Map() };
+  const joints = wallJoints(l, index);
+  for (const [end, to] of [['a', na], ['b', nb]] as const) {
+    const p = w[end];
+    const d: Point = [to[0] - p[0], to[1] - p[1]];
+    if (Math.hypot(d[0], d[1]) < 1e-9) continue;
+    m.ends.set(`${index}:${end}`, to);
+    const du = unit([0, 0], d);
+    for (const e of joints[end]) {
+      const jw = l.walls[e.wall]!;
+      if (Math.abs(cross2(unit(jw.a, jw.b), du)) < 0.05) {
+        if (!m.ends.has(`${e.wall}:${e.end}`)) m.ends.set(`${e.wall}:${e.end}`, to);
+      } else {
+        planWallShift(l, e.wall, d, m);
+      }
+    }
+    carryCorners(l, p, to, m);
+  }
+  return applyMoves(l, m);
+}
+
+/** True when the room has 4 corners at right angles. */
+export function isRectRoom(r: LayoutRoom): boolean {
+  if (r.polygon.length !== 4) return false;
+  for (let i = 0; i < 4; i++) {
+    const a = r.polygon[i]!, b = r.polygon[(i + 1) % 4]!, c = r.polygon[(i + 2) % 4]!;
+    const u = unit(a, b), v = unit(b, c);
+    if (Math.abs(u[0] * v[0] + u[1] * v[1]) > 0.01) return false;
+  }
+  return true;
+}
+
+/**
+ * Sets the length of one side of a room (side `edge` runs from corner `edge` to the next). The
+ * corner where the side starts stays put; in a rectangle the whole far side moves, so it stays a rectangle.
+ */
+export function setRoomEdgeLength(l: HomeLayout, id: string, edge: number, length: number): HomeLayout {
+  const r = l.rooms.find((x) => x.id === id);
+  if (!r || !Number.isFinite(length) || length < MIN_SIZE) return l;
+  const n = r.polygon.length;
+  const a = r.polygon[edge], b = r.polygon[(edge + 1) % n];
+  if (!a || !b) return l;
+  const u = unit(a, b);
+  const k = length - distance(a, b);
+  const d: Point = [u[0] * k, u[1] * k];
+  const moving = isRectRoom(r) ? [(edge + 1) % n, (edge + 2) % n] : [(edge + 1) % n];
+  return setRoom(l, id, (x) => ({ ...x, polygon: x.polygon.map((c, i) => (moving.includes(i) ? pt([c[0] + d[0], c[1] + d[1]]) : c)) }));
+}
+
+/** A name for a new room nobody has used yet: Room 1, Room 2, … */
+export function nextRoomName(l: HomeLayout): string {
+  const used = new Set(l.rooms.map((r) => r.name.trim().toLowerCase()));
+  for (let n = 1; ; n++) if (!used.has(`room ${n}`)) return `Room ${n}`;
+}
+
+/**
+ * Walls along every side of an outline that has none yet; sides partly covered by walls get walls
+ * only where the gaps are (5 cm or longer). Existing walls are never moved or doubled.
+ */
+export function addWallsAlong(l: HomeLayout, polygon: Point[]): HomeLayout {
+  let out = l;
+  const n = polygon.length;
+  for (let i = 0; i < n; i++) {
+    const a = polygon[i]!, b = polygon[(i + 1) % n]!;
+    const len = distance(a, b);
+    if (len < 0.05) continue;
+    const u = unit(a, b);
+    const covered: [number, number][] = [];
+    for (const w of out.walls) {
+      const off = (p: Point) => Math.abs(cross2(u, [p[0] - a[0], p[1] - a[1]]));
+      if (off(w.a) > 0.02 || off(w.b) > 0.02) continue;
+      const t0 = (w.a[0] - a[0]) * u[0] + (w.a[1] - a[1]) * u[1];
+      const t1 = (w.b[0] - a[0]) * u[0] + (w.b[1] - a[1]) * u[1];
+      covered.push([Math.max(0, Math.min(t0, t1)), Math.min(len, Math.max(t0, t1))]);
+    }
+    covered.sort((x, y) => x[0] - y[0]);
+    let t = 0;
+    const gaps: [number, number][] = [];
+    for (const [s, e] of covered) {
+      if (e <= s) continue;
+      if (s - t >= 0.05) gaps.push([t, s]);
+      t = Math.max(t, e);
+    }
+    if (len - t >= 0.05) gaps.push([t, len]);
+    for (const [s, e] of gaps) {
+      out = addWall(out, [a[0] + u[0] * s, a[1] + u[1] * s], [a[0] + u[0] * e, a[1] + u[1] * e]);
+    }
+  }
+  return out;
+}
