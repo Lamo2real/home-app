@@ -40,11 +40,13 @@ if TYPE_CHECKING:
 
 FAST_TYPES = ("light", "grouped_light")
 SLOW_TYPES = ("room", "device", "scene", "zigbee_connectivity", "bridge")
-FAST_SECONDS = 2.0
+# Hue allows 50 000 cloud calls per app per 24 h. The lights are read in ONE call at most every 6 s: at most
+# 14 400 calls a day even with a window open all day, plus one call a minute for the rest.
+FAST_SECONDS = 6.0
 SLOW_SECONDS = 60.0
 BACKOFF_FIRST = 30.0
 BACKOFF_MAX = 300.0
-RETRY_AFTER_MAX = 3600.0  # never trust a Retry-After longer than an hour
+RETRY_AFTER_MAX = 86_400.0  # a used-up daily allowance resets within 24 h
 # Per-type items stay far below the 400 KB item cap; anything bigger is kept in this container only.
 MAX_STORED_BYTES = 350_000
 SK_PREFIX = "HUE#"

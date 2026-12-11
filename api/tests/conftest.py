@@ -179,7 +179,9 @@ def _all_resources(request: httpx.Request) -> httpx.Response:
     data: list[Any] = []
     with httpx.Client(base_url=HUE) as client:
         for rtype in CLIP_TYPES:
-            resp = client.get(f"/route/clip/v2/resource/{rtype}", headers=dict(request.headers))
+            resp = client.get(
+                f"/route/clip/v2/resource/{rtype}", headers={**dict(request.headers), "x-test-inner": "1"}
+            )
             if resp.status_code != 200:
                 return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content)
             data.extend(resp.json().get("data", []))
