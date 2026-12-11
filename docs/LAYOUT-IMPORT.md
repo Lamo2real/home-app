@@ -167,7 +167,18 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
   the app says "The AI isn't switched on in AWS yet".
 - **Cost guards:**
-  - At most 3 plan reads, 30 room reads and 60 photos per scan, and 5 scans per day.
+  - At most 3 plan reads, 30 room reads and 60 photos per scan (the cost guard for one scan).
+  - A daily budget of AI reads (plan reads + room reads), 40 by default (Terraform
+    `import_ai_reads_per_day`, 1–1000, passed to the API as `IMPORT_AI_READS_PER_DAY`). It resets at
+    midnight UTC. Creating a scan is free, so opening the import page or starting over never uses the
+    budget. A read holds a slot from the moment it starts. It gives the slot back when it fails before any
+    model call could be paid for: the worker could not start, a queued job was never picked up, an upload
+    was missing or broken, the AI is not switched on in AWS, or time ran out before the first call. Once
+    Bedrock may have been called (unreadable after the retries, timed out, busy, unreachable, the worker
+    stopped mid-read, any other error after the first call) the read stays counted, so the budget is a hard
+    ceiling on paid reads even if a read keeps failing and is retried in a loop.
+  - When the day's reads are used up the UI says so in plain words, with the local time they come back
+    ("You've used today's AI reads. More at 01:00."), and "Trace it by hand" still works.
   - The UI shows "About $0.05–0.30 per home scan" before starting.
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
@@ -283,7 +294,7 @@ right, `z` down the image (plan y = world z). The web divides by 100 when it mer
 
 | Limit | Value | Error when hit |
 |---|---|---|
-| Scans per day (UTC) | 5 | `429 daily_limit` on create scan |
+| AI reads (plan + room) per UTC day; reads that fail before any model call give their slot back | 40 (Terraform `import_ai_reads_per_day`) | `429 daily_limit` on plan-read / room-read |
 | Plan reads per scan | 3 | `429 plan_read_limit` |
 | Room reads per scan (retries and repeats of the same photos included) | 30 | `429 room_read_limit` |
 | Photos per scan (upload URLs issued, kind `photo`) | 60 | `429 photo_limit` |
@@ -299,14 +310,17 @@ What the import screen needs before it starts.
 ```json
 {
   "aiConnected": true,
-  "limits": { "scansPerDay": 5, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 60,
+  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 60,
               "plansPerScan": 3, "photosPerRoomRead": 6, "maxUploadBytes": 5242880 },
-  "scansToday": 1,
+  "aiReadsToday": 3,
+  "aiReadsResetAt": "2026-12-12T00:00:00.000Z",
   "costHint": "About $0.05–0.30 per home scan",
   "underlay": null
 }
 ```
 
+`aiReadsToday`: reads holding a slot today (UTC); when it reaches `limits.aiReadsPerDay` the UI offers
+tracing only, and says when more come (`aiReadsResetAt`, the next midnight UTC, shown in local time).
 `aiConnected` is false for 10 minutes after Bedrock refused a call (the Claude models are not switched on
 for the AWS account yet): the UI says "The AI isn't switched on in AWS yet" and tracing (plan upload +
 underlay) still works. `underlay`, when set:
@@ -320,7 +334,10 @@ underlay) still works. `underlay`, when set:
 
 ### `POST /api/import/scans`
 
-Body: `{}` (or no body). Starts a scan and counts it against the daily limit.
+Body: `{}` (or no body). Starts a scan. Free: it does not count against the daily AI reads. The web keeps one
+scan per browser tab (`sessionStorage` `lumen.import.scan`) and reuses it across retries and visits to the
+page; it makes a new one only when the API answers `404 no_scan` (expired after 30 days) or the scan's
+`plan_read_limit` / `plan_limit` is reached.
 
 `201` → `{ "scan": Scan }`
 
@@ -369,7 +386,8 @@ Starts reading an uploaded plan. Both `scale` and `page` are optional:
 ```
 
 `202` → `{ "job": Job }`. Errors: `400 invalid_request`, `404 no_scan` / `no_photo` (not uploaded yet),
-`409 ai_not_connected`, `429 plan_read_limit`.
+`409 ai_not_connected`, `429 plan_read_limit`, `429 daily_limit` (today's AI reads are used up; the scan's
+own count is given back), `503 worker_unavailable` (both counts given back).
 
 ### `POST /api/import/scans/{scanId}/room-read`
 
@@ -389,7 +407,10 @@ second read of the same photos.
 
 ### `GET /api/import/jobs/{jobId}`
 
-Poll every 2 s until `status` is `done` or `failed`. `404 no_job`.
+Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 6
+minutes after its last update has lost its worker (the worker stops at 5): this call marks it `failed` with
+`worker_timeout`. A job that was still `queued` (never picked up) gives its daily read back; a `running` one
+keeps it counted, as it may already have called the model.
 
 ```json
 { "job": {
@@ -406,8 +427,22 @@ Poll every 2 s until `status` is `done` or `failed`. `404 no_job`.
 `status`: `queued` → `running` → `done` | `failed`. `model` is the model of the last call
 (`eu.anthropic.claude-sonnet-5-5`, or `eu.anthropic.claude-opus-5-5` after two failed validations; the
 configured Bedrock model ids). `error` when failed:
-`{ "code": "ai_not_connected" | "ai_unavailable" | "ai_unreadable" | "no_photo" | "internal_error",
-"message": "..." }`.
+`{ "code": "...", "message": "..." }`. Every failure has its own code, and the UI turns the code into plain
+words (`web/src/lib/layoutImport.ts` `importErrorText`), so the owner sees why. A failed job always gives its
+daily AI read back.
+
+| `error.code` | Why | The UI says |
+|---|---|---|
+| `ai_not_connected` | Bedrock refused (models not switched on, no access, model not offered) | The AI isn't switched on in AWS yet. You can still trace your plan by hand. |
+| `ai_timeout` | A call timed out, or the worker ran out of time before a call | The AI took too long to answer. Try again. |
+| `ai_busy` | Bedrock throttled the call (429) after the SDK's retries | The AI is busy right now. Try again in a minute. |
+| `ai_unavailable` | Any other Bedrock or connection error | Lumen could not reach the AI. Try again in a minute. |
+| `ai_unreadable` | Three answers failed validation (a refusal counts) | Lumen could not read that. Try a clearer picture. |
+| `no_photo` | An uploaded picture is not in S3 | A picture did not finish uploading. Add it again. |
+| `bad_photo` | An uploaded picture is not a JPEG | A picture could not be opened. Add it again. |
+| `worker_unavailable` | The worker Lambda could not be started | Lumen could not start reading. Try again. |
+| `worker_timeout` | The worker stopped without finishing (see above) | Reading stopped before it finished. Try again. |
+| `internal_error` | Anything else in the worker | Something went wrong while reading. Try again. |
 
 `result` for a **plan** job:
 
@@ -544,4 +579,5 @@ with `{ "message": "Too Many Requests" }` and no `error`: the phone waits and tr
   of failed, skipped or stopped rooms do not wait for the 30-day rule (which still removes anything left,
   e.g. when the tab is closed).
 - The worker never retries by itself (no double AI cost). After `failed`, the owner taps "Try again",
-  which starts a new job (a plan read counts again against the 3 per scan).
+  which starts a new job (a plan read counts again against the 3 per scan; the failed one gave its daily read
+back).

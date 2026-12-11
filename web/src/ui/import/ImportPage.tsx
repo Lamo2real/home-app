@@ -8,7 +8,8 @@ import { applyRoomFill, planToLayout, roomCeilingCm, type ReviewItem } from '../
 import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, type ScaleLine } from '../../lib/import-scale';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
-  importApiFor, importErrorText, waitForJob, type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
+  hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
+  type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
 import { planTour, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
@@ -62,7 +63,9 @@ export function ImportPage() {
   const [jobs, setJobs] = useState<Record<string, RoomJob>>({});
   const [skippedTour, setSkippedTour] = useState(false);
   const [tour, setTour] = useState<RoomShots[]>([]);
-  const scan = useRef<string | null>(null);
+  // One scan per tab (sessionStorage), reused across retries and visits: creating one is free, but a new scan per
+  // visit used to look like "too many scans". Made again only when the API says it is gone or a scan cap is hit.
+  const scans = useMemo(() => (api ? scanKeeper(api) : null), [api]);
   const abort = useRef<AbortController | null>(null);
   const uid = useId();
 
@@ -73,25 +76,60 @@ export function ImportPage() {
     return () => { live = false; abort.current?.abort(); };
   }, [api]);
 
-  const ai = !!api && !!info?.aiConnected;
-  const fail = useCallback((e: unknown) => { setError(importErrorText(e)); playSound('error'); }, []);
+  // Today's AI reads are used up (from the overview, or a read the API turned away): trace by hand instead.
+  const noReads = outOfReads(info);
+  const ai = !!api && !!info?.aiConnected && !noReads;
+  const resetAt = info?.aiReadsResetAt;
+  const errorText = useCallback((e: unknown) => importErrorText(e, { resetAt }), [resetAt]);
+  const fail = useCallback((e: unknown) => { setError(errorText(e)); playSound('error'); }, [errorText]);
+  const usedUpReads = useCallback(() => setInfo((i) => (i ? { ...i, aiReadsToday: Math.max(i.aiReadsToday, i.limits.aiReadsPerDay) } : i)), []);
 
   const ensureScan = useCallback(async () => {
-    if (!api) throw new Error('no api');
-    if (!scan.current) scan.current = (await api.createScan()).id;
-    return scan.current;
-  }, [api]);
+    if (!scans) throw new Error('no api');
+    return scans.get();
+  }, [scans]);
 
-  // A plan picture goes up once, however often it is read (the scan allows 3 plan files).
-  const uploadedPlans = useRef(new WeakMap<Picture, string>());
-  const upload = useCallback(async (kind: UploadKind, blob: Blob) => {
-    if (!api) throw new Error('no api');
+  /**
+   * Runs `fn` on this tab's scan; when the API says that scan is gone (expired) or has taken all the photos it can,
+   * once more on a new one. Scans are free, so a full scan never locks the owner out.
+   */
+  const onScan = useCallback(async <T,>(fn: (scanId: string) => Promise<T>): Promise<T> => {
     const scanId = await ensureScan();
+    try { return await fn(scanId); } catch (e) {
+      if (!isNoScan(e) && !hasCode(e, 'photo_limit')) throw e;
+      scans?.forget(scanId);
+      return fn(await ensureScan());
+    }
+  }, [ensureScan, scans]);
+
+  // A plan picture goes up once per scan, however often it is read (the scan allows 3 plan files).
+  const uploadedPlans = useRef(new WeakMap<Picture, { scanId: string; photoId: string }>());
+  const uploadTo = useCallback(async (scanId: string, kind: UploadKind, blob: Blob) => {
+    if (!api) throw new Error('no api');
     const [ticket] = await api.uploadUrls(scanId, [{ kind, bytes: blob.size }]);
     if (!ticket) throw new Error('No upload link came back. Try again.');
     await api.upload(ticket, blob);
     return ticket.photoId;
-  }, [api, ensureScan]);
+  }, [api]);
+  // Which scan each room photo went up on: a room is read on its photos' scan, also after a new scan has started.
+  const photoScans = useRef(new Map<string, string>());
+  const upload = useCallback((kind: UploadKind, blob: Blob) => onScan(async (scanId) => {
+    const photoId = await uploadTo(scanId, kind, blob);
+    photoScans.current.set(photoId, scanId);
+    return photoId;
+  }), [onScan, uploadTo]);
+  /** The plan picture's id on `scanId`, uploading it the first time. */
+  const planOn = useCallback(async (scanId: string, pic: Picture) => {
+    const known = uploadedPlans.current.get(pic);
+    if (known?.scanId === scanId) return known.photoId;
+    const photoId = await uploadTo(scanId, 'plan', pic.blob);
+    uploadedPlans.current.set(pic, { scanId, photoId });
+    return photoId;
+  }, [uploadTo]);
+  const planPhotoId = (pic: Picture) => {
+    const known = uploadedPlans.current.get(pic);
+    return known && known.scanId === scans?.peek() ? known.photoId : undefined;
+  };
 
   // The owner's changes to a proposal. Proposal ids (r1, w1, …) only mean something inside one result, so
   // these start empty for every new proposal: a name typed for the last read's r1 never lands on this one's.
@@ -115,13 +153,18 @@ export function ImportPage() {
   const underlaySaving = useRef<Promise<unknown>>(Promise.resolve());
   const cleanedScan = useRef<string | null>(null);
   const cleanUp = useCallback(() => {
-    const id = scan.current;
+    const id = scans?.peek();
     if (!api || !id || cleanedScan.current === id) return;
     cleanedScan.current = id;
     void underlaySaving.current.finally(() => api.deletePhotos(id, true).catch(() => {}));
-  }, [api]);
+  }, [api, scans]);
   useEffect(() => cleanUp, [cleanUp]);
-  useEffect(() => { if (step.id === 'done') cleanUp(); }, [step.id, cleanUp]);
+  // The end of a flow: its scan is finished, so the next import in this tab starts a new one.
+  useEffect(() => {
+    if (step.id !== 'done') return;
+    cleanUp();
+    scans?.forget(scans.peek());
+  }, [step.id, cleanUp, scans]);
 
   // ----- step 1: the plan picture -----
   const toScale = (pic: Picture, plan?: PlanResult, photoId?: string, back?: ProposalStep) => {
@@ -193,25 +236,28 @@ export function ImportPage() {
     abort.current = ctl;
     let photoId: string | undefined;
     try {
-      photoId = uploadedPlans.current.get(pic);
-      if (!photoId) {
-        photoId = await upload('plan', pic.blob);
-        uploadedPlans.current.set(pic, photoId);
-      }
       const page = pageForRead(pic.pageMm);
-      const started = await api.planRead(await ensureScan(), photoId, { ...(owner ? { scale: owner } : {}), ...(page ? { page } : {}) });
-      const job = await waitForJob(api, started, { signal: ctl.signal });
+      const started = await onScan(async (scanId) => {
+        const id = await planOn(scanId, pic);
+        photoId = id;
+        return { id, job: await api.planRead(scanId, id, { ...(owner ? { scale: owner } : {}), ...(page ? { page } : {}) }) };
+      });
+      const job = await waitForJob(api, started.job, { signal: ctl.signal });
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read that plan.');
       if (afterRead(job.result) === 'proposal') {
-        showProposal({ id: 'proposal', pic, plan: job.result, photoId });
+        showProposal({ id: 'proposal', pic, plan: job.result, photoId: started.id });
         playSound('success');
       } else {
         // Read, but nothing on the plan said how big it is: one line from the owner, then the same proposal, rescaled.
-        toScale(pic, job.result, photoId);
+        toScale(pic, job.result, started.id);
       }
     } catch (e) {
-      if ((e as { code?: string }).code === 'cancelled') return;
+      const code = (e as { code?: string } | null)?.code;
+      if (code === 'cancelled') return;
+      // This scan has had all its plan reads or plan pictures: the next try starts a fresh scan.
+      if (code === 'plan_read_limit' || code === 'plan_limit') scans?.forget(scans.peek());
       toScale(pic, undefined, photoId);
+      if (code === 'daily_limit') { usedUpReads(); playSound('error'); return; } // the notice on the next screen says when
       fail(e);
     }
   };
@@ -230,11 +276,11 @@ export function ImportPage() {
   };
 
   /** Puts the plan picture under the Plan for tracing (with or without the AI). */
-  const keepUnderlay = async (pic: Picture, k: number, photoId?: string) => {
+  const keepUnderlay = async (pic: Picture, k: number) => {
     await keepLocalUnderlay({ blob: pic.blob, widthPx: pic.width, heightPx: pic.height, cmPerPx: k });
     if (!api) return;
-    const id = photoId ?? await upload('plan', pic.blob);
-    await api.keepUnderlay(await ensureScan(), id, k);
+    // The picture Lumen read is already on this scan; a picture to trace goes up now.
+    await onScan(async (scanId) => api.keepUnderlay(scanId, await planOn(scanId, pic), k));
   };
 
   const trace = async (pic: Picture) => {
@@ -270,7 +316,7 @@ export function ImportPage() {
       // The underlay is a nice-to-have: the layout is in even if keeping the picture fails. The walls were
       // measured from the picture's corner, so it sits at the plan's origin.
       setUnderlayPrefs({ offset: [0, 0], visible: true });
-      underlaySaving.current = keepUnderlay(s.pic, s.plan.cmPerPx, s.photoId).catch(() => {});
+      underlaySaving.current = keepUnderlay(s.pic, s.plan.cmPerPx).catch(() => {});
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
@@ -290,21 +336,31 @@ export function ImportPage() {
     const room = store.get().layout.rooms.find((r) => r.id === roomId);
     if (!room || !photoIds.length) return;
     setJobs((j) => ({ ...j, [roomId]: { status: 'running' } }));
+    let scanId: string | null = null;
     (async () => {
-      const scanId = await ensureScan();
+      // The scan the photos are on (the newest one when a room's photos straddle two), only its photos.
+      const on = photoScans.current.get(photoIds[photoIds.length - 1]!);
+      scanId = on ?? await ensureScan();
+      const ids = photoIds.filter((id) => (photoScans.current.get(id) ?? scanId) === scanId);
       const req: RoomReadRequest = {
         room: { id: room.id, name: room.name, archetype: room.archetype, polygon: room.polygon.map(([x, z]) => [Math.round(x * 1000) / 10, Math.round(z * 1000) / 10] as [number, number]) },
         ceilingCm: roomCeilingCm(store.get().layout, room.id),
-        photoIds: photoIds.slice(0, info?.limits.photosPerRoomRead ?? 6),
+        photoIds: ids.slice(0, info?.limits.photosPerRoomRead ?? 6),
       };
       const job: Job<RoomResult> = await waitForJob(api, await api.roomRead(scanId, req));
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
       setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result! } }));
-    })().catch((e) => setJobs((j) => ({
-      ...j,
-      [roomId]: { status: 'failed', error: importErrorText(e), photoIds, canRetry: (e as { code?: string } | null)?.code !== 'room_read_limit' },
-    })));
-  }, [api, ensureScan, info, store]);
+    })().catch((e) => {
+      const code = (e as { code?: string } | null)?.code;
+      // Gone (its photos went with it) or out of room reads: the next photos and rooms go on a new scan.
+      if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId);
+      if (code === 'daily_limit') usedUpReads();
+      setJobs((j) => ({
+        ...j,
+        [roomId]: { status: 'failed', error: errorText(e), photoIds, canRetry: code !== 'room_read_limit' && code !== 'daily_limit' && !isNoScan(e) },
+      }));
+    });
+  }, [api, ensureScan, info, store, scans, errorText, usedUpReads]);
 
   const pending = Object.values(jobs).filter((j) => j.status === 'running').length;
   useEffect(() => {
@@ -414,7 +470,7 @@ export function ImportPage() {
     case 'reading':
       body = (
         <Progress title="Lumen is reading your plan" text="This takes about 20 to 60 seconds. You can wait here.">
-          <button className="btn large" onClick={() => { abort.current?.abort(); toScale(step.pic, undefined, uploadedPlans.current.get(step.pic)); }}>Stop</button>
+          <button className="btn large" onClick={() => { abort.current?.abort(); toScale(step.pic, undefined, planPhotoId(step.pic)); }}>Stop</button>
         </Progress>
       );
       break;
@@ -557,6 +613,13 @@ function AiState({ api, info, infoError, compact }: { api: boolean; info: Import
     return (
       <p className="notice info imp-no-ai" role="status"><Info size={16} aria-hidden="true" />
         <span><strong>The AI isn't switched on in AWS yet.</strong> You can still put your plan under the Plan and trace it.</span>
+      </p>
+    );
+  }
+  if (outOfReads(info)) {
+    return (
+      <p className="notice info imp-no-ai" role="status" data-testid="out-of-reads"><Info size={16} aria-hidden="true" />
+        <span><strong>{outOfReadsText(info.aiReadsResetAt)}</strong> You can still put your plan under the Plan and trace it.</span>
       </p>
     );
   }

@@ -20,6 +20,8 @@ class Settings:
     # Claude on Amazon Bedrock (EU inference profile ids); the worker's IAM role is the only credential.
     bedrock_primary_model: str = limits.PRIMARY_MODEL
     bedrock_escalation_model: str = limits.ESCALATION_MODEL
+    # AI reads a UTC day may start (docs/LAYOUT-IMPORT.md "Cost guards").
+    import_ai_reads_per_day: int = limits.AI_READS_PER_DAY
 
     @staticmethod
     def from_env() -> Settings:
@@ -33,4 +35,15 @@ class Settings:
             import_worker_function=os.environ.get("IMPORT_WORKER_FUNCTION", ""),
             bedrock_primary_model=os.environ.get("BEDROCK_PRIMARY_MODEL") or limits.PRIMARY_MODEL,
             bedrock_escalation_model=os.environ.get("BEDROCK_ESCALATION_MODEL") or limits.ESCALATION_MODEL,
+            import_ai_reads_per_day=_reads_per_day(os.environ.get("IMPORT_AI_READS_PER_DAY")),
         )
+
+
+def _reads_per_day(value: str | None) -> int:
+    """The daily AI-read budget from the environment; the default when unset or not a sensible whole number."""
+    try:
+        n = int(value or "")
+    except ValueError:
+        return limits.AI_READS_PER_DAY
+    low, high = limits.AI_READS_PER_DAY_RANGE
+    return n if low <= n <= high else limits.AI_READS_PER_DAY

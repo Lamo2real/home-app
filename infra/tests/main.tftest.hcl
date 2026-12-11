@@ -311,6 +311,12 @@ run "import" {
     error_message = "CORS: PUT only, from the Lumen origin only"
   }
 
+  # ---- Daily AI-read budget: the API reads it from Terraform (docs/LAYOUT-IMPORT.md "Cost guards")
+  assert {
+    condition     = aws_lambda_function.api.environment[0].variables.IMPORT_AI_READS_PER_DAY == "40"
+    error_message = "The API gets the daily AI-read budget (default 40) from Terraform"
+  }
+
   # ---- Worker
   assert {
     condition = (
@@ -409,4 +415,31 @@ run "import" {
     ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 13
     error_message = "All 13 import routes (the 3 phone-code routes too) need the Cognito token"
   }
+}
+
+run "import_reads_per_day_is_config" {
+  command = plan
+  variables {
+    import_ai_reads_per_day = 120
+  }
+  assert {
+    condition     = aws_lambda_function.api.environment[0].variables.IMPORT_AI_READS_PER_DAY == "120"
+    error_message = "import_ai_reads_per_day must reach the API Lambda"
+  }
+}
+
+run "import_reads_per_day_must_be_sensible" {
+  command = plan
+  variables {
+    import_ai_reads_per_day = 0
+  }
+  expect_failures = [var.import_ai_reads_per_day]
+}
+
+run "import_reads_per_day_must_be_whole" {
+  command = plan
+  variables {
+    import_ai_reads_per_day = 2.5
+  }
+  expect_failures = [var.import_ai_reads_per_day]
 }
