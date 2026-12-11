@@ -27,10 +27,21 @@ def timeout_within(remaining: float) -> httpx.Timeout:
 class HueApiError(Exception):
     """Hue answered `status`, or could not be reached: 504 for a timeout, 502 for any other network error."""
 
-    def __init__(self, status: int, path: str) -> None:
+    def __init__(self, status: int, path: str, retry_after: float | None = None) -> None:
         super().__init__(f"Hue answered {status} for {path}")
         self.status = status
         self.path = path
+        self.retry_after = retry_after
+
+
+def retry_after(resp: httpx.Response) -> float | None:
+    """Seconds from a Retry-After header (the delay form; an HTTP date is ignored)."""
+    raw = resp.headers.get("retry-after", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if value > 0 else None
 
 
 class HueClient:
@@ -83,7 +94,7 @@ class HueClient:
     def get_resources(self, rtype: str) -> list[dict[str, Any]]:
         resp = self.request("GET", rtype)
         if resp.status_code != 200:
-            raise HueApiError(resp.status_code, rtype)
+            raise HueApiError(resp.status_code, rtype, retry_after(resp) if resp.status_code == 429 else None)
         try:
             data = resp.json().get("data", [])
         except (ValueError, AttributeError) as exc:

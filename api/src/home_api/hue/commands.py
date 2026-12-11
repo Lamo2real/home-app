@@ -14,7 +14,7 @@ import httpx
 
 from home_api.clock import Clock
 from home_api.errors import ApiError
-from home_api.hue.client import HueApiError, HueClient
+from home_api.hue.client import HueApiError, HueClient, retry_after
 from home_api.log import logger
 from home_api.models import CommandResult, LightCommand
 
@@ -64,6 +64,7 @@ class CommandSender:
         self._clock = clock
         self._budget = budget
         self._last_sent: float | None = None
+        self.retry_after: float | None = None  # the longest Retry-After Hue sent with a 429 (seconds)
 
     def _paced_put(self, path: str, body: dict[str, Any], deadline: float) -> httpx.Response:
         if self._last_sent is not None:
@@ -74,10 +75,19 @@ class CommandSender:
         return self._client.request("PUT", path, body, deadline=deadline)
 
     def put(self, path: str, body: dict[str, Any], deadline: float) -> httpx.Response:
-        resp = self._paced_put(path, body, deadline)
-        if resp.status_code in RETRY_STATUSES and self._left(deadline) >= RETRY_AFTER + MIN_REQUEST:
+        resp = self._seen(self._paced_put(path, body, deadline))
+        told_to_wait = resp.status_code == 429 and (retry_after(resp) or 0.0) > RETRY_AFTER
+        fits = self._left(deadline) >= RETRY_AFTER + MIN_REQUEST
+        if resp.status_code in RETRY_STATUSES and not told_to_wait and fits:
             self._clock.sleep(RETRY_AFTER)
-            resp = self._paced_put(path, body, deadline)
+            resp = self._seen(self._paced_put(path, body, deadline))
+        return resp
+
+    def _seen(self, resp: httpx.Response) -> httpx.Response:
+        if resp.status_code == 429:
+            wait = retry_after(resp)
+            if wait is not None:
+                self.retry_after = max(self.retry_after or 0.0, wait)
         return resp
 
     def _left(self, deadline: float) -> float:

@@ -318,7 +318,10 @@ class HomeState(TypedDict):
     rooms: list[RoomOut]
     lights: list[LightOut]
     hueScenes: list[HueSceneOut]
-    fetchedAt: str
+    fetchedAt: str  # when Hue last told the backend the lights' state (CONTRACT.md section 2)
+    stale: bool  # true when Hue is busy or down and this is the last good snapshot
+    staleSince: NotRequired[str]  # with stale: since when Hue has been refusing (ISO 8601 UTC)
+    retryInSeconds: NotRequired[int]  # with stale and a back-off: when the backend will ask Hue again
 
 
 # ---- GET /api/sky (docs/LIVE-SUN.md "Weather") --------------------------------------------------------

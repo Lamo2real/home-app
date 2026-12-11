@@ -7,6 +7,8 @@ Items:
 - `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `ttl` 10 minutes ahead
 - `SKY#<lat>,<lon>` / `SKY`        last good Open-Meteo answer for coordinates rounded to 2 decimals (~1 km) as
                                    JSON in `doc`, `fetched` (epoch seconds), `ttl` a day ahead (docs/LIVE-SUN.md)
+- `HOME#default` / `HUE#RES#<type>`, `HUE#BACKOFF`, `HUE#DIRTY`, `HUE#RESET`   the shared Hue cache and back-off
+                                   (home_api/hue/cache.py, CONTRACT.md v1.6)
 
 Documents are stored as JSON strings so floats (xy, positions) never need Decimal conversion.
 """

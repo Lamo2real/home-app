@@ -25,7 +25,10 @@ type HomeState = {
   rooms: Room[];
   lights: Light[];
   hueScenes: HueScene[];       // Hue's own scenes; [] in demo
-  fetchedAt: string;
+  fetchedAt: string;           // when Hue last told the backend the lights' state
+  stale?: boolean;             // v1.6: true = Hue is busy or down, this is the last good snapshot
+  staleSince?: string;         // v1.6, with stale: since when Hue has been refusing
+  retryInSeconds?: number;     // v1.6, with stale and a back-off: when the backend asks Hue again
 };
 
 type Room = {
@@ -170,7 +173,7 @@ Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gate
 | GET | `/api/hue/authorize` | | `{ url }` Philips OAuth URL with a one-time `state` (10 min TTL) |
 | GET | `/api/hue/callback` | `?code&state` | 302 to `/settings?hue=linked` or `/settings?hue=error&reason=…`. Exchanges the code, presses the bridge's virtual link button, creates the application key. |
 | DELETE | `/api/hue/link` | | `{ ok: true }` forgets tokens and key |
-| GET | `/api/home` | | `HomeState` (`source: 'hue'`). 409 `hue_not_linked` when not linked. |
+| GET | `/api/home` | | `HomeState` (`source: 'hue'`, `stale` always present). 409 `hue_not_linked` when not linked. Served from a shared cache (v1.6): 200 with `stale: true` while Hue is busy; 503 `hue_rate_limited` only when there is no snapshot yet. |
 | POST | `/api/lights/commands` | `{ commands: LightCommand[] }` (max 50) | `{ results: CommandResult[] }` |
 | POST | `/api/hue/scenes/{id}/recall` | | `{ ok: true }` |
 | GET | `/api/layout` | | `HomeLayout` or 404 `no_layout` |
@@ -339,3 +342,54 @@ When the owner changes a light's kind in the Plan, fields the new kind does not 
 ones it uses but were absent are written with their defaults; a shade is kept when both kinds carry one.
 After a three-way merge (§5 saving) the app drops any field the merged kind does not use, so a save never
 fails on a kind change made on one device and a field set on another.
+
+## v1.6 (2026-12-11) — Hue busy: fewer calls, never a dead end
+
+Hue's cloud answered 429 and the app stopped at "Can't reach your home right now". Now:
+
+`GET /api/home` (§7) no longer asks Hue for all seven resource types on every call. A cache shared by every
+Lambda container (DynamoDB, `HOME#default` / `HUE#RES#<type>`, plus each warm container's memory) keeps:
+
+- `light` and `grouped_light`: asked again at most every 2 s, and on the next call after a light command
+  or scene recall (`HUE#DIRTY`);
+- `room`, `device`, `scene`, `zigbee_connectivity`, `bridge`: asked again at most every 60 s.
+
+When Hue answers 429 (to a poll, a command or a scene recall), no container calls Hue for `GET /api/home`
+until the back-off ends (`HUE#BACKOFF`): `Retry-After` when Hue sends it, else 30 s, doubling on each 429
+in a row up to 5 minutes; the first answer that works ends it. Commands and recalls still go out during a
+back-off (they are what the owner just asked for).
+
+While Hue is busy (429) or down (5xx, timeout, network), `GET /api/home` answers **200** with the last good
+snapshot and:
+
+```ts
+stale: true;
+staleSince: string;      // ISO 8601 UTC: the first 429 of this back-off, else when the lights were last fetched
+retryInSeconds?: number; // only during a back-off
+```
+
+`fetchedAt` is when the lights in the answer were fetched from Hue (no longer the time of the call). A fresh
+answer carries `stale: false`. With no snapshot at all the old errors stand: 503 `hue_rate_limited`,
+502 `hue_unavailable`. When Hue is down (not busy) and the snapshot is more than 10 minutes old, the real
+error comes back too (502 `hue_unavailable`), so a broken Hue never hides behind an ever older snapshot; a
+429 always serves the snapshot. A 401/403 still forgets the link (409 `hue_not_linked`).
+
+Linking, unlinking or a refused link (401/403) empties the cache for every container (`HUE#RESET`), so a new
+bridge never shows the old bridge's rooms. A command 429 with a `Retry-After` longer than 1 s is not retried
+and its `Retry-After` sets the back-off.
+
+The web app:
+
+- `hue_rate_limited` (or any 429) before the home first loads shows "Hue is busy — Trying again by itself…"
+  with a Try again button, and tries again by itself after 3 s, 6 s, 12 s … up to every 60 s. When an answer
+  comes, it goes straight into the home. Never the "Can't reach your home" screen for this.
+- After the home loaded, a `hue_rate_limited` poll or a `stale: true` answer keeps the home on screen with a
+  quiet note, "Hue is busy. Lights may be a few seconds behind." (no sound, nothing to press), and polls
+  slow down: 10 s, 20 s, 40 s, then every 60 s (or `retryInSeconds`, if longer). The first fresh answer
+  removes the note and polling goes back to every 5 s.
+- A stale answer never times a waiting command out (§3): it says nothing new about the lamp.
+- A scene recall refused with `hue_rate_limited` shows "Hue is busy. Try that scene again in a moment."
+  (something the owner asked for did not happen).
+- While a command waits to be confirmed, polls come every 1.5 s (was 700 ms).
+- Each open window still polls for itself; the shared cache makes extra windows and devices cost Hue nothing
+  extra (they read the same snapshot).

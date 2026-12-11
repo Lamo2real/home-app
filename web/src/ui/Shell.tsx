@@ -38,6 +38,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const store = useAppStore();
   const message = useApp((s) => s.message);
   const online = useApp((s) => s.online);
+  const hueBusy = useApp((s) => s.hueBusy);
   const lampOpen = useApp((s) => s.selection !== null);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
@@ -84,6 +85,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <UpdatePrompt hold={current === '/plan'} />
         <InstallDone />
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
+        {online && hueBusy && !message && (
+          <div className="toast glass quiet" role="status">Hue is busy. Lights may be a few seconds behind.</div>
+        )}
         {online && message && (
           <div className="toast glass" role="alert">
             <span>{message}</span>

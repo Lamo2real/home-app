@@ -11,6 +11,7 @@ from botocore.config import Config
 
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
+from home_api.hue.cache import HueCache
 from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
 from home_api.importer.pairing import PairingStore
@@ -33,6 +34,7 @@ class Services:
     secrets: SecretsStore
     tokens: TokenManager
     hue: HueClient
+    hue_cache: HueCache
     http: httpx.Client
     users: UserDirectory
     sky: SkyService
@@ -80,6 +82,7 @@ def build_services(
         secrets=secrets,
         tokens=tokens,
         hue=HueClient(http, tokens, clock),
+        hue_cache=HueCache(ddb, settings.table_name, clock),
         http=http,
         users=UserDirectory(
             boto3.client("cognito-idp", region_name=region) if settings.user_pool_id else None,
