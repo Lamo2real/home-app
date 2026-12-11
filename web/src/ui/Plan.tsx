@@ -119,7 +119,12 @@ export function PlanPage() {
   }, []);
 
   // Free screen area of the canvas: the tool bar floats over its top, the phone's sheet over its bottom.
-  const insets = useCallback((): Insets => (phone ? { top: 64, right: 0, bottom: 72, left: 0 } : { top: 72, right: 0, bottom: 36, left: 0 }), [phone]);
+  // The bar's real height counts: on the phone its labelled tools make it taller than one row of icons.
+  const insets = useCallback((): Insets => {
+    const bar = barRef.current;
+    const barBottom = bar ? bar.offsetTop + bar.offsetHeight + 8 : 0;
+    return phone ? { top: Math.max(64, barBottom), right: 0, bottom: 72, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
+  }, [phone]);
   const fit = useCallback(() => {
     if (!size.w || !size.h) return;
     setView(fitView(layoutBounds(store.get().layout), size, insets()));

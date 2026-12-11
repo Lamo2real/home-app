@@ -158,6 +158,20 @@ export function matches(light: Light, t: LightTarget): boolean {
   return true;
 }
 
+/**
+ * The home as it will be once every sent command confirms: each light with a pending target shows
+ * that target. The scene chips read this, so the chip lights up with the lamps, not a second later.
+ */
+export function intendedHome(home: HomeState, pending: Record<string, { target: LightTarget }>): HomeState {
+  if (!Object.keys(pending).length) return home;
+  const lights = home.lights.map((l) => {
+    const t = pending[l.id]?.target;
+    if (!t) return l;
+    return { ...l, on: t.on, brightness: t.brightness ?? l.brightness, mirek: t.mirek ?? l.mirek, xy: t.xy ?? l.xy };
+  });
+  return { ...home, lights };
+}
+
 /** Which scene, if any, the home (or a room) is showing right now. */
 export function activeScene(scenes: AppScene[], home: HomeState, roomId: string | null = null): string | null {
   // Every lamp in view is off: that is "All off", never a scene that just happens to leave this room dark.

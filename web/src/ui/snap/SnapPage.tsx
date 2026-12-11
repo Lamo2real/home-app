@@ -13,7 +13,7 @@ type State =
   | { id: 'tour'; session: SnapSession; given: Given }
   | { id: 'finishing'; error?: string }
   | { id: 'done' }
-  | { id: 'gone'; text: string };
+  | { id: 'gone'; text: string; title?: string };
 
 /** Photos the API says are saved, keyed `room:shot` (the phone has no picture of them after a reload). */
 type Given = Record<string, { url: string; photoId: string }>;
@@ -36,7 +36,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
   const [code] = useState(() => takeSnapCode(location, sessionStorage, () => history.replaceState(null, '', '/snap')));
   const api = useMemo(() => (apiBase && code ? createSnapApi(apiBase, code) : null), [apiBase, code]);
   const [state, setState] = useState<State>(() =>
-    !code ? { id: 'gone', text: 'Scan the code on your computer to start.' }
+    !code ? { id: 'gone', title: 'No code yet', text: 'Scan the code on your computer to start.' }
       : !apiBase ? { id: 'gone', text: 'This page works with your own Lumen. Scan the code on your computer.' }
         : { id: 'loading' });
   const at = useRef<TourAt>({ room: 0, shot: 0 });
@@ -146,7 +146,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       body = (
         <div className="imp-done snap-gone">
           <span className="imp-done-mark snap-gone-mark" aria-hidden="true"><CircleAlert size={22} /></span>
-          <h2>This code does not work</h2>
+          <h2>{state.title ?? 'This code does not work'}</h2>
           <p role="alert">{state.text}</p>
         </div>
       );

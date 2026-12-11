@@ -5,7 +5,7 @@ import { spreadSpots } from '../lib/hotspots';
 import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { CmField, DegField } from './plan/fields';
-import { activeScene } from '../lib/scenes';
+import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, viewLight } from './context';
@@ -220,7 +220,7 @@ export function Stage({ visible }: { visible: boolean }) {
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
-  const active = useMemo(() => (home ? activeScene(scenes, home, hueFocus) : null), [home, scenes, hueFocus]);
+  const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), hueFocus) : null), [home, pending, scenes, hueFocus]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
   const notLinked = hueNotLinked({ mode, status, home });
