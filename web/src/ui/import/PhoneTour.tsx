@@ -48,6 +48,8 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
   const started = useRef(new Set<number>());
   const finished = useRef(false);
   const making = useRef(false);
+  const leaving = useRef(false);
+  const [goingHere, setGoingHere] = useState(false);
   const urls = useRef(new Map<string, { url: string; at: number }>());
 
   const newCode = useCallback(async (afterExpiry = false) => {
@@ -57,6 +59,8 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     try {
       scan.current ??= await scanId();
       const made = await api.create(scan.current, body);
+      // The owner already chose this computer's camera while the code was being made: turn it off again.
+      if (finished.current) { void api.stop(scan.current).catch(() => {}); return; }
       setCode(made.code);
       setView(made);
       setStopped(false);
@@ -137,7 +141,9 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
   // This computer's camera goes on from where the phone got to: rooms the phone finished are read already, and
   // the photos of the room it is in are kept (Stop keeps them on the server too).
   const useHere = async () => {
-    setBusy(true);
+    if (leaving.current) return;
+    leaving.current = true;
+    setGoingHere(true);
     let v = view;
     if (scan.current) {
       v = await api.get(scan.current).catch(() => view);
@@ -163,7 +169,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
   });
   const connected = !!view && !stopped && (view.status === 'connected' || view.status === 'done');
   const url = code ? snapUrl(location.origin, code) : null;
-  const otherWay = <button className="btn large" onClick={() => void useHere()} disabled={busy}><Laptop size={18} aria-hidden="true" /> Use this computer's camera instead</button>;
+  const otherWay = <button className="btn large" onClick={() => void useHere()} disabled={goingHere}><Laptop size={18} aria-hidden="true" /> Use this computer's camera instead</button>;
   const cont = photos.length > 0 && <button className="btn primary large" onClick={() => finish(!view?.done, view)}>Continue</button>;
 
   return (

@@ -8,6 +8,7 @@
 import type { FixtureKind, RoomArchetype } from '../../../shared/contract';
 import { ProviderError, type Provider } from '../providers/types';
 import { blobBytes } from './import-image';
+import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
 
 // ---------- types (mirroring the API section) ----------
 
@@ -160,7 +161,7 @@ export interface ImportApi {
 }
 
 /** What a provider must offer for the import client: an authenticated JSON call to `/api/*`. */
-export type ApiCaller = { request<T>(method: string, path: string, body?: unknown): Promise<T> };
+export type ApiCaller = { request<T>(method: string, path: string, body?: unknown, opts?: { signal?: AbortSignal }): Promise<T> };
 
 const isCaller = (p: unknown): p is ApiCaller => typeof (p as ApiCaller | null)?.request === 'function';
 
@@ -176,17 +177,20 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
   return {
     info: () => api.request<ImportInfo>('GET', '/import'),
     createScan: async () => (await api.request<{ scan: Scan }>('POST', '/import/scans', {})).scan,
-    uploadUrls: async (scanId, files) =>
-      (await api.request<{ uploads: UploadTicket[] }>('POST', `/import/scans/${enc(scanId)}/uploads`, { files })).uploads,
+    // The upload link and the bytes have time limits (src/lib/timeout.ts): a page back from the background
+    // must not wait for ever.
+    uploadUrls: async (scanId, files) => (await timed(API_TIMEOUT_MS, (signal) =>
+      api.request<{ uploads: UploadTicket[] }>('POST', `/import/scans/${enc(scanId)}/uploads`, { files }, { signal }))).uploads,
     async upload(ticket, body) {
-      let res: Response;
-      try {
-        // Sent as bytes, not a Blob: the size is part of the signature, and every engine sends bytes as they are.
-        const bytes = await blobBytes(body);
-        res = await put(ticket.url, { method: ticket.method ?? 'PUT', headers: ticket.headers, body: bytes as BodyInit });
-      } catch {
-        throw new ProviderError('network', 'No connection. Check your internet and try again.');
-      }
+      // Sent as bytes, not a Blob: the size is part of the signature, and every engine sends bytes as they are.
+      const bytes = await blobBytes(body);
+      const res = await timed(PUT_TIMEOUT_MS, async (signal) => {
+        try {
+          return await put(ticket.url, { method: ticket.method ?? 'PUT', headers: ticket.headers, body: bytes as BodyInit, signal });
+        } catch {
+          throw new ProviderError('network', 'No connection. Check your internet and try again.');
+        }
+      });
       if (!res.ok) throw new ProviderError('upload_failed', 'The picture did not upload. Try again.', res.status);
     },
     planRead: async (scanId, photoId, opts = {}) =>
