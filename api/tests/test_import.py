@@ -366,7 +366,7 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     stub = Stub([tool_answer("submit_plan", plan_data())])
     job = run(svc, job_id, stub)
     assert job["status"] == "done", job
-    assert (job["model"], job["attempts"]) == (SONNET, 1)
+    assert (job["model"], job["attempts"]) == (OPUS, 1)
     assert job["usage"] == {"inputTokens": 1000, "outputTokens": 200, "calls": 1}
     r = job["result"]
     assert (r["kind"], r["units"], r["image"], r["cmPerPx"]) == ("plan", "cm", {"widthPx": 1000, "heightPx": 800}, 1.0)
@@ -389,10 +389,10 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     assert ("walls[1].b", "clamped") in codes
     assert ("walls[2]", "dropped") in codes
     assert ("rooms[1]", "dropped") in codes
-    # The request: Sonnet's EU inference profile, images as base64 JPEG, one strict tool, auto tool choice,
+    # The request: Opus's EU inference profile, images as base64 JPEG, one strict tool, auto tool choice,
     # no Anthropic-only parameters (Bedrock has no server-side fallbacks).
     req = stub.calls[0]
-    assert req["model"] == SONNET
+    assert req["model"] == OPUS
     assert req["tools"][0]["strict"] is True and req["tools"][0]["name"] == "submit_plan"
     assert req["tool_choice"] == {"type": "auto"}
     assert req["output_config"] == {"effort": "medium"}
@@ -405,7 +405,7 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     assert len(svc.photos.list_keys(f"scans/{scan_id}/plan/")) == 1
 
 
-def test_two_validation_failures_escalate_to_opus(svc: Services) -> None:
+def test_two_validation_failures_get_a_third_try(svc: Services) -> None:
     job_id = start_plan(svc, new_scan())
     stub = Stub(
         [
@@ -415,7 +415,7 @@ def test_two_validation_failures_escalate_to_opus(svc: Services) -> None:
         ]
     )
     job = run(svc, job_id, stub)
-    assert [c["model"] for c in stub.calls] == [SONNET, SONNET, OPUS]
+    assert [c["model"] for c in stub.calls] == [OPUS, OPUS, OPUS]  # Opus reads plans; the third try is Opus again
     assert (job["status"], job["model"], job["attempts"]) == ("done", OPUS, 3)
     assert job["usage"] == {"inputTokens": 4000, "outputTokens": 1100, "calls": 3}
     retry_text = stub.calls[1]["messages"][0]["content"][-1]["text"]
@@ -493,7 +493,7 @@ def test_model_ids_are_config(svc: Services, monkeypatch: pytest.MonkeyPatch) ->
     assert job["model"] == "eu.anthropic.claude-opus-9"
     monkeypatch.delenv("BEDROCK_PRIMARY_MODEL")
     monkeypatch.delenv("BEDROCK_ESCALATION_MODEL")
-    assert Settings.from_env().bedrock_primary_model == SONNET
+    assert Settings.from_env().bedrock_primary_model == OPUS
     assert Settings.from_env().bedrock_escalation_model == OPUS
 
 
