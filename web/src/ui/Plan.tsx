@@ -4,8 +4,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
-  deleteElement, duplicateElement, elementBounds, newId, nudge, validate, type ElementRef, type NudgeDirection,
+  deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
+  type WallKeep,
 } from '../lib/layout-edit';
+import { furnitureLabel, lampKind } from '../lib/catalog';
 import { setPlanDraft, setPlanGesture } from '../lib/activity';
 import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-store';
 import { importApiFor } from '../lib/layoutImport';
@@ -29,8 +31,10 @@ const TOOLS: ToolDef[] = [
   { id: 'furniture', label: 'Furniture', Icon: Sofa },
   { id: 'lamp', label: 'Lamp', Icon: Lamp },
 ];
-/** Tools that put one thing down and hand back to Select, with it selected. */
-const PLACING: Tool[] = ['door', 'window', 'furniture', 'lamp'];
+/** Tools that put one thing down and hand back to Select, with it selected (a room too, once it is closed). */
+const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
+/** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
+const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
 const SNAP_KEY = 'lumen.plan.snap';
 const PHONE = '(max-width: 767px)';
@@ -60,7 +64,13 @@ export function PlanPage() {
   const [tool, setToolState] = useState<Tool>('select');
   // Leaving the Plan mid-gesture must not leave pop-ups waiting forever.
   useEffect(() => () => setPlanGesture(false), []);
-  const [options, setOptions] = useState<ToolOptions>({ furnitureKind: 'sofa', lampKind: 'ceiling', lampLight: null });
+  const [options, setOptions] = useState<ToolOptions>({
+    furnitureKind: 'sofa', lampKind: 'ceiling', lampLight: null, doorWidth: DOOR_DEFAULTS.width, windowWidth: WINDOW_DEFAULTS.width, roomWalls: true,
+  });
+  /** A piece or lamp type has been picked from the sheet: the phone's sheet steps down so the plan shows. */
+  const [picked, setPicked] = useState(false);
+  const [wallKeep, setWallKeep] = useState<WallKeep>('a');
+  const [alsoHere, setAlsoHere] = useState<ElementRef[]>([]);
   const [category, setCategory] = useState<FurnitureCategory>('living');
   const [snapStep, setSnapStep] = useState<number>(readSnap);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -69,6 +79,9 @@ export function PlanPage() {
   useEffect(() => () => setPlanDraft(false), []);
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
+  /** The view as last drawn, for the moves that work out how far to shift it. */
+  const viewRef = useRef<View | null>(null);
+  viewRef.current = view;
   const [confirm, setConfirm] = useState<'empty' | 'sample' | null>(null);
   const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -115,17 +128,29 @@ export function PlanPage() {
   // First frame with a size: frame the whole home.
   useEffect(() => { if (!view && size.w && size.h) fit(); }, [view, size, fit]);
 
-  // The sheet opens for whatever needs fields or a choice, and closes when that's done.
-  const needsSheet = !!selection || tool === 'furniture' || tool === 'lamp';
-  useEffect(() => { setSheetOpen(needsSheet); }, [needsSheet, selection]);
+  // The sheet opens for whatever needs fields or a choice, and closes when that's done. While a
+  // tool draws with taps on the plan it stays down, so the plan can be tapped; once a piece or a
+  // lamp type is picked it steps down too. A selection made by pressing opens it when the finger
+  // lifts, never under the finger.
+  const pressing = useRef(false);
+  const openWaiting = useRef(false);
+  const drawingTool = DRAWING.includes(tool);
+  const pickingTool = tool === 'furniture' || tool === 'lamp';
+  const needsSheet = drawingTool ? false : pickingTool ? !picked : !!selection;
+  useEffect(() => {
+    if (needsSheet && pressing.current) { openWaiting.current = true; return; }
+    openWaiting.current = false;
+    setSheetOpen(needsSheet);
+  }, [needsSheet, selection]);
 
   // Bring the selection into the part of the canvas nothing covers (on the phone, above the sheet).
   // Like scrollIntoView 'nearest': nothing moves while it is in view; otherwise the view moves
   // just enough. Never during a press: a selection made by pressing an item waits until the
   // finger lifts, so a drag that follows the press is never shifted under the pointer.
   const planRef = useRef<HTMLDivElement>(null);
-  const pressing = useRef(false);
   const panWaiting = useRef(false);
+  /** How far the plan was moved to show the selection above the open sheet; moved back when it closes. */
+  const sheetShift = useRef({ x: 0, y: 0 });
   const latestView = useRef({ size, phone, insets });
   latestView.current = { size, phone, insets };
   const revealSelection = useCallback(() => {
@@ -138,23 +163,27 @@ export function PlanPage() {
     if (!b || !sz.w || !sz.h) return;
     const i = ins();
     const panel = planRef.current?.querySelector<HTMLElement>('.plan-panel');
+    const sheetUp = ph && panel?.dataset.open === 'true';
     const bottom = ph && panel ? Math.min(sz.h - i.bottom, panel.offsetTop) : sz.h - i.bottom;
     const margin = 8;
     const area = { x0: i.left + margin, x1: sz.w - i.right - margin, y0: i.top + margin, y1: bottom - margin };
-    setView((v) => {
-      if (!v) return v;
-      const shift = (lo: number, hi: number, a0: number, a1: number) => {
-        if (hi - lo > a1 - a0) return (a0 + a1) / 2 - (lo + hi) / 2; // bigger than the space: centre it
-        if (lo < a0) return a0 - lo;
-        if (hi > a1) return a1 - hi;
-        return 0;
-      };
-      // Room for what is drawn around the selection: furniture's rotate handle and size tag.
-      const pad = sel?.type === 'furniture' ? 36 : 16;
-      const dx = shift(b[0] * v.scale + v.ox - pad, b[2] * v.scale + v.ox + pad, area.x0, area.x1);
-      const dy = shift(b[1] * v.scale + v.oy - pad, b[3] * v.scale + v.oy + pad, area.y0, area.y1);
-      return dx === 0 && dy === 0 ? v : { ...v, ox: v.ox + dx, oy: v.oy + dy };
-    });
+    const v = viewRef.current;
+    if (!v) return;
+    const shift = (lo: number, hi: number, a0: number, a1: number) => {
+      if (hi - lo > a1 - a0) return (a0 + a1) / 2 - (lo + hi) / 2; // bigger than the space: centre it
+      if (lo < a0) return a0 - lo;
+      if (hi > a1) return a1 - hi;
+      return 0;
+    };
+    // Room for what is drawn around the selection: furniture's rotate handle and size tag.
+    const pad = sel?.type === 'furniture' ? 36 : 16;
+    const dx = shift(b[0] * v.scale + v.ox - pad, b[2] * v.scale + v.ox + pad, area.x0, area.x1);
+    const dy = shift(b[1] * v.scale + v.oy - pad, b[3] * v.scale + v.oy + pad, area.y0, area.y1);
+    if (dx === 0 && dy === 0) return;
+    if (sheetUp) { sheetShift.current.x += dx; sheetShift.current.y += dy; }
+    const next = { ...v, ox: v.ox + dx, oy: v.oy + dy };
+    viewRef.current = next;
+    setView(next);
   }, [store]);
   const selKey = selection ? JSON.stringify(selection) : null;
   useEffect(() => {
@@ -166,29 +195,82 @@ export function PlanPage() {
     }, 60);
     return () => clearTimeout(t);
   }, [selKey, phone, revealSelection]);
+  // Opening the sheet (its bar, or a new selection) brings the selection above it; closing it puts
+  // the plan back where it was, unless the owner has moved the plan since.
+  useEffect(() => {
+    if (!phone) return;
+    if (sheetOpen) {
+      if (pressing.current) { panWaiting.current = true; return; }
+      const t = setTimeout(revealSelection, 80);
+      return () => clearTimeout(t);
+    }
+    const back = sheetShift.current;
+    sheetShift.current = { x: 0, y: 0 };
+    if (back.x || back.y) setView((v) => (v ? { ...v, ox: v.ox - back.x, oy: v.oy - back.y } : v));
+  }, [sheetOpen, phone, revealSelection]);
   const onGesture = useCallback((active: boolean) => {
     pressing.current = active;
     setPlanGesture(active);
-    if (!active && panWaiting.current) {
+    if (active) return;
+    if (openWaiting.current) {
+      openWaiting.current = false;
+      setSheetOpen(true);
+    }
+    if (panWaiting.current) {
       panWaiting.current = false;
       setTimeout(revealSelection, 60);
     }
   }, [revealSelection]);
+  /** The owner moved or zoomed the plan: closing the sheet leaves it where they put it. */
+  const userView = useCallback((fn: (v: View) => View) => {
+    sheetShift.current = { x: 0, y: 0 };
+    setView((cur) => fn(cur ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 }));
+  }, [size]);
+
+  // The click a browser sends after a tap on the plan lands on whatever is under the finger by
+  // then (the sheet that just opened): it is dropped for a moment after each tap.
+  const touchTapAt = useRef(-Infinity);
+  const onTouchTap = useCallback(() => { touchTapAt.current = performance.now(); }, []);
+  useEffect(() => {
+    const swallow = (e: Event) => {
+      if (performance.now() - touchTapAt.current > 450) return;
+      const t = e.target as Element | null;
+      if (t?.closest?.('.plan-panel')) { e.preventDefault(); e.stopPropagation(); }
+    };
+    for (const type of ['click', 'mousedown', 'mouseup'] as const) document.addEventListener(type, swallow, true);
+    return () => { for (const type of ['click', 'mousedown', 'mouseup'] as const) document.removeEventListener(type, swallow, true); };
+  }, []);
 
   const select = useCallback((ref: ElementRef | null) => store.setPlanSelection(ref), [store]);
 
   const setTool = useCallback((t: Tool) => {
     setToolState(t);
     setDraft(null);
+    setPicked(false);
+    setAlsoHere([]);
     if (t !== 'select') store.setPlanSelection(null);
   }, [store]);
+  const onOptions = useCallback((o: Partial<ToolOptions>) => {
+    setOptions((cur) => ({ ...cur, ...o }));
+    // Picking a piece or a lamp type: the plan comes back into view to tap where it goes.
+    if (o.furnitureKind !== undefined || o.lampKind !== undefined) setPicked(true);
+  }, []);
+  /** Ends a wall chain: back to Select with the last wall chosen, so its length can be typed. */
+  const finishWalls = useCallback(() => {
+    const last = draft?.kind === 'wall' ? draft.lastWall : null;
+    setToolState('select');
+    setDraft(null);
+    if (last !== null && last !== undefined) store.setPlanSelection({ type: 'wall', index: last });
+  }, [draft, store]);
 
   // Plan edits committed (add, delete; undo and redo in the store) play the success sound.
   const onCreated = useCallback((ref: ElementRef) => {
     playSound('success');
     store.setPlanSelection(ref);
+    setAlsoHere([]);
     if (PLACING.includes(tool)) {
       setToolState('select');
+      setPicked(false);
       if (tool === 'lamp') setOptions((o) => ({ ...o, lampLight: null }));
     }
   }, [store, tool]);
@@ -240,7 +322,8 @@ export function PlanPage() {
       if (typing || mod || e.altKey) return;
       const sel = store.get().planSelection;
       if (e.key === 'Escape') {
-        if (draft) setDraft(null);
+        if (draft?.kind === 'wall') finishWalls();
+        else if (draft) setDraft(null);
         else if (tool !== 'select') setTool('select');
         else if (sel) store.setPlanSelection(null);
         else return;
@@ -249,9 +332,9 @@ export function PlanPage() {
       }
       if (e.key === 'Enter' && draft?.kind === 'polygon' && (e.target as HTMLElement | null)?.tagName !== 'BUTTON') {
         e.preventDefault();
-        const ref = draft.points.length >= 3 ? commitPolygon(store, draft.points) : null;
+        const ref = draft.points.length >= 3 ? commitPolygon(store, draft.points, options.roomWalls) : null;
         setDraft(null);
-        if (ref) { playSound('success'); store.setPlanSelection(ref); }
+        if (ref) onCreated(ref);
         return;
       }
       if (!sel) return;
@@ -268,40 +351,52 @@ export function PlanPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate]);
+  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls]);
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
-  // While drawing, a one-line prompt says what the next tap does (touch has no hover preview).
+  // While a tool is on, a one-line prompt says what the next tap does (touch has no hover preview),
+  // with one button: the way out, or the way to finish.
   const verb = touch ? 'Tap' : 'Click';
   const corners = draft?.kind === 'polygon' ? draft.points.length : 0;
-  const drawing: { text: string; action: 'cancel' | 'done' | 'close' } | null =
+  const wallLen = draft?.kind === 'wall' && draft.lastWall !== null ? layout.walls[draft.lastWall] : undefined;
+  const pieceName = furnitureLabel(options.furnitureKind);
+  const drawing: { text: string; action: 'cancel' | 'done' | 'close'; change?: boolean } | null =
     tool === 'wall' ? (draft?.kind === 'wall'
-      ? { text: `${verb} where this wall ends`, action: 'done' }
+      ? { text: wallLen ? `${verb} where the next wall ends (last one ${cmText(wallLen)})` : `${verb} where this wall ends`, action: 'done' }
       : { text: `${verb} where the wall starts`, action: 'cancel' })
     : tool === 'room' ? (draft?.kind !== 'polygon'
       ? { text: `Drag a rectangle, or ${verb.toLowerCase()} each corner`, action: 'cancel' }
       : corners < 3 ? { text: `${verb} the next corner (${corners} so far)`, action: 'cancel' }
       : { text: `${verb} the first corner to close`, action: 'close' })
+    : tool === 'door' || tool === 'window' ? { text: `${verb} a wall to add a ${tool}, ${Math.round((tool === 'door' ? options.doorWidth : options.windowWidth) * 100)} cm wide`, action: 'cancel', change: true }
+    : tool === 'furniture' && picked ? { text: `${verb} the plan to place the ${pieceName}`, action: 'cancel', change: true }
+    : tool === 'lamp' && picked ? { text: `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`, action: 'cancel', change: true }
     : null;
   const onDrawingAction = () => {
     if (drawing?.action === 'close' && draft?.kind === 'polygon') {
-      const ref = commitPolygon(store, draft.points);
+      const ref = commitPolygon(store, draft.points, options.roomWalls);
       setDraft(null);
-      if (ref) store.setPlanSelection(ref);
+      if (ref) onCreated(ref);
       return;
     }
-    if (drawing?.action === 'done' || draft) { setDraft(null); return; }
+    if (drawing?.action === 'done') { finishWalls(); return; }
+    if (draft) { setDraft(null); return; }
     setTool('select');
+  };
+  const onDrawingChange = () => {
+    if (tool === 'furniture' || tool === 'lamp') setPicked(false);
+    setSheetOpen(true);
   };
 
   return (
     <div className="plan" data-sheet={sheetOpen} ref={planRef}>
       <h1 className="sr-only">Plan</h1>
       <PlanCanvas
-        store={store} layout={layout} view={v} size={size} onView={(fn) => setView((cur) => fn(cur ?? v))} onSize={setSize}
+        store={store} layout={layout} view={v} size={size} onView={userView} onSize={setSize}
         tool={tool} options={options} snapStep={snapStep} selection={selection} onSelect={select}
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
+        onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
       >
         <div className="plan-toolbar glass" role="toolbar" aria-label="Plan tools" ref={barRef} data-end={barEnd} onScroll={measureBar}>
           <div className="plan-tools" role="group" aria-label="Tools">
@@ -313,21 +408,21 @@ export function PlanPage() {
           </div>
           <span className="plan-sep" aria-hidden="true" />
           <button className="plan-tool" onClick={() => store.undoLayout()} disabled={!history.canUndo} title="Undo" aria-label="Undo">
-            <Undo2 size={18} strokeWidth={1.8} />
+            <Undo2 size={18} strokeWidth={1.8} /><span className="plan-tool-label">Undo</span>
           </button>
           <button className="plan-tool" onClick={() => store.redoLayout()} disabled={!history.canRedo} title="Redo" aria-label="Redo">
-            <Redo2 size={18} strokeWidth={1.8} />
+            <Redo2 size={18} strokeWidth={1.8} /><span className="plan-tool-label">Redo</span>
           </button>
           <span className="plan-sep" aria-hidden="true" />
-          <label className="plan-snap" title="Snap to grid">
+          <label className="plan-snap" title="Drags stop on this grid">
             <Magnet size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="sr-only">Snap</span>
+            <span className="plan-snap-label">Snap</span>
             <select className="plan-snap-select" value={snapStep} onChange={(e) => changeSnap(Number(e.target.value))} aria-label="Snap">
               {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
-          <button className="plan-tool" onClick={fit} title="Fit the plan" aria-label="Fit the plan to the screen">
-            <Scan size={18} strokeWidth={1.8} />
+          <button className="plan-tool" onClick={fit} title="Show the whole plan" aria-label="Fit the plan to the screen">
+            <Scan size={18} strokeWidth={1.8} /><span className="plan-tool-label">Show all</span>
           </button>
           {underlayImage && (
             <button className="plan-tool" aria-pressed={underlayPrefs.visible} title="Plan picture" aria-label="Show my plan picture under the plan"
@@ -340,6 +435,9 @@ export function PlanPage() {
         {drawing && (
           <div className="plan-drawing glass">
             <span role="status">{drawing.text}</span>
+            {drawing.change && (
+              <button className="btn small ghost" onClick={onDrawingChange}>{tool === 'door' || tool === 'window' ? 'Width' : 'Change'}</button>
+            )}
             <button className="btn small ghost" onClick={onDrawingAction}>
               {drawing.action === 'close' ? 'Close room' : drawing.action === 'done' ? 'Done' : 'Cancel'}
             </button>
@@ -349,16 +447,19 @@ export function PlanPage() {
 
       <PlanPanel
         store={store} layout={layout} home={home} selection={selection} tool={tool}
-        options={options} onOptions={(o) => setOptions((cur) => ({ ...cur, ...o }))}
+        options={options} onOptions={onOptions}
         category={category} onCategory={setCategory} warnings={warnings}
         onSelect={select} onDelete={onDelete} onDuplicate={onDuplicate} onConfirm={setConfirm}
-        open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)}
+        open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
+        wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
       />
 
       {confirm && <ConfirmDialog what={confirm} onCancel={() => setConfirm(null)} onConfirm={doConfirm} />}
     </div>
   );
 }
+
+const cmText = (w: { a: [number, number]; b: [number, number] }) => `${Math.round(Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * 100)} cm`;
 
 function ConfirmDialog({ what, onCancel, onConfirm }: { what: 'empty' | 'sample'; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDivElement>(null);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clampPx, cmPerPx, defaultLine, imageSizeM, lineLengthPx, MIN_LINE_PX, parseCm, planToPx, pxToPlan, scaleBody, scaleProblem,
+  clampPx, cmPerPx, defaultLine, imageSizeM, lineLengthPx, MIN_LINE_PX, parseCm, planToPx, pxToPlan, scaleBody, scaleProblem, setProposedWallLength,
 } from '../src/lib/import-scale';
 
 describe('scale maths', () => {
@@ -31,7 +31,12 @@ describe('scale maths', () => {
     expect(parseCm('3.2')).toBe(3.2);
     expect(parseCm('')).toBeNull();
     expect(parseCm('-4')).toBeNull();
-    expect(parseCm('12 cm')).toBeNull();
+    // Units are understood, so "5.4 m" is not refused.
+    expect(parseCm('12 cm')).toBe(12);
+    expect(parseCm('5.4 m')).toBe(540);
+    expect(parseCm('5,4m')).toBe(540);
+    expect(parseCm('5400 mm')).toBe(540);
+    expect(parseCm('12 ft')).toBeNull();
   });
 
   it('sends the API the pixel length rounded to 1/100 px', () => {
@@ -50,5 +55,24 @@ describe('scale maths', () => {
     expect(l).toEqual({ a: [200, 120], b: [1800, 120] });
     expect(lineLengthPx(l)).toBeGreaterThan(MIN_LINE_PX);
     expect(clampPx([-5, 1200], 2000, 1000)).toEqual([0, 1000]);
+  });
+});
+
+describe('changing a wall of a read plan', () => {
+  it('makes it the typed length and keeps the walls and the room joined at its end', () => {
+    const plan = {
+      kind: 'plan', units: 'cm', image: { widthPx: 1000, heightPx: 1000 }, cmPerPx: 2, flags: [],
+      walls: [
+        { id: 'w1', a: [0, 0], b: [100, 0] },
+        { id: 'w2', a: [100, 0], b: [100, 100] },
+      ],
+      rooms: [{ id: 'r1', name: 'Room', archetype: 'other', polygon: [[0, 0], [100, 0], [100, 100], [0, 100]] }],
+    } as unknown as Parameters<typeof setProposedWallLength>[0];
+    const out = setProposedWallLength(plan, 'w1', 300);
+    expect(out.walls[0]!.b).toEqual([150, 0]);
+    expect(out.walls[1]!.a).toEqual([150, 0]);
+    expect(out.walls[1]!.b).toEqual([100, 100]);
+    expect(out.rooms[0]!.polygon[1]).toEqual([150, 0]);
+    expect(setProposedWallLength(plan, 'nope', 300)).toBe(plan);
   });
 });

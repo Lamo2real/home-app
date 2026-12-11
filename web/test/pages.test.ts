@@ -77,7 +77,7 @@ describe('Scenes page (findings 26, 15)', () => {
     const cards = [...el.querySelectorAll<HTMLButtonElement>('button.scene-card')];
     expect(cards.length).toBeGreaterThan(0);
     expect(cards.every((b) => b.disabled)).toBe(true);
-    expect(buttons(/Save current/)[0]!.disabled).toBe(true);
+    expect(buttons(/Save how the lights are now/)[0]!.disabled).toBe(true);
   });
 
   it('unlinked: points to Settings and hides the Hue scenes section', async () => {
@@ -94,7 +94,7 @@ describe('Scenes page (findings 26, 15)', () => {
     p.onSaveScene = () => Promise.reject(new ProviderError('network', 'No connection.'));
     const s = await store(p);
     await render(s, () => createElement(ScenesPage));
-    await act(async () => buttons(/Save current/)[0]!.click());
+    await act(async () => buttons(/Save how the lights are now/)[0]!.click());
     const input = el.querySelector<HTMLInputElement>('input[aria-label="Scene name"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Cosy');

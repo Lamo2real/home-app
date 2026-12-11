@@ -1,7 +1,7 @@
-import { AlertTriangle, Lightbulb, Move, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertTriangle, Lightbulb, MapPin, Move, X } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToHex, rgbToXy, xyToRgb, kelvinToRgb } from '../lib/color';
-import { REASONS, describeShown, useApp, useAppStore, viewLight } from './context';
+import { REASONS, describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 
 const COLORS = ['#ff6a3d', '#ff9f43', '#ffd166', '#7bd389', '#4cc9f0', '#5a5bd8', '#b072e6', '#ff5d8f'];
 
@@ -20,6 +20,20 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const view = useApp((s) => viewLight(s, lightId));
   const editMode = useApp((s) => s.editMode);
   const demo = useApp((s) => s.mode === 'demo');
+  // The lamp on the plan that shows this light: its place and height can be changed from here.
+  const fixture = useApp((s) => s.layout.fixtures.find((f) => f.hueLightId === lightId));
+  // A swipe down on the sheet (not on a slider or a button) closes it, as the handle on top suggests.
+  const swipe = useRef<{ y: number; id: number } | null>(null);
+  const onDown = (e: RPointerEvent<HTMLElement>) => {
+    if ((e.target as Element).closest('input, button, label, select')) return;
+    swipe.current = { y: e.clientY, id: e.pointerId };
+  };
+  const onMove = (e: RPointerEvent<HTMLElement>) => {
+    const s0 = swipe.current;
+    if (!s0 || s0.id !== e.pointerId) return;
+    if (e.clientY - s0.y > 80) { swipe.current = null; onClose(); }
+  };
+  const onUp = () => { swipe.current = null; };
   // Slider positions follow the hand while dragging; the bulb's state is still the truth shown elsewhere.
   const [drag, setDrag] = useState<{ brightness?: number; kelvin?: number }>({});
   useEffect(() => setDrag({}), [lightId]);
@@ -39,7 +53,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const shownHex = shown.xy ? rgbToHex(xyToRgb(shown.xy)) : null;
 
   return (
-    <section className="inspector glass" aria-label={`${light.name} controls`} role="dialog">
+    <section className="inspector glass" aria-label={`${light.name} controls`} role="dialog"
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <div className="insp-head">
         <div className="lamp-orb" data-on={lit} style={{ ['--lamp' as string]: view.color }}>
           <Lightbulb size={20} strokeWidth={1.8} />
@@ -111,6 +126,15 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
               <input type="color" defaultValue="#ffb35c" onChange={(e) => store.adjustLight(light.id, { xy: rgbToXy(hexToRgb(e.target.value)) })} />
             </label>
           </div>
+        </div>
+      )}
+
+      {fixture && (
+        <div className="insp-place">
+          <span className="insp-height num">{Math.round(fixture.position[1] * 100)} cm above the floor</span>
+          <button className="btn small" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>
+            <MapPin size={14} /> Change where it is
+          </button>
         </div>
       )}
 

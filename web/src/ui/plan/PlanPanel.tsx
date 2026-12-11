@@ -1,5 +1,5 @@
-import { AlertTriangle, ChevronDown, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
   ARCHETYPES, carriesShade, catalogItem, fieldApplies, FIXTURE_RANGES, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
@@ -7,11 +7,11 @@ import {
   UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind, type FurnitureCategory,
 } from '../../lib/catalog';
 import {
-  addOpening, addShade, changeFixtureKind, DOOR_DEFAULTS, insertVertex, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
+  addOpeningFitted, addShade, changeFixtureKind, distance, DOOR_DEFAULTS, insertVertex, isRectRoom, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
   removeShade, removeVertex, renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureArms, setFixtureHeads,
   setFixtureHeight, setFixtureLength, setFixtureRotation, setFixtureTilt, setFurnitureElevation, updateShade,
-  setFurnitureKind, setWallAngle, setWallLength, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
-  WINDOW_DEFAULTS, type ElementRef, type LayoutWarning,
+  setFurnitureKind, setOpeningEndGap, setOpeningStartGap, setOpeningWidthFit, setRoomEdgeLength, setWallAngle, setWallLengthKeep, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
+  WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type WallKeep,
 } from '../../lib/layout-edit';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
@@ -43,6 +43,15 @@ type Props = {
   onConfirm: (what: 'empty' | 'sample') => void;
   open: boolean;
   onToggle: () => void;
+  /** Open (true) or close (false) the phone's sheet, as a drag of its bar asks. */
+  onOpen?: (open: boolean) => void;
+  /** Which end of a wall stays put when its length is typed. */
+  wallKeep: WallKeep;
+  onWallKeep: (k: WallKeep) => void;
+  /** Other things under the last tap, to pick instead (lamps over tables …). */
+  alsoHere: ElementRef[];
+  /** Leaves the tool in use (the big Cancel while drawing or placing). */
+  onCancelTool: () => void;
 };
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
@@ -81,17 +90,40 @@ function whatIs(layout: HomeLayout, sel: ElementRef): string {
   }
 }
 
+/** What an item is called in lists and in "Also here". */
+export function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: string }[]): string {
+  switch (ref.type) {
+    case 'room': return l.rooms.find((r) => r.id === ref.id)?.name ?? 'Room';
+    case 'furniture': { const f = l.furniture.find((x) => x.id === ref.id); return f ? furnitureLabel(f.kind) : 'Furniture'; }
+    case 'fixture': {
+      const f = l.fixtures.find((x) => x.id === ref.id);
+      return f ? ((f.hueLightId && lights?.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label) : 'Lamp';
+    }
+    case 'wall': return 'Wall';
+    case 'opening': return l.walls[ref.wall]?.openings?.[ref.index]?.kind === 'door' ? 'Door' : 'Window';
+  }
+}
+
 export function PlanPanel(p: Props) {
   const { layout, selection: sel, tool } = p;
   const { title, sub } = titleFor(layout, sel, tool);
   const what = sel ? whatIs(layout, sel) : '';
   const canDuplicate = sel?.type === 'furniture' || sel?.type === 'fixture';
   const selWarnings = sel ? p.warnings.filter((w) => sameRef(w.ref, sel)) : [];
+  const others = sel && p.alsoHere.some((r) => sameRef(r, sel)) ? p.alsoHere.filter((r) => !sameRef(r, sel)) : [];
 
   let body: ReactNode;
   if (sel) {
     body = (
       <>
+        {others.length > 0 && (
+          <div className="plan-also" role="group" aria-label="Also here">
+            <span>Also here:</span>
+            {others.map((r) => (
+              <button key={JSON.stringify(r)} className="chip plan-also-btn" onClick={() => p.onSelect(r)}>{nameOf(layout, r, p.home?.lights)}</button>
+            ))}
+          </div>
+        )}
         {selWarnings.map((w, i) => <p key={i} className="notice warn plan-warn"><AlertTriangle size={16} /><span>{w.message}</span></p>)}
         {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
         {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
@@ -102,13 +134,32 @@ export function PlanPanel(p: Props) {
     );
   } else if (tool === 'furniture') body = <FurniturePicker {...p} />;
   else if (tool === 'lamp') body = <LampPicker {...p} />;
-  else if (tool !== 'select') body = <><ToolHelp tool={tool} /><Overview {...p} /></>;
+  else if (tool !== 'select') body = <ToolPanel {...p} />;
   else body = <Overview {...p} />;
+
+  // The bar on top of the phone's sheet: tap to open or close it, or drag it up or down.
+  const drag = useRef<{ y: number; moved: boolean } | null>(null);
+  const onGrabDown = (e: RPointerEvent<HTMLButtonElement>) => {
+    drag.current = { y: e.clientY, moved: false };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* gone */ }
+  };
+  const onGrabMove = (e: RPointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    if (Math.abs(dy) < 24) return;
+    d.moved = true;
+    const want = dy < 0;
+    if (want !== p.open) (p.onOpen ?? (() => p.onToggle()))(want);
+    d.y = e.clientY;
+  };
+  const onGrabUp = () => { setTimeout(() => { drag.current = null; }, 0); };
 
   return (
     <aside className="plan-panel" data-open={p.open} aria-label="Plan inspector">
       <div className="plan-panel-head">
-        <button className="plan-panel-grab" onClick={p.onToggle} aria-expanded={p.open} aria-controls="plan-panel-body"
+        <button className="plan-panel-grab" onClick={() => { if (!drag.current?.moved) p.onToggle(); }} aria-expanded={p.open} aria-controls="plan-panel-body"
+          onPointerDown={onGrabDown} onPointerMove={onGrabMove} onPointerUp={onGrabUp} onPointerCancel={onGrabUp}
           aria-label={p.open ? 'Collapse the inspector' : 'Expand the inspector'}>
           <span className="plan-panel-handle" aria-hidden="true" />
         </button>
@@ -130,7 +181,9 @@ export function PlanPanel(p: Props) {
             <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
           </div>
         ) : (
-          <button className="insp-close plan-panel-chevron" onClick={p.onToggle} aria-hidden="true" tabIndex={-1}><ChevronDown size={18} /></button>
+          <button className="insp-close plan-panel-chevron" onClick={p.onToggle} aria-hidden="true" tabIndex={-1}>
+            {p.open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          </button>
         )}
       </div>
       {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
@@ -186,6 +239,7 @@ function WallInspector(p: Props & { index: number }) {
   if (!w) return null;
   const i = p.index;
   const len = wallLength(w);
+  const keep = p.wallKeep;
   const at = (l: HomeLayout) => l.walls[i]!;
   /** An end typed exactly: the ends joined before the inspector's edits move with it. */
   const end = (l: HomeLayout, patch: { a?: [number, number]; b?: [number, number] }) => {
@@ -196,18 +250,18 @@ function WallInspector(p: Props & { index: number }) {
   return (
     <>
       <Group title="Size">
-        <CmField label="Length" value={len} min={1} max={SIZE} onCommit={commit((l, v: number) => setWallLength(l, i, v))} />
-        <DegField label="Angle" value={wallAngle(w)} onCommit={commit((l, v: number) => setWallAngle(l, i, v))} />
+        <CmField label="Length" value={len} min={1} max={SIZE} onCommit={commit((l, v: number) => setWallLengthKeep(l, i, v, keep))} />
+        <div className="pf pf-wide">
+          <span className="pf-label" id={`keep-${i}`}>When the length changes, keep still</span>
+          <div className="segmented plan-seg plan-keep" role="group" aria-labelledby={`keep-${i}`}>
+            {([['a', 'Start'], ['mid', 'Middle'], ['b', 'End']] as const).map(([k, text]) => (
+              <button key={k} className="seg" aria-pressed={keep === k} onClick={() => p.onWallKeep(k)}>{text}</button>
+            ))}
+          </div>
+          <p className="pf-help">The pin on the plan shows the end that stays. Walls and floors joined to the other end move with it.</p>
+        </div>
         <CmField label="Thickness" value={w.thickness ?? WALL_DEFAULTS.thickness} min={1} max={SIZE} onCommit={commit((l, v: number) => updateWall(l, i, { thickness: v }))} />
         <CmField label="Height" value={w.height ?? WALL_DEFAULTS.height} min={1} max={SIZE} onCommit={commit((l, v: number) => updateWall(l, i, { height: v }))} />
-      </Group>
-      <Group title="Start" note="Joined walls move with each end.">
-        <CmField label="Start x" value={w.a[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [v, at(l).a[1]] }))} />
-        <CmField label="Start y" value={w.a[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [at(l).a[0], v] }))} />
-      </Group>
-      <Group title="End">
-        <CmField label="End x" value={w.b[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [v, at(l).b[1]] }))} />
-        <CmField label="End y" value={w.b[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [at(l).b[0], v] }))} />
       </Group>
       <section className="plan-group">
         <h3 className="plan-group-title">Doors and windows</h3>
@@ -217,7 +271,7 @@ function WallInspector(p: Props & { index: number }) {
               <li key={oi}>
                 <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'opening', wall: i, index: oi })}>
                   <span>{o.kind === 'door' ? 'Door' : 'Window'}</span>
-                  <span className="num">{cm(o.width)} cm · {cm(o.at - o.width / 2)} cm from start</span>
+                  <span className="num">{cm(o.width)} cm wide · {cm(o.at - o.width / 2)} cm from the start</span>
                 </button>
               </li>
             ))}
@@ -227,14 +281,26 @@ function WallInspector(p: Props & { index: number }) {
           {(['door', 'window'] as const).map((kind) => (
             <button key={kind} className="btn small" onClick={() => {
               let index = -1;
-              if (p.store.editLayout((l) => { const n = addOpening(l, i, kind, len / 2); index = (n.walls[i]?.openings?.length ?? 0) - 1; return n; })) {
+              const width = kind === 'door' ? p.options.doorWidth : p.options.windowWidth;
+              if (p.store.editLayout((l) => { const n = addOpeningFitted(l, i, kind, len / 2, { width }); index = (n.walls[i]?.openings?.length ?? 0) - 1; return n; })) {
                 playSound('success');
                 p.onSelect({ type: 'opening', wall: i, index });
               } else playSound('error');
-            }}><Plus size={16} /> {kind === 'door' ? 'Door' : 'Window'}</button>
+            }}><Plus size={16} /> Add a {kind}</button>
           ))}
         </div>
       </section>
+      <details className="plan-group plan-details">
+        <summary className="plan-group-title">Exact position</summary>
+        <p className="plan-note">Measured from the cross on the plan. Joined walls move with each end.</p>
+        <div className="plan-fields">
+          <DegField label="Angle" value={wallAngle(w)} onCommit={commit((l, v: number) => setWallAngle(l, i, v))} />
+          <CmField label="Start x" value={w.a[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [v, at(l).a[1]] }))} />
+          <CmField label="Start y" value={w.a[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { a: [at(l).a[0], v] }))} />
+          <CmField label="End x" value={w.b[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [v, at(l).b[1]] }))} />
+          <CmField label="End y" value={w.b[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => end(l, { b: [at(l).b[0], v] }))} />
+        </div>
+      </details>
       <Actions onDelete={p.onDelete} what="wall" />
     </>
   );
@@ -251,16 +317,9 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
   const head = o.head ?? (o.kind === 'door' ? DOOR_DEFAULTS.head : WINDOW_DEFAULTS.head);
   const sill = o.sill ?? WINDOW_DEFAULTS.sill;
   const edge = o.at - o.width / 2;
-  // The real ranges, so a value that would not fit is refused with why instead of being moved.
-  const whole = (m: number) => Math.floor(m * 100 + 1e-6);
-  const edgeMax = Math.max(0, whole(len - o.width));
-  // Any width up to the whole wall: a wider opening slides along the wall so it still fits.
-  const widthMax = Math.min(SIZE, Math.max(1, whole(len)));
-  const widthMin = Math.min(10, widthMax);
-  const sillMax = Math.max(0, cm(head) - 10);
-  const headMax = Math.max(10, whole(wallH));
-  const headMin = o.kind === 'window' ? Math.min(headMax, cm(sill) + 10) : 10;
-  const cur = (l: HomeLayout) => l.walls[wi]!.openings![oi]!;
+  const gapEnd = len - o.at - o.width / 2;
+  // Typed values never get refused: the plan slides or trims the opening so it fits, and says so.
+  const whole = (m: number) => Math.max(0, Math.floor(m * 100 + 1e-6));
   return (
     <>
       <div className="segmented plan-seg" role="group" aria-label="Kind of opening">
@@ -270,22 +329,20 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
           </button>
         ))}
       </div>
-      <Group title="On its wall" note={`The wall is ${cm(len)} cm long. ${cm(len - o.at - o.width / 2)} cm from this ${o.kind} to the wall's end.`}>
-        <CmField label="From wall start" help="To the near edge." value={edge} min={0} max={edgeMax}
-          onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { at: v + cur(l).width / 2 }))} />
-        <CmField label="Width" help="It moves along the wall if it needs room." value={o.width} min={widthMin} max={widthMax}
-          onCommit={commit((l, v: number) => {
-            const c = cur(l);
-            // Keep the near edge where it is when it fits; otherwise move the opening back so it ends at the wall's end.
-            const start = Math.min(Math.max(0, c.at - c.width / 2), Math.max(0, len - v));
-            return updateOpening(l, wi, oi, { width: v, at: start + v / 2 });
-          })} />
-      </Group>
-      <Group title="Height" note="Above the floor. The head is the top of the opening.">
+      <Group title="Size">
+        <CmField label="Width" value={o.width} min={10} max={Math.max(10, whole(len))} onCommit={commit((l, v: number) => setOpeningWidthFit(l, wi, oi, v))}
+          help="Drag the square ends on the plan to stretch it." />
         {o.kind === 'window' && (
-          <CmField label="Sill height" value={sill} min={0} max={sillMax} onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { sill: v }))} />
+          <CmField label="Sill height" value={sill} min={0} max={Math.max(0, cm(head) - 10)} help="From the floor to the bottom of the window."
+            onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { sill: v }))} />
         )}
-        <CmField label="Head height" value={head} min={headMin} max={headMax} onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { head: v }))} />
+        <CmField label="Head height" value={head} min={o.kind === 'window' ? cm(sill) + 10 : 10} max={Math.max(10, whole(wallH))}
+          help={`From the floor to the top of the ${o.kind}. The wall is ${cm(wallH)} cm high.`}
+          onCommit={commit((l, v: number) => updateOpening(l, wi, oi, { head: v }))} />
+      </Group>
+      <Group title="Where it is on the wall" note={`The wall is ${cm(len)} cm long. Its start is marked S on the plan.`}>
+        <CmField label="Gap to the start corner" value={edge} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningStartGap(l, wi, oi, v))} />
+        <CmField label="Gap to the end corner" value={gapEnd} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningEndGap(l, wi, oi, v))} />
       </Group>
       <div className="plan-inline-actions">
         <button className="btn small" onClick={() => p.onSelect({ type: 'wall', index: wi })}>Select its wall</button>
@@ -299,42 +356,74 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
 
 function RoomInspector(p: Props & { id: string }) {
   const commit = useCommit(p.store);
-  const touch = useTouch();
   const r = p.layout.rooms.find((x) => x.id === p.id);
   if (!r) return null;
   const id = r.id;
   const hueRooms = p.home?.rooms ?? [];
   const matched = !r.hueRoomId ? p.store.hueRoomFor(id) : null;
   const matchedName = matched ? hueRooms.find((h) => h.id === matched)?.name : null;
-  const furniture = p.layout.furniture.filter((f) => f.roomId === id).length;
-  const lamps = p.layout.fixtures.filter((f) => f.roomId === id).length;
+  const pieces = p.layout.furniture.filter((f) => f.roomId === id);
+  const lamps = p.layout.fixtures.filter((f) => f.roomId === id);
   const corner = (l: HomeLayout, i: number) => l.rooms.find((x) => x.id === id)!.polygon[i]!;
+  const n = r.polygon.length;
+  const side = (i: number) => distance(r.polygon[i]!, r.polygon[(i + 1) % n]!);
+  const rect = isRectRoom(r);
   return (
     <>
       <Group title="Room">
         <TextField label="Name" value={r.name} maxLength={LIMITS.name} emptyError="Give the room a name." onCommit={(v) => p.store.editLayout((l) => updateRoom(l, id, { name: v }))} />
         <SelectField<RoomArchetype> label="Type" value={r.archetype} options={ARCHETYPES.map((a) => ({ value: a.id, label: a.label }))}
           onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { archetype: v }))} />
+      </Group>
+      <Group title="Size" note={rect ? 'Or tap a size on the plan and type it.' : 'Each side runs from one numbered corner to the next. Or tap a size on the plan.'}>
+        {rect ? (
+          <>
+            <CmField label="Width" value={side(0)} min={1} max={SIZE} help="Corners 1 to 2." onCommit={commit((l, v: number) => setRoomEdgeLength(l, id, 0, v))} />
+            <CmField label="Length" value={side(1)} min={1} max={SIZE} help="Corners 2 to 3." onCommit={commit((l, v: number) => setRoomEdgeLength(l, id, 1, v))} />
+          </>
+        ) : r.polygon.map((_, i) => (
+          <CmField key={i} label={`Side ${i + 1} to ${((i + 1) % n) + 1}`} value={side(i)} min={1} max={SIZE}
+            onCommit={commit((l, v: number) => setRoomEdgeLength(l, id, i, v))} />
+        ))}
+        <div className="pf pf-wide plan-readout">
+          <span className="pf-label">Area</span>
+          <span className="num">{fmtArea(roomArea(r))} m²</span>
+        </div>
+      </Group>
+      {(pieces.length > 0 || lamps.length > 0) && (
+        <section className="plan-group">
+          <h3 className="plan-group-title">In this room</h3>
+          <ul className="plan-list">
+            {pieces.map((f) => (
+              <li key={f.id}><button className="plan-list-btn" onClick={() => p.onSelect({ type: 'furniture', id: f.id })}>
+                <span>{furnitureLabel(f.kind)}</span><span className="num">{cmSize(f)}</span>
+              </button></li>
+            ))}
+            {lamps.map((f) => (
+              <li key={f.id}><button className="plan-list-btn" onClick={() => p.onSelect({ type: 'fixture', id: f.id })}>
+                <span>{(f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label}</span><span>Lamp</span>
+              </button></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Group title="Look and lights">
         <SelectField<FloorKind | ''> label="Floor" value={r.floor ?? ''} options={[{ value: '', label: 'Default' }, ...FLOORS.map((f) => ({ value: f.id, label: f.label }))]}
           onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { floor: v || null }))} />
         <SelectField<string> label="Hue room" value={r.hueRoomId ?? ''} disabled={!p.home}
           options={[{ value: '', label: matchedName ? `By name: ${matchedName}` : 'Not linked' }, ...hueRooms.map((h) => ({ value: h.id, label: h.name }))]}
           help={!p.home ? 'Connect your Hue Bridge in Settings to link rooms.' : 'Scenes for this room go to the Hue room linked here.'}
           onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { hueRoomId: v || null }))} />
-        <div className="pf pf-wide plan-readout">
-          <span className="pf-label">Area</span>
-          <span className="num">{fmtArea(roomArea(r))} m²</span>
-        </div>
       </Group>
-      <section className="plan-group">
-        <h3 className="plan-group-title">Corners</h3>
-        <p className="plan-note">Drag a corner on the plan, or {touch ? 'tap' : 'click'} a + on an edge to add one.</p>
+      <details className="plan-group plan-details">
+        <summary className="plan-group-title">Exact corners</summary>
+        <p className="plan-note">Drag a numbered corner on the plan, or drag a + on a side to add a corner there.</p>
         <ol className="plan-corners">
           {r.polygon.map((pt, i) => (
             <li key={i} className="plan-corner">
               <span className="plan-corner-n num" aria-hidden="true">{i + 1}</span>
-              <CmField label={`Corner ${i + 1} x`} value={pt[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [v, corner(l, i)[1]]))} />
-              <CmField label={`Corner ${i + 1} y`} value={pt[1]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveVertex(l, id, i, [corner(l, i)[0], v]))} />
+              <CmField label={`Corner ${i + 1} x`} value={pt[0]} min={-COORD} max={COORD} stepper={false} onCommit={commit((l, v: number) => moveVertex(l, id, i, [v, corner(l, i)[1]]))} />
+              <CmField label={`Corner ${i + 1} y`} value={pt[1]} min={-COORD} max={COORD} stepper={false} onCommit={commit((l, v: number) => moveVertex(l, id, i, [corner(l, i)[0], v]))} />
               <button className="plan-icon-btn" data-danger disabled={r.polygon.length <= 3} aria-label={`Remove corner ${i + 1}`}
                 onClick={() => p.store.editLayout((l) => removeVertex(l, id, i))}><Eraser size={16} /></button>
             </li>
@@ -344,12 +433,17 @@ function RoomInspector(p: Props & { id: string }) {
           <button className="btn small" disabled={r.polygon.length >= LIMITS.roomCorners}
             onClick={() => p.store.editLayout((l) => insertVertex(l, id, r.polygon.length - 1))}><Plus size={16} /> Add a corner</button>
         </div>
-      </section>
-      <p className="plan-note plan-note-end">{furniture} {furniture === 1 ? 'piece' : 'pieces'} of furniture and {lamps} {lamps === 1 ? 'lamp' : 'lamps'} in this room. Deleting the room keeps them.</p>
+      </details>
+      <p className="plan-note plan-note-end">Deleting the room keeps its furniture and lamps.</p>
       <Actions onDelete={p.onDelete} what="room" />
     </>
   );
 }
+
+const cmSize = (f: { kind: string; size?: [number, number, number] }) => {
+  const s = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  return `${cm(s[0])} × ${cm(s[2])} cm`;
+};
 
 // ---------- furniture and lamps ----------
 
@@ -369,21 +463,25 @@ function FurnitureInspector(p: Props & { id: string }) {
   if (!catalogItem(f.kind)) kinds.unshift({ value: f.kind, label: furnitureLabel(f.kind) });
   return (
     <>
+      <Group title="Size" note="Or drag the squares on its sides on the plan.">
+        <CmField label="Width" value={size[0]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [v, s[1], s[2]]); })} />
+        <CmField label="Depth" value={size[2]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], s[1], v]); })} />
+        <CmField label="Height" value={size[1]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], v, s[2]]); })} />
+        <DegField label="Turned" value={f.rotation ?? 0} onCommit={commit((l, v: number) => rotateFurniture(l, id, v))} help="Or drag the round handle on the plan." />
+      </Group>
       <Group title="Piece">
         <SelectField label="Kind" value={f.kind} options={kinds} onChange={(v) => p.store.editLayout((l) => setFurnitureKind(l, id, v))}
           help={`In ${roomName(p.layout, f.roomId)}.`} />
       </Group>
-      <Group title="Position" note="X and Y are the centre of the piece. Elevation is its underside above the floor.">
-        <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [v, cur(l).position[2]]))} />
-        <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [cur(l).position[0], v]))} />
-        <CmField label="Elevation" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFurnitureElevation(l, id, v))} />
-        <DegField label="Rotation" value={f.rotation ?? 0} onCommit={commit((l, v: number) => rotateFurniture(l, id, v))} />
-      </Group>
-      <Group title="Size">
-        <CmField label="Width" value={size[0]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [v, s[1], s[2]]); })} />
-        <CmField label="Depth" value={size[2]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], s[1], v]); })} />
-        <CmField label="Height" value={size[1]} min={1} max={SIZE} onCommit={commit((l, v: number) => { const s = sizeOf(l); return resizeFurniture(l, id, [s[0], v, s[2]]); })} />
-      </Group>
+      <details className="plan-group plan-details">
+        <summary className="plan-group-title">Exact position</summary>
+        <p className="plan-note">X and Y are the centre of the piece, from the cross on the plan. Raised is its underside above the floor.</p>
+        <div className="plan-fields">
+          <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [v, cur(l).position[2]]))} />
+          <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFurniture(l, id, [cur(l).position[0], v]))} />
+          <CmField label="Raised" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFurnitureElevation(l, id, v))} />
+        </div>
+      </details>
       <Actions onDelete={p.onDelete} onDuplicate={p.onDuplicate} what="piece" />
     </>
   );
@@ -528,9 +626,30 @@ function ShadeSection({ store, id, shade }: { store: Store; id: string; shade: S
 
 // ---------- tool panels ----------
 
-function ToolHelp({ tool }: { tool: Tool }) {
+/** While drawing or adding a door or window: what to do, the tool's own settings, and a way out. Nothing else. */
+function ToolPanel(p: Props) {
   const touch = useTouch();
-  return <p className="plan-tool-help">{toolHelpText(tool, touch)}</p>;
+  const t = p.tool;
+  return (
+    <>
+      <p className="plan-tool-help">{toolHelpText(t, touch)}</p>
+      {(t === 'door' || t === 'window') && (
+        <div className="plan-fields plan-tool-fields">
+          <CmField label={`Width of the new ${t}`} value={t === 'door' ? p.options.doorWidth : p.options.windowWidth} min={10} max={SIZE}
+            onCommit={(v) => p.onOptions(t === 'door' ? { doorWidth: v } : { windowWidth: v })} />
+        </div>
+      )}
+      {t === 'room' && (
+        <label className="plan-check">
+          <input type="checkbox" checked={p.options.roomWalls} onChange={(e) => p.onOptions({ roomWalls: e.target.checked })} />
+          <span>Put walls round the new room (only where there are none yet)</span>
+        </label>
+      )}
+      <div className="plan-inline-actions">
+        <button className="btn" onClick={p.onCancelTool}>Cancel</button>
+      </div>
+    </>
+  );
 }
 
 function FurniturePicker(p: Props) {
@@ -616,15 +735,7 @@ function LampPicker(p: Props) {
 function Overview(p: Props) {
   const l = p.layout;
   const touch = useTouch();
-  const named = (ref: ElementRef): string => {
-    switch (ref.type) {
-      case 'room': return l.rooms.find((r) => r.id === ref.id)?.name ?? 'Room';
-      case 'furniture': { const f = l.furniture.find((x) => x.id === ref.id); return f ? furnitureLabel(f.kind) : 'Furniture'; }
-      case 'fixture': { const f = l.fixtures.find((x) => x.id === ref.id); return f ? lampKind(f.kind).label : 'Lamp'; }
-      case 'wall': return `Wall ${ref.index + 1}`;
-      case 'opening': return l.walls[ref.wall]?.openings?.[ref.index]?.kind === 'door' ? 'Door' : 'Window';
-    }
-  };
+  const named = (ref: ElementRef): string => (ref.type === 'wall' ? `Wall ${ref.index + 1}` : nameOf(l, ref, p.home?.lights));
   return (
     <>
       {p.warnings.length > 0 && (

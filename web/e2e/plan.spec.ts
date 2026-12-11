@@ -57,7 +57,7 @@ test('the Plan tab sits between Rooms and Scenes and shows the sample home', asy
   const names = await nav.getByRole('button').allInnerTexts();
   expect(names.map((n) => n.trim())).toEqual(['Home', 'Rooms', 'Plan', 'Scenes', 'Settings']);
   await expect(nav.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-hit="wall"]')).toHaveCount(11);
+  await expect(page.locator('.pl-hit[data-hit="wall"]')).toHaveCount(11);
   await expect(page.locator('[data-wall-label="0"]')).toHaveText('1040');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -81,11 +81,15 @@ test('draw a wall and type its exact length', async ({ page }) => {
   const w = (await layout(page)).walls[0]!;
   expect(Math.round(Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * 1e6) / 1e6).toBe(3.47);
 
-  // Bad input says why and changes nothing.
+  // Metres are understood and turned into centimetres; only text that is no number is refused.
   await length.fill('3.5m');
   await length.press('Enter');
-  await expect(page.getByText('Use whole centimetres, like 347.')).toBeVisible();
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('347');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('350');
+  await expect(page.getByText('That is 350 cm.')).toBeVisible();
+  await length.fill('long');
+  await length.press('Enter');
+  await expect(page.getByText('Type a number of centimetres, like 81.')).toBeVisible();
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('350');
 
   // Arrow keys step a centimetre (Shift: ten).
   await length.fill('347');
@@ -117,8 +121,10 @@ test('add furniture from the catalogue, set exact size and rotation, drag it, un
   await page.getByRole('button', { name: 'Bedroom', exact: true }).click();
   await page.getByRole('button', { name: /^Bed\b/ }).click();
   const before = (await layout(page)).furniture.length;
+  // Picking a piece brings the plan back into view (the phone's sheet steps down) and says what a tap does.
+  await expect(page.locator('.plan-drawing')).toContainText('place the Bed');
   const a = await freeArea(page);
-  await page.mouse.click(a.cx, a.top + 50);
+  await page.mouse.click(a.cx, a.cy);
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before + 1);
   const added = (await layout(page)).furniture.at(-1)!;
   expect(added.kind).toBe('bed');
@@ -126,7 +132,7 @@ test('add furniture from the catalogue, set exact size and rotation, drag it, un
   const width = page.getByLabel('Width', { exact: true });
   await width.fill('160');
   await width.press('Enter');
-  const rotation = page.getByLabel('Rotation', { exact: true });
+  const rotation = page.getByLabel('Turned', { exact: true });
   await rotation.fill('90');
   await rotation.press('Enter');
   await expect.poll(async () => (await layout(page)).furniture.find((f) => f.id === added.id)!.size![0]).toBe(1.6);
@@ -183,12 +189,16 @@ test('start from an empty plan, then restore the sample home (both undoable)', a
 
 test('a door slides along its wall and keeps its exact width', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
-  await page.getByRole('button', { name: 'Door', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add a door', exact: true }).click();
   const wall = (await layout(page)).walls[1]!;
   const opening = wall.openings!.at(-1)!;
   expect(opening.kind).toBe('door');
-  const from = page.getByLabel('From wall start', { exact: true });
-  await from.fill('50');
+  // The new door went to a free stretch of the wall: it never sits on another opening.
+  const others = wall.openings!.slice(0, -1);
+  for (const x of others) expect(Math.min(opening.at + opening.width / 2, x.at + x.width / 2) - Math.max(opening.at - opening.width / 2, x.at - x.width / 2)).toBeLessThanOrEqual(1e-6);
+  const from = page.getByLabel('Gap to the start corner', { exact: true });
+  const edge = Math.round((opening.at - opening.width / 2) * 100);
+  await from.fill(String(edge + 3));
   await from.press('Enter');
   const width = page.getByLabel('Width', { exact: true });
   await width.fill('82');
@@ -196,14 +206,15 @@ test('a door slides along its wall and keeps its exact width', async ({ page }) 
   await expect.poll(async () => {
     const o = (await layout(page)).walls[1]!.openings!.at(-1)!;
     return [Math.round((o.at - o.width / 2) * 1e6) / 1e6, o.width];
-  }).toEqual([0.5, 0.82]);
+  }).toEqual([(edge + 3) / 100, 0.82]);
+  await expect(page.locator('.notice.warn')).toHaveCount(0);
 });
 
 test('a wider door near the wall\'s end moves back along the wall instead of being refused', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
-  await page.getByRole('button', { name: 'Door', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add a door', exact: true }).click();
   const len = await page.evaluate(() => { const w = window.__lumenStore!.get().layout.walls[1]!; return Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); });
-  const from = page.getByLabel('From wall start', { exact: true });
+  const from = page.getByLabel('Gap to the start corner', { exact: true });
   const width = page.getByLabel('Width', { exact: true });
   await width.fill('51');
   await width.press('Enter');
@@ -213,10 +224,13 @@ test('a wider door near the wall\'s end moves back along the wall instead of bei
   await width.fill('81');
   await width.press('Enter');
   await expect(page.locator('.pf-error')).toHaveText([]);
-  await expect.poll(async () => {
-    const o = (await layout(page)).walls[1]!.openings!.at(-1)!;
-    return [Math.round(o.width * 100), Math.round((o.at + o.width / 2) * 100)];
-  }).toEqual([81, Math.round(len * 100)]); // 81 cm wide, ending at the wall's end
+  // 81 cm wide, still on the wall, and never on top of another door or window.
+  await expect.poll(async () => Math.round((await layout(page)).walls[1]!.openings!.at(-1)!.width * 100)).toBe(81);
+  const all = (await layout(page)).walls[1]!.openings!;
+  const o = all.at(-1)!;
+  expect(o.at + o.width / 2).toBeLessThanOrEqual(len + 1e-6);
+  expect(o.at - o.width / 2).toBeGreaterThanOrEqual(-1e-6);
+  for (const x of all.slice(0, -1)) expect(Math.min(o.at + o.width / 2, x.at + x.width / 2) - Math.max(o.at - o.width / 2, x.at - x.width / 2)).toBeLessThanOrEqual(1e-6);
 });
 
 test('phone: the inspector is a bottom sheet inside the screen; desktop: a column beside the plan', async ({ page }, info) => {
@@ -251,7 +265,7 @@ test('phone: the inspector is a bottom sheet inside the screen; desktop: a colum
   if (!isPhone(info)) await page.screenshot({ path: `${SHOTS}/plan-${info.project.name}.png` });
 });
 
-test('tapping furniture while arranging in 3D opens it in the Plan', async ({ page }) => {
+test('tapping furniture while arranging in 3D opens its sizes there, and Open in Plan takes it to the Plan', async ({ page }) => {
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
@@ -271,6 +285,14 @@ test('tapping furniture while arranging in 3D opens it in the Plan', async ({ pa
   });
   expect(spot).not.toBeNull();
   await page.mouse.click(spot!.x, spot!.y);
+  // A small sheet over the 3D home: its exact sizes, typed right there.
+  const sheet = page.locator('.piece-sheet');
+  await expect(sheet).toBeVisible();
+  const width = sheet.getByLabel('Width', { exact: true });
+  await width.fill('81');
+  await width.press('Enter');
+  await expect.poll(async () => (await layout(page)).furniture.find((f) => f.id === spot!.id)!.size![0]).toBe(0.81);
+  await sheet.getByRole('button', { name: 'Open in Plan' }).click();
   await expect(page).toHaveURL(/\/plan$/);
   await expect(page.locator(`[data-hit="furniture"][data-id="${spot!.id}"]`)).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('.plan-panel').getByLabel('Width', { exact: true })).toBeVisible();
@@ -335,21 +357,93 @@ test('an empty plan says where to start, and the Wall tool says what a tap does'
   const a = await freeArea(page);
   await page.mouse.click(a.cx - 60, a.cy);
   await expect(page.locator('.plan-drawing')).toContainText(`${verb} where this wall ends`);
+  // Done ends the drawing and goes back to Select: one tap out, never a second mode to leave.
   await page.locator('.plan-drawing').getByRole('button', { name: 'Done' }).click();
-  await page.locator('.plan-drawing').getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('.plan-drawing')).toBeHidden();
   await expect(card).toBeVisible();
 });
 
-test('a door field refuses a value that does not fit instead of changing it', async ({ page }) => {
+test('a door field never refuses: a width that is too wide slides the door back and says so', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
-  await page.getByRole('button', { name: 'Door', exact: true }).last().click();
-  const from = page.getByLabel('From wall start', { exact: true });
-  const before = (await layout(page)).walls[1]!.openings!.at(-1)!;
+  await page.getByRole('button', { name: 'Add a door', exact: true }).click();
+  const wall = (await layout(page)).walls[1]!;
+  const len = Math.round(Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) * 100);
+  const from = page.getByLabel('Gap to the start corner', { exact: true });
   await from.fill('99999');
   await from.press('Enter');
-  await expect(page.locator('.pf-error')).toContainText(/Use 0 to \d+ cm\./);
-  expect((await layout(page)).walls[1]!.openings!.at(-1)).toEqual(before);
+  await expect(page.locator('.pf-error')).toHaveCount(0);
+  // It went as far as it can: against the next opening or the wall's end, and the box shows where it is now.
+  const o = (await layout(page)).walls[1]!.openings!.at(-1)!;
+  await expect(from).toHaveValue(String(Math.round((o.at - o.width / 2) * 100)));
+  await expect(page.locator('.pf-note').first()).toContainText(/Made it \d+ cm/);
+  const width = page.getByLabel('Width', { exact: true });
+  await width.fill('81');
+  await width.press('Enter');
+  await expect.poll(async () => (await layout(page)).walls[1]!.openings!.at(-1)!.width).toBe(0.81);
+  await width.fill(String(len + 500));
+  await width.press('Enter');
+  await expect(page.locator('.pf-error')).toHaveCount(0);
+  const wide = (await layout(page)).walls[1]!.openings!.at(-1)!;
+  await expect(width).toHaveValue(String(Math.round(wide.width * 100)));
+  expect(wide.width).toBeGreaterThan(0.81);
+  // Decimals and metres are understood too.
+  await width.fill('0.815 m');
+  await width.press('Enter');
+  await expect.poll(async () => (await layout(page)).walls[1]!.openings!.at(-1)!.width).toBe(0.82);
+  await expect(page.locator('.pf-note').first()).toContainText('Rounded to 82 cm');
+});
+
+test('a door is made wider by dragging its square end; − and + change it 1 cm at a time', async ({ page }) => {
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'opening', wall: 4, index: 0 }));
+  const end = page.locator('[data-hit="oend"][data-side="end"]');
+  await expect(end).toHaveCount(1);
+  await page.waitForTimeout(500); // the phone's sheet opens and the plan settles above it
+  const before = (await layout(page)).walls[4]!.openings![0]!;
+  const startEdge = before.at - before.width / 2;
+  const box = (await end.boundingBox())!;
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const w = (await layout(page)).walls[4]!;
+  // Along the wall, outwards, by 30 px.
+  const u = [(w.b[0] - w.a[0]), (w.b[1] - w.a[1])];
+  const n = Math.hypot(u[0]!, u[1]!);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) await page.mouse.move(c.x + (u[0]! / n) * i * 5, c.y + (u[1]! / n) * i * 5);
+  await page.mouse.up();
+  const after = (await layout(page)).walls[4]!.openings![0]!;
+  expect(after.width).toBeGreaterThan(before.width);
+  expect(after.at - after.width / 2).toBeCloseTo(startEdge, 6); // the other end stayed put
+  await expect(page.locator('.pl-tag', { hasText: `${Math.round(after.width * 100)} wide` })).toBeVisible();
+
+  const width = page.getByLabel('Width', { exact: true });
+  const shown = Number(await width.inputValue());
+  await page.getByRole('button', { name: 'Width: 1 cm less' }).click();
+  await expect(width).toHaveValue(String(shown - 1));
+  await page.getByRole('button', { name: 'Width: 1 cm more' }).click();
+  await page.getByRole('button', { name: 'Width: 1 cm more' }).click();
+  await expect(width).toHaveValue(String(shown + 1));
+});
+
+test('a new door never lands on another opening, and can be set to 81 cm before placing', async ({ page }) => {
+  await tool(page, 'Door');
+  await expect(page.locator('.plan-drawing')).toContainText('door, 90 cm wide');
+  await page.locator('.plan-drawing').getByRole('button', { name: 'Width' }).click();
+  const w = page.getByLabel('Width of the new door', { exact: true });
+  await w.fill('81');
+  await w.press('Enter');
+  await expect(page.locator('.plan-drawing')).toContainText('door, 81 cm wide');
+  // Tap right on the middle of the first window of the top wall.
+  const win = (await layout(page)).walls[0]!.openings![0]!;
+  const hit = page.locator('[data-hit="opening"][data-wall="0"][data-i="0"]');
+  const box = (await hit.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(async () => (await layout(page)).walls[0]!.openings!.length).toBe(5);
+  const door = (await layout(page)).walls[0]!.openings!.at(-1)!;
+  expect(door.kind).toBe('door');
+  expect(door.width).toBe(0.81);
+  const overlap = Math.min(door.at + door.width / 2, win.at + win.width / 2) - Math.max(door.at - door.width / 2, win.at - win.width / 2);
+  expect(overlap).toBeLessThanOrEqual(1e-6);
+  await expect(page.locator('.plan-panel .notice.warn')).toHaveCount(0);
 });
 
 /** Every box's layout height and width (not mid-animation transforms), for the 48 px touch rule. */

@@ -183,7 +183,8 @@ test.describe('sounds', () => {
       if (await expand.isVisible()) await expand.click({ timeout: 5000 });
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 60_000 });
-    await length.fill('0');
+    // A too-small length is made to fit now; only text that is no number is refused.
+    await length.fill('long');
     await length.press('Enter');
     await expect(page.locator('.pf-error')).toBeVisible();
     await expect.poll(async () => (await sounds(page)).includes(440)).toBe(true);

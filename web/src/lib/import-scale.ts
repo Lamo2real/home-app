@@ -14,12 +14,18 @@ export const CM_RANGE = [10, 5000] as const;
 
 export const lineLengthPx = (l: ScaleLine) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
 
-/** Parses the owner's "cm" field: whole or decimal centimetres, a comma works as the decimal point. */
+/**
+ * Parses the owner's length field into centimetres: "540", "347,5", "540 cm", "5.4 m", "5400 mm".
+ * A comma works as the decimal point; a bare number is centimetres.
+ */
 export function parseCm(text: string): number | null {
-  const t = text.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
-  const v = Number(t);
-  return Number.isFinite(v) ? v : null;
+  const t = text.trim().toLowerCase().replace(/\s+/g, '').replace(',', '.');
+  const m = /^(\d+(?:\.\d+)?)(cm|mm|m)?$/.exec(t);
+  if (!m) return null;
+  const v = Number(m[1]);
+  if (!Number.isFinite(v)) return null;
+  const cm = m[2] === 'm' ? v * 100 : m[2] === 'mm' ? v / 10 : v;
+  return Math.round(cm * 1e6) / 1e6;
 }
 
 /** Why this line and length cannot set the scale, in plain words, or null when they can. */
@@ -144,4 +150,26 @@ export function rescalePlan(plan: PlanResult, cmPerPx: number): PlanResult {
     readings: plan.scale?.readings ?? 0, stated: plan.scale?.stated ?? null, example: null,
   };
   return { ...plan, cmPerPx, scale, walls, rooms: plan.rooms.map((r) => ({ ...r, polygon: r.polygon.map(pt) })) };
+}
+
+/**
+ * A wall of a read plan made `cm` long before it is used: its start stays, its end slides along the
+ * wall, and every wall end and room corner that sat on that end moves with it, so the walls stay joined.
+ */
+export function setProposedWallLength(plan: PlanResult, id: string, cm: number): PlanResult {
+  const w = plan.walls.find((x) => x.id === id);
+  if (!w || !(cm > 0) || !(plan.cmPerPx > 0)) return plan;
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return plan;
+  const k = cm / plan.cmPerPx / len;
+  const to: [number, number] = [w.a[0] + dx * k, w.a[1] + dy * k];
+  const from = w.b;
+  const near = (p: [number, number]) => Math.hypot(p[0] - from[0], p[1] - from[1]) <= 1.5;
+  const move = (p: [number, number]): [number, number] => (near(p) ? [to[0], to[1]] : p);
+  return {
+    ...plan,
+    walls: plan.walls.map((x) => (x.id === id ? { ...x, b: to } : { ...x, a: move(x.a), b: move(x.b) })),
+    rooms: plan.rooms.map((r) => ({ ...r, polygon: r.polygon.map(move) })),
+  };
 }
