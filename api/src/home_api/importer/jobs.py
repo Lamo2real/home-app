@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from home_api.clock import iso
 from home_api.errors import ApiError
-from home_api.importer import ai, limits, photos, proposals
+from home_api.importer import ai, limits, photos, proposals, scale
 from home_api.importer.jpeg import jpeg_size
 from home_api.log import logger
 
@@ -116,21 +116,32 @@ def _run(
         size = jpeg_size(images[0])
         assert size is not None
         width, height = size
-        cm_per_px = float(job_input["scale"]["cm"]) / float(job_input["scale"]["pxLength"])
+        # The owner's scale line when they drew one; else the scale comes from the plan itself (importer/scale.py).
+        owner = job_input.get("scale")
+        owner_cm_per_px = float(owner["cm"]) / float(owner["pxLength"]) if owner else None
+        page = job_input.get("page")
+        page_mm = (float(page["widthMm"]), float(page["heightMm"])) if page else None
         outcome = ai.read(
             client_factory=client_factory,
             models=models,
             tool=proposals.PLAN_TOOL,
             raw_model=proposals.RawPlan,
-            prompt=ai.plan_prompt(width, height, cm_per_px),
+            prompt=ai.plan_prompt(width, height, owner_cm_per_px),
             images=images,
             time_left=time_left,
         )
-        result = (
-            proposals.plan_proposal(outcome.raw, width, height, cm_per_px)
-            if isinstance(outcome.raw, proposals.RawPlan)
-            else None
-        )
+        result = None
+        if isinstance(outcome.raw, proposals.RawPlan):
+            found = (
+                scale.owner_scale(owner_cm_per_px)
+                if owner_cm_per_px
+                else proposals.plan_scale(outcome.raw, width, height, page_mm)
+            )
+            result = proposals.plan_proposal(outcome.raw, width, height, float(found["cmPerPx"]), found)
+            logger.info(
+                "plan scale",
+                extra={"source": found["source"], "confidence": found["confidence"], "readings": found["readings"]},
+            )
     else:
         room = job_input["room"]
         outcome = ai.read(

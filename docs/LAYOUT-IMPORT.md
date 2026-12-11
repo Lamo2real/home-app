@@ -14,20 +14,42 @@ piece stays fully editable afterwards (see the full-control rule).
 
 ## Flow (Plan → "Use my own floor plan", also in Settings → Home)
 
+Owner goal (2026-12-11): "I add my layout as a PDF (or any format) and the app's layout simply changes to it,
+as quickly as possible." So it is one step: add the file → Lumen reads it, and its size from the plan's own
+measurements → **Use this layout**. The scale line is only asked for when the plan does not say how big it is.
+
 1. **Add your floor plan.**
-   - A photo or file of the plan: JPG, PNG, HEIC or PDF (first page).
-     - A PDF's first page is drawn in the browser with pdf.js (free, loaded only when a PDF is added)
-       at 2048 px on the long side, then re-encoded like a photo. A locked or broken PDF gets "Open it,
-       take a screenshot of the plan, and add that."
+   - A file of the plan: PDF, PNG, JPG, WebP, HEIC or SVG. On a computer it can also be dropped anywhere
+     on the first screen ("You can also drop the file here."; the hint is hidden on touch screens).
+     - A PDF is drawn in the browser with pdf.js (free, loaded only when a PDF is added) at 2048 px on the
+       long side, then re-encoded like a photo. A PDF with more than one page first shows small pictures of
+       its pages (the first 20, each a 48 px+ button): "This PDF has 3 pages. Tap the page with your floor
+       plan." A locked or broken PDF gets "Open it, take a screenshot of the plan, and add that."
+       pdf.js also gives the page's size on paper (points → mm), sent with the read.
+     - An SVG is drawn in the browser as an `<img>` (so no script in it runs) with its long side 2048 px,
+       whatever its own size, then re-encoded like a photo. An SVG whose width and height are in real units
+       (mm, cm, in, pt) also sends its size on paper, like a PDF page. One with no size gets the screenshot
+       message.
      - A HEIC opens where the browser can decode it (Safari on iPhone, iPad and Mac). Chrome, Edge,
        Firefox and Windows have no HEIC decoder, and every free one for the page needs `eval` or
        WebAssembly, which the site's CSP (`script-src 'self'`) does not allow. There the owner reads
        "This browser can't open HEIC photos. Add it from an iPhone or a Mac (Safari), or take a
        screenshot of it and add that." (iPhones hand the page a JPEG anyway when a photo is picked.)
-   - Then one known measurement for scale: "Draw a line over something you know the length of, and
-     type it in cm". This defaults to the longest outside wall.
-2. **Lumen reads the plan** (about 20–60 s, with a progress card). It proposes outer walls, inner
-   walls, doors, windows and rooms with names, all in cm.
+2. **Lumen reads the plan** straight away (about 20–60 s, with a progress card). It proposes outer walls,
+   inner walls, doors, windows and rooms with names, all in cm, and works out the scale from the plan
+   (see "Scale from the plan" below).
+   - **Scale found:** the proposal opens at once and says where the scale came from: "Scale read from your
+     plan: 4.20 m wall" (or "Scale read from your plan: 1:100"), with the dimension line it used drawn on
+     the plan. **Scale looks wrong? Fix it** opens the scale line on that same dimension, its length filled
+     in; **Use this size** rescales the proposal in the browser (no second AI read, no cost), **Back**
+     returns to it unchanged.
+   - **No reliable scale:** "Lumen read your plan, but could not find how big it is." The owner drags the
+     line onto something they know the length of (it starts on the one measurement Lumen did read, if any,
+     else across the top of the plan) and types it in cm. **Use this size** rescales the proposal the read
+     already returned, in the browser. **Trace it by hand** still works.
+   - **The read failed** (or was stopped): the scale line, then **Read my plan** reads again with the
+     owner's scale, as before.
+   - Without the AI (demo, or not switched on in AWS) the plan goes straight to the scale line for tracing.
    - The owner sees the proposal over the plan image, adjusts it, and taps **Use this layout**.
      Adjusting here means: rename a room, change its type, and leave rooms or walls out. Exact changes
      (moving wall ends, wall length and thickness, doors and windows) are made in the Plan right after
@@ -58,6 +80,39 @@ piece stays fully editable afterwards (see the full-control rule).
    (a new job with the photos the room kept) unless the scan's room-read limit was reached. When every
    read failed, the last screen says "Lumen could not read your photos. You can add furniture in the Plan."
    Each room read sends `ceilingCm`: the highest wall along the room (250 cm when there are none), 200–500.
+
+## Scale from the plan
+
+- The plan-read tool asks Claude, as well as the walls and rooms, for every printed measurement it can read
+  (`dimensions`: the text as printed, e.g. `4.20`, `420`, `4,2 m`, `4200`, `13' 6"`, and the two pixel ends of
+  its dimension line), any printed scale (`stated_scale`, e.g. `1:100`) and paper size (`paper_size`, e.g.
+  `A3`). The pixels are moved back from the size Claude saw to the uploaded image.
+- The API (`api/src/home_api/importer/scale.py`, pure) turns each reading into cm per pixel:
+  - `4.20` / `4,2` (a bare decimal) are metres; `m`, `cm`, `mm`, feet and inches as written. A bare whole
+    number is centimetres or millimetres, the same for the whole plan: whichever makes more readings agree
+    (a tie: the one whose plan is nearer a home's size). Room areas (`12 m²`), lengths outside 10–5000 cm and
+    lines under 20 px are ignored.
+  - The biggest group of readings within 8 % of each other wins; its median is the scale, and readings more
+    than 8 % off it are dropped. At least **2 agreeing readings** are needed. Two equal groups that disagree
+    are not trusted. The whole picture must come out 1.5 m to 200 m on its long side.
+  - Otherwise a printed scale counts only with a **known page size**: a PDF page (pdf.js) or an SVG in real
+    units. cm per pixel = page width in mm ÷ image width in px × the ratio ÷ 10. The page and the picture must
+    have the same shape (3 %), and a printed paper size that is not the page (an A3 plan saved on A4: shrunk)
+    rejects it. A photo or screenshot has no known paper size, so `1:100` alone is never used.
+  - Dimensions win over a stated scale; when both agree, confidence goes up.
+  - Confidence (0–1): 0.7 for 2 agreeing readings, 0.85 for 3, 0.95 for 4 or more, less by how far apart they
+    are and by how many readings did not agree; 0.8 for a stated scale.
+- With no reliable scale the result says `source: "none"` and its lengths use a first guess (doors are about
+  90 cm, else the long side is about 15 m), so the ranges are about right; the web rescales it with the owner's
+  line (`rescalePlan` in `web/src/lib/import-scale.ts`: every length × new/old, kept inside the same ranges as
+  the API: thickness 5–60 cm, openings 30–600 cm and on their wall, openings under 15 cm and walls under 10 cm
+  dropped). On a `none` read the API leaves those scale-dependent lengths unclamped and drops nothing for being
+  too thin, narrow or short, so they are clamped once, at the owner's scale, and nothing is lost at the guess.
+  A wall thickness the plan did not show is Lumen's default (25 cm outer, 10 cm inner), marked
+  `thicknessDefault: true`, and is never rescaled. A rescale after "Scale looks wrong? Fix it" keeps the
+  owner's renames and left-out items (same ids); a new plan that needs the scale line starts fresh.
+- The page size is sent only when both sides are over 10 mm and at most 5000 mm; the API ignores one outside
+  that range instead of refusing the read (an SVG exported 1:1 in real units, a huge custom PDF page).
 
 ## Backend
 
@@ -134,11 +189,16 @@ piece stays fully editable afterwards (see the full-control rule).
 
 ## Tests
 
-- Unit tests for the scale maths, the image re-encode and EXIF strip, and the proposal-to-layout merge.
+- Unit tests for the scale maths, the image re-encode and EXIF strip, PDF pages and SVG rasterizing, the
+  proposal-to-layout merge, the client-side rescale and the order of the screens (`import-flow.ts`).
+- pytest for the scale read from the plan: parsing, consistent readings, an outlier, none, an explicit 1:100
+  with a PDF page, and the plan tool schema.
 - pytest with a stubbed Bedrock client: schema validation, clamping, cost caps, escalation, token usage,
   the "not switched on in AWS" state, and SDK error text never appearing in logs.
 - Terraform tests for the bucket (private, encrypted, lifecycle, CORS).
-- e2e with stubbed API and S3 for the whole flow on the phone and desktop.
+- e2e with stubbed API and S3 for the whole flow on the phone and desktop: a plan whose read returns a scale
+  goes straight to the proposal (no scale step); one with no scale asks for the line and rescales; PDF pages,
+  SVG, a PDF's size on paper, and drag and drop (desktop).
 
 ## API
 
@@ -227,10 +287,15 @@ Errors: `404 no_scan`, `413 too_large`, `429 photo_limit` / `plan_limit` (nothin
 
 ### `POST /api/import/scans/{scanId}/plan-read`
 
-Starts reading an uploaded plan. `scale` is the owner's known measurement: a line `pxLength` long in
-the pixels of the uploaded JPEG is `cm` centimetres.
+Starts reading an uploaded plan. Both `scale` and `page` are optional:
+- `scale`: the owner's known measurement: a line `pxLength` long in the pixels of the uploaded JPEG is `cm`
+  centimetres. When it is given it is used as it is. Without it the scale is read from the plan.
+- `page`: the plan's size on paper in mm (10–5000), from a PDF page or an SVG in real units. Only used with a
+  printed scale like `1:100`.
 
 ```json
+{ "photoId": "p_6b1e2f3a4c5d6e7f" }
+{ "photoId": "p_6b1e2f3a4c5d6e7f", "page": { "widthMm": 420, "heightMm": 297 } }
 { "photoId": "p_6b1e2f3a4c5d6e7f", "scale": { "pxLength": 812.5, "cm": 540 } }
 ```
 
@@ -281,6 +346,8 @@ configured Bedrock model ids). `error` when failed:
 {
   "kind": "plan", "units": "cm",
   "image": { "widthPx": 2048, "heightPx": 1448 }, "cmPerPx": 0.6646,
+  "scale": { "source": "dimensions", "cmPerPx": 0.6646, "confidence": 0.85, "agreeing": 3, "readings": 4,
+             "stated": "1:100", "example": { "text": "4.20", "cm": 420, "a": [312.0, 96.5], "b": [944.0, 96.5] } },
   "walls": [
     { "id": "w1", "a": [0, 0], "b": [1200, 0], "outer": true, "thicknessCm": 25,
       "openings": [ { "kind": "door", "atCm": 310, "widthCm": 90 },
@@ -294,6 +361,13 @@ configured Bedrock model ids). `error` when failed:
   "notes": "One short sentence from the AI, or empty."
 }
 ```
+
+`scale.source` is `dimensions` (printed measurements agreed), `stated` (a printed 1:100 with the page size),
+`owner` (the request's `scale`) or `none` (nothing reliable: `cmPerPx` is a first guess and `confidence` 0; the
+web asks for the scale line). `example` is the longest measurement that agreed (or, for `none`, the longest one
+read, as a place to start the line), with `a`/`b` in pixels of the uploaded image; null when there is none.
+`agreeing` / `readings`: how many measurements agreed / were read. `stated` is the printed scale, normalised
+(`1:100`), or null.
 
 `atCm` is the distance along the wall from `a` to where the opening **starts** (its edge nearer `a`, not its
 centre); the opening spans `atCm` to `atCm + widthCm`, and the API keeps it in `[0, length − widthCm]`. The

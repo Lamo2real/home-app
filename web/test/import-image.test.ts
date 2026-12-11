@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   blobBytes, fileKind, fitWithin, hasJpegMetadata, isHeic, MAX_SIDE, reencodeImage, reencodePdf, stripJpegMetadata, UnreadableImage,
-  HeicUnreadable, UnreadablePdf, type ReencodeDeps,
+  HeicUnreadable, UnreadablePdf, type ReencodeDeps, openPdf, pdfPage, pdfThumbs, ptToMm, MAX_PDF_PAGES, svgSize, svgAtSize, reencodeSvg,
+  ACCEPT, type PdfDoc,
 } from '../src/lib/import-image';
 
 const seg = (marker: number, payload: number[]) => [0xff, marker, ((payload.length + 2) >> 8) & 0xff, (payload.length + 2) & 0xff, ...payload];
@@ -133,11 +134,15 @@ describe('picture re-encode', () => {
   it('draws page 1 of a PDF at 2048 px on the long side and re-encodes it like a photo', async () => {
     const asked: number[] = [];
     const out = await reencodePdf(new Blob(['%PDF-1.4']), {
-      pdf: async (bytes, max) => { asked.push(max, bytes.length); return { width: 2048, height: 1448, source: {} as CanvasImageSource }; },
+      pdf: async (bytes) => {
+        asked.push(bytes.length);
+        return { pages: 1, close: () => {}, render: async (page, max) => { asked.push(page, max); return { width: 2048, height: 1448, source: {} as CanvasImageSource, pageMm: [420, 297] }; } };
+      },
       encode: async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }),
     });
-    expect(asked).toEqual([2048, 8]);
-    expect([out.width, out.height]).toEqual([2048, 1448]);
+    expect(asked).toEqual([8, 1, 2048]);
+    expect([out.width, out.height, out.pages]).toEqual([2048, 1448, 1]);
+    expect(out.pageMm).toEqual([420, 297]);
     expect(out.blob.type).toBe('image/jpeg');
     expect(hasJpegMetadata(await blobBytes(out.blob))).toBe(false);
   });
@@ -147,5 +152,84 @@ describe('picture re-encode', () => {
     await expect(p).rejects.toBeInstanceOf(UnreadablePdf);
     await expect(reencodePdf(new Blob(['x']), { pdf: async () => { throw new Error('x'); }, encode: async () => new Blob() }))
       .rejects.toThrow('take a screenshot of the plan');
+  });
+
+  it('turns PDF points into millimetres (A4 is 595 × 842 pt)', () => {
+    expect(ptToMm(595.28)).toBeCloseTo(210, 0);
+    expect(ptToMm(841.89)).toBeCloseTo(297, 0);
+  });
+
+  it('opens a PDF with many pages: small pictures of the first 20, then the page the owner picks, with its size on paper', async () => {
+    const drawn: [number, number][] = [];
+    let closed = 0;
+    const doc: PdfDoc = {
+      pages: 25, close: () => { closed++; },
+      render: async (page, max) => { drawn.push([page, max]); return { width: max, height: Math.round(max * 0.7), source: {} as CanvasImageSource, pageMm: [420, 297] }; },
+    };
+    const encode = async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' });
+    const opened = await openPdf(new Blob(['%PDF']), { pdf: async () => doc, encode });
+    expect(opened.pages).toBe(25);
+    const thumbs = await pdfThumbs(opened, { encode });
+    expect(thumbs).toHaveLength(MAX_PDF_PAGES);
+    expect(drawn.slice(0, 2)).toEqual([[1, 240], [2, 240]]);
+    const page = await pdfPage(opened, 3, { encode });
+    expect(drawn.at(-1)).toEqual([3, 2048]);
+    expect(page.pageMm).toEqual([420, 297]);
+    expect(hasJpegMetadata(await blobBytes(page.blob))).toBe(false);
+    expect(closed).toBe(0);
+  });
+
+  it('a PDF with no pages, or a page that will not draw, says to take a screenshot', async () => {
+    let closed = 0;
+    const empty: PdfDoc = { pages: 0, close: () => { closed++; }, render: async () => { throw new Error('x'); } };
+    await expect(openPdf(new Blob(['%PDF']), { pdf: async () => empty, encode: async () => new Blob() })).rejects.toBeInstanceOf(UnreadablePdf);
+    expect(closed).toBe(1);
+    await expect(pdfPage({ ...empty, pages: 2 }, 2, { encode: async () => new Blob() })).rejects.toBeInstanceOf(UnreadablePdf);
+  });
+});
+
+describe('SVG floor plans', () => {
+  it('knows an SVG, and the picker takes SVG, WebP and PDF', () => {
+    expect(fileKind({ type: 'image/svg+xml', name: 'plan.svg' })).toBe('svg');
+    expect(fileKind({ type: '', name: 'PLAN.SVG' })).toBe('svg');
+    expect(fileKind({ type: 'image/webp', name: 'plan.webp' })).toBe('image');
+    expect(fileKind({ type: 'image/png', name: 'plan.png' })).toBe('image');
+    for (const t of ['image/*', '.svg', '.webp', '.pdf', '.heic']) expect(ACCEPT.split(',')).toContain(t);
+  });
+
+  it('reads its size from width and height, else the viewBox; real units give the size on paper', () => {
+    expect(svgSize('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">')).toEqual({ width: 800, height: 600 });
+    expect(svgSize("<svg viewBox='0 0 1000 500'><rect/></svg>")).toEqual({ width: 1000, height: 500 });
+    expect(svgSize('<svg width="400" viewBox="0 0 1000 500">')).toEqual({ width: 400, height: 200 });
+    const a3 = svgSize('<?xml version="1.0"?><svg width="420mm" height="297mm" viewBox="0 0 420 297">')!;
+    expect(a3.pageMm).toEqual([420, 297]);
+    expect(a3.width).toBeCloseTo((420 * 96) / 25.4);
+    expect(svgSize('<svg width="100%" height="100%">')).toBeNull();
+    expect(svgSize('<html>not an svg</html>')).toBeNull();
+  });
+
+  it('draws it at the new size, adding a viewBox when it had none', () => {
+    const out = svgAtSize('<svg width="100" height="50" fill="red"><g/></svg>', { width: 100, height: 50 }, 2048, 1024);
+    expect(out).toBe('<svg width="2048" height="1024" viewBox="0 0 100 50" fill="red"><g/></svg>');
+    const kept = svgAtSize("<svg viewBox='0 0 10 5' width='10'><g/></svg>", { width: 10, height: 5 }, 2048, 1024);
+    expect(kept).toBe("<svg width=\"2048\" height=\"1024\" viewBox='0 0 10 5'><g/></svg>");
+  });
+
+  it('rasterizes a small SVG sharp at 2048 px and re-encodes it like a photo', async () => {
+    const seen: string[] = [];
+    const out = await reencodeSvg(new Blob(['<svg width="210mm" height="148.5mm"><path d="M0 0H10"/></svg>'], { type: 'image/svg+xml' }), {
+      svg: async (text, width, height) => { seen.push(text); return { width, height, source: {} as CanvasImageSource }; },
+      encode: async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }),
+    });
+    expect([out.width, out.height]).toEqual([2048, 1448]);
+    expect(out.pageMm).toEqual([210, 148.5]);
+    expect(seen[0]).toContain('width="2048" height="1448"');
+    expect(hasJpegMetadata(await blobBytes(out.blob))).toBe(false);
+  });
+
+  it('an SVG with no size, or one that will not draw, says to take a screenshot', async () => {
+    const encode = async () => new Blob();
+    await expect(reencodeSvg(new Blob(['<svg><g/></svg>']), { encode })).rejects.toBeInstanceOf(UnreadableImage);
+    await expect(reencodeSvg(new Blob(['<svg viewBox="0 0 1 1"/>']), { encode, svg: async () => { throw new Error('x'); } })).rejects.toBeInstanceOf(UnreadableImage);
   });
 });

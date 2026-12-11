@@ -42,14 +42,39 @@ export type Flag = { path: string; code: 'clamped' | 'dropped' | 'outside' | str
 
 /** `atCm`: distance along the wall from end `a` to where the opening starts (not its centre). */
 export type ProposedOpening = { kind: 'door' | 'window'; atCm: number; widthCm: number; sillCm?: number; headCm?: number };
-export type ProposedWall = { id: string; a: [number, number]; b: [number, number]; outer?: boolean; thicknessCm?: number; openings?: ProposedOpening[] };
+/** `thicknessDefault`: the plan did not show the thickness, so `thicknessCm` is Lumen's default (25 cm outer, 10 cm inner), not a measurement: a rescale keeps it. */
+export type ProposedWall = { id: string; a: [number, number]; b: [number, number]; outer?: boolean; thicknessCm?: number; thicknessDefault?: boolean; openings?: ProposedOpening[] };
 export type ProposedRoom = { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] };
+
+/**
+ * Where the plan's scale came from (docs/LAYOUT-IMPORT.md "Scale from the plan"). `none`: nothing on the plan
+ * gave a reliable scale, `cmPerPx` is only a first guess, and the owner draws the scale line.
+ */
+export type ScaleSource = 'dimensions' | 'stated' | 'owner' | 'none';
+/** A printed dimension Lumen read: its text, its length in cm, and the ends of its line in pixels of the uploaded image. */
+export type ScaleExample = { text: string; cm: number; a: [number, number]; b: [number, number] };
+export type PlanScale = {
+  source: ScaleSource;
+  cmPerPx: number;
+  /** 0 to 1. */
+  confidence: number;
+  /** How many printed dimensions agreed, out of how many were read. */
+  agreeing: number;
+  readings: number;
+  /** A printed scale like "1:100", or null. */
+  stated: string | null;
+  example: ScaleExample | null;
+};
+/** A PDF page's (or an SVG's) size on paper, in millimetres: with a printed 1:100 it gives the scale. */
+export type PageMm = { widthMm: number; heightMm: number };
 
 export type PlanResult = {
   kind: 'plan';
   units: 'cm';
   image: { widthPx: number; heightPx: number };
   cmPerPx: number;
+  /** Missing on results from before the scale was read from the plan: those always used the owner's line. */
+  scale?: PlanScale;
   walls: ProposedWall[];
   rooms: ProposedRoom[];
   flags: Flag[];
@@ -121,7 +146,8 @@ export interface ImportApi {
   uploadUrls(scanId: string, files: { kind: UploadKind; bytes: number }[]): Promise<UploadTicket[]>;
   /** PUTs the bytes straight to S3 with exactly the ticket's headers. */
   upload(ticket: UploadTicket, body: Blob): Promise<void>;
-  planRead(scanId: string, photoId: string, scale: { pxLength: number; cm: number }): Promise<Job<PlanResult>>;
+  /** Without `scale`, the API reads the scale from the plan itself (and `page`, for a PDF's printed 1:100). */
+  planRead(scanId: string, photoId: string, opts?: { scale?: { pxLength: number; cm: number }; page?: PageMm }): Promise<Job<PlanResult>>;
   roomRead(scanId: string, req: RoomReadRequest): Promise<Job<RoomResult>>;
   job<R extends PlanResult | RoomResult>(jobId: string): Promise<Job<R>>;
   deletePhotos(scanId: string, includePlan?: boolean): Promise<void>;
@@ -159,8 +185,10 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
       }
       if (!res.ok) throw new ProviderError('upload_failed', 'The picture did not upload. Try again.', res.status);
     },
-    planRead: async (scanId, photoId, scale) =>
-      (await api.request<{ job: Job<PlanResult> }>('POST', `/import/scans/${enc(scanId)}/plan-read`, { photoId, scale })).job,
+    planRead: async (scanId, photoId, opts = {}) =>
+      (await api.request<{ job: Job<PlanResult> }>('POST', `/import/scans/${enc(scanId)}/plan-read`, {
+        photoId, ...(opts.scale ? { scale: opts.scale } : {}), ...(opts.page ? { page: opts.page } : {}),
+      })).job,
     roomRead: async (scanId, req) =>
       (await api.request<{ job: Job<RoomResult> }>('POST', `/import/scans/${enc(scanId)}/room-read`, req)).job,
     job: async <R extends PlanResult | RoomResult>(jobId: string) =>

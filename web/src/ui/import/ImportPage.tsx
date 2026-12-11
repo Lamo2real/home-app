@@ -1,10 +1,11 @@
-import { ArrowLeft, Camera, Check, CircleAlert, FileImage, Info, Undo2 } from 'lucide-react';
+import { ArrowLeft, Camera, Check, CircleAlert, FileImage, Info, Ruler, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomArchetype } from '../../../../shared/contract';
 import { ARCHETYPES } from '../../lib/catalog';
-import { ACCEPT, fileKind, reencodeImage, reencodePdf } from '../../lib/import-image';
+import { afterFile, afterPicture, afterRead, afterScale } from '../../lib/import-flow';
+import { ACCEPT, fileKind, MAX_PDF_PAGES, openPdf, pdfPage, pdfThumbs, reencodeImage, reencodeSvg, type PdfDoc } from '../../lib/import-image';
 import { applyRoomFill, planToLayout, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
-import { cmPerPx, defaultLine, parseCm, scaleBody, scaleProblem, type ScaleLine } from '../../lib/import-scale';
+import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, type ScaleLine } from '../../lib/import-scale';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
   importApiFor, importErrorText, waitForJob, type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
@@ -16,18 +17,21 @@ import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './
 import { ReviewStep } from './ReviewStep';
 import { TourStep, type RoomJob } from './TourStep';
 
+type ProposalStep = { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string };
 type Step =
   | { id: 'start' }
-  | { id: 'scale'; pic: Picture }
+  | { id: 'pages'; doc: PdfDoc; thumbs: string[] }
+  // `plan`: a proposal is waiting for its scale (none on the plan, or the owner fixes it). `back`: the proposal to go back to.
+  | { id: 'scale'; pic: Picture; plan?: PlanResult; photoId?: string; back?: ProposalStep }
   | { id: 'reading'; pic: Picture }
-  | { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string }
+  | ProposalStep
   | { id: 'applied' }
   | { id: 'tour' }
   | { id: 'filling' }
   | { id: 'review' }
   | { id: 'done' };
 
-const STEP_NO: Record<Step['id'], number> = { start: 1, scale: 1, reading: 2, proposal: 2, applied: 2, tour: 3, filling: 4, review: 4, done: 4 };
+const STEP_NO: Record<Step['id'], number> = { start: 1, pages: 1, scale: 1, reading: 2, proposal: 2, applied: 2, tour: 3, filling: 4, review: 4, done: 4 };
 const STEP_NAMES = ['Your plan', 'Check it', 'Photos', 'Furniture'];
 
 async function toPicture(file: Blob): Promise<Picture> {
@@ -35,11 +39,10 @@ async function toPicture(file: Blob): Promise<Picture> {
   return { ...r, url: URL.createObjectURL(r.blob) };
 }
 
-/** A floor plan PDF: page 1, drawn in the browser and re-encoded like a photo. */
-async function pdfToPicture(file: Blob): Promise<Picture> {
-  const r = await reencodePdf(file);
-  return { ...r, url: URL.createObjectURL(r.blob) };
-}
+const asPicture = (r: { blob: Blob; width: number; height: number; pageMm?: [number, number] }): Picture => ({ ...r, url: URL.createObjectURL(r.blob) });
+
+/** True when a drag carries files (not text or a link). */
+const dragsFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
 /** Plan → "Use my own floor plan" (docs/LAYOUT-IMPORT.md). Route /plan/import. */
 export function ImportPage() {
@@ -78,6 +81,8 @@ export function ImportPage() {
     return scan.current;
   }, [api]);
 
+  // A plan picture goes up once, however often it is read (the scan allows 3 plan files).
+  const uploadedPlans = useRef(new WeakMap<Picture, string>());
   const upload = useCallback(async (kind: UploadKind, blob: Blob) => {
     if (!api) throw new Error('no api');
     const scanId = await ensureScan();
@@ -118,44 +123,109 @@ export function ImportPage() {
   useEffect(() => { if (step.id === 'done') cleanUp(); }, [step.id, cleanUp]);
 
   // ----- step 1: the plan picture -----
+  const toScale = (pic: Picture, plan?: PlanResult, photoId?: string, back?: ProposalStep) => {
+    const start = plan ? lineFromPlan(plan, pic.width, pic.height) : { line: defaultLine(pic.width, pic.height), cmText: '' };
+    setLine(start.line);
+    setCmText(start.cmText);
+    setStep({ id: 'scale', pic, ...(plan ? { plan } : {}), ...(photoId ? { photoId } : {}), ...(back ? { back } : {}) });
+  };
+
+  /** The picture is ready: Lumen reads it now (the scale comes from the plan), or, without the AI, the owner sets the scale to trace. */
+  const gotPicture = (pic: Picture) => {
+    playSound('success');
+    if (afterPicture(ai) === 'reading') void read(pic);
+    else toScale(pic);
+  };
+
   const onPlanFile = async (file: File | undefined) => {
     setError(null);
     if (!file) return;
     const kind = fileKind(file);
-    if (kind === 'other') { setError('That is not a picture. Add a photo, a screenshot or a PDF of your floor plan.'); playSound('error'); return; }
+    if (kind === 'other') { setError('That is not a picture. Add a photo, a screenshot, a PDF or an SVG of your floor plan.'); playSound('error'); return; }
     setBusy(true);
     try {
-      const pic = kind === 'pdf' ? await pdfToPicture(file) : await toPicture(file);
-      setLine(defaultLine(pic.width, pic.height));
-      setCmText('');
-      setStep({ id: 'scale', pic });
-      playSound('success');
+      if (kind === 'pdf') {
+        const doc = await openPdf(file);
+        if (afterFile(doc.pages) === 'pages') {
+          try {
+            const thumbs = (await pdfThumbs(doc)).map((b) => URL.createObjectURL(b));
+            setStep({ id: 'pages', doc, thumbs });
+          } catch (e) { doc.close(); throw e; }
+          return;
+        }
+        try { gotPicture(asPicture(await pdfPage(doc, 1))); } finally { doc.close(); }
+        return;
+      }
+      gotPicture(kind === 'svg' ? asPicture(await reencodeSvg(file)) : await toPicture(file));
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
+
+  const onPage = async (s: Extract<Step, { id: 'pages' }>, page: number) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const pic = asPicture(await pdfPage(s.doc, page));
+      s.doc.close();
+      s.thumbs.forEach((u) => URL.revokeObjectURL(u));
+      gotPicture(pic);
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  // Desktop: drop the file anywhere on the first screen.
+  const [dragging, setDragging] = useState(false);
+  const dropProps = step.id === 'start' && !busy ? {
+    onDragOver: (e: React.DragEvent) => { if (!dragsFiles(e)) return; e.preventDefault(); setDragging(true); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); },
+    onDrop: (e: React.DragEvent) => { if (!dragsFiles(e)) return; e.preventDefault(); setDragging(false); void onPlanFile(e.dataTransfer.files[0]); },
+  } : {};
 
   const cm = parseCm(cmText);
   const problem = line ? scaleProblem(line, cm) : null;
   const scale = line ? cmPerPx(line, cm) : null;
 
-  // ----- step 2: read it, or trace it by hand -----
-  const read = async (pic: Picture) => {
-    if (!api || !line || cm === null) return;
+  // ----- step 2: read it (the scale from the plan, or the owner's line), or trace it by hand -----
+  const read = async (pic: Picture, owner?: { pxLength: number; cm: number }) => {
+    if (!api) return;
     setError(null);
     setStep({ id: 'reading', pic });
     const ctl = new AbortController();
     abort.current = ctl;
+    let photoId: string | undefined;
     try {
-      const photoId = await upload('plan', pic.blob);
-      const started = await api.planRead(await ensureScan(), photoId, scaleBody(line, cm));
+      photoId = uploadedPlans.current.get(pic);
+      if (!photoId) {
+        photoId = await upload('plan', pic.blob);
+        uploadedPlans.current.set(pic, photoId);
+      }
+      const page = pageForRead(pic.pageMm);
+      const started = await api.planRead(await ensureScan(), photoId, { ...(owner ? { scale: owner } : {}), ...(page ? { page } : {}) });
       const job = await waitForJob(api, started, { signal: ctl.signal });
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read that plan.');
-      showProposal({ id: 'proposal', pic, plan: job.result, photoId });
-      playSound('success');
+      if (afterRead(job.result) === 'proposal') {
+        showProposal({ id: 'proposal', pic, plan: job.result, photoId });
+        playSound('success');
+      } else {
+        // Read, but nothing on the plan said how big it is: one line from the owner, then the same proposal, rescaled.
+        toScale(pic, job.result, photoId);
+      }
     } catch (e) {
       if ((e as { code?: string }).code === 'cancelled') return;
-      setStep({ id: 'scale', pic });
+      toScale(pic, undefined, photoId);
       fail(e);
     }
+  };
+
+  /** The owner's scale line on a proposal that is already read: rescaled here, no second read. */
+  const applyScale = (s: Extract<Step, { id: 'scale' }>) => {
+    if (!line || cm === null || scale === null) return;
+    setError(null);
+    if (afterScale(!!(s.plan && s.photoId)) === 'read') { void read(s.pic, scaleBody(line, cm)); return; }
+    const next = { id: 'proposal' as const, pic: s.pic, plan: rescalePlan(s.plan!, scale), photoId: s.photoId! };
+    // "Fix it" (s.back set): ids stay the same, so a rename or "leave out" from before the fix stays.
+    // A new plan with no scale on it (no s.back): a fresh proposal, so edits from an earlier plan are cleared.
+    if (s.back) setStep(next);
+    else showProposal(next);
+    playSound('success');
   };
 
   /** Puts the plan picture under the Plan for tracing (with or without the AI). */
@@ -272,21 +342,50 @@ export function ImportPage() {
     case 'start':
       body = (
         <>
-          <p className="imp-lead">Add a picture of your floor plan. Lumen draws your walls and rooms from it. Then you check them.</p>
+          <p className="imp-lead">Add your floor plan. Lumen draws your walls and rooms from it, and reads its size from the measurements on it. Then you check them.</p>
           <AiState api={!!api} info={info} infoError={infoError} />
           <label className="btn primary large imp-file" data-busy={busy || undefined}>
             <FileImage size={18} aria-hidden="true" /> {busy ? 'Opening…' : 'Add your floor plan'}
             <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { void onPlanFile(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
-          <p className="imp-help">A photo, a screenshot or a PDF of the plan works. For a PDF, Lumen uses the first page.</p>
+          <p className="imp-help">A PDF, a photo, a screenshot or an SVG of the plan works.<span className="imp-drop-hint"> You can also drop the file here.</span></p>
         </>
       );
       break;
-    case 'scale': {
-      const pic = step.pic;
+    case 'pages': {
+      const s = step;
       body = (
         <>
-          <p className="imp-lead">Drag the ends of the line onto something you know the length of, like the longest outside wall. Then type how long it is.</p>
+          <p className="imp-lead">This PDF has {s.doc.pages} pages. Tap the page with your floor plan.</p>
+          {s.doc.pages > MAX_PDF_PAGES && <p className="imp-help">Lumen shows the first {MAX_PDF_PAGES} pages.</p>}
+          <ul className="imp-pages" aria-label="Pages of your PDF">
+            {s.thumbs.map((url, i) => (
+              <li key={url}>
+                <button className="btn imp-page" disabled={busy} onClick={() => void onPage(s, i + 1)}>
+                  <img src={url} alt="" />
+                  <span>Page {i + 1}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="imp-actions">
+            <button className="btn ghost large" onClick={() => { s.doc.close(); s.thumbs.forEach((u) => URL.revokeObjectURL(u)); setStep({ id: 'start' }); setError(null); }}>Pick another file</button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'scale': {
+      const pic = step.pic;
+      const s = step;
+      const lead = s.back
+        ? 'Drag the ends of the line onto a wall you know the length of. Then type how long it is.'
+        : s.plan
+          ? 'Lumen read your plan, but could not find how big it is. Drag the ends of the line onto something you know the length of, like the longest outside wall. Then type how long it is.'
+          : 'Drag the ends of the line onto something you know the length of, like the longest outside wall. Then type how long it is.';
+      body = (
+        <>
+          <p className="imp-lead">{lead}</p>
           {line && <ScaleCanvas pic={pic} line={line} onLine={setLine} />}
           <div className="imp-cm">
             <label htmlFor={`${uid}-cm`}>How long is the line?</label>
@@ -297,11 +396,15 @@ export function ImportPage() {
             </div>
             <p id={`${uid}-cm-help`} className="imp-help" role={cmText && problem ? 'alert' : undefined}>{cmText && problem ? problem : 'Measure it, or read it off the plan.'}</p>
           </div>
-          <AiState api={!!api} info={info} infoError={infoError} compact />
+          {!s.plan && <AiState api={!!api} info={info} infoError={infoError} compact />}
           <div className="imp-actions">
-            {ai && <button className="btn primary large" disabled={!!problem || busy} onClick={() => void read(pic)}>Read my plan</button>}
-            <button className={ai ? 'btn large' : 'btn primary large'} disabled={!!problem || busy} onClick={() => void trace(pic)}>Trace it by hand</button>
-            <button className="btn ghost large" onClick={() => { setStep({ id: 'start' }); setError(null); }}>Pick another picture</button>
+            {s.plan
+              ? <button className="btn primary large" disabled={!!problem || busy} onClick={() => applyScale(s)}><Check size={18} /> Use this size</button>
+              : ai && <button className="btn primary large" disabled={!!problem || busy} onClick={() => applyScale(s)}>Read my plan</button>}
+            {s.back
+              ? <button className="btn large" onClick={() => { setError(null); setStep(s.back!); }}>Back</button>
+              : <button className={s.plan || ai ? 'btn large' : 'btn primary large'} disabled={!!problem || busy} onClick={() => void trace(pic)}>Trace it by hand</button>}
+            {!s.back && <button className="btn ghost large" onClick={() => { setStep({ id: 'start' }); setError(null); }}>Pick another picture</button>}
           </div>
         </>
       );
@@ -310,7 +413,7 @@ export function ImportPage() {
     case 'reading':
       body = (
         <Progress title="Lumen is reading your plan" text="This takes about 20 to 60 seconds. You can wait here.">
-          <button className="btn large" onClick={() => { abort.current?.abort(); setStep({ id: 'scale', pic: step.pic }); }}>Stop</button>
+          <button className="btn large" onClick={() => { abort.current?.abort(); toScale(step.pic, undefined, uploadedPlans.current.get(step.pic)); }}>Stop</button>
         </Progress>
       );
       break;
@@ -320,9 +423,14 @@ export function ImportPage() {
       const selWall = pick?.type === 'wall' ? plan.walls.find((w) => w.id === pick.id) : null;
       const toggle = (set: Set<string>, id: string) => { const s = new Set(set); if (s.has(id)) s.delete(id); else s.add(id); return s; };
       const kept = plan.rooms.filter((r) => !removedRooms.has(r.id)).length;
+      const said = scaleSummary(plan);
       body = (
         <>
           <p className="imp-lead">Here is what Lumen found. Tap a room or a wall to change it. You can change everything later in the Plan too.</p>
+          <div className="imp-scale-note" data-testid="scale-note">
+            <span><Ruler size={16} aria-hidden="true" /> {said ?? 'Lumen set the scale.'}</span>
+            <button className="btn ghost" onClick={() => toScale(pic, plan, step.photoId, step)}>Scale looks wrong? Fix it</button>
+          </div>
           <ProposalCanvas pic={pic} plan={plan} removedRooms={removedRooms} removedWalls={removedWalls} names={names} pick={pick} onPick={setPick} />
           <p className="imp-count" role="status">{plan.walls.length - removedWalls.size} walls · {kept} rooms</p>
           {plan.flags.length > 0 && (
@@ -360,7 +468,7 @@ export function ImportPage() {
           </ul>
           <div className="imp-actions">
             <button className="btn primary large" disabled={busy || (!kept && removedWalls.size === plan.walls.length)} onClick={() => void applyLayout(step)}><Check size={18} /> Use this layout</button>
-            <button className="btn ghost large" onClick={() => setStep({ id: 'scale', pic })}>Back</button>
+            <button className="btn ghost large" onClick={() => { setStep({ id: 'start' }); setError(null); }}>Pick another picture</button>
           </div>
           <p className="imp-help">Your old layout is kept. You can go back to it.</p>
         </>
@@ -410,7 +518,7 @@ export function ImportPage() {
   }
 
   return (
-    <div className="page imp" data-step={step.id}>
+    <div className="page imp" data-step={step.id} {...dropProps}>
       <div className="imp-inner">
         <button className="btn ghost imp-back" onClick={() => { abort.current?.abort(); navigate('/plan'); }}><ArrowLeft size={18} /> Plan</button>
         <h1 className="page-title">Use my own floor plan</h1>
@@ -419,7 +527,7 @@ export function ImportPage() {
             <li key={s} aria-current={i + 1 === n ? 'step' : undefined} data-done={i + 1 < n || undefined}>{s}</li>
           ))}
         </ol>
-        <section className="imp-card" aria-live="polite">
+        <section className="imp-card" aria-live="polite" data-drop={dragging && step.id === 'start' ? '' : undefined}>
           {body}
           {error && <p className="notice warn imp-error" role="alert"><CircleAlert size={16} aria-hidden="true" /> {error}</p>}
         </section>

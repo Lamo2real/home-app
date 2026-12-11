@@ -1737,3 +1737,15 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 /* One unit width for cm and °, so the boxes in a column end at the same line. */
 .imp-field .imp-cm-field > span { flex: none; width: 1.5em; }
 .imp-field:first-child { grid-column: 1 / -1; }
+
+/* Use my own floor plan: drop a file, pick a PDF page, the scale read from the plan. */
+.imp-card[data-drop] { outline: 2px dashed var(--accent); outline-offset: -6px; background: var(--accent-soft); }
+@media (pointer: coarse) { .imp-drop-hint { display: none; } }
+.imp-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.imp-page { width: 100%; min-height: var(--tap); height: auto; display: grid; gap: 6px; justify-items: center; padding: 8px; }
+.imp-page img { width: 100%; height: 150px; object-fit: contain; background: #fff; border-radius: var(--radius-s, 6px); }
+.imp-scale-note {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  padding: 4px 4px 4px 12px; border-radius: var(--radius-m); background: var(--accent-soft); font-size: var(--fs-s);
+}
+.imp-scale-note > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

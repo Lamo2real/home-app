@@ -32,6 +32,23 @@ const PLAN_RESULT = {
   ],
   flags: [{ path: 'walls[1].thicknessCm', code: 'clamped', message: 'One wall was very thick. Lumen made it 20 cm.' }],
   notes: '',
+  // The plan's "10.00 m" over the top wall: the scale came from the plan, so there is no scale step.
+  scale: { source: 'dimensions', cmPerPx: 0.5955, confidence: 0.9, agreeing: 3, readings: 3, stated: null, example: { text: '10.00 m', cm: 1000, a: [185, 110], b: [1864, 110] } },
+};
+
+/**
+ * The same plan when nothing on it gave the scale: read at a first guess twice too big (1.191 cm a pixel), so
+ * every length is doubled until the owner's scale line rescales it in the browser.
+ */
+const x2 = (p: number[]) => p.map((v) => v * 2);
+const PLAN_NO_SCALE = {
+  ...PLAN_RESULT, cmPerPx: 1.191,
+  walls: PLAN_RESULT.walls.map((w) => ({
+    ...w, a: x2(w.a), b: x2(w.b), ...(w.thicknessCm ? { thicknessCm: w.thicknessCm * 2 } : {}),
+    ...(w.openings ? { openings: w.openings.map((o) => ({ ...o, atCm: o.atCm * 2, widthCm: o.widthCm * 2 })) } : {}),
+  })),
+  rooms: PLAN_RESULT.rooms.map((r) => ({ ...r, polygon: r.polygon.map(x2) })),
+  scale: { source: 'none', cmPerPx: 1.191, confidence: 0, agreeing: 0, readings: 1, stated: null, example: { text: '10.00 m', cm: 1000, a: [185, 110], b: [1864, 110] } },
 };
 
 function roomResult(body: { room: { id: string; polygon: [number, number][] } }) {
@@ -68,6 +85,8 @@ type Api = {
   roomReads: { room: { id: string }; ceilingCm?: number; photoIds: string[] }[];
   /** How many room reads fail (the job ends 'failed') before they work. */
   failRoomReads: number;
+  /** The bodies of every plan read. */
+  planReads: { photoId: string; scale?: unknown; page?: { widthMm: number; heightMm: number } }[];
 };
 
 function homeFor(): HomeState {
@@ -75,10 +94,11 @@ function homeFor(): HomeState {
 }
 
 /** A signed-in home with the import API and S3 stubbed. */
-async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number } = {}): Promise<Api> {
+/** `planScale`: false, every plan read finds no scale; a list, one entry per read in order (true when missing). */
+async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number; planScale?: boolean | boolean[] } = {}): Promise<Api> {
   const api: Api = {
     layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
-    roomReads: [], failRoomReads: opts.failRoomReads ?? 0,
+    roomReads: [], failRoomReads: opts.failRoomReads ?? 0, planReads: [],
   };
   await page.addInitScript(() => {
     if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
@@ -134,7 +154,9 @@ async function deployed(page: Page, opts: { ai?: boolean; failRoomReads?: number
     }
     if (path === '/import/scans/s_test/plan-read') {
       if (!api.ai) return r.fulfill({ status: 409, json: { error: { code: 'ai_not_connected', message: "The AI isn't switched on in AWS yet." } } });
-      jobs.set('j_plan', { polls: 0, result: PLAN_RESULT, type: 'plan' });
+      api.planReads.push(req.postDataJSON());
+      const found = Array.isArray(opts.planScale) ? opts.planScale[api.planReads.length - 1] ?? true : opts.planScale !== false;
+      jobs.set('j_plan', { polls: 0, result: found ? PLAN_RESULT : PLAN_NO_SCALE, type: 'plan' });
       return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
     }
     if (path === '/import/scans/s_test/room-read') {
@@ -210,14 +232,15 @@ async function generatedPlan(page: Page, opts: { w?: number; h?: number; photo?:
   return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
 }
 
-/** A generated one-page PDF floor plan (A4 landscape): an outside wall and one inside wall, drawn as lines. */
-function generatedPdf(): Buffer {
+/** A generated PDF floor plan (A4 landscape, `pages` pages): an outside wall and one inside wall, drawn as lines. */
+function generatedPdf(pages = 1): Buffer {
   const content = '1 1 1 rg 0 0 842 595 re f 0 0 0 RG 8 w 80 120 682 355 re S 4 w 490 120 m 490 475 l S';
+  const kids = Array.from({ length: pages }, (_, i) => `${i + 4} 0 R`).join(' ');
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << >> >>',
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 3 0 R /Resources << >> >>'),
   ];
   let out = '%PDF-1.4\n';
   const at: number[] = [];
@@ -227,6 +250,13 @@ function generatedPdf(): Buffer {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, 'latin1');
 }
+
+/** A generated SVG floor plan, A4 landscape in millimetres. */
+const generatedSvg = () => Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">'
+  + '<rect width="297" height="210" fill="#fff"/><rect x="30" y="40" width="237" height="130" fill="none" stroke="#111" stroke-width="3"/>'
+  + '<path d="M170 40V170" stroke="#111" stroke-width="1.5"/><text x="120" y="30" font-size="8">10.00</text></svg>',
+);
 
 /** Width and height from a JPEG's SOF segment. */
 function jpegSize(b: Buffer): { w: number; h: number } {
@@ -273,27 +303,16 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   expect(await page.locator('label.imp-file').evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
   await shot(page, info, '1-start');
 
-  // Step 1: the plan picture, then the scale line.
+  // Step 1: the plan picture. Lumen reads it straight away: the scale comes from the plan's own "10.00 m".
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
-  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible();
-  const read = page.getByRole('button', { name: 'Read my plan' });
-  await expect(read).toBeDisabled();
-  const cm = page.getByLabel('How long is the line?');
-  await cm.fill('3');
-  await expect(page.getByRole('alert')).toHaveText('The length must be 10 to 5000 cm.');
-  await cm.fill('1000');
-  await expect(read).toBeEnabled();
-  // Keyboard nudge of one end changes the line (and the scale).
-  await page.getByRole('slider', { name: 'End of the line' }).focus();
-  await page.keyboard.press('ArrowRight');
-  await shot(page, info, '1-scale');
-
-  // Step 2: reading (progress card), then the proposal.
-  await read.click();
   await expect(page.getByText('Lumen is reading your plan')).toBeVisible();
   await shot(page, info, '2-reading');
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toHaveCount(0);
+  await expect(page.getByTestId('scale-note')).toContainText('Scale read from your plan: 10.00 m wall');
+  await expect(page.getByTestId('scale-measure')).toHaveCount(1);
   await expect(page.getByText('One wall was very thick. Lumen made it 20 cm.')).toBeVisible();
+  expect(api.planReads).toEqual([{ photoId: 'p_1' }]); // no scale line, no page size: a JPEG
   // The plan went up re-encoded: JPEG, at most 2048 px, no EXIF or GPS.
   expect(api.uploads[0]).toMatchObject({ kind: 'plan' });
   const planPut = api.s3[0]!;
@@ -305,15 +324,36 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   const planRead = api.calls.indexOf('POST /import/scans/s_test/plan-read');
   expect(planRead).toBeGreaterThan(0);
 
-  // Changes belong to one read: rename and leave out, go back, read again, and they are gone.
+  // "Scale looks wrong? Fix it": the line starts on the measurement Lumen read, its length filled in.
   await page.getByLabel('Name of Bedroom').fill('Old name');
   await page.getByRole('button', { name: 'Leave Living room out' }).click();
+  await page.getByRole('button', { name: 'Scale looks wrong? Fix it' }).click();
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible();
+  const cm = page.getByLabel('How long is the line?');
+  await expect(cm).toHaveValue('1000');
+  const use = page.getByRole('button', { name: 'Use this size' });
+  await cm.fill('3');
+  await expect(page.getByRole('alert')).toHaveText('The length must be 10 to 5000 cm.');
+  await expect(use).toBeDisabled();
+  await cm.fill('1000');
+  await expect(use).toBeEnabled();
+  // Keyboard nudge of one end changes the line (and the scale).
+  await page.getByRole('slider', { name: 'End of the line' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await shot(page, info, '1-scale');
+  // Back: the same proposal, the owner's changes kept, nothing read again.
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: 'Read my plan' }).click();
+  await expect(page.getByLabel('Name of Bedroom')).toHaveValue('Old name');
+  await expect(page.getByRole('button', { name: 'Put Living room back' })).toBeVisible();
+
+  // Changes belong to one read: another picture, read again, and they are gone.
+  await page.getByRole('button', { name: 'Pick another picture' }).click();
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel('Name of Bedroom')).toHaveValue('Bedroom');
   await expect(page.getByRole('button', { name: 'Leave Living room out' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('6 walls · 2 rooms');
+  expect(api.planReads).toHaveLength(2);
 
   // Adjust: rename the bedroom, leave out the speck of a wall.
   await page.getByLabel('Name of Bedroom').fill("Emma's room");
@@ -369,7 +409,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await shot(page, info, '3-ceiling');
   await page.getByRole('button', { name: 'Skip this photo' }).click();
   // Every photo went up clean, the long side at most 2048 px.
-  const photos = api.s3.slice(2); // after the plan, uploaded once for each of the two reads
+  const photos = api.s3.slice(2); // after the two plan pictures
   expect(photos).toHaveLength(4); // 3 kept + 1 retaken
   for (const p of photos) {
     expect(p.body.includes(Buffer.from('Exif'))).toBe(false);
@@ -433,8 +473,6 @@ test('a failed room read says why, plays the error sound, and can be tried again
   const api = await deployed(page, { failRoomReads: 1 });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
-  await page.getByLabel('How long is the line?').fill('1000');
-  await page.getByRole('button', { name: 'Read my plan' }).click();
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Use this layout' }).click();
   await page.getByRole('button', { name: 'Start the photo tour' }).click();
@@ -470,8 +508,6 @@ test('when every room read fails, the end says so', async ({ page }) => {
   await deployed(page, { failRoomReads: 5 });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
-  await page.getByLabel('How long is the line?').fill('1000');
-  await page.getByRole('button', { name: 'Read my plan' }).click();
   await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Use this layout' }).click();
   await page.getByRole('button', { name: 'Start the photo tour' }).click();
@@ -503,6 +539,23 @@ test('without the AI: not switched on in AWS yet, and tracing still works', asyn
   await expect(page.getByLabel('How long is the line?')).toBeVisible();
   await page.getByRole('button', { name: 'Pick another picture' }).click();
 
+  // A PDF with three pages: small pictures of each, and the owner picks the one with the plan.
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plans.pdf', mimeType: 'application/pdf', buffer: generatedPdf(3) });
+  await expect(page.getByText('This PDF has 3 pages. Tap the page with your floor plan.')).toBeVisible({ timeout: 20_000 });
+  const pages = page.getByRole('list', { name: 'Pages of your PDF' }).getByRole('button');
+  await expect(pages).toHaveCount(3);
+  await expect(pages.nth(1).locator('img')).toHaveJSProperty('complete', true);
+  expect((await pages.nth(1).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await shot(page, info, 'pdf-pages');
+  await page.getByRole('button', { name: 'Page 2' }).click();
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Pick another picture' }).click();
+
+  // An SVG plan is drawn in the browser like a picture.
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.svg', mimeType: 'image/svg+xml', buffer: generatedSvg() });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Pick another picture' }).click();
+
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1000 }) });
   await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
   await page.getByLabel('How long is the line?').fill('1000');
@@ -514,5 +567,100 @@ test('without the AI: not switched on in AWS yet, and tracing still works', asyn
   // The layout was not touched.
   expect((await layoutOf(page)).walls).toHaveLength(SAMPLE.walls.length);
   await shot(page, info, 'trace');
+  expect(errors).toEqual([]);
+});
+
+test('no scale on the plan: one line from the owner, and the same proposal is rescaled without a second read', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const api = await deployed(page, { planScale: false });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await expect(page.getByText('Lumen read your plan, but could not find how big it is.', { exact: false })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toHaveCount(0);
+  // The line starts on the one measurement Lumen read; the owner checks it and uses it.
+  await expect(page.getByLabel('How long is the line?')).toHaveValue('1000');
+  await expect(page.getByRole('button', { name: 'Trace it by hand' })).toBeVisible();
+  await shot(page, info, 'no-scale');
+  await page.getByRole('button', { name: 'Use this size' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible();
+  await expect(page.getByTestId('scale-note')).toContainText('Scale from your line');
+  expect(api.planReads).toHaveLength(1); // rescaled in the browser: no second AI read
+  expect(api.planReads[0]!.scale).toBeUndefined();
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await expect(page.getByRole('heading', { name: 'Your walls and rooms are in' })).toBeVisible();
+  // 1679 px is 1000 cm: 0.5956 cm a pixel, about half the first guess, so the walls are where the plan says.
+  const w = (await layoutOf(page)).walls;
+  expect(w[0]!.a[0]).toBeCloseTo(1.1, 1);
+  expect(w[0]!.b[0]).toBeCloseTo(11.1, 1);
+  expect(w[0]!.thickness).toBeCloseTo(0.2, 2);
+  expect(w[0]!.openings![0]!.width).toBeCloseTo(1.4, 1);
+  expect(await sounds(page)).toContain(900);
+  await expect(page.getByRole('button', { name: 'Undo / go back to my old layout' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a second plan with no scale on it starts fresh: nothing renamed or left out on the first carries over', async ({ page }) => {
+  const errors = watchErrors(page);
+  const api = await deployed(page, { planScale: [true, false] });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  // Plan A: rename r2, leave r1 and the wall w2 out.
+  await page.getByLabel('Name of Bedroom').fill('Old name');
+  await page.getByRole('button', { name: 'Leave Living room out' }).click();
+  await page.locator('[data-wall="w2"]').dispatchEvent('click');
+  await page.getByRole('button', { name: 'Leave this wall out' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('5 walls · 1 rooms');
+  // Plan B has no scale: the owner's line, then the proposal, with the same ids but none of plan A's changes.
+  await page.getByRole('button', { name: 'Pick another picture' }).click();
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan-b.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this size' }).click();
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible();
+  await expect(page.getByLabel('Name of Bedroom')).toHaveValue('Bedroom');
+  await expect(page.getByRole('button', { name: 'Leave Living room out' })).toBeVisible();
+  // w2 is back; the speck w6 is under 10 cm at the owner's scale, so the rescale drops it: 5, not 4.
+  await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('5 walls · 2 rooms');
+  await expect(page.locator('[data-wall="w2"]')).toHaveCount(1);
+  expect(api.planReads).toHaveLength(2);
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await expect(page.getByRole('heading', { name: 'Your walls and rooms are in' })).toBeVisible();
+  const l = await layoutOf(page);
+  expect(l.rooms.map((r) => r.name)).not.toContain('Old name');
+  expect(l.rooms.map((r) => r.name)).toContain('Bedroom');
+  expect(errors).toEqual([]);
+});
+
+test('a PDF plan is read with its size on paper', async ({ page }) => {
+  const api = await deployed(page);
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: generatedPdf() });
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  // A4 landscape: 842 × 595 pt.
+  expect(api.planReads[0]!.page).toEqual({ widthMm: 297, heightMm: 209.9 });
+});
+
+test('on a computer, the plan can be dropped on the page', async ({ page }, info) => {
+  test.skip(isPhone(info), 'phones pick files; there is nothing to drag');
+  const errors = watchErrors(page);
+  const api = await deployed(page);
+  await page.goto('/plan/import');
+  await expect(page.getByText('You can also drop the file here.')).toBeVisible();
+  const b64 = (await generatedPlan(page)).toString('base64');
+  const files = await page.evaluateHandle((data) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'plan.jpg', { type: 'image/jpeg' }));
+    return dt;
+  }, b64);
+  const target = page.locator('.imp');
+  await target.dispatchEvent('dragover', { dataTransfer: files });
+  await expect(page.locator('.imp-card[data-drop]')).toHaveCount(1);
+  expect(await page.locator('.imp-card').evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
+  await shot(page, info, 'drop');
+  await target.dispatchEvent('drop', { dataTransfer: files });
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.imp-card[data-drop]')).toHaveCount(0);
+  expect(api.planReads).toHaveLength(1);
   expect(errors).toEqual([]);
 });

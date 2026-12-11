@@ -78,13 +78,18 @@ def image_block(jpeg: bytes) -> dict[str, Any]:
     }
 
 
-def plan_prompt(width_px: int, height_px: int, cm_per_px: float) -> str:
-    return (
-        f"This is a floor plan image, {width_px} x {height_px} pixels as uploaded. "
+def plan_prompt(width_px: int, height_px: int, cm_per_px: float | None = None) -> str:
+    known = (
         f"The owner measured the scale: 1 pixel is about {cm_per_px:.3f} cm. "
+        if cm_per_px
+        else "The scale is not known yet: Lumen works it out from the measurements printed on the plan. "
+    )
+    return (
+        f"This is a floor plan image, {width_px} x {height_px} pixels as uploaded. {known}"
         "Find every wall (outside and inside) as straight centre-line segments, every door and window in "
-        "them, and every room with its name and kind. Give coordinates in pixels of the image as you see "
-        "it, origin top-left. Use submit_plan."
+        "them, and every room with its name and kind. Also copy every printed measurement you can read, with "
+        "the two ends of its dimension line, and any printed scale (like 1:100) and paper size. Give "
+        "coordinates in pixels of the image as you see it, origin top-left. Use submit_plan."
     )
 
 
