@@ -27,6 +27,7 @@ from home_api.log import logger
 ClientFactory = Callable[[float], Any]
 
 NOT_ENABLED = "The AI isn't switched on in AWS yet."
+TOO_SLOW = "The AI took too long. Try again."
 
 
 def default_client_factory(timeout: float) -> Any:
@@ -133,7 +134,7 @@ def read(
     for attempt, model in enumerate(models, start=1):
         remaining = time_left() - limits.WORKER_RESERVE_SECONDS
         if remaining < 20:
-            return ReadOutcome(None, model, attempt - 1, usage, "ai_unavailable", "The AI took too long. Try again.")
+            return ReadOutcome(None, model, attempt - 1, usage, "ai_timeout", TOO_SLOW)
         timeout = min(limits.CALL_TIMEOUT_SECONDS, remaining / (limits.SDK_MAX_RETRIES + 1))
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         if retry_note:
@@ -155,6 +156,13 @@ def read(
             status = getattr(exc, "status_code", None)
             logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
             return ReadOutcome(None, model, attempt, usage, "ai_not_connected", NOT_ENABLED)
+        except (anthropic.APITimeoutError, anthropic.RateLimitError) as exc:
+            # Timed out or throttled after the SDK's own retries: worth trying again a little later.
+            status = getattr(exc, "status_code", None)
+            logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
+            if isinstance(exc, anthropic.RateLimitError):
+                return ReadOutcome(None, model, attempt, usage, "ai_busy", "The AI is busy. Try again in a minute.")
+            return ReadOutcome(None, model, attempt, usage, "ai_timeout", TOO_SLOW)
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             # After the SDK's own retries. Log the type and status only: never the message or the request.
             status = getattr(exc, "status_code", None)

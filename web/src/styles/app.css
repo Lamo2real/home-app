@@ -1707,6 +1707,21 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .imp-tour-say { margin: 0; font-size: var(--fs-xl); line-height: 1.3; font-weight: 600; }
 .imp-tour-foot { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .imp-thumb { width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-m); }
+
+/* The photo tour with the phone (docs/LAYOUT-IMPORT.md "Phone camera"): a QR code, then the photos as they arrive. */
+.imp-phone { display: grid; gap: 14px; }
+.imp-phone-title { margin: 0; font-size: var(--fs-xl); line-height: 1.25; }
+.imp-qr-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.imp-qr { display: block; width: min(300px, 100%); aspect-ratio: 1; height: auto; border-radius: var(--radius-m); background: #fff; flex: none; }
+.imp-qr-wait { background: rgba(255, 236, 214, 0.06); }
+.imp-qr-say { display: grid; gap: 8px; flex: 1 1 220px; }
+.imp-arrived { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.imp-arrived img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-s); animation: imp-arrive 320ms var(--ease-out); }
+@keyframes imp-arrive { from { opacity: 0; transform: scale(0.94); } }
+@media (prefers-reduced-motion: reduce) { .imp-arrived img { animation: none; } }
+.snap-head { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-2); }
+.snap-done p { display: inline-flex; align-items: center; gap: 8px; }
+.snap-gone-mark { background: var(--danger); color: #14100d; }
 .imp-mini { width: 100%; max-height: 46vh; aspect-ratio: 4 / 3; border-radius: var(--radius-m); background: var(--plan-bg, #17120f); border: 1px solid var(--line); }
 .imp-mini-other { fill: rgba(255, 236, 214, 0.03); stroke: rgba(255, 236, 214, 0.1); stroke-width: 0.03; }
 .imp-mini-room { fill: rgba(242, 179, 92, 0.1); stroke: rgba(242, 179, 92, 0.45); stroke-width: 0.04; }

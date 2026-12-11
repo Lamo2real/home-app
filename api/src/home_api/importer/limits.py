@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-SCANS_PER_DAY = 5
+# AI reads (plan reads + room reads) a UTC day may start; Terraform sets IMPORT_AI_READS_PER_DAY. Creating a scan
+# is free. A read that fails before any model call gives its slot back; once a model may have been called it stays
+# counted, so this is a hard daily ceiling on paid reads. The per-scan caps below are the cost guard for one scan.
+AI_READS_PER_DAY = 40
+AI_READS_PER_DAY_RANGE = (1, 1000)
 PLAN_READS_PER_SCAN = 3
 # Room reads (each up to 3 AI calls) per scan, retries included: one per room for a big home, plus room to retry.
 ROOM_READS_PER_SCAN = 30
@@ -35,6 +39,9 @@ EFFORT = "medium"
 # Per-call HTTP timeout ceiling (seconds). The worker also keeps every call inside its own 5-minute limit.
 CALL_TIMEOUT_SECONDS = 120.0
 SDK_MAX_RETRIES = 2
+# A job still queued or running this long after its last update has lost its worker (the worker stops at 300 s):
+# it is marked failed (`worker_timeout`); its daily read is given back only if it was never picked up (still queued).
+JOB_STALE_SECONDS = 360
 # Leave this much of the worker's time for writing the result and deleting photos.
 WORKER_RESERVE_SECONDS = 20.0
 

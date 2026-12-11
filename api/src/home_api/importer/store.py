@@ -1,6 +1,7 @@
 """Import items in the single DynamoDB table (see home_api/store.py for the others).
 
-- `IMPORTDAY#<yyyy-mm-dd>` / `IMPORTDAY`  `count` of scans started that UTC day, `ttl` two days ahead
+- `IMPORTDAY#<yyyy-mm-dd>` / `IMPORTDAY`  `reads`: AI reads (plan + room) holding a slot that UTC day (a read
+                                          that fails before any model call gives it back), `ttl` two days ahead
 - `SCAN#<id>` / `SCAN`                    `createdAt`, counters `planReads`, `roomReads`, `photos`, `plans`, token
                                           totals `inTok`, `outTok`, `calls`; `ttl` 30 days ahead
 - `JOB#<id>` / `JOB`                      job document as JSON in `doc`, its input in `input`, the proposal
@@ -43,35 +44,59 @@ class ImportStore:
         self._table = table
         self._clock = clock
 
-    # ---- daily scan limit -----------------------------------------------------------------------------
-    def _day(self) -> str:
+    # ---- daily AI-read budget ------------------------------------------------------------------------
+    def day(self) -> str:
+        """Today's UTC day, the key of the daily AI-read counter."""
         return datetime.fromtimestamp(self._clock.now(), UTC).strftime("%Y-%m-%d")
 
-    def scans_today(self) -> int:
-        item = self._db.get_item(
-            TableName=self._table, Key={"pk": {"S": f"IMPORTDAY#{self._day()}"}, "sk": {"S": "IMPORTDAY"}}
-        ).get("Item")
-        return _n(item, "count") if item else 0
+    def reset_at(self) -> float:
+        """When today's AI reads start again: the next UTC midnight."""
+        now = datetime.fromtimestamp(self._clock.now(), UTC)
+        return datetime(now.year, now.month, now.day, tzinfo=UTC).timestamp() + 86400
 
-    def take_daily_scan(self) -> bool:
+    def _day_key(self, day: str) -> dict[str, Any]:
+        return {"pk": {"S": f"IMPORTDAY#{day}"}, "sk": {"S": "IMPORTDAY"}}
+
+    def reads_today(self) -> int:
+        item = self._db.get_item(TableName=self._table, Key=self._day_key(self.day()), ConsistentRead=True).get("Item")
+        return max(0, _n(item, "reads")) if item else 0
+
+    def take_daily_read(self, maximum: int) -> str | None:
+        """Hold one of today's AI reads. The day it counts on (to give it back on), or None when none are left."""
+        day = self.day()
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key={"pk": {"S": f"IMPORTDAY#{self._day()}"}, "sk": {"S": "IMPORTDAY"}},
-                UpdateExpression="ADD #c :one SET #t = :ttl",
-                ConditionExpression="attribute_not_exists(#c) OR #c < :max",
-                ExpressionAttributeNames={"#c": "count", "#t": "ttl"},
+                Key=self._day_key(day),
+                UpdateExpression="ADD #r :one SET #t = :ttl",
+                ConditionExpression="attribute_not_exists(#r) OR #r < :max",
+                ExpressionAttributeNames={"#r": "reads", "#t": "ttl"},
                 ExpressionAttributeValues={
                     ":one": {"N": "1"},
-                    ":max": {"N": str(limits.SCANS_PER_DAY)},
+                    ":max": {"N": str(maximum)},
                     ":ttl": {"N": str(int(self._clock.now()) + 2 * 86400)},
                 },
             )
         except ClientError as exc:
             if _failed_condition(exc):
-                return False
+                return None
             raise
-        return True
+        return day
+
+    def give_back_daily_read(self, day: str) -> None:
+        """A read that failed before any model call gives its slot back (never below zero; an expired day is left)."""
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=self._day_key(day),
+                UpdateExpression="ADD #r :minus",
+                ConditionExpression="#r > :zero",
+                ExpressionAttributeNames={"#r": "reads"},
+                ExpressionAttributeValues={":minus": {"N": "-1"}, ":zero": {"N": "0"}},
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
 
     # ---- scans --------------------------------------------------------------------------------------
     def create_scan(self, scan_id: str) -> dict[str, Any]:

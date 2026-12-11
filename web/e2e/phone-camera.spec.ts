@@ -1,0 +1,437 @@
+import { devices, expect, test, type Browser, type Page, type Route, type TestInfo } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import type { HomeLayout, HomeState } from '../../shared/contract';
+
+/**
+ * docs/LAYOUT-IMPORT.md "Phone camera": on a computer the photo tour shows a QR code; a phone opens /snap#<code>,
+ * takes the photos, and the computer shows them arriving and reads the rooms. On a phone there is no QR code.
+ * The API and S3 are stubbed at the network; every picture is generated.
+ */
+const SHOTS = 'review';
+mkdirSync(SHOTS, { recursive: true });
+const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/phone-${info.project.name}-${step}.png` });
+const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
+
+const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
+const BUCKET = 'https://lumen-test-bucket.s3.eu-north-1.amazonaws.com';
+const CODES = ['PhoneCodeNumberOne_AAA', 'PhoneCodeNumberTwo_BBB', 'PhoneCodeNumberThreeCC'];
+
+const PLAN_RESULT = {
+  kind: 'plan', units: 'cm', image: { widthPx: 2048, heightPx: 1365 }, cmPerPx: 0.5955,
+  walls: [
+    { id: 'w1', a: [110, 81], b: [1110, 81], outer: true, thicknessCm: 20 },
+    { id: 'w2', a: [1110, 81], b: [1110, 531], outer: true, thicknessCm: 20 },
+    { id: 'w3', a: [1110, 531], b: [110, 531], outer: true, thicknessCm: 20 },
+    { id: 'w4', a: [110, 531], b: [110, 81], outer: true, thicknessCm: 20 },
+    { id: 'w5', a: [710, 81], b: [710, 531], thicknessCm: 10, openings: [{ kind: 'door', atCm: 155, widthCm: 90 }] },
+  ],
+  rooms: [
+    { id: 'r1', name: 'Living room', archetype: 'living_room', polygon: [[110, 81], [710, 81], [710, 531], [110, 531]] },
+    { id: 'r2', name: 'Bedroom', archetype: 'bedroom', polygon: [[710, 81], [1110, 81], [1110, 531], [710, 531]] },
+  ],
+  flags: [], notes: '',
+  scale: { source: 'dimensions', cmPerPx: 0.5955, confidence: 0.9, agreeing: 3, readings: 3, stated: null, example: { text: '10.00 m', cm: 1000, a: [185, 110], b: [1864, 110] } },
+};
+
+const roomResult = (roomId: string) => ({
+  kind: 'room', units: 'cm', roomId,
+  furniture: [{ id: 'f1', kind: 'sofa', sizeCm: [230, 80, 95], position: [400, 0, 300], rotation: 0, color: '#8a8f99', material: 'fabric', confidence: 0.9 }],
+  lamps: [], flags: [], notes: '',
+});
+
+type Photo = { room: number; shot: number; photoId: string };
+/** Everything the stubs share between the computer's page and the phone's page. */
+type World = {
+  layout: HomeLayout;
+  calls: string[];
+  phoneCalls: { route: string; body: Record<string, unknown>; url: string; headers: Record<string, string> }[];
+  s3: Map<string, Buffer>;
+  pairingBodies: { tour: { roomId: string; shots: unknown[] }[]; plan: Record<string, unknown> }[];
+  code: string | null;
+  /** "Stop" keeps the pairing (and its photos); it only turns the code off. */
+  stopped: boolean;
+  expired: boolean;
+  /** Making a code fails (429 pairing_limit). */
+  createFails: boolean;
+  connected: boolean;
+  at: { room: number; shot: number };
+  done: boolean;
+  photos: Photo[];
+  roomReads: { room: { id: string }; photoIds: string[] }[];
+};
+
+const newWorld = (): World => ({
+  layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, calls: [], phoneCalls: [], s3: new Map(), pairingBodies: [],
+  code: null, stopped: false, expired: false, createFails: false, connected: false, at: { room: 0, shot: 0 }, done: false, photos: [], roomReads: [],
+});
+
+const s3cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT,GET', 'access-control-allow-headers': 'content-type' };
+
+/** S3 for both pages: takes presigned PUTs and serves what was put back to <img>. */
+async function stubS3(page: Page, w: World) {
+  await page.route(`${BUCKET}/**`, async (r) => {
+    const req = r.request();
+    const key = new URL(req.url()).pathname;
+    if (req.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: s3cors });
+    if (req.method() === 'PUT') { w.s3.set(key, req.postDataBuffer()!); return r.fulfill({ status: 200, headers: s3cors, body: '' }); }
+    const body = w.s3.get(key);
+    return r.fulfill({ status: body ? 200 : 404, headers: { ...s3cors, 'content-type': 'image/jpeg' }, body: body ?? '' });
+  });
+}
+
+let ticket = 0;
+const upload = (scan: string, kind: string, bytes: number) => {
+  const photoId = `p_${String(++ticket).padStart(16, '0')}`;
+  return { photoId, kind, method: 'PUT', url: `${BUCKET}/scans/${scan}/${kind}/${photoId}.jpg?X-Amz-Signature=test`, headers: { 'Content-Type': 'image/jpeg' }, expiresAt: '2026-12-11T12:10:00.000Z', bytes };
+};
+
+const view = (w: World) => ({
+  status: w.stopped ? 'stopped' : w.expired ? 'expired' : w.done ? 'done' : w.connected ? 'connected' : 'waiting', expiresAt: '2026-12-11T12:30:00.000Z', at: w.at, done: w.done,
+  photos: w.photos.map((p) => ({ ...p, url: `${BUCKET}/scans/s_test/photo/${p.photoId}.jpg?X-Amz-Signature=view` })),
+});
+
+/** The computer: signed in, the import API (with the phone code routes) stubbed. */
+async function computer(page: Page, w: World) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
+    const g = window as unknown as { __sounds: number[] };
+    g.__sounds = [];
+    const set = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
+  });
+  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
+  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
+  });
+  const home: HomeState = { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
+  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await page.route('**/api/home', (r) => r.fulfill({ json: home }));
+  await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
+  await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
+  await page.route('**/api/layout', async (r) => {
+    if (r.request().method() === 'PUT') { const b = r.request().postDataJSON() as HomeLayout; w.layout = { ...b, version: b.version + 1 }; }
+    return r.fulfill({ json: w.layout });
+  });
+  const jobs = new Map<string, { polls: number; result: unknown; type: string }>();
+  const job = (id: string, status: string, result: unknown, type: string) => ({
+    job: { id, scanId: 's_test', type, status, createdAt: '2026-12-11T12:00:00.000Z', updatedAt: '2026-12-11T12:00:00.000Z', model: 'm', attempts: 1, usage: { inputTokens: 1, outputTokens: 1, calls: 1 }, result, error: null },
+  });
+  await page.route('**/api/import**', async (r: Route) => {
+    const req = r.request();
+    const path = new URL(req.url()).pathname.replace(/^\/api/, '');
+    w.calls.push(`${req.method()} ${path}`);
+    if (path === '/import') {
+      return r.fulfill({ json: {
+        aiConnected: true, scansToday: 0, costHint: 'About $0.05–0.30 per home scan', underlay: null,
+        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
+      } });
+    }
+    if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-11T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
+    if (path === '/import/scans/s_test/uploads') {
+      const { files } = req.postDataJSON() as { files: { kind: string; bytes: number }[] };
+      return r.fulfill({ json: { uploads: files.map((f) => upload('s_test', f.kind, f.bytes)) } });
+    }
+    if (path === '/import/scans/s_test/plan-read') {
+      jobs.set('j_plan', { polls: 0, result: PLAN_RESULT, type: 'plan' });
+      return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
+    }
+    if (path === '/import/scans/s_test/room-read') {
+      const b = req.postDataJSON();
+      w.roomReads.push(b);
+      const id = `j_${b.room.id}`;
+      jobs.set(id, { polls: 0, result: roomResult(b.room.id), type: 'room' });
+      return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
+    }
+    const jm = path.match(/^\/import\/jobs\/(.+)$/);
+    if (jm) {
+      const j = jobs.get(jm[1]!)!;
+      j.polls++;
+      return r.fulfill({ json: job(jm[1]!, j.polls < 2 ? 'running' : 'done', j.polls < 2 ? null : j.result, j.type) });
+    }
+    if (path === '/import/underlay') return r.fulfill({ json: { underlay: { url: `${BUCKET}/underlay/plan.jpg`, widthPx: 2048, heightPx: 1365, cmPerPx: 0.5955 } } });
+    if (path === '/import/scans/s_test/photos') return r.fulfill({ json: { deleted: 1 } });
+    if (path === '/import/scans/s_test/pairing') {
+      if (req.method() === 'POST') {
+        if (w.createFails) return r.fulfill({ status: 429, json: { error: { code: 'pairing_limit', message: "That is a lot of codes for one scan. Use this computer's camera." } } });
+        w.pairingBodies.push(req.postDataJSON());
+        w.stopped = false;
+        w.expired = false;
+        w.code = CODES[w.pairingBodies.length - 1]!;
+        w.connected = false;
+        return r.fulfill({ status: 201, json: { pairing: { code: w.code, ...view(w) } } });
+      }
+      if (!w.code && !w.stopped && !w.expired) return r.fulfill({ status: 404, json: { error: { code: 'no_pairing', message: 'There is no phone code for this scan.' } } });
+      if (req.method() === 'DELETE') { const was = !!w.code; w.code = null; w.stopped = true; return r.fulfill({ json: { stopped: was } }); }
+      return r.fulfill({ json: { pairing: view(w) } });
+    }
+    return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: path } } });
+  });
+  await stubS3(page, w);
+}
+
+/** The phone: no sign-in at all; only the four /api/snap routes, which need the current code in the body. */
+async function phone(page: Page, w: World) {
+  await page.addInitScript(() => {
+    const g = window as unknown as { __sounds: number[] };
+    g.__sounds = [];
+    const set = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
+  });
+  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
+  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/**', (r) => { w.calls.push('PHONE cognito'); return r.abort(); });
+  await page.route('**/api/**', async (r) => {
+    const req = r.request();
+    const url = new URL(req.url());
+    const route = url.pathname.replace(/^\/api\/snap\//, '');
+    if (!url.pathname.startsWith('/api/snap/')) { w.calls.push(`PHONE ${req.method()} ${url.pathname}`); return r.fulfill({ status: 401, json: { error: { code: 'unauthorized', message: 'Sign in first.' } } }); }
+    const body = req.postDataJSON() as Record<string, unknown>;
+    w.phoneCalls.push({ route, body, url: req.url(), headers: req.headers() });
+    if (!w.code || body.code !== w.code) return r.fulfill({ status: 404, json: { error: { code: 'no_pairing', message: 'This code does not work any more. Scan the new code on your computer.' } } });
+    const pb = w.pairingBodies.at(-1)!;
+    if (route === 'session') {
+      w.connected = true;
+      return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048 } } });
+    }
+    if (route === 'uploads') return r.fulfill({ json: { upload: upload('s_test', 'photo', body.bytes as number) } });
+    if (route === 'photos') {
+      const p = { room: body.room as number, shot: body.shot as number, photoId: body.photoId as string };
+      w.photos = [...w.photos.filter((x) => x.room !== p.room || x.shot !== p.shot), p];
+      return r.fulfill({ json: { ok: true } });
+    }
+    if (route === 'progress') { w.at = { room: body.room as number, shot: body.shot as number }; w.done = !!body.done; return r.fulfill({ json: { ok: true } }); }
+    return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: route } } });
+  });
+  await stubS3(page, w);
+}
+
+async function newPhone(browser: Browser, w: World): Promise<Page> {
+  const { defaultBrowserType: _ignored, ...iphone } = devices['iPhone 15 Pro'];
+  const ctx = await browser.newContext({ ...iphone, viewport: { width: 402, height: 874 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await phone(page, w);
+  return page;
+}
+
+/** A generated JPEG: a "floor plan" or a "room photo" (portrait, bigger than 2048 px, with a fake EXIF block). */
+async function picture(page: Page, kind: 'plan' | 'photo'): Promise<Buffer> {
+  const dataUrl = await page.evaluate((k) => {
+    const c = document.createElement('canvas');
+    c.width = k === 'plan' ? 2400 : 3024; c.height = k === 'plan' ? 1600 : 4032;
+    const g = c.getContext('2d')!;
+    g.fillStyle = k === 'plan' ? '#fff' : '#d8cbb8'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = k === 'plan' ? '#111' : '#9fc2db'; g.fillRect(c.width * 0.2, c.height * 0.2, c.width * 0.3, c.height * 0.3);
+    return c.toDataURL('image/jpeg', 0.85);
+  }, kind);
+  const jpeg = Buffer.from(dataUrl.split(',')[1]!, 'base64');
+  const exif = Buffer.from('Exif\0\0MM\0*GPSLatitude 59.3293N GPSLongitude 18.0686E', 'latin1');
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif, jpeg.subarray(2)]);
+}
+
+function jpegSize(b: Buffer): { w: number; h: number } {
+  let i = 2;
+  while (i < b.length) {
+    const m = b[i + 1]!;
+    const len = b.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xc3) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  return { w: 0, h: 0 };
+}
+
+const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/404|Not Found/.test(m.text())) errors.push(m.text()); });
+  return errors;
+}
+
+/** Plan → proposal → "Use this layout" → "Start the photo tour". */
+async function toPhotoStep(page: Page) {
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await picture(page, 'plan') });
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await page.getByRole('button', { name: 'Start the photo tour' }).click();
+}
+
+test('on a computer the photos are taken with the phone: QR code, live photos, then the room reads', async ({ page, browser }, info) => {
+  test.skip(isPhone(info), 'a phone takes the photos itself (next test)');
+  test.setTimeout(150_000);
+  const w = newWorld();
+  const errors = watchErrors(page);
+  await computer(page, w);
+  await toPhotoStep(page);
+
+  // The computer: a big QR code, one sentence, and the computer's own camera as the second choice.
+  await expect(page.getByRole('heading', { name: 'Take the photos with your phone' })).toBeVisible();
+  await expect(page.getByText('Open the camera on your phone and point it at this code.')).toBeVisible();
+  const qr = page.getByRole('img', { name: /QR code/ });
+  await expect(qr).toBeVisible();
+  const box = (await qr.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(240);
+  const url = (await qr.getAttribute('data-url'))!;
+  expect(url).toBe(`${new URL(page.url()).origin}/snap#${CODES[0]}`);
+  const other = page.getByRole('button', { name: "Use this computer's camera instead" });
+  expect((await other.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await other.evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
+  expect(await page.locator('input[type=file][capture=environment]').count()).toBe(0);
+  // The phone gets the shot list and the small plan, nothing more.
+  const sent = w.pairingBodies[0]!;
+  expect(sent.tour.map((r) => r.roomId)).toHaveLength(2);
+  expect(Object.keys(sent.plan).sort()).toEqual(['rooms', 'walls']);
+  expect(JSON.stringify(sent)).not.toMatch(/furniture|fixtures|hueRoomId|north/);
+  await shot(page, info, '1-qr');
+
+  // The phone opens the link: no sign-in, the same guided tour, the code gone from the address bar.
+  const ph = await newPhone(browser, w);
+  const phoneErrors = watchErrors(ph);
+  await ph.goto(url);
+  await expect(ph.getByRole('heading', { name: 'Photos of your home' })).toBeVisible();
+  const count = ph.locator('.imp-tour-count');
+  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  expect(ph.url()).not.toContain(CODES[0]);
+  await expect(ph.getByRole('img', { name: /The dot is where to stand/ })).toBeVisible();
+  const camera = ph.locator('input[type=file][capture=environment]');
+  await expect(camera).toHaveAttribute('accept', 'image/*');
+  const take = ph.locator('label.imp-file', { hasText: 'Take the photo' });
+  expect((await take.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(ph.getByRole('button', { name: 'Skip this photo' })).toBeVisible();
+  await expect(ph.getByRole('button', { name: 'Skip the living room' })).toBeVisible();
+
+  // The computer sees the phone connect.
+  await expect(page.getByRole('heading', { name: 'Your phone is connected' })).toBeVisible();
+  await expect(page.getByTestId('phone-progress')).toHaveText('Living room · room 1 of 2 · photo 1 of 5');
+
+  // Photo 1 on the phone: it arrives on the computer.
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  await expect(ph.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  expect(await sounds(ph)).toContain(900);
+  await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await expect(page.getByText('1 photo so far')).toBeVisible();
+  await shot(ph, info, '2-phone-tour');
+  await shot(page, info, '2-arrived');
+
+  // On to the bedroom: the computer starts the living room's read as soon as the phone moves past it.
+  await ph.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await ph.getByRole('button', { name: 'Skip the living room' }).click();
+  await expect(count).toHaveText('Bedroom 2 of 2 · photo 1 of 4');
+  await expect(page.getByTestId('phone-progress')).toHaveText('Bedroom · room 2 of 2 · photo 1 of 4');
+  await expect.poll(() => w.roomReads.length).toBe(1);
+  expect(w.roomReads[0]!.room.id).toBe(w.layout.rooms[0]!.id);
+  expect(w.roomReads[0]!.photoIds).toEqual([w.photos[0]!.photoId]);
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  await expect(ph.getByRole('img', { name: 'Photo 1 of the Bedroom' })).toBeVisible();
+  await expect(page.getByText('2 photos so far')).toBeVisible();
+
+  // Done on the phone: "Go back to your computer". The computer carries on by itself.
+  await ph.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(ph.getByRole('heading', { name: 'Done' })).toBeVisible();
+  await expect(ph.getByText('Go back to your computer.')).toBeVisible();
+  await shot(ph, info, '3-phone-done');
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(w.roomReads.map((r) => r.photoIds)).toEqual([[w.photos[0]!.photoId], [w.photos[1]!.photoId]]);
+  expect(w.calls).toContain('DELETE /import/scans/s_test/pairing'); // the code stops once the photos are in
+
+  // Every phone photo went up clean: JPEG, at most 2048 px, no EXIF or GPS. The code only ever in the body.
+  const photos = [...w.s3.entries()].filter(([k]) => k.includes('/photo/')).map(([, b]) => b);
+  expect(photos).toHaveLength(2);
+  for (const b of photos) {
+    expect(b.includes(Buffer.from('Exif'))).toBe(false);
+    expect(b.includes(Buffer.from('GPS'))).toBe(false);
+    expect(jpegSize(b)).toEqual({ w: 1536, h: 2048 });
+  }
+  for (const c of w.phoneCalls) {
+    expect(c.url).not.toContain(c.body.code as string);
+    expect(c.headers.authorization).toBeUndefined();
+  }
+  expect(w.calls.filter((c) => c.startsWith('PHONE'))).toEqual([]); // the phone never touched anything else
+  expect(errors).toEqual([]);
+  expect(phoneErrors).toEqual([]);
+  await ph.context().close();
+});
+
+test('Stop turns the code off at once, keeps the photos, and a new code works', async ({ page, browser }, info) => {
+  test.skip(isPhone(info), 'computers only');
+  test.setTimeout(120_000);
+  const w = newWorld();
+  await computer(page, w);
+  await toPhotoStep(page);
+  const qr = page.getByRole('img', { name: /QR code/ });
+  const old = (await qr.getAttribute('data-url'))!;
+  // The phone already sent the first living-room photo and is on the second one.
+  const sent = await picture(page, 'photo');
+  w.s3.set('/scans/s_test/photo/p_phone00000000001.jpg', sent);
+  w.photos = [{ room: 0, shot: 0, photoId: 'p_phone00000000001' }];
+  w.at = { room: 0, shot: 1 };
+  w.connected = true;
+  await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('heading', { name: 'The code is off' })).toBeVisible();
+  expect(w.calls).toContain('DELETE /import/scans/s_test/pairing');
+  // The photo that arrived before Stop is still there, and Continue still works.
+  await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+
+  const ph = await newPhone(browser, w);
+  await ph.goto(old);
+  await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
+  await expect(ph.getByRole('alert')).toHaveText('This code does not work any more. Scan the new code on your computer.');
+  expect(await sounds(ph)).toContain(440);
+  await shot(ph, info, '4-phone-gone');
+
+  await page.getByRole('button', { name: 'Show a new code' }).click();
+  await expect(qr).toHaveAttribute('data-url', /#PhoneCodeNumberTwo_BBB$/);
+  // A new code keeps the photos.
+  await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img')).toHaveCount(1);
+  await ph.goto((await qr.getAttribute('data-url'))!);
+  await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await expect(page.getByRole('heading', { name: 'Your phone is connected' })).toBeVisible();
+
+  // "Use this computer's camera instead": the code stops, the tour goes on here from where the phone was,
+  // and the phone's photo is sent with its room.
+  await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
+  await expect(page.locator('input[type=file][capture=environment]')).toHaveCount(1);
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await expect.poll(() => w.code).toBeNull();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect.poll(() => w.roomReads.map((r) => r.photoIds)).toEqual([['p_phone00000000001']]);
+  await ph.context().close();
+});
+
+test('an old code that cannot be renewed stops asking, with one error sound', async ({ page }, info) => {
+  test.skip(isPhone(info), 'computers only');
+  test.setTimeout(90_000);
+  const w = newWorld();
+  await computer(page, w);
+  await toPhotoStep(page);
+  await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible();
+  const before = (await sounds(page)).filter((v) => v === 440).length;
+  w.createFails = true;
+  w.expired = true;
+  await expect(page.getByRole('alert')).toHaveText("That is a lot of codes for one scan. Use this computer's camera.");
+  await expect(page.getByRole('heading', { name: 'The code is off' })).toBeVisible();
+  const posts = () => w.calls.filter((c) => c === 'POST /import/scans/s_test/pairing').length;
+  const tries = posts();
+  await page.waitForTimeout(5000); // more than two polls
+  expect(posts()).toBe(tries);
+  expect((await sounds(page)).filter((v) => v === 440).length - before).toBe(1);
+  await expect(page.getByRole('button', { name: "Use this computer's camera instead" })).toBeVisible();
+});
+
+test('on a phone there is no QR code: the tour opens the camera straight away', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'phones only');
+  test.setTimeout(120_000);
+  const w = newWorld();
+  await computer(page, w);
+  await toPhotoStep(page);
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await expect(page.locator('input[type=file][capture=environment]')).toHaveCount(1);
+  await expect(page.getByRole('img', { name: /QR code/ })).toHaveCount(0);
+  expect(w.calls.filter((c) => c.includes('/pairing'))).toEqual([]);
+  await shot(page, info, '5-phone-own-camera');
+});
