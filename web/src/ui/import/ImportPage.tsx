@@ -5,7 +5,8 @@ import { ARCHETYPES } from '../../lib/catalog';
 import { afterFile, afterPicture, afterRead, afterScale } from '../../lib/import-flow';
 import { ACCEPT, fileKind, MAX_PDF_PAGES, openPdf, pdfPage, pdfThumbs, reencodeImage, reencodeSvg, type PdfDoc } from '../../lib/import-image';
 import { applyRoomFill, planToLayout, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
-import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, type ScaleLine } from '../../lib/import-scale';
+import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, setProposedWallLength, type ScaleLine } from '../../lib/import-scale';
+import { CmField } from '../plan/fields';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
   hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
@@ -224,6 +225,16 @@ export function ImportPage() {
     onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); },
     onDrop: (e: React.DragEvent) => { if (!dragsFiles(e)) return; e.preventDefault(); setDragging(false); void onPlanFile(e.dataTransfer.files[0]); },
   } : {};
+
+  // Each new step starts at its top, so its first words and its first button are in view.
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop) p.scrollTop = 0;
+    if (window.scrollY) window.scrollTo(0, 0);
+  }, [step.id]);
 
   const cm = parseCm(cmText);
   const problem = line ? scaleProblem(line, cm) : null;
@@ -455,11 +466,11 @@ export function ImportPage() {
           <div className="imp-cm">
             <label htmlFor={`${uid}-cm`}>How long is the line?</label>
             <div className="imp-cm-field">
-              <input id={`${uid}-cm`} className="input imp-input" inputMode="decimal" autoComplete="off" placeholder="540" value={cmText}
+              <input id={`${uid}-cm`} className="input imp-input" inputMode="text" autoComplete="off" placeholder="540" value={cmText}
                 onChange={(e) => setCmText(e.target.value)} aria-describedby={`${uid}-cm-help`} />
               <span aria-hidden="true">cm</span>
             </div>
-            <p id={`${uid}-cm-help`} className="imp-help" role={cmText && problem ? 'alert' : undefined}>{cmText && problem ? problem : 'Measure it, or read it off the plan.'}</p>
+            <p id={`${uid}-cm-help`} className="imp-help" role={cmText && problem ? 'alert' : undefined}>{cmText && problem ? problem : 'Measure it, or read it off the plan. Centimetres, or add m (like 5.4 m).'}</p>
           </div>
           {!s.plan && <AiState api={!!api} info={info} infoError={infoError} compact />}
           <div className="imp-actions">
@@ -506,6 +517,12 @@ export function ImportPage() {
           {selWall && (
             <div className="imp-edit glass-soft" role="region" aria-label="Selected wall">
               <strong>This wall</strong>
+              {!removedWalls.has(selWall.id) && (
+                <CmField label="Length" min={10} max={5000}
+                  value={(Math.hypot(selWall.b[0] - selWall.a[0], selWall.b[1] - selWall.a[1]) * plan.cmPerPx) / 100}
+                  help="Its start stays put; the end moves, and the walls joined to it follow."
+                  onCommit={(m) => setStep({ ...step, plan: setProposedWallLength(plan, selWall.id, m * 100) })} />
+              )}
               <button className="btn large" onClick={() => setRemovedWalls((s) => toggle(s, selWall.id))}>
                 {removedWalls.has(selWall.id) ? 'Put this wall back' : 'Leave this wall out'}
               </button>
@@ -583,7 +600,7 @@ export function ImportPage() {
   }
 
   return (
-    <div className="page imp" data-step={step.id} {...dropProps}>
+    <div className="page imp" data-step={step.id} ref={pageRef} {...dropProps}>
       <div className="imp-inner">
         <button className="btn ghost imp-back" onClick={() => { abort.current?.abort(); navigate('/plan'); }}><ArrowLeft size={18} /> Plan</button>
         <h1 className="page-title">Use my own floor plan</h1>

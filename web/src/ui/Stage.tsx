@@ -2,7 +2,9 @@ import { Hand, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House } from '../engine';
 import { spreadSpots } from '../lib/hotspots';
-import { moveFurniture } from '../lib/layout-edit';
+import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
+import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
+import { CmField, DegField } from './plan/fields';
 import { activeScene } from '../lib/scenes';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
@@ -25,6 +27,18 @@ declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
 }
 
+/** A room name's pill size on screen, measured once per size of the window (read every frame). */
+const pillSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
+function pillSize(el: HTMLElement): [number, number] {
+  const pill = el.firstElementChild as HTMLElement | null;
+  const text = pill?.textContent ?? '';
+  const got = pillSizes.get(el);
+  if (got && got.vw === window.innerWidth && got.text === text) return got.size;
+  const size: [number, number] = pill ? [pill.offsetWidth, pill.offsetHeight] : [0, 0];
+  if (size[0] > 0) pillSizes.set(el, { vw: window.innerWidth, text, size }); // not laid out yet: measure again
+  return size;
+}
+
 export function Stage({ visible }: { visible: boolean }) {
   const store = useAppStore();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -33,6 +47,8 @@ export function Stage({ visible }: { visible: boolean }) {
   const anchorsRef = useRef<Record<string, Anchor>>({});
   const [failed, setFailed] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  /** The piece of furniture tapped while arranging: its sheet shows here, over the 3D home. */
+  const [piece, setPiece] = useState<string | null>(null);
 
   const layout = useApp((s) => s.layout);
   const home = useApp((s) => s.home);
@@ -73,9 +89,9 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('select', (e) => {
           const s = store.get();
           if (e.kind === 'furniture') {
-            // Only reported in Arrange: open the piece in the Plan, where every measurement can be typed.
+            // Only reported in Arrange: a small sheet opens here, with its sizes (and a way to the Plan).
             store.setPlanSelection({ type: 'furniture', id: e.id! });
-            navigate('/plan');
+            setPiece(e.id!);
             return;
           }
           let room = e.kind === 'room' ? e.id : null;
@@ -111,7 +127,7 @@ export function Stage({ visible }: { visible: boolean }) {
     if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
   }, [sunView, timeOfDay, ready]);
   useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
-  useEffect(() => { houseRef.current?.setEditMode(editMode); }, [editMode, ready]);
+  useEffect(() => { houseRef.current?.setEditMode(editMode); if (!editMode) setPiece(null); }, [editMode, ready]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
   const highlightRef = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture')
     ? `${planSelection.type}:${planSelection.id}` : null;
@@ -141,17 +157,43 @@ export function Stage({ visible }: { visible: boolean }) {
       const box = host ? { l: 24, t: 24, r: host.clientWidth - 24, b: host.clientHeight - 24 } : undefined;
       if (spots.length > 1) spread = spreadSpots(spots, 48, box);
     }
-    for (const [id, el] of hotspotRefs.current) {
+    // On a phone, lamps first, then room names: a name steps aside off a lamp dot or another name,
+    // and hides when it can't, so two names never sit on top of each other. Wider screens have room.
+    const crowdCheck = window.innerWidth < 768;
+    const entries = [...hotspotRefs.current].sort(([a], [b]) => Number(a.startsWith('room:')) - Number(b.startsWith('room:')));
+    const dots: { x: number; y: number }[] = [];
+    const tags: { l: number; t: number; r: number; b: number }[] = [];
+    for (const [id, el] of entries) {
       const a = anchorsRef.current[id];
       if (!a) continue;
+      const room = id.startsWith('room:');
       const kept = arranging ? nudges.current.get(id) : undefined;
-      const at = kept ? { x: a.x + kept.dx, y: a.y + kept.dy } : spread?.get(id) ?? a;
-      if (!arranging) nudges.current.set(id, { dx: at.x - a.x, dy: at.y - a.y });
+      let at = kept ? { x: a.x + kept.dx, y: a.y + kept.dy } : spread?.get(id) ?? a;
+      if (!arranging && !room) nudges.current.set(id, { dx: at.x - a.x, dy: at.y - a.y });
+      let shown = a.visible;
+      if (room && shown && crowdCheck) {
+        const [w, h] = pillSize(el);
+        const free = (x: number, y: number) => {
+          const box = { l: x - w / 2 - 2, r: x + w / 2 + 2, t: y - h / 2 - 2, b: y + h / 2 + 2 };
+          const clear = !tags.some((o) => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b)
+            && !dots.some((d) => Math.hypot(d.x - Math.max(box.l, Math.min(d.x, box.r)), d.y - Math.max(box.t, Math.min(d.y, box.b))) < 12);
+          return clear ? box : null;
+        };
+        let box = null;
+        const sx = w / 2 + 4, sy = h + 6;
+        for (const [dx, dy] of [[0, 0], [0, -sy], [0, sy], [-sx, 0], [sx, 0], [-sx, -sy], [sx, -sy], [-sx, sy], [sx, sy]] as const) {
+          box = free(at.x + dx, at.y + dy);
+          if (box) { at = { x: at.x + dx, y: at.y + dy }; break; }
+        }
+        if (box) tags.push(box); else shown = false;
+      } else if (shown && el.dataset.fixture && el.dataset.hidden !== 'true') {
+        dots.push(at);
+      }
       // Room tags centre on their anchor; hotspots centre themselves with negative margins.
-      const center = id.startsWith('room:') ? ' translate(-50%, -50%)' : '';
+      const center = room ? ' translate(-50%, -50%)' : '';
       el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)${center}`;
       el.dataset.offscreen = String(!a.visible);
-      el.style.visibility = a.visible ? '' : 'hidden';
+      el.style.visibility = shown ? '' : 'hidden';
     }
   }
   useEffect(placeHotspots);
@@ -271,11 +313,13 @@ export function Stage({ visible }: { visible: boolean }) {
       </div>
 
       <div className="topbar" ref={topbarRef}>
-        <span className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}>
+        {/* Looks like a button, so it is one: it opens the lights settings (how Lumen is connected). */}
+        <button className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}
+          onClick={() => navigate('/settings/lights')}>
           <span className="status-dot" aria-hidden="true" />
           <span className="chip-text" aria-hidden={statusText !== statusFull || undefined}>{statusText}</span>
           {statusText !== statusFull && <span className="sr-only">{statusFull}</span>}
-        </span>
+        </button>
         <GetAppChip />
         {focusName && (
           <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
@@ -285,13 +329,13 @@ export function Stage({ visible }: { visible: boolean }) {
         <span className="spacer" />
         <TimeOfDayMenu view={sunView} />
         <button
-          className="chip glass icon" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
+          className="chip glass labelled" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
           title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
         >
-          <Hand size={16} strokeWidth={1.8} />
+          <Hand size={16} strokeWidth={1.8} /><span className="chip-text">{editMode ? 'Done' : 'Move'}</span>
         </button>
-        <button className="chip glass icon" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
-          <Maximize2 size={16} strokeWidth={1.8} />
+        <button className="chip glass labelled" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
+          <Maximize2 size={16} strokeWidth={1.8} /><span className="chip-text">Whole home</span>
         </button>
       </div>
 
@@ -300,11 +344,12 @@ export function Stage({ visible }: { visible: boolean }) {
       {!selectedLight && (
         <div className="scenebar-wrap">
           {editMode ? (
-            <p className="scope-note glass wrap arrange-note">
-              Drag lamps and furniture to where they really are. Tap a piece to measure it in the
-              <button className="scope-link" onClick={() => navigate('/plan')}>Plan</button>
-              <button onClick={() => store.setEditMode(false)} aria-label="Stop arranging"><X size={14} /></button>
-            </p>
+            !piece && (
+              <p className="scope-note glass wrap arrange-note">
+                Drag things to where they really are.
+                <button className="btn small primary" onClick={() => store.setEditMode(false)} aria-label="Stop arranging">Done</button>
+              </p>
+            )
           ) : notLinked ? null : unlinkedFocus ? (
             <p className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
@@ -364,6 +409,48 @@ export function Stage({ visible }: { visible: boolean }) {
       )}
 
       {selectedLight && <Inspector lightId={selectedLight} onClose={() => store.select(null)} />}
+      {editMode && piece && <PieceSheet id={piece} onClose={() => { setPiece(null); store.setPlanSelection(null); }} />}
     </div>
+  );
+}
+
+/**
+ * A piece of furniture tapped while arranging in 3D: its sizes, typed exactly, right here; the Plan
+ * is one tap away for the rest. The same kind of sheet a lamp gets.
+ */
+function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const store = useAppStore();
+  const f = useApp((s) => s.layout.furniture.find((x) => x.id === id));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  if (!f) return null;
+  const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const max = LIMITS.size * 100;
+  const resize = (i: 0 | 1 | 2) => (v: number, o: { coalesceKey?: string }) => store.editLayout((l) => {
+    const cur = l.furniture.find((x) => x.id === id);
+    if (!cur) return l;
+    const s = [...(cur.size ?? catalogItem(cur.kind)?.size ?? UNKNOWN_FURNITURE_SIZE)] as [number, number, number];
+    s[i] = v;
+    return resizeFurniture(l, id, s);
+  }, o);
+  return (
+    <section className="inspector glass piece-sheet" role="dialog" aria-label={`${furnitureLabel(f.kind)} size`}>
+      <div className="insp-head piece-head">
+        <h2 className="insp-name">{furnitureLabel(f.kind)}</h2>
+      </div>
+      <div className="plan-fields">
+        <CmField label="Width" value={size[0]} min={1} max={max} onCommit={resize(0)} />
+        <CmField label="Depth" value={size[2]} min={1} max={max} onCommit={resize(2)} />
+        <CmField label="Height" value={size[1]} min={1} max={max} onCommit={resize(1)} />
+        <DegField label="Turned" value={f.rotation ?? 0} onCommit={(v, o) => store.editLayout((l) => rotateFurniture(l, id, v), o)} />
+      </div>
+      <div className="insp-foot">
+        <button className="btn small" onClick={() => { store.setPlanSelection({ type: 'furniture', id }); navigate('/plan'); }}>Open in Plan</button>
+        <button className="btn small ghost" onClick={onClose}><X size={14} /> Close</button>
+      </div>
+    </section>
   );
 }

@@ -38,6 +38,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const store = useAppStore();
   const message = useApp((s) => s.message);
   const online = useApp((s) => s.online);
+  const lampOpen = useApp((s) => s.selection !== null);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
   // reached from Settings) but is its own page, with no 3D view behind it.
@@ -78,7 +79,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         {current === '/scenes' && <ScenesPage />}
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}
-        <WelcomeCard visible={current === '/'} />
+        {/* Never over a lamp's sheet: the card steps aside while a lamp is chosen and comes back after. */}
+        <WelcomeCard visible={current === '/' && !lampOpen} />
         <UpdatePrompt hold={current === '/plan'} />
         <InstallDone />
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}

@@ -8,9 +8,9 @@ element, by dragging and by typing exact measurements. Nothing in the model is f
 | Element | Create | Update (drag) | Update (exact fields) | Delete |
 |---|---|---|---|---|
 | Wall | draw with the Wall tool (click start, click end; keeps chaining until Esc / double-click) | move whole wall, drag either end; ends joined when the drag starts move together (passing over another wall's end does not pick it up) | start x/y, end x/y, length, angle, thickness, height | yes (its openings go with it) |
-| Door / window (opening) | Door / Window tool: click on a wall | slide along its wall | offset from wall start, width, sill (window), head height | yes |
+| Door / window (opening) | Door / Window tool: click on a wall (lands in a free spot); "Add a door/window" on a wall | slide along its wall; drag an end handle to change the width | gap to the start corner, gap to the end corner, width, sill (window), head height | yes |
 | Room | Room tool: drag a rectangle, or click points and close the shape | move whole room, drag corners, add a corner on an edge midpoint handle | name, type (archetype), floor, Hue room link, each corner x/y, area shown read-only | yes (its furniture and lamps are kept and re-assigned to the room they now stand in, else the nearest room) |
-| Furniture | pick from the catalogue, then click to place (default size from the catalogue) | move, rotate handle | x, y, elevation, width, depth, height, rotation (degrees) | yes; also duplicate |
+| Furniture | pick from the catalogue, then click to place (default size from the catalogue) | move, rotate handle, side and corner handles stretch it | width, depth, height, turned (degrees), x, y, raised | yes; also duplicate |
 | Lamp (fixture) | Lamp tool: pick a kind, click to place | move | x, y, height above floor, kind, Hue light link | yes (a Hue light stays on the bridge; it is just not placed) |
 
 Also: undo and redo (at least 100 steps), snapping (off, 1, 5, 10 cm; default 5 cm; "off" still keeps
@@ -32,8 +32,47 @@ unlinked is never brought back; its light waits in the Lamp tool's "Unplaced Hue
   Values round-trip exactly: typing 347 cm stores 3.47 m.
 - Dimensions are drawn on the plan: each wall's length, the size of the selected item (a room: each
   edge's length), and while dragging furniture or a lamp, the distance to the nearest wall on each side.
-- A typed value that does not fit (a door wider than the wall left of it, a sill above the head) is
-  refused with the allowed range; it is never silently changed to something else.
+- A typed value that does not fit is **made to fit, never refused**, and the field says what happened
+  under the box ("Made it 465 cm so it fits.", "Made it 150 cm, the most it can be here."); Undo takes
+  it back. Only text that is no number at all ("long") is refused: "Type a number of centimetres, like 81."
+- Lengths can be typed the way people say them: "81", "81 cm", "0.81 m", "810 mm", "4,5 m"; "81.5"
+  is rounded to 82 cm, with a note. Every cm field has − and + buttons (48 px, hold to repeat).
+
+## Easy editing
+
+The Plan is made so a first-time owner cannot get it wrong (the owner's words: "make it easy, idiot proof").
+
+- **Doors and windows.** The Door / Window tool shows "Width of the new door" before placing (so an 81 cm
+  door can be set first) and a pill "Tap a wall to add a 81 cm door". A new opening goes to the nearest
+  free stretch of that wall: it never lands on another opening (narrowed to the widest gap if needed).
+  A selected opening has a square handle at each end: drag one to make it wider or narrower (the other
+  end stays). Dragging the opening slides it, stopping at its neighbours and the wall ends. Its fields:
+  Width, Sill, Head height, "Gap to the start corner", "Gap to the end corner"; a too-wide width keeps
+  the near edge and slides back, capped at the free stretch. A wall's sheet has "Add a door" / "Add a window".
+- **Walls.** Length has "When the length changes, keep still: Start / Middle / End"; walls joined at the
+  moving end follow (a parallel wall stretches, a crossing wall moves with it), so the house stays
+  closed. The wall start is marked "S". Dragging a wall carries its joined ends and room corners.
+  Angle and the end coordinates are under "Exact position". Drawing walls keeps the phone sheet down;
+  **Done** (or Esc) goes back to Select with the last wall chosen, ready to type its length.
+- **Rooms.** The Room tool adds walls round the new room only where there are none ("Put walls round
+  the new room" checkbox, on by default), names it "Room 1", "Room 2" …, then goes back to Select. A
+  rectangular room has Width and Length fields; every side's length on the plan is a button that opens
+  a box to type it. Corners are numbered. A tap on an edge's + only says "Drag the + to add a corner there."
+- **Furniture.** Size comes first in the sheet (Width, Depth, Height, Turned); "Exact position" holds
+  X, Y and Raised. A selected piece has square handles on its sides and corners to stretch it.
+- **Picking.** One tap picks the top thing under the finger; tapping the same spot again picks the next
+  thing there, and "Also here:" chips list everything under that spot (a table under its lamp). A tap
+  never puts the keyboard up or moves focus into a field; on the phone the sheet opens once the finger
+  lifts, and the plan moves up so the chosen item stays in view above the sheet (and back when it closes).
+  A wall's length label is a tap target for that wall.
+- **Tools** show a short word under each icon (Select, Wall, Room, Door, Window, Furniture, Lamp, Undo,
+  Redo, Show all, Snap). After picking a piece or lamp, the sheet steps down and a pill says "Tap the
+  plan to place the bed", with **Change** to pick again.
+- **The 3D home.** Top bar buttons have words ("Move", "Whole home"); the home name opens the lights
+  settings. A lamp's sheet says how high the lamp hangs and has **Change where it is**, which opens that
+  lamp on the Plan; a swipe down on the sheet closes it; the welcome card steps aside while it is open.
+  In Arrange ("Move"), tapping furniture opens a small sheet with its exact sizes and **Open in Plan**.
+  With every lamp off, the scene bar shows **All off** as the scene that is on.
 
 ## Where it lives
 
@@ -42,7 +81,7 @@ unlinked is never brought back; its light waits in the Lamp tool's "Unplaced Hue
 - Phone: plan canvas full screen, tool bar at the top, inspector as a bottom sheet. One finger drags
   the selected item or pans empty space; two fingers pinch-zoom and pan.
 - The 3D home shows the same layout. Its Arrange mode drags lamps and furniture (floor plane, keeps
-  height) and tapping a piece of furniture in Arrange opens it in the Plan.
+  height) and tapping a piece of furniture in Arrange opens a sheet with its exact sizes and **Open in Plan**.
 
 ## Saving
 
