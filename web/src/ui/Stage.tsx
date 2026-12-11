@@ -320,7 +320,18 @@ export function Stage({ visible }: { visible: boolean }) {
               <button className="btn primary" onClick={() => navigate('/settings/lights')}>Go to Settings</button>
             </div>
           )}
-          {!editMode && !notLinked && noLamps && (
+          {!editMode && !notLinked && noLamps && notDrawn && (
+            <div className="empty-note glass" role="status" data-testid="home-add-plan">
+              <strong>Add your floor plan</strong>
+              <span>Add a PDF or a picture of your floor plan. Lumen turns it into your home here, with the same walls and rooms.</span>
+              <div className="empty-note-actions">
+                <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
+                <button className="btn" onClick={() => navigate('/plan')}>Draw my floor plan</button>
+              </div>
+              <span>No lamps on your bridge yet: in the Hue app, choose Add device, then Lights.</span>
+            </div>
+          )}
+          {!editMode && !notLinked && noLamps && !notDrawn && (
             <div className="empty-note glass" role="status">
               <strong>No lamps on your bridge yet</strong>
               <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>

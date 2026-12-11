@@ -69,6 +69,36 @@ test('the live-sky readout is never cut off', async ({ page }) => {
   expect(box.height).toBeGreaterThanOrEqual(48);
 });
 
+test('a new home with no lamps and no plan offers the floor plan first', async ({ page }) => {
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  // The demo bridge keeps refreshing its own lamps back in (the new-home state can't last there), so set
+  // the state, wait for the card and press its button in one step inside the page.
+  const seen = await page.evaluate(async () => {
+    const st = window.__lumenStore! as unknown as { get(): { home: { lights: unknown[] } }; set(p: object): void; setVisible(v: boolean): void; editLayout(op: (l: object) => object): boolean };
+    for (let tries = 0; tries < 20; tries++) {
+      st.setVisible(false);
+      st.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] }));
+      st.set({ mode: 'hue', home: { ...st.get().home, lights: [] } });
+      for (let f = 0; f < 10; f++) {
+        await new Promise(requestAnimationFrame);
+        const card = document.querySelector<HTMLElement>('[data-testid="home-add-plan"]');
+        const own = card && [...card.querySelectorAll('button')].find((b) => b.textContent === 'Use my own floor plan');
+        if (card && own) {
+          const r = { text: card.textContent ?? '', height: own.getBoundingClientRect().height };
+          own.click();
+          return r;
+        }
+      }
+    }
+    return null;
+  });
+  expect(seen).not.toBeNull();
+  expect(seen!.text).toContain('Add your floor plan');
+  expect(seen!.height).toBeGreaterThanOrEqual(48);
+  await expect(page.getByRole('heading', { level: 1, name: 'Use my own floor plan' })).toBeVisible();
+});
+
 test('an empty plan says what to do on Home, and lamps not on the plan too', async ({ page }, info) => {
   const errors = watchErrors(page);
   await page.goto('/?demo=1');
