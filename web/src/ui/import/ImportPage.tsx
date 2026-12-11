@@ -73,6 +73,8 @@ export function ImportPage() {
   }, [api]);
 
   const ai = !!api && !!info?.aiConnected;
+  // Rooms already drawn (by hand or an earlier import): the photo tour can start without a new plan.
+  const haveRooms = useMemo(() => planTour(layout).length > 0, [layout]);
   const fail = useCallback((e: unknown) => { setError(importErrorText(e)); playSound('error'); }, []);
 
   const ensureScan = useCallback(async () => {
@@ -349,6 +351,12 @@ export function ImportPage() {
             <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { void onPlanFile(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
           <p className="imp-help">A PDF, a photo, a screenshot or an SVG of the plan works.<span className="imp-drop-hint"> You can also drop the file here.</span></p>
+          {ai && haveRooms && (
+            <div className="imp-skip" data-testid="skip-to-photos">
+              <p className="imp-help">Your rooms are already drawn? Keep them and go straight to the photos.</p>
+              <button className="btn large" onClick={() => { setError(null); setTour(planTour(layout)); setStep({ id: 'tour' }); }}><Camera size={18} aria-hidden="true" /> Skip to the photos</button>
+            </div>
+          )}
         </>
       );
       break;

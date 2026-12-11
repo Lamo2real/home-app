@@ -1749,3 +1749,4 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   padding: 4px 4px 4px 12px; border-radius: var(--radius-m); background: var(--accent-soft); font-size: var(--fs-s);
 }
 .imp-scale-note > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.imp-skip { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); justify-items: start; }

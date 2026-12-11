@@ -664,3 +664,25 @@ test('on a computer, the plan can be dropped on the page', async ({ page }, info
   expect(api.planReads).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('rooms already drawn: skip straight to the photos', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await deployed(page);
+  await openPlan(page, info);
+  const rooms = await page.evaluate(() => window.__lumenStore!.get().layout.rooms.length);
+  test.skip(rooms === 0, 'needs a home with rooms');
+  await page.goto('/plan/import');
+  const skip = page.getByTestId('skip-to-photos').getByRole('button', { name: 'Skip to the photos' });
+  await expect(skip).toBeVisible();
+  expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await skip.click();
+  await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible();
+  // Back on step 1 with an empty home: nothing to photograph, so no skip.
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click().catch(() => {});
+  await page.goto('/plan/import');
+  await expect(page.getByTestId('skip-to-photos')).toBeVisible();
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] })));
+  await expect(page.locator('label.imp-file')).toBeVisible();
+  await expect(page.getByTestId('skip-to-photos')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
