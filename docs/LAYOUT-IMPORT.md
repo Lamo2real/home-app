@@ -131,8 +131,8 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
     job id and the UI polls the job.
   - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
-    processed in EU regions: `eu.anthropic.claude-sonnet-5-5` (vision, costs less) first, and
-    `eu.anthropic.claude-opus-5-5` only when validation fails twice. Both ids are Terraform variables
+    processed in EU regions. The owner chose `eu.anthropic.claude-opus-5-5` (2026-12-11), Anthropic's
+    strongest model, for every read, including the third try after two failed validations. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
     and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
   - Bedrock has no server-side `fallbacks` (Anthropic's refusal fallback): a refusal counts as an unusable

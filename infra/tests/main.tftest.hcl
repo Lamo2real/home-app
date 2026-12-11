@@ -282,7 +282,7 @@ run "import" {
       aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
       aws_lambda_function.import.timeout == 300 &&
       aws_lambda_function.import.runtime == "python3.13" &&
-      aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "eu.anthropic.claude-sonnet-5-5" &&
+      aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "eu.anthropic.claude-opus-5-5" &&
       aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "eu.anthropic.claude-opus-5-5"
     )
     error_message = "Worker: python3.13, 5 minutes, its own handler, the Bedrock model ids from Terraform"
@@ -302,8 +302,6 @@ run "import" {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
       st.Effect == "Allow" && st.Action == ["bedrock:InvokeModel"] && toset(st.Resource) == toset([
-        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-sonnet-5-5",
-        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-sonnet-5-5",
         "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-5",
         "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-opus-5-5",
       ])
