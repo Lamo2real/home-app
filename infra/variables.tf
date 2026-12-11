@@ -34,6 +34,18 @@ variable "api_burst_limit" {
   default     = 40
 }
 
+variable "snap_rate_limit" {
+  description = "Requests per second for each of the phone camera's /api/snap routes (no sign-in)."
+  type        = number
+  default     = 5
+}
+
+variable "snap_burst_limit" {
+  description = "Burst for each of the phone camera's /api/snap routes."
+  type        = number
+  default     = 10
+}
+
 # Claude on Amazon Bedrock for the layout import (docs/LAYOUT-IMPORT.md). EU cross-region inference profile ids,
 # so requests stay in EU regions; change them here to move to a newer model without a code change. The service
 # boundary (infra/bootstrap) allows only eu.anthropic.claude-* profiles.

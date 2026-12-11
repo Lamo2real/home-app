@@ -15,8 +15,9 @@ import { planTour, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
+import { PhotoTour } from './PhoneTour';
 import { ReviewStep } from './ReviewStep';
-import { TourStep, type RoomJob } from './TourStep';
+import type { RoomJob } from './TourStep';
 
 type ProposalStep = { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string };
 type Step =
@@ -545,9 +546,9 @@ export function ImportPage() {
       break;
     case 'tour':
       body = (
-        <TourStep
+        <PhotoTour
           layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
-          onRoomDone={startRoomRead} jobs={jobs}
+          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan}
           onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
         />
       );

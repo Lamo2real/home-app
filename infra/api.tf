@@ -145,7 +145,7 @@ resource "aws_apigatewayv2_integration" "lambda" {
 }
 
 resource "aws_apigatewayv2_route" "routes" {
-  for_each = local.routes
+  for_each = local.all_routes
 
   api_id             = aws_apigatewayv2_api.main.id
   route_key          = each.key
@@ -163,6 +163,18 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_rate_limit  = var.api_rate_limit
     throttling_burst_limit = var.api_burst_limit
   }
+
+  # The phone camera's routes need no sign-in: each gets a much lower ceiling than the rest of the API.
+  dynamic "route_settings" {
+    for_each = local.snap_throttle
+    content {
+      route_key              = route_settings.key
+      throttling_rate_limit  = route_settings.value.rate
+      throttling_burst_limit = route_settings.value.burst
+    }
+  }
+
+  depends_on = [aws_apigatewayv2_route.routes]
 }
 
 resource "aws_lambda_permission" "apigw" {
