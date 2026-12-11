@@ -1,9 +1,11 @@
 import { Camera, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayoutRoom } from '../../../../shared/contract';
 import { importErrorText, type RoomResult } from '../../lib/layoutImport';
 import { roomWord, type RoomShots } from '../../lib/shot-planner';
+import { createPhotoAttempts } from '../../lib/photo-attempt';
 import { playSound } from '../../lib/sound';
+import { isTimeout, PHOTO_TIMEOUT_MS, timed } from '../../lib/timeout';
 import { MiniPlan, type MiniLayout } from './MiniPlan';
 import type { Picture } from './PlanImage';
 
@@ -16,7 +18,11 @@ export type RoomJob =
   | { status: 'done'; result: RoomResult }
   | { status: 'failed'; error: string; photoIds: string[]; canRetry: boolean };
 
+/** A photo in the tour. `url` is empty for one saved earlier that this page has no picture of (after a reload). */
 type Taken = { url: string; photoId: string };
+
+/** Said when a photo was saving while the page was away (another app) and did not finish, or took too long. */
+export const NOT_SAVED_TEXT = "That photo didn't save. Take it again.";
 
 /** A place in the tour: room index and shot index. */
 export type TourAt = { room: number; shot: number };
@@ -52,6 +58,62 @@ export function TourStep(p: {
   const [taken, setTaken] = useState<Record<string, Taken>>(() => ({ ...p.given }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Photos given later (the phone page asks the API again when it comes back): added, local ones win.
+  // A photo given up on coming back (`lostKey`) that now shows up as saved did save after all: the
+  // "That photo didn't save" words go away, so the page never says both.
+  const lostKey = useRef<string | null>(null);
+  const prevGiven = useRef(p.given);
+  useEffect(() => {
+    const before = prevGiven.current;
+    prevGiven.current = p.given;
+    if (!p.given) return;
+    setTaken((t) => ({ ...p.given, ...t }));
+    const k = lostKey.current;
+    if (k && p.given[k] && !before?.[k]) {
+      lostKey.current = null;
+      setError((e) => (e === NOT_SAVED_TEXT ? null : e));
+    }
+  }, [p.given]);
+
+  // Coming back from another app (docs/LAYOUT-IMPORT.md "Phone camera"): a photo that was saving is given up
+  // so the button works again, and the camera input is made new (iOS Safari can stop opening an input that
+  // was there while the page was in the background, or after the camera was closed without a photo).
+  const attempts = useRef(createPhotoAttempts());
+  const savingKey = useRef<string | null>(null);
+  const [inputKey, setInputKey] = useState(0);
+  const freshInput = useCallback(() => setInputKey((k) => k + 1), []);
+  useEffect(() => {
+    const away = () => attempts.current.hidden();
+    const back = () => {
+      if (attempts.current.back()) {
+        lostKey.current = savingKey.current;
+        setBusy(false); setError(NOT_SAVED_TEXT); playSound('error');
+      }
+      freshInput();
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') away(); else back(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', away);
+    window.addEventListener('pageshow', back);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', away);
+      window.removeEventListener('pageshow', back);
+    };
+  }, [freshInput]);
+
+  // The input's own listeners (not React's): an input swapped out by `freshInput` while the camera was open
+  // still hands over its photo. They are taken off again when React lets go of the input (StrictMode attaches
+  // a ref twice; without this one photo would be saved twice).
+  const onFileRef = useRef<(file: File | undefined) => Promise<void>>(async () => {});
+  const cameraInput = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return;
+    const onChange = () => { void onFileRef.current(el.files?.[0]); el.value = ''; };
+    const onCancel = () => { void onFileRef.current(undefined); };
+    el.addEventListener('change', onChange);
+    el.addEventListener('cancel', onCancel);
+    return () => { el.removeEventListener('change', onChange); el.removeEventListener('cancel', onCancel); };
+  }, []);
 
   const rooms = p.tour;
   const current = rooms[ri];
@@ -79,28 +141,51 @@ export function TourStep(p: {
   };
 
   const onFile = async (file: File | undefined) => {
+    freshInput();
     if (!file) return;
+    const a = attempts.current.start();
+    savingKey.current = key;
+    lostKey.current = null;
+    const at = { room: ri, shot: si };
     setBusy(true);
     setError(null);
+    let done: { pic: Picture; photoId: string };
     try {
-      const pic = await p.prepare(file);
-      const photoId = await p.upload(pic.blob, { room: ri, shot: si });
-      setTaken((t) => {
-        if (t[key]?.url.startsWith('blob:')) URL.revokeObjectURL(t[key]!.url);
-        return { ...t, [key]: { url: pic.url, photoId } };
-      });
-      playSound('success');
+      // The calls inside have their own limits; this one is for everything together, so `busy` always ends.
+      done = await timed(PHOTO_TIMEOUT_MS, async () => {
+        const pic = await p.prepare(file);
+        return { pic, photoId: await p.upload(pic.blob, at) };
+      }, NOT_SAVED_TEXT);
     } catch (e) {
-      setError(importErrorText(e));
+      if (!attempts.current.end(a)) { attempts.current.late(a); return; } // given up already: that said it
+      setBusy(false);
+      setError(isTimeout(e) ? NOT_SAVED_TEXT : importErrorText(e));
       playSound('error');
-    } finally { setBusy(false); }
+      return;
+    }
+    if (!attempts.current.end(a)) {
+      // Given up on coming back, but it saved after all and nothing newer started: keep it after all.
+      if (!attempts.current.late(a)) { URL.revokeObjectURL(done.pic.url); return; }
+      lostKey.current = null;
+      setError((e) => (e === NOT_SAVED_TEXT ? null : e));
+    } else {
+      setBusy(false);
+    }
+    setTaken((t) => {
+      if (t[key]?.url.startsWith('blob:')) URL.revokeObjectURL(t[key]!.url);
+      return { ...t, [key]: { url: done.pic.url, photoId: done.photoId } };
+    });
+    playSound('success');
   };
 
+  onFileRef.current = onFile;
+
+  // The label is the tap target (the tap is what lets the browser open the camera); the input is hidden
+  // with sr-only, never display: none.
   const camera = (label: string, primary: boolean) => (
     <label className={`btn large imp-file${primary ? ' primary' : ''}`} data-busy={busy || undefined}>
       {primary ? <Camera size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />} {busy ? 'Saving the photo…' : label}
-      <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
-        onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+      <input key={inputKey} ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy} />
     </label>
   );
 
@@ -113,7 +198,9 @@ export function TourStep(p: {
         <MiniPlan layout={p.layout} room={room} shot={shot} label={`Plan of the ${room.name}. The dot is where to stand.${shot.kind === 'ceiling' ? '' : ' The arrow is where to point.'}`} />
         <div className="imp-tour-side">
           <p className="imp-tour-say">{shot.text}</p>
-          {photo && <img className="imp-thumb" src={photo.url} alt={`Photo ${si + 1} of the ${room.name}`} />}
+          {photo && (photo.url
+            ? <img className="imp-thumb" src={photo.url} alt={`Photo ${si + 1} of the ${room.name}`} />
+            : <p className="imp-help" role="status">This photo is saved.</p>)}
           <div className="imp-actions">
             {photo ? (
               <>

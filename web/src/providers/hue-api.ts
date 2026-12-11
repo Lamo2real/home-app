@@ -9,7 +9,7 @@ export class HueApiProvider implements Provider {
 
   constructor(private base: string, private token: () => Promise<string | null>) {}
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
@@ -28,6 +28,7 @@ export class HueApiProvider implements Provider {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
+        ...(signal ? { signal } : {}),
       });
     } catch {
       throw new ProviderError('network', 'No connection. Check your internet and try again.');
@@ -42,7 +43,9 @@ export class HueApiProvider implements Provider {
   }
 
   /** An authenticated call to any `/api/*` route (the layout-import client, src/lib/layoutImport.ts). */
-  request<T>(method: string, path: string, body?: unknown): Promise<T> { return this.call<T>(method, path, body); }
+  request<T>(method: string, path: string, body?: unknown, opts: { signal?: AbortSignal } = {}): Promise<T> {
+    return this.call<T>(method, path, body, opts.signal);
+  }
 
   me() { return this.call<MeResponse>('GET', '/me'); }
   fetchHome() { return this.call<HomeState>('GET', '/home'); }

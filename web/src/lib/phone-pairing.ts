@@ -13,6 +13,7 @@ import { blobBytes } from './import-image';
 import type { ApiCaller, UploadTicket } from './layoutImport';
 import { detectPlatform, type UAData } from './install';
 import type { RoomShots, Shot } from './shot-planner';
+import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
 
 // ---------- what goes to the phone ----------
 
@@ -179,10 +180,13 @@ export function createSnapApi(
       }
     }
   }
-  async function postOnce<T>(route: string, body: Record<string, unknown>): Promise<T> {
+  // Every call has a time limit: a phone back from another app must not wait for ever (src/lib/timeout.ts).
+  const postOnce = <T>(route: string, body: Record<string, unknown>) => timed(API_TIMEOUT_MS, (signal) => postNow<T>(route, body, signal));
+  async function postNow<T>(route: string, body: Record<string, unknown>, signal: AbortSignal): Promise<T> {
     let res: Response;
     try {
       res = await f(`${apiBase}/snap/${route}`, {
+        signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...body, code }),
@@ -202,13 +206,15 @@ export function createSnapApi(
     session: () => post<SnapSession>('session'),
     async sendPhoto(blob, at) {
       const { upload } = await post<{ upload: UploadTicket }>('uploads', { bytes: blob.size });
-      let res: Response;
-      try {
-        // Bytes, not a Blob: the exact size is part of the signature.
-        res = await f(upload.url, { method: 'PUT', headers: upload.headers, body: (await blobBytes(blob)) as BodyInit });
-      } catch {
-        throw new ProviderError('network', 'No connection. Check your internet and try again.');
-      }
+      const bytes = await blobBytes(blob);
+      const res = await timed(PUT_TIMEOUT_MS, async (signal) => {
+        try {
+          // Bytes, not a Blob: the exact size is part of the signature.
+          return await f(upload.url, { method: 'PUT', headers: upload.headers, body: bytes as BodyInit, signal });
+        } catch {
+          throw new ProviderError('network', 'No connection. Check your internet and try again.');
+        }
+      });
       if (!res.ok) throw new ProviderError('upload_failed', 'The photo did not upload. Try again.', res.status);
       await post('photos', { photoId: upload.photoId, room: at.room, shot: at.shot });
       return upload.photoId;
@@ -224,22 +230,29 @@ export const SNAP_KEY = 'lumen.snap';
  */
 export function takeSnapCode(loc: Pick<Location, 'hash'>, storage: Pick<Storage, 'getItem' | 'setItem'>, clear: () => void): string | null {
   const fromHash = loc.hash.replace(/^#/, '');
-  if (/^[A-Za-z0-9_-]{22}$/.test(fromHash)) {
-    storage.setItem(SNAP_KEY, fromHash);
+  if (CODE.test(fromHash)) {
+    try { storage.setItem(SNAP_KEY, fromHash); } catch { /* storage full or off: this load still works */ }
     clear();
     return fromHash;
   }
-  const kept = storage.getItem(SNAP_KEY);
-  return kept && /^[A-Za-z0-9_-]{22}$/.test(kept) ? kept : null;
+  let kept: string | null = null;
+  try { kept = storage.getItem(SNAP_KEY); } catch { /* storage off */ }
+  return kept && CODE.test(kept) ? kept : null;
 }
+
+const CODE = /^[A-Za-z0-9_-]{22}$/;
+
+/** Text for a code that has stopped working (stopped on the computer, or too old). */
+export const CODE_GONE_TEXT = 'This code has run out. On your computer, tap Show a new code and scan it again.';
 
 const BUSY_TEXT = 'Too many people are sending right now. Wait a moment and try again.';
 
 /** One plain sentence for a phone-camera error. */
 export function snapErrorText(e: unknown): string {
   switch ((e as { code?: string } | null)?.code) {
-    case 'no_pairing': return 'This code does not work any more. Scan the new code on your computer.';
-    case 'pairing_expired': return 'This code is too old. Scan the new code on your computer.';
+    case 'no_pairing':
+    case 'pairing_expired': return CODE_GONE_TEXT;
+    case 'timeout': return 'That took too long. Check your internet and try again.';
     case 'pairing_busy': return 'That is a lot of tries. Scan the new code on your computer.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'not_jpeg': return 'That photo could not be used. Take it again.';
