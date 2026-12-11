@@ -416,7 +416,7 @@ test('the pop-up waits while a dialog is open and while the Plan is open, then s
   await page.waitForFunction(() => (window as unknown as { __lumenStore?: { get: () => { status: string } } }).__lumenStore?.get().status === 'ready');
   if (isPhone(info)) {
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
+    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
   }
   await page.getByRole('button', { name: 'Start from an empty plan' }).click();
   const dialog = page.getByRole('alertdialog');
@@ -532,7 +532,7 @@ test('phone Plan: touch words, the sheet hides the scale bar, only the active to
   for (const t of ['Door', 'Furniture', 'Lamp']) {
     await bar.getByRole('button', { name: t, exact: true }).click();
     const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click();
+    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
     await expect(page.locator('.plan-tool-help').first()).not.toContainText(/click|Esc|Shift|double/i);
   }
   await page.screenshot({ path: `${SHOTS}/plan-tools-${info.project.name}.png` });

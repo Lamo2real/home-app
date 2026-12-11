@@ -38,3 +38,42 @@ test('with every lamp off, the scene bar shows All off as the one that is on', a
   await expect(page.getByRole('navigation', { name: 'Scenes' }).getByRole('button', { name: 'All off' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('navigation', { name: 'Scenes' }).locator('[aria-pressed="true"]')).toHaveCount(1);
 });
+
+test('a tapped scene chip lights up at once, not when the lamps confirm', async ({ page }) => {
+  const bar = page.getByRole('navigation', { name: 'Scenes' });
+  for (const name of ['Reading', 'Work', 'All off']) {
+    await bar.getByRole('button', { name }).click();
+    // Well before the demo bridge confirms: the chip already shows, and it is the only one.
+    await expect(bar.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true', { timeout: 300 });
+    await expect(bar.locator('[aria-pressed="true"]')).toHaveCount(1);
+  }
+});
+
+test('Move: the Done button in the note at the bottom keeps its full size and label', async ({ page }) => {
+  await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
+  const done = page.getByRole('button', { name: 'Stop arranging' });
+  await expect(done).toBeVisible();
+  const m = await done.evaluate((b) => ({ w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth }));
+  expect(m.w).toBeGreaterThanOrEqual(48);
+  expect(m.h).toBeGreaterThanOrEqual(44);
+  expect(m.sw).toBeLessThanOrEqual(m.cw);
+  await done.click();
+  expect(await page.evaluate(() => window.__lumenStore!.get().editMode)).toBe(false);
+});
+
+test('Scenes page: the subtitle keeps a readable width, the save button wraps below it on a phone', async ({ page }) => {
+  await page.goto('/scenes?demo=1');
+  const sub = page.locator('.page-head .page-sub');
+  await expect(sub).toBeVisible();
+  const b = (await sub.boundingBox())!;
+  expect(b.width).toBeGreaterThanOrEqual(200);
+  expect(b.height).toBeLessThan(60);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('/snap with no code asks for one instead of saying the code does not work', async ({ page }) => {
+  await page.goto('/snap');
+  await expect(page.getByRole('heading', { name: 'No code yet' })).toBeVisible();
+  await expect(page.getByText('This code does not work')).toHaveCount(0);
+});

@@ -334,9 +334,9 @@ p { margin: 0; text-wrap: pretty; }
 }
 .scenebar-wrap > * { pointer-events: auto; }
 .scope-note { font-size: var(--fs-xs); color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; padding: 5px 6px 5px 12px; border-radius: 999px; }
-.scope-note button { position: relative; color: var(--text-3); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
-.scope-note button::before { content: ''; position: absolute; inset: -13px; } /* 22 + 2·13 = 48 touch area */
-.scope-note button:hover { color: var(--text); background: rgba(255,236,214,.08); }
+.scope-note button:not(.btn, .scope-link) { position: relative; color: var(--text-3); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+.scope-note button:not(.btn, .scope-link)::before { content: ''; position: absolute; inset: -13px; } /* 22 + 2·13 = 48 touch area */
+.scope-note button:not(.btn, .scope-link):hover { color: var(--text); background: rgba(255,236,214,.08); }
 .empty-note { display: grid; gap: 4px; max-width: min(440px, calc(100vw - 32px)); padding: 14px 18px; border-radius: var(--radius); text-align: center; font-size: var(--fs-s); color: var(--text-2); line-height: 1.45; }
 .empty-note strong { color: var(--text); font-weight: 600; }
 .empty-note .btn { justify-self: center; margin-top: 6px; min-height: var(--tap); }
@@ -533,6 +533,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 }
 .page-inner { max-width: 1120px; margin: 0 auto; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 8px 0 22px; }
+/* The title block keeps a readable width; a long button drops below it on a narrow screen instead of squeezing it. */
+.page-head { flex-wrap: wrap; }
+.page-head > div { flex: 1 1 16rem; min-width: 0; }
 .page-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .page-head .btn { height: var(--tap); padding: 0 18px; font-size: var(--fs-m); }
 .page-sub { color: var(--text-2); margin-top: 6px; font-size: var(--fs-m); }

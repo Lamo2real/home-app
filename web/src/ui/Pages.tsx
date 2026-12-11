@@ -1,7 +1,7 @@
 import { Check, Plus, Power, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Room } from '../../../shared/contract';
-import { activeScene } from '../lib/scenes';
+import { activeScene, intendedHome } from '../lib/scenes';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { ConfirmDialog } from './settings/ConfirmDialog';
@@ -126,6 +126,7 @@ function RoomPanel({ room }: { room: Room }) {
 export function ScenesPage() {
   const store = useAppStore();
   const home = useApp((s) => s.home);
+  const pending = useApp((s) => s.pending);
   useApp((s) => s.customScenes);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
@@ -136,7 +137,7 @@ export function ScenesPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const scenes = store.scenes;
-  const active = useMemo(() => (home ? activeScene(scenes, home, scope) : null), [home, scenes, scope]);
+  const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
   const scopeName = scope ? home?.rooms.find((r) => r.id === scope)?.name : 'Whole home';
   // Scenes need lamps to act on; without them every card would silently do nothing.

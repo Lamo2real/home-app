@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeState, Light } from '../../shared/contract';
-import { BUILT_IN_SCENES, activeScene, fitTarget, matches, planScene } from '../src/lib/scenes';
+import { BUILT_IN_SCENES, activeScene, fitTarget, intendedHome, matches, planScene } from '../src/lib/scenes';
 
 const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => ({
   id, name: id, archetype: 'classic_bulb', roomId, on: false, brightness: 0, mirek: 366, xy: null,
@@ -77,5 +77,14 @@ describe('scenes', () => {
     expect(activeScene(BUILT_IN_SCENES, dark)).toBe('off');
     const room = dark.rooms[0]!;
     expect(activeScene(BUILT_IN_SCENES, dark, room.id)).toBe('off');
+  });
+
+  it('shows the scene just sent while its lamps are still confirming', () => {
+    const before: HomeState = structuredClone(home);
+    const { expected } = planScene(scene('evening'), before);
+    const pending = Object.fromEntries([...expected].map(([id, target]) => [id, { target }]));
+    expect(activeScene(BUILT_IN_SCENES, before)).toBe('off');
+    expect(activeScene(BUILT_IN_SCENES, intendedHome(before, pending))).toBe('evening');
+    expect(intendedHome(before, {})).toBe(before);
   });
 });
