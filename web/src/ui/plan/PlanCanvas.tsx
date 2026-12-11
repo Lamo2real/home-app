@@ -1077,11 +1077,11 @@ export function PlanCanvas(p: Props) {
         <div className="plan-empty">
           <div className="plan-empty-card glass" role="region" aria-labelledby={`${uid}-empty`}>
             <h2 id={`${uid}-empty`}>Draw your home</h2>
-            <p>Start with the outer walls, then add rooms, doors and windows. Every size can be typed exactly.</p>
+            <p>Add a PDF or a picture of your floor plan and Lumen copies its walls and rooms. Or draw them yourself; every size can be typed exactly.</p>
             <div className="plan-empty-actions">
-              <button className="btn primary" onClick={() => p.onTool?.('wall')}>Draw walls</button>
+              <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
+              <button className="btn" onClick={() => p.onTool?.('wall')}>Draw walls</button>
               <button className="btn" onClick={() => p.onTool?.('room')}>Draw a room</button>
-              <button className="btn" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
             </div>
           </div>
         </div>
