@@ -17,11 +17,11 @@ import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 import { playSound } from '../lib/sound';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
-export type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
-export type Selection = { kind: 'light'; id: string } | null;
-export type Pending = { target: LightTarget; since: number };
+type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
+type Selection = { kind: 'light'; id: string } | null;
+type Pending = { target: LightTarget; since: number };
 /** The owner's choice of sky in the 3D home: the real one, or one of the fixed moods. Null: not chosen yet. */
-export type SkyPref = 'live' | 'preset' | null;
+type SkyPref = 'live' | 'preset' | null;
 /** Where the weather for Live stands: 'unavailable' keeps showing the last good answer, if any. */
 export type SkyStatus = 'idle' | 'loading' | 'ok' | 'unavailable' | 'no_site';
 
@@ -67,16 +67,16 @@ export type AppState = {
 const CONFIRM_TIMEOUT = 4000;
 /** Poll every this many ms normally, and while a command waits for the lamp to confirm it. */
 export const POLL_MS = 5000;
-export const DEMO_POLL_MS = 3000;
-export const PENDING_POLL_MS = 1500;
+const DEMO_POLL_MS = 3000;
+const PENDING_POLL_MS = 1500;
 /** While Hue is busy, polls slow down: doubling from POLL_MS up to this. */
-export const BUSY_POLL_MAX_MS = 60_000;
+const BUSY_POLL_MAX_MS = 60_000;
 /** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
-export const BUSY_RETRY_FIRST_MS = 3000;
-export const BUSY_RETRY_MAX_MS = 60_000;
+const BUSY_RETRY_FIRST_MS = 3000;
+const BUSY_RETRY_MAX_MS = 60_000;
 
 /** Hue (or the API on its behalf) said "too many requests". */
-export function isRateLimited(e: unknown): boolean {
+function isRateLimited(e: unknown): boolean {
   return e instanceof ProviderError && (e.code === 'hue_rate_limited' || e.status === 429);
 }
 /** localStorage key of the owner's sky choice: 'live', or the fixed mood picked (a TimeOfDay). */
@@ -169,7 +169,7 @@ function writeFlag(key: string, on: boolean) {
 }
 
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
-export const OFFERED_KEY = 'lumen.hue.offered';
+const OFFERED_KEY = 'lumen.hue.offered';
 
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget> };
@@ -178,7 +178,7 @@ type SliderEntry = { target: LightCommand['target']; command: LightTarget; expec
  * Why a whole send failed, as a per-lamp reason (the request never reached the bridge,
  * so "the bridge refused" would be wrong). Null when the session or link ended instead.
  */
-export function sendFailureReason(e: unknown): string | null {
+function sendFailureReason(e: unknown): string | null {
   if (!(e instanceof ProviderError)) return 'unavailable';
   if (e.code === 'signed_out' || e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured') return null;
   if (e.code === 'network') return 'offline';
@@ -260,7 +260,7 @@ const editedFrom = (x: Wall, y: Wall) =>
  * door, at the index it had. A wall deleted here goes; one added here is appended; one the other
  * device deleted (or moved too) stays as the other device left it.
  */
-export function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall[] {
+function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall[] {
   if (!base) {
     // No common copy: keep the server's walls and add the ones it doesn't have.
     const have = new Map<string, number>();

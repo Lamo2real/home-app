@@ -36,7 +36,6 @@ export class FakeHue implements Provider {
   stored: HomeLayout | null = null;
   scenes: AppScene[] = [];
   calls: Record<string, number> = {};
-  sent: LightCommand[][] = [];
   /** Commands land on the lights when true; otherwise they are accepted and ignored. */
   apply = true;
   onFetch: Handler<HomeState> | null = null;
@@ -67,7 +66,6 @@ export class FakeHue implements Provider {
 
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
     this.count('send');
-    this.sent.push(commands);
     if (this.onSend) return this.onSend(commands);
     if (this.apply) this.applyNow(commands);
     return commands.map((c) => ({ target: c.target, ok: true }));

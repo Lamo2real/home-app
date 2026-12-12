@@ -11,17 +11,17 @@ import { useSyncExternalStore } from 'react';
 import type { HomeLayout } from '../../../shared/contract';
 import type { ImportApi } from './layoutImport';
 
-export type UnderlayImage = { src: string; widthPx: number; heightPx: number; cmPerPx: number };
+type UnderlayImage = { src: string; widthPx: number; heightPx: number; cmPerPx: number };
 /**
  * `offset`: where the picture's top-left corner sits on the plan, metres [x, y]. A picture read by the
  * AI is at [0, 0] (the walls it found are measured from that corner); a picture to trace starts centred
  * on the home already drawn, and the owner moves it with exact cm fields.
  */
-export type UnderlayPrefs = { visible: boolean; opacity: number; offset: [number, number] };
+type UnderlayPrefs = { visible: boolean; opacity: number; offset: [number, number] };
 
-export const PREFS_KEY = 'lumen.underlay';
-export const BACKUP_KEY = 'lumen.import.backup';
-export const DEFAULT_PREFS: UnderlayPrefs = { visible: true, opacity: 35, offset: [0, 0] };
+const PREFS_KEY = 'lumen.underlay';
+const BACKUP_KEY = 'lumen.import.backup';
+const DEFAULT_PREFS: UnderlayPrefs = { visible: true, opacity: 35, offset: [0, 0] };
 /** The picture may move as far as the plan reaches (LIMITS.coord, metres). */
 export const OFFSET_LIMIT = 200;
 
@@ -62,7 +62,7 @@ const subs = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; subs.forEach((f) => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
-export const getImportState = () => state;
+const getImportState = () => state;
 export function useImportState(): State { return useSyncExternalStore(subscribe, getImportState, getImportState); }
 
 // ---------- prefs ----------
@@ -157,10 +157,4 @@ export function keepBackup(layout: HomeLayout) {
 export function forgetBackup() {
   try { localStorage.removeItem(BACKUP_KEY); } catch { /* nothing kept */ }
   set({ backup: null });
-}
-
-/** For tests. */
-export function resetImportStateForTests() {
-  state = { image: null, prefs: readPrefs(), backup: readBackup() };
-  subs.forEach((f) => f());
 }

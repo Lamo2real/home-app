@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route, type TestInfo } from './test';
+import { isPhone, jpegSize, sounds } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -9,7 +10,6 @@ import type { HomeLayout, HomeState } from '../../shared/contract';
 const SHOTS = 'review';
 mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/import-${info.project.name}-${step}.png` });
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const BUCKET = 'https://lumen-test-bucket.s3.eu-north-1.amazonaws.com';
@@ -294,19 +294,6 @@ const generatedSvg = () => Buffer.from(
   + '<path d="M170 40V170" stroke="#111" stroke-width="1.5"/><text x="120" y="30" font-size="8">10.00</text></svg>',
 );
 
-/** Width and height from a JPEG's SOF segment. */
-function jpegSize(b: Buffer): { w: number; h: number } {
-  let i = 2;
-  while (i < b.length) {
-    const m = b[i + 1]!;
-    const len = b.readUInt16BE(i + 2);
-    if (m >= 0xc0 && m <= 0xc3) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
-    i += 2 + len;
-  }
-  return { w: 0, h: 0 };
-}
-
-const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
 const layoutOf = (page: Page) => page.evaluate(() => window.__lumenStore!.get().layout);
 
 async function openPlan(page: Page, info: TestInfo) {

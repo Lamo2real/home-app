@@ -53,6 +53,3 @@ class SecretsStore:
     def put_json(self, secret_id: str, value: dict[str, Any]) -> None:
         self._client.put_secret_value(SecretId=secret_id, SecretString=json.dumps(value))
         self._cache[secret_id] = (self._clock.monotonic(), dict(value))
-
-    def invalidate(self, secret_id: str) -> None:
-        self._cache.pop(secret_id, None)

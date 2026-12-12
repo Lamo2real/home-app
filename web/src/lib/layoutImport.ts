@@ -12,7 +12,7 @@ import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
 
 // ---------- types (mirroring the API section) ----------
 
-export type ImportLimits = {
+type ImportLimits = {
   /** AI reads (plan reads + room reads) per UTC day. Creating a scan is free; a read that fails before any model call gives its slot back. */
   aiReadsPerDay: number;
   planReadsPerScan: number;
@@ -23,7 +23,7 @@ export type ImportLimits = {
   maxUploadBytes: number;
 };
 
-export type Underlay = { url: string; expiresAt?: string; widthPx: number; heightPx: number; cmPerPx: number; updatedAt?: string };
+type Underlay = { url: string; expiresAt?: string; widthPx: number; heightPx: number; cmPerPx: number; updatedAt?: string };
 
 export type ImportInfo = {
   /** False while Amazon Bedrock says the Claude models are not switched on for this AWS account. */
@@ -37,7 +37,7 @@ export type ImportInfo = {
   underlay: Underlay | null;
 };
 
-export type Usage = { inputTokens: number; outputTokens: number; calls: number };
+type Usage = { inputTokens: number; outputTokens: number; calls: number };
 export type Scan = { id: string; createdAt: string; planReads: number; roomReads: number; photos: number; plans: number; usage: Usage };
 
 export type UploadKind = 'plan' | 'photo';
@@ -46,18 +46,18 @@ export type UploadTicket = { photoId: string; kind: UploadKind; method: 'PUT'; u
 export type Flag = { path: string; code: 'clamped' | 'dropped' | 'outside' | string; message: string };
 
 /** `atCm`: distance along the wall from end `a` to where the opening starts (not its centre). */
-export type ProposedOpening = { kind: 'door' | 'window'; atCm: number; widthCm: number; sillCm?: number; headCm?: number };
+type ProposedOpening = { kind: 'door' | 'window'; atCm: number; widthCm: number; sillCm?: number; headCm?: number };
 /** `thicknessDefault`: the plan did not show the thickness, so `thicknessCm` is Lumen's default (25 cm outer, 10 cm inner), not a measurement: a rescale keeps it. */
-export type ProposedWall = { id: string; a: [number, number]; b: [number, number]; outer?: boolean; thicknessCm?: number; thicknessDefault?: boolean; openings?: ProposedOpening[] };
-export type ProposedRoom = { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] };
+type ProposedWall = { id: string; a: [number, number]; b: [number, number]; outer?: boolean; thicknessCm?: number; thicknessDefault?: boolean; openings?: ProposedOpening[] };
+type ProposedRoom = { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] };
 
 /**
  * Where the plan's scale came from (docs/LAYOUT-IMPORT.md "Scale from the plan"). `none`: nothing on the plan
  * gave a reliable scale, `cmPerPx` is only a first guess, and the owner draws the scale line.
  */
-export type ScaleSource = 'dimensions' | 'stated' | 'owner' | 'none';
+type ScaleSource = 'dimensions' | 'stated' | 'owner' | 'none';
 /** A printed dimension Lumen read: its text, its length in cm, and the ends of its line in pixels of the uploaded image. */
-export type ScaleExample = { text: string; cm: number; a: [number, number]; b: [number, number] };
+type ScaleExample = { text: string; cm: number; a: [number, number]; b: [number, number] };
 export type PlanScale = {
   source: ScaleSource;
   cmPerPx: number;
@@ -123,7 +123,7 @@ export type RoomResult = {
   notes?: string;
 };
 
-export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
+type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 export type Job<R = PlanResult | RoomResult> = {
   id: string;
   scanId: string;

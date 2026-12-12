@@ -2,14 +2,13 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
-import demoLayout from '../src/engine/demo-layout.json';
 import * as sound from '../src/lib/sound';
 import { liveView } from '../src/state/live';
 import { liveSelected, Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
 import { LocationSettings } from '../src/ui/LocationSettings';
 import { CHOICES, moveIndex, nowSubtitle, simpleWeather, TimeOfDayMenu, weatherGlyph } from '../src/ui/TimeOfDayMenu';
-import { FakeHue } from './fake-provider';
+import { hueStore } from './helpers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,15 +24,6 @@ async function render(store: Store, node: () => ReturnType<typeof createElement>
   document.body.append(el);
   root = createRoot(el);
   await act(async () => { root!.render(createElement(StoreContext.Provider, { value: store }, node())); });
-}
-
-async function hueStore(site: Site | null) {
-  const p = new FakeHue();
-  p.stored = { ...(structuredClone(demoLayout) as HomeLayout), version: 1, placeholder: false, ...(site ? { site } : {}) };
-  const s = new Store(p);
-  s.setVisible(false);
-  await s.boot();
-  return { s, p };
 }
 
 const pill = () => el.querySelector<HTMLButtonElement>('.tod-pill')!;

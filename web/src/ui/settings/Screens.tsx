@@ -34,7 +34,7 @@ export function StatusText({ tone, children }: { tone: Tone; children: ReactNode
  * A problem in plain words with what to do next (§2 rules 1 and 6). Anything technical (an error code,
  * a server message) is folded away under "Details" for whoever helps.
  */
-export function Problem({ text, detail, tone = 'warn', role = 'alert' }: { text: ReactNode; detail?: ReactNode; tone?: 'warn' | 'info'; role?: 'alert' | 'status' }) {
+function Problem({ text, detail, tone = 'warn', role = 'alert' }: { text: ReactNode; detail?: ReactNode; tone?: 'warn' | 'info'; role?: 'alert' | 'status' }) {
   return (
     <div className={`notice ${tone} problem`} role={role}>
       <AlertTriangle size={16} />
@@ -63,7 +63,7 @@ const BRIDGE = <>Hue Bridge <span className="set-aside">(the small white box you
  * What to say when the trip to Philips comes back with `?hue=error&reason=…` (docs/HUE.md). The reason
  * is Lumen's own code, so each one gets advice that can actually fix it.
  */
-export function hueErrorText(reason: string | null): ReactNode {
+function hueErrorText(reason: string | null): ReactNode {
   switch (reason) {
     case 'link_button_failed':
     case 'app_key_failed':

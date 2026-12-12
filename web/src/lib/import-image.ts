@@ -6,12 +6,12 @@
  */
 
 export const MAX_SIDE = 2048;
-export const JPEG_QUALITY = 0.86;
+const JPEG_QUALITY = 0.86;
 
 /** Kinds of file the picker takes: any picture (PNG, JPG, WebP…), HEIC (where the browser can open it), SVG and PDF. */
 export const ACCEPT = 'image/*,.heic,.heif,.webp,.svg,image/svg+xml,.pdf,application/pdf';
 
-export type FileKind = 'image' | 'svg' | 'pdf' | 'other';
+type FileKind = 'image' | 'svg' | 'pdf' | 'other';
 
 export function fileKind(f: { type: string; name: string }): FileKind {
   const name = f.name.toLowerCase();
@@ -34,7 +34,7 @@ const SOI = 0xd8, SOS = 0xda, EOI = 0xd9;
 const APP0 = 0xe0, APP15 = 0xef, COM = 0xfe;
 
 /** True when the bytes start like a JPEG. */
-export const isJpeg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === SOI;
+const isJpeg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === SOI;
 
 /**
  * Removes every APP1..APP15 segment (EXIF, GPS, XMP, ICC, maker notes) and comments from a JPEG, keeping
@@ -78,7 +78,7 @@ export function hasJpegMetadata(bytes: Uint8Array): boolean {
 
 // ---------- re-encode ----------
 
-export type Decoded = { width: number; height: number; source: CanvasImageSource; close?: () => void };
+type Decoded = { width: number; height: number; source: CanvasImageSource; close?: () => void };
 export type ReencodeDeps = {
   decode: (file: Blob) => Promise<Decoded>;
   encode: (src: Decoded, width: number, height: number, quality: number) => Promise<Blob>;
@@ -89,7 +89,7 @@ export type ReencodeDeps = {
    */
   heic?: (file: Blob) => Promise<Blob>;
 };
-export type Reencoded = { blob: Blob; width: number; height: number };
+type Reencoded = { blob: Blob; width: number; height: number };
 
 /** Decodes with the photo's own orientation applied (a portrait phone photo stays portrait). */
 async function browserDecode(file: Blob): Promise<Decoded> {
@@ -124,7 +124,7 @@ async function browserEncode(src: Decoded, width: number, height: number, qualit
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/jpeg', quality));
 }
 
-export const BROWSER_DEPS: ReencodeDeps = { decode: browserDecode, encode: browserEncode };
+const BROWSER_DEPS: ReencodeDeps = { decode: browserDecode, encode: browserEncode };
 
 /** Thrown when the browser cannot open the picture. */
 export class UnreadableImage extends Error {
@@ -190,10 +190,10 @@ async function encodeDecoded(decoded: Decoded, deps: Pick<ReencodeDeps, 'encode'
 // ---------- PDF ----------
 
 /** One PDF page, drawn, with its size on paper (pdf.js gives points: 1/72 inch). */
-export type PdfPage = Decoded & { pageMm?: [number, number] };
+type PdfPage = Decoded & { pageMm?: [number, number] };
 /** An open PDF: how many pages, and a page drawn with its long side `max` px. */
 export type PdfDoc = { pages: number; render: (page: number, max: number) => Promise<PdfPage>; close: () => void };
-export type PdfOpener = (bytes: Uint8Array) => Promise<PdfDoc>;
+type PdfOpener = (bytes: Uint8Array) => Promise<PdfDoc>;
 
 export const ptToMm = (pt: number) => (pt * 25.4) / 72;
 
@@ -220,7 +220,7 @@ const browserPdf: PdfOpener = async (bytes) => {
   };
 };
 
-export type PdfDeps = Pick<ReencodeDeps, 'encode'> & { pdf?: PdfOpener };
+type PdfDeps = Pick<ReencodeDeps, 'encode'> & { pdf?: PdfOpener };
 
 /** Opens a floor plan PDF. One that won't open (locked with a password, broken, no pages) throws UnreadablePdf. */
 export async function openPdf(file: Blob, deps: PdfDeps = BROWSER_DEPS): Promise<PdfDoc> {
@@ -232,7 +232,7 @@ export async function openPdf(file: Blob, deps: PdfDeps = BROWSER_DEPS): Promise
 
 /** The most pages the page picker shows. */
 export const MAX_PDF_PAGES = 20;
-export const THUMB_SIDE = 240;
+const THUMB_SIDE = 240;
 
 /** Small pictures of the first pages, for "Which page is your plan?". */
 export async function pdfThumbs(doc: PdfDoc, deps: Pick<ReencodeDeps, 'encode'> = BROWSER_DEPS, max = THUMB_SIDE): Promise<Blob[]> {

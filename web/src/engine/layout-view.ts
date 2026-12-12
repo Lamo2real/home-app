@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
 import {
   EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildShadowRoof, buildWallShadows, buildWalls, disposeObject,
-  fixtureShapeKey, placeFurniture, pointInPolygon, wallTop, type FixtureView,
+  fixtureShapeKey, placeFurniture, wallTop, type FixtureView,
 } from './build';
+import { pointInPolygon } from '../lib/layout-edit';
 
 /** Something in the model the owner can pick, drag and highlight. */
 export type EngineRef = { kind: 'fixture' | 'furniture'; id: string };

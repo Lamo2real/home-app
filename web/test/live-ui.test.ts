@@ -1,15 +1,14 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HomeLayout, Site } from '../../shared/contract';
-import demoLayout from '../src/engine/demo-layout.json';
+import type { Site } from '../../shared/contract';
 import { liveView } from '../src/state/live';
 import { Store } from '../src/state/store';
 import { StoreContext, useApp } from '../src/ui/context';
 import { fmtCoord, geolocationError, LocationSettings, parseCoordinate } from '../src/ui/LocationSettings';
 import { bearingFrom, NorthCompass } from '../src/ui/plan/NorthCompass';
 import { LivePrompt, SkyReadout } from '../src/ui/SkyReadout';
-import { FakeHue } from './fake-provider';
+import { hueStore } from './helpers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,15 +21,6 @@ async function render(store: Store, node: () => ReturnType<typeof createElement>
   document.body.append(el);
   root = createRoot(el);
   await act(async () => { root!.render(createElement(StoreContext.Provider, { value: store }, node())); });
-}
-
-async function hueStore(site: Site | null) {
-  const p = new FakeHue();
-  p.stored = { ...(structuredClone(demoLayout) as HomeLayout), version: 1, placeholder: false, ...(site ? { site } : {}) };
-  const s = new Store(p);
-  s.setVisible(false);
-  await s.boot();
-  return { s, p };
 }
 
 /** The compass as the Plan renders it: with the store's current layout. */

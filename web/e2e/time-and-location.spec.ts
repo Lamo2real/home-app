@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from './test';
+import { goTo, goToSun, homeFor, openHome, settled } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import type { HomeLayout, HomeState, Light, Site, SkyResponse } from '../../shared/contract';
+import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
 
 /**
  * docs/TIME-AND-LOCATION.md: the time-of-day dropdown on Home, the bridge chip that is never cut off,
@@ -22,19 +23,6 @@ const NOMINATIM_RESULTS = [
 ];
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
-
-function homeFor(layout: HomeLayout, bridgeName: string): HomeState {
-  const lights: Light[] = layout.fixtures.filter((f) => f.hueLightId).map((f) => ({
-    id: f.hueLightId!, name: f.hueLightId!.replace(/^demo-/, ''), archetype: 'classic_bulb', roomId: f.roomId,
-    on: false, brightness: 0, mirek: 366, xy: null, colorMode: 'ct',
-    supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 500], reachable: true,
-  }));
-  return {
-    source: 'hue', bridge: { id: 'b', name: bridgeName },
-    rooms: layout.rooms.map((r) => ({ id: r.id, name: r.name, archetype: r.archetype, lightIds: lights.filter((l) => l.roomId === r.id).map((l) => l.id), groupedLightId: `g-${r.id}` })),
-    lights, hueScenes: [], fetchedAt: new Date().toISOString(),
-  };
-}
 
 type Api = { layout: HomeLayout; puts: HomeLayout[]; apiBodies: string[]; nominatim: string[]; tiles: number };
 
@@ -66,11 +54,10 @@ function tilePng(): Buffer {
 }
 const TILE = tilePng();
 
-async function linkedHome(page: Page, opts: { site?: Site | null; bridgeName?: string } = {}): Promise<Api> {
+async function linkedHome(page: Page, opts: { site?: Site | null } = {}): Promise<Api> {
   const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3 };
   if (opts.site) layout.site = { ...opts.site };
   const api: Api = { layout, puts: [], apiBodies: [], nominatim: [], tiles: 0 };
-  const bridge = opts.bridgeName ?? 'Hue Bridge';
   await page.addInitScript(() => {
     if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
   });
@@ -83,7 +70,7 @@ async function linkedHome(page: Page, opts: { site?: Site | null; bridgeName?: s
   // Every call to Lumen's own API is recorded: the address must never be in one.
   await page.route('**/api/**', (r) => { api.apiBodies.push(`${r.request().url()} ${r.request().postData() ?? ''}`); return r.fallback(); });
   await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
-  await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout, bridge) }));
+  await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/layout', async (r) => {
     if (r.request().method() === 'PUT') {
@@ -108,33 +95,6 @@ async function linkedHome(page: Page, opts: { site?: Site | null; bridgeName?: s
 const isPhone = (name: string) => name.startsWith('iphone');
 const pill = (page: Page) => page.getByRole('button', { name: /^Time of day:/ });
 const menu = (page: Page) => page.getByRole('listbox', { name: 'Time of day in the model' });
-
-async function openHome(page: Page) {
-  await page.goto('/');
-  await expect(pill(page)).toBeVisible();
-  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-}
-
-async function goTo(page: Page, name: 'Home' | 'Settings', phone: boolean) {
-  await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name }).click();
-}
-
-async function goToSun(page: Page, phone: boolean) {
-  await goTo(page, 'Settings', phone);
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Sun and weather/ }).click();
-  await expect(page.getByRole('heading', { name: 'Sun and weather' })).toBeVisible();
-}
-
-/** Waits until the 3D view stops drawing (the camera has landed), for steady screenshots. */
-async function settled(page: Page) {
-  let last = -1;
-  let since = Date.now();
-  await expect.poll(async () => {
-    const f = await page.evaluate(() => window.__lumen!.frames());
-    if (f !== last) { last = f; since = Date.now(); }
-    return Date.now() - since;
-  }, { timeout: 20_000, intervals: [100] }).toBeGreaterThanOrEqual(600);
-}
 
 const cursorOf = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).cursor);
 

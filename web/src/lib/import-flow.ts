@@ -5,8 +5,6 @@
 import { scaleFound } from './import-scale';
 import type { PlanResult } from './layoutImport';
 
-export type PlanStepId = 'pages' | 'reading' | 'scale' | 'proposal';
-
 /** After a file is opened: a PDF with more than one page asks which page is the plan. */
 export function afterFile(pages: number): 'pages' | 'picture' {
   return pages > 1 ? 'pages' : 'picture';
