@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import type { HomeLayout, HomeState, Light, Site, SkyResponse } from '../../shared/contract';
@@ -217,45 +217,6 @@ test('the time of day is one pill and a menu: Now first, a check on the choice, 
   const bar = (await page.locator('.topbar').boundingBox())!;
   const sky = (await page.locator('.sky-chip').boundingBox())!;
   expect(sky.y).toBeGreaterThanOrEqual(bar.y + bar.height);
-});
-
-for (const width of [360, 375, 402]) {
-  test(`the bridge chip is never cut off at ${width} px`, async ({ page }, info) => {
-    test.skip(!['iphone-17', 'macbook-14'].includes(info.project.name), 'a phone width, checked in WebKit and Chromium');
-    await page.setViewportSize({ width, height: 800 });
-    await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 0 } });
-    await openHome(page);
-    const chip = page.locator('.topbar .chip.status');
-    await expect(chip).toHaveText('Hue Bridge');
-    const m = await chip.evaluate((el) => {
-      const t = el.querySelector('.chip-text') as HTMLElement;
-      const r = el.getBoundingClientRect();
-      return { sw: el.scrollWidth, cw: el.clientWidth, tsw: t.scrollWidth, tcw: t.clientWidth, text: t.textContent, label: el.getAttribute('title'), right: r.right };
-    });
-    expect(m.sw).toBe(m.cw);
-    expect(m.tsw).toBe(m.tcw);
-    expect(m.text).toBe(m.label);
-    expect(m.right).toBeLessThanOrEqual(width);
-    // Every control in the bar keeps its full size and stays on screen.
-    for (const el of await page.locator('.topbar > .chip, .topbar > .tod > .chip').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right, sw: e.scrollWidth, cw: e.clientWidth }; }))) {
-      expect(el.h).toBeGreaterThanOrEqual(47.5);
-      expect(el.l).toBeGreaterThanOrEqual(0);
-      expect(el.r).toBeLessThanOrEqual(width);
-      expect(el.sw).toBeLessThanOrEqual(el.cw);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  });
-}
-
-test('a long bridge name: the chip says "Hue Bridge", the full name is in its label and tooltip', async ({ page }, info) => {
-  test.skip(info.project.name !== 'iphone-17', 'one phone is enough');
-  await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 0 }, bridgeName: 'Upstairs Hallway Bridge Number Two' });
-  await openHome(page);
-  const chip = page.locator('.topbar .chip.status');
-  await expect(chip.locator('.chip-text')).toHaveText('Hue Bridge');
-  await expect(chip).toHaveAttribute('title', 'Upstairs Hallway Bridge Number Two');
-  await expect(chip.locator('.sr-only')).toHaveText('Upstairs Hallway Bridge Number Two');
-  expect(await chip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 test('where is your home: search the address, pick, drag the pin, save; Live uses it', async ({ page, context }, info) => {

@@ -1,4 +1,4 @@
-import { devices, expect, test, type Browser, type Page, type Route, type TestInfo } from '@playwright/test';
+import { devices, expect, test, type Browser, type Page, type Route, type TestInfo, REAL_HUE } from './test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -211,6 +211,7 @@ async function phone(page: Page, w: World) {
 async function newPhone(browser: Browser, w: World): Promise<Page> {
   const { defaultBrowserType: _ignored, ...iphone } = devices['iPhone 15 Pro'];
   const ctx = await browser.newContext({ ...iphone, viewport: { width: 402, height: 874 }, serviceWorkers: 'block' });
+  await ctx.route((url) => REAL_HUE.test(url.hostname), (route) => route.abort('blockedbyclient'));
   const page = await ctx.newPage();
   await phone(page, w);
   return page;

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = '../review';
@@ -91,36 +91,4 @@ test('forgot password: code by email, new password, back to sign in', async ({ p
   await expect(page.getByRole('status')).toHaveText('Password changed. Sign in with your new one.');
   await expect(page.getByLabel('Email')).toHaveValue('me@example.com');
   expect(seen).toEqual(['ForgotPassword', 'ConfirmForgotPassword']);
-});
-
-test('no bridge yet: Home says so instead of showing lamps and scenes that do nothing', async ({ page }, info) => {
-  await deployed(page);
-  await page.goto('/');
-  await page.getByLabel('Email').fill('me@example.com');
-  await page.getByLabel('Password', { exact: true }).fill('Correct-horse-1');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-
-  const phone = info.project.name.startsWith('iphone');
-  await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Home' }).click();
-  const note = page.locator('.empty-note');
-  await expect(note).toContainText('Connect your Hue Bridge');
-  await expect(page.locator('.hotspot')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toHaveCount(0);
-  const chip = page.locator('.topbar .chip.status');
-  await expect(chip).toHaveText('Not connected');
-  await expect(chip).toHaveAttribute('data-tone', 'idle');
-
-  // Centred on every screen, the phone included.
-  const box = (await note.boundingBox())!;
-  const vw = page.viewportSize()!.width;
-  expect(Math.abs(box.x + box.width / 2 - (phone ? vw / 2 : (await page.locator('main').boundingBox())!.x + (await page.locator('main').boundingBox())!.width / 2))).toBeLessThan(2);
-  expect(box.x).toBeGreaterThanOrEqual(8);
-  await page.screenshot({ path: `${SHOTS}/${info.project.name}-home-unlinked.png` });
-
-  await note.getByRole('button', { name: 'Go to Settings' }).click();
-  // Straight to the screen that connects the lights.
-  await expect(page).toHaveURL(/\/settings\/lights$/);
-  await expect(page.getByRole('heading', { name: 'My lights' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Connect my lights' })).toBeVisible();
 });

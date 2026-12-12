@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { mkdirSync } from 'node:fs';
 
 /** Get the app (docs/INSTALL-AND-SETTINGS.md §1). Screenshots for review in web/review. */

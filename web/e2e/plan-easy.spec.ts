@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from './test';
 
 // The owner asked for a Plan that is easy and idiot proof: taps do one thing, sizes fit instead of
 // being refused, and every size can be changed by dragging or by typing (docs/LAYOUT-EDITOR.md).

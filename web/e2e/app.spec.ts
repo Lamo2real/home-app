@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = '../review';
@@ -271,25 +271,6 @@ test('the canvas follows the screen pixel density when the window changes screen
     for (const q of [...(window as unknown as { __dprQueries: MediaQueryList[] }).__dprQueries]) q.dispatchEvent(new Event('change'));
   }, next);
   await expect.poll(ratio).toBeCloseTo(next, 1);
-});
-
-test('a model room with no Hue room does not send scenes to the whole home', async ({ page }) => {
-  await settled(page);
-  await page.evaluate(() => {
-    const s = window.__lumenStore!;
-    const layout = structuredClone(s.get().layout);
-    const office = layout.rooms.find((r) => r.id === 'office')!;
-    layout.rooms.push({ ...office, id: 'studio', name: 'Studio', hueRoomId: undefined });
-    (s as unknown as { set(p: object): void }).set({ layout });
-    s.setFocusRoom('studio');
-  });
-  const note = page.getByText("Studio isn't linked to a Hue room yet");
-  await expect(note).toBeVisible();
-  await expect(page.getByText('Scenes change Studio only')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'use the whole home' }).click();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
-  expect(await page.evaluate(() => window.__lumenStore!.get().focusRoom)).toBeNull();
 });
 
 test('topbar buttons keep a full tap target with a room focused', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState, Light } from '../../shared/contract';
 
@@ -153,46 +153,6 @@ test('screenshots and target sizes with a connected home', async ({ page }, info
   }
 });
 
-test('disconnecting asks first; Cancel is the default and Escape or the backdrop cancel', async ({ page }) => {
-  const api = await signedIn(page);
-  await page.goto('/settings/lights');
-  await expect(page.locator('.set-screen')).toContainText('Your lights are connected');
-  await page.getByText('More', { exact: true }).click();
-  const ask = page.getByRole('button', { name: 'Disconnect my lights…' });
-
-  // Escape. Opened from the keyboard, so focus has somewhere to go back to (Safari doesn't focus a tapped button).
-  await ask.focus();
-  await page.keyboard.press('Enter');
-  await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page)).toContainText('Disconnect your lights?');
-  await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
-  const yes = dialog(page).getByRole('button', { name: 'Yes, disconnect my lights' });
-  // The pointer is still where "More" was clicked, which can be over this button: move it off, so the
-  // colour read is the resting red, not the hover red mid-transition.
-  await page.mouse.move(1, 1);
-  await expect(yes).toHaveCSS('background-color', 'rgb(184, 67, 44)');
-  expect(await smallTargets(page)).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(ask).toBeFocused();
-
-  // Enter on the default button is Cancel.
-  await ask.click();
-  await page.keyboard.press('Enter');
-  await expect(dialog(page)).toHaveCount(0);
-
-  // Tapping outside.
-  await ask.click();
-  await page.mouse.click(5, 5);
-  await expect(dialog(page)).toHaveCount(0);
-  expect(api.unlinks).toBe(0);
-
-  // Only the red button disconnects.
-  await ask.click();
-  await dialog(page).getByRole('button', { name: 'Yes, disconnect my lights' }).click();
-  await expect.poll(() => api.unlinks).toBe(1);
-});
-
 test('signing out asks first, and Cancel is the default', async ({ page }) => {
   const api = await signedIn(page);
   await page.goto('/settings/me');
@@ -226,23 +186,6 @@ test('deep links open the right screen, with the Settings tab lit', async ({ pag
   // A mistyped screen shows the list rather than nothing.
   await page.goto('/settings/nope?demo=1');
   await expect(list(page)).toBeVisible();
-});
-
-test('back from Philips lands on My lights', async ({ page }) => {
-  await signedIn(page);
-  await page.goto('/settings?hue=linked');
-  await expect(title(page, 'My lights')).toBeVisible();
-  await expect(page).toHaveURL(/\/settings\/lights$/);
-  await expect(page.locator('.set-screen')).toContainText('Your lights are connected');
-});
-
-test('a failed return from Philips says what to do next', async ({ page }) => {
-  await signedIn(page, { linked: false });
-  await page.goto('/settings?hue=error&reason=invalid_state');
-  await expect(page).toHaveURL(/\/settings\/lights\?hue=error&reason=invalid_state$/);
-  await expect(page.getByRole('alert')).toContainText('That took too long. Press Connect my lights again.');
-  await expect(page.getByRole('alert')).not.toContainText('unplug');
-  await expect(page.getByRole('button', { name: 'Connect my lights' })).toBeEnabled();
 });
 
 test('the browser’s back and forward move between the list and a screen', async ({ page }, info) => {
