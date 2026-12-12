@@ -229,7 +229,7 @@ ROOM_TOOL: dict[str, Any] = {
                         "elevation_cm": {**_NUM, "description": "Underside above the floor; 0 when it stands."},
                         "rotation_deg": {**_NUM, "description": "Counter-clockwise on the plan; 0 = front faces +y."},
                         "color": {"type": ["string", "null"], "description": "Main colour as #rrggbb, or null."},
-                        "material": {"type": ["string", "null"], "enum": [*MATERIALS, None]},
+                        "material": {"anyOf": [{"type": "string", "enum": list(MATERIALS)}, {"type": "null"}]},
                         "confidence": {**_NUM, "description": "0 to 1."},
                     }
                 ),
