@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './test';
+import { homeFor } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
-import type { HomeLayout, HomeState, Light } from '../../shared/contract';
+import type { HomeLayout } from '../../shared/contract';
 
 /** Settings for everyone (docs/INSTALL-AND-SETTINGS.md §2). Screenshots for review in web/review. */
 const SHOTS = 'review';
@@ -20,26 +21,13 @@ const isPhone = (name: string) => name.startsWith('iphone');
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
 
-function homeFor(layout: HomeLayout): HomeState {
-  const lights: Light[] = layout.fixtures.filter((f) => f.hueLightId).map((f) => ({
-    id: f.hueLightId!, name: f.hueLightId!.replace(/^demo-/, ''), archetype: 'classic_bulb', roomId: f.roomId,
-    on: false, brightness: 0, mirek: 366, xy: null, colorMode: 'ct',
-    supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 500], reachable: true,
-  }));
-  return {
-    source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' },
-    rooms: layout.rooms.map((r) => ({ id: r.id, name: r.name, archetype: r.archetype, lightIds: lights.filter((l) => l.roomId === r.id).map((l) => l.id), groupedLightId: `g-${r.id}` })),
-    lights, hueScenes: [], fetchedAt: new Date().toISOString(),
-  };
-}
-
-type Api = { unlinks: number; cognito: string[] };
+type Api = { cognito: string[] };
 
 /** A signed-in home, Cognito and the API stubbed at the network; linked to a bridge unless told otherwise. */
 async function signedIn(page: Page, opts: { linked?: boolean } = {}): Promise<Api> {
   const linked = opts.linked ?? true;
   const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { lat: 59.3293, lon: 18.0686, northDeg: 180 } };
-  const api: Api = { unlinks: 0, cognito: [] };
+  const api: Api = { cognito: [] };
   await page.addInitScript(() => {
     if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
   });
@@ -57,7 +45,7 @@ async function signedIn(page: Page, opts: { linked?: boolean } = {}): Promise<Ap
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/layout', (r) => r.fulfill({ json: layout }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
-  await page.route('**/api/hue/link', (r) => { api.unlinks++; return r.fulfill({ status: 204, body: '' }); });
+  await page.route('**/api/hue/link', (r) => r.fulfill({ status: 204, body: '' }));
   return api;
 }
 

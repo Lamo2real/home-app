@@ -33,5 +33,5 @@ Every pull request runs the **Check** workflow (web unit and browser tests, API,
 
 ## Status
 
-- The floor plan is a placeholder until it is rebuilt from the real apartment's floor plan and photos.
-- The Hue integration matches Philips' documented shapes and passes tests against synthetic replies; it has not yet run against the real bridge. See the checklist in [docs/HUE.md](docs/HUE.md).
+- The home model starts as a demo apartment; draw or edit your own in **Plan** ([docs/LAYOUT-EDITOR.md](docs/LAYOUT-EDITOR.md)) or build it from your floor plan and photos ([docs/LAYOUT-IMPORT.md](docs/LAYOUT-IMPORT.md)).
+- The Hue integration matches Philips' documented shapes. Its automated tests were removed on 2026-12-12; the owner tests Hue by hand with the checklist in [docs/HUE.md](docs/HUE.md). No test can reach the real Hue: guards in `api/tests/conftest.py` and `web/e2e/test.ts` refuse those connections.

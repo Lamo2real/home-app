@@ -49,7 +49,7 @@ export const JOIN_TOLERANCE = 0.001;
 /** Wall ends snap to other wall ends within this distance. */
 export const END_SNAP_RADIUS = 0.15;
 /** Offset of a duplicate from its original, on both axes. */
-export const DUPLICATE_OFFSET = 0.2;
+const DUPLICATE_OFFSET = 0.2;
 
 const MIN_SIZE = 0.01;
 const MIN_OPENING = 0.1;
@@ -145,7 +145,7 @@ const onSegment = (p: Point, q: Point, r: Point) =>
   && Math.min(p[1], r[1]) - 1e-9 <= q[1] && q[1] <= Math.max(p[1], r[1]) + 1e-9;
 
 /** True when segments p1-p2 and q1-q2 touch or cross. */
-export function segmentsIntersect(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
+function segmentsIntersect(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
   const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
   const eps = 1e-12;
   if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) return true;
@@ -215,7 +215,7 @@ export function roomAt(layout: HomeLayout, p: Point): LayoutRoom | null {
 }
 
 /** The room whose centre is closest to the point, else null when there are no rooms. */
-export function nearestRoom(layout: HomeLayout, p: Point): LayoutRoom | null {
+function nearestRoom(layout: HomeLayout, p: Point): LayoutRoom | null {
   let best: LayoutRoom | null = null;
   let bestD = Infinity;
   for (const r of layout.rooms) {
@@ -258,7 +258,7 @@ export function wallEndsAt(layout: HomeLayout, p: Point): WallEndRef[] {
   return out;
 }
 
-export type WallDistances = { left: number | null; right: number | null; up: number | null; down: number | null };
+type WallDistances = { left: number | null; right: number | null; up: number | null; down: number | null };
 
 /**
  * Distance in metres from `p` to the nearest wall face in each plan direction (left = -x,
@@ -486,7 +486,7 @@ export function moveWall(
   return touch(l, { walls });
 }
 
-export type WallPatch = { a?: Point; b?: Point; thickness?: number; height?: number };
+type WallPatch = { a?: Point; b?: Point; thickness?: number; height?: number };
 
 /**
  * Exact fields from the inspector. Ends move their joined ends too, like a drag: those at the
@@ -544,7 +544,7 @@ export function deleteWall(l: HomeLayout, index: number): HomeLayout {
 // ---------- openings ----------
 
 /** Fits an opening inside a wall of length `len` and height `wallHeight`. */
-export function fitOpening(o: Opening, len: number, wallHeight: number = WALL_DEFAULTS.height): Opening {
+function fitOpening(o: Opening, len: number, wallHeight: number = WALL_DEFAULTS.height): Opening {
   const width = r6(clamp(o.width, Math.min(MIN_OPENING, len), Math.max(Math.min(len, LIMITS.size), MIN_SIZE)));
   const at = r6(clamp(o.at, width / 2, Math.max(width / 2, len - width / 2)));
   const out: Opening = { ...o, at, width };
@@ -616,7 +616,7 @@ export function deleteOpening(l: HomeLayout, wall: number, index: number): HomeL
 
 // ---------- rooms ----------
 
-export type RoomProps = {
+type RoomProps = {
   id?: string;
   name?: string;
   archetype?: RoomArchetype;
@@ -797,7 +797,7 @@ function setFurniture(l: HomeLayout, id: string, fn: (f: Furniture) => Furniture
   return touch(l, { furniture });
 }
 
-export type FurnitureOpts = {
+type FurnitureOpts = {
   id?: string;
   rotation?: number;
   size?: [number, number, number];
@@ -890,7 +890,7 @@ const wholeInRange = (v: unknown, r: readonly [number, number]): v is number => 
 const SHADE_STYLE_IDS = new Set<string>(SHADE_STYLES.map((s) => s.id));
 
 /** Why a shade cannot be stored, or null when it can. */
-export function shadeProblem(s: Shade): string | null {
+function shadeProblem(s: Shade): string | null {
   if (!s || typeof s !== 'object') return 'A shade needs a style, colour, diameter and height.';
   if (!SHADE_STYLE_IDS.has(s.style)) return `Shade style must be one of ${[...SHADE_STYLE_IDS].join(', ')}.`;
   if (typeof s.color !== 'string' || !SHADE_COLOR_RE.test(s.color)) return 'Shade colour must be #rrggbb.';
@@ -905,7 +905,7 @@ const cmOf = (m: number) => Math.round(m * 100);
  * Why `value` cannot be the lamp's `field` on a `kind` (it does not apply, or is out of range), or
  * null when it can. `undefined` is always fine (the default).
  */
-export function fixtureFieldProblem(kind: FixtureKind, field: FixtureField, value: unknown): string | null {
+function fixtureFieldProblem(kind: FixtureKind, field: FixtureField, value: unknown): string | null {
   if (value === undefined) return null;
   const k = lampKind(kind);
   if (!k.fields.includes(field)) return `A ${k.label.toLowerCase()} has no ${field}.`;
@@ -1068,7 +1068,7 @@ const lineDir = (deg: number): Point => [Math.cos((deg * Math.PI) / 180), -Math.
  * (a ceiling light turned into a floor lamp, say) the height becomes the new kind's usual one; a
  * strip or a bare bulb keeps whatever height the lamp had.
  */
-export function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
+function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
   const k = lampKind(kind);
   const next = cleanFixture({ ...f, kind });
   for (const field of k.fields) {
@@ -1097,7 +1097,7 @@ export function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
 }
 
 /** Where a wall light near a plan point mounts, and the rotation that faces it into the room (ui/plan/lamps.tsx `wallMount`). */
-export type WallMounter = (l: HomeLayout, p: Point) => { at: Point; rotation: number } | null;
+type WallMounter = (l: HomeLayout, p: Point) => { at: Point; rotation: number } | null;
 
 /**
  * Changes a lamp's type (see `withFixtureKind`). An unknown kind, or the same kind, changes nothing.
@@ -1466,7 +1466,7 @@ export function fitOpeningAt(w: Wall, width: number, want: number, ignore: numbe
  * The free stretch an opening sits in: from the end of the opening before it (or the wall's start)
  * to the start of the one after it (or the wall's end). Its slide and its stretch stop there.
  */
-export function openingSpan(w: Wall, index: number): [number, number] {
+function openingSpan(w: Wall, index: number): [number, number] {
   const o = w.openings?.[index];
   const len = wallLength(w);
   if (!o) return [0, len];

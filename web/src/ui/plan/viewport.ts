@@ -8,12 +8,12 @@ export type Size = { w: number; h: number };
 export type Insets = { top: number; right: number; bottom: number; left: number };
 
 /** Pixels per metre. 8: a 150 m site on a phone; 1200: 1 cm is 12 px. */
-export const MIN_SCALE = 8;
-export const MAX_SCALE = 1200;
+const MIN_SCALE = 8;
+const MAX_SCALE = 1200;
 /** Below this many px per metre the 10 cm grid would be noise, so only metre lines show. */
 export const MINOR_GRID_SCALE = 70;
 /** Area framed when the plan is empty (matches the 3D view's 10 x 10 m grid hint). */
-export const EMPTY_HALF = 5;
+const EMPTY_HALF = 5;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 

@@ -18,11 +18,11 @@ import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
 // ---------- what goes to the phone ----------
 
 export type TourAt = { room: number; shot: number };
-export type SmallPlan = {
+type SmallPlan = {
   rooms: { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] }[];
   walls: { a: [number, number]; b: [number, number]; thickness?: number }[];
 };
-export type PhoneTourBody = { tour: RoomShots[]; plan: SmallPlan };
+type PhoneTourBody = { tour: RoomShots[]; plan: SmallPlan };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const pt = (p: readonly number[]): [number, number] => [r3(p[0]!), r3(p[1]!)];
@@ -49,10 +49,10 @@ export function phoneTourBody(
 
 // ---------- the computer's side ----------
 
-export type PairingStatus = 'waiting' | 'connected' | 'done' | 'expired' | 'stopped';
-export type ArrivedPhoto = { room: number; shot: number; photoId: string; url: string };
+type PairingStatus = 'waiting' | 'connected' | 'done' | 'expired' | 'stopped';
+type ArrivedPhoto = { room: number; shot: number; photoId: string; url: string };
 export type PairingView = { status: PairingStatus; expiresAt: string; at: TourAt; done: boolean; photos: ArrivedPhoto[] };
-export type NewPairing = PairingView & { code: string };
+type NewPairing = PairingView & { code: string };
 
 export interface PairingApi {
   create(scanId: string, body: PhoneTourBody): Promise<NewPairing>;
@@ -154,7 +154,7 @@ export type SnapSession = {
   limits: { maxUploadBytes: number; maxSide: number };
 };
 
-export interface SnapApi {
+interface SnapApi {
   session(): Promise<SnapSession>;
   /** Re-encoded JPEG in, photo id out: asks for the upload link, PUTs the bytes, says it finished. */
   sendPhoto(blob: Blob, at: TourAt): Promise<string>;
@@ -162,7 +162,7 @@ export interface SnapApi {
 }
 
 /** Waits before trying again after API Gateway's own "too many requests" (its throttle is shared by everyone). */
-export const BUSY_WAITS_MS = [1000, 2000, 4000];
+const BUSY_WAITS_MS = [1000, 2000, 4000];
 
 /** The phone's client: the code goes in every body, never in a URL or a header. No sign-in. */
 export function createSnapApi(

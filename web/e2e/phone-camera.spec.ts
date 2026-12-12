@@ -1,4 +1,5 @@
 import { devices, expect, test, type Browser, type Page, type Route, type TestInfo, REAL_HUE } from './test';
+import { isPhone, jpegSize, sounds } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -10,7 +11,6 @@ import type { HomeLayout, HomeState } from '../../shared/contract';
 const SHOTS = 'review';
 mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/phone-${info.project.name}-${step}.png` });
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const BUCKET = 'https://lumen-test-bucket.s3.eu-north-1.amazonaws.com';
@@ -231,19 +231,6 @@ async function picture(page: Page, kind: 'plan' | 'photo'): Promise<Buffer> {
   const exif = Buffer.from('Exif\0\0MM\0*GPSLatitude 59.3293N GPSLongitude 18.0686E', 'latin1');
   return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif, jpeg.subarray(2)]);
 }
-
-function jpegSize(b: Buffer): { w: number; h: number } {
-  let i = 2;
-  while (i < b.length) {
-    const m = b[i + 1]!;
-    const len = b.readUInt16BE(i + 2);
-    if (m >= 0xc0 && m <= 0xc3) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
-    i += 2 + len;
-  }
-  return { w: 0, h: 0 };
-}
-
-const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
 
 function watchErrors(page: Page) {
   const errors: string[] = [];

@@ -6,7 +6,6 @@ import os
 import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import boto3
@@ -50,16 +49,10 @@ def _local_connect_ex(self: socket.socket, address: Any) -> int:
 socket.socket.connect = _local_connect  # type: ignore[method-assign]
 socket.socket.connect_ex = _local_connect_ex  # type: ignore[method-assign]
 
-FIXTURES = Path(__file__).parent / "fixtures"
 HUE = "https://api.meethue.com"
 TABLE = "home-app-test"
 IMPORT_BUCKET = "home-app-import-test"
 START = datetime(2026, 12, 10, 12, 0, tzinfo=UTC).timestamp()
-
-ACCESS = "synthetic-access-token-AAAA"
-REFRESH = "synthetic-refresh-token-BBBB"
-APP_KEY = "synthetic-app-key-CCCC"
-CLIENT = {"clientId": "synthetic-client-id", "clientSecret": "synthetic-client-secret", "appId": "home-app"}
 
 
 class FakeClock:
@@ -83,15 +76,6 @@ class FakeClock:
     def advance(self, seconds: float) -> None:
         self.t += seconds
         self.mono += seconds
-
-
-def fixture(name: str) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads((FIXTURES / name).read_text())
-    return data
-
-
-def ids() -> dict[str, str]:
-    return fixture("ids.json")
 
 
 @pytest.fixture
@@ -175,51 +159,6 @@ class FakeLambda:
             raise RuntimeError("lambda down")
         self.invocations.append({**kwargs, "Payload": json.loads(kwargs["Payload"])})
         return {"StatusCode": 202}
-
-
-def set_client(svc: Services) -> None:
-    svc.secrets.put_json("home-app/hue-client", CLIENT)
-
-
-def set_linked(svc: Services, clock: FakeClock, expires_in: float = 6 * 24 * 3600) -> None:
-    from home_api.clock import iso
-
-    svc.secrets.put_json(
-        "home-app/hue-tokens",
-        {
-            "accessToken": ACCESS,
-            "refreshToken": REFRESH,
-            "accessExpiresAt": iso(clock.now() + expires_in),
-            "refreshExpiresAt": None,
-            "appKey": APP_KEY,
-            "bridgeId": "001788fffe0000aa",
-            "linkedAt": "2026-12-01T10:00:00.000Z",
-        },
-    )
-
-
-CLIP_TYPES = ("light", "room", "device", "grouped_light", "scene", "zigbee_connectivity", "bridge")
-
-
-def _all_resources(request: httpx.Request) -> httpx.Response:
-    """GET /resource as Hue answers it: every type in one list. Built from the per-type mocks, so a test that
-    makes one type fail (or counts its calls) still sees that through the single combined call."""
-    data: list[Any] = []
-    with httpx.Client(base_url=HUE) as client:
-        for rtype in CLIP_TYPES:
-            resp = client.get(
-                f"/route/clip/v2/resource/{rtype}", headers={**dict(request.headers), "x-test-inner": "1"}
-            )
-            if resp.status_code != 200:
-                return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content)
-            data.extend(resp.json().get("data", []))
-    return httpx.Response(200, json={"errors": [], "data": data})
-
-
-def mock_clip(hue: respx.MockRouter) -> None:
-    for rtype in CLIP_TYPES:
-        hue.get(f"/route/clip/v2/resource/{rtype}").respond(200, json=fixture(f"clip_{rtype}.json"))
-    hue.get("/route/clip/v2/resource").mock(side_effect=_all_resources)
 
 
 def event(

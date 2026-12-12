@@ -1,5 +1,6 @@
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
+import { polygonCentroid } from './layout-edit';
 
 /** Hue light archetype → how the lamp is drawn (docs/LIGHT-TYPES.md "Hue"). */
 export function fixtureKindFor(archetype: string): FixtureKind {
@@ -19,12 +20,6 @@ export function matchRooms(layout: HomeLayout, home: HomeState): Map<string, Lay
   for (const r of home.rooms) if (!out.has(r.id)) take(r, layout.rooms.find((lr) => !used.has(lr.id) && !lr.hueRoomId && norm(lr.name) === norm(r.name)));
   for (const r of home.rooms) if (!out.has(r.id)) take(r, layout.rooms.find((lr) => !used.has(lr.id) && !lr.hueRoomId && lr.archetype === r.archetype));
   return out;
-}
-
-export function centroid(poly: [number, number][]): [number, number] {
-  let x = 0, z = 0;
-  for (const [px, pz] of poly) { x += px; z += pz; }
-  return [x / poly.length, z / poly.length];
 }
 
 /**
@@ -63,7 +58,7 @@ export function placeLights(
     if (spare) {
       spare.hueLightId = light.id; linked.add(light.id); changed = true; continue;
     }
-    const [cx, cz] = centroid(room.polygon);
+    const [cx, cz] = polygonCentroid(room.polygon);
     const n = ringCount.get(room.id) ?? 0;
     ringCount.set(room.id, n + 1);
     const angle = n * 2.399963; // golden angle keeps new lamps apart

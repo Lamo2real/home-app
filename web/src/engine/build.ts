@@ -90,7 +90,7 @@ export function disposeObject(o: THREE.Object3D) {
 }
 
 /** A shadow-only twin of a geometry: blocks the sun, is never drawn and never picked. */
-export function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
+function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
   const m = new THREE.Mesh(geo, M.shadowOnly);
   m.castShadow = true;
   m.receiveShadow = false;
@@ -543,13 +543,6 @@ export function placeFurniture(obj: THREE.Object3D, f: Furniture) {
   obj.rotation.y = (finite(f.rotation) ? f.rotation : 0) * DEG;
 }
 
-export function buildFurniture(items: Furniture[]) {
-  const group = new THREE.Group();
-  group.name = 'furniture';
-  for (const f of items) group.add(buildFurnitureItem(f));
-  return group;
-}
-
 // ---------- fixtures ----------
 //
 // Every light type (docs/LIGHT-TYPES.md) gets its own model and its own light. A lamp's group sits
@@ -559,7 +552,7 @@ export function buildFurniture(items: Furniture[]) {
 // chandelier shows its other heads and bulbs as emissive meshes only.
 
 /** A lamp's fields as drawn: defaults filled in, broken or out-of-range values held to their range. */
-export type DrawnFixture = ResolvedFixture & { kind: Fixture['kind'] };
+type DrawnFixture = ResolvedFixture & { kind: Fixture['kind'] };
 
 const clampTo = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -639,7 +632,7 @@ export function aimVector(rotation: number, tilt: number): [number, number, numb
 }
 
 /** A point in the lamp's own frame turned into world axes (still relative to its position). */
-export function turnLocal([x, y, z]: readonly [number, number, number], rotation: number): [number, number, number] {
+function turnLocal([x, y, z]: readonly [number, number, number], rotation: number): [number, number, number] {
   const t = rotation * DEG;
   const c = Math.cos(t), s = Math.sin(t);
   return [x * c + z * s, y, -x * s + z * c];
@@ -685,7 +678,7 @@ export function stripEnds(f: Fixture): [[number, number], [number, number]] {
 }
 
 /** The light source in the lamp's own frame (x along a rail, z the way it faces), relative to its position. */
-export function sourceLocal(d: DrawnFixture): [number, number, number] {
+function sourceLocal(d: DrawnFixture): [number, number, number] {
   const s = d.shade;
   switch (d.kind) {
     case 'ceiling': return [0, -0.08, 0];
@@ -729,7 +722,7 @@ export function aimedPool(sourceHeight: number, tilt: number, halfAngle: number)
 }
 
 /** Floor pool size for the kinds that light all round, metres across (aimed kinds and strips use their own). */
-export const POOL_SIZE: Partial<Record<Fixture['kind'], number>> = {
+const POOL_SIZE: Partial<Record<Fixture['kind'], number>> = {
   ceiling: 3.2, pendant: 2.4, chandelier: 3.6, wall: 1.3, floor_lamp: 2.4, table_lamp: 1.6, bulb: 1.8,
 };
 
@@ -1145,14 +1138,4 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
   const delta = new THREE.Vector3(...turnLocal(src, d.rotation));
   const source = new THREE.Vector3(f.position[0], f.position[1], f.position[2]).add(delta);
   return { fixture: f, group, emitters, shades, light, pool, glows, source, sourceDelta: delta };
-}
-
-export function pointInPolygon([x, z]: [number, number], poly: [number, number][]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i]!;
-    const [xj, zj] = poly[j]!;
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
 }

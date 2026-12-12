@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
 
 FAST_TYPES = ("light", "grouped_light")
-SLOW_TYPES = ("room", "device", "scene", "zigbee_connectivity", "bridge")
 # Hue allows 50 000 cloud calls per app per 24 h. The lights are read in ONE call at most every 6 s: at most
 # 14 400 calls a day even with a window open all day, plus one call a minute for the rest.
 FAST_SECONDS = 6.0

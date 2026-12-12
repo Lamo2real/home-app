@@ -8,13 +8,13 @@ import { playSound } from './sound';
 
 export const SNOOZE_KEY = 'lumen.update.snooze';
 export const SNOOZE_MS = 6 * 60 * 60 * 1000;
-export const CHECK_EVERY_MS = 30 * 60 * 1000;
+const CHECK_EVERY_MS = 30 * 60 * 1000;
 /** sessionStorage: when this tab last reloaded for an update. */
-export const RELOAD_KEY = 'lumen.update.reloadedAt';
+const RELOAD_KEY = 'lumen.update.reloadedAt';
 /** A second update reload within this long is a loop: don't. */
 export const RELOAD_GUARD_MS = 15_000;
 
-export type Snooze = { version: string; until: number; launch: string };
+type Snooze = { version: string; until: number; launch: string };
 
 export function readSnooze(raw: string | null): Snooze | null {
   if (!raw) return null;
@@ -43,7 +43,7 @@ export function mayReload(lastAt: number | null, now: number): boolean {
 
 // ---------- the store ----------
 
-export type UpdateSnapshot = {
+type UpdateSnapshot = {
   /** A new version is waiting and not snoozed: show the pop-up. */
   available: boolean;
   /** A new version is waiting at all. */
@@ -186,7 +186,7 @@ export function snoozeUpdate(now = Date.now()): void {
 }
 
 /** `failed`: nothing could be checked (offline, or no service worker in this browser or window). */
-export type CheckResult = 'available' | 'latest' | 'failed';
+type CheckResult = 'available' | 'latest' | 'failed';
 
 /** Help → Check for updates. A version found (or already waiting) shows the pop-up even if snoozed. */
 export async function checkForUpdates(): Promise<CheckResult> {
@@ -213,7 +213,7 @@ export function getUpdateSnapshot(): UpdateSnapshot {
   return snap;
 }
 
-export function subscribeUpdate(l: () => void): () => void {
+function subscribeUpdate(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
@@ -231,5 +231,3 @@ export function resetUpdatesForTests(): void {
   snap = { available: false, waiting: false, version: null, supported: false };
   listeners.clear();
 }
-
-export const LAUNCH_ID_FOR_TESTS = LAUNCH;

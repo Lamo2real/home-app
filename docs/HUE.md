@@ -1,9 +1,8 @@
 # Philips Hue integration (Remote API, cloud)
 
-> **Verified on hardware: not yet (2026-12-10).** Everything below matches the documented shapes and
-> is unit tested against mocked replies (`api/tests/`, fixtures marked **synthetic**). None of it has
-> been run against a real bridge or the real Hue cloud. Run the checklist at the end, then update this note
-> with the date and what passed.
+> **Status (2026-12-12):** the live app runs against the owner's real Hue. The automated Hue tests were
+> removed on 2026-12-12; Hue is tested by hand with the checklist at the end, and no test can reach the
+> real Hue cloud.
 
 The backend talks to the owner's bridge through the **Hue Remote API**: OAuth2 against
 `api.meethue.com`, then CLIP v2 proxied by the cloud. No local network access is needed, so the
@@ -101,4 +100,3 @@ them on our side. To also revoke access, remove the app at account.meethue.com.
 8. Dragging a slider fast (the app's worst case) never produces a 429 in the logs.
 9. Set `accessExpiresAt` 30 minutes ahead by hand; the next call refreshes, saves a new refresh token, and keeps working.
 10. Decline consent once: the app lands on `/settings?hue=error&reason=access_denied`.
-11. Replace `api/tests/fixtures` with captured replies (ids, bridge id, MAC addresses and names swapped for made-up ones) and keep the tests green.

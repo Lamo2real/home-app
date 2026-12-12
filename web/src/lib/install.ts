@@ -13,7 +13,7 @@ import { playSound } from './sound';
 export type OS = 'windows' | 'mac' | 'linux' | 'chromeos' | 'iphone' | 'ipad' | 'android' | 'unknown';
 export type Browser = 'chrome' | 'edge' | 'firefox' | 'safari' | 'opera' | 'brave' | 'vivaldi' | 'samsung' | 'other';
 /** prompt: the browser has its own install dialog. steps: install by hand from a menu. unsupported: this browser can't. */
-export type CanInstall = 'prompt' | 'steps' | 'unsupported';
+type CanInstall = 'prompt' | 'steps' | 'unsupported';
 export type Platform = { os: OS; browser: Browser; canInstall: CanInstall };
 
 /** The parts of navigator.userAgentData this reads. */
@@ -155,7 +155,7 @@ export function putOnLine(p: Platform): string {
 // ---------- the desktop app (docs/DESKTOP-APP.md) ----------
 
 /** What the Lumen desktop shell tells the page: ` LumenDesktop/<version>` in the user agent, and this. */
-export type DesktopShell = { version: string; os: string };
+type DesktopShell = { version: string; os: string };
 
 declare global {
   interface Window { __LUMEN_DESKTOP__?: { version?: string; os?: string } }
@@ -191,7 +191,7 @@ function currentShell(): DesktopShell | null {
 }
 
 /** A download of the desktop app from this browser: `lumen.install.downloaded` = { os, at }. */
-export type Downloaded = { os: DesktopOS; at: number };
+type Downloaded = { os: DesktopOS; at: number };
 export const DOWNLOADED_KEY = 'lumen.install.downloaded';
 
 export function readDownloaded(raw: string | null): Downloaded | null {
@@ -206,7 +206,7 @@ export function readDownloaded(raw: string | null): Downloaded | null {
 // ---------- install store ----------
 
 /** Chrome's install event (not in the DOM typings). */
-export interface BeforeInstallPromptEvent extends Event {
+interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<unknown>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform?: string }>;
 }
@@ -231,7 +231,7 @@ export type InstallSnapshot = {
   justInstalled: boolean;
 };
 
-export type PromptResult = 'accepted' | 'dismissed' | 'unavailable';
+type PromptResult = 'accepted' | 'dismissed' | 'unavailable';
 
 const INSTALLED_KEY = 'lumen.installed';
 const NOTE_KEY = 'lumen.installedNoteSeen';
@@ -393,7 +393,7 @@ export function subscribeInstall(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-export type UseInstall = InstallSnapshot & { prompt: () => Promise<PromptResult> };
+type UseInstall = InstallSnapshot & { prompt: () => Promise<PromptResult> };
 
 /** { installed, running, platform, canPrompt, dismissed, installedNote, prompt() } */
 export function useInstall(): UseInstall {

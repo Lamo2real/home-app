@@ -73,15 +73,3 @@ export function hexToRgb(hex: string): RGB {
   if (!m) return [1, 1, 1];
   return [parseInt(m[1]!, 16) / 255, parseInt(m[2]!, 16) / 255, parseInt(m[3]!, 16) / 255];
 }
-
-/** CSS colour for a light's swatch, dimmed toward the ground when off. */
-export function lightCss(light: Light): string {
-  return rgbToHex(lightRgb(light));
-}
-
-export function describeColor(light: Light): string {
-  if (!light.on) return 'Off';
-  if (light.colorMode === 'xy') return 'Colour';
-  if (light.mirek) return `${Math.round(mirekToKelvin(light.mirek) / 100) * 100} K`;
-  return 'White';
-}

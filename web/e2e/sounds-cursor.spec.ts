@@ -1,8 +1,8 @@
-import { expect, test, type Locator, type Page, type TestInfo } from './test';
+import { expect, test, type Locator, type Page } from './test';
+import { isPhone, sounds } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
 const cursorOf = (l: Locator) => l.evaluate((el) => getComputedStyle(el).cursor);
 /** The cursor of whatever is under a point (what the owner would see there). */
 const cursorAt = (page: Page, x: number, y: number) =>
@@ -23,7 +23,6 @@ async function recordSounds(page: Page) {
     AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
   });
 }
-const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
 
 test.describe('the cursor is always the default arrow', () => {
   test('buttons, rows, tabs, scene chips and the 3D view', async ({ page }, info) => {
