@@ -963,6 +963,14 @@ def _strict_ok(schema: dict[str, Any], path: str = "$") -> None:
             _strict_ok(sub, f"{path}.{name}")
     if "items" in schema:
         _strict_ok(schema["items"], f"{path}[]")
+    for i, option in enumerate(schema.get("anyOf", [])):
+        _strict_ok(option, f"{path}|{i}")
+    if "enum" in schema:
+        # Bedrock refuses the whole tool when an enum value is not of the declared type: a type list like
+        # ["string", "null"] next to an enum is checked against the first type only, so None is refused.
+        # A nullable enum must be anyOf [enum of strings, null].
+        assert schema.get("type") == "string", f"{path}: an enum must be a plain string type"
+        assert all(isinstance(v, str) for v in schema["enum"]), f"{path}: enum values must be strings"
     for banned in ("minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"):
         assert banned not in schema, f"{path}: {banned}"
 
