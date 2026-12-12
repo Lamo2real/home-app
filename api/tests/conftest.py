@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,33 @@ os.environ.setdefault("POWERTOOLS_SERVICE_NAME", "home-api-test")
 
 from home_api.config import Settings
 from home_api.services import Services, build_services, set_services
+
+# Tests never use the network. Above all they never reach the owner's real Hue lights: Hue allows
+# only 50 000 calls a day for the whole app, and a test that slipped past the mocks could use
+# them up and lock the owner out (it happened on 2026-12-11). Hue is mocked with respx and AWS
+# with moto, so nothing here needs a real connection; one to anywhere but this machine fails.
+_LOCAL = {"127.0.0.1", "::1", "localhost"}
+_real_connect = socket.socket.connect
+_real_connect_ex = socket.socket.connect_ex
+
+
+def _refuse_remote(address: Any) -> None:
+    if isinstance(address, tuple) and address and str(address[0]) not in _LOCAL:
+        raise RuntimeError(f"tests may not use the network (tried {address[0]}); mock it instead")
+
+
+def _local_connect(self: socket.socket, address: Any) -> None:
+    _refuse_remote(address)
+    _real_connect(self, address)
+
+
+def _local_connect_ex(self: socket.socket, address: Any) -> int:
+    _refuse_remote(address)
+    return _real_connect_ex(self, address)
+
+
+socket.socket.connect = _local_connect  # type: ignore[method-assign]
+socket.socket.connect_ex = _local_connect_ex  # type: ignore[method-assign]
 
 FIXTURES = Path(__file__).parent / "fixtures"
 HUE = "https://api.meethue.com"

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from './test';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 

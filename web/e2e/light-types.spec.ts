@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from './test';
 import { mkdirSync } from 'node:fs';
 import type { Fixture, HomeLayout } from '../../shared/contract';
 
