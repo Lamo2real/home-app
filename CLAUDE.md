@@ -6,7 +6,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 - `CONTRACT.md` — **the contract** (v1 to v1.6). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
 - `shared/contract.ts` — TS types for the contract, imported by web (`../../../shared/contract`). The Python mirror is `api/src/home_api/models.py` (pydantic).
 - `PRODUCT.md` — product purpose, users, principles, accessibility. `README.md` — overview and dev quickstart.
-- `docs/` — one spec per feature: HUE, LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
+- `docs/` — one spec per feature: HUE, LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
 - `.github/workflows/` — `ci.yml` (checks: e2e matrix, static, desktop), `deploy.yml` (calls ci, then deploys), `desktop.yml` (builds the installers).
 - `.claude/launch.json` — dev server preview config `web` (port 5173).
 - `review/`, `web/review/`, `web/test-results/`, `*/dist`, `api/build` — gitignored output (e2e screenshots, traces, builds). Ignore them.
@@ -58,11 +58,12 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - `ai.py` — the model calls.
   - `proposals.py` (557) — tool schemas and validation for what the model returns.
   - `scale.py`, `jobs.py`, `worker.py` (the second Lambda entry point), `store.py`, `photos.py` (S3), `pairing.py`, `limits.py`, `jpeg.py`.
+- `daylight/` — lights follow the daylight (docs/DAYLIGHT.md): `model.py` (sun, outdoor lux, weather factor), `plan.py` (per-lamp steps, hands-off), `store.py`, `worker.py` (the scheduled Lambda entry point), `hue_port.py` (its only Hue access, untested on purpose), `status.py`.
 - `tests/` — pytest with moto (AWS) and respx (Hue, Open-Meteo). Files are `test_<area>.py`. `conftest.py` blocks every non-local socket and provides `svc`, `aws`, `clock` (FakeClock), `hue`, `meteo`, `event(...)`, `call(ev)` and `USER`.
 - `build.sh` — packages the Lambda zip.
 
 ## infra/ (Terraform, AWS eu-north-1)
-- `api.tf` (Lambda, API Gateway), `auth.tf` (Cognito), `data.tf` (DynamoDB), `site.tf` (S3 and CloudFront), `import.tf` (import bucket, worker, Bedrock IAM), `locals.tf` (route list, CONTRACT §7), `variables.tf`, `outputs.tf`, `versions.tf`.
+- `api.tf` (Lambda, API Gateway), `daylight.tf` (the 5-minute daylight worker), `auth.tf` (Cognito), `data.tf` (DynamoDB), `site.tf` (S3 and CloudFront), `import.tf` (import bucket, worker, Bedrock IAM), `locals.tf` (route list, CONTRACT §7), `variables.tf`, `outputs.tf`, `versions.tf`.
 - `functions/spa-rewrite.js` — CloudFront Function for SPA rewrites.
 - `bootstrap/main.tf` (748) — one-time owner setup (state bucket, OIDC deploy role).
 - `tests/*.tftest.hcl` and `bootstrap/tests/` — offline plan tests with a mocked provider.

@@ -9,7 +9,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from home_api.errors import ApiError
 from home_api.log import logger
-from home_api.routes import hue, importer, layout, pairing, sky, snap, system
+from home_api.routes import daylight, hue, importer, layout, pairing, sky, snap, system
 from home_api.routes.common import json_response
 
 app = APIGatewayHttpResolver()
@@ -20,6 +20,7 @@ app.include_router(sky.router)
 app.include_router(importer.router)
 app.include_router(pairing.router)
 app.include_router(snap.router)
+app.include_router(daylight.router)
 
 
 def _error(status: int, code: str, message: str) -> Response[str]:

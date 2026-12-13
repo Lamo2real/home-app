@@ -1,5 +1,6 @@
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse, SkyResponse,
+  AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand, MeResponse,
+  SkyResponse,
 } from '../../../shared/contract';
 
 /** Everything the app needs from the outside world. Real (Hue via API) and demo share it. */
@@ -21,6 +22,10 @@ export interface Provider {
    * when the saved layout has no `site` yet (409 `no_site`). Throws ProviderError otherwise.
    */
   getSky(): Promise<SkyResponse | null>;
+  /** Lights follow the daylight (CONTRACT v1.7 `GET /api/daylight`): the settings and how tonight looks. */
+  getDaylight(): Promise<DaylightResponse>;
+  /** `PUT /api/daylight`. */
+  saveDaylight(settings: DaylightSettings): Promise<DaylightResponse>;
 }
 
 export class ProviderError extends Error {

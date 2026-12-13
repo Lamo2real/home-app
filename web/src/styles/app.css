@@ -1495,6 +1495,23 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .sound-toggle[aria-checked='true'] .switch { background: var(--accent); }
 .sound-toggle[aria-checked='true'] .switch::after { transform: translateX(24px); }
 
+/* ---------- Settings → Sun and weather → Lights follow the daylight (docs/DAYLIGHT.md) ---------- */
+.daylight-status { display: grid; gap: 4px; font-size: var(--fs-m); line-height: 1.45; }
+.daylight-more { display: grid; gap: 10px; }
+.daylight-more > .set-label { margin: 8px 0 0; font: 600 var(--fs-m)/1.3 var(--font-display); }
+.daylight-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.daylight-room {
+  width: 100%; min-height: var(--tap); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 8px 14px; text-align: left; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid var(--line);
+  font-weight: 600;
+}
+.daylight-room:hover { border-color: var(--line-strong); }
+.daylight-room[aria-checked='true'] .switch { background: var(--accent); }
+.daylight-room[aria-checked='true'] .switch::after { transform: translateX(20px); }
+.daylight-seg { height: auto; width: 100%; max-width: 420px; background: var(--bg-raised); border: 1px solid var(--line); }
+.daylight-seg .seg { flex: 1; min-height: var(--tap); }
+.sound-toggle:disabled { opacity: 0.6; }
+
 .sound-more { display: grid; gap: 10px; transition: opacity 0.15s; }
 .sound-more[data-off='true'] { opacity: 0.4; filter: grayscale(1); }
 .sound-volume-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
