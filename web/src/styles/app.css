@@ -1826,3 +1826,49 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .piece-sheet .plan-fields { margin-top: 12px; }
 .piece-sheet .insp-foot { gap: 8px; }
 .piece-sheet .insp-foot .btn { min-height: var(--tap); }
+
+/* ---- Light modes (docs/MODES.md): the Scenes page additions and the mode editor ---- */
+.page-head > .page-head-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 10px; }
+.mode-now { min-height: 1.4em; color: var(--accent); }
+.idea-card { border-style: dashed; }
+.idea-plus { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-xs); background: rgba(255, 236, 214, 0.08); position: relative; }
+.mode-backdrop { place-items: stretch center; }
+.mode-editor {
+  width: min(620px, 100%); max-height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
+  border-radius: calc(var(--radius-m) + 1px + var(--pad-card)); background: var(--bg-raised); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow); animation: rise 0.2s var(--ease-out); align-self: center; /* solid: the page must not show through */
+}
+.mode-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: var(--pad-card) var(--pad-card) 8px; }
+.mode-head .icon-btn { width: var(--tap); height: var(--tap); padding: 0; margin-right: -10px; }
+.mode-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--pad-card) 16px; display: grid; gap: 16px; align-content: start; }
+.mode-name { height: var(--tap); font-size: 16px; }
+.mode-capture { height: var(--tap); justify-self: start; }
+.mode-sub { font-size: var(--fs-s); font-weight: 600; color: var(--text-2); margin-bottom: 8px; }
+.mode-seg { display: flex; height: auto; width: 100%; background: rgba(255, 236, 214, 0.05); border: 1px solid var(--line); flex-wrap: wrap; }
+.mode-seg .seg { flex: 1 1 0; min-height: var(--tap); font-size: var(--fs-s); padding: 0 10px; }
+.mode-rooms, .mode-lamps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.mode-group { padding: 14px; border-radius: var(--radius-l); background: rgba(255, 236, 214, 0.04); border: 1px solid var(--line); display: grid; gap: 12px; }
+.mode-room-name { font: 600 var(--fs-m)/1.2 var(--font-display); }
+.mode-lamp { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mode-lamp:first-child { border-top: 0; padding-top: 0; }
+.mode-lamp-name { font-weight: 500; flex: 1; text-align: left; }
+.mode-use { display: flex; align-items: center; gap: 12px; min-height: var(--tap); width: 100%; text-align: left; }
+.mode-use .switch::before { display: none; } /* the whole row is the touch target */
+.mode-use[aria-checked='true'] .switch { background: var(--accent); }
+.mode-use[aria-checked='true'] .switch.small::after { transform: translateX(16px); }
+.mode-target { display: grid; gap: 10px; }
+.mode-field { display: grid; gap: 8px; }
+.mode-field .pf { order: -1; } /* the exact number first, the slider under it */
+.mode-field .pf-input { height: var(--tap); font-size: 16px; }
+.mode-hint { font-size: var(--fs-xs); color: var(--text-3); }
+.mode-foot { padding: 12px var(--pad-card) var(--pad-card); border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.mode-problem { font-size: var(--fs-s); color: var(--text-2); }
+.mode-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.mode-actions .btn { height: var(--tap); padding: 0 16px; }
+.mode-actions .mode-save { min-width: 120px; }
+@media (max-width: 479px) {
+  .mode-backdrop { padding: max(8px, env(safe-area-inset-top)) 0 0; place-items: end stretch; }
+  .mode-editor { width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; align-self: end; }
+  .mode-actions .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .mode-editor { animation: none; } }

@@ -235,12 +235,12 @@ export function DegField({ label, value, onCommit, disabled, help, min, max }: {
 }
 
 /** A whole number in a range (a chandelier's arms, a track's heads). Steps 1; a value outside is made the nearest end. */
-export function IntField({ label, value, min, max, onCommit, disabled, help }: {
-  label: string; value: number; min: number; max: number; onCommit: (v: number, opts: CommitOpts) => void; disabled?: boolean; help?: string;
+export function IntField({ label, value, min, max, onCommit, disabled, help, unit = '' }: {
+  label: string; value: number; min: number; max: number; onCommit: (v: number, opts: CommitOpts) => void; disabled?: boolean; help?: string; unit?: string;
 }) {
   return (
     <NumberField
-      label={label} shown={String(value)} unit="" disabled={disabled} help={help}
+      label={label} shown={String(value)} unit={unit} disabled={disabled} help={help}
       parse={(text) => {
         const t = text.trim().replace(',', '.');
         if (!t || !/^\d*(\.\d+)?$/.test(t) || !/\d/.test(t)) return { ok: false, error: `Type a whole number, like ${min}.` };

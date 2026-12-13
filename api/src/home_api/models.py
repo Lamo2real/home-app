@@ -70,16 +70,36 @@ class LightTarget(_In):
     xy: XY | None = None
 
 
+# CONTRACT v1.8 (docs/MODES.md): a saved scene is an owner's light mode.
+MAX_SCENES = 100
+MODE_NAME_MAX = 40
+MAX_SCENE_TARGETS = 500
+TargetKey = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+def _mode_name(name: str) -> str:
+    name = name.strip()
+    if not 1 <= len(name) <= MODE_NAME_MAX:
+        raise ValueError(f"the name must be 1 to {MODE_NAME_MAX} characters")
+    return name
+
+
+def _never_built_in(built_in: bool) -> bool:
+    if built_in:
+        raise ValueError("only your own modes can be saved, so builtIn must be false")
+    return built_in
+
+
 class AppScene(_In):
     id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
-    name: Annotated[str, Field(min_length=1, max_length=80)]
-    built_in: bool
+    name: Annotated[str, AfterValidator(_mode_name)]
+    built_in: Annotated[bool, AfterValidator(_never_built_in)]
     swatch: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{3,8}$")]
     time_of_day: TimeOfDay | None = None
     default: LightTarget | None = None
     archetypes: dict[RoomArchetype, LightTarget] | None = None
-    rooms: dict[str, LightTarget] | None = None
-    lights: dict[str, LightTarget] | None = None
+    rooms: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
+    lights: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
 
 
 # ---- section 5: layout ------------------------------------------------------------------------------

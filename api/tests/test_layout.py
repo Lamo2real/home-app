@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from home_api.services import Services
 from tests.conftest import USER, call, event
 
@@ -78,3 +80,50 @@ def test_scene_id_mismatch_and_bad_archetype(svc: Services) -> None:
     bad["archetypes"] = {"garage": {"on": True}}
     status, body, _ = call(event("PUT", "/api/scenes/cosy", claims=USER, body=bad))
     assert (status, body["error"]["code"]) == (400, "invalid_request")
+
+
+# ---- CONTRACT v1.8: light modes (docs/MODES.md) ----------------------------------------------------
+def mode(mode_id: str = "cinema", name: str = "Cinema") -> dict[str, Any]:
+    return {
+        "id": mode_id,
+        "name": name,
+        "builtIn": False,
+        "swatch": "#ff9a3c",
+        "default": {"on": True, "brightness": 10, "mirek": 455},
+        "rooms": {"room-1": {"on": True, "brightness": 40, "mirek": 370}},
+        "lights": {"light-tv": {"on": False}},
+    }
+
+
+def test_mode_round_trips_and_renames(svc: Services) -> None:
+    assert call(event("PUT", "/api/scenes/cinema", claims=USER, body=mode()))[:2] == (200, mode())
+    renamed = mode(name="  Film night  ")
+    status, saved, _ = call(event("PUT", "/api/scenes/cinema", claims=USER, body=renamed))
+    assert (status, saved["name"]) == (200, "Film night")  # trimmed
+    assert call(event("GET", "/api/scenes", claims=USER))[1] == {"scenes": [{**mode(), "name": "Film night"}]}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"builtIn": True},
+        {"name": "   "},
+        {"name": "x" * 41},
+        {"default": {"on": True, "brightness": 101}},
+        {"default": {"on": True, "mirek": 152}},
+        {"lights": {"": {"on": False}}},
+        {"lights": {f"l{i}": {"on": False} for i in range(501)}},
+    ],
+)
+def test_mode_refuses_what_it_cannot_store(svc: Services, change: dict[str, Any]) -> None:
+    status, body, _ = call(event("PUT", "/api/scenes/cinema", claims=USER, body={**mode(), **change}))
+    assert (status, body["error"]["code"]) == (400, "invalid_request")
+    assert call(event("GET", "/api/scenes", claims=USER))[1] == {"scenes": []}
+
+
+def test_at_most_100_modes_but_edits_still_save(svc: Services) -> None:
+    for i in range(100):
+        svc.store.put_scene(mode(f"m{i}", f"Mode {i}"))
+    status, body, _ = call(event("PUT", "/api/scenes/one-more", claims=USER, body=mode("one-more")))
+    assert (status, body["error"]["code"]) == (409, "too_many_scenes")
+    assert call(event("PUT", "/api/scenes/m7", claims=USER, body=mode("m7", "Seven")))[0] == 200

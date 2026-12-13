@@ -74,7 +74,7 @@ describe('Scenes page (findings 26, 15)', () => {
     p.home = hueHome([]);
     await render(await store(p), () => createElement(ScenesPage));
     expect(el.textContent).toContain('No rooms or lamps on your bridge yet');
-    const cards = [...el.querySelectorAll<HTMLButtonElement>('button.scene-card')];
+    const cards = [...el.querySelectorAll<HTMLButtonElement>('button.scene-card:not(.idea-card)')];
     expect(cards.length).toBeGreaterThan(0);
     expect(cards.every((b) => b.disabled)).toBe(true);
     expect(buttons(/Save how the lights are now/)[0]!.disabled).toBe(true);
@@ -110,8 +110,13 @@ describe('Scenes page (findings 26, 15)', () => {
   });
 });
 
-describe('Scenes page: deleting a saved scene asks first', () => {
+describe('Scenes page: deleting a saved mode asks first', () => {
   const anyButton = (label: RegExp) => [...document.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''));
+  // Delete lives in the mode editor, opened with the card's pencil.
+  const openDelete = async () => {
+    await act(async () => buttons(/^Change Cozy$/)[0]!.click());
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Delete Cozy')!.click());
+  };
 
   async function withCozy() {
     const p = new FakeHue();
@@ -123,26 +128,28 @@ describe('Scenes page: deleting a saved scene asks first', () => {
 
   it('Cancel keeps the scene; Delete removes it', async () => {
     const { p, s } = await withCozy();
-    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    await openDelete();
     const dialog = document.querySelector('[role="alertdialog"]')!;
-    expect(dialog.textContent).toContain('Delete the scene “Cozy”?');
+    expect(dialog.textContent).toContain('Delete the mode “Cozy”?');
     expect(dialog.textContent).toContain('You can\'t get it back.');
     expect(p.calls.deleteScene ?? 0).toBe(0);
     await act(async () => anyButton(/^Cancel$/)!.click());
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cozy']);
 
-    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull(); // the editor stays open behind
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Delete Cozy')!.click());
     await act(async () => anyButton(/^Delete$/)!.click());
     expect(p.calls.deleteScene).toBe(1);
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(s.get().customScenes).toEqual([]);
   });
 
   it('a failed delete keeps the dialog open and says so', async () => {
     const { p, s } = await withCozy();
     p.onDeleteScene = () => Promise.reject(new ProviderError('network', 'No connection.'));
-    await act(async () => buttons(/^Delete Cozy$/)[0]!.click());
+    await openDelete();
     await act(async () => anyButton(/^Delete$/)!.click());
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('try again');
     expect(s.get().customScenes.map((x) => x.name)).toEqual(['Cozy']);
