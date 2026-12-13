@@ -171,3 +171,24 @@ export type RuntimeConfig = {
   region: string;
   auth: { clientId: string }; // Cognito app client; sign-in calls cognito-idp.<region>.amazonaws.com
 };
+
+// v1.7 — lights follow the daylight (docs/DAYLIGHT.md)
+export type DaylightSettings = {
+  enabled: boolean;          // default false
+  roomIds: string[] | null;  // Hue room ids (HomeState rooms); null = every room
+  brightness: number;        // whole number 20..100: how bright the lamps get when it is fully dark. Default 70
+};
+
+export type DaylightPhase = 'off' | 'no_site' | 'no_hue' | 'waiting' | 'following' | 'done' | 'too_light';
+
+export type DaylightStatus = {
+  phase: DaylightPhase;
+  level: number;             // 0..1, how far into the evening the lamps are
+  startsAt: string | null;   // ISO 8601 UTC, by the forecast
+  darkAt: string | null;     // ISO 8601 UTC, by the forecast
+  weather: 'live' | 'clear_sky';
+  handsOff: string[];        // light ids left alone this evening because the owner changed them
+  lastRunAt: string | null;
+};
+
+export type DaylightResponse = { settings: DaylightSettings; status: DaylightStatus };

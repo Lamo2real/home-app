@@ -11,6 +11,7 @@ from botocore.config import Config
 
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
+from home_api.daylight.store import DaylightStore
 from home_api.hue.cache import HueCache
 from home_api.hue.client import HUE_TIMEOUT, HueClient
 from home_api.hue.tokens import TokenManager
@@ -42,6 +43,7 @@ class Services:
     pairings: PairingStore
     photos: PhotoBucket
     lambdas: LambdaClient
+    daylight: DaylightStore
 
 
 def build_services(
@@ -93,6 +95,7 @@ def build_services(
         pairings=PairingStore(ddb, settings.table_name, clock),
         photos=PhotoBucket(s3, settings.import_bucket),
         lambdas=boto3.client("lambda", region_name=region),
+        daylight=DaylightStore(ddb, settings.table_name, clock),
     )
 
 

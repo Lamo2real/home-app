@@ -342,3 +342,34 @@ class CommandResult(TypedDict):
     target: dict[str, str]
     ok: bool
     error: NotRequired[str]
+
+
+# ---- /api/daylight (CONTRACT.md v1.7, docs/DAYLIGHT.md) -----------------------------------------------
+RoomId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+DaylightPhase = Literal["off", "no_site", "no_hue", "waiting", "following", "done", "too_light"]
+
+
+class DaylightSettings(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    enabled: Annotated[bool, Field(strict=True)] = False
+    room_ids: Annotated[list[RoomId], Field(max_length=100)] | None = None
+    brightness: Annotated[int, Field(ge=20, le=100, strict=True)] = 70
+
+    def out(self) -> dict[str, Any]:
+        return {"enabled": self.enabled, "roomIds": self.room_ids, "brightness": self.brightness}
+
+
+class DaylightStatus(TypedDict):
+    phase: DaylightPhase
+    level: float
+    startsAt: str | None
+    darkAt: str | None
+    weather: Literal["live", "clear_sky"]
+    handsOff: list[str]
+    lastRunAt: str | None
+
+
+class DaylightResponse(TypedDict):
+    settings: dict[str, Any]
+    status: DaylightStatus

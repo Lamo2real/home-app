@@ -19,6 +19,8 @@ locals {
     "PUT /api/scenes/{id}"             = true
     "DELETE /api/scenes/{id}"          = true
     "GET /api/sky"                     = true
+    "GET /api/daylight"                = true
+    "PUT /api/daylight"                = true
     # Layout import (docs/LAYOUT-IMPORT.md "## API"): owner only.
     "GET /api/import"                       = true
     "POST /api/import/scans"                = true

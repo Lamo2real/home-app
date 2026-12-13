@@ -60,6 +60,7 @@ mock_provider "aws" {
   mock_resource "aws_lambda_function" {
     defaults = {
       invoke_arn = "arn:aws:apigateway:eu-north-1:lambda:path/2015-03-31/functions/arn:aws:lambda:eu-north-1:123456789012:function:home-app-api/invocations"
+      arn        = "arn:aws:lambda:eu-north-1:123456789012:function:home-app-api"
     }
   }
   mock_resource "aws_cloudfront_function" {
@@ -96,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 31
+    condition     = length(aws_apigatewayv2_route.routes) == 33
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -106,6 +107,8 @@ run "plan" {
       aws_apigatewayv2_route.routes["GET /api/home"].authorization_type == "JWT",
       aws_apigatewayv2_route.routes["PUT /api/layout"].authorization_type == "JWT",
       aws_apigatewayv2_route.routes["GET /api/sky"].authorization_type == "JWT",
+      aws_apigatewayv2_route.routes["GET /api/daylight"].authorization_type == "JWT",
+      aws_apigatewayv2_route.routes["PUT /api/daylight"].authorization_type == "JWT",
     ])
     error_message = "Only health, the Hue callback and the phone camera may be unauthenticated"
   }

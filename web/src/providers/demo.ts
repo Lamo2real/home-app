@@ -1,8 +1,10 @@
 import type {
-  AppScene, CommandResult, HomeLayout, HomeState, Light, LightCommand, MeResponse, Site, SkyResponse,
+  AppScene, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
+  LightCommand, MeResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
-import { clearSkyDiffuse, clearSkyDirect, sunPosition } from '../lib/sun';
+import { DEFAULT_DAYLIGHT } from '../lib/daylight';
+import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
 import type { Provider } from './types';
 
 /**
@@ -100,6 +102,7 @@ export class DemoProvider implements Provider {
   private layout: HomeLayout = demoHomeLayout();
   private home: HomeState = initialHome(this.layout);
   private scenes: AppScene[] = [];
+  private daylight: DaylightSettings = { ...DEFAULT_DAYLIGHT };
 
   constructor(private latency: [number, number] = [120, 450]) {}
 
@@ -161,9 +164,40 @@ export class DemoProvider implements Provider {
     return this.layout.site ? demoSky(this.layout.site, new Date()) : null;
   }
 
+  async getDaylight(): Promise<DaylightResponse> {
+    await wait(30);
+    return { settings: structuredClone(this.daylight), status: demoDaylight(this.daylight, this.layout.site ?? null, new Date()) };
+  }
+
+  async saveDaylight(settings: DaylightSettings): Promise<DaylightResponse> {
+    this.daylight = structuredClone(settings);
+    return this.getDaylight();
+  }
+
   /** Tests: make a light stop answering. */
   setReachable(id: string, reachable: boolean) {
     const l = this.home.lights.find((x) => x.id === id);
     if (l) l.reachable = reachable;
   }
+}
+
+/**
+ * The demo's daylight status (docs/DAYLIGHT.md): no worker runs in the demo, so it is a rough guess from
+ * today's sunset, from 20 minutes before it to an hour after it.
+ */
+export function demoDaylight(settings: DaylightSettings, site: Site | null, now: Date): DaylightStatus {
+  const status: DaylightStatus = {
+    phase: 'off', level: 0, startsAt: null, darkAt: null, weather: 'live', handsOff: [], lastRunAt: null,
+  };
+  if (!site) return { ...status, phase: 'no_site' };
+  const { sunset } = sunTimes(now, site.lat, site.lon);
+  if (!sunset) return { ...status, phase: settings.enabled ? 'too_light' : 'off' };
+  const start = sunset.getTime() - 20 * 60_000;
+  const dark = sunset.getTime() + 60 * 60_000;
+  const level = Math.min(1, Math.max(0, (now.getTime() - start) / (dark - start)));
+  const phase = !settings.enabled ? 'off' : level >= 1 ? 'done' : level > 0 ? 'following' : 'waiting';
+  return {
+    ...status, phase, level: settings.enabled ? level : 0,
+    startsAt: new Date(start).toISOString(), darkAt: new Date(dark).toISOString(),
+  };
 }

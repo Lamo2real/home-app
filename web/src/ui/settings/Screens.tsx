@@ -15,6 +15,7 @@ import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 import { settingsPath } from './routes';
+import { DaylightSettingsCard } from './Daylight';
 import { SoundSettings } from './Sounds';
 
 export type SettingsProps = { email?: string; onSignOut?: () => void; onSignIn?: () => void };
@@ -270,6 +271,7 @@ export function SunScreen() {
     <>
       <p className="set-lead">Lumen can light your home with the real sun and the real clouds outside. For that it needs to know where your home is, and which way is north.</p>
       {status === 'ready' || status === 'unlinked' ? <LocationSettings /> : <p className="set-help">Loading…</p>}
+      {status === 'ready' || status === 'unlinked' ? <DaylightSettingsCard /> : null}
     </>
   );
 }

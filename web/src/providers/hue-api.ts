@@ -1,5 +1,6 @@
 import type {
-  ApiError, AppScene, CommandResult, HomeLayout, HomeState, LightCommand, MeResponse, SkyResponse,
+  ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand,
+  MeResponse, SkyResponse,
 } from '../../../shared/contract';
 import { ProviderError, type Provider } from './types';
 
@@ -77,4 +78,7 @@ export class HueApiProvider implements Provider {
     try { return await this.call<SkyResponse>('GET', '/sky'); }
     catch (e) { if (e instanceof ProviderError && e.code === 'no_site') return null; throw e; }
   }
+
+  getDaylight() { return this.call<DaylightResponse>('GET', '/daylight'); }
+  saveDaylight(settings: DaylightSettings) { return this.call<DaylightResponse>('PUT', '/daylight', settings); }
 }

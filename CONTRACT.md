@@ -394,3 +394,51 @@ The web app:
 - While a command waits to be confirmed, polls come every 1.5 s (was 700 ms).
 - Each open window still polls for itself; the shared cache makes extra windows and devices cost Hue nothing
   extra (they read the same snapshot).
+
+## v1.7 (2026-12-13) — lights follow the daylight
+
+Spec: `docs/DAYLIGHT.md`. A scheduled worker turns lamps on, a little at a time, as it gets dark outside.
+
+HTTP API (§7), added:
+
+| Method | Path | Body / query | Response |
+| --- | --- | --- | --- |
+| GET | `/api/daylight` | | `DaylightResponse` |
+| PUT | `/api/daylight` | `DaylightSettings` | `DaylightResponse` |
+
+```ts
+type DaylightSettings = {
+  enabled: boolean;          // default false
+  roomIds: string[] | null;  // Hue room ids (HomeState rooms); null = every room. At most 100, each 1..64 chars
+  brightness: number;        // whole number 20..100: how bright the lamps get when it is fully dark. Default 70
+};
+
+type DaylightPhase =
+  | 'off'          // enabled is false
+  | 'no_site'      // the layout has no site
+  | 'no_hue'       // Hue is not linked
+  | 'waiting'      // on, and it is not dark enough yet (or the evening has not started)
+  | 'following'    // the lamps are on their way up
+  | 'done'         // this evening's ramp is finished
+  | 'too_light';   // it does not get dark enough in the next 24 h (midnight sun)
+
+type DaylightStatus = {
+  phase: DaylightPhase;
+  level: number;             // 0..1, how far into the evening the lamps are
+  startsAt: string | null;   // ISO 8601 UTC: when the next (or this) evening's ramp starts, by the forecast
+  darkAt: string | null;     // ISO 8601 UTC: when it reaches level 1, by the forecast
+  weather: 'live' | 'clear_sky';  // clear_sky: no usable weather, the timing assumes a clear sky
+  handsOff: string[];        // light ids left alone this evening because the owner changed them
+  lastRunAt: string | null;  // when the worker last ran
+};
+
+type DaylightResponse = { settings: DaylightSettings; status: DaylightStatus };
+```
+
+Before anything is saved, `GET` answers the defaults (`enabled: false`). `PUT` refuses unknown keys, a
+`brightness` outside 20..100 and a bad `roomIds` with 400 `invalid_request`. Neither route calls Hue.
+
+Backend rules: the worker (`home-app-daylight`, every 5 minutes) only ever sends `on: true`, brightness and
+mirek, never `on: false`; a lamp that was on before it got to it, or that the owner changed after, is left
+alone until the next solar noon. It makes no Hue call outside the evening ramp, none during a Hue back-off
+(v1.6), and at most 400 a UTC day.
