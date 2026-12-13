@@ -100,6 +100,24 @@ function edgeOpenings(l: HomeLayout, roomId: string): EdgeOpening[] {
   return out.slice(0, 64);
 }
 
+/**
+ * Which layout opening each entry of a read's `openings` list is (`planOpening` indexes that list). Taken when the
+ * read starts: a door added later ("Add it", here or in the room next door) shifts the live list, so resolving an
+ * index against it could move the wrong door.
+ */
+export type OpeningRef = { wall: number; layoutWall: number; layoutIndex: number };
+export function openingRefs(l: HomeLayout, roomId: string): OpeningRef[] {
+  return edgeOpenings(l, roomId).map(({ wall, layoutWall, layoutIndex }) => ({ wall, layoutWall, layoutIndex }));
+}
+
+/** The live opening a read's `planOpening` names: through `refs` when given, else by index into the live list. */
+function knownOpening(ops: EdgeOpening[], f: RoomFeature, refs?: readonly OpeningRef[]): EdgeOpening | undefined {
+  if (f.planOpening === null) return undefined;
+  if (!refs) return ops[f.planOpening];
+  const ref = refs[f.planOpening];
+  return ref ? ops.find((o) => o.wall === ref.wall && o.layoutWall === ref.layoutWall && o.layoutIndex === ref.layoutIndex) : undefined;
+}
+
 /** The plan's doors and windows on this room's sides, as a room read sends them (cm). */
 export function roomOpenings(l: HomeLayout, roomId: string): RoomOpeningIn[] {
   return edgeOpenings(l, roomId).map(({ wall, kind, centerCm, widthCm }) => ({ wall, kind, centerCm, widthCm }));
@@ -134,7 +152,7 @@ export type CheckItem =
  * length, or a corner within 0.5° of its angle, is left out (accepting one wall of a rectangle fixes the wall
  * across too); so is a door or window that already sits within 5 cm of where Lumen sees it.
  */
-export function checkItems(l: HomeLayout, roomId: string, check: RoomCheck | null | undefined): CheckItem[] {
+export function checkItems(l: HomeLayout, roomId: string, check: RoomCheck | null | undefined, refs?: readonly OpeningRef[]): CheckItem[] {
   const r = roomOf(l, roomId);
   if (!r || !check) return [];
   const n = r.polygon.length;
@@ -158,7 +176,7 @@ export function checkItems(l: HomeLayout, roomId: string, check: RoomCheck | nul
   for (const f of check.features ?? []) {
     if (f.wall < 0 || f.wall >= n) continue;
     if (f.kind === 'niche') { out.push({ type: 'feature', key: f.id, feature: f, mode: 'niche', moveCm: 0 }); continue; }
-    const known = f.planOpening !== null ? ops[f.planOpening] : undefined;
+    const known = knownOpening(ops, f, refs);
     if (known && known.wall === f.wall) {
       const moveCm = Math.round(f.centerCm - known.centerCm);
       if (Math.abs(moveCm) <= 5 && Math.abs(f.widthCm - known.widthCm) <= 5 && known.kind === f.kind) continue;
@@ -276,7 +294,7 @@ export function applyCornerAngle(l: HomeLayout, roomId: string, corner: number, 
  * "Add it" / "Move it": a door or window Lumen saw. One the plan lacks is added where Lumen saw it (moved to the
  * nearest free stretch if another opening is there); one the plan has is moved and sized. A niche has no edit.
  */
-export function applyFeature(l: HomeLayout, roomId: string, f: RoomFeature): CheckEdit {
+export function applyFeature(l: HomeLayout, roomId: string, f: RoomFeature, refs?: readonly OpeningRef[]): CheckEdit {
   const r = roomOf(l, roomId);
   const e = r ? edgeOf(r, f.wall) : null;
   if (!r || !e || f.kind === 'niche') return { layout: l, ok: false };
@@ -291,7 +309,7 @@ export function applyFeature(l: HomeLayout, roomId: string, f: RoomFeature): Che
     ...(f.kind === 'window' && f.sillCm !== null ? { sill: f.sillCm / 100 } : {}),
     ...(f.headCm !== null ? { head: f.headCm / 100 } : {}),
   };
-  const known = f.planOpening !== null ? edgeOpenings(l, roomId)[f.planOpening] : undefined;
+  const known = knownOpening(edgeOpenings(l, roomId), f, refs);
   if (known && known.wall === f.wall) return result(l, updateOpening(l, known.layoutWall, known.layoutIndex, { at, kind: f.kind, ...opts }));
   return result(l, addOpeningFitted(l, wi, f.kind, at, opts));
 }

@@ -274,6 +274,24 @@ def test_delete_one_and_all(svc: Services) -> None:
     assert svc.imports.room_index() == (set(), set())
 
 
+def test_a_photo_that_leaves_the_room_takes_its_scan_upload_with_it(svc: Services) -> None:
+    """Deleted, replaced or all deleted: the scan upload it was copied from goes too (no 30-day wait)."""
+    scan_id, ids, body = kept(svc, 3)
+    slots = [p["id"] for p in body["photos"]]
+    assert len(objects(svc, f"scans/{scan_id}/photo/")) == 3
+    status, _, _ = call(event("DELETE", f"{BASE}/photos/{slots[0]}", claims=USER))
+    assert status == 200
+    assert objects(svc, f"scans/{scan_id}/photo/") == sorted(f"scans/{scan_id}/photo/{p}.jpg" for p in ids[1:])
+    new = uploads(svc, scan_id, 1, start=9)[0]
+    status, _, _ = call(
+        event("PUT", f"{BASE}/photos/{slots[1]}", claims=USER, body={"scanId": scan_id, "photoId": new})
+    )
+    assert status == 200
+    assert objects(svc, f"scans/{scan_id}/photo/") == sorted(f"scans/{scan_id}/photo/{p}.jpg" for p in (ids[2], new))
+    status, _, _ = call(event("DELETE", f"{BASE}/photos", claims=USER))
+    assert status == 200 and objects(svc, f"scans/{scan_id}/photo/") == []
+
+
 # ---- reading the room again -------------------------------------------------------------------------------------
 def test_read_the_room_from_its_kept_photos(svc: Services) -> None:
     _, ids, _ = kept(svc, 3)

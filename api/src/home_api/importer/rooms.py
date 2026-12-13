@@ -170,12 +170,29 @@ def _drop_files(svc: Services, room_id: str, file_ids: Sequence[str]) -> None:
         logger.warning("room photo clean-up failed", extra={"errorType": type(exc).__name__, "roomId": room_id})
 
 
-def _record(svc: Services, item: KeepItem, dims: tuple[int, int, int], slot_id: str | None = None) -> dict[str, Any]:
+def _drop_sources(svc: Services, room_id: str, recs: Sequence[dict[str, Any]]) -> None:
+    """Best effort: the scan uploads that kept photos were copied from, once those photos leave the room (deleted,
+    replaced, or their room deleted), so a deleted photo does not wait up to 30 days under scans/."""
+    keys = [
+        photos.key(r["scan"], "photo", r["file"])
+        for r in recs
+        if isinstance(r.get("scan"), str) and photos.ID_PATTERN.match(r["scan"]) and FILE_ID.match(str(r["file"]))
+    ]
+    if not keys:
+        return
+    try:
+        svc.photos.delete(keys)
+    except Exception as exc:
+        logger.warning("scan photo clean-up failed", extra={"errorType": type(exc).__name__, "roomId": room_id})
+
+
+def _record(svc: Services, item: KeepItem, dims: tuple[int, int, int], scan_id: str) -> dict[str, Any]:
     from home_api.importer.jobs import new_id
 
     return {
-        "id": slot_id or new_id("k"),
+        "id": new_id("k"),
         "file": item.photo_id,
+        "scan": scan_id,
         "widthPx": dims[0],
         "heightPx": dims[1],
         "bytes": dims[2],
@@ -217,7 +234,10 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
     """Keep uploaded scan photos as this room's photos. `whole`: they become the whole set (a finished tour), in
     this order; else they are added at the end (a photo already kept here is skipped)."""
     _ensure_kept(svc, room_id)
-    dims = {it.photo_id: _check_source(svc, scan_id, it.photo_id) for it in items}  # all pass before any copy
+    # All pass before any copy; checked 8 at a time (60 photos one by one is too slow for the API's time limit).
+    with ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
+        checked = list(pool.map(lambda it: _check_source(svc, scan_id, it.photo_id), items))
+    dims = {it.photo_id: d for it, d in zip(items, checked, strict=True)}
     current = {rec["file"] for rec in _live(svc.imports.get_room(room_id))}
     to_copy = [it.photo_id for it in items if whole or it.photo_id not in current]
     if not whole and len(current) + len(to_copy) > limits.PHOTOS_PER_ROOM:
@@ -226,9 +246,9 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
 
     def change(old: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if whole:
-            return [_record(svc, it, dims[it.photo_id]) for it in items]
+            return [_record(svc, it, dims[it.photo_id], scan_id) for it in items]
         files = {rec["file"] for rec in old}
-        added = [_record(svc, it, dims[it.photo_id]) for it in items if it.photo_id not in files]
+        added = [_record(svc, it, dims[it.photo_id], scan_id) for it in items if it.photo_id not in files]
         if len(old) + len(added) > limits.PHOTOS_PER_ROOM:
             raise ApiError(
                 429, "room_photo_limit", f"This room has {limits.PHOTOS_PER_ROOM} photos. Delete some first."
@@ -242,6 +262,7 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
         raise
     kept_files = {rec["file"] for rec in new}
     _drop_files(svc, room_id, [rec["file"] for rec in old if rec["file"] not in kept_files])
+    _drop_sources(svc, room_id, [rec for rec in old if rec["file"] not in kept_files])
     logger.info("room photos kept", extra={"roomId": room_id, "photos": len(new), "copied": len(to_copy)})
     return view(svc, room_id)
 
@@ -269,16 +290,18 @@ def replace(
         raise ApiError(400, "invalid_request", "That picture is already one of this room's photos.")
     w, h, size = _check_source(svc, scan_id, photo_id)
     _copy_all(svc, room_id, scan_id, [photo_id])
-    replaced: dict[str, str] = {}
+    replaced: dict[str, Any] = {}
 
     def change(old: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
         for rec in old:
             if rec["id"] == slot_id:
                 replaced["file"] = rec["file"]
+                replaced["rec"] = rec
                 rec = {
                     **rec,
                     "file": photo_id,
+                    "scan": scan_id,
                     "widthPx": w,
                     "heightPx": h,
                     "bytes": size,
@@ -297,30 +320,35 @@ def replace(
         _drop_files(svc, room_id, [photo_id])
         raise
     _drop_files(svc, room_id, [replaced["file"]])
+    _drop_sources(svc, room_id, [replaced["rec"]])
     return view(svc, room_id)
 
 
 def delete_one(svc: Services, room_id: str, slot_id: str) -> dict[str, Any]:
-    gone: dict[str, str] = {}
+    gone: dict[str, Any] = {}
 
     def change(old: list[dict[str, Any]]) -> list[dict[str, Any]]:
         keep_ = [r for r in old if r["id"] != slot_id]
         if len(keep_) == len(old):
             raise ApiError(404, "no_photo", NOT_THERE)
-        gone["file"] = next(r["file"] for r in old if r["id"] == slot_id)
+        gone["rec"] = next(r for r in old if r["id"] == slot_id)
+        gone["file"] = gone["rec"]["file"]
         return keep_
 
     if _ensure_kept(svc, room_id) is None:
         raise ApiError(404, "no_photo", NOT_THERE)
     _write(svc, room_id, change)
     _drop_files(svc, room_id, [gone["file"]])
+    _drop_sources(svc, room_id, [gone["rec"]])
     return view(svc, room_id)
 
 
 def delete_all(svc: Services, room_id: str) -> int:
     """Every file of the room (listed, so strays go too), its record and its index entry. The layout stays."""
+    item = svc.imports.get_room(room_id)
     keys = svc.photos.list_keys(f"rooms/{room_id}/") + svc.photos.list_keys(f"gone/{room_id}/")
     deleted = svc.photos.delete(keys)
+    _drop_sources(svc, room_id, item["photos"] if item else [])
     svc.imports.delete_room(room_id)
     svc.imports.room_index_update(room_id, ids=False, gone=False)
     logger.info("room photos deleted", extra={"roomId": room_id, "objects": deleted})
@@ -426,6 +454,7 @@ def _send_away(svc: Services, room_id: str, item: dict[str, Any]) -> None:
         if not svc.imports.set_room_gone(room_id, item["rev"]):
             return  # changed meanwhile: the next save looks again
     _move_files(svc, room_id, [r["file"] for r in item["photos"]], "gone")
+    _drop_sources(svc, room_id, item["photos"])  # Undo brings the room back from gone/, never from a scan
     svc.imports.set_room_moved(room_id)
     logger.info("room photos gone", extra={"roomId": room_id, "photos": len(item["photos"])})
 

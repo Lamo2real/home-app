@@ -12,7 +12,7 @@ import {
   hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
   type ImportInfo, type Job, type KeepPhoto, type PlanResult, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
-import { roomReadBody } from '../../lib/room-check';
+import { openingRefs, roomReadBody, type OpeningRef } from '../../lib/room-check';
 import { keepFromTour } from '../../lib/room-photos';
 import { MAX_SHOTS_PER_ROOM, PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
@@ -385,6 +385,8 @@ export function ImportPage() {
   // Rooms whose photos are kept already (docs/ROOM-PHOTOS.md): a new read of them needs no keep first. Value: the
   // scan their read counts on (null: a read from the room's photos page, outside the flow).
   const kept = useRef(new Map<string, string | null>(gotJob && retakeId ? [[retakeId, null]] : []));
+  // The plan's doors and windows each room read was sent, as layout openings (its answer's planOpening indexes them).
+  const readRefs = useRef(new Map<string, OpeningRef[]>());
 
   /** Follows one room read to its end. */
   const follow = useCallback((roomId: string, started: Promise<Job<RoomResult>>, photoIds: string[], scanId: () => string | null) => {
@@ -441,6 +443,7 @@ export function ImportPage() {
       }
       const body = roomReadBody(store.get().layout, roomId, scanId);
       if (!body) throw new Error("Lumen can't find that room in your plan.");
+      readRefs.current.set(roomId, openingRefs(store.get().layout, roomId));
       return api.readRoom(roomId, body);
     })();
     follow(roomId, started, photoIds, () => scanId);
@@ -695,7 +698,7 @@ export function ImportPage() {
     case 'review':
       body = (
         <>
-          <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper} />
+          <ReviewStep layout={layout} jobs={jobs} openingRefs={(id) => readRefs.current.get(id)} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper} />
         </>
       );
       break;

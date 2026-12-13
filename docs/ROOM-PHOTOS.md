@@ -53,6 +53,10 @@ CONTRACT.md v1.8.
 - There is no expiry under `rooms/`: photos stay until the owner deletes them (one, all of a room) or deletes the
   room. The `scans-30-days` rule still covers every scan file (scratch copies, plans), so a closed tab or an
   abandoned tour still leaves nothing for longer than 30 days.
+- Each kept photo's record remembers the scan it was copied from (`scan`, never sent to the browser). When a photo
+  leaves the room (deleted, replaced, all deleted, or its room taken out of the layout) that scan upload is deleted
+  too, so a photo the owner deleted never waits 30 days under `scans/`. Undo of a deleted room brings the photos
+  back from `gone/`, never from a scan.
 - The bucket stays as it is: private, all public access blocked, SSE-S3, TLS only, CORS PUT from the Lumen origin
   only. Thumbnails and photos are shown with presigned GET URLs (15 minutes, `VIEW_URL_SECONDS = 900`) in plain
   `<img>` tags, which need no CORS.
@@ -605,6 +609,11 @@ enum is `anyOf [ {type: string, enum}, {type: null} ]`, never an enum with a typ
   `addOpeningFitted(l, w, kind, at, { width, sill, head })` where `w = wallAlongEdge` and `at =
   projectOnWall(wall, point on the edge at centerCm)`, metres; with `planOpening`: `updateOpening(l, w, index,
   { at, width, sill, head })`. A `niche` has no op (info only). No wall along the edge: `ok: false`.
+  `planOpening` indexes the openings the read was sent, so the page keeps `openingRefs(l, roomId)` (layout wall
+  and opening index of each) from when the read started and `checkItems` / `applyFeature` resolve through them: a
+  door added meanwhile ("Add it", here or next door) shifts the live list and must never make "Move it" move a
+  different opening.
+- In the review only the newest "Use" shows Undo (the store's Undo takes back the newest layout change).
 - `shiftReviewItems(items, roomBefore, roomAfter)` — after a wall change, proposed furniture and lamps whose
   centre is within `depth / 2 + 0.15 m` of a side that moved move with that side (cm), so the review's furniture
   still stands against the wall.

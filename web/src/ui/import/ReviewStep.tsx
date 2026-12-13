@@ -1,12 +1,13 @@
 import { Check, CircleAlert, Images, Lamp, RotateCcw, Ruler, Sofa, Undo2 } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { FixtureKind, HomeLayout } from '../../../../shared/contract';
 import { FURNITURE_CATALOG, LAMP_KINDS } from '../../lib/catalog';
 import { LIMITS } from '../../lib/layout-edit';
 import { itemLabel, itemSummary, patchItem, reviewItems, roomFlags, type ReviewItem } from '../../lib/import-merge';
 import type { ProposedFurniture, ProposedLamp, RoomMissingPhoto, RoomPhotos } from '../../lib/layoutImport';
 import {
-  applyCornerAngle, applyFeature, applyWallLength, checkItems, checkText, degText, metresText, shiftReviewItems, type CheckEdit, type CheckItem,
+  applyCornerAngle, applyFeature, applyWallLength, checkItems, checkText, degText, metresText, openingRefs, shiftReviewItems, type CheckEdit, type CheckItem,
+  type OpeningRef,
 } from '../../lib/room-check';
 import { confidenceWords, photosUrl, roomPhotosSupported } from '../../lib/room-photos';
 import { playSound } from '../../lib/sound';
@@ -42,6 +43,8 @@ export function ReviewStep(p: {
   notice?: string | null;
   /** Takes the extra photos Lumen asks for (null: the demo). */
   keeper?: Keeper | null;
+  /** The layout openings a room's read was sent, when the page knows them (else taken when its review first shows). */
+  openingRefs?: (roomId: string) => OpeningRef[] | undefined;
 }) {
   const store = useAppStore();
   // Every room that was sent to be read, in plan order. A room being read again stays in its place.
@@ -60,6 +63,7 @@ export function ReviewStep(p: {
   const [used, setUsed] = useState<{ key: string; roomId: string; text: string; items: ReviewItem[] }[]>([]);
   const [took, setTook] = useState<Set<string>>(new Set());
   const [checkError, setCheckError] = useState<string | null>(null);
+  const refsSeen = useRef(new Map<string, OpeningRef[]>());
   const uid = useId();
 
   const roomId = roomIds[ri];
@@ -133,7 +137,9 @@ export function ReviewStep(p: {
   const sure = confidenceWords(check?.confidence);
   const asks = check?.missing ?? [];
   const tookHere = asks.filter((m) => took.has(`${readKey}:${m.id}`));
-  const cards = checkItems(p.layout, roomId, check).filter((it) => !hidden.has(`${readKey}:${it.key}`));
+  if (!refsSeen.current.has(readKey)) refsSeen.current.set(readKey, p.openingRefs?.(roomId) ?? openingRefs(p.layout, roomId));
+  const refs = refsSeen.current.get(readKey);
+  const cards = checkItems(p.layout, roomId, check, refs).filter((it) => !hidden.has(`${readKey}:${it.key}`));
   const usedHere = used.filter((u) => u.roomId === roomId);
   const corners = room.polygon.length;
 
@@ -144,7 +150,7 @@ export function ReviewStep(p: {
     const changed = store.editLayout((l) => {
       edit = it.type === 'wall' ? applyWallLength(l, roomId, it.wall, it.suggestM)
         : it.type === 'corner' ? applyCornerAngle(l, roomId, it.corner, it.suggestDeg)
-          : it.type === 'feature' ? applyFeature(l, roomId, it.feature) : { layout: l, ok: false };
+          : it.type === 'feature' ? applyFeature(l, roomId, it.feature, refs) : { layout: l, ok: false };
       return edit.ok ? edit.layout : l;
     });
     if (!changed || !edit.ok) { setCheckError(CANT_CHANGE_TEXT); playSound('error'); return; }
@@ -160,8 +166,8 @@ export function ReviewStep(p: {
     playSound('success');
   };
   const undoUse = (key: string) => {
-    const u = used.find((x) => x.key === key);
-    if (!u) return;
+    const u = used[used.length - 1];
+    if (!u || u.key !== key) return;
     store.undoLayout();
     setItems((m) => ({ ...m, [u.roomId]: u.items }));
     setUsed((all) => all.filter((x) => x.key !== key));
@@ -238,7 +244,8 @@ export function ReviewStep(p: {
             {usedHere.map((u) => (
               <li key={u.key} className="rp-check rp-check-used" role="status">
                 <p><Check size={16} aria-hidden="true" /> {u.text}</p>
-                <button className="btn large" onClick={() => undoUse(u.key)}><Undo2 size={18} aria-hidden="true" /> Undo</button>
+                {/* Undo takes back the newest layout change, so only the newest "Use" can be undone here. */}
+                {u.key === used[used.length - 1]?.key && <button className="btn large" onClick={() => undoUse(u.key)}><Undo2 size={18} aria-hidden="true" /> Undo</button>}
               </li>
             ))}
           </ul>

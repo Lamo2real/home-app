@@ -5,7 +5,7 @@ import { isRectRoom, type Point } from '../src/lib/layout-edit';
 import type { ReviewItem } from '../src/lib/import-merge';
 import type { RoomCheck, RoomFeature } from '../src/lib/layoutImport';
 import {
-  applyCornerAngle, applyFeature, applyWallLength, checkItems, checkText, edgeLength, interiorAngle, roomOpenings, shiftReviewItems, wallAlongEdge,
+  applyCornerAngle, applyFeature, applyWallLength, checkItems, checkText, edgeLength, interiorAngle, openingRefs, roomOpenings, shiftReviewItems, wallAlongEdge,
 } from '../src/lib/room-check';
 
 const home = (): HomeLayout => structuredClone(demo) as unknown as HomeLayout;
@@ -115,6 +115,24 @@ describe('room check (docs/ROOM-PHOTOS.md)', () => {
     expect(moved.ok).toBe(true);
     expect(moved.layout.walls[4]!.openings![0]!.at).toBeCloseTo(3.2, 9);
     expect(moved.layout.walls[4]!.openings![1]).toEqual(l.walls[4]!.openings![1]);
+  });
+
+  it('"Move it" after an "Add it" still moves the opening the read meant (refs taken when the read started)', () => {
+    const l = home();
+    const refs = openingRefs(l, 'bedroom');
+    const added = applyFeature(l, 'bedroom', feature({ wall: 1, centerCm: 150, widthCm: 100 }), refs).layout;
+    // The new window sits before the wall-3 window in the live list, so index 2 there is now the wall-2 window.
+    expect(roomOpenings(added, 'bedroom').map((o) => o.wall)).toEqual([0, 1, 2, 3]);
+    const move = feature({ id: 'x2', wall: 3, centerCm: 170, widthCm: 120, planOpening: 2 });
+    expect(checkItems(added, 'bedroom', check({ features: [move] }), refs).map((i) => i.type === 'feature' && i.mode)).toEqual(['move']);
+    const moved = applyFeature(added, 'bedroom', move, refs);
+    expect(moved.ok).toBe(true);
+    expect(roomOpenings(moved.layout, 'bedroom')).toEqual([
+      { wall: 0, kind: 'door', centerCm: 300, widthCm: 90 },
+      { wall: 1, kind: 'window', centerCm: 150, widthCm: 100 },
+      { wall: 2, kind: 'window', centerCm: 200, widthCm: 180 },
+      { wall: 3, kind: 'window', centerCm: 170, widthCm: 120 },
+    ]);
   });
 
   it('only asks what is still worth asking, in plain words', () => {
