@@ -151,7 +151,7 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
     processed in EU regions. The owner chose Claude Fable 5.2, `eu.anthropic.claude-fable-5-2` (2026-12-13),
     Anthropic's most capable model, for every read, including the third try after two failed validations.
-    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 10
+    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 20
     photos per room read, so built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
     and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
