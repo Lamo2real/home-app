@@ -6,7 +6,7 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 from pydantic import ValidationError
 
 from home_api.errors import ApiError
-from home_api.models import FIELD_NOT_FOR_KIND, AppScene, HomeLayout, dump
+from home_api.models import FIELD_NOT_FOR_KIND, MAX_SCENES, AppScene, HomeLayout, dump
 from home_api.routes.common import claims, json_body
 from home_api.routes.hue import _ID, _first_error
 from home_api.services import get_services
@@ -53,7 +53,11 @@ def put_scene(scene_id: str) -> dict[str, Any]:
         raise ApiError(400, "invalid_request", _first_error(exc)) from exc
     if scene.id != scene_id:
         raise ApiError(400, "id_mismatch", "The scene id in the path and the body differ.")
-    return get_services().store.put_scene(dump(scene))
+    store = get_services().store
+    ids = {s.get("id") for s in store.list_scenes()}
+    if scene_id not in ids and len(ids) >= MAX_SCENES:
+        raise ApiError(409, "too_many_scenes", f"You can keep at most {MAX_SCENES} modes. Delete one first.")
+    return store.put_scene(dump(scene))
 
 
 @router.delete("/api/scenes/<scene_id>")

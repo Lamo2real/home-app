@@ -65,6 +65,12 @@ export type TimeOfDay = 'sunrise' | 'afternoon' | 'sunset' | 'blue_hour' | 'nigh
 
 export type LightTarget = { on: boolean; brightness?: number; mirek?: number; xy?: XY };
 
+/**
+ * v1.8 (docs/MODES.md): the owner's light modes are custom scenes (`builtIn: false`). The editor writes
+ * `default` (whole home, all the same), `rooms` (Hue room id) and `lights` (Hue light id).
+ */
+export const MODE_LIMITS = { maxModes: 100, nameMax: 40, maxTargets: 500, kelvinMin: 2000, kelvinMax: 6500 } as const;
+
 export type AppScene = {
   id: string;
   name: string;
