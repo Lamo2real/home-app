@@ -1,31 +1,49 @@
-import { CircleAlert, Lamp, RotateCcw, Sofa } from 'lucide-react';
+import { Check, CircleAlert, Images, Lamp, RotateCcw, Ruler, Sofa, Undo2 } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { FixtureKind, HomeLayout } from '../../../../shared/contract';
 import { FURNITURE_CATALOG, LAMP_KINDS } from '../../lib/catalog';
 import { LIMITS } from '../../lib/layout-edit';
 import { itemLabel, itemSummary, patchItem, reviewItems, roomFlags, type ReviewItem } from '../../lib/import-merge';
-import type { ProposedFurniture, ProposedLamp } from '../../lib/layoutImport';
+import type { ProposedFurniture, ProposedLamp, RoomMissingPhoto, RoomPhotos } from '../../lib/layoutImport';
+import {
+  applyCornerAngle, applyFeature, applyWallLength, checkItems, checkText, degText, metresText, shiftReviewItems, type CheckEdit, type CheckItem,
+} from '../../lib/room-check';
+import { confidenceWords, photosUrl, roomPhotosSupported } from '../../lib/room-photos';
+import { playSound } from '../../lib/sound';
+import { navigate, useAppStore } from '../context';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { CmField, DegField } from '../plan/fields';
 import { MiniPlan } from './MiniPlan';
+import { TakePhotoButton, type Keeper } from './RoomPhoneDialog';
 import type { RoomJob } from './TourStep';
 
 const cm = (m: number) => m / 100;
 
+/** Said when an accepted wall, corner or opening could not be changed (the editor refused it). */
+export const CANT_CHANGE_TEXT = 'Lumen could not change that wall. Change it in the Plan.';
+
 /**
  * Step 4 (docs/LAYOUT-IMPORT.md): the furniture and lamps Lumen saw, one room at a time. Everything
  * starts accepted; tap an item to fix it, remove what is wrong, then add the room to the home.
+ * Above them (docs/ROOM-PHOTOS.md "Review additions"): how sure Lumen is, the photos it still needs ("To make
+ * this exact, take these photos:", then Read the room again) and its wall checks ("Use 3.42 m" / "Keep 3.30 m").
  */
 export function ReviewStep(p: {
   layout: HomeLayout;
   jobs: Record<string, RoomJob>;
-  /** Adds the room's items. `false`: not yet (the page asks first, "Retake one room"), so the review stays on this room. */
-  onApply: (roomId: string, items: ReviewItem[]) => false | void;
-  /** Starts a new read of a failed room with the photos it kept. */
+  /** Adds the room's items; `replace`: the owner said yes to "Replace the furniture in …?". */
+  onApply: (roomId: string, items: ReviewItem[], replace: boolean) => void;
+  /** True when adding this room's items replaces what is there (asks first). */
+  needsReplace?: (roomId: string) => boolean;
+  /** Starts a new read of a room with the photos it kept. */
   onRetry: (roomId: string, photoIds: string[]) => void;
   onDone: () => void;
   /** A message about the last room added (some things could not be added). */
   notice?: string | null;
+  /** Takes the extra photos Lumen asks for (null: the demo). */
+  keeper?: Keeper | null;
 }) {
+  const store = useAppStore();
   // Every room that was sent to be read, in plan order. A room being read again stays in its place.
   const roomIds = useMemo(() => p.layout.rooms.map((r) => r.id).filter((id) => p.jobs[id]), [p.layout.rooms, p.jobs]);
   const [ri, setRi] = useState(0);
@@ -36,6 +54,12 @@ export function ReviewStep(p: {
     return edited[id] ?? (j?.status === 'done' ? reviewItems(j.result) : []);
   };
   const [open, setOpen] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ roomId: string; items: ReviewItem[] } | null>(null);
+  // Wall checks answered ("Keep" hides, "Use" shows what changed with Undo), and asks answered, per room read.
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [used, setUsed] = useState<{ key: string; roomId: string; text: string; items: ReviewItem[] }[]>([]);
+  const [took, setTook] = useState<Set<string>>(new Set());
+  const [checkError, setCheckError] = useState<string | null>(null);
   const uid = useId();
 
   const roomId = roomIds[ri];
@@ -47,14 +71,21 @@ export function ReviewStep(p: {
 
   const next = () => {
     setOpen(null);
+    setCheckError(null);
     if (ri + 1 < roomIds.length) setRi(ri + 1); else p.onDone();
   };
   const set = (key: string, fn: (it: ReviewItem) => ReviewItem) =>
     setItems((m) => ({ ...m, [roomId]: (m[roomId] ?? itemsOf(roomId)).map((it) => (it.key === key ? fn(it) : it)) }));
   const add = (all: boolean) => {
     const use = all ? list.map((i) => ({ ...i, accepted: true })) : list;
-    if (p.onApply(roomId, use) === false) return;
+    if (p.needsReplace?.(roomId)) { setConfirm({ roomId, items: use }); return; }
+    p.onApply(roomId, use, false);
     next();
+  };
+  const readAgain = () => {
+    setItems(({ [roomId]: _old, ...rest }) => rest);
+    setCheckError(null);
+    p.onRetry(roomId, job.status === 'failed' ? job.photoIds : []);
   };
 
   const head = (
@@ -84,23 +115,136 @@ export function ReviewStep(p: {
         <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {job.error}</p>
         <p className="imp-help">{job.canRetry ? 'Try again, or add this room\'s furniture and lamps in the Plan.' : 'You can add this room\'s furniture and lamps in the Plan.'}</p>
         <div className="imp-actions">
-          {job.canRetry && job.photoIds.length > 0 && (
-            <button className="btn primary large" onClick={() => { setItems(({ [roomId]: _old, ...rest }) => rest); p.onRetry(roomId, job.photoIds); }}>
+          {job.canRetry && (
+            <button className="btn primary large" onClick={readAgain}>
               <RotateCcw size={18} aria-hidden="true" /> Try again
             </button>
           )}
-          <button className={job.canRetry && job.photoIds.length ? 'btn large' : 'btn primary large'} onClick={next}>Next</button>
+          <button className={job.canRetry ? 'btn large' : 'btn primary large'} onClick={next}>Next</button>
         </div>
       </div>
     );
   }
 
   if (job.status !== 'done') return null;
+  const result = job.result;
+  const readKey = `${roomId}:${job.jobId ?? ''}`;
+  const check = result.check;
+  const sure = confidenceWords(check?.confidence);
+  const asks = check?.missing ?? [];
+  const tookHere = asks.filter((m) => took.has(`${readKey}:${m.id}`));
+  const cards = checkItems(p.layout, roomId, check).filter((it) => !hidden.has(`${readKey}:${it.key}`));
+  const usedHere = used.filter((u) => u.roomId === roomId);
+  const corners = room.polygon.length;
+
+  /** "Use": one undo step through the editor's own ops; the review's furniture moves with a wall that moved. */
+  const use = (it: CheckItem) => {
+    const before = store.get().layout.rooms.find((r) => r.id === roomId);
+    let edit: CheckEdit = { layout: store.get().layout, ok: false };
+    const changed = store.editLayout((l) => {
+      edit = it.type === 'wall' ? applyWallLength(l, roomId, it.wall, it.suggestM)
+        : it.type === 'corner' ? applyCornerAngle(l, roomId, it.corner, it.suggestDeg)
+          : it.type === 'feature' ? applyFeature(l, roomId, it.feature) : { layout: l, ok: false };
+      return edit.ok ? edit.layout : l;
+    });
+    if (!changed || !edit.ok) { setCheckError(CANT_CHANGE_TEXT); playSound('error'); return; }
+    setCheckError(null);
+    const after = store.get().layout.rooms.find((r) => r.id === roomId);
+    const prev = itemsOf(roomId);
+    if (before && after) setItems((m) => ({ ...m, [roomId]: shiftReviewItems(prev, before, after) }));
+    const text = it.type === 'wall' ? `The wall is now ${metresText(it.suggestM)}.`
+      : it.type === 'corner' ? `Corner ${it.corner + 1} is now ${degText(it.suggestDeg)}.`
+        : it.type === 'feature' ? (it.mode === 'add' ? `The ${it.feature.kind} is in.` : `The ${it.feature.kind === 'door' ? 'door' : 'window'} is moved.`) : '';
+    setUsed((u) => [...u, { key: `${readKey}:${it.key}`, roomId, text, items: prev }]);
+    setHidden((h) => new Set(h).add(`${readKey}:${it.key}`));
+    playSound('success');
+  };
+  const undoUse = (key: string) => {
+    const u = used.find((x) => x.key === key);
+    if (!u) return;
+    store.undoLayout();
+    setItems((m) => ({ ...m, [u.roomId]: u.items }));
+    setUsed((all) => all.filter((x) => x.key !== key));
+    setHidden((h) => { const n = new Set(h); n.delete(key); return n; });
+  };
+  const keep = (it: CheckItem) => setHidden((h) => new Set(h).add(`${readKey}:${it.key}`));
+  const markOf = (it: CheckItem) => (it.type === 'corner' ? { corner: it.corner } : { wall: it.type === 'feature' ? it.feature.wall : it.wall });
+  const buttons = (it: CheckItem) => {
+    switch (it.type) {
+      case 'wall': return [`Use ${metresText(it.suggestM)}`, `Keep ${metresText(it.planM)}`];
+      case 'corner': return [`Use ${degText(it.suggestDeg)}`, `Keep ${degText(it.planDeg)}`];
+      case 'feature': return it.mode === 'niche' ? null : [it.mode === 'add' ? 'Add it' : 'Move it', 'No'];
+      default: return null;
+    }
+  };
+  const askLabel = (m: RoomMissingPhoto) => (m.wall !== null ? `Plan of the ${room.name}. Wall ${m.wall + 1} is marked.` : m.corner !== null ? `Plan of the ${room.name}. Corner ${m.corner + 1} is marked.` : `Plan of the ${room.name}.`);
+  const onTook = (m: RoomMissingPhoto) => (_rp: RoomPhotos) => setTook((t) => new Set(t).add(`${readKey}:${m.id}`));
+
   const furniture = list.filter((i): i is Extract<ReviewItem, { type: 'furniture' }> => i.type === 'furniture');
   const lamps = list.filter((i): i is Extract<ReviewItem, { type: 'lamp' }> => i.type === 'lamp');
   return (
     <div className="imp-review">
       {head}
+      {sure && <p className="rp-sure" data-testid="room-sure">{sure}</p>}
+      {asks.length > 0 && (
+        <section className="rp-asks" aria-labelledby={`${uid}-asks`} data-testid="missing-photos">
+          <h2 className="rp-asks-title" id={`${uid}-asks`}>To make this exact, take these photos:</h2>
+          <ol className="rp-ask-list">
+            {asks.map((m) => {
+              const done = took.has(`${readKey}:${m.id}`);
+              return (
+                <li key={m.id} className="rp-ask" data-done={done || undefined}>
+                  <MiniPlan layout={p.layout} room={room} mark={{ wall: m.wall, corner: m.corner }} label={askLabel(m)} />
+                  <div className="rp-ask-say">
+                    <p>{m.text}</p>
+                    {done
+                      ? <p className="rp-ask-done" role="status"><Check size={16} aria-hidden="true" /> You took this one</p>
+                      : p.keeper && <TakePhotoButton keeper={p.keeper} layout={p.layout} room={room} goal={{ kind: 'asks', asks: [m] }} label="Take this photo"
+                        className="btn primary large" onKept={onTook(m)} onError={(t) => setCheckError(t)} />}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="imp-actions">
+            <button className={tookHere.length ? 'btn primary large' : 'btn large'} onClick={readAgain}>
+              <RotateCcw size={18} aria-hidden="true" /> Read the room again
+            </button>
+            {roomPhotosSupported(roomId) && <button className="btn ghost large" onClick={() => navigate(photosUrl(roomId))}><Images size={18} aria-hidden="true" /> See all photos of this room</button>}
+          </div>
+        </section>
+      )}
+      {(cards.length > 0 || usedHere.length > 0) && (
+        <section className="rp-checks" aria-labelledby={`${uid}-checks`} data-testid="wall-checks">
+          <h2 className="rp-asks-title" id={`${uid}-checks`}><Ruler size={18} aria-hidden="true" /> Check the walls</h2>
+          <ul className="rp-check-list">
+            {cards.map((it) => {
+              const b = buttons(it);
+              return (
+                <li key={it.key} className="rp-check" data-testid="wall-check">
+                  <MiniPlan layout={p.layout} room={room} mark={markOf(it)} label={`Plan of the ${room.name} with the part Lumen checked marked.`} />
+                  <div className="rp-ask-say">
+                    <p>{checkText(it, corners)}</p>
+                    {b && (
+                      <div className="imp-actions">
+                        <button className="btn primary large" onClick={() => use(it)}>{b[0]}</button>
+                        <button className="btn large" onClick={() => keep(it)}>{b[1]}</button>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+            {usedHere.map((u) => (
+              <li key={u.key} className="rp-check rp-check-used" role="status">
+                <p><Check size={16} aria-hidden="true" /> {u.text}</p>
+                <button className="btn large" onClick={() => undoUse(u.key)}><Undo2 size={18} aria-hidden="true" /> Undo</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {checkError && <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {checkError}</p>}
       <div className="imp-tour-body">
         <MiniPlan
           layout={p.layout} room={room} label={`Plan of the ${room.name} with what Lumen found`}
@@ -111,8 +255,8 @@ export function ReviewStep(p: {
           lamps={lamps.map((i) => ({ key: i.key, on: i.accepted, selected: open === i.key, at: [cm(i.item.position[0]), cm(i.item.position[2])] }))}
         />
         <div className="imp-tour-side">
-          {job.result.notes && <p className="imp-help">{job.result.notes}</p>}
-          {roomFlags(job.result).map((f, i) => <p key={i} className="notice info"><CircleAlert size={16} aria-hidden="true" /> {f.message}</p>)}
+          {result.notes && <p className="imp-help">{result.notes}</p>}
+          {roomFlags(result).map((f, i) => <p key={i} className="notice info"><CircleAlert size={16} aria-hidden="true" /> {f.message}</p>)}
           {!list.length && <p className="imp-help">Lumen did not see any furniture or lamps here. You can add them in the Plan.</p>}
           <ul className="imp-items" aria-label={`What Lumen found in the ${room.name}`}>
             {list.map((it) => {
@@ -144,6 +288,12 @@ export function ReviewStep(p: {
           </div>
         </div>
       </div>
+      {confirm && (
+        <ConfirmDialog title={`Replace the furniture in ${room.name}?`} confirmLabel="Yes, replace it" cancelLabel="Keep what I have"
+          onConfirm={() => { const c = confirm; setConfirm(null); p.onApply(c.roomId, c.items, true); next(); }} onCancel={() => setConfirm(null)}>
+          <p>The furniture there now goes, and what you picked goes in. Lamps linked to your lights stay. You can undo it.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

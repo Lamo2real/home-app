@@ -4,21 +4,23 @@ import type { RoomArchetype } from '../../../../shared/contract';
 import { ARCHETYPES } from '../../lib/catalog';
 import { afterFile, afterPicture, afterRead, afterScale } from '../../lib/import-flow';
 import { ACCEPT, fileKind, MAX_PDF_PAGES, openPdf, pdfPage, pdfThumbs, reencodeImage, reencodeSvg, type PdfDoc } from '../../lib/import-image';
-import { applyRoomFill, planToLayout, replaceRoomFill, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
+import { applyRoomFill, planToLayout, replaceRoomFill, roomHasFill, type ReviewItem } from '../../lib/import-merge';
 import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, setProposedWallLength, type ScaleLine } from '../../lib/import-scale';
 import { CmField } from '../plan/fields';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
   hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
-  type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
+  type ImportInfo, type Job, type KeepPhoto, type PlanResult, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
-import { PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, type RoomShots } from '../../lib/shot-planner';
+import { roomReadBody } from '../../lib/room-check';
+import { keepFromTour } from '../../lib/room-photos';
+import { MAX_SHOTS_PER_ROOM, PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
 import { PhotoTour } from './PhoneTour';
-import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ReviewStep } from './ReviewStep';
+import { useRoomKeeper } from './RoomPhoneDialog';
 import type { RoomJob } from './TourStep';
 
 type ProposalStep = { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string };
@@ -46,6 +48,12 @@ export function retakeRoomId(search: string): string | null {
   return new URLSearchParams(search).get('room')?.trim() || null;
 }
 
+/** A room read started from the room's photos page, `/plan/import?room=<id>&job=<jobId>` (docs/ROOM-PHOTOS.md): no tour, straight to its result. */
+export function readJobId(search: string): string | null {
+  const id = new URLSearchParams(search).get('job')?.trim();
+  return id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+}
+
 async function toPicture(file: Blob): Promise<Picture> {
   const r = await reencodeImage(file);
   return { ...r, url: URL.createObjectURL(r.blob) };
@@ -65,23 +73,26 @@ export function ImportPage() {
   const layout = useApp((s) => s.layout);
   const ready = useApp((s) => s.status === 'ready');
   const [retakeId] = useState(() => retakeRoomId(location.search));
+  const [gotJob] = useState(() => (retakeId ? readJobId(location.search) : null));
   const retakeRoom = retakeId ? layout.rooms.find((r) => r.id === retakeId) ?? null : null;
   const api = useMemo(() => importApiFor(store.provider), [store]);
   const { backup } = useImportState();
 
   const [info, setInfo] = useState<ImportInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
-  const [step, setStep] = useState<Step>({ id: 'start' });
+  const [step, setStep] = useState<Step>(() => (gotJob ? { id: 'filling' } : { id: 'start' }));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<ScaleLine | null>(null);
   const [cmText, setCmText] = useState('');
-  const [jobs, setJobs] = useState<Record<string, RoomJob>>({});
+  const [jobs, setJobs] = useState<Record<string, RoomJob>>(() => (gotJob && retakeId ? { [retakeId]: { status: 'running' } } : {}));
   const [skippedTour, setSkippedTour] = useState(false);
   const [tour, setTour] = useState<RoomShots[]>([]);
   // One scan per tab (sessionStorage), reused across retries and visits: creating one is free, but a new scan per
   // visit used to look like "too many scans". Made again only when the API says it is gone or a scan cap is hit.
   const scans = useMemo(() => (api ? scanKeeper(api) : null), [api]);
+  // Extra photos Lumen asks for in the review go up on this same scan.
+  const keeper = useRoomKeeper(api, scans);
   const abort = useRef<AbortController | null>(null);
   const uid = useId();
 
@@ -101,6 +112,8 @@ export function ImportPage() {
   const usedUpReads = useCallback(() => setInfo((i) => (i ? { ...i, aiReadsToday: Math.max(i.aiReadsToday, i.limits.aiReadsPerDay) } : i)), []);
   // Retake one room: straight to its photos once the AI is known to be on (no plan steps).
   const perRead = info?.limits.photosPerRoomRead ?? PHOTOS_PER_ROOM_READ;
+  // Photos of one room, added ones included: what the room keeps (the API's photosPerRoom).
+  const perRoom = Math.min(MAX_SHOTS_PER_ROOM, info?.limits.photosPerRoom ?? perRead);
   useEffect(() => {
     if (!retakeId || !ai || step.id !== 'start') return;
     const t = planRoomTour(store.get().layout, retakeId, perRead);
@@ -369,36 +382,75 @@ export function ImportPage() {
 
   // ----- step 3/4: photos, then furniture -----
 
-  const startRoomRead = useCallback((roomId: string, photoIds: string[]) => {
+  // Rooms whose photos are kept already (docs/ROOM-PHOTOS.md): a new read of them needs no keep first. Value: the
+  // scan their read counts on (null: a read from the room's photos page, outside the flow).
+  const kept = useRef(new Map<string, string | null>(gotJob && retakeId ? [[retakeId, null]] : []));
+
+  /** Follows one room read to its end. */
+  const follow = useCallback((roomId: string, started: Promise<Job<RoomResult>>, photoIds: string[], scanId: () => string | null) => {
     if (!api) return;
-    const room = store.get().layout.rooms.find((r) => r.id === roomId);
-    if (!room || !photoIds.length) return;
     setJobs((j) => ({ ...j, [roomId]: { status: 'running' } }));
-    let scanId: string | null = null;
     (async () => {
-      // The scan the photos are on (the newest one when a room's photos straddle two), only its photos.
-      const on = photoScans.current.get(photoIds[photoIds.length - 1]!);
-      scanId = on ?? await ensureScan();
-      const ids = photoIds.filter((id) => (photoScans.current.get(id) ?? scanId) === scanId);
-      const req: RoomReadRequest = {
-        room: { id: room.id, name: room.name, archetype: room.archetype, polygon: room.polygon.map(([x, z]) => [Math.round(x * 1000) / 10, Math.round(z * 1000) / 10] as [number, number]) },
-        ceilingCm: roomCeilingCm(store.get().layout, room.id),
-        photoIds: ids.slice(0, perRead),
-      };
-      const job: Job<RoomResult> = await waitForJob(api, await api.roomRead(scanId, req));
+      const job: Job<RoomResult> = await waitForJob(api, await started);
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
-      setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result! } }));
+      setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result!, jobId: job.id } }));
     })().catch((e) => {
       const code = (e as { code?: string } | null)?.code;
       // Gone (its photos went with it) or out of room reads: the next photos and rooms go on a new scan.
-      if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId);
+      if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId());
       if (code === 'daily_limit') usedUpReads();
-      setJobs((j) => ({
-        ...j,
-        [roomId]: { status: 'failed', error: errorText(e), photoIds, canRetry: code !== 'room_read_limit' && code !== 'daily_limit' && !isNoScan(e) },
-      }));
+      const final = code === 'room_read_limit' || code === 'daily_limit' || code === 'room_daily_limit' || isNoScan(e);
+      setJobs((j) => ({ ...j, [roomId]: { status: 'failed', error: errorText(e), photoIds, canRetry: !final } }));
     });
-  }, [api, ensureScan, perRead, store, scans, errorText, usedUpReads]);
+  }, [api, scans, errorText, usedUpReads]);
+
+  /**
+   * A room's photos are final: they become the room's kept set (taking the place of the old ones), then Lumen reads
+   * the room. A room whose photos are kept already ("Try again", "Read the room again") is only read.
+   */
+  const startRoomRead = useCallback((roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[]) => {
+    if (!api) return;
+    const layoutNow = store.get().layout;
+    const room = layoutNow.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    const known = kept.current.has(roomId);
+    if (!known && !photoIds.length) return;
+    let scanId: string | null = null;
+    const started = (async () => {
+      if (known) {
+        scanId = kept.current.get(roomId) ?? null;
+      } else {
+        const planned = tour.find((t) => t.roomId === roomId)?.shots ?? [];
+        const slots = byShot ?? photoIds;
+        const all = shots ?? withExtras(planned, Math.max(0, slots.length - planned.length), room, slots.length);
+        const list: KeepPhoto[] = byShot ? keepFromTour(all, byShot, planned.length) : keepFromTour(all, photoIds, planned.length);
+        // Each photo is kept from the scan it went up on (a full scan makes a new one mid-tour), in shot order.
+        const current = await ensureScan();
+        const groups: { scanId: string; photos: KeepPhoto[] }[] = [];
+        for (const k of list.slice(0, perRoom)) {
+          const on = photoScans.current.get(k.photoId) ?? current;
+          const last = groups[groups.length - 1];
+          if (last?.scanId === on) last.photos.push(k); else groups.push({ scanId: on, photos: [k] });
+        }
+        for (const [i, g] of groups.entries()) {
+          if (i === 0) await api.setRoomPhotos(roomId, g.scanId, g.photos);
+          else await api.addRoomPhotos(roomId, g.scanId, g.photos);
+        }
+        scanId = groups[groups.length - 1]?.scanId ?? current;
+        kept.current.set(roomId, scanId);
+      }
+      const body = roomReadBody(store.get().layout, roomId, scanId);
+      if (!body) throw new Error("Lumen can't find that room in your plan.");
+      return api.readRoom(roomId, body);
+    })();
+    follow(roomId, started, photoIds, () => scanId);
+  }, [api, store, tour, ensureScan, perRoom, follow]);
+
+  // From the room's photos page: the read is already running.
+  useEffect(() => {
+    if (!api || !gotJob || !retakeId) return;
+    follow(retakeId, api.job<RoomResult>(gotJob), [], () => null);
+  }, [api, gotJob, retakeId, follow]);
 
   const pending = Object.values(jobs).filter((j) => j.status === 'running').length;
   useEffect(() => {
@@ -412,23 +464,24 @@ export function ImportPage() {
   }, [step.id, pending, jobs]);
 
   const [notice, setNotice] = useState<string | null>(null);
-  // Retake: "Replace the furniture in …?" first, then the room's old furniture goes and the new goes in, one undo step.
-  const [confirm, setConfirm] = useState<{ roomId: string; items: ReviewItem[] } | null>(null);
+  // Retake, or a room that has furniture already: "Replace the furniture in …?" first (the review asks), then the
+  // room's old furniture goes and the new goes in, one undo step.
   const [replaced, setReplaced] = useState(false);
-  const replaceRoom = (roomId: string, items: ReviewItem[]) => {
-    setConfirm(null);
-    const { layout: next, added, removed, skipped } = replaceRoomFill(store.get().layout, roomId, items);
-    if (added || removed) { store.editLayout(() => next); setReplaced(true); }
-    setNotice(skipped ? `${skipped} ${skipped === 1 ? 'thing' : 'things'} could not be added. You can add ${skipped === 1 ? 'it' : 'them'} in the Plan.` : null);
-    setStep({ id: 'done' });
-    playSound(skipped ? 'error' : 'success');
-  };
-  const applyRoom = (roomId: string, items: ReviewItem[]): false | void => {
-    if (retakeId) { setConfirm({ roomId, items }); return false; }
+  const needsReplace = useCallback((roomId: string) => !!retakeId || roomHasFill(store.get().layout, roomId), [retakeId, store]);
+  const applyRoom = (roomId: string, items: ReviewItem[], replace: boolean) => {
+    const skippedText = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} could not be added. You can add ${n === 1 ? 'it' : 'them'} in the Plan.`;
+    if (replace) {
+      const { layout: next, added, removed, skipped } = replaceRoomFill(store.get().layout, roomId, items);
+      if (added || removed) { store.editLayout(() => next); setReplaced(true); }
+      setNotice(skipped ? skippedText(skipped) : null);
+      if (retakeId) setStep({ id: 'done' });
+      playSound(skipped ? 'error' : 'success');
+      return;
+    }
     const { layout: next, added, skipped } = applyRoomFill(store.get().layout, roomId, items);
     if (added) store.editLayout(() => next);
     if (skipped) {
-      setNotice(`${skipped} ${skipped === 1 ? 'thing' : 'things'} could not be added. You can add ${skipped === 1 ? 'it' : 'them'} in the Plan.`);
+      setNotice(skippedText(skipped));
       playSound('error');
     } else {
       setNotice(null);
@@ -627,10 +680,10 @@ export function ImportPage() {
     case 'tour':
       body = (
         <>
-        {retakeId && <p className="imp-help imp-retake-tip" data-testid="retake-tip">More photos from different corners give a better result. Lumen looks at up to {perRead} photos of a room.</p>}
+        {retakeId && <p className="imp-help imp-retake-tip" data-testid="retake-tip">More photos from different corners give a better result. Lumen looks at up to {perRead} photos of a room. These new photos take the place of the old ones.</p>}
         <PhotoTour
           layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
-          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan} perRoom={perRead}
+          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan} perRoom={perRoom}
           onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
         />
         </>
@@ -642,13 +695,7 @@ export function ImportPage() {
     case 'review':
       body = (
         <>
-          <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onRetry={startRoomRead} onDone={finish} notice={notice} />
-          {confirm && (
-            <ConfirmDialog title={`Replace the furniture in ${roomName}?`} confirmLabel="Yes, replace it" cancelLabel="Keep what I have"
-              onConfirm={() => replaceRoom(confirm.roomId, confirm.items)} onCancel={() => setConfirm(null)}>
-              <p>The furniture there now goes, and what you picked goes in. Lamps linked to your lights stay. You can undo it.</p>
-            </ConfirmDialog>
-          )}
+          <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper} />
         </>
       );
       break;

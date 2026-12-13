@@ -3,7 +3,8 @@
  * to or read from the backend goes through here, so the screens never build a URL themselves.
  *
  * All AI lengths are centimetres; plan coordinates are `[x, z]` from the top-left of the plan image.
- * The merge into the layout (metres) lives in ./import-merge.ts.
+ * The merge into the layout (metres) lives in ./import-merge.ts. Room photos (kept per room, read again, Lumen's
+ * "take these photos" asks and its wall checks) are docs/ROOM-PHOTOS.md, CONTRACT.md v1.8.
  */
 import type { FixtureKind, RoomArchetype } from '../../../shared/contract';
 import { ProviderError, type Provider } from '../providers/types';
@@ -21,6 +22,10 @@ type ImportLimits = {
   plansPerScan: number;
   photosPerRoomRead: number;
   maxUploadBytes: number;
+  /** v1.8: kept photos of one room (60). Absent from an older API. */
+  photosPerRoom?: number;
+  /** v1.8: reads of one room a UTC day (6). */
+  readsPerRoomPerDay?: number;
 };
 
 type Underlay = { url: string; expiresAt?: string; widthPx: number; heightPx: number; cmPerPx: number; updatedAt?: string };
@@ -113,6 +118,100 @@ export type ProposedLamp = {
   confidence?: number;
 };
 
+// ---------- v1.8: room photos (docs/ROOM-PHOTOS.md "HTTP API") ----------
+
+export type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
+export type RoomShotInfo = {
+  kind: RoomShotKind;
+  /** Metres on the plan, where the owner stood. */
+  stand: [number, number] | null;
+  /** Metres on the plan, what the camera pointed at. */
+  look: [number, number] | null;
+  /** 1..200 chars: the words the tour showed. */
+  text: string;
+};
+export type RoomPhotoSource = 'tour' | 'added' | 'missing';
+export type RoomPhoto = {
+  /** Slot id k_<16 hex>, stable when the photo is replaced. */
+  id: string;
+  url: string;
+  thumbUrl: string;
+  widthPx: number; heightPx: number; bytes: number;
+  takenAt: string;
+  replacedAt: string | null;
+  source: RoomPhotoSource;
+  shot: RoomShotInfo | null;
+  /** The "take this photo" text it answers (source 'missing'). */
+  ask: string | null;
+};
+export type RoomMissingKind = 'wall' | 'corner' | 'closeup' | 'ceiling' | 'floor' | 'window' | 'door' | 'object';
+export type RoomMissingPhoto = {
+  id: string;
+  text: string;
+  kind: RoomMissingKind;
+  /** 0-based outline wall (wall i runs from corner i to corner i + 1), or null. */
+  wall: number | null;
+  corner: number | null;
+};
+export type RoomLastRead = {
+  jobId: string; at: string;
+  status: 'done' | 'failed';
+  confidence: number | null;
+  missing: RoomMissingPhoto[];
+  photosRead: number;
+};
+export type RoomPhotos = {
+  roomId: string;
+  photos: RoomPhoto[];
+  expiresAt: string;
+  lastRead: RoomLastRead | null;
+  reading: { jobId: string } | null;
+  readsToday: number;
+  limits: { photosPerRoom: number; photosPerRead: number; readsPerRoomPerDay: number };
+};
+export type KeepPhoto = {
+  /** p_<16 hex>, uploaded to the scan as kind 'photo'. */
+  photoId: string;
+  shot: RoomShotInfo | null;
+  source: RoomPhotoSource;
+  /** 1..160 chars when source is 'missing'. */
+  ask: string | null;
+};
+export type RoomOpeningIn = { wall: number; kind: 'door' | 'window'; centerCm: number; widthCm: number };
+export type RoomReadBody = {
+  room: { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] };
+  ceilingCm?: number;
+  openings: RoomOpeningIn[];
+  scanId: string | null;
+  slotIds: string[] | null;
+};
+type CheckStatus = 'matches' | 'different' | 'not_seen';
+export type RoomWallCheck = {
+  wall: number; planCm: number; status: CheckStatus;
+  seenCm: number | null; suggestCm: number | null; confidence: number; reason: string;
+};
+export type RoomCornerCheck = {
+  corner: number; planDeg: number; status: CheckStatus;
+  seenDeg: number | null; suggestDeg: number | null; confidence: number;
+};
+export type RoomFeature = {
+  id: string;
+  wall: number; kind: 'door' | 'window' | 'niche';
+  /** From the wall's first corner along the wall to the middle. */
+  centerCm: number;
+  widthCm: number; sillCm: number | null; headCm: number | null;
+  /** Index into the read's openings it corrects, or null (the plan lacks it). */
+  planOpening: number | null;
+  confidence: number;
+};
+export type RoomCheck = {
+  confidence: number | null;
+  missing: RoomMissingPhoto[];
+  walls: RoomWallCheck[];
+  corners: RoomCornerCheck[];
+  features: RoomFeature[];
+};
+
 export type RoomResult = {
   kind: 'room';
   units: 'cm';
@@ -121,12 +220,15 @@ export type RoomResult = {
   lamps: ProposedLamp[];
   flags: Flag[];
   notes?: string;
+  /** v1.8: what Lumen still needs and how the walls compare. Absent on older results: nothing to check. */
+  check?: RoomCheck;
 };
 
 type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 export type Job<R = PlanResult | RoomResult> = {
   id: string;
-  scanId: string;
+  scanId: string | null;
+  roomId?: string | null;
   type: 'plan' | 'room';
   status: JobStatus;
   model?: string;
@@ -158,6 +260,16 @@ export interface ImportApi {
   deletePhotos(scanId: string, includePlan?: boolean): Promise<void>;
   keepUnderlay(scanId: string, photoId: string, cmPerPx: number): Promise<Underlay>;
   deleteUnderlay(): Promise<void>;
+  // v1.8: the photos each room keeps (docs/ROOM-PHOTOS.md).
+  roomPhotos(roomId: string): Promise<RoomPhotos>;
+  /** The whole set, from a tour: these photos take the place of the old ones. */
+  setRoomPhotos(roomId: string, scanId: string, photos: KeepPhoto[]): Promise<RoomPhotos>;
+  /** Added at the end; a photo already kept is skipped. */
+  addRoomPhotos(roomId: string, scanId: string, photos: KeepPhoto[]): Promise<RoomPhotos>;
+  replaceRoomPhoto(roomId: string, slotId: string, scanId: string, photoId: string): Promise<RoomPhotos>;
+  deleteRoomPhoto(roomId: string, slotId: string): Promise<RoomPhotos>;
+  deleteAllRoomPhotos(roomId: string): Promise<number>;
+  readRoom(roomId: string, body: RoomReadBody): Promise<Job<RoomResult>>;
 }
 
 /** What a provider must offer for the import client: an authenticated JSON call to `/api/*`. */
@@ -207,6 +319,14 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
     keepUnderlay: async (scanId, photoId, cmPerPx) =>
       (await api.request<{ underlay: Underlay }>('PUT', '/import/underlay', { scanId, photoId, cmPerPx })).underlay,
     async deleteUnderlay() { await api.request('DELETE', '/import/underlay'); },
+    roomPhotos: (roomId) => api.request<RoomPhotos>('GET', `/import/rooms/${enc(roomId)}/photos`),
+    setRoomPhotos: (roomId, scanId, photos) => api.request<RoomPhotos>('PUT', `/import/rooms/${enc(roomId)}/photos`, { scanId, photos }),
+    addRoomPhotos: (roomId, scanId, photos) => api.request<RoomPhotos>('POST', `/import/rooms/${enc(roomId)}/photos`, { scanId, photos }),
+    replaceRoomPhoto: (roomId, slotId, scanId, photoId) =>
+      api.request<RoomPhotos>('PUT', `/import/rooms/${enc(roomId)}/photos/${enc(slotId)}`, { scanId, photoId }),
+    deleteRoomPhoto: (roomId, slotId) => api.request<RoomPhotos>('DELETE', `/import/rooms/${enc(roomId)}/photos/${enc(slotId)}`),
+    deleteAllRoomPhotos: async (roomId) => (await api.request<{ deleted: number }>('DELETE', `/import/rooms/${enc(roomId)}/photos`)).deleted,
+    readRoom: async (roomId, body) => (await api.request<{ job: Job<RoomResult> }>('POST', `/import/rooms/${enc(roomId)}/read`, body)).job,
   };
 }
 
@@ -265,6 +385,12 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'plan_limit': return 'That is all the plan pictures one scan can take. Try again to start fresh.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
+    // Room photos (docs/ROOM-PHOTOS.md).
+    case 'room_photo_limit': return 'This room has 60 photos. Delete some first.';
+    case 'room_busy': return 'Lumen is reading this room now. Wait for it to finish.';
+    case 'no_photos': return 'This room has no photos yet. Take some first.';
+    case 'room_daily_limit': return 'Lumen has read this room 6 times today. Try again tomorrow.';
+    case 'not_jpeg': return 'That photo could not be used. Take it again.';
     // Why a read failed (the job's error code).
     case 'ai_unreadable': return 'Lumen could not read that. Try a clearer picture.';
     case 'ai_timeout': return 'The AI took too long to answer. Try again.';

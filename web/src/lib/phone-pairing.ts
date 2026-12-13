@@ -104,12 +104,15 @@ export function browserWantsPhone(): boolean {
  * Rooms whose photos are final, so their read can start: every room the phone has moved past, and all of them
  * once it is done (or `all`, when the owner presses Continue). Rooms in `started` are left out.
  */
-export function roomsToRead(view: Pick<PairingView, 'at' | 'done' | 'photos'>, tour: RoomShots[], started: ReadonlySet<number>, all = false): { index: number; roomId: string; photoIds: string[] }[] {
-  const out: { index: number; roomId: string; photoIds: string[] }[] = [];
+export function roomsToRead(view: Pick<PairingView, 'at' | 'done' | 'photos'>, tour: RoomShots[], started: ReadonlySet<number>, all = false): { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[] }[] {
+  const out: { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[] }[] = [];
   tour.forEach((r, i) => {
     if (started.has(i) || !(all || view.done || i < view.at.room)) return;
-    const photoIds = view.photos.filter((p) => p.room === i).sort((a, b) => a.shot - b.shot).map((p) => p.photoId);
-    out.push({ index: i, roomId: r.roomId, photoIds });
+    const mine = view.photos.filter((p) => p.room === i).sort((a, b) => a.shot - b.shot);
+    // `byShot[s]`: the photo of shot `s` (the room's kept set keeps each photo's shot words).
+    const byShot: (string | undefined)[] = [];
+    for (const p of mine) byShot[p.shot] = p.photoId;
+    out.push({ index: i, roomId: r.roomId, photoIds: mine.map((p) => p.photoId), byShot });
   });
   return out;
 }
@@ -153,7 +156,8 @@ export type SnapSession = {
   done: boolean;
   taken: TourAt[];
   expiresAt: string;
-  limits: { maxUploadBytes: number; maxSide: number };
+  /** `maxPhotosPerRoom` (v1.8): photos of one room the phone may send, added ones included (60). */
+  limits: { maxUploadBytes: number; maxSide: number; maxPhotosPerRoom?: number };
 };
 
 interface SnapApi {

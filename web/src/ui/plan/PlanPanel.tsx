@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
@@ -13,6 +13,7 @@ import {
   setFurnitureKind, setOpeningEndGap, setOpeningStartGap, setOpeningWidthFit, setRoomEdgeLength, setWallAngle, setWallLengthKeep, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type WallKeep,
 } from '../../lib/layout-edit';
+import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/room-photos';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -356,6 +357,7 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
 
 function RoomInspector(p: Props & { id: string }) {
   const commit = useCommit(p.store);
+  const photoCount = useRoomPhotoCount(p.id);
   const r = p.layout.rooms.find((x) => x.id === p.id);
   if (!r) return null;
   const id = r.id;
@@ -407,11 +409,16 @@ function RoomInspector(p: Props & { id: string }) {
           </ul>
         </section>
       )}
-      <section className="plan-group" data-testid="retake-room">
-        <h3 className="plan-group-title">Photos</h3>
-        <p className="plan-note">Not happy with the furniture here? Take new photos and Lumen puts it in again. Lamps linked to your lights stay.</p>
-        <button className="btn large plan-retake" onClick={() => navigate(retakeUrl(id))}><Camera size={18} aria-hidden="true" /> Retake photos of this room</button>
-      </section>
+      {roomPhotosSupported(id) && (
+        <section className="plan-group" data-testid="retake-room">
+          <h3 className="plan-group-title">Photos</h3>
+          <p className="plan-note">See every photo of this room, replace one, or add more. Lumen reads the room again from them. Lamps linked to your lights stay.</p>
+          <button className="btn large plan-retake" onClick={() => navigate(photosUrl(id))}>
+            <Images size={18} aria-hidden="true" /> See this room's photos{photoCount ? ` (${photoCount})` : ''}
+          </button>
+          <button className="btn large plan-retake" onClick={() => navigate(retakeUrl(id))}><Camera size={18} aria-hidden="true" /> Take all photos again</button>
+        </section>
+      )}
       <Group title="Look and lights">
         <SelectField<FloorKind | ''> label="Floor" value={r.floor ?? ''} options={[{ value: '', label: 'Default' }, ...FLOORS.map((f) => ({ value: f.id, label: f.label }))]}
           onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { floor: v || null }))} />
@@ -445,7 +452,7 @@ function RoomInspector(p: Props & { id: string }) {
   );
 }
 
-/** "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"). */
+/** "Take all photos again" (docs/LAYOUT-IMPORT.md "Retake one room"). */
 export const retakeUrl = (roomId: string) => `/plan/import?room=${encodeURIComponent(roomId)}`;
 
 const cmSize = (f: { kind: string; size?: [number, number, number] }) => {

@@ -2,7 +2,7 @@ import { Camera, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayoutRoom } from '../../../../shared/contract';
 import { importErrorText, type RoomResult } from '../../lib/layoutImport';
-import { canAddPhoto, extrasTaken, MAX_SHOTS_PER_ROOM, nextShot, roomPhotoIds, roomWord, withExtras, type RoomShots } from '../../lib/shot-planner';
+import { canAddPhoto, extrasTaken, MAX_SHOTS_PER_ROOM, nextShot, roomPhotoIds, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
 import { createPhotoAttempts } from '../../lib/photo-attempt';
 import { playSound } from '../../lib/sound';
 import { isTimeout, PHOTO_TIMEOUT_MS, timed } from '../../lib/timeout';
@@ -15,7 +15,7 @@ import type { Picture } from './PlanImage';
  */
 export type RoomJob =
   | { status: 'running' }
-  | { status: 'done'; result: RoomResult }
+  | { status: 'done'; result: RoomResult; jobId?: string }
   | { status: 'failed'; error: string; photoIds: string[]; canRetry: boolean };
 
 /** A photo in the tour. `url` is empty for one saved earlier that this page has no picture of (after a reload). */
@@ -45,14 +45,15 @@ export function TourStep(p: {
   tour: RoomShots[];
   prepare: (file: Blob) => Promise<Picture>;
   upload: (blob: Blob, at: TourAt) => Promise<string>;
-  onRoomDone: (roomId: string, photoIds: string[]) => void;
+  /** A room's photos are final: their ids in shot order, `byShot[i]` the photo of shot `i`, and the shots (added ones too). */
+  onRoomDone: (roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[]) => void;
   jobs?: Record<string, RoomJob>;
   onFinish: (stoppedEarly: boolean) => void;
   start?: TourAt;
   /** Photos already taken (by the phone), keyed `room:shot`: shown and sent with their room like the rest. */
   given?: Record<string, Taken>;
   onMove?: (at: TourAt) => void;
-  /** The most photos of one room, added ones included (the API's photosPerRoomRead, at most MAX_SHOTS_PER_ROOM). */
+  /** The most photos of one room, added ones included (the API's photosPerRoom, at most MAX_SHOTS_PER_ROOM). */
   perRoom?: number;
 }) {
   const cap = Math.min(MAX_SHOTS_PER_ROOM, p.perRoom ?? MAX_SHOTS_PER_ROOM);
@@ -142,7 +143,8 @@ export function TourStep(p: {
   /** Sends this room's photos to be read. */
   const submit = (from: number) => {
     const ids = roomPhotoIds(taken, from, MAX_SHOTS_PER_ROOM);
-    if (ids.length) p.onRoomDone(current.roomId, ids);
+    const byShot = Array.from({ length: shots.length }, (_, i) => taken[`${from}:${i}`]?.photoId);
+    if (ids.length) p.onRoomDone(current.roomId, ids, byShot, shots);
   };
   const nextRoom = (from: number, send = true) => {
     resume.current = null;

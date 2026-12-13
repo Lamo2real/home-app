@@ -195,6 +195,14 @@ export function replaceRoomFill(base: HomeLayout, roomId: string, items: ReviewI
   return { ...fill, removed, kept: linked.length, already };
 }
 
+/**
+ * True when the room already has things a room read would replace: furniture, or lamps not linked to a light
+ * (docs/ROOM-PHOTOS.md: applying such a room asks "Replace the furniture in …?" first).
+ */
+export function roomHasFill(l: HomeLayout, roomId: string): boolean {
+  return l.furniture.some((f) => f.roomId === roomId) || l.fixtures.some((f) => f.roomId === roomId && !f.hueLightId);
+}
+
 /** An item with one field changed (the review's "tap to fix"). Pure, for the review screen. */
 export function patchItem(it: ReviewItem, patch: Partial<ProposedFurniture> | Partial<ProposedLamp>): ReviewItem {
   return { ...it, item: { ...it.item, ...patch } } as ReviewItem;

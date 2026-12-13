@@ -65,3 +65,88 @@ export function jpegSize(b: Buffer): { w: number; h: number } {
 
 /** Frequencies the app's sounds have set so far (recorded by an init script patching AudioParam). */
 export const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
+
+// ---------- room photos (docs/ROOM-PHOTOS.md), stubbed: every room's kept set lives in this object ----------
+
+type KeptShot = { kind: string; stand: [number, number] | null; look: [number, number] | null; text: string } | null;
+export type KeptPhoto = { id: string; photoId: string; takenAt: string; replacedAt: string | null; source: string; shot: KeptShot; ask: string | null };
+export type StubLastRead = { jobId: string; at: string; status: 'done' | 'failed'; confidence: number | null; missing: unknown[]; photosRead: number };
+type KeepCall = { method: string; roomId: string; scanId?: string; photoIds?: string[]; slotId?: string; photoId?: string; photos?: { photoId: string; source: string; ask: string | null; shot: KeptShot }[] };
+
+/**
+ * The `/api/import/rooms/{id}/photos…` routes of the API, kept in memory. `handle` answers one request (null when
+ * the path is not one of them); a room read (`…/read`) is the spec's own. Photo links point at `bucket`.
+ */
+export function roomPhotoStore(bucket: string) {
+  const rooms = new Map<string, { photos: KeptPhoto[]; lastRead: StubLastRead | null; readsToday: number; reading: { jobId: string } | null }>();
+  const calls: KeepCall[] = [];
+  let n = 0;
+  let clock = Date.parse('2026-12-13T09:00:00.000Z');
+  const now = () => new Date((clock += 60_000)).toISOString();
+  const get = (id: string) => {
+    let r = rooms.get(id);
+    if (!r) { r = { photos: [], lastRead: null, readsToday: 0, reading: null }; rooms.set(id, r); }
+    return r;
+  };
+  const view = (roomId: string) => {
+    const r = get(roomId);
+    return {
+      roomId, expiresAt: '2026-12-13T12:15:00.000Z', lastRead: r.lastRead, reading: r.reading, readsToday: r.readsToday,
+      limits: { photosPerRoom: 60, photosPerRead: 60, readsPerRoomPerDay: 6 },
+      photos: r.photos.map((p) => ({
+        id: p.id, url: `${bucket}/rooms/${roomId}/${p.photoId}.jpg?X-Amz-Signature=test`, thumbUrl: `${bucket}/rooms/${roomId}/${p.photoId}.t.jpg?X-Amz-Signature=test`,
+        widthPx: 1600, heightPx: 1200, bytes: 100_000, takenAt: p.takenAt, replacedAt: p.replacedAt, source: p.source, shot: p.shot, ask: p.ask,
+      })),
+    };
+  };
+  const slot = (photo: { photoId: string; source?: string; ask?: string | null; shot?: KeptShot }): KeptPhoto =>
+    ({ id: `k_${String(++n).padStart(16, '0')}`, photoId: photo.photoId, takenAt: now(), replacedAt: null, source: photo.source ?? 'added', shot: photo.shot ?? null, ask: photo.ask ?? null });
+  const missing = (status: number, code: string, message: string) => ({ status, json: { error: { code, message } } });
+
+  function handle(method: string, path: string, body: unknown): { status: number; json: unknown } | null {
+    const m = path.match(/^\/import\/rooms\/([^/]+)\/photos(?:\/([^/]+))?$/);
+    if (!m) return null;
+    const roomId = decodeURIComponent(m[1]!), slotId = m[2] ? decodeURIComponent(m[2]) : null;
+    const r = get(roomId);
+    const b = (body ?? {}) as { scanId?: string; photos?: KeepCall['photos']; photoId?: string };
+    if (!slotId && method === 'GET') return { status: 200, json: view(roomId) };
+    if (!slotId && (method === 'PUT' || method === 'POST')) {
+      calls.push({ method, roomId, scanId: b.scanId!, photos: b.photos!, photoIds: b.photos!.map((p) => p.photoId) });
+      const fresh = (b.photos ?? []).filter((p) => method === 'PUT' || !r.photos.some((x) => x.photoId === p.photoId)).map(slot);
+      if (method === 'POST' && r.photos.length + fresh.length > 60) return missing(429, 'room_photo_limit', 'This room has 60 photos. Delete some first.');
+      r.photos = method === 'PUT' ? fresh : [...r.photos, ...fresh];
+      return { status: 200, json: view(roomId) };
+    }
+    if (!slotId && method === 'DELETE') {
+      calls.push({ method, roomId });
+      const deleted = r.photos.length;
+      rooms.delete(roomId);
+      return { status: 200, json: { deleted } };
+    }
+    const at = r.photos.findIndex((p) => p.id === slotId);
+    if (at < 0) return missing(404, 'no_photo', 'That photo is not there any more.');
+    if (method === 'PUT') {
+      calls.push({ method, roomId, slotId: slotId!, scanId: b.scanId!, photoId: b.photoId! });
+      r.photos[at] = { ...r.photos[at]!, photoId: b.photoId!, replacedAt: now() };
+      return { status: 200, json: view(roomId) };
+    }
+    if (method === 'DELETE') {
+      calls.push({ method, roomId, slotId: slotId! });
+      r.photos.splice(at, 1);
+      return { status: 200, json: view(roomId) };
+    }
+    return null;
+  }
+
+  return {
+    rooms, calls, view, handle, now,
+    /** The photo ids a room keeps, in order. */
+    photoIds: (roomId: string) => get(roomId).photos.map((p) => p.photoId),
+    /** Seeds a room with photos and a last read. */
+    seed(roomId: string, photos: { photoId: string; source?: string; ask?: string | null; shot?: KeptShot }[], lastRead: StubLastRead | null = null) {
+      const r = get(roomId);
+      r.photos = photos.map(slot);
+      r.lastRead = lastRead;
+    },
+  };
+}

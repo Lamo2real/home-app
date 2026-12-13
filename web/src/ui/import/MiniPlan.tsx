@@ -28,11 +28,19 @@ export function MiniPlan(p: {
   shot?: Shot;
   furniture?: { key: string; f: Pick<Furniture, 'position' | 'rotation' | 'size'>; on: boolean; selected?: boolean }[];
   lamps?: { key: string; at: Point; on: boolean; selected?: boolean }[];
+  /** One side (wall i runs from corner i to corner i + 1) or one corner of the room to mark (docs/ROOM-PHOTOS.md). */
+  mark?: { wall?: number | null; corner?: number | null };
   label: string;
 }) {
   const poly = p.room.polygon as Point[];
   const s = p.shot;
+  // An added photo has no place to stand; one of Lumen's asks ("take this photo") has one.
+  const placed = s && (s.kind !== 'extra' || s.stand[0] !== s.look[0] || s.stand[1] !== s.look[1]);
   const arrow = s && s.kind !== 'ceiling' ? arrowPath(s.stand, s.look) : null;
+  const n = poly.length;
+  const mw = p.mark?.wall, mc = p.mark?.corner;
+  const markWall = mw !== null && mw !== undefined && mw >= 0 && mw < n ? [poly[mw]!, poly[(mw + 1) % n]!] as const : null;
+  const markCorner = mc !== null && mc !== undefined && mc >= 0 && mc < n ? poly[mc]! : null;
   return (
     <svg className="imp-mini" viewBox={viewBoxFor(poly)} role="img" aria-label={p.label} preserveAspectRatio="xMidYMid meet">
       {p.layout.rooms.filter((r) => r.id !== p.room.id).map((r) => (
@@ -53,7 +61,9 @@ export function MiniPlan(p: {
       {p.lamps?.map(({ key, at, on, selected }) => (
         <circle key={key} cx={at[0]} cy={at[1]} r={0.14} className="imp-mini-lamp" data-on={on} data-selected={selected || undefined} />
       ))}
-      {s && s.kind !== 'extra' && (
+      {markWall && <line x1={markWall[0][0]} y1={markWall[0][1]} x2={markWall[1][0]} y2={markWall[1][1]} className="imp-mini-mark" />}
+      {markCorner && <circle cx={markCorner[0]} cy={markCorner[1]} r={0.3} className="imp-mini-mark-corner" />}
+      {s && placed && (
         <g className="imp-mini-shot">
           {arrow && <path d={arrow} className="imp-mini-arrow" />}
           <circle cx={s.stand[0]} cy={s.stand[1]} r={0.26} className="imp-mini-halo" />
