@@ -443,7 +443,34 @@ mirek, never `on: false`; a lamp that was on before it got to it, or that the ow
 alone until the next solar noon. It makes no Hue call outside the evening ramp, none during a Hue back-off
 (v1.6), and at most 400 a UTC day.
 
-## v1.8 (2026-12-13) — every room keeps its photos
+## v1.8 (2026-12-13) — light modes
+
+Spec: `docs/MODES.md`. The owner makes, names, edits and deletes their own light **modes** (Cinema, Reading,
+Deep work, …) and switches to one with a tap. A mode is a custom `AppScene` (§4) with `builtIn: false`, stored
+through the existing `/api/scenes` routes (§7). No new route and no new field.
+
+What the mode editor writes (readers still accept every §4 field):
+- `default`: "Whole home, all the same": every lamp, rooms or not, gets this one target.
+- `rooms`: Hue room id (`HomeState` `Room.id`) → one target for the whole room.
+- `lights`: Hue light id → a target for that lamp. A room or lamp in neither map is left alone.
+- `swatch`: the colour of the mode's main warmth, for the card. `timeOfDay` is not set.
+- Warmth is shown as Kelvin, 2000..6500 K, and stored as mirek `round(1 000 000 / K)` clamped to 153..500.
+
+`PUT /api/scenes/{id}`, added rules (400 `invalid_request` unless said otherwise):
+- `builtIn` must be `false`.
+- `name` is trimmed and must then be 1..40 characters.
+- `rooms` and `lights` have at most 500 entries each, keys 1..64 characters.
+- At most 100 saved modes: saving a new id when 100 exist is 409 `too_many_scenes`. Saving an existing id
+  (an edit or rename) is always allowed.
+
+Applying (app side, §4 unchanged otherwise): a lamp that already shows its target (§3 tolerances) gets no
+command; a room whose lamps all resolve to one target gets one `grouped_light` command, or none when all its
+lamps already show it. Every command carries `transitionMs: 600`. The mode whose every resolved lamp shows its
+target is the active one.
+
+Modes belong to the household (home `default`, §7), so every signed-in device sees the same modes.
+
+## v1.9 (2026-12-13) — every room keeps its photos
 
 Spec: `docs/ROOM-PHOTOS.md` (it extends docs/LAYOUT-IMPORT.md). Every room keeps its photos in the private import
 bucket until the owner deletes them or the room; any one can be replaced, deleted or added to, and the room read

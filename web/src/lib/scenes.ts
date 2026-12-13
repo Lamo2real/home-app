@@ -93,8 +93,22 @@ export type ScenePlan = { commands: LightCommand[]; expected: Map<string, LightT
 /**
  * Turn a scene into commands. When every light in a room resolves to the same target
  * and the room has a grouped light, send one grouped command (gentle on the bridge).
+ * With `shown` (the home as it will be once pending commands land), lamps already there are skipped.
  */
-export function planScene(scene: AppScene, home: HomeState, roomId: string | null = null): ScenePlan {
+export function planScene(scene: AppScene, home: HomeState, roomId: string | null = null, shown?: HomeState): ScenePlan {
+  const plan = planAll(scene, home, roomId);
+  if (!shown) return plan;
+  // CONTRACT v1.8: a lamp already showing its target needs no call (the Hue budget is shared).
+  const now = new Map(shown.lights.map((l) => [l.id, l]));
+  const done = (id: string) => { const l = now.get(id); const t = plan.expected.get(id); return !!l && !!t && matches(l, t); };
+  const commands = plan.commands.filter((c) => c.target.type === 'light'
+    ? !done(c.target.id)
+    : !(home.rooms.find((r) => r.groupedLightId === c.target.id)?.lightIds ?? []).every(done));
+  const expected = new Map([...plan.expected].filter(([id]) => !done(id)));
+  return { commands, expected };
+}
+
+function planAll(scene: AppScene, home: HomeState, roomId: string | null): ScenePlan {
   const commands: LightCommand[] = [];
   const expected = new Map<string, LightTarget>();
   const rooms = roomId ? home.rooms.filter((r) => r.id === roomId) : home.rooms;

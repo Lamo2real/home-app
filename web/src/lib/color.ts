@@ -73,3 +73,23 @@ export function hexToRgb(hex: string): RGB {
   if (!m) return [1, 1, 1];
   return [parseInt(m[1]!, 16) / 255, parseInt(m[2]!, 16) / 255, parseInt(m[3]!, 16) / 255];
 }
+
+// ---- Mode editor warmth (docs/MODES.md "Warmth"): Kelvin on screen, mirek in the contract ----------------
+export const KELVIN_MIN = 2000;
+export const KELVIN_MAX = 6500;
+
+/** A Kelvin the owner typed or slid, kept inside 2000..6500 and whole. */
+export const clampKelvin = (kelvin: number) => Math.round(clamp(Number.isFinite(kelvin) ? kelvin : 2700, KELVIN_MIN, KELVIN_MAX));
+
+/** Kelvin to the contract's mirek 153..500 (CONTRACT.md §1). */
+export const kelvinToContractMirek = (kelvin: number) => Math.round(clamp(1_000_000 / clampKelvin(kelvin), 153, 500));
+
+/**
+ * A stored mirek back to the Kelvin shown: to the nearest 10 K below 4000 K (370 mirek reads 2700 K, not 2703 K)
+ * and 50 K above, where one mirek is already 20..40 K, so a typed 5500 K reads 5500 K again.
+ */
+export function mirekToShownKelvin(mirek: number): number {
+  const k = 1_000_000 / clamp(mirek, 153, 500);
+  const step = k < 4000 ? 10 : 50;
+  return clampKelvin(Math.round(k / step) * step);
+}

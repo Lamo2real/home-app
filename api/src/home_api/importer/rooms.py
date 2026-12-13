@@ -75,7 +75,7 @@ def current_read(svc: Services, room_id: str, item: dict[str, Any] | None) -> st
 
 
 def view(svc: Services, room_id: str) -> dict[str, Any]:
-    """`RoomPhotos` (CONTRACT.md v1.8): every kept photo with two 15-minute links, the last read, a read now."""
+    """`RoomPhotos` (CONTRACT.md v1.9): every kept photo with two 15-minute links, the last read, a read now."""
     item = svc.imports.get_room(room_id)
     now = svc.clock.now()
     job_id = current_read(svc, room_id, item)

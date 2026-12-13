@@ -18,7 +18,7 @@ The owner chose:
 
 This spec extends docs/LAYOUT-IMPORT.md (the scan, the photo tour, the phone camera, room reads, the
 review and "Retake one room"). Everything there still holds unless this file says otherwise. The HTTP API is
-CONTRACT.md v1.8.
+CONTRACT.md v1.9.
 
 ## Words used here
 
@@ -168,7 +168,7 @@ Lambda runtime is Amazon Linux 2023, glibc 2.34); every other locked wheel is ol
 --strict` passes with Pillow's own type hints; `ruff` unchanged. The worker's memory goes from 1024 to 1536 MB
 (Lambda CPU grows with memory: 60 decodes and encodes in a few seconds).
 
-## HTTP API (CONTRACT.md v1.8)
+## HTTP API (CONTRACT.md v1.9)
 
 All owner-only (Cognito), new router `api/src/home_api/routes/rooms.py`, mounted in `app.py`. Errors are always
 `{"error":{"code":"snake_case","message":"Plain sentence."}}` raised as `ApiError`. Every route checks the
@@ -178,7 +178,7 @@ photos."). Times are ISO 8601 UTC.
 Shared types (TypeScript in `shared/contract.ts`, the same JSON in Python):
 
 ```ts
-// v1.8 — room photos (docs/ROOM-PHOTOS.md)
+// v1.9 — room photos (docs/ROOM-PHOTOS.md)
 export type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
 export type RoomShotInfo = {
   kind: RoomShotKind;
@@ -545,7 +545,7 @@ enum is `anyOf [ {type: string, enum}, {type: null} ]`, never an enum with a typ
 
 ### Types and client (`web/src/lib/layoutImport.ts`)
 
-- Imports the v1.8 types from `shared/contract.ts`; `RoomResult` gains `check?: RoomCheck`; `Job` gets
+- Imports the v1.9 types from `shared/contract.ts`; `RoomResult` gains `check?: RoomCheck`; `Job` gets
   `scanId: string | null` and `roomId?: string | null`.
 - `ImportApi` gains:
   ```ts
@@ -764,7 +764,7 @@ Two disjoint sets of files, so two people can work at once. The shared types in 
 exactly the ones above; the web set only imports them.
 
 **Set 1: API, infra, contract**
-- `CONTRACT.md` (v1.8 addendum, dated 2026-12-13, first), `shared/contract.ts` (the v1.8 types above),
+- `CONTRACT.md` (v1.9 addendum, dated 2026-12-13, first), `shared/contract.ts` (the v1.9 types above),
   `docs/LAYOUT-IMPORT.md` (Bucket, Cost guards, Limits table, "Retake one room": photos kept, the new routes)
 - `api/pyproject.toml`, `api/uv.lock` (pillow), `api/build.sh` (`aarch64-manylinux_2_28`)
 - `api/src/home_api/models.py` (`ROOM_ID_PATTERN`, `RoomShotKind`, mirroring the contract)

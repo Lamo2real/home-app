@@ -1,11 +1,16 @@
-import { Check, Images, Plus, Power, Trash2 } from 'lucide-react';
+import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { Room } from '../../../shared/contract';
+import type { AppScene, Room } from '../../../shared/contract';
+import { MODE_LIMITS } from '../../../shared/contract';
+import {
+  describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
+} from '../lib/modes';
 import { matchRooms } from '../lib/placement';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { ModeEditor } from './ModeEditor';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 
 // ---------- Rooms ----------
@@ -128,27 +133,61 @@ function RoomPanel({ room }: { room: Room }) {
   );
 }
 
-// ---------- Scenes ----------
+// ---------- Scenes and light modes (docs/MODES.md) ----------
+
+type Editing = { draft: ModeDraft; saved: boolean };
 
 export function ScenesPage() {
   const store = useAppStore();
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
-  useApp((s) => s.customScenes);
+  const custom = useApp((s) => s.customScenes);
+  const layout = useApp((s) => s.layout);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
   const [scope, setScope] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
-  // Deleting a saved scene asks first: it can't be brought back (the bridge forgets it).
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
+  // Deleting a saved mode asks first: it can't be brought back.
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const scenes = store.scenes;
+  const builtIn = scenes.filter((s) => s.builtIn);
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
+  const activeName = scenes.find((s) => s.id === active)?.name;
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
   const scopeName = scope ? home?.rooms.find((r) => r.id === scope)?.name : 'Whole home';
   // Scenes need lamps to act on; without them every card would silently do nothing.
   const hasLights = !!home && (scope ? home.lights.some((l) => l.roomId === scope) : home.lights.length > 0);
+  const ideas = openSuggestions(custom);
+  const full = custom.length >= MODE_LIMITS.maxModes;
+
+  const save = async (draft: ModeDraft) => {
+    setSaving(true);
+    const ok = await store.saveCustomScene(sceneFromDraft(draft)); // Droplet when saved, Step down if not
+    setSaving(false);
+    if (ok) setEditing(null);
+  };
+
+  const card = (s: AppScene, meta: string) => (
+    <div key={s.id} className="scene-cell">
+      <button className="scene-card" style={{ ['--sw' as string]: s.swatch }} aria-pressed={active === s.id}
+        disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
+        <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
+        <span>
+          <span className="scene-card-name" style={{ display: 'block' }}>{s.name}</span>
+          <span className="scene-card-meta">{active === s.id ? 'Showing now' : meta}</span>
+        </span>
+      </button>
+      {!s.builtIn && home && (
+        <button className="btn small ghost card-actions"
+          aria-label={`Change ${s.name}`} onClick={() => setEditing({ draft: draftFromScene(s, home), saved: true })}><Pencil size={16} /></button>
+      )}
+    </div>
+  );
 
   return (
     <div className="page">
@@ -157,8 +196,13 @@ export function ScenesPage() {
           <div>
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
+            <p className="page-sub mode-now" role="status">{activeName ? `Showing now: ${activeName}` : ''}</p>
           </div>
-          <button className="btn" onClick={() => setNaming('')} disabled={!hasLights}><Plus size={16} /> Save how the lights are now</button>
+          <div className="page-head-actions">
+            <button className="btn primary" disabled={!home || full}
+              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={16} /> New mode</button>
+            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={16} /> Save how the lights are now</button>
+          </div>
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">
@@ -176,7 +220,7 @@ export function ScenesPage() {
               if (!name) return;
               if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
             }}>
-            <input className="input" autoFocus placeholder={`Name this scene for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={40} />
+            <input className="input" autoFocus placeholder={`Name this mode for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
             <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={16} /> Save</button>
             <button className="btn ghost" type="button" onClick={() => setNaming(null)}>Cancel</button>
           </form>
@@ -186,28 +230,79 @@ export function ScenesPage() {
           : !home ? <div className="empty">Loading your lights…</div>
           : !hasLights && <NoLamps room={!!scope} />}
 
-        <div className="scene-grid">
-          {scenes.map((s) => (
-            <div key={s.id} className="scene-cell">
-              <button className="scene-card" style={{ ['--sw' as string]: s.swatch }} aria-pressed={active === s.id}
-                disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-                <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
-                <span>
-                  <span className="scene-card-name" style={{ display: 'block' }}>{s.name}</span>
-                  <span className="scene-card-meta">{active === s.id ? 'Showing now' : s.builtIn ? describeScene(s.id) : 'Your scene'}</span>
-                </span>
-              </button>
-              {!s.builtIn && (
-                <button className="btn small ghost card-actions"
-                  aria-label={`Delete ${s.name}`} onClick={() => setDeleting({ id: s.id, name: s.name })}><Trash2 size={14} /></button>
-              )}
+        <section className="section" aria-labelledby="your-modes">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title" id="your-modes">Your modes</h2>
+              <p className="section-sub">{custom.length ? 'Tap one to switch. Tap the pencil to change it.' : 'Make your own with New mode, or add an idea below.'}</p>
             </div>
-          ))}
-        </div>
+          </div>
+          {custom.length > 0 && <div className="scene-grid">{custom.map((s) => card(s, describeMode(s, home)))}</div>}
+          {full && <p className="section-sub">You have {MODE_LIMITS.maxModes} modes, the most Lumen keeps. Delete one to make a new one.</p>}
+        </section>
+
+        {ideas.length > 0 && home && !full && (
+          <section className="section" aria-labelledby="mode-ideas">
+            <div className="section-head">
+              <div>
+                <h2 className="section-title" id="mode-ideas">Ideas</h2>
+                <p className="section-sub">Add one with a tap, then change it any way you like.</p>
+              </div>
+            </div>
+            <div className="scene-grid">
+              {ideas.map((idea) => {
+                const sw = suggestionScene(idea, home, layout).swatch;
+                return (
+                  <button key={idea.key} className="scene-card idea-card" style={{ ['--sw' as string]: sw }} disabled={adding !== null}
+                    aria-label={`Add ${idea.name}`}
+                    onClick={async () => {
+                      setAdding(idea.key);
+                      await store.saveCustomScene(suggestionScene(idea, home, layout));
+                      setAdding(null);
+                    }}>
+                    <span className="idea-plus" aria-hidden="true"><Plus size={18} /></span>
+                    <span>
+                      <span className="scene-card-name" style={{ display: 'block' }}>{idea.name}</span>
+                      <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className="section" aria-labelledby="ready-made">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title" id="ready-made">Ready-made</h2>
+              <p className="section-sub">Lumen's own scenes.</p>
+            </div>
+          </div>
+          <div className="scene-grid">{builtIn.map((s) => card(s, describeScene(s.id)))}</div>
+        </section>
+
+        {editing && home && (
+          <ModeEditor
+            key={editing.draft.id} // a duplicate opens as itself, not on top of the original's draft
+            home={home} initial={editing.draft} saved={editing.saved} busy={saving}
+            onClose={() => { if (!saving) setEditing(null); }}
+            onSave={save}
+            onTry={(d) => store.applySceneObject(sceneFromDraft(d), null)}
+            onDuplicate={async (d) => {
+              setSaving(true);
+              const copy = duplicateScene(sceneFromDraft(d), store.scenes.map((x) => x.name));
+              const ok = await store.saveCustomScene(copy);
+              setSaving(false);
+              if (ok) setEditing({ draft: draftFromScene(copy, home), saved: true });
+            }}
+            onDelete={() => setDeleting({ id: editing.draft.id, name: editing.draft.name })}
+          />
+        )}
 
         {deleting && (
           <ConfirmDialog
-            title={`Delete the scene “${deleting.name}”?`}
+            title={`Delete the mode “${deleting.name}”?`}
             confirmLabel="Delete"
             busy={deleteBusy}
             error={deleteFailed ? 'Lumen couldn’t delete it. Check your internet and try again.' : null}
@@ -217,7 +312,7 @@ export function ScenesPage() {
               const ok = await store.deleteCustomScene(deleting.id); // Droplet when done, Step down if it fails
               setDeleteBusy(false);
               setDeleteFailed(!ok);
-              if (ok) setDeleting(null);
+              if (ok) { setDeleting(null); setEditing(null); }
             }}
           >
             <p>You can't get it back.</p>

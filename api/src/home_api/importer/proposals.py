@@ -826,7 +826,7 @@ def _index(number: int | None, count: int) -> int | None:
 def room_check(
     raw: RawRoom, polygon: list[list[float]], ceiling_cm: float, openings: list[dict[str, Any]], flags: Flags
 ) -> dict[str, Any]:
-    """The room result's `check` block (CONTRACT.md v1.8 `RoomCheck`): indexes are 0-based, lengths in cm."""
+    """The room result's `check` block (CONTRACT.md v1.9 `RoomCheck`): indexes are 0-based, lengths in cm."""
     n = len(polygon)
     plan_cm = [round(v, 1) for v in outline.wall_lengths(polygon)]
     plan_deg = [round(v, 1) for v in outline.corner_angles(polygon)]

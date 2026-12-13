@@ -4,7 +4,7 @@
  *
  * All AI lengths are centimetres; plan coordinates are `[x, z]` from the top-left of the plan image.
  * The merge into the layout (metres) lives in ./import-merge.ts. Room photos (kept per room, read again, Lumen's
- * "take these photos" asks and its wall checks) are docs/ROOM-PHOTOS.md, CONTRACT.md v1.8.
+ * "take these photos" asks and its wall checks) are docs/ROOM-PHOTOS.md, CONTRACT.md v1.9.
  */
 import type { FixtureKind, RoomArchetype } from '../../../shared/contract';
 import { ProviderError, type Provider } from '../providers/types';
@@ -22,9 +22,9 @@ type ImportLimits = {
   plansPerScan: number;
   photosPerRoomRead: number;
   maxUploadBytes: number;
-  /** v1.8: kept photos of one room (60). Absent from an older API. */
+  /** v1.9: kept photos of one room (60). Absent from an older API. */
   photosPerRoom?: number;
-  /** v1.8: reads of one room a UTC day (6). */
+  /** v1.9: reads of one room a UTC day (6). */
   readsPerRoomPerDay?: number;
 };
 
@@ -118,7 +118,7 @@ export type ProposedLamp = {
   confidence?: number;
 };
 
-// ---------- v1.8: room photos (docs/ROOM-PHOTOS.md "HTTP API") ----------
+// ---------- v1.9: room photos (docs/ROOM-PHOTOS.md "HTTP API") ----------
 
 export type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
 export type RoomShotInfo = {
@@ -220,7 +220,7 @@ export type RoomResult = {
   lamps: ProposedLamp[];
   flags: Flag[];
   notes?: string;
-  /** v1.8: what Lumen still needs and how the walls compare. Absent on older results: nothing to check. */
+  /** v1.9: what Lumen still needs and how the walls compare. Absent on older results: nothing to check. */
   check?: RoomCheck;
 };
 
@@ -260,7 +260,7 @@ export interface ImportApi {
   deletePhotos(scanId: string, includePlan?: boolean): Promise<void>;
   keepUnderlay(scanId: string, photoId: string, cmPerPx: number): Promise<Underlay>;
   deleteUnderlay(): Promise<void>;
-  // v1.8: the photos each room keeps (docs/ROOM-PHOTOS.md).
+  // v1.9: the photos each room keeps (docs/ROOM-PHOTOS.md).
   roomPhotos(roomId: string): Promise<RoomPhotos>;
   /** The whole set, from a tour: these photos take the place of the old ones. */
   setRoomPhotos(roomId: string, scanId: string, photos: KeepPhoto[]): Promise<RoomPhotos>;

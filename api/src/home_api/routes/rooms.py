@@ -1,4 +1,4 @@
-"""Room photos routes (docs/ROOM-PHOTOS.md "HTTP API", CONTRACT.md v1.8). Owner only: every route needs the Cognito
+"""Room photos routes (docs/ROOM-PHOTOS.md "HTTP API", CONTRACT.md v1.9). Owner only: every route needs the Cognito
 token. Every route checks the room id first (it is part of an S3 key).
 
 - `GET    /api/import/rooms/{roomId}/photos`           the kept photos, with 15-minute links

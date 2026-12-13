@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/contract';
 import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
-import { BUILT_IN_SCENES, matches, planScene, toCommand } from '../lib/scenes';
+import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, normalizeNorth, roomAt, setSite, updateRoom, validLatitude, validLongitude,
@@ -834,13 +834,16 @@ export class Store {
 
   applyScene(sceneId: string, hueRoomId: string | null = null) {
     const scene = this.scenes.find((s) => s.id === sceneId);
+    if (scene) this.applySceneObject(scene, hueRoomId);
+  }
+
+  /** Apply any scene or mode, saved or not (the mode editor's "Try it"). Lamps already there get no call. */
+  applySceneObject(scene: AppScene, hueRoomId: string | null = null) {
     const home = this.state.home;
-    if (!scene || !home) return;
-    const { commands, expected } = planScene(scene, home, hueRoomId);
-    if (!commands.length) {
-      const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
-      if (!any) { this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' }); return; }
-    }
+    if (!home) return;
+    const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
+    if (!any) { this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' }); return; }
+    const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
     void this.run(commands, expected);

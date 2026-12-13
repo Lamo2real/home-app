@@ -63,7 +63,7 @@ test('Move: the Done button in the note at the bottom keeps its full size and la
 
 test('Scenes page: the subtitle keeps a readable width, the save button wraps below it on a phone', async ({ page }) => {
   await page.goto('/scenes?demo=1');
-  const sub = page.locator('.page-head .page-sub');
+  const sub = page.locator('.page-head .page-sub:not(.mode-now)');
   await expect(sub).toBeVisible();
   const b = (await sub.boundingBox())!;
   expect(b.width).toBeGreaterThanOrEqual(200);

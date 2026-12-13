@@ -65,6 +65,12 @@ export type TimeOfDay = 'sunrise' | 'afternoon' | 'sunset' | 'blue_hour' | 'nigh
 
 export type LightTarget = { on: boolean; brightness?: number; mirek?: number; xy?: XY };
 
+/**
+ * v1.8 (docs/MODES.md): the owner's light modes are custom scenes (`builtIn: false`). The editor writes
+ * `default` (whole home, all the same), `rooms` (Hue room id) and `lights` (Hue light id).
+ */
+export const MODE_LIMITS = { maxModes: 100, nameMax: 40, maxTargets: 500, kelvinMin: 2000, kelvinMax: 6500 } as const;
+
 export type AppScene = {
   id: string;
   name: string;
@@ -193,7 +199,7 @@ export type DaylightStatus = {
 
 export type DaylightResponse = { settings: DaylightSettings; status: DaylightStatus };
 
-// v1.8 — every room keeps its photos (docs/ROOM-PHOTOS.md). Walls and corners are 0-based: wall i runs from
+// v1.9 — every room keeps its photos (docs/ROOM-PHOTOS.md). Walls and corners are 0-based: wall i runs from
 // polygon[i] to polygon[i + 1]. Lengths in cm, plan points of shots in metres.
 export type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
 export type RoomShotInfo = {
