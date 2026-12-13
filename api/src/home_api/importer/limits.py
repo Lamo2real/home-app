@@ -1,4 +1,5 @@
-"""Cost guards and fixed values for the layout import (docs/LAYOUT-IMPORT.md "Cost guards" and "## API")."""
+"""Cost guards and fixed values for the layout import (docs/LAYOUT-IMPORT.md "Cost guards" and "## API", and
+docs/ROOM-PHOTOS.md "Limits and cost guards" for the kept room photos)."""
 
 from __future__ import annotations
 
@@ -10,19 +11,40 @@ AI_READS_PER_DAY_RANGE = (1, 1000)
 PLAN_READS_PER_SCAN = 3
 # Room reads (each up to 3 AI calls) per scan, retries included: one per room for a big home, plus room to retry.
 ROOM_READS_PER_SCAN = 30
-PHOTOS_PER_SCAN = 200
+# Upload URLs one scan may issue: tours with many added photos, and replaced photos (docs/ROOM-PHOTOS.md).
+PHOTOS_PER_SCAN = 400
 PLANS_PER_SCAN = 3
-# Up to 20 photos of one room per read (the owner would rather take more photos for a truer room): every corner,
-# a close-up of each wall top to bottom, across the room from each wall, and the owner's own added photos.
-PHOTOS_PER_ROOM_READ = 20
+# Up to 60 photos of one room per read (owner, 2026-12-13: "whatever the AI needs to make it fully precise"):
+# every corner, a close-up of each wall top to bottom, across the room from each wall, and every photo the owner
+# or Lumen added. Above READ_BIG_COUNT the worker makes them smaller first (importer/images.py).
+PHOTOS_PER_ROOM_READ = 60
+# Kept photos of one room (docs/ROOM-PHOTOS.md), and how many one keep call (PUT/POST .../photos) may name.
+PHOTOS_PER_ROOM = 60
+KEEP_PER_CALL = 60
+# Reads of one room a UTC day (on top of the daily AI-read budget, which every read also takes).
+ROOM_READS_PER_ROOM_PER_DAY = 6
+# The images of one read: raw JPEG bytes after resizing (about 20 MB once base64-encoded, comfortably inside the
+# ~25 MB to stay under). With more than READ_BIG_COUNT images in one request, Claude refuses any image over
+# 2000 x 2000 px; every step below is at most 1600 px. (long side px, JPEG quality), tried in order.
+READ_BYTES_BUDGET = 15_000_000
+READ_BIG_COUNT = 20
+READ_MAX_EDGE_BIG = 2000
+READ_STEPS: tuple[tuple[int, int], ...] = ((1600, 80), (1400, 78), (1280, 75), (1120, 72), (1000, 70))
+# Kept photos are at most this on the long side (the browser re-encodes every photo to it).
+MAX_PHOTO_SIDE = 2048
+THUMB_EDGE = 384
+THUMB_QUALITY = 70
+ROOM_READ_COST_HINT = "About $1\u20132 a room read"  # en dash, as the UI shows it
 FILES_PER_UPLOAD_CALL = 10
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 UPLOAD_URL_SECONDS = 600
-UNDERLAY_URL_SECONDS = 900
+VIEW_URL_SECONDS = 900  # presigned GET links: the underlay, kept photos and their thumbnails
+UNDERLAY_URL_SECONDS = VIEW_URL_SECONDS
 SCAN_TTL_SECONDS = 30 * 24 * 3600
-# Claude Fable 5.2 ($8 per million input tokens, $40 per million output). A photo is at most ~4,800 tokens, so a
-# room read of 10-20 photos is ~50-100k tokens in ($0.40-0.80) and up to ~16k out, thinking included ($0.20-0.60):
-# about $0.50-1.40 a read. 4-8 rooms plus a plan read ($0.15-0.30) is about $2-8 a home, retries not counted.
+# Claude Fable 5.2 ($8 per million input tokens, $40 per million output). A photo as uploaded is at most ~4,800
+# tokens, one made smaller for a big read (1600 x 1200) ~2,500: a room read of 10-20 photos is ~50-100k tokens in
+# ($0.40-0.80), one of 60 photos ~150k ($1.20), plus up to 24k out, thinking included (up to ~$0.96): about
+# $0.50-2.20 a read. 4-8 rooms plus a plan read ($0.15-0.30) is about $2-8 a home, retries not counted.
 COST_HINT = "About $2\u20138 per home scan"  # en dash, as the UI shows it
 
 # The AI: Claude on Amazon Bedrock, through a cross-region inference profile. Fable 5.2 has only a global profile,
@@ -41,10 +63,11 @@ def model_plan(primary: str = PRIMARY_MODEL, escalation: str = ESCALATION_MODEL)
 # After Bedrock says the models are not switched on for this account, the app shows that for this long
 # before it lets the owner try again (the owner may have just switched the models on).
 AI_OFF_RECHECK_SECONDS = 600
-MAX_OUTPUT_TOKENS = 16_000
+# The room answer also checks every wall and corner and lists the photos it still needs.
+MAX_OUTPUT_TOKENS = 24_000
 # High effort: the room reads must be accurate (built-ins, mirrors, shower screens, true sizes).
 EFFORT = "high"
-# Per-call HTTP timeout ceiling (seconds): one high-effort answer on 20 photos can take minutes. ai.read gives
+# Per-call HTTP timeout ceiling (seconds): one high-effort answer on 60 photos can take minutes. ai.read gives
 # each call at most (time left - WORKER_RESERVE_SECONDS) / (SDK_MAX_RETRIES + 1), so with a fresh 600 s worker
 # a call gets 290 s and its one SDK retry another 290 s: both fit inside the worker's 10-minute limit.
 CALL_TIMEOUT_SECONDS = 300.0

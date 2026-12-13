@@ -9,18 +9,32 @@ Two steps, on purpose:
    Nothing here invents a room, a piece of furniture or a lamp: items only ever get removed or moved.
    Furniture that stands or hangs on a wall and is read a few centimetres off it is moved flush against it
    (`_snap_to_wall`), so a wardrobe or a mirror never floats in front of its wall.
+3. `room_check` (docs/ROOM-PHOTOS.md "Validation and clamping"): the photos Lumen still needs, how sure it is,
+   and every wall and corner checked against the photos. A corrected length or angle is only ever *suggested*
+   (`suggestCm`, `suggestDeg`), and only when the model was sure and the change is plausible; the owner accepts
+   or declines each one in the review. Nothing here changes the layout.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from home_api.importer import outline
 from home_api.importer import scale as scale_maths
 from home_api.importer.limits import FURNITURE_KINDS, LAMP_KINDS, MATERIALS, ROOM_ARCHETYPES
-from home_api.models import FIXTURE_FIELDS, LENGTH_RANGE, MAX_COORD, MAX_ROOM_CORNERS, MAX_ROOMS, MAX_WALLS
+from home_api.models import (
+    FIXTURE_FIELDS,
+    LENGTH_RANGE,
+    MAX_COORD,
+    MAX_ROOM_CORNERS,
+    MAX_ROOMS,
+    MAX_WALLS,
+    CheckStatus,
+    RoomMissingKind,
+)
 
 # ---- contract limits in centimetres ----------------------------------------------------------------------
 MAX_COORD_CM = MAX_COORD * 100  # 20 000 cm
@@ -36,6 +50,29 @@ DEFAULT_CEILING_CM = 250.0
 CEILING_CM = (200.0, 500.0)
 
 FlagCode = Literal["clamped", "dropped", "outside"]
+
+# ---- the room check (docs/ROOM-PHOTOS.md "Validation and clamping") ------------------------------------------
+MAX_MISSING = 8
+MISSING_TEXT_CHARS = 160
+REASON_CHARS = 120
+SUGGEST_MIN_CONFIDENCE = 0.6
+LENGTH_MIN_DIFF_CM = 3.0
+MAX_WALL_CM = 2000.0
+ANGLE_MIN_DIFF_DEG = 2.0
+ANGLE_MAX_DIFF_DEG = 20.0
+ANGLE_CM = (30.0, 330.0)
+RECT_PAIR_CM = 5.0
+MAX_FEATURES = 12
+FEATURE_MIN_CONFIDENCE = 0.5
+EXACT_CONFIDENCE = 0.85  # the web's "Lumen is sure" line; the API does not use it
+NOT_SURE = "Lumen sees this wall differently but is not sure enough. Measure it."
+NOT_SURE_CORNER = "Lumen sees this corner differently but is not sure enough. Measure it."
+DISAGREE = "The photos do not agree about this wall's length."
+
+
+def length_max_diff_cm(plan_cm: float) -> float:
+    """The biggest change of a wall's length Lumen will suggest: a bigger one is more likely a misread."""
+    return max(60.0, 0.25 * plan_cm)
 
 
 class _Raw(BaseModel):
@@ -117,9 +154,48 @@ class RawLamp(_Raw):
     confidence: float = Field(allow_inf_nan=False)
 
 
+class RawMissing(_Raw):
+    text: str
+    kind: RoomMissingKind
+    wall_number: int | None
+    corner_number: int | None
+
+
+class RawWallCheck(_Raw):
+    wall_number: int
+    status: CheckStatus
+    seen_length_cm: float | None = Field(allow_inf_nan=False)
+    confidence: float = Field(allow_inf_nan=False)
+    reason: str
+
+
+class RawCornerCheck(_Raw):
+    corner_number: int
+    status: CheckStatus
+    seen_angle_deg: float | None = Field(allow_inf_nan=False)
+    confidence: float = Field(allow_inf_nan=False)
+
+
+class RawFeature(_Raw):
+    wall_number: int
+    kind: Literal["door", "window", "niche"]
+    center_cm: float = Field(allow_inf_nan=False)
+    width_cm: float = Field(allow_inf_nan=False)
+    sill_cm: float | None = Field(allow_inf_nan=False)
+    head_cm: float | None = Field(allow_inf_nan=False)
+    plan_opening: int | None
+    confidence: float = Field(allow_inf_nan=False)
+
+
 class RawRoom(_Raw):
     furniture: list[RawFurniture]
     lamps: list[RawLamp]
+    # The strict schema always sends these (docs/ROOM-PHOTOS.md); the defaults only keep older answers valid.
+    confidence: float | None = Field(default=None, allow_inf_nan=False)
+    missing: list[RawMissing] = Field(default_factory=list)
+    walls: list[RawWallCheck] = Field(default_factory=list)
+    corners: list[RawCornerCheck] = Field(default_factory=list)
+    features: list[RawFeature] = Field(default_factory=list)
     notes: str
 
 
@@ -258,6 +334,82 @@ ROOM_TOOL: dict[str, Any] = {
                         "length_cm": {**_NUM_OR_NULL, "description": "track, strip only."},
                         "arms": {"type": ["integer", "null"], "description": "chandelier only."},
                         "heads": {"type": ["integer", "null"], "description": "track only."},
+                        "confidence": _NUM,
+                    }
+                ),
+            },
+            "confidence": {
+                **_NUM,
+                "description": "0 to 1: how sure you are that the furniture, sizes and walls are exact.",
+            },
+            "missing": {
+                "type": "array",
+                "description": "Extra photos you need to be exact, at most 8. Empty when you need none.",
+                "items": _obj(
+                    {
+                        "text": {
+                            "type": "string",
+                            "description": "One plain sentence: where to stand, what to photograph, and why.",
+                        },
+                        "kind": {"type": "string", "enum": list(get_args(RoomMissingKind))},
+                        "wall_number": {
+                            "type": ["integer", "null"],
+                            "description": "Wall it is about (wall 1 runs from corner 1 to corner 2), or null.",
+                        },
+                        "corner_number": {"type": ["integer", "null"], "description": "Corner it is about, or null."},
+                    }
+                ),
+            },
+            "walls": {
+                "type": "array",
+                "description": "One entry for every wall of the outline.",
+                "items": _obj(
+                    {
+                        "wall_number": {"type": "integer"},
+                        "status": {"type": "string", "enum": list(get_args(CheckStatus))},
+                        "seen_length_cm": {**_NUM_OR_NULL, "description": "Inside length you measured, or null."},
+                        "confidence": {**_NUM, "description": "0 to 1."},
+                        "reason": {
+                            "type": "string",
+                            "description": "What you measured it against, short. Empty when it matches.",
+                        },
+                    }
+                ),
+            },
+            "corners": {
+                "type": "array",
+                "description": "One entry for every corner of the outline.",
+                "items": _obj(
+                    {
+                        "corner_number": {"type": "integer"},
+                        "status": {"type": "string", "enum": list(get_args(CheckStatus))},
+                        "seen_angle_deg": {
+                            **_NUM_OR_NULL,
+                            "description": "Angle inside the room you measured, or null.",
+                        },
+                        "confidence": _NUM,
+                    }
+                ),
+            },
+            "features": {
+                "type": "array",
+                "description": "Doors, windows and niches the plan does not have or has wrong.",
+                "items": _obj(
+                    {
+                        "wall_number": {"type": "integer"},
+                        "kind": {"type": "string", "enum": ["door", "window", "niche"]},
+                        "center_cm": {**_NUM, "description": "Along the wall from its first corner to the middle."},
+                        "width_cm": _NUM,
+                        "sill_cm": {
+                            **_NUM_OR_NULL,
+                            "description": "Windows and niches: bottom edge above the floor.",
+                        },
+                        "head_cm": {**_NUM_OR_NULL, "description": "Top edge above the floor."},
+                        "plan_opening": {
+                            "type": ["integer", "null"],
+                            "description": "Its number in the plan's list when it corrects one; null when the plan "
+                            "lacks it.",
+                        },
                         "confidence": _NUM,
                     }
                 ),
@@ -564,7 +716,13 @@ def _color(value: str | None, flags: Flags, path: str) -> str | None:
     return None
 
 
-def room_proposal(raw: RawRoom, room_id: str, polygon: list[list[float]], ceiling_cm: float) -> dict[str, Any]:
+def room_proposal(
+    raw: RawRoom,
+    room_id: str,
+    polygon: list[list[float]],
+    ceiling_cm: float,
+    openings: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     # Flag paths use the index in the *result* lists (`furniture[i]` is the i-th item the owner sees), so a
     # flag always sits next to its own item. An item that was left out has no place in the result: its flag
     # goes on the list itself (`furniture`, `lamps`) and the review shows it for the whole room.
@@ -631,12 +789,222 @@ def room_proposal(raw: RawRoom, room_id: str, polygon: list[list[float]], ceilin
         out["confidence"] = round(min(1.0, max(0.0, lamp.confidence)), 2)
         lamps.append(out)
 
+    check = room_check(raw, polygon, ceiling_cm, openings or [], flags)
     return {
         "kind": "room",
         "units": "cm",
         "roomId": room_id,
         "furniture": furniture,
         "lamps": lamps,
+        "check": check,
         "flags": flags.items,
         "notes": " ".join(raw.notes.split())[:300],
     }
+
+
+def short_text(text: str, limit: int) -> str:
+    """Whitespace collapsed; when longer than `limit`, cut at the last space before it and '…' added."""
+    t = " ".join(text.split())
+    if len(t) <= limit:
+        return t
+    cut = t[: limit - 1]
+    space = cut.rfind(" ")
+    if space > limit // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,.;:-") + "\u2026"
+
+
+def _unit(value: float) -> float:
+    return round(min(1.0, max(0.0, value)), 2)
+
+
+def _index(number: int | None, count: int) -> int | None:
+    """A 1-based number from the answer as a 0-based index, or None when it is not one of `count`."""
+    return number - 1 if number is not None and 1 <= number <= count else None
+
+
+def room_check(
+    raw: RawRoom, polygon: list[list[float]], ceiling_cm: float, openings: list[dict[str, Any]], flags: Flags
+) -> dict[str, Any]:
+    """The room result's `check` block (CONTRACT.md v1.8 `RoomCheck`): indexes are 0-based, lengths in cm."""
+    n = len(polygon)
+    plan_cm = [round(v, 1) for v in outline.wall_lengths(polygon)]
+    plan_deg = [round(v, 1) for v in outline.corner_angles(polygon)]
+
+    # -- what is missing
+    missing: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    over = False
+    for m in raw.missing:
+        text = short_text(m.text, MISSING_TEXT_CHARS)
+        key = text.casefold()
+        if not text or key in seen:
+            continue
+        if len(missing) >= MAX_MISSING:
+            over = True
+            continue
+        seen.add(key)
+        missing.append(
+            {
+                "id": f"m{len(missing) + 1}",
+                "text": text,
+                "kind": m.kind,
+                "wall": _index(m.wall_number, n),
+                "corner": _index(m.corner_number, n),
+            }
+        )
+    if over:
+        flags.add("missing", "dropped", f"Lumen asked for more than {MAX_MISSING} photos; the first ones are shown.")
+
+    # -- walls
+    by_wall: dict[int, RawWallCheck] = {}
+    for wall_check in raw.walls:
+        i = _index(wall_check.wall_number, n)
+        if i is None or i in by_wall:
+            flags.add("walls", "dropped", "Lumen's check named a wall twice or one that is not there.")
+            continue
+        by_wall[i] = wall_check
+    walls: list[dict[str, Any]] = []
+    for i in range(n):
+        w = by_wall.get(i)
+        entry: dict[str, Any] = {
+            "wall": i,
+            "planCm": plan_cm[i],
+            "status": "not_seen",
+            "seenCm": None,
+            "suggestCm": None,
+            "confidence": 0.0,
+            "reason": "",
+        }
+        if w is not None:
+            entry["status"] = w.status
+            entry["confidence"] = _unit(w.confidence)
+            entry["reason"] = short_text(w.reason, REASON_CHARS)
+            if w.status == "different" and w.seen_length_cm is not None:
+                path = f"walls[{i}]"
+                seen_cm = float(round(_clamp(w.seen_length_cm, MIN_WALL_CM, MAX_WALL_CM, flags, path, "A length")))
+                entry["seenCm"] = seen_cm
+                diff = abs(seen_cm - plan_cm[i])
+                if diff >= LENGTH_MIN_DIFF_CM:
+                    if entry["confidence"] >= SUGGEST_MIN_CONFIDENCE and diff <= length_max_diff_cm(plan_cm[i]):
+                        entry["suggestCm"] = seen_cm
+                    else:
+                        flags.add(path, "dropped", NOT_SURE)
+        walls.append(entry)
+
+    # -- corners
+    by_corner: dict[int, RawCornerCheck] = {}
+    for corner_check in raw.corners:
+        i = _index(corner_check.corner_number, n)
+        if i is None or i in by_corner:
+            flags.add("corners", "dropped", "Lumen's check named a corner twice or one that is not there.")
+            continue
+        by_corner[i] = corner_check
+    corners: list[dict[str, Any]] = []
+    for i in range(n):
+        c = by_corner.get(i)
+        centry: dict[str, Any] = {
+            "corner": i,
+            "planDeg": plan_deg[i],
+            "status": "not_seen",
+            "seenDeg": None,
+            "suggestDeg": None,
+            "confidence": 0.0,
+        }
+        if c is not None:
+            centry["status"] = c.status
+            centry["confidence"] = _unit(c.confidence)
+            if c.status == "different" and c.seen_angle_deg is not None:
+                path = f"corners[{i}]"
+                seen_deg = round(_clamp(c.seen_angle_deg, *ANGLE_CM, flags, path, "An angle"), 1)
+                centry["seenDeg"] = seen_deg
+                diff = abs(seen_deg - plan_deg[i])
+                if diff >= ANGLE_MIN_DIFF_DEG:
+                    if centry["confidence"] >= SUGGEST_MIN_CONFIDENCE and diff <= ANGLE_MAX_DIFF_DEG:
+                        centry["suggestDeg"] = seen_deg
+                    else:
+                        flags.add(path, "dropped", NOT_SURE_CORNER)
+        corners.append(centry)
+
+    if outline.is_rectangle(polygon):
+        _rectangle_rules(walls, corners, flags)
+
+    # -- doors, windows and niches
+    features: list[dict[str, Any]] = []
+    too_many = False
+    for f in raw.features:
+        i = _index(f.wall_number, n)
+        if f.confidence < FEATURE_MIN_CONFIDENCE:
+            continue  # not sure enough to show the owner
+        if i is None:
+            flags.add("features", "dropped", "Lumen saw a door or window on a wall that is not there.")
+            continue
+        if len(features) >= MAX_FEATURES:
+            too_many = True
+            continue
+        path = f"features[{len(features)}]"
+        length = plan_cm[i]
+        center = _clamp(f.center_cm, 0.0, length, flags, path, "A position")
+        lo = min(OPENING_WIDTH_CM[0], length)
+        width = _clamp(f.width_cm, lo, min(OPENING_WIDTH_CM[1], length), flags, path, "A width")
+        sill: float | None
+        head: float | None
+        if f.kind == "door":
+            sill = None
+            head = None if f.head_cm is None else _clamp(f.head_cm, 150.0, ceiling_cm, flags, path, "A height")
+        else:
+            sill = None if f.sill_cm is None else _clamp(f.sill_cm, 0.0, ceiling_cm - 30.0, flags, path, "A height")
+            low = (sill or 0.0) + 20.0
+            head = None if f.head_cm is None else _clamp(f.head_cm, low, ceiling_cm, flags, path, "A height")
+        k = _index(f.plan_opening, len(openings))
+        if k is not None and int(openings[k].get("wall", -1)) != i:
+            k = None
+        features.append(
+            {
+                "id": f"x{len(features) + 1}",
+                "wall": i,
+                "kind": f.kind,
+                "centerCm": _cm(center),
+                "widthCm": _cm(width),
+                "sillCm": None if sill is None else _cm(sill),
+                "headCm": None if head is None else _cm(head),
+                "planOpening": k,
+                "confidence": _unit(f.confidence),
+            }
+        )
+    if too_many:
+        flags.add("features", "dropped", "Lumen saw more doors and windows than it can show; the rest were left out.")
+
+    return {
+        "confidence": None if raw.confidence is None else _unit(raw.confidence),
+        "missing": missing,
+        "walls": walls,
+        "corners": corners,
+        "features": features,
+    }
+
+
+def _rectangle_rules(walls: list[dict[str, Any]], corners: list[dict[str, Any]], flags: Flags) -> None:
+    """A rectangle stays a rectangle: opposite walls (0/2, 1/3) are one length, so their suggestions must agree;
+    a single corner suggestion is dropped (a real rectangle that is a little off shows in its walls)."""
+    for a, b in ((0, 2), (1, 3)):
+        wa, wb = walls[a], walls[b]
+        sa, sb = wa["suggestCm"], wb["suggestCm"]
+        if sa is not None and sb is not None:
+            if abs(sa - sb) <= RECT_PAIR_CM:
+                both = float(round((sa + sb) / 2))
+                wa["suggestCm"] = wb["suggestCm"] = both
+            else:
+                loser = wa if wa["confidence"] < wb["confidence"] else wb
+                loser["suggestCm"] = None
+                flags.add(f"walls[{loser['wall']}]", "dropped", DISAGREE)
+        elif sa is not None or sb is not None:
+            # One wall suggests a change its opposite wall's check says is not there.
+            sure, other = (wa, wb) if sa is not None else (wb, wa)
+            if other["status"] == "matches" and other["confidence"] >= sure["confidence"]:
+                sure["suggestCm"] = None
+                flags.add(f"walls[{sure['wall']}]", "dropped", DISAGREE)
+    suggesting = [c for c in corners if c["suggestDeg"] is not None]
+    if len(suggesting) < 2:
+        for c in suggesting:
+            c["suggestDeg"] = None

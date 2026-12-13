@@ -4,7 +4,8 @@
   client, signed with the worker Lambda's IAM role. There is no API key or secret anywhere.
 - The model ids are cross-region inference profiles (config, set by Terraform). Fable 5.2 has only a global
   profile, so requests may be processed outside the EU (owner decision 2026-12-13).
-- Images go in as base64 JPEG blocks; the answer must be one call of the strict tool.
+- Images go in as base64 JPEG blocks, each after its caption when there is one (where the photo was taken and
+  why: docs/ROOM-PHOTOS.md "Prompt"); the answer must be one call of the strict tool.
 - Claude Fable 5.2 at high effort (thinking is always on for it; no `thinking` field is sent). When the
   primary model's answer fails validation twice (a refusal counts), one more try on the escalation model.
   Bedrock has no server-side `fallbacks`, so this retry is the fallback.
@@ -22,7 +23,7 @@ from typing import Any
 import anthropic
 from pydantic import BaseModel, ValidationError
 
-from home_api.importer import limits
+from home_api.importer import limits, outline
 from home_api.log import logger
 
 # Builds an SDK client for one call's timeout. Tests pass a stub with the same `messages.create`.
@@ -97,7 +98,64 @@ def plan_prompt(width_px: int, height_px: int, cm_per_px: float | None = None) -
     )
 
 
-def room_prompt(name: str, archetype: str, polygon: Sequence[Sequence[float]], ceiling_cm: float, photos: int) -> str:
+def _outline_lines(polygon: Sequence[Sequence[float]], openings: Sequence[dict[str, Any]]) -> str:
+    """The walls, corner angles and the plan's doors and windows, numbered as the tool's answer uses them."""
+    n = len(polygon)
+    lengths = outline.wall_lengths(polygon)
+    walls = [
+        f"Wall {i + 1}: corner {i + 1} ({polygon[i][0]:g}, {polygon[i][1]:g}) to corner {(i + 1) % n + 1} "
+        f"({polygon[(i + 1) % n][0]:g}, {polygon[(i + 1) % n][1]:g}), {lengths[i]:.0f} cm."
+        for i in range(n)
+    ]
+    angles = ", ".join(f"corner {i + 1} {a:.0f}\u00b0" for i, a in enumerate(outline.corner_angles(polygon)))
+    plan_openings = [
+        f"{k + 1}. A {o['kind']} on wall {int(o['wall']) + 1}, its middle {float(o['centerCm']):.0f} cm from corner "
+        f"{int(o['wall']) + 1}, {float(o['widthCm']):.0f} cm wide."
+        for k, o in enumerate(openings)
+    ]
+    return (
+        "The outline's walls, as the plan has them (inside faces):\n"
+        + "\n".join(walls)
+        + f"\nCorner angles inside the room: {angles}.\n"
+        + "Doors and windows on the plan: "
+        + ("\n" + "\n".join(plan_openings) if plan_openings else "none.")
+    )
+
+
+ROOM_CHECK = (
+    "Check the walls: for every wall, say whether the photos agree with its length. Measure against things of "
+    'known size (doors, tiles, counters, the ceiling height, furniture you measured). Only say "different" when '
+    "the photos clearly show it, and give the inside length you measured. Do the same for every corner's angle. "
+    'Say "not_seen" for a wall or corner the photos do not show well enough.\n'
+    "Doors, windows and niches: list only the ones the plan does not have, or has at a clearly different place or "
+    "size (then give its number from the list above as plan_opening). center_cm is measured along the wall from "
+    "its first corner.\n\n"
+    "What is missing: if anything stops you from being exact (a wall you cannot see, the top of a wardrobe, a "
+    'dark corner, a hidden lamp, the floor under a bed), list the photos you need in "missing", at most 8. Each '
+    "one is one plain sentence a 7-year-old understands: where to stand, what to point the camera at, and why. "
+    'Give the wall or corner number when you know it. Example: "Stand by the door and take a photo of the top of '
+    'the wardrobe on wall 3, so I can see the gap up to the ceiling." Never ask for a photo the ones you have '
+    "already show.\n"
+    "confidence: how sure you are, 0 to 1, that the furniture, the sizes and the walls are exact. Below 0.85, "
+    'always say in "missing" what would make you sure.'
+)
+
+
+def room_prompt(
+    name: str,
+    archetype: str,
+    polygon: Sequence[Sequence[float]],
+    ceiling_cm: float,
+    photos: int,
+    openings: Sequence[dict[str, Any]] = (),
+    captioned: bool = False,
+) -> str:
+    captions_note = (
+        "Each photo comes after a line saying which photo it is and, when known, where it was taken from and what "
+        "it was meant to show (plan coordinates in cm).\n\n"
+        if captioned
+        else ""
+    )
     corners = ", ".join(f"({x:g}, {z:g})" for x, z in polygon)
     kinds = ", ".join(limits.FURNITURE_KINDS)
     lamps = ", ".join(limits.LAMP_KINDS)
@@ -130,6 +188,9 @@ def room_prompt(name: str, archetype: str, polygon: Sequence[Sequence[float]], c
         f"Lamps: list the lamps you can see as one of these light types: {lamps}, with the mount point in cm "
         "(y_cm is its height above the floor). Only fill fields that apply to a lamp's kind; use null for the "
         "others.\n\n"
+        f"{_outline_lines(polygon, openings)}\n\n"
+        f"{ROOM_CHECK}\n\n"
+        f"{captions_note}"
         "If you are not sure something is there, leave it out and say so in notes. Never invent anything. "
         "Use submit_room."
     )
@@ -151,10 +212,17 @@ def read(
     prompt: str,
     images: Sequence[bytes],
     time_left: Callable[[], float],
+    captions: Sequence[str] | None = None,
 ) -> ReadOutcome:
-    """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem."""
+    """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem.
+    `captions[i]` goes as a text block just before image i (an empty one adds no block)."""
     usage = Usage()
-    content: list[dict[str, Any]] = [image_block(img) for img in images]
+    content: list[dict[str, Any]] = []
+    for i, img in enumerate(images):
+        text = captions[i] if captions is not None and i < len(captions) else ""
+        if text:
+            content.append({"type": "text", "text": text})
+        content.append(image_block(img))
     content.append({"type": "text", "text": prompt})
     retry_note = ""
     model: str | None = None

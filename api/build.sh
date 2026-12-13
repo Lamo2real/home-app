@@ -11,10 +11,12 @@ mkdir -p "$BUILD" dist
 echo "==> exporting locked runtime dependencies"
 uv export --frozen --no-dev --no-emit-project --no-hashes --format requirements-txt -o build/requirements.txt >/dev/null
 
+# manylinux_2_28: Pillow ships no manylinux2014 wheel for CPython 3.13. The python3.13 Lambda runtime is Amazon
+# Linux 2023 (glibc 2.34), so every 2_28 (and older) wheel runs there.
 echo "==> installing for Linux arm64 / CPython 3.13 (binary wheels only)"
 uv pip install \
   --quiet \
-  --python-platform aarch64-manylinux2014 \
+  --python-platform aarch64-manylinux_2_28 \
   --python-version 3.13 \
   --only-binary=:all: \
   --no-deps \

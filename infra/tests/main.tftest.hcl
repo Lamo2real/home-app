@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 33
+    condition     = length(aws_apigatewayv2_route.routes) == 40
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -307,6 +307,20 @@ run "import" {
     error_message = "Scan files must expire after 30 days"
   }
   assert {
+    condition = anytrue([
+      for r in aws_s3_bucket_lifecycle_configuration.import.rule :
+      r.id == "gone-1-day" && r.status == "Enabled" && r.filter[0].prefix == "gone/" && r.expiration[0].days == 1
+    ])
+    error_message = "Photos of a deleted room (gone/) must expire after 1 day"
+  }
+  assert {
+    condition = !anytrue([
+      for r in aws_s3_bucket_lifecycle_configuration.import.rule :
+      length(r.expiration) > 0 && (length(r.filter) == 0 || startswith(try(r.filter[0].prefix, ""), "rooms") || try(r.filter[0].prefix, "") == "")
+    ]) && length([for r in aws_s3_bucket_lifecycle_configuration.import.rule : r if length(r.expiration) > 0]) == 2
+    error_message = "Kept room photos (rooms/) never expire: only scans/ (30 days) and gone/ (1 day) have an expiry rule"
+  }
+  assert {
     condition = alltrue([
       for r in aws_s3_bucket_cors_configuration.import.cors_rule :
       toset(r.allowed_methods) == toset(["PUT"]) && toset(r.allowed_origins) == toset(["https://d111111abcdef8.cloudfront.net"])
@@ -325,6 +339,7 @@ run "import" {
     condition = (
       aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
       aws_lambda_function.import.timeout == 600 &&
+      aws_lambda_function.import.memory_size == 1536 &&
       aws_lambda_function.import.runtime == "python3.13" &&
       aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "global.anthropic.claude-fable-5-2" &&
       aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "global.anthropic.claude-fable-5-2"
@@ -390,6 +405,35 @@ run "import" {
     ])
     error_message = "Worker may delete room photos only"
   }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
+      st.Action == ["s3:GetObject"] && toset(st.Resource) == toset([
+        "arn:aws:s3:::home-app-import-123456789012/scans/*",
+        "arn:aws:s3:::home-app-import-123456789012/rooms/*",
+      ])
+    ])
+    error_message = "Worker reads scan files and kept room photos"
+  }
+  assert {
+    condition = !anytrue([
+      for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
+      strcontains(jsonencode(st.Resource), "/rooms/") && anytrue([for a in flatten([st.Action]) : a != "s3:GetObject"])
+    ]) && !strcontains(aws_iam_role_policy.import.policy, "/gone/")
+    error_message = "Worker never writes or deletes kept room photos"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
+      st.Sid == "ImportFiles" && toset(st.Action) == toset(["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]) && toset(st.Resource) == toset([
+        "arn:aws:s3:::home-app-import-123456789012/scans/*",
+        "arn:aws:s3:::home-app-import-123456789012/underlay/*",
+        "arn:aws:s3:::home-app-import-123456789012/rooms/*",
+        "arn:aws:s3:::home-app-import-123456789012/gone/*",
+      ])
+    ])
+    error_message = "API keeps room photos (rooms/) and moves a deleted room's to gone/"
+  }
 
   # ---- API: starts the worker, signs uploads
   assert {
@@ -402,9 +446,9 @@ run "import" {
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
-      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*"]
+      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*", "rooms/*", "gone/*"]
     ])
-    error_message = "API may list scan files only"
+    error_message = "API may list scan files and room photos only"
   }
   assert {
     condition = (
@@ -416,8 +460,18 @@ run "import" {
   assert {
     condition = alltrue([
       for k, r in aws_apigatewayv2_route.routes : r.authorization_type == "JWT" if startswith(k, "GET /api/import") || strcontains(k, " /api/import")
-    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 13
-    error_message = "All 13 import routes (the 3 phone-code routes too) need the Cognito token"
+    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 20
+    error_message = "All 20 import routes (the 3 phone-code and 7 room-photo routes too) need the Cognito token"
+  }
+  assert {
+    condition = alltrue([
+      for k in [
+        "GET /api/import/rooms/{id}/photos", "PUT /api/import/rooms/{id}/photos", "POST /api/import/rooms/{id}/photos",
+        "DELETE /api/import/rooms/{id}/photos", "PUT /api/import/rooms/{id}/photos/{slotId}",
+        "DELETE /api/import/rooms/{id}/photos/{slotId}", "POST /api/import/rooms/{id}/read",
+      ] : aws_apigatewayv2_route.routes[k].authorization_type == "JWT"
+    ])
+    error_message = "The room photo routes exist and need the Cognito token"
   }
 }
 

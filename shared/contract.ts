@@ -192,3 +192,102 @@ export type DaylightStatus = {
 };
 
 export type DaylightResponse = { settings: DaylightSettings; status: DaylightStatus };
+
+// v1.8 — every room keeps its photos (docs/ROOM-PHOTOS.md). Walls and corners are 0-based: wall i runs from
+// polygon[i] to polygon[i + 1]. Lengths in cm, plan points of shots in metres.
+export type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
+export type RoomShotInfo = {
+  kind: RoomShotKind;
+  stand: [number, number] | null;   // metres on the plan, where the owner stood
+  look: [number, number] | null;    // metres on the plan, what the camera pointed at
+  text: string;                     // 1..200 chars: the words the tour showed
+};
+export type RoomPhotoSource = 'tour' | 'added' | 'missing';
+export type RoomPhoto = {
+  id: string;                       // slot id k_<16 hex>, stable when the photo is replaced
+  url: string;                      // presigned GET, the full photo
+  thumbUrl: string;                 // presigned GET, 384 px thumbnail
+  widthPx: number;
+  heightPx: number;
+  bytes: number;
+  takenAt: string;                  // when this slot was first filled
+  replacedAt: string | null;        // when the photo in this slot was last replaced
+  source: RoomPhotoSource;
+  shot: RoomShotInfo | null;
+  ask: string | null;               // the "take this photo" text it answers (source 'missing')
+};
+export type RoomMissingKind = 'wall' | 'corner' | 'closeup' | 'ceiling' | 'floor' | 'window' | 'door' | 'object';
+export type RoomMissingPhoto = {
+  id: string;                       // m1, m2, … inside one read
+  text: string;                     // 1..160 chars, plain words: where to stand, what to photograph, why
+  kind: RoomMissingKind;
+  wall: number | null;              // 0-based outline wall, or null
+  corner: number | null;            // 0-based outline corner, or null
+};
+export type RoomLastRead = {
+  jobId: string;
+  at: string;
+  status: 'done' | 'failed';        // a failed read never replaces a done one
+  confidence: number | null;        // 0..1
+  missing: RoomMissingPhoto[];
+  photosRead: number;
+};
+export type RoomPhotos = {
+  roomId: string;
+  photos: RoomPhoto[];              // in order
+  expiresAt: string;                // when the links stop working
+  lastRead: RoomLastRead | null;
+  reading: { jobId: string } | null;// a read queued or running now
+  readsToday: number;               // reads of this room today (UTC)
+  limits: { photosPerRoom: number; photosPerRead: number; readsPerRoomPerDay: number };
+};
+export type KeepPhoto = {
+  photoId: string;                  // p_<16 hex>, uploaded to the scan as kind 'photo'
+  shot: RoomShotInfo | null;
+  source: RoomPhotoSource;
+  ask: string | null;               // 1..160 chars, exactly when source is 'missing'
+};
+export type RoomOpeningIn = { wall: number; kind: 'door' | 'window'; centerCm: number; widthCm: number };
+export type RoomReadBody = {
+  room: { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] }; // cm
+  ceilingCm?: number;               // 200..500, default 250
+  openings: RoomOpeningIn[];        // the plan's doors and windows on this room's walls, at most 64
+  scanId: string | null;            // the import flow's scan (counts on its roomReads), or null
+  slotIds: string[] | null;         // a subset to read, in order; null = every kept photo
+};
+export type CheckStatus = 'matches' | 'different' | 'not_seen';
+export type RoomWallCheck = {
+  wall: number;
+  planCm: number;
+  status: CheckStatus;
+  seenCm: number | null;
+  suggestCm: number | null;         // only when the photos clearly show a different, plausible length
+  confidence: number;
+  reason: string;
+};
+export type RoomCornerCheck = {
+  corner: number;
+  planDeg: number;                  // the angle inside the room, 0..360
+  status: CheckStatus;
+  seenDeg: number | null;
+  suggestDeg: number | null;
+  confidence: number;
+};
+export type RoomFeature = {
+  id: string;                       // x1, x2, …
+  wall: number;
+  kind: 'door' | 'window' | 'niche';
+  centerCm: number;                 // from the wall's first corner along the wall to the middle
+  widthCm: number;
+  sillCm: number | null;
+  headCm: number | null;
+  planOpening: number | null;       // index into the read's openings it corrects, or null (the plan lacks it)
+  confidence: number;
+};
+export type RoomCheck = {
+  confidence: number | null;
+  missing: RoomMissingPhoto[];
+  walls: RoomWallCheck[];           // exactly one per outline wall, in order
+  corners: RoomCornerCheck[];       // exactly one per outline corner, in order
+  features: RoomFeature[];
+};

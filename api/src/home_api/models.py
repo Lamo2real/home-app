@@ -105,6 +105,13 @@ LayoutName = Annotated[str, Field(max_length=80)]
 Point2 = tuple[Coord, Coord]
 Point3 = tuple[Coord, Coord, Coord]
 
+# v1.8 (docs/ROOM-PHOTOS.md): only a room whose id matches this can keep photos (its id is part of an S3 key).
+ROOM_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+RoomShotKind = Literal["doorway", "corner", "closeup", "wall", "ceiling", "extra"]
+RoomPhotoSource = Literal["tour", "added", "missing"]
+RoomMissingKind = Literal["wall", "corner", "closeup", "ceiling", "floor", "window", "door", "object"]
+CheckStatus = Literal["matches", "different", "not_seen"]
+
 
 class LayoutRoom(_In):
     id: LayoutId

@@ -208,7 +208,10 @@ def test_overview(svc: Services) -> None:
     assert body["limits"]["aiReadsPerDay"] == limits.AI_READS_PER_DAY == 40
     assert body["aiReadsToday"] == 0
     assert body["aiReadsResetAt"] == "2026-12-11T00:00:00.000Z"
-    assert body["limits"]["photosPerScan"] == 200
+    assert body["limits"]["photosPerScan"] == 400
+    assert (body["limits"]["photosPerRoomRead"], body["limits"]["photosPerRoom"]) == (60, 60)
+    assert body["limits"]["readsPerRoomPerDay"] == 6
+    assert body["roomReadCostHint"] == "About $1\u20132 a room read"
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
     assert body["costHint"] == "About $2\u20138 per home scan"
@@ -1007,7 +1010,8 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert limits.EFFORT == "high"
     assert limits.CALL_TIMEOUT_SECONDS == 300.0
     assert limits.SDK_MAX_RETRIES == 1
-    assert limits.PHOTOS_PER_ROOM_READ == 20 <= limits.PHOTOS_PER_SCAN == 200
+    assert limits.PHOTOS_PER_ROOM_READ == 60 <= limits.PHOTOS_PER_SCAN == 400
+    assert limits.MAX_OUTPUT_TOKENS == 24_000
     assert limits.ROOM_READS_PER_SCAN == 30
     # A fresh worker: one call and its SDK retry, at the longest, still end before the worker's 600 s.
     per_call = min(limits.CALL_TIMEOUT_SECONDS, (600 - limits.WORKER_RESERVE_SECONDS) / (limits.SDK_MAX_RETRIES + 1))
@@ -1024,13 +1028,13 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert enum == [*kinds, "other"]
 
 
-def test_room_read_takes_up_to_twenty_photos(svc: Services) -> None:
+def test_room_read_takes_up_to_sixty_photos(svc: Services) -> None:
     scan_id = new_scan()
     _, photo_ids = start_room(svc, scan_id, count=limits.PHOTOS_PER_ROOM_READ)
-    assert len(photo_ids) == 20
-    body = {"room": ROOM, "ceilingCm": 250, "photoIds": [*photo_ids, photo_ids[0]]}
+    assert len(photo_ids) == 60
+    body = {"room": ROOM, "ceilingCm": 250, "photoIds": [*photo_ids, "p_00000000000000ff"]}
     status, _, _ = call(event("POST", f"/api/import/scans/{scan_id}/room-read", claims=USER, body=body))
-    assert status == 400  # 21 photos
+    assert status == 400  # 61 photos
 
 
 def test_room_prompt_asks_for_the_built_ins_and_how_to_measure() -> None:
@@ -1094,3 +1098,179 @@ def test_items_far_from_a_wall_free_standing_or_turned_stay() -> None:
     assert (turned["position"], turned["rotation"]) == ([200.0, 0.0, 30.0], 45.0)
     backwards = _one("wardrobe", 200, 38, 180)  # facing the wall, not out of it
     assert (backwards["position"], backwards["rotation"]) == ([200.0, 0.0, 38.0], 180.0)
+
+
+# ---- the room check (docs/ROOM-PHOTOS.md "Validation and clamping") ------------------------------------------------
+def _raw_room(**check: Any) -> proposals.RawRoom:
+    return proposals.RawRoom.model_validate(
+        {
+            "furniture": [],
+            "lamps": [],
+            "notes": "",
+            "confidence": 0.9,
+            "missing": [],
+            "walls": [],
+            "corners": [],
+            "features": [],
+            **check,
+        }
+    )
+
+
+def _wall(n: int, status: str = "matches", seen: float | None = None, conf: float = 0.9) -> dict[str, Any]:
+    return {"wall_number": n, "status": status, "seen_length_cm": seen, "confidence": conf, "reason": " tiles  "}
+
+
+def _corner(n: int, status: str = "matches", seen: float | None = None, conf: float = 0.9) -> dict[str, Any]:
+    return {"corner_number": n, "status": status, "seen_angle_deg": seen, "confidence": conf}
+
+
+L_ROOM = [[0, 0], [600, 0], [600, 300], [300, 300], [300, 500], [0, 500]]  # an L: one corner of 270
+
+
+def _check(raw: proposals.RawRoom, poly: list[list[float]] | None = None, openings: Any = None) -> Any:
+    r = proposals.room_proposal(raw, "r1", poly or ROOM["polygon"], 250.0, openings or [])
+    return r["check"], [(f["path"], f["message"]) for f in r["flags"]]
+
+
+def test_room_check_walls_match_or_get_a_suggestion() -> None:
+    check, flags = _check(_raw_room(walls=[_wall(1), _wall(2, "different", 362.4), _wall(3)]))
+    assert [w["planCm"] for w in check["walls"]] == [420.0, 350.0, 420.0, 350.0]
+    assert check["walls"][0] == {"wall": 0, "planCm": 420.0, "status": "matches", "seenCm": None, "suggestCm": None,
+                                 "confidence": 0.9, "reason": "tiles"}  # fmt: skip
+    assert check["walls"][1]["seenCm"] == 362.0 and check["walls"][1]["suggestCm"] == 362.0  # 12 cm off: suggested
+    assert check["walls"][3]["status"] == "not_seen" and not flags
+    # Its opposite wall says, as surely, that it matches: not suggested.
+    check, flags = _check(_raw_room(walls=[_wall(2, "different", 362.4), _wall(4, conf=0.95)]))
+    assert check["walls"][1]["suggestCm"] is None and ("walls[1]", proposals.DISAGREE) in flags
+    check, _ = _check(_raw_room(walls=[_wall(2, "different", 362.4), _wall(4, "different", 360)]))
+    assert check["walls"][1]["suggestCm"] == check["walls"][3]["suggestCm"] == 361.0  # a rectangle: averaged
+
+
+def test_room_check_rectangle_walls_that_disagree() -> None:
+    raw = _raw_room(walls=[_wall(1, "different", 440, 0.7), _wall(3, "different", 400, 0.95)])
+    check, flags = _check(raw)
+    assert check["walls"][0]["suggestCm"] is None and check["walls"][2]["suggestCm"] == 400.0
+    assert ("walls[0]", proposals.DISAGREE) in flags
+
+
+def test_room_check_never_suggests_unsure_or_wild_changes() -> None:
+    raw = _raw_room(
+        walls=[
+            _wall(1, "different", 900),
+            _wall(2, "different", 340, conf=0.5),
+            _wall(3, "different", 301),
+            _wall(4, "different", 2),
+        ]
+    )
+    check, flags = _check(raw, poly=L_ROOM)
+    assert check["walls"][0]["seenCm"] == 900.0 and check["walls"][0]["suggestCm"] is None  # 3 m off on 6 m: no
+    assert ("walls[0]", proposals.NOT_SURE) in flags
+    assert check["walls"][1]["suggestCm"] is None and ("walls[1]", proposals.NOT_SURE) in flags  # not sure enough
+    assert check["walls"][2]["suggestCm"] is None and not any(p == "walls[2]" for p, _ in flags)  # 1 cm: matches
+    assert check["walls"][3]["seenCm"] == proposals.MIN_WALL_CM  # clamped
+    assert [w["status"] for w in check["walls"][4:]] == ["not_seen", "not_seen"]  # no entry: not seen
+    assert len(check["walls"]) == 6 and len(check["corners"]) == 6
+
+
+def test_room_check_drops_wall_numbers_out_of_range_and_twice() -> None:
+    raw = _raw_room(walls=[_wall(0), _wall(5), _wall(2, "different", 370), _wall(2, "different", 330)])
+    check, flags = _check(raw)
+    assert [w["status"] for w in check["walls"]] == ["not_seen", "different", "not_seen", "not_seen"]
+    assert check["walls"][1]["seenCm"] == 370.0
+    assert sum(1 for p, _ in flags if p == "walls") == 3
+
+
+def test_room_check_corners() -> None:
+    angles = proposals.room_proposal(_raw_room(), "r1", L_ROOM, 250.0)["check"]["corners"]
+    assert [c["planDeg"] for c in angles] == [90.0, 90.0, 90.0, 270.0, 90.0, 90.0]
+    assert [
+        c["planDeg"] for c in proposals.room_proposal(_raw_room(), "r1", L_ROOM[::-1], 250.0)["check"]["corners"]
+    ] == [90.0, 90.0, 270.0, 90.0, 90.0, 90.0]  # either winding
+    raw = _raw_room(corners=[_corner(2, "different", 93), _corner(3, "different", 120), _corner(4, "different", 400)])
+    check, flags = _check(raw, poly=L_ROOM)
+    assert check["corners"][1]["suggestDeg"] == 93.0
+    assert check["corners"][2]["suggestDeg"] is None and ("corners[2]", proposals.NOT_SURE_CORNER) in flags  # 30° off
+    assert check["corners"][3]["seenDeg"] == 330.0  # clamped
+    # A rectangle: one corner alone is not suggested.
+    check, _ = _check(_raw_room(corners=[_corner(1, "different", 93)]))
+    assert check["corners"][0]["suggestDeg"] is None and check["corners"][0]["seenDeg"] == 93.0
+    check, _ = _check(_raw_room(corners=[_corner(1, "different", 93), _corner(2, "different", 87)]))
+    assert [c["suggestDeg"] for c in check["corners"][:2]] == [93.0, 87.0]
+
+
+def test_room_check_missing_photos_are_deduped_cut_and_numbered() -> None:
+    long = "Stand by the window " + "and look carefully " * 20
+    items = [{"text": "  Take the  top of the wardrobe. ", "kind": "object", "wall_number": 3, "corner_number": 9},
+             {"text": "take the top of the WARDROBE.", "kind": "object", "wall_number": None, "corner_number": None},
+             {"text": "   ", "kind": "wall", "wall_number": 1, "corner_number": None},
+             {"text": long, "kind": "window", "wall_number": 7, "corner_number": 2}]  # fmt: skip
+    items += [{"text": f"Photo {i}", "kind": "closeup", "wall_number": None, "corner_number": None} for i in range(9)]
+    check, flags = _check(_raw_room(missing=items, confidence=1.7))
+    missing = check["missing"]
+    assert len(missing) == proposals.MAX_MISSING == 8
+    assert missing[0] == {"id": "m1", "text": "Take the top of the wardrobe.", "kind": "object", "wall": 2,
+                          "corner": None}  # fmt: skip
+    assert missing[1]["text"].startswith("Stand by the window") and missing[1]["text"].endswith("…")
+    assert len(missing[1]["text"]) <= 160 and (missing[1]["wall"], missing[1]["corner"]) == (None, 1)
+    assert [m["id"] for m in missing] == [f"m{i}" for i in range(1, 9)]
+    assert any(p == "missing" for p, _ in flags)
+    assert check["confidence"] == 1.0
+    assert _check(_raw_room(confidence=None))[0]["confidence"] is None
+
+
+def test_room_check_features_are_clamped_and_mapped_to_the_plan() -> None:
+    openings = [{"wall": 0, "kind": "door", "centerCm": 100, "widthCm": 90},
+                {"wall": 1, "kind": "window", "centerCm": 175, "widthCm": 120}]  # fmt: skip
+    base = {"sill_cm": None, "head_cm": None, "plan_opening": None, "confidence": 0.8}
+    feats = [
+        {**base, "wall_number": 1, "kind": "door", "center_cm": 120, "width_cm": 90, "head_cm": 500, "sill_cm": 4,
+         "plan_opening": 1},
+        {**base, "wall_number": 2, "kind": "window", "center_cm": 900, "width_cm": 10, "sill_cm": 240,
+         "head_cm": 100, "plan_opening": 1},  # wall 2 but names the door on wall 1: not that one
+        {**base, "wall_number": 3, "kind": "niche", "center_cm": 50, "width_cm": 40, "plan_opening": 7},
+        {**base, "wall_number": 9, "kind": "window", "center_cm": 50, "width_cm": 40},
+        {**base, "wall_number": 4, "kind": "window", "center_cm": 50, "width_cm": 40, "confidence": 0.3},
+    ]  # fmt: skip
+    check, flags = _check(_raw_room(features=feats), openings=openings)
+    door, window, niche = check["features"]
+    assert door == {"id": "x1", "wall": 0, "kind": "door", "centerCm": 120.0, "widthCm": 90.0, "sillCm": None,
+                    "headCm": 250.0, "planOpening": 0, "confidence": 0.8}  # fmt: skip
+    assert (window["centerCm"], window["widthCm"], window["sillCm"], window["headCm"]) == (350.0, 30.0, 220.0, 240.0)
+    assert window["planOpening"] is None
+    assert niche["planOpening"] is None and niche["id"] == "x3"
+    assert any(p == "features" for p, _ in flags)  # the one on wall 9
+    many = [{**base, "wall_number": 1, "kind": "window", "center_cm": 10, "width_cm": 40}] * 13
+    assert len(_check(_raw_room(features=many))[0]["features"]) == proposals.MAX_FEATURES == 12
+
+
+def test_room_tool_schema_has_the_check_and_stays_strict() -> None:
+    props = proposals.ROOM_TOOL["input_schema"]["properties"]
+    for key in ("confidence", "missing", "walls", "corners", "features"):
+        assert key in props and key in proposals.ROOM_TOOL["input_schema"]["required"]
+    assert list(props)[-1] == "notes"
+    assert props["missing"]["items"]["properties"]["wall_number"]["type"] == ["integer", "null"]
+    assert props["walls"]["items"]["properties"]["status"] == {
+        "type": "string", "enum": ["matches", "different", "not_seen"]
+    }  # fmt: skip
+    _strict_ok(proposals.ROOM_TOOL["input_schema"])
+
+
+def test_room_prompt_lists_walls_angles_openings_and_asks_what_is_missing() -> None:
+    openings = [{"wall": 1, "kind": "window", "centerCm": 175, "widthCm": 120}]
+    prompt = ai.room_prompt("Bedroom", "bedroom", L_ROOM, 250, 30, openings, captioned=True)
+    assert "Wall 1: corner 1 (0, 0) to corner 2 (600, 0), 600 cm." in prompt
+    assert "Wall 6: corner 6 (0, 500) to corner 1 (0, 0), 500 cm." in prompt
+    assert "Corner angles inside the room: corner 1 90°, corner 2 90°, corner 3 90°, corner 4 270°" in prompt
+    assert "1. A window on wall 2, its middle 175 cm from corner 2, 120 cm wide." in prompt
+    assert '"missing", at most 8' in prompt and "7-year-old" in prompt and "Below 0.85" in prompt
+    assert 'Only say "different" when the photos clearly show it' in prompt
+    assert "Each photo comes after a line" in prompt
+    plain = ai.room_prompt("Bedroom", "bedroom", ROOM["polygon"], 250, 3)
+    assert "Doors and windows on the plan: none." in plain and "Each photo comes after a line" not in plain
+
+
+def test_the_scan_route_read_also_returns_the_check(svc: Services) -> None:
+    job_id, _ = start_room(svc, new_scan(), count=1)
+    job = run(svc, job_id, Stub([tool_answer("submit_room", {**room_data(), "confidence": 0.5})]))
+    assert job["result"]["check"]["confidence"] == 0.5 and job["roomId"] == "r1"

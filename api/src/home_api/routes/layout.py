@@ -6,6 +6,8 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 from pydantic import ValidationError
 
 from home_api.errors import ApiError
+from home_api.importer import rooms
+from home_api.log import logger
 from home_api.models import FIELD_NOT_FOR_KIND, AppScene, HomeLayout, dump
 from home_api.routes.common import claims, json_body
 from home_api.routes.hue import _ID, _first_error
@@ -35,7 +37,15 @@ def put_layout() -> dict[str, Any]:
                 loc = ".".join(str(p) for p in err.get("loc", ()))
                 raise ApiError(422, "invalid_layout", f"{loc}: {err.get('msg', 'invalid')}") from exc
         raise ApiError(400, "invalid_request", _first_error(exc)) from exc
-    return get_services().store.put_layout(dump(layout))
+    svc = get_services()
+    saved = svc.store.put_layout(dump(layout))
+    # docs/ROOM-PHOTOS.md "Room deleted": photos of rooms that left the layout go a day later (Undo brings them
+    # back). Never fails the save.
+    try:
+        rooms.reconcile(svc, {str(r["id"]) for r in saved.get("rooms", [])})
+    except Exception as exc:
+        logger.warning("room photos reconcile failed", extra={"errorType": type(exc).__name__})
+    return saved
 
 
 @router.get("/api/scenes")

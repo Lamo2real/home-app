@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
@@ -26,6 +26,7 @@ from home_api.models import (
     LayoutId,
     LayoutName,
     RoomArchetype,
+    RoomShotKind,
 )
 from home_api.routes.common import claims, json_body, json_response
 from home_api.routes.hue import _first_error
@@ -35,8 +36,10 @@ router = APIGatewayHttpRouter()
 
 Metres = Annotated[float, Field(ge=-MAX_COORD, le=MAX_COORD, allow_inf_nan=False)]
 Point = tuple[Metres, Metres]
-# Planned shots of one room, and the most photos the phone may send of one room (added ones included).
-MAX_SHOTS_PER_ROOM = 20
+# Planned shots of one room on a tour, and the most photos the phone may send of one room (added ones included,
+# docs/ROOM-PHOTOS.md "Phone camera").
+PLANNED_SHOTS_PER_ROOM = 20
+MAX_SHOTS_PER_ROOM = limits.PHOTOS_PER_ROOM
 
 
 class _Body(BaseModel):
@@ -44,7 +47,7 @@ class _Body(BaseModel):
 
 
 class Shot(_Body):
-    kind: Literal["doorway", "corner", "closeup", "wall", "ceiling"]
+    kind: RoomShotKind  # "extra": an ask from the room photos page (a missing photo, or "take this one again")
     stand: Point
     look: Point
     text: Annotated[str, Field(min_length=1, max_length=200)]
@@ -52,7 +55,7 @@ class Shot(_Body):
 
 class TourRoom(_Body):
     room_id: Annotated[LayoutId, Field(alias="roomId")]
-    shots: Annotated[list[Shot], Field(min_length=1, max_length=MAX_SHOTS_PER_ROOM)]
+    shots: Annotated[list[Shot], Field(min_length=1, max_length=PLANNED_SHOTS_PER_ROOM)]
 
 
 class PlanRoom(_Body):
