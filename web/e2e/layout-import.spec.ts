@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route, type TestInfo } from './test';
-import { isPhone, jpegSize, sounds } from './helpers';
+import { isPhone, jpegSize, roomPhotoStore, sounds } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -82,7 +82,12 @@ type Api = {
   s3: { url: string; body: Buffer; type: string }[];
   calls: string[];
   ai: boolean;
-  roomReads: { room: { id: string }; ceilingCm?: number; photoIds: string[] }[];
+  /** Every room read: its body (docs/ROOM-PHOTOS.md RoomReadBody), with the photo ids the room kept when it started. */
+  roomReads: { room: { id: string }; ceilingCm?: number; scanId: string | null; openings: unknown[]; photoIds: string[] }[];
+  /** The scan each room read named, including the ones the API turned away. */
+  readScans: (string | null)[];
+  /** The rooms' kept photos (the room-photo routes). */
+  kept: ReturnType<typeof roomPhotoStore>;
   /** How many room reads fail (the job ends 'failed') before they work. */
   failRoomReads: number;
   /** The bodies of every plan read. */
@@ -108,7 +113,7 @@ async function deployed(page: Page, opts: {
 } = {}): Promise<Api> {
   const api: Api = {
     layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
-    roomReads: [], failRoomReads: opts.failRoomReads ?? 0, planReads: [],
+    roomReads: [], readScans: [], kept: roomPhotoStore(BUCKET), failRoomReads: opts.failRoomReads ?? 0, planReads: [],
   };
   await page.addInitScript(() => {
     if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
@@ -154,7 +159,7 @@ async function deployed(page: Page, opts: {
     if (path === '/import' && req.method() === 'GET') {
       return r.fulfill({ json: {
         aiConnected: api.ai, aiReadsToday: opts.readsToday ?? 0, aiReadsResetAt: resetAt, costHint: 'About $2–8 per home scan', underlay,
-        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 200, plansPerScan: 3, photosPerRoomRead: 20, maxUploadBytes: 5242880 },
+        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
       } });
     }
     // A scan the API has forgotten (expired): every call on it is 404 no_scan.
@@ -187,12 +192,16 @@ async function deployed(page: Page, opts: {
       jobs.set('j_plan', { polls: 0, result: found ? PLAN_RESULT : PLAN_NO_SCALE, type: 'plan', ...(failPlans.length ? { fail: failPlans.shift()! } : {}) });
       return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
     }
-    if (sub === '/room-read') {
-      if (full === 'room_read_limit') {
+    const kept = api.kept.handle(req.method(), path, req.postData() ? req.postDataJSON() : null);
+    if (kept) return r.fulfill(kept);
+    const rm = path.match(/^\/import\/rooms\/([^/]+)\/read$/);
+    if (rm) {
+      const body = req.postDataJSON();
+      api.readScans.push(body.scanId);
+      if (opts.fullScan === 'room_read_limit' && body.scanId === 's_test') {
         return r.fulfill({ status: 429, json: { error: { code: 'room_read_limit', message: 'That is enough room reads for this scan. Start a new scan.' } } });
       }
-      const body = req.postDataJSON();
-      api.roomReads.push(body);
+      api.roomReads.push({ ...body, photoIds: api.kept.photoIds(rm[1]!) });
       const id = `j_${body.room.id}_${api.roomReads.length}`;
       const fail = api.failRoomReads > 0;
       if (fail) api.failRoomReads--;
@@ -471,6 +480,13 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   // Emma's room was read on its two photos and the added one, last.
   expect(api.roomReads[1]!.photoIds).toHaveLength(3);
   expect(api.roomReads[1]!.photoIds.at(-1)).toBe(added);
+  // Each room kept its photos first (the whole set, from the scan), with each photo's shot; the added one is "added".
+  const emma = api.kept.calls.find((c) => c.roomId === api.roomReads[1]!.room.id)!;
+  expect(emma.method).toBe('PUT');
+  expect(emma.scanId).toBe('s_test');
+  expect(emma.photos!.map((p) => p.source)).toEqual(['tour', 'tour', 'added']);
+  expect(emma.photos![0]!.shot!.text).toBeTruthy();
+  expect(api.roomReads.every((b) => b.scanId === 's_test' && Array.isArray(b.openings))).toBe(true);
   await expect(page.getByText('The sofa was made to fit the room.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Plant' }).click();
   await page.getByRole('button', { name: /^Sofa/ }).click();
@@ -544,6 +560,7 @@ test('a failed room read says why, plays the error sound, and can be tried again
   await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
   expect(api.roomReads).toHaveLength(2);
   expect(api.roomReads[1]!.photoIds).toEqual(api.roomReads[0]!.photoIds);
+  expect(api.kept.calls.filter((c) => c.method === 'PUT')).toHaveLength(1); // kept once, read twice
   expect(api.calls.some((c) => c.startsWith('DELETE /import/scans/s_test/photos'))).toBe(false); // kept until the end
   await page.getByRole('button', { name: 'Accept all' }).click();
   await expect(page.getByRole('heading', { name: 'Your home is ready' })).toBeVisible();
@@ -747,11 +764,11 @@ test('rooms already drawn: skip straight to the photos', async ({ page }, info) 
 
 // ---- retake one room (docs/LAYOUT-IMPORT.md "Retake one room") ----------------------------------------------------------
 
-/** Plan → select the living room → "Retake photos of this room" → its photo tour with this device's camera. */
+/** Plan → select the living room → "Take all photos again" → its photo tour with this device's camera. */
 async function retakeLiving(page: Page, info: TestInfo) {
   await openPlan(page, info);
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'living' }));
-  const retake = page.getByRole('button', { name: 'Retake photos of this room' });
+  const retake = page.getByRole('button', { name: 'Take all photos again' });
   await retake.scrollIntoViewIfNeeded();
   await expect(retake).toBeVisible();
   expect((await retake.boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -760,7 +777,7 @@ async function retakeLiving(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(/\/plan\/import\?room=living$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Retake photos · Living room' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['Photos', 'Furniture']);
-  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 20 photos of a room.');
+  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 60 photos of a room. These new photos take the place of the old ones.');
   if (!isPhone(info)) {
     await expect(async () => {
       await page.getByRole('button', { name: "Use this computer's camera instead" }).click({ timeout: 3000 });
@@ -925,7 +942,9 @@ test('a scan that has taken all its photos: the photo goes on a new scan, the ro
   expect(await storedScan(page)).toBe('s_test2');
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
-  expect(api.calls.filter((c) => c.endsWith('/room-read'))).toEqual(['POST /import/scans/s_test2/room-read']);
+  // The photo is kept from the new scan, and the read counts on it.
+  expect(api.kept.calls.map((c) => `${c.method} ${c.scanId}`)).toEqual(['PUT s_test2']);
+  expect(api.readScans).toEqual(['s_test2']);
   await page.getByRole('button', { name: 'Accept all' }).click();
   await expect(page.getByRole('heading', { name: 'Your home is ready' })).toBeVisible();
   // The flow is over: the next import in this tab starts on a new scan.
@@ -948,7 +967,7 @@ test('a scan that has had all its room reads is let go: the next import starts a
   expect(await storedScan(page)).toBe('s_test2');
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
-  expect(api.calls.filter((c) => c.endsWith('/room-read'))).toEqual(['POST /import/scans/s_test/room-read', 'POST /import/scans/s_test2/room-read']);
+  expect(api.readScans).toEqual(['s_test', 's_test2']);
   expect(errors.filter((e) => !/429/.test(e))).toEqual([]);
 });
 

@@ -1,4 +1,5 @@
-"""Layout import routes (docs/LAYOUT-IMPORT.md "## API"). Owner only: every route needs the Cognito token."""
+"""Layout import routes (docs/LAYOUT-IMPORT.md "## API"). Owner only: every route needs the Cognito token.
+The kept room photos and `POST /api/import/rooms/{id}/read` are in routes/rooms.py (docs/ROOM-PHOTOS.md)."""
 
 from __future__ import annotations
 
@@ -104,6 +105,8 @@ def _limits(svc: Services) -> dict[str, int]:
         "photosPerScan": limits.PHOTOS_PER_SCAN,
         "plansPerScan": limits.PLANS_PER_SCAN,
         "photosPerRoomRead": limits.PHOTOS_PER_ROOM_READ,
+        "photosPerRoom": limits.PHOTOS_PER_ROOM,
+        "readsPerRoomPerDay": limits.ROOM_READS_PER_ROOM_PER_DAY,
         "maxUploadBytes": limits.MAX_UPLOAD_BYTES,
     }
 
@@ -145,6 +148,7 @@ def overview() -> dict[str, Any]:
         "aiReadsToday": svc.imports.reads_today(),
         "aiReadsResetAt": iso(svc.imports.reset_at()),
         "costHint": limits.COST_HINT,
+        "roomReadCostHint": limits.ROOM_READ_COST_HINT,
         "underlay": _underlay(svc),
     }
 

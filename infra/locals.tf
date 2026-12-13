@@ -35,6 +35,14 @@ locals {
     "POST /api/import/scans/{id}/pairing"   = true
     "GET /api/import/scans/{id}/pairing"    = true
     "DELETE /api/import/scans/{id}/pairing" = true
+    # Kept room photos (docs/ROOM-PHOTOS.md): owner only.
+    "GET /api/import/rooms/{id}/photos"             = true
+    "PUT /api/import/rooms/{id}/photos"             = true
+    "POST /api/import/rooms/{id}/photos"            = true
+    "DELETE /api/import/rooms/{id}/photos"          = true
+    "PUT /api/import/rooms/{id}/photos/{slotId}"    = true
+    "DELETE /api/import/rooms/{id}/photos/{slotId}" = true
+    "POST /api/import/rooms/{id}/read"              = true
   }
 
   # The phone camera (docs/LAYOUT-IMPORT.md "Phone camera"): the phone has no sign-in. The pairing code in the

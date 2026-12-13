@@ -35,3 +35,24 @@ def jpeg_size(data: bytes) -> tuple[int, int] | None:
             return None
         i += 2 + length
     return None
+
+
+def has_metadata(data: bytes) -> bool:
+    """True when a JPEG carries any APP1..APP15 segment (EXIF, GPS, XMP, ICC) or a comment before its image data.
+
+    Lumen's pages strip all of these when they re-encode a photo, so a file that has one did not come from them."""
+    i = 2
+    while i + 4 <= len(data) and data[i] == 0xFF:
+        marker = data[i + 1]
+        if marker == 0xFF:
+            i += 1
+            continue
+        if marker in (0xDA, 0xD9):
+            return False
+        if 0xE1 <= marker <= 0xEF or marker == 0xFE:
+            return True
+        if 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            i += 2
+            continue
+        i += 2 + int.from_bytes(data[i + 2 : i + 4], "big")
+    return False

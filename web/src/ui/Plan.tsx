@@ -11,6 +11,7 @@ import { furnitureLabel, lampKind } from '../lib/catalog';
 import { setPlanDraft, setPlanGesture } from '../lib/activity';
 import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-store';
 import { importApiFor } from '../lib/layoutImport';
+import { roomPhotoCount } from '../lib/room-photos';
 import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
@@ -280,10 +281,21 @@ export function PlanPage() {
     }
   }, [store, tool]);
 
+  // A deleted room's photos go a day later (docs/ROOM-PHOTOS.md "Room deleted"): said once, with how to keep them.
+  const [goneNote, setGoneNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!goneNote) return;
+    const t = setTimeout(() => setGoneNote(null), 8000);
+    return () => clearTimeout(t);
+  }, [goneNote]);
   const onDelete = useCallback(() => {
     const sel = store.get().planSelection;
     if (!sel) return;
-    if (store.editLayout((l) => deleteElement(l, sel))) playSound('success');
+    const room = sel.type === 'room' ? store.get().layout.rooms.find((r) => r.id === sel.id) : null;
+    if (store.editLayout((l) => deleteElement(l, sel))) {
+      playSound('success');
+      if (room && roomPhotoCount(room.id) > 0) setGoneNote(`${room.name}'s photos go tomorrow. Undo brings them back.`);
+    }
     store.setPlanSelection(null);
   }, [store]);
 
@@ -437,6 +449,9 @@ export function PlanPage() {
           )}
         </div>
         <NorthCompass store={store} layout={layout} />
+        {goneNote && !drawing && (
+          <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
+        )}
         {drawing && (
           <div className="plan-drawing glass">
             <span role="status">{drawing.text}</span>

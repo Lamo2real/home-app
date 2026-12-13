@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout, LayoutRoom } from '../../shared/contract';
 import { emptyLayout, pointInPolygon, type Point } from '../src/lib/layout-edit';
 import {
-  ACROSS_TEXT, canAddPhoto, CLOSE_UP_TEXT, corners, doorwayFor, EXTRA_TEXT, extrasTaken, headingDeg, MAX_PHOTOS, MAX_SHOTS_PER_ROOM, nextShot,
-  PHOTOS_PER_ROOM_READ, planRoomTour, planShots, planTour, roomPhotoIds, roomWord, shotCount, sideOf, withExtras,
+  ACROSS_TEXT, againShot, canAddPhoto, CLOSE_UP_TEXT, corners, cutText, doorwayFor, EXTRA_TEXT, extrasTaken, headingDeg, MAX_PHOTOS, MAX_SHOTS_PER_ROOM, missingShot, nextShot,
+  PHOTOS_PER_ROOM_READ, PLANNED_SHOTS_PER_ROOM, planRoomTour, planShots, planTour, roomPhotoIds, roomWord, shotCount, sideOf, withExtras,
 } from '../src/lib/shot-planner';
 
 const rect = (w: number, d: number, x = 0, z = 0): Point[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
@@ -17,7 +17,7 @@ describe('shot planner', () => {
   it('gives more photos to bigger rooms and to rooms with more corners', () => {
     expect([shotCount(4), shotCount(8), shotCount(12), shotCount(30), shotCount(50)]).toEqual([6, 8, 10, 12, 14]);
     expect(shotCount(27, 6)).toBe(14);
-    expect(shotCount(500, 40)).toBe(MAX_SHOTS_PER_ROOM - 1);
+    expect(shotCount(500, 40)).toBe(PLANNED_SHOTS_PER_ROOM - 1);
     expect(planShots(room('r', rect(2, 2))).length).toBe(6);
     expect(planShots(room('r', rect(4, 3))).length).toBe(10);
     expect(planShots(room('r', rect(4, 3)), { ceiling: true }).length).toBe(11);
@@ -124,13 +124,13 @@ describe('shot planner', () => {
     expect(doorwayFor(w, w.rooms[0]!)).toBeNull();
   });
 
-  it('plans a tour for every room, never more than 200 photos, and points the arrow', () => {
-    expect(MAX_PHOTOS).toBe(200);
-    const rooms = Array.from({ length: 20 }, (_, i) => room(`r${i}`, rect(6, 5, i * 7)));
+  it('plans a tour for every room, never more than 400 photos, and points the arrow', () => {
+    expect(MAX_PHOTOS).toBe(400);
+    const rooms = Array.from({ length: 40 }, (_, i) => room(`r${i}`, rect(6, 5, i * 7)));
     const tour = planTour({ ...emptyLayout(), rooms });
     const total = tour.reduce((n, r) => n + r.shots.length, 0);
-    expect(total).toBe(200);
-    expect(tour.every((r) => r.shots.length <= MAX_SHOTS_PER_ROOM)).toBe(true);
+    expect(total).toBe(400);
+    expect(tour.every((r) => r.shots.length <= PLANNED_SHOTS_PER_ROOM)).toBe(true);
     // A room with a lamp gets no ceiling photo.
     const one = planTour({ ...emptyLayout(), rooms: [rooms[0]!], fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'r0', position: [1, 2.5, 1] }] });
     expect(one[0]!.shots.some((s) => s.kind === 'ceiling')).toBe(false);
@@ -156,11 +156,13 @@ describe('shot planner', () => {
     expect(planRoomTour(l, 'a', 6)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'ceiling']);
     // Fewer allowed: the first ones, the ceiling last.
     expect(planRoomTour(l, 'a', 3)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'ceiling']);
-    // Never more than the phone takes for one room, and nothing for a room that is not there.
-    expect(MAX_SHOTS_PER_ROOM).toBe(20);
+    // The plan asks for 20 at most (more can be added, up to 60), and nothing for a room that is not there.
+    expect(PLANNED_SHOTS_PER_ROOM).toBe(20);
+    expect(MAX_SHOTS_PER_ROOM).toBe(60);
+    expect(PHOTOS_PER_ROOM_READ).toBe(60);
     const big: HomeLayout = { ...l, rooms: [room('big', [[0, 0], [12, 0], [12, 4], [8, 4], [8, 9], [4, 9], [4, 4], [0, 4]])] };
-    expect(planRoomTour(big, 'big', 50)[0]!.shots.length).toBe(MAX_SHOTS_PER_ROOM);
-    expect(planRoomTour(l, 'b', 50)[0]!.shots.length).toBeLessThanOrEqual(MAX_SHOTS_PER_ROOM);
+    expect(planRoomTour(big, 'big', 60)[0]!.shots.length).toBe(PLANNED_SHOTS_PER_ROOM);
+    expect(planRoomTour(l, 'b', 60)[0]!.shots.length).toBeLessThanOrEqual(PLANNED_SHOTS_PER_ROOM);
     expect(planRoomTour(l, 'gone', 6)).toEqual([]);
   });
 
@@ -175,8 +177,8 @@ describe('shot planner', () => {
       expect(withExtras(planned, 50, room('r', rect(4, 3))).length).toBe(MAX_SHOTS_PER_ROOM);
       expect(withExtras(planned, 5, room('r', rect(4, 3)), 12).length).toBe(12);
       expect(withExtras(planned, 0, room('r', rect(4, 3)))).toBe(planned);
-      expect(canAddPhoto(19)).toBe(true);
-      expect(canAddPhoto(20)).toBe(false);
+      expect(canAddPhoto(59)).toBe(true);
+      expect(canAddPhoto(60)).toBe(false);
       expect(canAddPhoto(6, 6)).toBe(false);
     });
 
@@ -201,6 +203,49 @@ describe('shot planner', () => {
       expect(nextShot(9, 12, 10, has([10]))).toBe(11);
       expect(nextShot(9, 12, 10, has([10, 11]))).toBeNull();
       expect(nextShot(10, 11, 10, has([10]), 3)).toBe(3); // added from shot 4: back to it
+    });
+  });
+
+  describe("Lumen's asks and Replace (docs/ROOM-PHOTOS.md)", () => {
+    const r = room('r', rect(4, 3));
+    const ask = (over: Partial<{ kind: 'wall' | 'corner' | 'ceiling' | 'object'; wall: number | null; corner: number | null }>) =>
+      ({ text: 'Take a photo of the top of the wardrobe.', kind: 'wall' as const, wall: null, corner: null, ...over });
+
+    it('a wall ask: stand 1 m in from the middle of that wall, looking at it', () => {
+      // Wall 2 (0-based 1) runs from (4, 0) to (4, 3).
+      const s = missingShot(r, ask({ wall: 1 }));
+      expect(s.kind).toBe('extra');
+      expect(s.stand[0]).toBeCloseTo(3);
+      expect(s.stand[1]).toBeCloseTo(1.5);
+      expect(s.look[0]).toBeCloseTo(3.95);
+      expect(s.text).toBe('Take a photo of the top of the wardrobe.');
+    });
+
+    it('a corner ask: 1 m from the corner along its middle line, looking at it', () => {
+      const s = missingShot(r, ask({ kind: 'corner', corner: 2 }));
+      const k = 1 / Math.SQRT2;
+      expect(s.stand[0]).toBeCloseTo(4 - k);
+      expect(s.stand[1]).toBeCloseTo(3 - k);
+      expect(pointInPolygon(s.stand, rect(4, 3))).toBe(true);
+      expect(Math.hypot(s.look[0] - 4, s.look[1] - 3)).toBeLessThan(0.1);
+    });
+
+    it('the ceiling, the floor or nowhere known: the middle of the room; numbers out of range are ignored', () => {
+      expect(missingShot(r, ask({ kind: 'ceiling', wall: 1 })).stand).toEqual([2, 1.5]);
+      expect(missingShot(r, ask({ kind: 'object' })).stand).toEqual([2, 1.5]);
+      expect(missingShot(r, ask({ wall: 9 })).stand).toEqual([2, 1.5]);
+    });
+
+    it('Replace: the old shot again with "Take this photo again", cut to 200 characters', () => {
+      const s = againShot({ shot: { kind: 'corner', stand: [0.4, 0.4], look: [3.9, 2.9], text: 'Stand in the corner with the dot.' }, ask: null }, r);
+      expect(s).toEqual({ kind: 'extra', stand: [0.4, 0.4], look: [3.9, 2.9], text: 'Take this photo again: Stand in the corner with the dot.' });
+      const none = againShot({ shot: null, ask: null }, r);
+      expect(none.stand).toEqual([2, 1.5]);
+      expect(none.text.startsWith('Take this photo again.')).toBe(true);
+      const long = againShot({ shot: { kind: 'wall', stand: null, look: null, text: 'word '.repeat(60) }, ask: null }, r);
+      expect(long.text.length).toBeLessThanOrEqual(200);
+      expect(long.text.endsWith('…')).toBe(true);
+      expect(cutText('a  b\n c')).toBe('a b c');
     });
   });
 });

@@ -1,10 +1,12 @@
-import { Check, Pencil, Plus, Power } from 'lucide-react';
+import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AppScene, Room } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import {
   describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
 } from '../lib/modes';
+import { matchRooms } from '../lib/placement';
+import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
@@ -80,6 +82,8 @@ function RoomPanel({ room }: { room: Room }) {
   const color = lit[0]?.color ?? '#f2b35c';
   const real = room.id !== '__none';
   const unreachable = views.filter((v) => !v.light.reachable).length;
+  // The layout room that shows this Hue room: its photos (docs/ROOM-PHOTOS.md "Where it opens from").
+  const layoutRoomId = useApp((s) => (real && s.home ? matchRooms(s.layout, s.home).get(room.id)?.id ?? null : null));
 
   return (
     <section className="panel room-panel" aria-labelledby={`room-${room.id}`}>
@@ -122,6 +126,9 @@ function RoomPanel({ room }: { room: Room }) {
           </div>
         ))}
       </div>
+      {roomPhotosSupported(layoutRoomId) && (
+        <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={16} aria-hidden="true" /> Photos</button>
+      )}
     </section>
   );
 }

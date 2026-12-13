@@ -1,5 +1,5 @@
 import { devices, expect, test, type Browser, type Page, type Route, type TestInfo, REAL_HUE } from './test';
-import { isPhone, jpegSize, sounds } from './helpers';
+import { isPhone, jpegSize, roomPhotoStore, sounds } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -58,12 +58,14 @@ type World = {
   at: { room: number; shot: number };
   done: boolean;
   photos: Photo[];
+  /** Room reads, each with the photo ids its room kept when it started (docs/ROOM-PHOTOS.md). */
   roomReads: { room: { id: string }; photoIds: string[] }[];
+  kept: ReturnType<typeof roomPhotoStore>;
 };
 
 const newWorld = (): World => ({
   layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, calls: [], phoneCalls: [], s3: new Map(), pairingBodies: [],
-  code: null, stopped: false, expired: false, createFails: false, connected: false, at: { room: 0, shot: 0 }, done: false, photos: [], roomReads: [],
+  code: null, stopped: false, expired: false, createFails: false, connected: false, at: { room: 0, shot: 0 }, done: false, photos: [], roomReads: [], kept: roomPhotoStore(BUCKET),
 });
 
 const s3cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT,GET', 'access-control-allow-headers': 'content-type' };
@@ -126,7 +128,7 @@ async function computer(page: Page, w: World) {
     if (path === '/import') {
       return r.fulfill({ json: {
         aiConnected: true, scansToday: 0, costHint: 'About $2–8 per home scan', underlay: null,
-        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 200, plansPerScan: 3, photosPerRoomRead: 20, maxUploadBytes: 5242880 },
+        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
       } });
     }
     if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-11T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
@@ -138,9 +140,12 @@ async function computer(page: Page, w: World) {
       jobs.set('j_plan', { polls: 0, result: PLAN_RESULT, type: 'plan' });
       return r.fulfill({ status: 202, json: job('j_plan', 'queued', null, 'plan') });
     }
-    if (path === '/import/scans/s_test/room-read') {
+    const kept = w.kept.handle(req.method(), path, req.postData() ? req.postDataJSON() : null);
+    if (kept) return r.fulfill(kept);
+    const rm = path.match(/^\/import\/rooms\/([^/]+)\/read$/);
+    if (rm) {
       const b = req.postDataJSON();
-      w.roomReads.push(b);
+      w.roomReads.push({ ...b, photoIds: w.kept.photoIds(rm[1]!) });
       const id = `j_${b.room.id}`;
       jobs.set(id, { polls: 0, result: roomResult(b.room.id), type: 'room' });
       return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
@@ -194,7 +199,7 @@ async function phone(page: Page, w: World) {
     const pb = w.pairingBodies.at(-1)!;
     if (route === 'session') {
       w.connected = true;
-      return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048 } } });
+      return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048, maxPhotosPerRoom: 60 } } });
     }
     if (route === 'uploads') return r.fulfill({ json: { upload: upload('s_test', 'photo', body.bytes as number) } });
     // As the API: a room on the tour, and one of its planned shots or one added after them (20 a room in all).

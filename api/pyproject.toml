@@ -10,6 +10,9 @@ dependencies = [
   # Claude on Amazon Bedrock (anthropic.AnthropicBedrock). Its SigV4 signing uses boto3/botocore, which the
   # python3.13 Lambda runtime provides, so the "bedrock" extra is not bundled (see build.sh and the dev group).
   "anthropic>=1,<2",
+  # Room reads with many photos: the worker makes them smaller first, and the API makes thumbnails
+  # (docs/ROOM-PHOTOS.md "Images for the read"). Binary manylinux_2_28 aarch64 wheels, see build.sh.
+  "pillow>=13,<14",
 ]
 
 [dependency-groups]

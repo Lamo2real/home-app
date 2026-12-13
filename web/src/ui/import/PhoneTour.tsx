@@ -106,7 +106,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     finished.current = true;
     for (const r of roomsToRead(v ?? { at: { room: 0, shot: 0 }, done: true, photos: [] }, tour, started.current, true)) {
       started.current.add(r.index);
-      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds);
+      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     if (scan.current) void api.stop(scan.current).catch(() => {});
     if (!early) playSound('success');
@@ -125,7 +125,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     seen.current = { connected: connected || seen.current.connected, photos: view.photos.length };
     for (const r of roomsToRead(view, tour, started.current)) {
       started.current.add(r.index);
-      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds);
+      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     if (view.done) finish(false, view);
   }, [view, tour, onRoomDone, finish, newCode, stopped]);
@@ -153,7 +153,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     const at = v?.at ?? { room: 0, shot: 0 };
     for (const r of roomsToRead(v ?? { at, done: false, photos: [] }, tour, started.current)) {
       started.current.add(r.index);
-      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds);
+      if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     const given: HandOver['given'] = {};
     for (const ph of v?.photos ?? []) if (ph.room >= at.room) given[`${ph.room}:${ph.shot}`] = { url: ph.url, photoId: ph.photoId };

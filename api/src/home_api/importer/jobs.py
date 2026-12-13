@@ -1,5 +1,10 @@
 """Import jobs: the API records a job and invokes the worker Lambda asynchronously; the worker reads the images
-with Claude, validates and clamps the answer, stores the proposal and the token usage, and deletes room photos.
+with Claude, validates and clamps the answer, and stores the proposal and the token usage.
+
+Room reads come two ways. `source: "room"` (docs/ROOM-PHOTOS.md, `POST /api/import/rooms/{id}/read`) reads the
+room's kept photos, never deletes them, and writes the room's `lastRead` when it ends (importer/rooms.py). The old
+scan route reads scan photos and deletes them once the read is done. With many photos the worker makes the
+pictures smaller first (importer/images.py).
 
 Every way a job can fail stores a specific error code (docs/LAYOUT-IMPORT.md "Job errors"). A failure gives the job's
 daily AI read back only when no model call can have been paid for (the worker never started, a picture was missing or
@@ -17,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from home_api.clock import iso, parse_iso
 from home_api.errors import ApiError
-from home_api.importer import ai, limits, photos, proposals, scale
+from home_api.importer import ai, images, limits, photos, proposals, rooms, scale
 from home_api.importer.jpeg import jpeg_size
 from home_api.log import logger
 
@@ -44,12 +49,17 @@ def ai_models(svc: Services) -> tuple[str, str, str]:
     return limits.model_plan(svc.settings.bedrock_primary_model, svc.settings.bedrock_escalation_model)
 
 
-def start_job(svc: Services, scan_id: str, job_type: JobType, job_input: dict[str, Any]) -> dict[str, Any]:
-    """Record the job and hand it to the worker. `job_input["day"]`: the day its daily AI read counts on."""
+def start_job(
+    svc: Services, scan_id: str | None, job_type: JobType, job_input: dict[str, Any], job_id: str | None = None
+) -> dict[str, Any]:
+    """Record the job and hand it to the worker. `job_input["day"]`: the day its daily AI read counts on. A room
+    read from the room photos page has no scan (`scan_id` None)."""
     now = iso(svc.clock.now())
+    room = job_input.get("room")
     job: dict[str, Any] = {
-        "id": new_id("j"),
+        "id": job_id or new_id("j"),
         "scanId": scan_id,
+        "roomId": room["id"] if job_type == "room" and isinstance(room, dict) else None,
         "type": job_type,
         "status": "queued",
         "createdAt": now,
@@ -95,6 +105,7 @@ def _fail(
     day = job_input.get("day")
     if refund and isinstance(day, str):
         svc.imports.give_back_daily_read(day)
+    rooms.finish_read(svc, job, job_input, refund=refund)
     return True
 
 
@@ -144,22 +155,41 @@ def _run(
 ) -> None:
     models = ai_models(svc)
     bucket = svc.photos
-    images: list[bytes] = []
-    for object_key in job_input["keys"]:
+    kept_photos = job_input.get("source") == "room"
+    missing = ("no_photo", "A picture is missing. Take it again.")
+    broken = ("bad_photo", "A picture could not be opened. Add it again.")
+    pictures: list[bytes] = []
+    captions: list[str] = []
+    all_captions: list[str] = list(job_input.get("captions") or [])
+    for i, object_key in enumerate(job_input["keys"]):
         data = bucket.read(object_key)
         if data is None:
-            missing = ("no_photo", "A picture is missing. Take it again.")
+            if kept_photos:
+                continue  # the owner deleted that photo while the read waited: read the others
             _fail(svc, job, job_input, missing, expect="running", refund=True)
             return
         if jpeg_size(data) is None:
-            broken = ("bad_photo", "A picture could not be opened. Add it again.")
             _fail(svc, job, job_input, broken, expect="running", refund=True)
             return
-        images.append(data)
+        pictures.append(data)
+        captions.append(all_captions[i] if i < len(all_captions) else "")
+    if not pictures:
+        _fail(svc, job, job_input, missing, expect="running", refund=True)
+        return
+    if job["type"] == "room":
+        try:
+            pictures = images.fit_for_read(pictures)
+        except images.BadImage:
+            _fail(svc, job, job_input, broken, expect="running", refund=True)
+            return
+        if kept_photos:
+            # Captions count the photos actually sent ("Photo 3 of 24"); the API built them for the whole set.
+            captions = [_renumber(c, i, len(pictures)) for i, c in enumerate(captions)]
+            job_input["photosRead"] = len(pictures)
 
     progress["ai"] = True
     if job["type"] == "plan":
-        size = jpeg_size(images[0])
+        size = jpeg_size(pictures[0])
         assert size is not None
         width, height = size
         # The owner's scale line when they drew one; else the scale comes from the plan itself (importer/scale.py).
@@ -173,7 +203,7 @@ def _run(
             tool=proposals.PLAN_TOOL,
             raw_model=proposals.RawPlan,
             prompt=ai.plan_prompt(width, height, owner_cm_per_px),
-            images=images,
+            images=pictures,
             time_left=time_left,
         )
         result = None
@@ -190,19 +220,27 @@ def _run(
             )
     else:
         room = job_input["room"]
+        openings = list(job_input.get("openings") or [])
         outcome = ai.read(
             client_factory=client_factory,
             models=models,
             tool=proposals.ROOM_TOOL,
             raw_model=proposals.RawRoom,
             prompt=ai.room_prompt(
-                room["name"], room["archetype"], room["polygon"], job_input["ceilingCm"], len(images)
+                room["name"],
+                room["archetype"],
+                room["polygon"],
+                job_input["ceilingCm"],
+                len(pictures),
+                openings,
+                captioned=kept_photos,
             ),
-            images=images,
+            images=pictures,
+            captions=captions if kept_photos else None,
             time_left=time_left,
         )
         result = (
-            proposals.room_proposal(outcome.raw, room["id"], room["polygon"], job_input["ceilingCm"])
+            proposals.room_proposal(outcome.raw, room["id"], room["polygon"], job_input["ceilingCm"], openings)
             if isinstance(outcome.raw, proposals.RawRoom)
             else None
         )
@@ -210,7 +248,8 @@ def _run(
     job["model"] = outcome.model
     job["attempts"] = outcome.attempts
     job["usage"] = outcome.usage.as_dict()
-    svc.imports.add_usage(job["scanId"], job["usage"])
+    if job.get("scanId"):
+        svc.imports.add_usage(job["scanId"], job["usage"])
     if outcome.error_code == "ai_not_connected":
         svc.imports.set_ai_off()
     elif outcome.usage.calls:
@@ -231,9 +270,21 @@ def _run(
     job["updatedAt"] = iso(svc.clock.now())
     if not svc.imports.save_job(job, expect="running"):
         return  # already marked as lost (worker_timeout) by a status poll
-    if job["type"] == "room":
-        # The photos have done their job: delete them now rather than waiting for the 30-day rule.
-        bucket.delete(list(job_input["keys"]))
+    if kept_photos:
+        rooms.finish_read(svc, job, job_input)  # kept photos stay: they are the room's
+    elif job["type"] == "room":
+        # Scan photos read through the old scan route have done their job: delete them now rather than waiting for
+        # the 30-day rule. Only keys under scans/ ever get here.
+        bucket.delete([k for k in job_input["keys"] if k.startswith("scans/")])
+
+
+def _renumber(text: str, index: int, count: int) -> str:
+    """'Photo 3 of 24. …' with the numbers of the photos actually sent (some may have been deleted meanwhile)."""
+    if text.startswith("Photo ") and ". " in text:
+        return f"Photo {index + 1} of {count}." + text[text.index(". ") + 1 :]
+    if text.startswith("Photo ") and text.endswith("."):
+        return f"Photo {index + 1} of {count}."
+    return text
 
 
 def scan_or_404(svc: Services, scan_id: str) -> dict[str, Any]:

@@ -26,7 +26,7 @@ from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import limits, pairing, photos
 from home_api.importer.jobs import new_id, scan_or_404
-from home_api.importer.jpeg import jpeg_size
+from home_api.importer.jpeg import has_metadata, jpeg_size
 from home_api.routes.common import json_body
 from home_api.routes.hue import _first_error
 from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
@@ -34,7 +34,7 @@ from home_api.services import Services, get_services
 
 router = APIGatewayHttpRouter()
 
-MAX_SIDE = 2048  # the browser re-encodes every photo to at most this on the long side
+MAX_SIDE = limits.MAX_PHOTO_SIDE  # the browser re-encodes every photo to at most this on the long side
 Index = Annotated[int, Field(ge=0, le=1000, strict=True)]
 
 
@@ -81,25 +81,6 @@ def _check_place(p: pairing.Pairing, room: int, shot: int) -> None:
         raise ApiError(400, "invalid_request", "That photo is not on the tour.")
 
 
-def jpeg_metadata(data: bytes) -> bool:
-    """True when a JPEG carries any APP1..APP15 segment (EXIF, GPS, XMP, ICC) or a comment before its image data."""
-    i = 2
-    while i + 4 <= len(data) and data[i] == 0xFF:
-        marker = data[i + 1]
-        if marker == 0xFF:
-            i += 1
-            continue
-        if marker in (0xDA, 0xD9):
-            return False
-        if 0xE1 <= marker <= 0xEF or marker == 0xFE:
-            return True
-        if 0xD0 <= marker <= 0xD7 or marker == 0x01:
-            i += 2
-            continue
-        i += 2 + int.from_bytes(data[i + 2 : i + 4], "big")
-    return False
-
-
 @router.post("/api/snap/session")
 def session() -> dict[str, Any]:
     _, p, _ = _open()
@@ -111,7 +92,11 @@ def session() -> dict[str, Any]:
         "done": p.done,
         "taken": [{"room": ph["room"], "shot": ph["shot"]} for ph in p.photos],
         "expiresAt": iso(p.expires_at),
-        "limits": {"maxUploadBytes": limits.MAX_UPLOAD_BYTES, "maxSide": MAX_SIDE},
+        "limits": {
+            "maxUploadBytes": limits.MAX_UPLOAD_BYTES,
+            "maxSide": MAX_SIDE,
+            "maxPhotosPerRoom": MAX_SHOTS_PER_ROOM,
+        },
     }
 
 
@@ -148,7 +133,7 @@ def photo_done() -> dict[str, Any]:
         raise ApiError(404, "no_photo", "The photo has not finished uploading. Try again.")
     head = svc.photos.head_bytes(object_key) or b""
     dims = jpeg_size(head)
-    if size > limits.MAX_UPLOAD_BYTES or dims is None or max(dims) > MAX_SIDE or jpeg_metadata(head):
+    if size > limits.MAX_UPLOAD_BYTES or dims is None or max(dims) > MAX_SIDE or has_metadata(head):
         # Not what Lumen's page sends: gone at once, never read.
         svc.photos.delete([object_key])
         raise ApiError(400, "not_jpeg", "That photo could not be used. Take it again.")

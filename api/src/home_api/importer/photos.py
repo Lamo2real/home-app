@@ -1,9 +1,13 @@
-"""The private import bucket (docs/LAYOUT-IMPORT.md "Bucket").
+"""The private import bucket (docs/LAYOUT-IMPORT.md "Bucket", docs/ROOM-PHOTOS.md "Storage").
 
 Keys:
-- `scans/<scanId>/plan/<photoId>.jpg`   uploaded floor plans
-- `scans/<scanId>/photo/<photoId>.jpg`  room photos, deleted as soon as their room read finishes
+- `scans/<scanId>/plan/<photoId>.jpg`   uploaded floor plans (30-day rule)
+- `scans/<scanId>/photo/<photoId>.jpg`  new room photos, before they are kept (30-day rule; a read through the old
+                                        scan route deletes its photos when it is done)
 - `underlay/plan.jpg`                   the kept plan underlay (outside `scans/`, so the 30-day rule skips it)
+- `rooms/<roomId>/<fileId>.jpg`         a kept room photo, the bytes as uploaded; never expires
+- `rooms/<roomId>/<fileId>.t.jpg`       its 384 px thumbnail
+- `gone/<roomId>/...`                   the photos of a room taken out of the layout (1-day rule, `gone-1-day`)
 
 The browser never gets AWS credentials: it gets presigned URLs, each for one key, one content type and one
 exact size, valid for a few minutes.
@@ -27,8 +31,19 @@ UNDERLAY_KEY = "underlay/plan.jpg"
 ID_PATTERN = re.compile(r"^[a-z]_[0-9a-f]{16}$")
 
 
+Place = Literal["rooms", "gone"]
+
+
 def key(scan_id: str, kind: Kind, photo_id: str) -> str:
     return f"scans/{scan_id}/{kind}/{photo_id}.jpg"
+
+
+def room_key(room_id: str, file_id: str, place: Place = "rooms") -> str:
+    return f"{place}/{room_id}/{file_id}.jpg"
+
+
+def thumb_key(room_id: str, file_id: str, place: Place = "rooms") -> str:
+    return f"{place}/{room_id}/{file_id}.t.jpg"
 
 
 class PhotoBucket:
@@ -49,7 +64,7 @@ class PhotoBucket:
         return self._s3.generate_presigned_url(
             "get_object",
             Params={"Bucket": self.bucket, "Key": object_key},
-            ExpiresIn=limits.UNDERLAY_URL_SECONDS,
+            ExpiresIn=limits.VIEW_URL_SECONDS,
         )
 
     def size(self, object_key: str) -> int | None:
@@ -92,6 +107,20 @@ class PhotoBucket:
             ContentType=JPEG,
             MetadataDirective="REPLACE",
         )
+
+    def put(self, object_key: str, data: bytes) -> None:
+        self._s3.put_object(Bucket=self.bucket, Key=object_key, Body=data, ContentType=JPEG)
+
+    def move(self, source_key: str, dest_key: str) -> bool:
+        """Copy, then delete the source. False when the source is not there (nothing done)."""
+        try:
+            self.copy(source_key, dest_key)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return False
+            raise
+        self.delete([source_key])
+        return True
 
     def delete(self, keys: list[str]) -> int:
         deleted = 0

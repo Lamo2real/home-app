@@ -8,9 +8,12 @@
  *   close-ups of each wall, top to bottom (built-in wardrobes, mirrors, shower glass); then from the middle
  *   of each wall across to the opposite one; big rooms get a second pair of close-ups on their long walls.
  * - One more of the ceiling when the room has no lamps yet.
- * - The owner can add more photos of a room on top (`extraShot`), up to MAX_SHOTS_PER_ROOM in all.
+ * - The owner can add more photos of a room on top (`extraShot`), up to MAX_SHOTS_PER_ROOM in all; the plan itself
+ *   asks for at most PLANNED_SHOTS_PER_ROOM.
+ * - Lumen's own "take these photos" asks (`missingShot`) and "Replace" (`againShot`), docs/ROOM-PHOTOS.md "Pure logic".
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
+import type { RoomMissingPhoto, RoomPhoto } from './layoutImport';
 import { archetypeLabel } from './catalog';
 import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, wallLength, type Point } from './layout-edit';
 
@@ -38,11 +41,16 @@ export const LONG_WALL = 3.5;
 export const SMALL_ROOM = 6;
 export const LARGE_ROOM = 20;
 /** At most this many photos in one scan (the API's photosPerScan). */
-export const MAX_PHOTOS = 200;
+export const MAX_PHOTOS = 400;
 /** At most this many photos in one room read (the API's photosPerRoomRead), when the API has not said. */
-export const PHOTOS_PER_ROOM_READ = 20;
-/** The API's most shots for one room on the phone, added photos included (api/src/home_api/routes/pairing.py MAX_SHOTS_PER_ROOM). */
-export const MAX_SHOTS_PER_ROOM = 20;
+export const PHOTOS_PER_ROOM_READ = 60;
+/**
+ * The most photos of one room on the phone or this device, added ones included (api/src/home_api/routes/pairing.py
+ * MAX_SHOTS_PER_ROOM, and the API's photosPerRoom).
+ */
+export const MAX_SHOTS_PER_ROOM = 60;
+/** The most shots the plan asks for in one room (the API's TourRoom.shots cap, PLANNED_SHOTS_PER_ROOM). */
+export const PLANNED_SHOTS_PER_ROOM = 20;
 
 /** Corners where the outline turns (straight-through points dropped). */
 export function corners(poly: Point[]): Point[] {
@@ -134,7 +142,7 @@ function edgeDistance(p: Point, poly: Point[]): number {
  */
 export function shotCount(area: number, cornerCount = 4): number {
   const base = area < SMALL_ROOM ? 6 : area < 10 ? 8 : area < LARGE_ROOM ? 10 : area < 35 ? 12 : 14;
-  return Math.min(MAX_SHOTS_PER_ROOM - 1, base + Math.max(0, cornerCount - 4));
+  return Math.min(PLANNED_SHOTS_PER_ROOM - 1, base + Math.max(0, cornerCount - 4));
 }
 
 /** One way into the room from the middle of edge a→b: its unit normal pointing inside, or null. */
@@ -174,7 +182,7 @@ export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon
   const cs = corners(poly);
   const c = polygonCentroid(poly);
   const word = roomWord(room);
-  const want = Math.min(MAX_SHOTS_PER_ROOM - (opts.ceiling ? 1 : 0), opts.walls ?? shotCount(polygonArea(poly), cs.length));
+  const want = Math.min(PLANNED_SHOTS_PER_ROOM - (opts.ceiling ? 1 : 0), opts.walls ?? shotCount(polygonArea(poly), cs.length));
   const farthest = (from: Point, skip?: Point) =>
     cs.reduce<Point>((best, q) => (q === skip || distance(from, q) <= distance(from, best) ? best : q), cs.find((q) => q !== skip) ?? cs[0]!);
 
@@ -319,12 +327,12 @@ export function planTour(layout: HomeLayout, max = MAX_PHOTOS): RoomShots[] {
 
 /**
  * "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"): a tour of just that room with as many
- * photos as one room read takes (`max`, the API's photosPerRoomRead, and never more than MAX_SHOTS_PER_ROOM): the
+ * photos as one room read takes (`max`, the API's photosPerRoomRead, and never more than PLANNED_SHOTS_PER_ROOM): the
  * doorway, every corner, close-ups and across-the-room photos of the walls, then the ceiling, so the lamps are seen too. Empty when the room is not in the layout.
  */
 export function planRoomTour(layout: HomeLayout, roomId: string, max: number): RoomShots[] {
   const room = layout.rooms.find((r) => r.id === roomId);
-  const total = Math.min(MAX_SHOTS_PER_ROOM, Math.max(1, Math.floor(max)));
+  const total = Math.min(PLANNED_SHOTS_PER_ROOM, Math.max(1, Math.floor(max)));
   if (!room) return [];
   const shots = planShots(room, { doorway: doorwayFor(layout, room), ceiling: true, walls: Math.max(1, total - 1) }).slice(0, total);
   return shots.length ? [{ roomId, shots }] : [];
@@ -332,3 +340,74 @@ export function planRoomTour(layout: HomeLayout, roomId: string, max: number): R
 
 /** Degrees, clockwise from plan "right", of the arrow from `stand` to `look` (for drawing). */
 export const headingDeg = (s: Shot) => (Math.atan2(s.look[1] - s.stand[1], s.look[0] - s.stand[0]) * 180) / Math.PI;
+
+/** The longest shot text the API takes (RoomShotInfo.text). */
+export const SHOT_TEXT_CHARS = 200;
+
+/** `text` cut to `max` characters at the last space, with "…" (never cut mid-word when it can be helped). */
+export function cutText(text: string, max = SHOT_TEXT_CHARS): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const head = t.slice(0, max - 1);
+  const sp = head.lastIndexOf(' ');
+  return `${(sp > max / 2 ? head.slice(0, sp) : head).trimEnd()}…`;
+}
+
+/**
+ * One of Lumen's "take these photos" asks as a shot (docs/ROOM-PHOTOS.md "Pure logic"). With a wall: stand 1 m in
+ * from the wall's middle and look at it; with a corner: stand 1 m from the corner along its bisector and look at
+ * it; the ceiling, the floor or neither: the middle of the room, as an added photo. Wall i runs from corner i to
+ * corner i + 1 (0-based). The words are Lumen's own.
+ */
+export function missingShot(room: Pick<LayoutRoom, 'polygon'>, item: Pick<RoomMissingPhoto, 'text' | 'kind' | 'wall' | 'corner'>): Shot {
+  const poly = room.polygon as Point[];
+  const c = polygonCentroid(poly);
+  const text = cutText(item.text);
+  const n = poly.length;
+  const inside = (p: Point) => pointInPolygon(p, poly);
+  const middle: Shot = { kind: 'extra', stand: c, look: c, text };
+  if (n < 3 || item.kind === 'ceiling' || item.kind === 'floor') return middle;
+  if (item.wall !== null && item.wall >= 0 && item.wall < n) {
+    const a = poly[item.wall]!, b = poly[(item.wall + 1) % n]!;
+    const len = distance(a, b);
+    if (len > 0) {
+      const m: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+      if (!inside([m[0] + nx * 0.05, m[1] + ny * 0.05])) { nx = -nx; ny = -ny; }
+      const far = hit(poly, m, [nx, ny]);
+      const back = Math.min(CLOSE_UP, far ? distance(m, far) * 0.45 : CLOSE_UP);
+      const stand: Point = [m[0] + nx * back, m[1] + ny * back];
+      if (inside(stand)) return { kind: 'extra', stand, look: [m[0] + nx * 0.05, m[1] + ny * 0.05], text };
+    }
+  }
+  if (item.corner !== null && item.corner >= 0 && item.corner < n) {
+    const q = poly[item.corner]!;
+    const p = poly[(item.corner - 1 + n) % n]!, r = poly[(item.corner + 1) % n]!;
+    const u = unitOf(q, p), v = unitOf(q, r);
+    let bx = u[0] + v[0], by = u[1] + v[1];
+    const bl = Math.hypot(bx, by);
+    if (bl > 1e-9) { bx /= bl; by /= bl; } else { bx = -u[1]; by = u[0]; }
+    for (const s of [1, -1]) {
+      const stand: Point = [q[0] + bx * s * CLOSE_UP, q[1] + by * s * CLOSE_UP];
+      if (inside(stand)) return { kind: 'extra', stand, look: towards(q, stand, 0.05), text };
+    }
+    const near = towards(q, c, STAND_IN);
+    if (inside(near)) return { kind: 'extra', stand: near, look: q, text };
+  }
+  return middle;
+}
+
+function unitOf(from: Point, to: Point): Point {
+  const d = distance(from, to);
+  return d ? [(to[0] - from[0]) / d, (to[1] - from[1]) / d] : [0, 0];
+}
+
+/** "Replace" on the phone: the photo's own shot again, "Take this photo again: …"; a photo with no shot gets the added-photo words. */
+export function againShot(photo: Pick<RoomPhoto, 'shot' | 'ask'>, room: Pick<LayoutRoom, 'polygon'>): Shot {
+  const base = extraShot(room);
+  const s = photo.shot;
+  const words = s?.text || photo.ask || '';
+  const text = cutText(words ? `Take this photo again: ${words}` : `Take this photo again. ${EXTRA_TEXT}`);
+  if (s?.stand && s.look) return { kind: 'extra', stand: [s.stand[0], s.stand[1]], look: [s.look[0], s.look[1]], text };
+  return { ...base, text };
+}

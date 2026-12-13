@@ -11,8 +11,8 @@ from urllib.parse import urlparse
 import pytest
 
 from home_api.importer import limits, pairing, photos
-from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
-from home_api.routes.snap import jpeg_metadata
+from home_api.importer.jpeg import has_metadata
+from home_api.routes.pairing import MAX_SHOTS_PER_ROOM, PLANNED_SHOTS_PER_ROOM
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, call, event
 from tests.test_import import make_jpeg, new_scan
@@ -181,7 +181,12 @@ def test_photos_added_after_the_planned_shots_are_kept_with_their_room(svc: Serv
     assert view["pairing"]["at"] == {"room": 0, "shot": MAX_SHOTS_PER_ROOM - 1}
     _, out = snap("session", code)
     assert {"room": 0, "shot": 3} in out["taken"]
-    assert MAX_SHOTS_PER_ROOM == 20 == limits.PHOTOS_PER_ROOM_READ
+    assert out["limits"]["maxPhotosPerRoom"] == MAX_SHOTS_PER_ROOM
+    # docs/ROOM-PHOTOS.md: 60 photos of one room (planned shots stay at most 20), as many as one room read takes.
+    assert MAX_SHOTS_PER_ROOM == 60 == limits.PHOTOS_PER_ROOM_READ == limits.PHOTOS_PER_ROOM
+    assert PLANNED_SHOTS_PER_ROOM == 20
+    status, _ = snap("progress", code, room=0, shot=MAX_SHOTS_PER_ROOM)
+    assert status == 400  # the 61st photo of a room is not on the tour
 
 
 def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: Any) -> None:
@@ -344,13 +349,15 @@ def test_tour_validation(svc: Services) -> None:
     bad_room = tour_body()
     bad_room["tour"][0]["roomId"] = "nope"
     assert post(bad_room)[0] == 400
-    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(11)]}
-    assert post(too_many)[0] == 400  # 220 photos > 200
-    one_room = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * (MAX_SHOTS_PER_ROOM + 1)}]}
-    assert post(one_room)[0] == 400  # 21 shots in one room
+    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(21)]}
+    assert post(too_many)[0] == 400  # 420 photos > 400
+    one_room = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * (PLANNED_SHOTS_PER_ROOM + 1)}]}
+    assert post(one_room)[0] == 400  # 21 planned shots in one room
     kinds = {**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": k} for k in ("closeup", "wall")]}]}
     assert post(kinds)[0] == 201
-    assert post({**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": "extra"}]}]})[0] == 400
+    # "extra": the room photos page's asks (docs/ROOM-PHOTOS.md "Phone camera").
+    assert post({**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": "extra"}]}]})[0] == 201
+    assert post({**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": "selfie"}]}]})[0] == 400
     assert post({**tour_body(), "tour": []})[0] == 400
     long_text = tour_body()
     long_text["tour"][0]["shots"][0]["text"] = "x" * 201
@@ -394,8 +401,8 @@ def test_codes_per_scan_are_capped(svc: Services) -> None:
     assert (status, out["error"]["code"]) == (429, "pairing_limit")
 
 
-def test_jpeg_metadata() -> None:
-    assert jpeg_metadata(make_jpeg(10, 10)) is False
-    assert jpeg_metadata(exif_jpeg()) is True
+def test_has_metadata() -> None:
+    assert has_metadata(make_jpeg(10, 10)) is False
+    assert has_metadata(exif_jpeg()) is True
     comment = make_jpeg(10, 10)
-    assert jpeg_metadata(comment[:2] + b"\xff\xfe\x00\x05hi!" + comment[2:]) is True
+    assert has_metadata(comment[:2] + b"\xff\xfe\x00\x05hi!" + comment[2:]) is True

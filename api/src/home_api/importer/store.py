@@ -9,6 +9,16 @@
 - `HOME#default` / `UNDERLAY`             the kept floor-plan underlay: S3 key, size, scale
 - `HOME#default` / `AIOFF`                `at`: when Bedrock last said the Claude models are not switched on for
                                           this AWS account (removed after the next call that reaches a model)
+- `HOME#default` / `ROOMPHOTOS#<roomId>`  a room's kept photos (docs/ROOM-PHOTOS.md "Storage"): `doc` (JSON
+                                          `{"photos": [...]}`, in order), `rev` (+1 on every change of `doc`),
+                                          `state` (`kept` or `gone`), `moved` (gone: its files are under `gone/`),
+                                          `goneAt` and `ttl` (only when gone: three days after), `lastRead`
+                                          (JSON, written by the worker), `job` (the read queued or running),
+                                          `readDay` / `reads` (reads of this room that UTC day), token totals
+                                          `inTok`, `outTok`, `calls`
+- `HOME#default` / `ROOMPHOTOINDEX`       `ids` (SS): every room id with a `ROOMPHOTOS#` item; `gone` (SS): those
+                                          that are gone. An id is added before its item is written and removed
+                                          after its item is deleted, so the index never misses an item.
 
 Counters only go up through conditional updates, so two requests at once can never pass a limit.
 """
@@ -36,6 +46,14 @@ def _failed_condition(exc: ClientError) -> bool:
 
 def _n(item: dict[str, Any], name: str) -> int:
     return int(item[name]["N"]) if name in item else 0
+
+
+ROOM_INDEX_SK = "ROOMPHOTOINDEX"
+GONE_ITEM_SECONDS = 3 * 86400
+
+
+def _room_key(room_id: str) -> dict[str, Any]:
+    return {"pk": {"S": HOME_PK}, "sk": {"S": f"ROOMPHOTOS#{room_id}"}}
 
 
 class ImportStore:
@@ -294,3 +312,245 @@ class ImportStore:
         except ClientError as exc:
             if not _failed_condition(exc):
                 raise
+
+    # ---- kept room photos (docs/ROOM-PHOTOS.md) ---------------------------------------------------------
+    # The API writes `doc`, `rev` and `state`; the worker only updates `lastRead`, the usage and `job` (UpdateItem,
+    # all its role has), so it can never race an edit of the photos.
+    def get_room(self, room_id: str) -> dict[str, Any] | None:
+        item = self._db.get_item(TableName=self._table, Key=_room_key(room_id), ConsistentRead=True).get("Item")
+        if not item:
+            return None
+        doc = json.loads(item["doc"]["S"]) if "doc" in item else {"photos": []}
+        return {
+            "photos": list(doc.get("photos", [])),
+            "rev": _n(item, "rev"),
+            "state": item.get("state", {}).get("S", "kept"),
+            "moved": bool(item.get("moved", {}).get("BOOL", False)),
+            "goneAt": _n(item, "goneAt") or None,
+            "lastRead": json.loads(item["lastRead"]["S"]) if "lastRead" in item else None,
+            "job": item["job"]["S"] if "job" in item else None,
+            "readDay": item["readDay"]["S"] if "readDay" in item else None,
+            "reads": _n(item, "reads"),
+            "usage": {"inputTokens": _n(item, "inTok"), "outputTokens": _n(item, "outTok"), "calls": _n(item, "calls")},
+        }
+
+    def put_room_photos(self, room_id: str, photos: list[dict[str, Any]], seen_rev: int | None) -> bool:
+        """Write the kept set (state `kept`). `seen_rev` None: only when there is no item yet. False on a conflict."""
+        values: dict[str, Any] = {
+            ":d": {"S": json.dumps({"photos": photos}, separators=(",", ":"))},
+            ":kept": {"S": "kept"},
+            ":one": {"N": "1"},
+        }
+        if seen_rev is None:
+            condition = "attribute_not_exists(pk)"
+        else:
+            condition = "attribute_exists(pk) AND #rev = :seen"
+            values[":seen"] = {"N": str(seen_rev)}
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="SET #doc = :d, #state = :kept ADD #rev :one REMOVE #gone, #ttl, #moved",
+                ConditionExpression=condition,
+                ExpressionAttributeNames={
+                    "#doc": "doc",
+                    "#state": "state",
+                    "#rev": "rev",
+                    "#gone": "goneAt",
+                    "#ttl": "ttl",
+                    "#moved": "moved",
+                },
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def set_room_gone(self, room_id: str, seen_rev: int) -> bool:
+        """Mark a room's photos gone (its room left the layout); its files move to `gone/` next."""
+        now = int(self._clock.now())
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="SET #state = :gone, #goneAt = :now, #ttl = :ttl, #moved = :no ADD #rev :one",
+                ConditionExpression="attribute_exists(pk) AND #rev = :seen",
+                ExpressionAttributeNames={
+                    "#state": "state",
+                    "#goneAt": "goneAt",
+                    "#ttl": "ttl",
+                    "#moved": "moved",
+                    "#rev": "rev",
+                },
+                ExpressionAttributeValues={
+                    ":gone": {"S": "gone"},
+                    ":now": {"N": str(now)},
+                    ":ttl": {"N": str(now + GONE_ITEM_SECONDS)},
+                    ":no": {"BOOL": False},
+                    ":one": {"N": "1"},
+                    ":seen": {"N": str(seen_rev)},
+                },
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def set_room_moved(self, room_id: str) -> None:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="SET #moved = :yes",
+                ConditionExpression="attribute_exists(pk) AND #state = :gone",
+                ExpressionAttributeNames={"#moved": "moved", "#state": "state"},
+                ExpressionAttributeValues={":yes": {"BOOL": True}, ":gone": {"S": "gone"}},
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
+
+    def delete_room(self, room_id: str) -> None:
+        self._db.delete_item(TableName=self._table, Key=_room_key(room_id))
+
+    # The index of rooms with photos: what a layout save checks (rooms.reconcile).
+    def room_index(self) -> tuple[set[str], set[str]]:
+        """(every room id with photos, the ones that are gone)."""
+        item = self._db.get_item(
+            TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": ROOM_INDEX_SK}}, ConsistentRead=True
+        ).get("Item")
+        if not item:
+            return set(), set()
+        return set(item.get("ids", {}).get("SS", [])), set(item.get("gone", {}).get("SS", []))
+
+    def room_index_update(self, room_id: str, *, ids: bool | None = None, gone: bool | None = None) -> None:
+        """Add (True) or remove (False) a room id in the index's `ids` and `gone` sets; None leaves a set alone."""
+        adds = [name for name, on in (("ids", ids), ("gone", gone)) if on is True]
+        dels = [name for name, on in (("ids", ids), ("gone", gone)) if on is False]
+        parts = []
+        if adds:
+            parts.append("ADD " + ", ".join(f"#{n} :room" for n in adds))
+        if dels:
+            parts.append("DELETE " + ", ".join(f"#{n} :room" for n in dels))
+        if not parts:
+            return
+        self._db.update_item(
+            TableName=self._table,
+            Key={"pk": {"S": HOME_PK}, "sk": {"S": ROOM_INDEX_SK}},
+            UpdateExpression=" ".join(parts),
+            ExpressionAttributeNames={f"#{n}": n for n in (*adds, *dels)},
+            ExpressionAttributeValues={":room": {"SS": [room_id]}},
+        )
+
+    # One read of a room at a time: `job` names it while it is queued or running.
+    def claim_room_job(self, room_id: str, job_id: str, seen: str | None) -> bool:
+        values: dict[str, Any] = {":job": {"S": job_id}}
+        condition = "attribute_exists(pk) AND attribute_not_exists(#job)"
+        if seen is not None:
+            condition = "attribute_exists(pk) AND (attribute_not_exists(#job) OR #job = :seen)"
+            values[":seen"] = {"S": seen}
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="SET #job = :job",
+                ConditionExpression=condition,
+                ExpressionAttributeNames={"#job": "job"},
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def clear_room_job(self, room_id: str, job_id: str) -> None:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="REMOVE #job",
+                ConditionExpression="#job = :job",
+                ExpressionAttributeNames={"#job": "job"},
+                ExpressionAttributeValues={":job": {"S": job_id}},
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
+
+    def take_room_read(self, room_id: str, maximum: int) -> str | None:
+        """Count one read of this room today. The day it counts on, or None when the room had `maximum` today."""
+        day = self.day()
+        names = {"#day": "readDay", "#reads": "reads"}
+        try:  # the first read of the day starts the count again
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="SET #day = :today, #reads = :one",
+                ConditionExpression="attribute_exists(pk) AND (attribute_not_exists(#day) OR #day <> :today)",
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues={":today": {"S": day}, ":one": {"N": "1"}},
+            )
+            return day
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="ADD #reads :one",
+                ConditionExpression="attribute_exists(pk) AND #day = :today AND #reads < :max",
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues={":today": {"S": day}, ":one": {"N": "1"}, ":max": {"N": str(maximum)}},
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return None
+            raise
+        return day
+
+    def give_back_room_read(self, room_id: str, day: str) -> None:
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression="ADD #reads :minus",
+                ConditionExpression="#day = :day AND #reads > :zero",
+                ExpressionAttributeNames={"#day": "readDay", "#reads": "reads"},
+                ExpressionAttributeValues={":minus": {"N": "-1"}, ":day": {"S": day}, ":zero": {"N": "0"}},
+            )
+        except ClientError as exc:
+            if not _failed_condition(exc):
+                raise
+
+    def finish_room_read(
+        self, room_id: str, job_id: str, last_read: dict[str, Any] | None, usage: dict[str, int]
+    ) -> None:
+        """After a room read: its summary (None keeps the one there), its token usage, and `job` removed when it
+        still names this job. Nothing when the room's photos were deleted meanwhile."""
+        update = "ADD inTok :i, outTok :o, calls :c"
+        values: dict[str, Any] = {
+            ":i": {"N": str(usage.get("inputTokens", 0))},
+            ":o": {"N": str(usage.get("outputTokens", 0))},
+            ":c": {"N": str(usage.get("calls", 0))},
+        }
+        if last_read is not None:
+            update += " SET lastRead = :lr"
+            values[":lr"] = {"S": json.dumps(last_read, separators=(",", ":"))}
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_room_key(room_id),
+                UpdateExpression=update,
+                ConditionExpression="attribute_exists(pk)",
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if _failed_condition(exc):
+                return
+            raise
+        self.clear_room_job(room_id, job_id)

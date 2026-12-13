@@ -67,8 +67,11 @@ resource "aws_s3_bucket_policy" "import" {
   })
 }
 
-# Scan files go after 30 days at the latest (a finished room read deletes its photos at once). The kept
-# plan underlay lives under underlay/ and stays until the owner deletes it in Settings.
+# Scan files go after 30 days at the latest (a read through the old scan route deletes its photos at once).
+# Kept room photos live under rooms/ and never expire: they stay until the owner deletes them or their room
+# (docs/ROOM-PHOTOS.md). Photos of a room taken out of the layout wait under gone/ for a day (Undo brings them
+# back), then this rule deletes them. The kept plan underlay lives under underlay/ and stays until the owner
+# deletes it in Settings.
 resource "aws_s3_bucket_lifecycle_configuration" "import" {
   bucket = aws_s3_bucket.import.id
 
@@ -80,6 +83,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "import" {
     }
     expiration {
       days = 30
+    }
+  }
+
+  rule {
+    id     = "gone-1-day"
+    status = "Enabled"
+    filter {
+      prefix = "gone/"
+    }
+    expiration {
+      days = 1
     }
   }
 
@@ -146,10 +160,11 @@ resource "aws_iam_role_policy" "import" {
         Resource = local.bedrock_invoke_arns
       },
       {
+        # Scan files and kept room photos (room reads). The worker never writes or deletes kept photos.
         Sid      = "ReadScanFiles"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = "${aws_s3_bucket.import.arn}/scans/*"
+        Resource = ["${aws_s3_bucket.import.arn}/scans/*", "${aws_s3_bucket.import.arn}/rooms/*"]
       },
       {
         Sid      = "DeleteRoomPhotos"
@@ -174,8 +189,8 @@ resource "aws_lambda_function" "import" {
   handler          = "home_api.importer.worker.handler"
   filename         = var.lambda_zip
   source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
-  memory_size      = 1024
-  timeout          = 600 # high-effort reads of up to 20 photos; the API marks a job stale after 660 s
+  memory_size      = 1536 # more CPU too: up to 60 photos are made smaller before a read (importer/images.py)
+  timeout          = 600  # high-effort reads of up to 60 photos; the API marks a job stale after 660 s
 
   environment {
     variables = {

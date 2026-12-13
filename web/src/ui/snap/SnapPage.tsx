@@ -7,6 +7,7 @@ import { isTimeout } from '../../lib/timeout';
 import { BrandMark } from '../BrandMark';
 import type { Picture } from '../import/PlanImage';
 import { TourStep } from '../import/TourStep';
+import { PLANNED_SHOTS_PER_ROOM } from '../../lib/shot-planner';
 
 type State =
   | { id: 'loading' }
@@ -122,6 +123,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       const start = s.tour[s.at.room] ? { room: s.at.room, shot: s.at.shot } : { room: 0, shot: 0 };
       body = (
         <TourStep layout={s.plan} tour={s.tour} prepare={toPicture} upload={upload} start={start} onMove={onMove} given={state.given}
+          perRoom={s.limits.maxPhotosPerRoom ?? PLANNED_SHOTS_PER_ROOM}
           onRoomDone={() => {}} onFinish={() => void finish()} />
       );
       break;

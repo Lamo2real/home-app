@@ -469,3 +469,116 @@ lamps already show it. Every command carries `transitionMs: 600`. The mode whose
 target is the active one.
 
 Modes belong to the household (home `default`, §7), so every signed-in device sees the same modes.
+
+## v1.9 (2026-12-13) — every room keeps its photos
+
+Spec: `docs/ROOM-PHOTOS.md` (it extends docs/LAYOUT-IMPORT.md). Every room keeps its photos in the private import
+bucket until the owner deletes them or the room; any one can be replaced, deleted or added to, and the room read
+again. A room read now also says which extra photos Lumen needs, how sure it is, and checks every wall and corner
+of the room against the photos. Nothing is changed by itself: the owner accepts or declines each suggestion.
+
+HTTP API (§7), added. All need the Cognito token. `{roomId}` must match `^[A-Za-z0-9_-]{1,64}$` (else 400
+`invalid_request`); `{slotId}` is `k_<16 hex>`.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| GET | `/api/import/rooms/{roomId}/photos` | | `RoomPhotos` (never 404: a room with none has `photos: []`) |
+| PUT | `/api/import/rooms/{roomId}/photos` | `{ scanId, photos: KeepPhoto[] }` (1..60) | `RoomPhotos`: the whole set, these photos in this order |
+| POST | `/api/import/rooms/{roomId}/photos` | `{ scanId, photos: KeepPhoto[] }` (1..60) | `RoomPhotos`: added at the end; a photo already kept here is skipped |
+| DELETE | `/api/import/rooms/{roomId}/photos` | | `{ deleted: number }` (photos deleted) |
+| PUT | `/api/import/rooms/{roomId}/photos/{slotId}` | `{ scanId, photoId, shot?, ask? }` | `RoomPhotos`: one photo replaced, its slot (place, shot, `takenAt`) kept |
+| DELETE | `/api/import/rooms/{roomId}/photos/{slotId}` | | `RoomPhotos` |
+| POST | `/api/import/rooms/{roomId}/read` | `RoomReadBody` | 202 `{ job: Job }` (a room job, below) |
+
+New error codes (plus the existing `invalid_request`, `no_scan`, `no_photo`, `too_large`, `ai_not_connected`,
+`room_read_limit`, `daily_limit`, `worker_unavailable`):
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `not_jpeg` | a photo to keep is not a clean JPEG of at most 2048 px (or has metadata) |
+| 400 | `no_photos` | a read of a room with no kept photos |
+| 409 | `room_busy` | the set changed under another change three times; or a read of this room is already queued or running |
+| 429 | `room_photo_limit` | an add would pass 60 photos in the room |
+| 429 | `room_daily_limit` | the room was read 6 times today (UTC) |
+
+```ts
+type RoomShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
+type RoomShotInfo = {
+  kind: RoomShotKind;
+  stand: [number, number] | null;   // metres on the plan, where the owner stood
+  look: [number, number] | null;    // metres on the plan, what the camera pointed at
+  text: string;                     // 1..200 chars: the words the tour showed
+};
+type RoomPhotoSource = 'tour' | 'added' | 'missing';
+type RoomPhoto = {
+  id: string;                       // slot id k_<16 hex>, stable when the photo is replaced
+  url: string; thumbUrl: string;    // presigned GETs (15 minutes): the photo, its 384 px thumbnail
+  widthPx: number; heightPx: number; bytes: number;
+  takenAt: string; replacedAt: string | null;   // ISO 8601 UTC
+  source: RoomPhotoSource;
+  shot: RoomShotInfo | null;
+  ask: string | null;               // the "take this photo" text it answers (source 'missing')
+};
+type RoomMissingKind = 'wall' | 'corner' | 'closeup' | 'ceiling' | 'floor' | 'window' | 'door' | 'object';
+type RoomMissingPhoto = { id: string; text: string; kind: RoomMissingKind; wall: number | null; corner: number | null };
+type RoomLastRead = {
+  jobId: string; at: string; status: 'done' | 'failed';
+  confidence: number | null; missing: RoomMissingPhoto[]; photosRead: number;
+};
+type RoomPhotos = {
+  roomId: string; photos: RoomPhoto[]; expiresAt: string;
+  lastRead: RoomLastRead | null;    // the last read; a failed read never replaces a done one
+  reading: { jobId: string } | null;
+  readsToday: number;
+  limits: { photosPerRoom: number; photosPerRead: number; readsPerRoomPerDay: number };
+};
+type KeepPhoto = { photoId: string; shot: RoomShotInfo | null; source: RoomPhotoSource; ask: string | null };
+                                    // photoId: uploaded to the scan as kind 'photo'; ask: 1..160 chars, exactly when source is 'missing'
+type RoomOpeningIn = { wall: number; kind: 'door' | 'window'; centerCm: number; widthCm: number };
+type RoomReadBody = {
+  room: { id: string; name: string; archetype: RoomArchetype; polygon: [number, number][] }; // cm; id = {roomId}
+  ceilingCm?: number;               // 200..500, default 250
+  openings: RoomOpeningIn[];        // the plan's doors and windows on this room's walls (at most 64); [] when left out
+  scanId: string | null;            // inside an import flow: counts on that scan's room reads
+  slotIds: string[] | null;         // a subset to read, in order; null = every kept photo (at most 60)
+};
+```
+
+Walls and corners are 0-based here: wall _i_ runs from `polygon[i]` to `polygon[i + 1]` (the last back to 0);
+the UI says "wall 1", "corner 1".
+
+The room result (`job.result` of a room job) gains `check: RoomCheck`; older results have none (treat a missing
+`check` as nothing to check):
+
+```ts
+type CheckStatus = 'matches' | 'different' | 'not_seen';
+type RoomWallCheck = { wall: number; planCm: number; status: CheckStatus;
+  seenCm: number | null; suggestCm: number | null; confidence: number; reason: string };
+type RoomCornerCheck = { corner: number; planDeg: number; status: CheckStatus;
+  seenDeg: number | null; suggestDeg: number | null; confidence: number };
+type RoomFeature = { id: string; wall: number; kind: 'door' | 'window' | 'niche';
+  centerCm: number; widthCm: number; sillCm: number | null; headCm: number | null;
+  planOpening: number | null;       // index into the read's `openings` it corrects, or null (the plan lacks it)
+  confidence: number };
+type RoomCheck = {
+  confidence: number | null;        // 0..1: how sure Lumen is that the room is exact
+  missing: RoomMissingPhoto[];      // at most 8 extra photos it needs
+  walls: RoomWallCheck[];           // exactly one per outline wall, in order
+  corners: RoomCornerCheck[];       // exactly one per outline corner, in order
+  features: RoomFeature[];          // at most 12
+};
+```
+
+`suggestCm` / `suggestDeg` are set only when the photos clearly show a different, plausible length or angle
+(docs/ROOM-PHOTOS.md "Validation and clamping"); the web applies one only when the owner taps it.
+
+Changed: the job document's `scanId` is `string | null` (a read from the room photos page has no scan), and it
+gains `roomId: string | null` (set for room jobs). `GET /api/import` `limits` gains `photosPerRoom` (60) and
+`readsPerRoomPerDay` (6), `photosPerRoomRead` becomes 60 and `photosPerScan` 400, and the answer gains
+`roomReadCostHint` ("About $1–2 a room read"). The phone's `POST /api/snap/session` `limits` gains
+`maxPhotosPerRoom` (60), and a tour's shot `kind` may be `extra`. A room's planned shots stay at most 20.
+
+Backend rules: kept photos are only ever in the private import bucket and are sent only to Claude on Amazon
+Bedrock; logs never carry photo bytes, captions, asks or AI text. Deleting a photo deletes its file at once;
+saving a layout without a room moves that room's photos to `gone/`, deleted a day later, and a save with the room
+back (Undo) brings them back.
