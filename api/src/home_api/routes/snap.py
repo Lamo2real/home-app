@@ -5,7 +5,8 @@ the pairing code in the JSON body (never in the URL, so it is not in any access 
 
 - `POST /api/snap/session`   read the scan's shot list and small plan, and where the tour got to
 - `POST /api/snap/uploads`   get one presigned upload for one room photo of that scan (the scan's photo cap counts)
-- `POST /api/snap/photos`    say a photo finished uploading (it must be a clean JPEG of at most 2048 px)
+- `POST /api/snap/photos`    say a photo finished uploading (it must be a clean JPEG of at most 2048 px); its shot is
+                             one on the tour or one the owner added after a room's planned shots
 - `POST /api/snap/progress`  say where the phone is in the tour, or that it is done
 
 Nothing here reads or writes the layout, lights, scenes, settings, plans, jobs or any other scan, and nothing
@@ -28,6 +29,7 @@ from home_api.importer.jobs import new_id, scan_or_404
 from home_api.importer.jpeg import jpeg_size
 from home_api.routes.common import json_body
 from home_api.routes.hue import _first_error
+from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
 from home_api.services import Services, get_services
 
 router = APIGatewayHttpRouter()
@@ -73,8 +75,9 @@ def _parse[M: BaseModel](model: type[M], body: dict[str, Any]) -> M:
 
 
 def _check_place(p: pairing.Pairing, room: int, shot: int) -> None:
+    """A room on the tour, and a planned shot of it or one the owner added after them (MAX_SHOTS_PER_ROOM in all)."""
     tour = p.tour()["tour"]
-    if room >= len(tour) or shot >= len(tour[room]["shots"]):
+    if room >= len(tour) or shot >= max(MAX_SHOTS_PER_ROOM, len(tour[room]["shots"])):
         raise ApiError(400, "invalid_request", "That photo is not on the tour.")
 
 

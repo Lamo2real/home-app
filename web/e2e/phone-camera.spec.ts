@@ -125,8 +125,8 @@ async function computer(page: Page, w: World) {
     w.calls.push(`${req.method()} ${path}`);
     if (path === '/import') {
       return r.fulfill({ json: {
-        aiConnected: true, scansToday: 0, costHint: 'About $0.05–0.30 per home scan', underlay: null,
-        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
+        aiConnected: true, scansToday: 0, costHint: 'About $2–8 per home scan', underlay: null,
+        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 200, plansPerScan: 3, photosPerRoomRead: 20, maxUploadBytes: 5242880 },
       } });
     }
     if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-11T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
@@ -197,6 +197,9 @@ async function phone(page: Page, w: World) {
       return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048 } } });
     }
     if (route === 'uploads') return r.fulfill({ json: { upload: upload('s_test', 'photo', body.bytes as number) } });
+    // As the API: a room on the tour, and one of its planned shots or one added after them (20 a room in all).
+    const offTour = () => typeof body.room !== 'number' || !pb.tour[body.room] || (body.shot as number) >= Math.max(20, pb.tour[body.room]!.shots.length);
+    if ((route === 'photos' || route === 'progress') && offTour()) return r.fulfill({ status: 400, json: { error: { code: 'invalid_request', message: 'That photo is not on the tour.' } } });
     if (route === 'photos') {
       const p = { room: body.room as number, shot: body.shot as number, photoId: body.photoId as string };
       w.photos = [...w.photos.filter((x) => x.room !== p.room || x.shot !== p.shot), p];
@@ -282,7 +285,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
   await ph.goto(url);
   await expect(ph.getByRole('heading', { name: 'Photos of your home' })).toBeVisible();
   const count = ph.locator('.imp-tour-count');
-  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 13');
   expect(ph.url()).not.toContain(CODES[0]);
   await expect(ph.getByRole('img', { name: /The dot is where to stand/ })).toBeVisible();
   const camera = ph.locator('input[type=file][capture=environment]');
@@ -294,7 +297,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
 
   // The computer sees the phone connect.
   await expect(page.getByRole('heading', { name: 'Your phone is connected' })).toBeVisible();
-  await expect(page.getByTestId('phone-progress')).toHaveText('Living room · room 1 of 2 · photo 1 of 5');
+  await expect(page.getByTestId('phone-progress')).toHaveText('Living room · room 1 of 2 · photo 1 of 13');
 
   // Photo 1 on the phone: it arrives on the computer.
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
@@ -307,10 +310,10 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
 
   // On to the bedroom: the computer starts the living room's read as soon as the phone moves past it.
   await ph.getByRole('button', { name: 'Next' }).click();
-  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 13');
   await ph.getByRole('button', { name: 'Skip the living room' }).click();
-  await expect(count).toHaveText('Bedroom 2 of 2 · photo 1 of 4');
-  await expect(page.getByTestId('phone-progress')).toHaveText('Bedroom · room 2 of 2 · photo 1 of 4');
+  await expect(count).toHaveText('Bedroom 2 of 2 · photo 1 of 11');
+  await expect(page.getByTestId('phone-progress')).toHaveText('Bedroom · room 2 of 2 · photo 1 of 11');
   await expect.poll(() => w.roomReads.length).toBe(1);
   expect(w.roomReads[0]!.room.id).toBe(w.layout.rooms[0]!.id);
   expect(w.roomReads[0]!.photoIds).toEqual([w.photos[0]!.photoId]);
@@ -318,18 +321,31 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
   await expect(ph.getByRole('img', { name: 'Photo 1 of the Bedroom' })).toBeVisible();
   await expect(page.getByText('2 photos so far')).toBeVisible();
 
+  // "Add another photo of this room" on the phone: one more step on the end, sent after the planned ones and
+  // read with the bedroom.
+  const add = ph.getByRole('button', { name: 'Add another photo of this room' });
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await add.click();
+  await expect(count).toHaveText('Bedroom 2 of 2 · photo 12 of 12');
+  await expect(page.getByTestId('phone-progress')).toHaveText('Bedroom · room 2 of 2 · photo 12 of 12');
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  await expect(ph.getByRole('img', { name: 'Photo 12 of the Bedroom' })).toBeVisible();
+  await expect(page.getByText('3 photos so far')).toBeVisible();
+  expect(w.photos.at(-1)).toMatchObject({ room: 1, shot: 11 });
+  await shot(ph, info, '2-phone-added');
+
   // Done on the phone: "Go back to your computer". The computer carries on by itself.
   await ph.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(ph.getByRole('heading', { name: 'Done' })).toBeVisible();
   await expect(ph.getByText('Go back to your computer.')).toBeVisible();
   await shot(ph, info, '3-phone-done');
   await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
-  expect(w.roomReads.map((r) => r.photoIds)).toEqual([[w.photos[0]!.photoId], [w.photos[1]!.photoId]]);
+  expect(w.roomReads.map((r) => r.photoIds)).toEqual([[w.photos[0]!.photoId], [w.photos[1]!.photoId, w.photos[2]!.photoId]]);
   expect(w.calls).toContain('DELETE /import/scans/s_test/pairing'); // the code stops once the photos are in
 
   // Every phone photo went up clean: JPEG, at most 2048 px, no EXIF or GPS. The code only ever in the body.
   const photos = [...w.s3.entries()].filter(([k]) => k.includes('/photo/')).map(([, b]) => b);
-  expect(photos).toHaveLength(2);
+  expect(photos).toHaveLength(3);
   for (const b of photos) {
     expect(b.includes(Buffer.from('Exif'))).toBe(false);
     expect(b.includes(Buffer.from('GPS'))).toBe(false);
@@ -379,14 +395,14 @@ test('Stop turns the code off at once, keeps the photos, and a new code works', 
   // A new code keeps the photos.
   await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img')).toHaveCount(1);
   await ph.goto((await qr.getAttribute('data-url'))!);
-  await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 13');
   await expect(page.getByRole('heading', { name: 'Your phone is connected' })).toBeVisible();
 
   // "Use this computer's camera instead": the code stops, the tour goes on here from where the phone was,
   // and the phone's photo is sent with its room.
   await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
   await expect(page.locator('input[type=file][capture=environment]')).toHaveCount(1);
-  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 5');
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 2 of 13');
   await expect.poll(() => w.code).toBeNull();
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect.poll(() => w.roomReads.map((r) => r.photoIds)).toEqual([['p_phone00000000001']]);
@@ -419,7 +435,7 @@ test('on a phone there is no QR code: the tour opens the camera straight away', 
   const w = newWorld();
   await computer(page, w);
   await toPhotoStep(page);
-  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 13');
   await expect(page.locator('input[type=file][capture=environment]')).toHaveCount(1);
   await expect(page.getByRole('img', { name: /QR code/ })).toHaveCount(0);
   expect(w.calls.filter((c) => c.includes('/pairing'))).toEqual([]);
@@ -569,7 +585,7 @@ test("the computer's own camera tour also comes back from a stuck photo", async 
   await computer(page, w);
   await toPhotoStep(page);
   if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
-  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 13');
   await recoversFromHang(page, () => picture(page, 'photo'));
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
 });

@@ -153,8 +153,8 @@ async function deployed(page: Page, opts: {
     api.calls.push(`${req.method()} ${path}${new URL(req.url()).search}`);
     if (path === '/import' && req.method() === 'GET') {
       return r.fulfill({ json: {
-        aiConnected: api.ai, aiReadsToday: opts.readsToday ?? 0, aiReadsResetAt: resetAt, costHint: 'About $0.05–0.30 per home scan', underlay,
-        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 5242880 },
+        aiConnected: api.ai, aiReadsToday: opts.readsToday ?? 0, aiReadsResetAt: resetAt, costHint: 'About $2–8 per home scan', underlay,
+        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 200, plansPerScan: 3, photosPerRoomRead: 20, maxUploadBytes: 5242880 },
       } });
     }
     // A scan the API has forgotten (expired): every call on it is 404 no_scan.
@@ -328,7 +328,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await expect(page).toHaveURL(/\/plan\/import$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Use my own floor plan' })).toBeVisible();
   // The cost before anything starts, and the arrow cursor on the picker.
-  await expect(page.getByTestId('cost')).toContainText('About $0.05–0.30 per home scan');
+  await expect(page.getByTestId('cost')).toContainText('About $2–8 per home scan');
   expect(await page.locator('label.imp-file').evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
   await shot(page, info, '1-start');
 
@@ -410,7 +410,9 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   // Step 3: the photo tour. Doorway first, a plan with a dot and an arrow, one sentence.
   await startTour(page, info);
   const count = page.locator('.imp-tour-count');
-  await expect(count).toHaveText('Living room 1 of 2 · photo 1 of 5');
+  // About 10 to 14 photos a room (docs/LAYOUT-IMPORT.md, step 3): corners, close-ups of the walls, across the room.
+  const LIVING = 13, EMMA = 11;
+  await expect(count).toHaveText(`Living room 1 of 2 · photo 1 of ${LIVING}`);
   await expect(page.locator('.imp-tour-say')).toHaveText(/^Stand in the living room doorway\. Point at the far (left|right) corner\.$/);
   await expect(page.getByRole('img', { name: /The dot is where to stand\. The arrow is where to point\./ })).toBeVisible();
   const camera = page.locator('input[type=file][capture=environment]');
@@ -419,12 +421,12 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await shot(page, info, '3-tour');
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 5');
-  for (let i = 2; i <= 5; i++) await page.getByRole('button', { name: 'Skip this photo' }).click();
-  await expect(count).toHaveText("Emma's room 2 of 2 · photo 1 of 4");
+  await expect(count).toHaveText(`Living room 1 of 2 · photo 2 of ${LIVING}`);
+  for (let i = 2; i <= LIVING; i++) await page.getByRole('button', { name: 'Skip this photo' }).click();
+  await expect(count).toHaveText(`Emma's room 2 of 2 · photo 1 of ${EMMA}`);
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(count).toHaveText("Emma's room 2 of 2 · photo 2 of 4");
+  await expect(count).toHaveText(`Emma's room 2 of 2 · photo 2 of ${EMMA}`);
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
   const thumb = page.getByRole('img', { name: "Photo 2 of the Emma's room" });
   await expect(thumb).toBeVisible();
@@ -433,15 +435,29 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await expect(page.locator('label.imp-file', { hasText: 'Take it again' })).toBeVisible();
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1200, h: 1600, photo: true }) });
   await expect(thumb).not.toHaveAttribute('src', first!);
+  // "Add another photo of this room": one more step on the end, no dot or arrow; after it, back to where we were.
+  const add = page.getByRole('button', { name: 'Add another photo of this room' });
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await add.evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
+  await add.click();
+  await expect(count).toHaveText(`Emma's room 2 of 2 · photo ${EMMA + 1} of ${EMMA + 1}`);
+  await expect(page.locator('.imp-tour-say')).toHaveText('Take a photo of something the other photos missed, like a cupboard, a mirror or a shelf.');
+  await expect(page.getByRole('img', { name: "Plan of the Emma's room." })).toBeVisible();
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+  await expect(page.getByRole('img', { name: `Photo ${EMMA + 1} of the Emma's room` })).toBeVisible();
+  const added = api.s3.at(-1)!.url.match(/\/(p_\d+)\.jpg/)![1]!;
+  await shot(page, info, '3-added');
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(count).toHaveText("Emma's room 2 of 2 · photo 3 of 4");
-  await page.getByRole('button', { name: 'Skip this photo' }).click();
-  await expect(page.locator('.imp-tour-say')).toHaveText("Stand in the middle of Emma's room. Point the phone up at the ceiling.");
+  await expect(count).toHaveText(`Emma's room 2 of 2 · photo 3 of ${EMMA + 1}`);
+  const say = page.locator('.imp-tour-say');
+  const ceiling = "Stand in the middle of Emma's room. Point the phone up at the ceiling.";
+  for (let i = 3; i < EMMA; i++) await page.getByRole('button', { name: 'Skip this photo' }).click();
+  await expect(say).toHaveText(ceiling);
   await shot(page, info, '3-ceiling');
   await page.getByRole('button', { name: 'Skip this photo' }).click();
   // Every photo went up clean, the long side at most 2048 px.
   const photos = api.s3.slice(2); // after the two plan pictures
-  expect(photos).toHaveLength(4); // 3 kept + 1 retaken
+  expect(photos).toHaveLength(5); // 3 kept + 1 retaken + 1 added
   for (const p of photos) {
     expect(p.body.includes(Buffer.from('Exif'))).toBe(false);
     const s = jpegSize(p.body);
@@ -452,6 +468,9 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   // Step 4: per-room review. Each read was told the room's ceiling height (the sample's walls: 250 cm).
   await expect(page.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 rooms', { timeout: 30_000 });
   expect(api.roomReads.map((b) => b.ceilingCm)).toEqual([250, 250]);
+  // Emma's room was read on its two photos and the added one, last.
+  expect(api.roomReads[1]!.photoIds).toHaveLength(3);
+  expect(api.roomReads[1]!.photoIds.at(-1)).toBe(added);
   await expect(page.getByText('The sofa was made to fit the room.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Plant' }).click();
   await page.getByRole('button', { name: /^Sofa/ }).click();
@@ -723,6 +742,114 @@ test('rooms already drawn: skip straight to the photos', async ({ page }, info) 
   await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], furniture: [], fixtures: [] })));
   await expect(page.locator('label.imp-file')).toBeVisible();
   await expect(page.getByTestId('skip-to-photos')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// ---- retake one room (docs/LAYOUT-IMPORT.md "Retake one room") ----------------------------------------------------------
+
+/** Plan → select the living room → "Retake photos of this room" → its photo tour with this device's camera. */
+async function retakeLiving(page: Page, info: TestInfo) {
+  await openPlan(page, info);
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'living' }));
+  const retake = page.getByRole('button', { name: 'Retake photos of this room' });
+  await retake.scrollIntoViewIfNeeded();
+  await expect(retake).toBeVisible();
+  expect((await retake.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await retake.evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
+  await retake.click();
+  await expect(page).toHaveURL(/\/plan\/import\?room=living$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Retake photos · Living room' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['Photos', 'Furniture']);
+  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 20 photos of a room.');
+  if (!isPhone(info)) {
+    await expect(async () => {
+      await page.getByRole('button', { name: "Use this computer's camera instead" }).click({ timeout: 3000 });
+      await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+  }
+  // Just this room, with as many photos as one read takes: the doorway or a corner first, the ceiling last.
+  await expect(page.locator('.imp-tour-count')).toHaveText(/^Living room 1 of 1 · photo 1 of (1[5-9]|20)$/);
+}
+
+const roomPhoto = async (page: Page) => ({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+
+test('retake one room: new photos, a new read, and only that room\'s furniture replaced', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page);
+  await retakeLiving(page, info);
+  const before = await layoutOf(page);
+  const camera = page.locator('input[type=file][capture=environment]');
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 2 of the Living room' })).toBeVisible();
+  await shot(page, info, 'retake-tour');
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+
+  // One read, of the living room only, with both photos; then the review.
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(1);
+  expect(api.roomReads[0]!.room.id).toBe('living');
+  expect(api.roomReads[0]!.photoIds).toHaveLength(2);
+  await page.getByRole('button', { name: 'Accept all' }).click();
+
+  // Asked first, in plain words. "Keep what I have" changes nothing and stays on the review.
+  const ask = page.getByRole('alertdialog', { name: 'Replace the furniture in Living room?' });
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('Lamps linked to your lights stay.');
+  await shot(page, info, 'retake-confirm');
+  await ask.getByRole('button', { name: 'Keep what I have' }).click();
+  await expect(ask).toHaveCount(0);
+  expect((await layoutOf(page)).furniture).toEqual(before.furniture);
+  await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await ask.getByRole('button', { name: 'Yes, replace it' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
+  expect(await sounds(page)).toContain(900);
+  const after = await layoutOf(page);
+  const inRoom = (l: HomeLayout, id: string) => l.furniture.filter((f) => f.roomId === id);
+  expect(inRoom(after, 'living').map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
+  // The other rooms are untouched, and every lamp linked to a light is still there.
+  expect(after.furniture.filter((f) => f.roomId !== 'living')).toEqual(before.furniture.filter((f) => f.roomId !== 'living'));
+  expect(after.rooms).toEqual(before.rooms);
+  expect(after.walls).toEqual(before.walls);
+  for (const f of before.fixtures.filter((x) => x.hueLightId)) expect(after.fixtures).toContainEqual(f);
+  expect(after.fixtures.filter((f) => f.roomId === 'living' && !f.hueLightId).map((f) => f.kind)).toEqual(['pendant']);
+  await expect.poll(() => api.puts.at(-1)?.furniture.filter((f) => f.roomId === 'living').length).toBe(3);
+  await shot(page, info, 'retake-done');
+
+  // One undo step puts the room back as it was.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await layoutOf(page)).furniture).toEqual(before.furniture);
+  expect((await layoutOf(page)).fixtures).toEqual(before.fixtures);
+  await page.getByRole('button', { name: 'Open the Plan' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  expect(errors).toEqual([]);
+});
+
+test('retake one room: a failed read keeps the photos and offers Try again', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { failRoomReads: 1 });
+  await retakeLiving(page, info);
+  await page.locator('input[type=file][capture=environment]').setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy right now. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
+  expect(await sounds(page)).toContain(440);
+  const again = page.getByRole('button', { name: 'Try again' });
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await again.click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(2);
+  expect(api.roomReads[1]!.photoIds).toEqual(api.roomReads[0]!.photoIds);
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, replace it' }).click();
+  await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
+  expect((await layoutOf(page)).furniture.filter((f) => f.roomId === 'living').map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
   expect(errors).toEqual([]);
 });
 

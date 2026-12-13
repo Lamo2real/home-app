@@ -27,7 +27,7 @@ describe('the daily AI-read budget, in plain words', () => {
   it('knows when the reads are used up', () => {
     const info = (today: number): ImportInfo => ({
       aiConnected: true, aiReadsToday: today, costHint: '', underlay: null,
-      limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 60, plansPerScan: 3, photosPerRoomRead: 6, maxUploadBytes: 1 },
+      limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 200, plansPerScan: 3, photosPerRoomRead: 20, maxUploadBytes: 1 },
     });
     expect(outOfReads(null)).toBe(false);
     expect(outOfReads(info(39))).toBe(false);

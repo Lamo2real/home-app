@@ -7,14 +7,19 @@ locals {
   import_endpoint = "https://${local.import_bucket}.s3.${var.region}.amazonaws.com"
   import_worker   = "${var.name}-import"
 
-  # Bedrock: each model id is an EU cross-region inference profile in this region ("eu.anthropic.claude-...").
-  # A call through a profile needs InvokeModel on the profile AND on the foundation model in every EU region
-  # the profile may route to (the "eu-*" wildcard; foundation-model ARNs have no account id).
+  # Bedrock: each model id is a cross-region inference profile in this region: "eu.anthropic.claude-..." (stays
+  # in EU regions) or "global.anthropic.claude-..." (owner decision 2026-12-13: Claude Fable 5.2 is offered only
+  # as a global profile, so requests may be processed outside the EU). A call through a profile needs
+  # InvokeModel on the profile AND on the foundation model in every region it may route to: "eu-*" for an EU
+  # profile; any region plus the region-less ARN for a global one (foundation-model ARNs have no account id).
   bedrock_models = toset([var.bedrock_primary_model, var.bedrock_escalation_model])
-  bedrock_invoke_arns = flatten([for m in local.bedrock_models : [
-    "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${m}",
-    "arn:aws:bedrock:eu-*::foundation-model/${trimprefix(m, "eu.")}",
-  ]])
+  bedrock_invoke_arns = flatten([for m in local.bedrock_models : concat(
+    ["arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${m}"],
+    startswith(m, "global.") ? [
+      "arn:aws:bedrock:*::foundation-model/${trimprefix(m, "global.")}",
+      "arn:aws:bedrock:::foundation-model/${trimprefix(m, "global.")}",
+    ] : ["arn:aws:bedrock:eu-*::foundation-model/${trimprefix(m, "eu.")}"],
+  )])
 }
 
 # ---- Bucket ------------------------------------------------------------------------------------------
@@ -170,7 +175,7 @@ resource "aws_lambda_function" "import" {
   filename         = var.lambda_zip
   source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
   memory_size      = 1024
-  timeout          = 300
+  timeout          = 600 # high-effort reads of up to 20 photos; the API marks a job stale after 660 s
 
   environment {
     variables = {
@@ -192,7 +197,8 @@ resource "aws_lambda_function" "import" {
   depends_on = [aws_iam_role_policy.import]
 }
 
-# No automatic retries: a failed job is marked failed and the owner starts it again (no double AI cost).
+# No automatic retries: a failed job is marked failed and the owner starts it again (no double AI cost). The
+# event age is how long an invoke may wait in Lambda's own queue before it starts, not a run limit.
 resource "aws_lambda_function_event_invoke_config" "import" {
   function_name                = aws_lambda_function.import.function_name
   maximum_retry_attempts       = 0

@@ -382,7 +382,7 @@ run "boundary_invariants" {
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : [
         for r in flatten([st.Resource]) : r != "*" && (
           strcontains(r, "home-app") || r == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/*" ||
-          (st.Sid == "ClaudeOnBedrock" && contains(["arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*", "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-*"], r))
+          (st.Sid == "ClaudeOnBedrock" && contains(["arn:aws:bedrock:*::foundation-model/anthropic.claude-*", "arn:aws:bedrock:::foundation-model/anthropic.claude-*", "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-*", "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/global.anthropic.claude-*"], r))
         )
       ] if st.Effect == "Allow"
     ])) && alltrue(flatten([for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : [for a in flatten([st.Action]) : !strcontains(a, "*")] if st.Effect == "Allow"]))
@@ -392,8 +392,10 @@ run "boundary_invariants" {
     condition = anytrue([
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
       st.Effect == "Allow" && st.Action == ["bedrock:InvokeModel"] && st.Resource == [
-        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-*",
+        "arn:aws:bedrock:::foundation-model/anthropic.claude-*",
         "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-*",
+        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/global.anthropic.claude-*",
       ] && try(st.Condition, null) == null
       ]) && length([
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement : st
