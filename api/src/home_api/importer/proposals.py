@@ -7,6 +7,8 @@ Two steps, on purpose:
 2. `plan_proposal` / `room_proposal` keep every value inside the contract's ranges. Values out of range are
    clamped or the item is dropped, and each change is listed in `flags` so the review screen can show it.
    Nothing here invents a room, a piece of furniture or a lamp: items only ever get removed or moved.
+   Furniture that stands or hangs on a wall and is read a few centimetres off it is moved flush against it
+   (`_snap_to_wall`), so a wardrobe or a mirror never floats in front of its wall.
 """
 
 from __future__ import annotations
@@ -209,8 +211,9 @@ PLAN_TOOL: dict[str, Any] = {
 ROOM_TOOL: dict[str, Any] = {
     "name": "submit_room",
     "description": (
-        "Submit the furniture and lamps you can actually see in the photos of this one room. Positions are "
-        "centimetres in the room's plan coordinates given in the prompt. Call this exactly once."
+        "Submit the furniture, built-ins and lamps you can actually see in the photos of this one room, each "
+        "real object once even when several photos show it. Positions are centimetres in the room's plan "
+        "coordinates given in the prompt. Call this exactly once."
     ),
     "strict": True,
     "input_schema": _obj(
@@ -220,14 +223,22 @@ ROOM_TOOL: dict[str, Any] = {
                 "items": _obj(
                     {
                         "kind": {"type": "string", "enum": [*FURNITURE_KINDS, "other"]},
-                        "label": {"type": "string", "description": "Plain name, e.g. 'grey sofa'."},
-                        "width_cm": _NUM,
-                        "height_cm": _NUM,
-                        "depth_cm": _NUM,
+                        "label": {"type": "string", "description": "Plain name, e.g. 'grey sofa', 'hall wardrobe'."},
+                        "width_cm": {**_NUM, "description": "Along the item's front, left to right."},
+                        "height_cm": {**_NUM, "description": "The item itself, bottom to top (not up to the ceiling)."},
+                        "depth_cm": {**_NUM, "description": "Front to back."},
                         "x_cm": {**_NUM, "description": "Centre of the item, plan x."},
                         "z_cm": {**_NUM, "description": "Centre of the item, plan y (down the plan)."},
-                        "elevation_cm": {**_NUM, "description": "Underside above the floor; 0 when it stands."},
-                        "rotation_deg": {**_NUM, "description": "Counter-clockwise on the plan; 0 = front faces +y."},
+                        "elevation_cm": {
+                            **_NUM,
+                            "description": "Underside above the floor: 0 when it stands; a mirror's bottom edge; a "
+                            "shelf's underside (the cabinet's height when it lies on a cabinet).",
+                        },
+                        "rotation_deg": {
+                            **_NUM,
+                            "description": "Way the front faces, counter-clockwise on the plan: 0 = +y (down the "
+                            "plan), 90 = +x, 180 = -y, 270 = -x.",
+                        },
                         "color": {"type": ["string", "null"], "description": "Main colour as #rrggbb, or null."},
                         "material": {"anyOf": [{"type": "string", "enum": list(MATERIALS)}, {"type": "null"}]},
                         "confidence": {**_NUM, "description": "0 to 1."},
@@ -471,6 +482,75 @@ def _place(x: float, z: float, poly: list[list[float]], flags: Flags, path: str)
     return x, z
 
 
+# Kinds that stand or hang with their back against a wall. Free-standing kinds (rug, table, chair, sofa,
+# island, plant, ...) are never moved.
+WALL_KINDS = frozenset(
+    {
+        "wardrobe", "cabinet", "shelf", "mirror", "bookshelf", "tv_console", "counter", "fridge",
+        "washing_machine", "sink", "toilet", "bathtub", "shower", "bed", "desk", "nightstand", "tv",
+    }
+)  # fmt: skip
+SNAP_CM = 15.0  # a back face this close to a wall (either side) is moved flush with it
+SNAP_DEG = 10.0  # only when the front faces this close to straight out of the wall
+# The engine draws these with their wall side (headboard, desk screen) at local +z, the opposite of every other
+# kind (web/src/engine/build.ts `bed`, `desk`), so the turn the AI reads (front = foot of the bed, the side you
+# sit at) is turned half round for them after snapping.
+BACK_AT_FRONT_KINDS = frozenset({"bed", "desk"})
+
+
+def _front(rotation_deg: float) -> tuple[float, float]:
+    """The plan [x, z] a piece of furniture's front faces: the engine turns it by `rotation.y = rotation` and
+    its front is local +z (web/src/engine/build.ts `placeFurniture`, `facingOf`), so 0 faces +z (down the plan)
+    and 90 faces +x. Its depth runs along this direction, its width across it."""
+    t = math.radians(rotation_deg)
+    return math.sin(t), math.cos(t)
+
+
+def _snap_to_wall(
+    x: float, z: float, rotation_deg: float, depth_cm: float, poly: list[list[float]]
+) -> tuple[float, float, float]:
+    """Move an item whose back is within `SNAP_CM` of an outline edge, facing within `SNAP_DEG` of straight out
+    of it, so its back is flush with the edge (the inside face of the wall) and it faces straight out. The
+    closest such edge wins. Anything else is left as it is."""
+    fx, fz = _front(rotation_deg)
+    bx, bz = x - fx * depth_cm / 2, z - fz * depth_cm / 2  # middle of the back face
+    best: tuple[float, int] | None = None  # (|distance| of the back from the edge, edge index)
+    normals: list[tuple[float, float]] = []
+    for i, ((x1, z1), (x2, z2)) in enumerate(zip(poly, poly[1:] + poly[:1], strict=True)):
+        dx, dz = x2 - x1, z2 - z1
+        length = math.hypot(dx, dz)
+        if length < 1.0:
+            normals.append((0.0, 0.0))
+            continue
+        nx, nz = -dz / length, dx / length
+        mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
+        if not _inside(mx + nx, mz + nz, poly):  # point the normal into the room
+            nx, nz = -nx, -nz
+        normals.append((nx, nz))
+        if fx * nx + fz * nz < math.cos(math.radians(SNAP_DEG)):
+            continue
+        along = ((bx - x1) * dx + (bz - z1) * dz) / length
+        if not 0.0 <= along <= length:
+            continue
+        distance = (bx - x1) * nx + (bz - z1) * nz  # > 0: in front of the wall, < 0: behind it
+        if abs(distance) <= SNAP_CM and (best is None or abs(distance) < best[0]):
+            best = (abs(distance), i)
+    if best is None:
+        return x, z, rotation_deg
+    i = best[1]
+    nx, nz = normals[i]
+    x1, z1 = poly[i]
+    # Face straight out of the wall (the turn nearest to the one read), and slide the centre straight out
+    # from the wall to depth / 2, so the back is on the edge and the item keeps its place along the wall.
+    target = math.degrees(math.atan2(nx, nz))
+    rotation = rotation_deg + (target - rotation_deg + 180.0) % 360.0 - 180.0
+    move = depth_cm / 2 - ((x - x1) * nx + (z - z1) * nz)
+    new_x, new_z = x + move * nx, z + move * nz
+    if not _inside(new_x, new_z, poly):
+        return x, z, rotation_deg
+    return new_x, new_z, rotation
+
+
 _HEX = "0123456789abcdef"
 
 
@@ -504,6 +584,11 @@ def room_proposal(raw: RawRoom, room_id: str, polygon: list[list[float]], ceilin
             for v in (f.width_cm, f.height_cm, f.depth_cm)
         ]
         x, z = _place(f.x_cm, f.z_cm, polygon, flags, f"{path}.position")
+        rotation = f.rotation_deg
+        if f.kind in WALL_KINDS:
+            x, z, rotation = _snap_to_wall(x, z, rotation, size[2], polygon)
+        if f.kind in BACK_AT_FRONT_KINDS:
+            rotation += 180.0
         y = _clamp(f.elevation_cm, 0.0, max(0.0, ceiling_cm - size[1]), flags, f"{path}.position", "A height")
         furniture.append(
             {
@@ -511,7 +596,7 @@ def room_proposal(raw: RawRoom, room_id: str, polygon: list[list[float]], ceilin
                 "kind": f.kind,
                 "sizeCm": size,
                 "position": [_cm(x), _cm(y), _cm(z)],
-                "rotation": _rotation(f.rotation_deg),
+                "rotation": _rotation(rotation),
                 "color": _color(f.color, flags, f"{path}.color"),
                 "material": f.material,
                 "confidence": round(min(1.0, max(0.0, f.confidence)), 2),

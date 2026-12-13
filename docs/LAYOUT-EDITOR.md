@@ -60,6 +60,19 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   a box to type it. Corners are numbered. A tap on an edge's + only says "Drag the + to add a corner there."
 - **Furniture.** Size comes first in the sheet (Width, Depth, Height, Turned); "Exact position" holds
   X, Y and Raised. A selected piece has square handles on its sides and corners to stretch it.
+- **Furniture kinds** (`FURNITURE_CATALOG` in `web/src/lib/catalog.ts`, by picker group): Living: sofa,
+  armchair, coffee table, TV console, TV, bookshelf. Dining: dining table, chair, bench. Kitchen: counter,
+  kitchen island, fridge. Bedroom: bed, nightstand, wardrobe. Office: desk. Bathroom: bathtub, sink,
+  toilet, mirror, shower, washing machine. Storage: cabinet, shelf. Decor: rug, plant.
+  - **Mirror** hangs at 1.1 m by default (a full-length one on a wall or wardrobe door is the same kind,
+    made taller and raised less): a thin dark frame with a reflective pane on its front.
+  - **Shower** is a low tray with clear glass on the front and both sides, a line where the doors meet,
+    and a riser with a head at the back. The glass casts no shadow.
+  - **Cabinet** is low storage (hall cabinet, sideboard, vanity unit): doors under a slightly wider top.
+  - **Shelf** is one stone slab, at 1.0 m by default: a wall or key shelf, or a stone top laid on a cabinet.
+  - **Washing machine**: a white box with a round dark door and a control strip along the top.
+  - A built-in wardrobe is a wardrobe at its real height: it is never stretched to the ceiling, so a
+    gap above it stays visible.
 - **Picking.** One tap picks the top thing under the finger; tapping the same spot again picks the next
   thing there, and "Also here:" chips list everything under that spot (a table under its lamp). A tap
   never puts the keyboard up or moves focus into a field; on the phone the sheet opens once the finger

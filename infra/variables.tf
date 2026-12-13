@@ -46,26 +46,27 @@ variable "snap_burst_limit" {
   default     = 10
 }
 
-# Claude on Amazon Bedrock for the layout import (docs/LAYOUT-IMPORT.md). EU cross-region inference profile ids,
-# so requests stay in EU regions; change them here to move to a newer model without a code change. The service
+# Claude on Amazon Bedrock for the layout import (docs/LAYOUT-IMPORT.md): Claude Fable 5.2 for every read. EU
+# cross-region inference profile ids, so requests stay in EU regions; change them here to move to a newer model
+# without a code change. The service
 # boundary (infra/bootstrap) allows only eu.anthropic.claude-* profiles.
 variable "bedrock_primary_model" {
-  description = "Bedrock inference profile for the first reads (vision, cheaper)."
+  description = "Bedrock inference profile for the first two tries of every read."
   type        = string
-  default     = "eu.anthropic.claude-opus-5-5"
+  default     = "eu.anthropic.claude-fable-5-2"
   validation {
     condition     = can(regex("^eu\\.anthropic\\.claude-[a-z0-9-]+$", var.bedrock_primary_model))
-    error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-sonnet-5-5."
+    error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-fable-5-2."
   }
 }
 
 variable "bedrock_escalation_model" {
   description = "Bedrock inference profile for the one retry after two unusable answers."
   type        = string
-  default     = "eu.anthropic.claude-opus-5-5"
+  default     = "eu.anthropic.claude-fable-5-2"
   validation {
     condition     = can(regex("^eu\\.anthropic\\.claude-[a-z0-9-]+$", var.bedrock_escalation_model))
-    error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-opus-5-5."
+    error_message = "Use an EU Anthropic Claude inference profile id, like eu.anthropic.claude-fable-5-2."
   }
 }
 

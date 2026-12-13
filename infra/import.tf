@@ -170,7 +170,7 @@ resource "aws_lambda_function" "import" {
   filename         = var.lambda_zip
   source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
   memory_size      = 1024
-  timeout          = 300
+  timeout          = 600 # high-effort reads of up to 10 photos; the API marks a job stale after 660 s
 
   environment {
     variables = {
@@ -192,7 +192,8 @@ resource "aws_lambda_function" "import" {
   depends_on = [aws_iam_role_policy.import]
 }
 
-# No automatic retries: a failed job is marked failed and the owner starts it again (no double AI cost).
+# No automatic retries: a failed job is marked failed and the owner starts it again (no double AI cost). The
+# event age is how long an invoke may wait in Lambda's own queue before it starts, not a run limit.
 resource "aws_lambda_function_event_invoke_config" "import" {
   function_name                = aws_lambda_function.import.function_name
   maximum_retry_attempts       = 0

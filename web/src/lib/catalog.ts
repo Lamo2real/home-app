@@ -1,7 +1,7 @@
 import type { Fixture, FixtureKind, LayoutRoom, RoomArchetype, Shade, ShadeStyle } from '../../../shared/contract';
 
 /** Groups the catalogue is shown in. */
-export type FurnitureCategory = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'office' | 'bathroom' | 'decor';
+export type FurnitureCategory = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'office' | 'bathroom' | 'storage' | 'decor';
 
 export type CatalogItem = {
   /** Furniture `kind` the engine builds (web/src/engine/build.ts, FURNITURE). */
@@ -21,6 +21,7 @@ export const FURNITURE_CATEGORIES: { id: FurnitureCategory; label: string }[] = 
   { id: 'bedroom', label: 'Bedroom' },
   { id: 'office', label: 'Office' },
   { id: 'bathroom', label: 'Bathroom' },
+  { id: 'storage', label: 'Storage' },
   { id: 'decor', label: 'Decor' },
 ];
 
@@ -45,6 +46,15 @@ export const FURNITURE_CATALOG: CatalogItem[] = [
   { kind: 'bathtub', label: 'Bathtub', category: 'bathroom', size: [1.7, 0.55, 0.75] },
   { kind: 'sink', label: 'Sink', category: 'bathroom', size: [0.6, 0.85, 0.45] },
   { kind: 'toilet', label: 'Toilet', category: 'bathroom', size: [0.4, 0.42, 0.65] },
+  // A wall mirror, or a full-length one on a wall or a wardrobe door.
+  { kind: 'mirror', label: 'Mirror', category: 'bathroom', size: [0.6, 0.8, 0.03], elevation: 1.1 },
+  // Shower tray with its glass screen or doors.
+  { kind: 'shower', label: 'Shower', category: 'bathroom', size: [0.9, 2.0, 0.9] },
+  // Low or half-height storage: hall cabinet, sideboard, vanity unit.
+  { kind: 'cabinet', label: 'Cabinet', category: 'storage', size: [1.0, 1.0, 0.4] },
+  // Wall shelf, key shelf, or a stone top on a low cabinet.
+  { kind: 'shelf', label: 'Shelf', category: 'storage', size: [0.8, 0.04, 0.3], elevation: 1.0 },
+  { kind: 'washing_machine', label: 'Washing machine', category: 'bathroom', size: [0.6, 0.85, 0.6] },
   { kind: 'rug', label: 'Rug', category: 'decor', size: [2.0, 0.01, 1.4] },
   { kind: 'plant', label: 'Plant', category: 'decor', size: [0.45, 1.0, 0.45] },
 ];

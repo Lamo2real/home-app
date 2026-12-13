@@ -133,6 +133,22 @@ describe('room proposal into the layout', () => {
     expect(layout.fixtures[0]).toEqual({ id: 'fx', kind: 'ceiling', roomId: 'x', position: [1, 2.5, 1] });
   });
 
+  it('adds a mirror, shower, hall cabinet with its stone shelf, and a washing machine, at their heights', () => {
+    const r: RoomResult = { ...ROOM, lamps: [], flags: [], furniture: [
+      { id: 'a', kind: 'mirror', sizeCm: [60, 80, 3], position: [100, 110, 10] },
+      { id: 'b', kind: 'shower', sizeCm: [90, 200, 90], position: [200, 0, 100] },
+      { id: 'c', kind: 'cabinet', sizeCm: [100, 90, 40], position: [300, 0, 30] },
+      { id: 'd', kind: 'shelf', sizeCm: [100, 2, 42], position: [300, 90, 30] },
+      { id: 'e', kind: 'washing_machine', sizeCm: [60, 85, 60], position: [400, 0, 40] },
+    ] };
+    let i = 0;
+    const { layout, added, skipped } = applyRoomFill(emptyLayout(), 'x', reviewItems(r), { furniture: () => `f${++i}` });
+    expect([added, skipped]).toEqual([5, 0]);
+    expect(layout.furniture.map((f) => [f.kind, f.position[1]])).toEqual([
+      ['mirror', 1.1], ['shower', 0], ['cabinet', 0], ['shelf', 0.9], ['washing_machine', 0],
+    ]);
+  });
+
   it('changes nothing when nothing is accepted', () => {
     const l = emptyLayout();
     const items = reviewItems(ROOM).map((it) => ({ ...it, accepted: false }));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FixtureKind, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
-  ARCHETYPES, carriesShade, catalogItem, defaultShade, fieldApplies, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
+  ARCHETYPES, carriesShade, catalogItem, defaultShade, fieldApplies, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG, FURNITURE_CATEGORIES,
   furnitureLabel, LAMP_GROUPS, LAMP_KINDS, lampKind, resolveFixture, SHADE_STYLES,
 } from '../src/lib/catalog';
 import {
@@ -43,9 +43,20 @@ describe('catalogue', () => {
     const kinds = new Set(FURNITURE_CATALOG.map((c) => c.kind));
     for (const f of demo().furniture) expect(kinds.has(f.kind)).toBe(true);
     for (const k of ['rug', 'sofa', 'armchair', 'coffee_table', 'dining_table', 'chair', 'tv_console', 'tv', 'bookshelf',
-      'plant', 'counter', 'island', 'fridge', 'bench', 'bed', 'nightstand', 'wardrobe', 'desk', 'bathtub', 'sink', 'toilet']) {
+      'plant', 'counter', 'island', 'fridge', 'bench', 'bed', 'nightstand', 'wardrobe', 'desk', 'bathtub', 'sink', 'toilet',
+      'mirror', 'shower', 'cabinet', 'shelf', 'washing_machine']) {
       expect(kinds.has(k)).toBe(true);
     }
+    // New kinds sit after the toilet and before the rug (the API's list keeps the same order).
+    const order = FURNITURE_CATALOG.map((c) => c.kind);
+    expect(order.slice(order.indexOf('toilet'), order.indexOf('rug') + 1)).toEqual(
+      ['toilet', 'mirror', 'shower', 'cabinet', 'shelf', 'washing_machine', 'rug']);
+    expect(catalogItem('mirror')).toMatchObject({ category: 'bathroom', size: [0.6, 0.8, 0.03], elevation: 1.1 });
+    expect(catalogItem('shelf')).toMatchObject({ category: 'storage', elevation: 1.0 });
+    expect(catalogItem('cabinet')?.category).toBe('storage');
+    // Every category the catalogue uses has a label in the picker.
+    const cats = new Set(FURNITURE_CATEGORIES.map((c) => c.id));
+    for (const c of FURNITURE_CATALOG) expect(cats.has(c.category)).toBe(true);
     expect(kinds.size).toBe(FURNITURE_CATALOG.length);
     for (const c of FURNITURE_CATALOG) {
       expect(c.size.every((v) => v > 0 && v <= 50)).toBe(true);

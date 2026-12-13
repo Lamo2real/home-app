@@ -4,8 +4,9 @@
   client, signed with the worker Lambda's IAM role. There is no API key or secret anywhere.
 - The model ids are EU cross-region inference profiles (config, set by Terraform), so requests stay in EU regions.
 - Images go in as base64 JPEG blocks; the answer must be one call of the strict tool.
-- Sonnet first. When its answer fails validation twice (a refusal counts), one more try on Opus. Bedrock has
-  no server-side `fallbacks`, so this escalation is the fallback.
+- Claude Fable 5.2 at high effort (thinking is always on for it; no `thinking` field is sent). When the
+  primary model's answer fails validation twice (a refusal counts), one more try on the escalation model.
+  Bedrock has no server-side `fallbacks`, so this retry is the fallback.
 - Every call's token usage is added up and returned, also when the read fails, so the job can record it.
 - Error messages from the SDK are never logged (only their type and status): they can echo request details.
 """
@@ -66,9 +67,10 @@ class ReadOutcome:
 
 
 SYSTEM = (
-    "You help a home owner copy their real home into a lighting app called Lumen. "
-    "Report only what you can actually see. Never invent rooms, walls, furniture or lamps; when something "
-    "is unclear, leave it out and say so in notes. Answer by calling the one tool you are given, once."
+    "You help a home owner copy their real home into a lighting app called Lumen, as an accurate 3D model. "
+    "Report only what you can actually see, and measure it as carefully as you can. Never invent rooms, walls, "
+    "furniture or lamps; when something is unclear, leave it out and say so in notes. Answer by calling the "
+    "one tool you are given, once."
 )
 
 
@@ -99,12 +101,36 @@ def room_prompt(name: str, archetype: str, polygon: Sequence[Sequence[float]], c
     kinds = ", ".join(limits.FURNITURE_KINDS)
     lamps = ", ".join(limits.LAMP_KINDS)
     return (
-        f'These {photos} photos show one room: "{name}" ({archetype}). Its floor outline in centimetres, '
-        f"plan coordinates (x right, y down the plan), is: {corners}. The ceiling is about {ceiling_cm:g} cm. "
-        f"List the furniture you can see, each with a kind from: {kinds} (use 'other' for anything else), its "
-        "size in cm, and its centre on the plan. List the lamps you can see as one of these light types: "
-        f"{lamps}, with the mount point in cm. Only fill fields that apply to a lamp's kind; use null for the "
-        "others. Use submit_room."
+        f'These {photos} photos all show one room, "{name}" ({archetype}), taken from different spots. An object '
+        "seen in several photos is one object: list it once. Its floor outline in centimetres, plan coordinates "
+        f"(x right, y down the plan), is: {corners}. The ceiling is about {ceiling_cm:g} cm high.\n\n"
+        f"Furniture: list every piece you can see, each with a kind from: {kinds} (use 'other' for anything "
+        "else). Include the built-in and fixed items too:\n"
+        "- Built-in wardrobes: each separate run of wardrobe is its own item (one on each side of a hall is "
+        "two). Give its true height. If there is a gap between the top of the wardrobe and the ceiling, the "
+        "height must be less than the ceiling so the gap shows; never stretch it to the ceiling.\n"
+        "- Half-height cabinets, hall storage, sideboards and vanity units are 'cabinet'. A shelf, key shelf or "
+        "stone or marble top lying on a low cabinet is a 'shelf' of its own, on top of the cabinet: "
+        "elevation_cm = the cabinet's height. A sink on a cabinet is a 'sink' and a 'cabinet'.\n"
+        "- Mirrors on walls and on doors are 'mirror'. A mirror shows reflections: never list a reflected "
+        "object as a real one.\n"
+        "- A shower with a glass screen or glass doors is one 'shower', the size of its tray or enclosure.\n"
+        "- Also washing machines, toilets, bathtubs and wall shelves.\n\n"
+        "Sizes in cm: width_cm along the item's front, depth_cm from front to back, height_cm from the item's "
+        f"own bottom to its top. Measure against what you know: the ceiling ({ceiling_cm:g} cm), interior doors "
+        "(about 200-210 cm tall and 80-90 cm wide), kitchen counters (about 90 cm tall), a toilet (about 40 cm "
+        "tall), standard tiles.\n"
+        "Position: x_cm and z_cm are the item's centre on the plan, in the outline's coordinates. An item "
+        "against a wall has its back touching that wall: its centre is depth_cm / 2 in from the wall. "
+        "rotation_deg is the way the item's front faces, counter-clockwise on the plan: 0 = +y (down the "
+        "plan), 90 = +x, 180 = -y, 270 = -x. So an item on the wall with the smallest y faces +y (0), one on the wall "
+        "with the largest x faces -x (270). elevation_cm is 0 for anything standing on the floor; for a "
+        "wall-mounted item it is its bottom edge (a mirror) or underside (a shelf) above the floor.\n\n"
+        f"Lamps: list the lamps you can see as one of these light types: {lamps}, with the mount point in cm "
+        "(y_cm is its height above the floor). Only fill fields that apply to a lamp's kind; use null for the "
+        "others.\n\n"
+        "If you are not sure something is there, leave it out and say so in notes. Never invent anything. "
+        "Use submit_room."
     )
 
 
@@ -125,7 +151,7 @@ def read(
     images: Sequence[bytes],
     time_left: Callable[[], float],
 ) -> ReadOutcome:
-    """Ask until the answer validates: Sonnet, Sonnet, then Opus. Never raises for an AI problem."""
+    """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem."""
     usage = Usage()
     content: list[dict[str, Any]] = [image_block(img) for img in images]
     content.append({"type": "text", "text": prompt})

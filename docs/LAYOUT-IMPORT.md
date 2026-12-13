@@ -65,7 +65,12 @@ measurements → **Use this layout**. The scale line is only asked for when the 
    - The phone camera opens directly (`<input type=file accept=image/* capture=environment>`).
      Computers can pick files instead.
 4. **Lumen fills the rooms.** For each room the AI returns furniture with:
-   - a kind from Lumen's existing catalog
+   - a kind from Lumen's existing catalog (`FURNITURE_CATALOG` in `web/src/lib/catalog.ts`; the API's
+     `FURNITURE_KINDS` keeps the same order). Besides the living, dining, kitchen, bedroom and office
+     pieces it has `mirror` (wall or full-length), `shower` (tray with glass screen or doors), `cabinet`
+     (low or half-height storage), `shelf` (wall or key shelf, or a stone top on a cabinet) and
+     `washing_machine`. Built-in wardrobes are `wardrobe` at their real height, never stretched to the
+     ceiling, so a gap above them stays.
    - width, depth and height in cm
    - position and rotation against the walls
    - a colour or material, shown in the review to help tell items apart. The layout does not store
@@ -132,12 +137,27 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
     job id and the UI polls the job.
   - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
-    processed in EU regions. The owner chose `eu.anthropic.claude-opus-5-5` (2026-12-11), Anthropic's
-    strongest model, for every read, including the third try after two failed validations. Both ids are Terraform variables
+    processed in EU regions. The owner chose Claude Fable 5.2, `eu.anthropic.claude-fable-5-2` (2026-12-13),
+    Anthropic's most capable model, for every read, including the third try after two failed validations.
+    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 10
+    photos per room read, so built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
     and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
   - Bedrock has no server-side `fallbacks` (Anthropic's refusal fallback): a refusal counts as an unusable
-    answer, so it is asked again and then escalated to Opus like a failed validation.
+    answer, so it is asked again and then given to the escalation model like a failed validation.
+  - The room prompt (`importer/ai.py` `room_prompt`) asks for every object once even when several photos show
+    it, and for built-ins too: each run of built-in wardrobe on its own with its true height (a gap up to
+    the ceiling stays a gap), low cabinets and the shelf or stone top on them (`elevation` = the cabinet's
+    height), mirrors (never a reflected object), showers with glass screens or doors, washing machines,
+    sinks on cabinets. It gives known sizes to measure against (doors 200–210 × 80–90 cm, counters 90 cm,
+    a toilet 40 cm, the ceiling) and the rotation rule (front faces +y at 0, counter-clockwise).
+  - Wall snapping (`proposals.py` `_snap_to_wall`): an item that stands or hangs on a wall (wardrobe,
+    cabinet, shelf, mirror, bookshelf, TV console, TV, counter, fridge, washing machine, sink, toilet,
+    bathtub, shower, bed, desk, nightstand) whose front faces within 10° of straight out of an outline edge
+    and whose back is within 15 cm of it (either side) is moved so its back is flush with the edge, facing
+    straight out. Free-standing kinds (rug, tables, chairs, sofa, island, plant, bench) are never moved.
+    The engine draws a bed's headboard and a desk's screen at its local +z, so a bed's or desk's turn is
+    then turned half round (`BACK_AT_FRONT_KINDS`) to put that side on the wall.
   - The results are validated with pydantic against Lumen's layout contract. Results that are out of
     range are clamped or dropped and flagged in the review.
 - **Access (IAM):**
@@ -161,8 +181,7 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`. The
   worker role has only `bedrock:InvokeModel`, on purpose, so its own calls can never start the
   subscription: the admin must make the first call. Open the Bedrock console in **eu-north-1 (Stockholm)**
-  → **Model catalog**, open **Claude Sonnet 5.5** and then **Claude Opus 5.5** in the playground, and run
-  one prompt on each. The account needs a valid AWS Marketplace payment method; no use-case form is needed
+  → **Model catalog**, open **Claude Fable 5.2** in the playground, and run one prompt. The account needs a valid AWS Marketplace payment method; no use-case form is needed
   (only for Anthropic models older than Claude Opus 4.7). CLI alternative and status check:
   docs/DEPLOY.md section 5b. Calls can still be refused for a few minutes afterwards (AWS says up to
   2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
@@ -180,7 +199,8 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     ceiling on paid reads even if a read keeps failing and is retried in a loop.
   - When the day's reads are used up the UI says so in plain words, with the local time they come back
     ("You've used today's AI reads. More at 01:00."), and "Trace it by hand" still works.
-  - The UI shows "About $0.05–0.30 per home scan" before starting.
+  - The UI shows "About $1–4 per home scan" before starting (Claude Fable 5.2 at high effort, up to 10
+    photos a room: roughly $0.30–0.60 a room read).
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
     page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
@@ -323,7 +343,7 @@ right, `z` down the image (plan y = world z). The web divides by 100 when it mer
 | Room reads per scan (retries and repeats of the same photos included) | 30 | `429 room_read_limit` |
 | Photos per scan (upload URLs issued, kind `photo`) | 60 | `429 photo_limit` |
 | Plan files per scan (kind `plan`) | 3 | `429 plan_limit` |
-| Photos per room read | 1–6 | `400 invalid_request` |
+| Photos per room read | 1–10 | `400 invalid_request` |
 | Upload size | 1 B – 5 MiB, `image/jpeg` only | `413 too_large` / `400 invalid_request` |
 | Upload URL lifetime | 10 minutes | S3 answers 403 after that |
 
@@ -335,7 +355,7 @@ What the import screen needs before it starts.
 {
   "aiConnected": true,
   "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 60,
-              "plansPerScan": 3, "photosPerRoomRead": 6, "maxUploadBytes": 5242880 },
+              "plansPerScan": 3, "photosPerRoomRead": 10, "maxUploadBytes": 5242880 },
   "aiReadsToday": 3,
   "aiReadsResetAt": "2026-12-12T00:00:00.000Z",
   "costHint": "About $0.05–0.30 per home scan",
@@ -426,13 +446,13 @@ accepted plan). The photos are deleted from S3 as soon as the read finishes.
 ```
 
 `ceilingCm` is optional (default 250, 200–500). `202` → `{ "job": Job }`. Errors as for plan-read, with
-`429 room_read_limit` in place of `plan_read_limit` (1–6 `photoIds`). Every room read counts, also a
+`429 room_read_limit` in place of `plan_read_limit` (1–10 `photoIds`). Every room read counts, also a
 second read of the same photos.
 
 ### `GET /api/import/jobs/{jobId}`
 
-Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 6
-minutes after its last update has lost its worker (the worker stops at 5): this call marks it `failed` with
+Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 11
+minutes after its last update has lost its worker (the worker stops at 10): this call marks it `failed` with
 `worker_timeout`. A job that was still `queued` (never picked up) gives its daily read back; a `running` one
 keeps it counted, as it may already have called the model.
 
@@ -441,7 +461,7 @@ keeps it counted, as it may already have called the model.
   "id": "j_9a8b7c6d5e4f3a2b", "scanId": "s_...", "type": "plan",
   "status": "queued",
   "createdAt": "...", "updatedAt": "...",
-  "model": "eu.anthropic.claude-sonnet-5-5", "attempts": 1,
+  "model": "eu.anthropic.claude-fable-5-2", "attempts": 1,
   "usage": { "inputTokens": 5120, "outputTokens": 2210, "calls": 1 },
   "result": null,
   "error": null
@@ -449,8 +469,7 @@ keeps it counted, as it may already have called the model.
 ```
 
 `status`: `queued` → `running` → `done` | `failed`. `model` is the model of the last call
-(`eu.anthropic.claude-sonnet-5-5`, or `eu.anthropic.claude-opus-5-5` after two failed validations; the
-configured Bedrock model ids). `error` when failed:
+(`eu.anthropic.claude-fable-5-2` for every try by default; the configured Bedrock model ids). `error` when failed:
 `{ "code": "...", "message": "..." }`. Every failure has its own code, and the UI turns the code into plain
 words (`web/src/lib/layoutImport.ts` `importErrorText`), so the owner sees why. A failed job always gives its
 daily AI read back.

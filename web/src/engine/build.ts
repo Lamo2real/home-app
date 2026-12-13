@@ -45,6 +45,12 @@ export const M = {
   pot: std('#a46e4f', 0.9),
   glass: new THREE.MeshStandardMaterial({ color: '#a8c3cf', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
   water: std('#dfe9ec', 0.1),
+  mirror: std('#c9d3db', 0.08, { metalness: 0.9 }),
+  /** Shower screens: clear, seen from both sides, and never in the way of light. */
+  showerGlass: new THREE.MeshStandardMaterial({
+    color: '#c4d8e0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
+  }),
+  appliance: std('#f2f1ee', 0.35),
   shade: std('#e9dfcf', 0.7, { side: THREE.DoubleSide }),
   neutral: std('#c4b9aa', 0.85),
   neutralBase: std('#5a4d42', 0.9),
@@ -505,6 +511,68 @@ const FURNITURE: Record<string, Builder> = {
     const g = new THREE.Group();
     g.add(block(w * 0.8, h, d * 0.7, M.ceramic, 0, 0, 0.05, 0.08));
     g.add(block(w, 0.3, 0.16, M.ceramic, 0, h - 0.05, -d / 2 + 0.08, 0.04));
+    return g;
+  },
+  // Wall-hung: the back (-z) is against the wall, the glass faces +z.
+  mirror: (w, h, d) => {
+    const g = new THREE.Group();
+    g.add(block(w, h, d, M.metal, 0, 0, 0, 0.004));
+    const pane = mesh(new THREE.BoxGeometry(Math.max(w - 0.04, 0.004), Math.max(h - 0.04, 0.004), 0.004), M.mirror, false);
+    pane.position.set(0, h / 2, d / 2 + 0.002);
+    g.add(pane);
+    return g;
+  },
+  // A low tray, then glass on the front and both sides; the riser and head stand at the back (-z).
+  shower: (w, h, d) => {
+    const g = new THREE.Group();
+    const tray = Math.min(0.06, h * 0.2);
+    g.add(block(w, tray, d, M.ceramic, 0, 0, 0, 0.015));
+    const gh = Math.max(h - tray, 0.004), t = 0.008;
+    const pane = (pw: number, pd: number, x: number, z: number) => {
+      const m = mesh(new THREE.BoxGeometry(pw, gh, pd), M.showerGlass, false);
+      m.position.set(x, tray + gh / 2, z);
+      g.add(m);
+    };
+    pane(w, t, 0, d / 2 - t / 2);
+    for (const s of [-1, 1]) pane(t, Math.max(d - t, 0.004), s * (w / 2 - t / 2), -t / 2);
+    // Where the two doors meet.
+    const split = mesh(new THREE.BoxGeometry(0.012, gh, 0.012), M.metal, false);
+    split.position.set(0, tray + gh / 2, d / 2);
+    g.add(split);
+    const riserH = Math.max(h * 0.9 - tray, 0.004);
+    const riser = mesh(new THREE.CylinderGeometry(0.012, 0.012, riserH, 8), M.metal, false);
+    riser.position.set(0, tray + riserH / 2, -d / 2 + 0.05);
+    g.add(riser);
+    const head = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.015, 16), M.metal, false);
+    head.position.set(0, tray + riserH, -d / 2 + 0.15);
+    g.add(head);
+    return g;
+  },
+  // Like a wardrobe, but low: doors meet in the middle under a top that overhangs a little.
+  cabinet: (w, h, d) => {
+    const g = new THREE.Group();
+    const top = Math.min(0.03, h * 0.1);
+    g.add(block(w, h - top, Math.max(d - 0.02, 0.004), M.cabinet, 0, 0, -0.01, 0.01));
+    g.add(block(w + 0.02, top, d, M.woodLight, 0, h - top, 0, 0.006));
+    const line = mesh(new THREE.BoxGeometry(0.004, Math.max(h - top - 0.06, 0.004), 0.004), M.woodDark, false);
+    line.position.set(0, (h - top) / 2, d / 2 - 0.02 + 0.002);
+    g.add(line);
+    return g;
+  },
+  // One stone slab: a wall shelf, or a stone top on a low cabinet.
+  shelf: (w, h, d) => block(w, h, d, M.stone, 0, 0, 0, 0.006),
+  // The round door faces +z, the control strip runs along the top front.
+  washing_machine: (w, h, d) => {
+    const g = new THREE.Group();
+    g.add(block(w, h, d, M.appliance, 0, 0, 0, 0.02));
+    const r = Math.max(Math.min(w, h) * 0.3, 0.01);
+    const door = mesh(new THREE.CylinderGeometry(r, r, 0.02, 24), M.screen, false);
+    door.rotation.x = Math.PI / 2;
+    door.position.set(0, h * 0.45, d / 2 + 0.005);
+    g.add(door);
+    const strip = mesh(new THREE.BoxGeometry(Math.max(w - 0.06, 0.004), Math.min(0.08, h * 0.1), 0.006), M.cabinet, false);
+    strip.position.set(0, h - Math.min(0.08, h * 0.1) / 2 - 0.02, d / 2 + 0.003);
+    g.add(strip);
     return g;
   },
 };
