@@ -321,12 +321,12 @@ run "import" {
   assert {
     condition = (
       aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
-      aws_lambda_function.import.timeout == 300 &&
+      aws_lambda_function.import.timeout == 600 &&
       aws_lambda_function.import.runtime == "python3.13" &&
-      aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "eu.anthropic.claude-opus-5-5" &&
-      aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "eu.anthropic.claude-opus-5-5"
+      aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "global.anthropic.claude-fable-5-2" &&
+      aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "global.anthropic.claude-fable-5-2"
     )
-    error_message = "Worker: python3.13, 5 minutes, its own handler, the Bedrock model ids from Terraform"
+    error_message = "Worker: python3.13, 10 minutes, its own handler, the Bedrock model ids from Terraform"
   }
   assert {
     condition = alltrue([
@@ -343,11 +343,12 @@ run "import" {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.import.policy).Statement :
       st.Effect == "Allow" && st.Action == ["bedrock:InvokeModel"] && toset(st.Resource) == toset([
-        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-5",
-        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-opus-5-5",
+        "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/global.anthropic.claude-fable-5-2",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-fable-5-2",
+        "arn:aws:bedrock:::foundation-model/anthropic.claude-fable-5-2",
       ])
     ])
-    error_message = "Worker: InvokeModel on the two EU inference profiles and the foundation models they route to, nothing more"
+    error_message = "Worker: InvokeModel on the inference profiles and the foundation models they route to, nothing more"
   }
   assert {
     condition = length([

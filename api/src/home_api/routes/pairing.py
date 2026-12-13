@@ -35,7 +35,8 @@ router = APIGatewayHttpRouter()
 
 Metres = Annotated[float, Field(ge=-MAX_COORD, le=MAX_COORD, allow_inf_nan=False)]
 Point = tuple[Metres, Metres]
-MAX_SHOTS_PER_ROOM = 8
+# Planned shots of one room, and the most photos the phone may send of one room (added ones included).
+MAX_SHOTS_PER_ROOM = 20
 
 
 class _Body(BaseModel):
@@ -43,7 +44,7 @@ class _Body(BaseModel):
 
 
 class Shot(_Body):
-    kind: Literal["doorway", "corner", "ceiling"]
+    kind: Literal["doorway", "corner", "closeup", "wall", "ceiling"]
     stand: Point
     look: Point
     text: Annotated[str, Field(min_length=1, max_length=200)]

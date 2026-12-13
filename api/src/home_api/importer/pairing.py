@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 PAIRING_SECONDS = 30 * 60
 # New codes one scan may ask for (each "show a new code", and each refresh after 30 minutes).
 PAIRINGS_PER_SCAN = 20
-# Calls one code may make in all. A full tour (60 photos, 3 calls each, plus moving on) needs about 300.
-CALLS_PER_PAIRING = 800
+# Calls one code may make in all. A full tour (200 photos, 3 calls each, plus moving on) needs about 800.
+CALLS_PER_PAIRING = 1500
 # The stored shot list and small plan, compressed.
 MAX_TOUR_STORED_BYTES = 300_000
 CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{22}$")  # token_urlsafe(16): 16 random bytes, 22 characters

@@ -118,7 +118,8 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       break;
     case 'tour': {
       const s = state.session;
-      const start = s.tour[s.at.room] ? { room: s.at.room, shot: Math.min(s.at.shot, s.tour[s.at.room]!.shots.length - 1) } : { room: 0, shot: 0 };
+      // The tour keeps a place on an added photo only when that photo is saved (TourStep).
+      const start = s.tour[s.at.room] ? { room: s.at.room, shot: s.at.shot } : { room: 0, shot: 0 };
       body = (
         <TourStep layout={s.plan} tour={s.tour} prepare={toPicture} upload={upload} start={start} onMove={onMove} given={state.given}
           onRoomDone={() => {}} onFinish={() => void finish()} />

@@ -25,8 +25,8 @@ from tests.conftest import IMPORT_BUCKET, TABLE, USER, Ctx, call, event
 
 # Stands in for request details an SDK error message could echo (AWS ids, signed headers): never logged.
 SECRET = "X-Amz-Security-Token=SYNTHETIC-never-log-me-7f3a"
-SONNET, OPUS = "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-opus-5-5"
-BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/eu.anthropic.claude-sonnet-5-5/invoke"
+FABLE = "global.anthropic.claude-fable-5-2"  # the default model for every try (owner decision 2026-12-13)
+BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/global.anthropic.claude-fable-5-2/invoke"
 
 
 # ---- helpers ------------------------------------------------------------------------------------------
@@ -208,10 +208,10 @@ def test_overview(svc: Services) -> None:
     assert body["limits"]["aiReadsPerDay"] == limits.AI_READS_PER_DAY == 40
     assert body["aiReadsToday"] == 0
     assert body["aiReadsResetAt"] == "2026-12-11T00:00:00.000Z"
-    assert body["limits"]["photosPerScan"] == 60
+    assert body["limits"]["photosPerScan"] == 200
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
-    assert body["costHint"] == "About $0.05\u20130.30 per home scan"
+    assert body["costHint"] == "About $2\u20138 per home scan"
 
 
 def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
@@ -456,7 +456,7 @@ def test_upload_limits(svc: Services) -> None:
     status, body, _ = call(event("POST", path, claims=USER, body={"files": [{"kind": "video", "bytes": 10}]}))
     assert (status, body["error"]["code"]) == (400, "invalid_request")
     ten = {"files": [{"kind": "photo", "bytes": 100}] * 10}
-    for _ in range(6):
+    for _ in range(limits.PHOTOS_PER_SCAN // 10):
         assert call(event("POST", path, claims=USER, body=ten))[0] == 200
     status, body, _ = call(event("POST", path, claims=USER, body={"files": [{"kind": "photo", "bytes": 100}]}))
     assert (status, body["error"]["code"]) == (429, "photo_limit")
@@ -471,7 +471,7 @@ def test_upload_limits(svc: Services) -> None:
 def test_plan_and_photo_limits_do_not_leak_when_one_fails(svc: Services) -> None:
     scan_id = new_scan()
     path = f"/api/import/scans/{scan_id}/uploads"
-    for _ in range(6):
+    for _ in range(limits.PHOTOS_PER_SCAN // 10):
         call(event("POST", path, claims=USER, body={"files": [{"kind": "photo", "bytes": 100}] * 10}))
     status, _, _ = call(
         event(
@@ -536,7 +536,7 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     stub = Stub([tool_answer("submit_plan", plan_data())])
     job = run(svc, job_id, stub)
     assert job["status"] == "done", job
-    assert (job["model"], job["attempts"]) == (OPUS, 1)
+    assert (job["model"], job["attempts"]) == (FABLE, 1)
     assert job["usage"] == {"inputTokens": 1000, "outputTokens": 200, "calls": 1}
     r = job["result"]
     assert (r["kind"], r["units"], r["image"], r["cmPerPx"]) == ("plan", "cm", {"widthPx": 1000, "heightPx": 800}, 1.0)
@@ -560,13 +560,14 @@ def test_plan_read_success_is_validated_clamped_and_in_cm(svc: Services) -> None
     assert ("walls[1].b", "clamped") in codes
     assert ("walls[2]", "dropped") in codes
     assert ("rooms[1]", "dropped") in codes
-    # The request: Opus's EU inference profile, images as base64 JPEG, one strict tool, auto tool choice,
+    # The request: Fable 5.2's EU inference profile, images as base64 JPEG, one strict tool, auto tool choice,
     # no Anthropic-only parameters (Bedrock has no server-side fallbacks).
     req = stub.calls[0]
-    assert req["model"] == OPUS
+    assert req["model"] == FABLE
     assert req["tools"][0]["strict"] is True and req["tools"][0]["name"] == "submit_plan"
     assert req["tool_choice"] == {"type": "auto"}
-    assert req["output_config"] == {"effort": "medium"}
+    assert req["output_config"] == {"effort": "high"}
+    assert "thinking" not in req  # thinking is always on for Fable; an explicit setting would be refused
     assert "fallbacks" not in req and "betas" not in req
     img = req["messages"][0]["content"][0]
     assert img["type"] == "image" and img["source"]["media_type"] == "image/jpeg"
@@ -586,8 +587,8 @@ def test_two_validation_failures_get_a_third_try(svc: Services) -> None:
         ]
     )
     job = run(svc, job_id, stub)
-    assert [c["model"] for c in stub.calls] == [OPUS, OPUS, OPUS]  # Opus reads plans; the third try is Opus again
-    assert (job["status"], job["model"], job["attempts"]) == ("done", OPUS, 3)
+    assert [c["model"] for c in stub.calls] == [FABLE, FABLE, FABLE]  # Fable for every try, the third one too
+    assert (job["status"], job["model"], job["attempts"]) == ("done", FABLE, 3)
     assert job["usage"] == {"inputTokens": 4000, "outputTokens": 1100, "calls": 3}
     retry_text = stub.calls[1]["messages"][0]["content"][-1]["text"]
     assert "could not be used" in retry_text
@@ -664,8 +665,8 @@ def test_model_ids_are_config(svc: Services, monkeypatch: pytest.MonkeyPatch) ->
     assert job["model"] == "eu.anthropic.claude-opus-9"
     monkeypatch.delenv("BEDROCK_PRIMARY_MODEL")
     monkeypatch.delenv("BEDROCK_ESCALATION_MODEL")
-    assert Settings.from_env().bedrock_primary_model == OPUS
-    assert Settings.from_env().bedrock_escalation_model == OPUS
+    assert Settings.from_env().bedrock_primary_model == FABLE
+    assert Settings.from_env().bedrock_escalation_model == FABLE
 
 
 def test_default_client_is_bedrock_with_the_lambda_role(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -723,10 +724,10 @@ def start_room(svc: Services, scan_id: str, count: int = 2) -> tuple[str, list[s
 def test_room_read_validation(svc: Services) -> None:
     scan_id = new_scan()
     path = f"/api/import/scans/{scan_id}/room-read"
-    seven = [f"p_{i:016x}" for i in range(7)]
+    too_many = [f"p_{i:016x}" for i in range(limits.PHOTOS_PER_ROOM_READ + 1)]
     for body in [
         {"room": ROOM, "photoIds": []},
-        {"room": ROOM, "photoIds": seven},
+        {"room": ROOM, "photoIds": too_many},
         {"room": ROOM, "photoIds": ["p_0000000000000001", "p_0000000000000001"]},
         {"room": {**ROOM, "polygon": [[0, 0], [1, 0], [0, 1]]}, "photoIds": ["p_0000000000000001"]},
         {"room": {**ROOM, "archetype": "dungeon"}, "photoIds": ["p_0000000000000001"]},
@@ -750,7 +751,7 @@ def test_room_read_clamps_maps_and_deletes_photos(svc: Services) -> None:
     bed, wardrobe = r["furniture"]
     assert bed == {
         "id": "f1", "kind": "bed", "sizeCm": [180.0, 55.0, 210.0], "position": [210.0, 0.0, 175.0],
-        "rotation": 90.0, "color": "#d9d4cc", "material": "fabric", "confidence": 0.8,
+        "rotation": 270.0, "color": "#d9d4cc", "material": "fabric", "confidence": 0.8,
     }  # fmt: skip
     assert wardrobe["sizeCm"][0] == 1000.0  # clamped
     x, y, z = wardrobe["position"]
@@ -997,3 +998,99 @@ def test_usage_counts_cache_tokens() -> None:
     u.add(SimpleNamespace(input_tokens=10, cache_creation_input_tokens=5, cache_read_input_tokens=7, output_tokens=3))
     u.add(None)
     assert u.as_dict() == {"inputTokens": 22, "outputTokens": 3, "calls": 2}
+
+
+# ---- Claude Fable 5.2, its limits, the room prompt and wall snapping ---------------------------------------
+def test_fable_at_high_effort_with_room_for_it() -> None:
+    assert limits.PRIMARY_MODEL == limits.ESCALATION_MODEL == FABLE
+    assert limits.model_plan() == (FABLE, FABLE, FABLE)
+    assert limits.EFFORT == "high"
+    assert limits.CALL_TIMEOUT_SECONDS == 300.0
+    assert limits.SDK_MAX_RETRIES == 1
+    assert limits.PHOTOS_PER_ROOM_READ == 20 <= limits.PHOTOS_PER_SCAN == 200
+    assert limits.ROOM_READS_PER_SCAN == 30
+    # A fresh worker: one call and its SDK retry, at the longest, still end before the worker's 600 s.
+    per_call = min(limits.CALL_TIMEOUT_SECONDS, (600 - limits.WORKER_RESERVE_SECONDS) / (limits.SDK_MAX_RETRIES + 1))
+    assert per_call == 290 and per_call * (limits.SDK_MAX_RETRIES + 1) <= 600 - limits.WORKER_RESERVE_SECONDS
+    # The worker Lambda stops at 600 s (infra/import.tf); a job is only called stale after that.
+    assert limits.JOB_STALE_SECONDS == 660 > 600
+    for kind in ("mirror", "shower", "cabinet", "shelf", "washing_machine"):
+        assert kind in limits.FURNITURE_KINDS
+    kinds = limits.FURNITURE_KINDS
+    assert kinds.index("toilet") + 1 == kinds.index("mirror") and kinds.index("washing_machine") + 1 == kinds.index(
+        "rug"
+    )
+    enum = proposals.ROOM_TOOL["input_schema"]["properties"]["furniture"]["items"]["properties"]["kind"]["enum"]
+    assert enum == [*kinds, "other"]
+
+
+def test_room_read_takes_up_to_twenty_photos(svc: Services) -> None:
+    scan_id = new_scan()
+    _, photo_ids = start_room(svc, scan_id, count=limits.PHOTOS_PER_ROOM_READ)
+    assert len(photo_ids) == 20
+    body = {"room": ROOM, "ceilingCm": 250, "photoIds": [*photo_ids, photo_ids[0]]}
+    status, _, _ = call(event("POST", f"/api/import/scans/{scan_id}/room-read", claims=USER, body=body))
+    assert status == 400  # 21 photos
+
+
+def test_room_prompt_asks_for_the_built_ins_and_how_to_measure() -> None:
+    prompt = ai.room_prompt("Hall", "hallway", ROOM["polygon"], 250, 10).lower()
+    assert "list it once" in prompt  # one room from several spots
+    for word in ("wardrobe", "gap", "ceiling", "cabinet", "shelf", "marble", "mirror", "reflect", "shower",
+                 "glass", "washing machine", "sink", "toilet", "bathtub", "door", "counter", "tiles"):  # fmt: skip
+        assert word in prompt, word
+    assert "never stretch it to the ceiling" in prompt
+    assert "0 = +y" in prompt and "90 = +x" in prompt and "counter-clockwise" in prompt
+    assert "elevation_cm" in prompt and "never invent" in prompt
+    assert "(420, 350)" in prompt and "250 cm" in prompt
+
+
+def _one(kind: str, x: float, z: float, rotation: float, depth: float = 60.0) -> dict[str, Any]:
+    item = {"kind": kind, "label": kind, "width_cm": 120, "height_cm": 200, "depth_cm": depth, "x_cm": x,
+            "z_cm": z, "elevation_cm": 0, "rotation_deg": rotation, "color": None, "material": None,
+            "confidence": 0.9}  # fmt: skip
+    raw = proposals.RawRoom.model_validate({"furniture": [item], "lamps": [], "notes": ""})
+    out = proposals.room_proposal(raw, "r1", ROOM["polygon"], 250.0)["furniture"][0]
+    assert isinstance(out, dict)
+    return out
+
+
+def test_front_follows_the_engine() -> None:
+    # The engine turns furniture by rotation.y = rotation and its front is local +z (build.ts facingOf):
+    # 0 faces +z (down the plan), 90 faces +x.
+    assert proposals._front(0) == pytest.approx((0.0, 1.0))
+    assert proposals._front(90) == pytest.approx((1.0, 0.0))
+    assert proposals._front(180) == pytest.approx((0.0, -1.0))
+    assert proposals._front(270) == pytest.approx((-1.0, 0.0))
+
+
+def test_a_wardrobe_just_off_the_wall_snaps_flush() -> None:
+    # Against the wall at z = 0, facing +z (0): its back is 8 cm off the wall.
+    w = _one("wardrobe", 200, 38, 0)
+    assert w["position"] == [200.0, 0.0, 30.0] and w["rotation"] == 0.0
+    # Against the wall at x = 420, facing -x (270), 3° off and its back 5 cm into the wall: flush and square.
+    w = _one("wardrobe", 395, 100, 267)
+    assert w["position"] == [390.0, 0.0, 100.0] and w["rotation"] == 270.0
+    # A mirror 3 cm deep on the wall at z = 350, facing -z (180).
+    m = _one("mirror", 100, 340, 180, depth=3)
+    assert m["position"] == [100.0, 0.0, 348.5] and m["rotation"] == 180.0
+
+
+def test_a_bed_and_a_desk_get_their_wall_side_on_the_wall() -> None:
+    # The engine draws a bed's headboard and a desk's screen at local +z. A bed against the wall at z = 0 with
+    # its foot facing +z (0, as the AI reads it) snaps flush and is turned half round, so the headboard is on
+    # the wall.
+    bed = _one("bed", 200, 110, 0, depth=210)
+    assert bed["position"] == [200.0, 0.0, 105.0] and bed["rotation"] == 180.0
+    desk = _one("desk", 200, 40, 0, depth=70)
+    assert desk["position"] == [200.0, 0.0, 35.0] and desk["rotation"] == 180.0
+
+
+def test_items_far_from_a_wall_free_standing_or_turned_stay() -> None:
+    assert _one("wardrobe", 200, 70, 0)["position"] == [200.0, 0.0, 70.0]  # back 40 cm off the wall
+    rug = _one("rug", 200, 38, 0)
+    assert (rug["position"], rug["rotation"]) == ([200.0, 0.0, 38.0], 0.0)  # rugs are never moved
+    turned = _one("wardrobe", 200, 30, 45)  # 45° to the wall
+    assert (turned["position"], turned["rotation"]) == ([200.0, 0.0, 30.0], 45.0)
+    backwards = _one("wardrobe", 200, 38, 180)  # facing the wall, not out of it
+    assert (backwards["position"], backwards["rotation"]) == ([200.0, 0.0, 38.0], 180.0)

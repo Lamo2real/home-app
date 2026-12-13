@@ -1,7 +1,7 @@
 """Lambda entry point of the import worker: `home_api.importer.worker.handler`.
 
 Invoked asynchronously by the API with `{"importJobId": "j_..."}` (Lambda retries are off in Terraform; a
-job that fails is marked failed and the owner can start it again). Up to 5 minutes per job.
+job that fails is marked failed and the owner can start it again). Up to 10 minutes per job.
 """
 
 from __future__ import annotations

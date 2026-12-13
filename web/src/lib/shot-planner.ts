@@ -3,15 +3,19 @@
  * room's outline in, a short list of shots out, each with a "stand here" point, a point to aim at
  * and one plain sentence.
  *
- * - 2 to 4 shots per room by size, from the doorway first when there is one, then corners spread
- *   around the room, each aimed at the corner farthest from it.
+ * - 6 to 14 shots per room by size (more for rooms with more corners): from the doorway first when there
+ *   is one, then every corner, spread around the room, each aimed at the corner farthest from it; then
+ *   close-ups of each wall, top to bottom (built-in wardrobes, mirrors, shower glass); then from the middle
+ *   of each wall across to the opposite one; big rooms get a second pair of close-ups on their long walls.
  * - One more of the ceiling when the room has no lamps yet.
+ * - The owner can add more photos of a room on top (`extraShot`), up to MAX_SHOTS_PER_ROOM in all.
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
 import { archetypeLabel } from './catalog';
 import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, wallLength, type Point } from './layout-edit';
 
-export type ShotKind = 'doorway' | 'corner' | 'ceiling';
+/** `extra`: one the owner added ("Add another photo of this room"); it never goes to the API's tour. */
+export type ShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
 export type Shot = {
   kind: ShotKind;
   /** Where to stand, plan metres. */
@@ -24,11 +28,21 @@ export type Shot = {
 
 /** How far in from a corner or doorway to stand, metres. */
 export const STAND_IN = 0.4;
-/** Rooms below this floor area get 2 shots, below LARGE 3, else 4 (m²). */
+/** How far from a wall to stand for its close-up, metres (less in a narrow room). */
+export const CLOSE_UP = 1;
+/** Walls shorter than this get no close-up or across-the-room photo (m). */
+export const SHORT_WALL = 0.8;
+/** Walls at least this long get two more close-ups, one at each end (m). */
+export const LONG_WALL = 3.5;
+/** Floor areas (m²) where a room gets more photos: below 6 → 6, 10 → 8, 20 → 10, 35 → 12, else 14. */
 export const SMALL_ROOM = 6;
 export const LARGE_ROOM = 20;
 /** At most this many photos in one scan (the API's photosPerScan). */
-export const MAX_PHOTOS = 60;
+export const MAX_PHOTOS = 200;
+/** At most this many photos in one room read (the API's photosPerRoomRead), when the API has not said. */
+export const PHOTOS_PER_ROOM_READ = 20;
+/** The API's most shots for one room on the phone, added photos included (api/src/home_api/routes/pairing.py MAX_SHOTS_PER_ROOM). */
+export const MAX_SHOTS_PER_ROOM = 20;
 
 /** Corners where the outline turns (straight-through points dropped). */
 export function corners(poly: Point[]): Point[] {
@@ -77,6 +91,11 @@ const doorwayWords = (room: Pick<LayoutRoom, 'name' | 'archetype'>) => {
 
 const cornerText = (side: 'left' | 'right' | 'ahead') => (side === 'ahead' ? 'the far corner' : `the far ${side} corner`);
 
+/** The words for each kind of wall photo. */
+export const CLOSE_UP_TEXT = 'Stand close to the wall the arrow points at. Take a photo of what is on it, top to bottom.';
+export const ACROSS_TEXT = 'Stand on the dot with your back to the wall. Point at the wall across the room.';
+export const EXTRA_TEXT = 'Take a photo of something the other photos missed, like a cupboard, a mirror or a shelf.';
+
 /** The door into this room: a point just inside it, or null when no door is on its outline. */
 export function doorwayFor(layout: HomeLayout, room: LayoutRoom): Point | null {
   const c = polygonCentroid(room.polygon);
@@ -109,20 +128,53 @@ function edgeDistance(p: Point, poly: Point[]): number {
   return best;
 }
 
-/** How many wall photos a room of this floor area gets. */
-export const shotCount = (area: number) => (area < SMALL_ROOM ? 2 : area < LARGE_ROOM ? 3 : 4);
+/**
+ * How many wall photos (the ceiling not counted) a room of this floor area gets: more for big rooms, and one
+ * more for every corner past four (an L-shaped room has more to see). Never more than one room takes.
+ */
+export function shotCount(area: number, cornerCount = 4): number {
+  const base = area < SMALL_ROOM ? 6 : area < 10 ? 8 : area < LARGE_ROOM ? 10 : area < 35 ? 12 : 14;
+  return Math.min(MAX_SHOTS_PER_ROOM - 1, base + Math.max(0, cornerCount - 4));
+}
+
+/** One way into the room from the middle of edge a→b: its unit normal pointing inside, or null. */
+function inward(poly: Point[], a: Point, b: Point): Point | null {
+  const len = distance(a, b);
+  if (len === 0) return null;
+  const m: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const n: Point = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+  if (pointInPolygon([m[0] + n[0] * 0.05, m[1] + n[1] * 0.05], poly)) return n;
+  if (pointInPolygon([m[0] - n[0] * 0.05, m[1] - n[1] * 0.05], poly)) return [-n[0], -n[1]];
+  return null;
+}
+
+/** Where a ray from `p` along `dir` first meets the outline (past `p`), or null. */
+function hit(poly: Point[], p: Point, dir: Point): Point | null {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const den = dir[0] * ey - dir[1] * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den;
+    const u = ((a[0] - p[0]) * dir[1] - (a[1] - p[1]) * dir[0]) / den;
+    if (t > 0.05 && u >= 0 && u <= 1 && t < best) best = t;
+  }
+  return best === Infinity ? null : [p[0] + dir[0] * best, p[1] + dir[1] * best];
+}
 
 /**
  * The shots for one room. `doorway`: a point just inside its door (see doorwayFor). `ceiling`: add a
- * photo of the ceiling (when the room has no lamps yet).
+ * photo of the ceiling (when the room has no lamps yet). `walls`: how many wall photos to aim for (the
+ * doorway, corners, close-ups and across-the-room photos together); by default from the room's size (shotCount).
  */
-export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon'>, opts: { doorway?: Point | null; ceiling?: boolean } = {}): Shot[] {
+export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon'>, opts: { doorway?: Point | null; ceiling?: boolean; walls?: number } = {}): Shot[] {
   const poly = room.polygon as Point[];
   if (poly.length < 3) return [];
   const cs = corners(poly);
   const c = polygonCentroid(poly);
   const word = roomWord(room);
-  const want = shotCount(polygonArea(poly));
+  const want = Math.min(MAX_SHOTS_PER_ROOM - (opts.ceiling ? 1 : 0), opts.walls ?? shotCount(polygonArea(poly), cs.length));
   const farthest = (from: Point, skip?: Point) =>
     cs.reduce<Point>((best, q) => (q === skip || distance(from, q) <= distance(from, best) ? best : q), cs.find((q) => q !== skip) ?? cs[0]!);
 
@@ -155,6 +207,15 @@ export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon
     stands.push(pick);
     shots.push(cornerShot(pick));
   }
+  // Then the walls, longest first: a close-up of each, then across the room from each, then the ends of long ones.
+  const walls = cs.map((a, i) => [a, cs[(i + 1) % cs.length]!] as const)
+    .filter(([a, b]) => distance(a, b) >= SHORT_WALL)
+    .sort((x, y) => distance(y[0], y[1]) - distance(x[0], x[1]));
+  const extra: Shot[] = [];
+  for (const [a, b] of walls) push(extra, closeUp(a, b, 0.5));
+  for (const [a, b] of walls) push(extra, across(a, b));
+  for (const [a, b] of walls) if (distance(a, b) >= LONG_WALL) { push(extra, closeUp(a, b, 0.2)); push(extra, closeUp(a, b, 0.8)); }
+  for (const s of extra) { if (shots.length >= want) break; shots.push(s); }
   if (opts.ceiling) {
     shots.push({ kind: 'ceiling', stand: c, look: c, text: `Stand in the middle of ${word}. Point the phone up at the ceiling.` });
   }
@@ -165,7 +226,80 @@ export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon
     const look = farthest(corner, corner);
     return { kind: 'corner', stand, look: towards(look, c, 0.05), text: `Stand in the corner with the dot. Point at ${cornerText(sideOf(stand, c, look))}.` };
   }
+
+  function push(list: Shot[], s: Shot | null) { if (s) list.push(s); }
+
+  /** Close to the wall at `at` (0..1 along it), facing it. */
+  function closeUp(a: Point, b: Point, at: number): Shot | null {
+    const n = inward(poly, a, b);
+    if (!n) return null;
+    const on: Point = [a[0] + (b[0] - a[0]) * at, a[1] + (b[1] - a[1]) * at];
+    const far = hit(poly, on, n);
+    const depth = far ? distance(on, far) : CLOSE_UP * 2;
+    const back = Math.min(CLOSE_UP, depth * 0.45);
+    const stand: Point = [on[0] + n[0] * back, on[1] + n[1] * back];
+    if (!pointInPolygon(stand, poly)) return null;
+    return { kind: 'closeup', stand, look: [on[0] + n[0] * 0.05, on[1] + n[1] * 0.05], text: CLOSE_UP_TEXT };
+  }
+
+  /** Back to the middle of the wall, facing the wall across the room. */
+  function across(a: Point, b: Point): Shot | null {
+    const n = inward(poly, a, b);
+    if (!n) return null;
+    const m: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const far = hit(poly, m, n);
+    if (!far || distance(m, far) < 1.5) return null; // too close across to be worth it
+    const stand: Point = [m[0] + n[0] * STAND_IN, m[1] + n[1] * STAND_IN];
+    if (!pointInPolygon(stand, poly)) return null;
+    return { kind: 'wall', stand, look: [far[0] - n[0] * 0.05, far[1] - n[1] * 0.05], text: ACROSS_TEXT };
+  }
 }
+
+/** A photo the owner adds to a room: stand anywhere (the dot is the middle), no arrow. */
+export function extraShot(room: Pick<LayoutRoom, 'polygon'>): Shot {
+  const c = polygonCentroid(room.polygon as Point[]);
+  return { kind: 'extra', stand: c, look: c, text: EXTRA_TEXT };
+}
+
+/** A room's shots with `extras` added photos on the end, never more than `cap` in all (the planned ones kept). */
+export function withExtras(planned: Shot[], extras: number, room: Pick<LayoutRoom, 'polygon'>, cap = MAX_SHOTS_PER_ROOM): Shot[] {
+  const n = Math.max(0, Math.min(extras, cap - planned.length));
+  return n ? [...planned, ...Array.from({ length: n }, () => extraShot(room))] : planned;
+}
+
+/**
+ * How many added photos room `room` already has in `taken` (keys `room:shot`, e.g. saved by the phone before a
+ * reload): every shot index past the planned ones counts up to the highest one taken.
+ */
+export function extrasTaken(keys: Iterable<string>, room: number, planned: number): number {
+  let top = -1;
+  for (const k of keys) {
+    const [r, s] = k.split(':').map(Number);
+    if (r === room && Number.isInteger(s) && s! > top) top = s!;
+  }
+  return Math.max(0, top + 1 - planned);
+}
+
+/** The photo ids of room `room` in shot order, the added ones last (what its room read gets). */
+export function roomPhotoIds(taken: Record<string, { photoId: string } | undefined>, room: number, count: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) { const id = taken[`${room}:${i}`]?.photoId; if (id) out.push(id); }
+  return out;
+}
+
+/**
+ * The shot after `at` in a room of `count` shots (`planned` of them from the plan), or null for the next room.
+ * Added photos already taken are passed over; `resume` (an added photo was taken from the middle of the room)
+ * goes back to where the owner was.
+ */
+export function nextShot(at: number, count: number, planned: number, has: (i: number) => boolean, resume: number | null = null): number | null {
+  if (resume !== null && resume < count && resume !== at) return resume;
+  for (let i = at + 1; i < count; i++) if (i < planned || !has(i)) return i;
+  return null;
+}
+
+/** True when one more photo can be added to a room that has `count` shots now. */
+export const canAddPhoto = (count: number, cap = MAX_SHOTS_PER_ROOM) => count < cap;
 
 export type RoomShots = { roomId: string; shots: Shot[] };
 
@@ -181,6 +315,19 @@ export function planTour(layout: HomeLayout, max = MAX_PHOTOS): RoomShots[] {
     if (shots.length) out.push({ roomId: room.id, shots });
   }
   return out;
+}
+
+/**
+ * "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"): a tour of just that room with as many
+ * photos as one room read takes (`max`, the API's photosPerRoomRead, and never more than MAX_SHOTS_PER_ROOM): the
+ * doorway, every corner, close-ups and across-the-room photos of the walls, then the ceiling, so the lamps are seen too. Empty when the room is not in the layout.
+ */
+export function planRoomTour(layout: HomeLayout, roomId: string, max: number): RoomShots[] {
+  const room = layout.rooms.find((r) => r.id === roomId);
+  const total = Math.min(MAX_SHOTS_PER_ROOM, Math.max(1, Math.floor(max)));
+  if (!room) return [];
+  const shots = planShots(room, { doorway: doorwayFor(layout, room), ceiling: true, walls: Math.max(1, total - 1) }).slice(0, total);
+  return shots.length ? [{ roomId, shots }] : [];
 }
 
 /** Degrees, clockwise from plan "right", of the arrow from `stand` to `look` (for drawing). */

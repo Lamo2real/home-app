@@ -53,7 +53,7 @@ export function MiniPlan(p: {
       {p.lamps?.map(({ key, at, on, selected }) => (
         <circle key={key} cx={at[0]} cy={at[1]} r={0.14} className="imp-mini-lamp" data-on={on} data-selected={selected || undefined} />
       ))}
-      {s && (
+      {s && s.kind !== 'extra' && (
         <g className="imp-mini-shot">
           {arrow && <path d={arrow} className="imp-mini-arrow" />}
           <circle cx={s.stand[0]} cy={s.stand[1]} r={0.26} className="imp-mini-halo" />

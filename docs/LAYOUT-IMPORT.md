@@ -60,12 +60,29 @@ measurements → **Use this layout**. The scale line is only asked for when the 
 3. **Photo tour.** For each room, Lumen shows a small plan with a "stand here" dot and an arrow for
    the direction to point, plus one plain sentence, e.g. "Stand in the bedroom doorway. Point at the
    far left corner."
-   - Shots per room: about 2–4 corner-to-corner photos, plus one of the ceiling if lamps are unknown.
-   - Every shot can be skipped or retaken. Progress shows as "Bedroom 2 of 4 · photo 3 of 4".
+   - Shots per room (owner, 2026-12-13: "I would be more willing to take more images"): 6 to 14 by floor area
+     (below 6 m² 6, below 10 m² 8, below 20 m² 10, below 35 m² 12, else 14), plus one for every corner past four,
+     plus one of the ceiling if lamps are unknown. In order: the doorway, every corner (corner to corner), a
+     close-up of each wall ("Stand close to the wall the arrow points at. Take a photo of what is on it, top to
+     bottom.", so built-in wardrobes up to the ceiling, mirrors and shower glass are seen), then across the room
+     from the middle of each wall ("Stand on the dot with your back to the wall. Point at the wall across the
+     room."), then two more close-ups on walls of 3.5 m or more. A 4 × 3 m bedroom gets 10 (+ ceiling), an
+     L-shaped 27 m² room 14 (+ ceiling). `planShots` in `web/src/lib/shot-planner.ts`.
+   - **Add another photo of this room** (on the computer and on `/snap`, at any time in a room) adds one more
+     step at the end of the room ("Take a photo of something the other photos missed, like a cupboard, a mirror
+     or a shelf."), up to 20 photos a room in all (`limits.photosPerRoomRead`). An added photo gets the next shot
+     number after the planned ones, so it goes to the room read with the rest; added from the middle of a room,
+     **Next** goes back to where the owner was.
+   - Every shot can be skipped or retaken. Progress shows as "Bedroom 2 of 4 · photo 3 of 11".
    - The phone camera opens directly (`<input type=file accept=image/* capture=environment>`).
      Computers can pick files instead.
 4. **Lumen fills the rooms.** For each room the AI returns furniture with:
-   - a kind from Lumen's existing catalog
+   - a kind from Lumen's existing catalog (`FURNITURE_CATALOG` in `web/src/lib/catalog.ts`; the API's
+     `FURNITURE_KINDS` keeps the same order). Besides the living, dining, kitchen, bedroom and office
+     pieces it has `mirror` (wall or full-length), `shower` (tray with glass screen or doors), `cabinet`
+     (low or half-height storage), `shelf` (wall or key shelf, or a stone top on a cabinet) and
+     `washing_machine`. Built-in wardrobes are `wardrobe` at their real height, never stretched to the
+     ceiling, so a gap above them stays.
    - width, depth and height in cm
    - position and rotation against the walls
    - a colour or material, shown in the review to help tell items apart. The layout does not store
@@ -131,22 +148,40 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     Bedrock's `bedrock-runtime` **InvokeModel** API, with the Anthropic Python SDK's `AnthropicBedrock`
     client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
     job id and the UI polls the job.
-  - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
-    processed in EU regions. The owner chose `eu.anthropic.claude-opus-5-5` (2026-12-11), Anthropic's
-    strongest model, for every read, including the third try after two failed validations. Both ids are Terraform variables
+  - Models are Bedrock **cross-region inference profiles**, called from eu-north-1. The owner chose Claude
+    Fable 5.2 (2026-12-13). It has no EU profile on Bedrock, only a global one, so the owner chose
+    `global.anthropic.claude-fable-5-2`: requests (photos and plans) **may be processed outside the EU**.
+    An `eu.anthropic.claude-...` profile id still works and keeps requests in EU regions. Fable 5.2 is
+    Anthropic's most capable model, used for every read, including the third try after two failed validations.
+    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 20
+    photos per room read, so built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
     and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
   - Bedrock has no server-side `fallbacks` (Anthropic's refusal fallback): a refusal counts as an unusable
-    answer, so it is asked again and then escalated to Opus like a failed validation.
+    answer, so it is asked again and then given to the escalation model like a failed validation.
+  - The room prompt (`importer/ai.py` `room_prompt`) asks for every object once even when several photos show
+    it, and for built-ins too: each run of built-in wardrobe on its own with its true height (a gap up to
+    the ceiling stays a gap), low cabinets and the shelf or stone top on them (`elevation` = the cabinet's
+    height), mirrors (never a reflected object), showers with glass screens or doors, washing machines,
+    sinks on cabinets. It gives known sizes to measure against (doors 200–210 × 80–90 cm, counters 90 cm,
+    a toilet 40 cm, the ceiling) and the rotation rule (front faces +y at 0, counter-clockwise).
+  - Wall snapping (`proposals.py` `_snap_to_wall`): an item that stands or hangs on a wall (wardrobe,
+    cabinet, shelf, mirror, bookshelf, TV console, TV, counter, fridge, washing machine, sink, toilet,
+    bathtub, shower, bed, desk, nightstand) whose front faces within 10° of straight out of an outline edge
+    and whose back is within 15 cm of it (either side) is moved so its back is flush with the edge, facing
+    straight out. Free-standing kinds (rug, tables, chairs, sofa, island, plant, bench) are never moved.
+    The engine draws a bed's headboard and a desk's screen at its local +z, so a bed's or desk's turn is
+    then turned half round (`BACK_AT_FRONT_KINDS`) to put that side on the wall.
   - The results are validated with pydantic against Lumen's layout contract. Results that are out of
     range are clamped or dropped and flagged in the review.
 - **Access (IAM):**
   - The worker role may call only `bedrock:InvokeModel` (no streaming, no admin), only on the two
-    inference profiles (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-...`) and
-    the foundation models they route to in EU regions (`arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-...`):
-    a call through a cross-region profile is authorized on both.
+    inference profiles (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/<eu|global>.anthropic.claude-...`)
+    and the foundation models they route to (`arn:aws:bedrock:eu-*::foundation-model/...` for an EU profile;
+    `arn:aws:bedrock:*::foundation-model/...` and the region-less `arn:aws:bedrock:::foundation-model/...` for
+    a global one): a call through a cross-region profile is authorized on both.
   - The service boundary (`infra/bootstrap`) caps every service role at exactly that: InvokeModel on
-    Anthropic Claude profiles and models in EU regions, nothing else in Bedrock. The deploy role has no
+    Anthropic Claude EU and global profiles and the models they route to, nothing else in Bedrock. The deploy role has no
     Bedrock permissions.
   - When Bedrock refuses (AccessDenied 403, or 401/404: the models are not switched on for the account yet,
     or the boundary does not allow them yet), the job fails with `ai_not_connected` and "The AI isn't
@@ -161,14 +196,14 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`. The
   worker role has only `bedrock:InvokeModel`, on purpose, so its own calls can never start the
   subscription: the admin must make the first call. Open the Bedrock console in **eu-north-1 (Stockholm)**
-  → **Model catalog**, open **Claude Sonnet 5.5** and then **Claude Opus 5.5** in the playground, and run
-  one prompt on each. The account needs a valid AWS Marketplace payment method; no use-case form is needed
+  → **Model catalog**, open **Claude Fable 5.2** in the playground, and run one prompt. The account needs a valid AWS Marketplace payment method; no use-case form is needed
   (only for Anthropic models older than Claude Opus 4.7). CLI alternative and status check:
   docs/DEPLOY.md section 5b. Calls can still be refused for a few minutes afterwards (AWS says up to
   2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
   the app says "The AI isn't switched on in AWS yet".
 - **Cost guards:**
-  - At most 3 plan reads, 30 room reads and 60 photos per scan (the cost guard for one scan).
+  - At most 3 plan reads, 30 room reads and 200 photos per scan (the cost guard for one scan), and 20 photos
+    per room read.
   - A daily budget of AI reads (plan reads + room reads), 40 by default (Terraform
     `import_ai_reads_per_day`, 1–1000, passed to the API as `IMPORT_AI_READS_PER_DAY`). It resets at
     midnight UTC. Creating a scan is free, so opening the import page or starting over never uses the
@@ -180,7 +215,11 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     ceiling on paid reads even if a read keeps failing and is retried in a loop.
   - When the day's reads are used up the UI says so in plain words, with the local time they come back
     ("You've used today's AI reads. More at 01:00."), and "Trace it by hand" still works.
-  - The UI shows "About $0.05–0.30 per home scan" before starting.
+  - The UI shows "About $2–8 per home scan" before starting (Claude Fable 5.2 at high effort, $8 per million
+    input and $40 per million output tokens; a photo is at most ~4,800 tokens, so 10–20 photos a room is about
+    $0.50–1.40 a room read; 4–8 rooms plus the plan read).
+  - Time: one call may take up to 300 s (`CALL_TIMEOUT_SECONDS`) with one SDK retry (`SDK_MAX_RETRIES`); each
+    call gets at most (time left − 20 s) / 2, so a call and its retry always fit inside the 600 s worker.
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
     page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
@@ -253,11 +292,11 @@ started on the computer (the Mac app or a desktop browser).
   moves on; photos already taken of that room are still read.
 - **What the code can do, and nothing else:** read that one scan's shot list and the small plan (room
   outlines, names and types, wall lines: no lamps, furniture, lights, scenes or settings), ask for upload links
-  for room photos of that scan (one at a time; the scan's 60-photo cap counts), say a photo finished uploading
+  for room photos of that scan (one at a time; the scan's 200-photo cap counts), say a photo finished uploading
   (the API checks it is a JPEG of at most 2048 px with no EXIF, XMP, ICC or comment segments, or deletes it),
   and say where the phone is or that it is done. It cannot read or change the layout, lights, scenes,
   settings, plans, jobs or any other scan, and cannot start an AI read: the computer starts the room reads.
-- **Limits:** 800 calls per code in all (a full tour needs about 300), 20 codes per scan, and API Gateway
+- **Limits:** 1500 calls per code in all (a full tour of 200 photos needs about 800), 20 codes per scan, and API Gateway
   throttles each of the four `/api/snap/*` routes on its own at 5 requests a second (burst 10:
   `snap_rate_limit`, `snap_burst_limit`). The rest of the API keeps its own 20/40. API Gateway's throttle is
   shared by every caller (HTTP APIs have no per-caller limit and cannot take AWS WAF), so a flood of junk
@@ -281,6 +320,29 @@ started on the computer (the Mac app or a desktop browser).
   code; an upload that never answers, then away and back: the button and the input work again, on `/snap` and
   on the computer's own tour; a reload of `/snap` goes on with the kept code; a code that ran out while away),
   vitest (`test/phone-resume.test.ts`: time limits, the given-up photo, the code kept for the tab).
+
+## Retake one room
+
+Not happy with one room? Plan → select the room → **Retake photos of this room** (side panel, or the phone's
+sheet). It opens `/plan/import?room=<roomId>` (`retakeRoomId` in `ui/import/ImportPage.tsx`; the Shell routes by
+path, so the query does not change the tab).
+
+- **No plan steps.** The header reads "Retake photos · <room>", and the steps are only Photos and Furniture. Once
+  the overview says the AI is on, the photo tour of just that room starts (QR code for the phone on a computer,
+  or this device's camera). In the demo, or with the AI off, the page says so and offers the way back.
+- **More photos.** `planRoomTour` (`lib/shot-planner.ts`) plans as many shots as one room read takes
+  (`limits.photosPerRoomRead`, at most 20, the phone's per-room limit): the doorway, every corner, close-ups
+  and across-the-room photos of the walls, then the ceiling, so the lamps are seen again too (17 or so for a
+  4 × 3 m room). **Add another photo of this room** works here too. The page says "More photos from different corners give a better
+  result."
+- **One room read**, the same job, review, "Try again" and cost guards as the whole flow. A failed read keeps
+  its photos.
+- **Replace, after asking.** "Accept all" (or "Add N") asks first: "Replace the furniture in <room>? … Lamps
+  linked to your lights stay." `replaceRoomFill` (`lib/import-merge.ts`) then takes out the room's furniture
+  and its lamps with no `hueLightId`, keeps every linked lamp, skips a proposed lamp within 50 cm of a kept
+  one (the same lamp seen again), and adds the rest as `applyRoomFill` does. Other rooms are never touched.
+- **One undo step.** The change is one `editLayout`, so Undo on the last screen (or in the Plan) puts the room
+  back. The old-layout backup of a whole import is not touched.
 
 ## UI rules
 
@@ -321,9 +383,9 @@ right, `z` down the image (plan y = world z). The web divides by 100 when it mer
 | AI reads (plan + room) per UTC day; reads that fail before any model call give their slot back | 40 (Terraform `import_ai_reads_per_day`) | `429 daily_limit` on plan-read / room-read |
 | Plan reads per scan | 3 | `429 plan_read_limit` |
 | Room reads per scan (retries and repeats of the same photos included) | 30 | `429 room_read_limit` |
-| Photos per scan (upload URLs issued, kind `photo`) | 60 | `429 photo_limit` |
+| Photos per scan (upload URLs issued, kind `photo`) | 200 | `429 photo_limit` |
 | Plan files per scan (kind `plan`) | 3 | `429 plan_limit` |
-| Photos per room read | 1–6 | `400 invalid_request` |
+| Photos per room read | 1–20 | `400 invalid_request` |
 | Upload size | 1 B – 5 MiB, `image/jpeg` only | `413 too_large` / `400 invalid_request` |
 | Upload URL lifetime | 10 minutes | S3 answers 403 after that |
 
@@ -334,11 +396,11 @@ What the import screen needs before it starts.
 ```json
 {
   "aiConnected": true,
-  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 60,
-              "plansPerScan": 3, "photosPerRoomRead": 6, "maxUploadBytes": 5242880 },
+  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 200,
+              "plansPerScan": 3, "photosPerRoomRead": 20, "maxUploadBytes": 5242880 },
   "aiReadsToday": 3,
   "aiReadsResetAt": "2026-12-12T00:00:00.000Z",
-  "costHint": "About $0.05–0.30 per home scan",
+  "costHint": "About $2–8 per home scan",
   "underlay": null
 }
 ```
@@ -426,13 +488,13 @@ accepted plan). The photos are deleted from S3 as soon as the read finishes.
 ```
 
 `ceilingCm` is optional (default 250, 200–500). `202` → `{ "job": Job }`. Errors as for plan-read, with
-`429 room_read_limit` in place of `plan_read_limit` (1–6 `photoIds`). Every room read counts, also a
+`429 room_read_limit` in place of `plan_read_limit` (1–20 `photoIds`). Every room read counts, also a
 second read of the same photos.
 
 ### `GET /api/import/jobs/{jobId}`
 
-Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 6
-minutes after its last update has lost its worker (the worker stops at 5): this call marks it `failed` with
+Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 11
+minutes after its last update has lost its worker (the worker stops at 10): this call marks it `failed` with
 `worker_timeout`. A job that was still `queued` (never picked up) gives its daily read back; a `running` one
 keeps it counted, as it may already have called the model.
 
@@ -441,7 +503,7 @@ keeps it counted, as it may already have called the model.
   "id": "j_9a8b7c6d5e4f3a2b", "scanId": "s_...", "type": "plan",
   "status": "queued",
   "createdAt": "...", "updatedAt": "...",
-  "model": "eu.anthropic.claude-sonnet-5-5", "attempts": 1,
+  "model": "global.anthropic.claude-fable-5-2", "attempts": 1,
   "usage": { "inputTokens": 5120, "outputTokens": 2210, "calls": 1 },
   "result": null,
   "error": null
@@ -449,8 +511,7 @@ keeps it counted, as it may already have called the model.
 ```
 
 `status`: `queued` → `running` → `done` | `failed`. `model` is the model of the last call
-(`eu.anthropic.claude-sonnet-5-5`, or `eu.anthropic.claude-opus-5-5` after two failed validations; the
-configured Bedrock model ids). `error` when failed:
+(`global.anthropic.claude-fable-5-2` for every try by default; the configured Bedrock model ids). `error` when failed:
 `{ "code": "...", "message": "..." }`. Every failure has its own code, and the UI turns the code into plain
 words (`web/src/lib/layoutImport.ts` `importErrorText`), so the owner sees why. A failed job always gives its
 daily AI read back.
@@ -560,8 +621,8 @@ Keeps an uploaded plan as the Plan editor's underlay (tracing works without the 
 ### `POST /api/import/scans/{scanId}/pairing` (owner) → 201
 
 A new phone code for the scan ("Phone camera" above). Body: the tour and the small plan, in metres like the
-layout. `tour`: 1 to 60 rooms, each `{ roomId, shots: [{ kind: "doorway"|"corner"|"ceiling", stand: [x, z],
-look: [x, z], text }] }` (1 to 8 shots a room, 60 in all, `text` at most 200 characters; every `roomId` must be
+layout. `tour`: 1 to 200 rooms, each `{ roomId, shots: [{ kind: "doorway"|"corner"|"closeup"|"wall"|"ceiling",
+stand: [x, z], look: [x, z], text }] }` (1 to 20 shots a room, 200 in all, `text` at most 200 characters; every `roomId` must be
 in `plan.rooms`). `plan`: `{ rooms: [{ id, name, archetype, polygon }], walls: [{ a, b, thickness? }] }`. Any
 other field is dropped. Answer: `{ "pairing": { "code", "status": "waiting", "expiresAt", "at": { "room": 0,
 "shot": 0 }, "done": false, "photos": [] } }`. The code is in this answer only. Errors: `404 no_scan`,
@@ -588,8 +649,8 @@ with `{ "message": "Too Many Requests" }` and no `error`: the phone waits and tr
 |---|---|---|
 | `session` | | `{ tour, plan, at, done, taken: [{ room, shot }], expiresAt, limits: { maxUploadBytes, maxSide: 2048 } }` |
 | `uploads` | `{ bytes }` | `{ upload: { photoId, method: "PUT", url, headers: { "Content-Type": "image/jpeg" }, expiresAt } }`; `413 too_large`, `429 photo_limit` |
-| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour) |
-| `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour) |
+| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour: the room must be on it, the shot one of its planned ones or an added one, below 20) |
+| `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour, as for `photos`) |
 
 ### Notes for the web
 

@@ -4,6 +4,7 @@ import type { Fixture, Furniture, HomeLayout } from '../../shared/contract';
 import { M, buildFurnitureItem, disposeObject, isSharedMaterial, knownFurnitureKind } from '../src/engine/build';
 import { LayoutView, buildOutline, defaultBounds, localBounds } from '../src/engine/layout-view';
 import demo from '../src/engine/demo-layout.json';
+import { catalogItem } from '../src/lib/catalog';
 
 beforeAll(() => {
   // jsdom has no 2D canvas; the light-pool texture only needs a gradient to paint with.
@@ -253,6 +254,40 @@ describe('engine furniture', () => {
       expect(b.isEmpty()).toBe(false);
       expect([b.min.x, b.max.x, b.min.y, b.max.y].every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it('draws the bathroom and storage kinds with their own shapes, inside their size', () => {
+    for (const kind of ['mirror', 'shower', 'cabinet', 'shelf', 'washing_machine']) {
+      const item = catalogItem(kind)!;
+      expect(knownFurnitureKind(kind)).toBe(true);
+      const obj = buildFurnitureItem({ id: kind, kind, roomId: '', position: [0, 0, 0], size: item.size });
+      const mats = new Set<THREE.Material>();
+      obj.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) mats.add(m as THREE.Material); });
+      expect(mats.has(M.neutral)).toBe(false);
+      const b = localBounds(obj);
+      expect(b.isEmpty()).toBe(false);
+      expect([b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z].every(Number.isFinite)).toBe(true);
+      const size = b.getSize(new THREE.Vector3());
+      expect(size.x).toBeLessThanOrEqual(item.size[0] + 0.05);
+      expect(size.y).toBeLessThanOrEqual(item.size[1] + 0.05);
+      expect(size.z).toBeLessThanOrEqual(item.size[2] + 0.05);
+      // Tiny sizes must not break the drawing either.
+      const tiny = localBounds(buildFurnitureItem({ id: kind, kind, roomId: '', position: [0, 0, 0], size: [0.01, 0.01, 0.01] }));
+      expect([tiny.min.x, tiny.max.x, tiny.min.y, tiny.max.y].every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('keeps shower glass clear: transparent, both sides, casting no shadow', () => {
+    const obj = buildFurnitureItem({ id: 's', kind: 'shower', roomId: '', position: [0, 0, 0], size: [0.9, 2, 0.9] });
+    const glass: THREE.Mesh[] = [];
+    obj.traverse((o) => { if ((o as THREE.Mesh).material === M.showerGlass) glass.push(o as THREE.Mesh); });
+    expect(glass.length).toBe(3);
+    expect(M.showerGlass.transparent).toBe(true);
+    expect(M.showerGlass.opacity).toBeLessThan(0.5);
+    expect(M.showerGlass.depthWrite).toBe(false);
+    expect(M.showerGlass.side).toBe(THREE.DoubleSide);
+    for (const g of glass) expect(g.castShadow).toBe(false);
+    expect(isSharedMaterial(M.showerGlass)).toBe(true);
   });
 
   it('book materials are cached, so rebuilding a shelf leaks nothing', () => {
