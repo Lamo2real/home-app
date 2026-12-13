@@ -25,8 +25,8 @@ from tests.conftest import IMPORT_BUCKET, TABLE, USER, Ctx, call, event
 
 # Stands in for request details an SDK error message could echo (AWS ids, signed headers): never logged.
 SECRET = "X-Amz-Security-Token=SYNTHETIC-never-log-me-7f3a"
-FABLE = "eu.anthropic.claude-fable-5-2"  # the default model for every try (owner decision 2026-12-13)
-BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/eu.anthropic.claude-fable-5-2/invoke"
+FABLE = "global.anthropic.claude-fable-5-2"  # the default model for every try (owner decision 2026-12-13)
+BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/global.anthropic.claude-fable-5-2/invoke"
 
 
 # ---- helpers ------------------------------------------------------------------------------------------

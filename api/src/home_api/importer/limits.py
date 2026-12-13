@@ -25,12 +25,13 @@ SCAN_TTL_SECONDS = 30 * 24 * 3600
 # about $0.50-1.40 a read. 4-8 rooms plus a plan read ($0.15-0.30) is about $2-8 a home, retries not counted.
 COST_HINT = "About $2\u20138 per home scan"  # en dash, as the UI shows it
 
-# The AI: Claude on Amazon Bedrock, through the EU cross-region inference profiles (requests stay in EU
-# regions). Claude Fable 5.2, Anthropic's most capable model, for every read (owner decision 2026-12-13): the
+# The AI: Claude on Amazon Bedrock, through a cross-region inference profile. Fable 5.2 has only a global profile,
+# so requests may be processed outside the EU (owner decision 2026-12-13). Claude Fable 5.2, Anthropic's most
+# capable model, for every read (owner decision 2026-12-13): the
 # primary model twice, then the escalation model once after two failed validations. Terraform sets
 # BEDROCK_PRIMARY_MODEL / BEDROCK_ESCALATION_MODEL; these are the defaults.
-PRIMARY_MODEL = "eu.anthropic.claude-fable-5-2"
-ESCALATION_MODEL = "eu.anthropic.claude-fable-5-2"
+PRIMARY_MODEL = "global.anthropic.claude-fable-5-2"
+ESCALATION_MODEL = "global.anthropic.claude-fable-5-2"
 
 
 def model_plan(primary: str = PRIMARY_MODEL, escalation: str = ESCALATION_MODEL) -> tuple[str, str, str]:

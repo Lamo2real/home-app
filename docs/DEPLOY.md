@@ -73,9 +73,12 @@ Allowed by name prefix, in this account and region (`infra/bootstrap/main.tf`):
 Every role CI creates is capped by `home-app-svc-boundary`: logs, table items, `home-app/*` secrets (read
 and write), S3 objects in `home-app-*-<account id>` buckets, invoking `home-app-*` functions, `home-app-*`
 queues, topics and buses, looking up one user by name in pools tagged `app=home-app`, and calling Claude on
-Amazon Bedrock: `bedrock:InvokeModel` on Anthropic Claude models in EU regions
-(`arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-*`) and on the EU inference profiles in this region
-(`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-*`). Nothing else, and nothing
+Amazon Bedrock: `bedrock:InvokeModel` on Anthropic Claude foundation models in any region
+(`arn:aws:bedrock:*::foundation-model/anthropic.claude-*` and the region-less
+`arn:aws:bedrock:::foundation-model/anthropic.claude-*`) and on the EU and global inference profiles in this
+region (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-*` and `.../global.anthropic.claude-*`).
+Owner decision 2026-12-13: global profiles are allowed because Claude Fable 5.2 has no EU profile, so
+requests may be processed outside the EU. Changing this boundary means re-running `scripts/bootstrap-aws.sh`. Nothing else, and nothing
 else in Bedrock (no streaming, no other providers, no model access or admin). The deploy role has no
 Bedrock permissions at all: switching the models on is the admin's one-time step (section 5b). Secrets, table items, user lookups and invokes work only from code
 running in a `home-app-*` function (Lambda's `lambda:SourceFunctionArn`), so a role whose trust policy names
@@ -188,7 +191,7 @@ account, no API key, no secret, and it is billed on the AWS bill (docs/LAYOUT-IM
    - By invoking a third-party model for the first time you accept its end user licence agreement
      (AWS Service Terms, Serverless Third-Party Model License Agreements).
    - Command-line alternative (admin + MFA, AWS CLI 2.27.42 or later), with the foundation model id (the
-     profile id without `eu.`: `anthropic.claude-fable-5-2`):
+     profile id without `global.`: `anthropic.claude-fable-5-2`):
      `aws bedrock list-foundation-model-agreement-offers --model-id <id> --region eu-north-1`, then
      `aws bedrock create-foundation-model-agreement --model-id <id> --offer-token <token> --region eu-north-1`.
    - Check with `aws bedrock get-foundation-model-availability --model-id <id> --region eu-north-1`:

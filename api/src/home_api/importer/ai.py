@@ -2,7 +2,8 @@
 
 - Calls go to Bedrock's `bedrock-runtime` InvokeModel API through the Anthropic SDK's `AnthropicBedrock`
   client, signed with the worker Lambda's IAM role. There is no API key or secret anywhere.
-- The model ids are EU cross-region inference profiles (config, set by Terraform), so requests stay in EU regions.
+- The model ids are cross-region inference profiles (config, set by Terraform). Fable 5.2 has only a global
+  profile, so requests may be processed outside the EU (owner decision 2026-12-13).
 - Images go in as base64 JPEG blocks; the answer must be one call of the strict tool.
 - Claude Fable 5.2 at high effort (thinking is always on for it; no `thinking` field is sent). When the
   primary model's answer fails validation twice (a refusal counts), one more try on the escalation model.

@@ -7,14 +7,19 @@ locals {
   import_endpoint = "https://${local.import_bucket}.s3.${var.region}.amazonaws.com"
   import_worker   = "${var.name}-import"
 
-  # Bedrock: each model id is an EU cross-region inference profile in this region ("eu.anthropic.claude-...").
-  # A call through a profile needs InvokeModel on the profile AND on the foundation model in every EU region
-  # the profile may route to (the "eu-*" wildcard; foundation-model ARNs have no account id).
+  # Bedrock: each model id is a cross-region inference profile in this region: "eu.anthropic.claude-..." (stays
+  # in EU regions) or "global.anthropic.claude-..." (owner decision 2026-12-13: Claude Fable 5.2 is offered only
+  # as a global profile, so requests may be processed outside the EU). A call through a profile needs
+  # InvokeModel on the profile AND on the foundation model in every region it may route to: "eu-*" for an EU
+  # profile; any region plus the region-less ARN for a global one (foundation-model ARNs have no account id).
   bedrock_models = toset([var.bedrock_primary_model, var.bedrock_escalation_model])
-  bedrock_invoke_arns = flatten([for m in local.bedrock_models : [
-    "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${m}",
-    "arn:aws:bedrock:eu-*::foundation-model/${trimprefix(m, "eu.")}",
-  ]])
+  bedrock_invoke_arns = flatten([for m in local.bedrock_models : concat(
+    ["arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${m}"],
+    startswith(m, "global.") ? [
+      "arn:aws:bedrock:*::foundation-model/${trimprefix(m, "global.")}",
+      "arn:aws:bedrock:::foundation-model/${trimprefix(m, "global.")}",
+    ] : ["arn:aws:bedrock:eu-*::foundation-model/${trimprefix(m, "eu.")}"],
+  )])
 }
 
 # ---- Bucket ------------------------------------------------------------------------------------------

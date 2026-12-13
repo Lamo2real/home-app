@@ -148,9 +148,11 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     Bedrock's `bedrock-runtime` **InvokeModel** API, with the Anthropic Python SDK's `AnthropicBedrock`
     client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
     job id and the UI polls the job.
-  - Models are **EU cross-region inference profiles**, called from eu-north-1, so requests are only
-    processed in EU regions. The owner chose Claude Fable 5.2, `eu.anthropic.claude-fable-5-2` (2026-12-13),
-    Anthropic's most capable model, for every read, including the third try after two failed validations.
+  - Models are Bedrock **cross-region inference profiles**, called from eu-north-1. The owner chose Claude
+    Fable 5.2 (2026-12-13). It has no EU profile on Bedrock, only a global one, so the owner chose
+    `global.anthropic.claude-fable-5-2`: requests (photos and plans) **may be processed outside the EU**.
+    An `eu.anthropic.claude-...` profile id still works and keeps requests in EU regions. Fable 5.2 is
+    Anthropic's most capable model, used for every read, including the third try after two failed validations.
     Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 20
     photos per room read, so built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
@@ -174,11 +176,12 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     range are clamped or dropped and flagged in the review.
 - **Access (IAM):**
   - The worker role may call only `bedrock:InvokeModel` (no streaming, no admin), only on the two
-    inference profiles (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/eu.anthropic.claude-...`) and
-    the foundation models they route to in EU regions (`arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-...`):
-    a call through a cross-region profile is authorized on both.
+    inference profiles (`arn:aws:bedrock:eu-north-1:<account>:inference-profile/<eu|global>.anthropic.claude-...`)
+    and the foundation models they route to (`arn:aws:bedrock:eu-*::foundation-model/...` for an EU profile;
+    `arn:aws:bedrock:*::foundation-model/...` and the region-less `arn:aws:bedrock:::foundation-model/...` for
+    a global one): a call through a cross-region profile is authorized on both.
   - The service boundary (`infra/bootstrap`) caps every service role at exactly that: InvokeModel on
-    Anthropic Claude profiles and models in EU regions, nothing else in Bedrock. The deploy role has no
+    Anthropic Claude EU and global profiles and the models they route to, nothing else in Bedrock. The deploy role has no
     Bedrock permissions.
   - When Bedrock refuses (AccessDenied 403, or 401/404: the models are not switched on for the account yet,
     or the boundary does not allow them yet), the job fails with `ai_not_connected` and "The AI isn't
@@ -500,7 +503,7 @@ keeps it counted, as it may already have called the model.
   "id": "j_9a8b7c6d5e4f3a2b", "scanId": "s_...", "type": "plan",
   "status": "queued",
   "createdAt": "...", "updatedAt": "...",
-  "model": "eu.anthropic.claude-fable-5-2", "attempts": 1,
+  "model": "global.anthropic.claude-fable-5-2", "attempts": 1,
   "usage": { "inputTokens": 5120, "outputTokens": 2210, "calls": 1 },
   "result": null,
   "error": null
@@ -508,7 +511,7 @@ keeps it counted, as it may already have called the model.
 ```
 
 `status`: `queued` → `running` → `done` | `failed`. `model` is the model of the last call
-(`eu.anthropic.claude-fable-5-2` for every try by default; the configured Bedrock model ids). `error` when failed:
+(`global.anthropic.claude-fable-5-2` for every try by default; the configured Bedrock model ids). `error` when failed:
 `{ "code": "...", "message": "..." }`. Every failure has its own code, and the UI turns the code into plain
 words (`web/src/lib/layoutImport.ts` `importErrorText`), so the owner sees why. A failed job always gives its
 daily AI read back.
