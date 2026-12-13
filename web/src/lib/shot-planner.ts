@@ -114,15 +114,16 @@ export const shotCount = (area: number) => (area < SMALL_ROOM ? 2 : area < LARGE
 
 /**
  * The shots for one room. `doorway`: a point just inside its door (see doorwayFor). `ceiling`: add a
- * photo of the ceiling (when the room has no lamps yet).
+ * photo of the ceiling (when the room has no lamps yet). `walls`: how many wall photos to aim for (one
+ * per corner at most); by default from the room's size.
  */
-export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon'>, opts: { doorway?: Point | null; ceiling?: boolean } = {}): Shot[] {
+export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon'>, opts: { doorway?: Point | null; ceiling?: boolean; walls?: number } = {}): Shot[] {
   const poly = room.polygon as Point[];
   if (poly.length < 3) return [];
   const cs = corners(poly);
   const c = polygonCentroid(poly);
   const word = roomWord(room);
-  const want = shotCount(polygonArea(poly));
+  const want = opts.walls ?? shotCount(polygonArea(poly));
   const farthest = (from: Point, skip?: Point) =>
     cs.reduce<Point>((best, q) => (q === skip || distance(from, q) <= distance(from, best) ? best : q), cs.find((q) => q !== skip) ?? cs[0]!);
 
@@ -181,6 +182,22 @@ export function planTour(layout: HomeLayout, max = MAX_PHOTOS): RoomShots[] {
     if (shots.length) out.push({ roomId: room.id, shots });
   }
   return out;
+}
+
+/** The API's most shots for one room on the phone (api/src/home_api/routes/pairing.py MAX_SHOTS_PER_ROOM). */
+export const MAX_SHOTS_PER_ROOM = 8;
+
+/**
+ * "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"): a tour of just that room with as many
+ * photos as one room read takes (`max`, the API's photosPerRoomRead): the doorway, every corner, then the
+ * ceiling, so the lamps are seen too. Empty when the room is not in the layout.
+ */
+export function planRoomTour(layout: HomeLayout, roomId: string, max: number): RoomShots[] {
+  const room = layout.rooms.find((r) => r.id === roomId);
+  const total = Math.min(MAX_SHOTS_PER_ROOM, Math.max(1, Math.floor(max)));
+  if (!room) return [];
+  const shots = planShots(room, { doorway: doorwayFor(layout, room), ceiling: true, walls: Math.max(1, total - 1) }).slice(0, total);
+  return shots.length ? [{ roomId, shots }] : [];
 }
 
 /** Degrees, clockwise from plan "right", of the arrow from `stand` to `look` (for drawing). */

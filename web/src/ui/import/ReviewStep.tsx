@@ -18,7 +18,8 @@ const cm = (m: number) => m / 100;
 export function ReviewStep(p: {
   layout: HomeLayout;
   jobs: Record<string, RoomJob>;
-  onApply: (roomId: string, items: ReviewItem[]) => void;
+  /** Adds the room's items. `false`: not yet (the page asks first, "Retake one room"), so the review stays on this room. */
+  onApply: (roomId: string, items: ReviewItem[]) => false | void;
   /** Starts a new read of a failed room with the photos it kept. */
   onRetry: (roomId: string, photoIds: string[]) => void;
   onDone: () => void;
@@ -52,7 +53,7 @@ export function ReviewStep(p: {
     setItems((m) => ({ ...m, [roomId]: (m[roomId] ?? itemsOf(roomId)).map((it) => (it.key === key ? fn(it) : it)) }));
   const add = (all: boolean) => {
     const use = all ? list.map((i) => ({ ...i, accepted: true })) : list;
-    p.onApply(roomId, use);
+    if (p.onApply(roomId, use) === false) return;
     next();
   };
 

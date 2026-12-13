@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Lightbulb, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
@@ -407,6 +407,11 @@ function RoomInspector(p: Props & { id: string }) {
           </ul>
         </section>
       )}
+      <section className="plan-group" data-testid="retake-room">
+        <h3 className="plan-group-title">Photos</h3>
+        <p className="plan-note">Not happy with the furniture here? Take new photos and Lumen puts it in again. Lamps linked to your lights stay.</p>
+        <button className="btn large plan-retake" onClick={() => navigate(retakeUrl(id))}><Camera size={18} aria-hidden="true" /> Retake photos of this room</button>
+      </section>
       <Group title="Look and lights">
         <SelectField<FloorKind | ''> label="Floor" value={r.floor ?? ''} options={[{ value: '', label: 'Default' }, ...FLOORS.map((f) => ({ value: f.id, label: f.label }))]}
           onChange={(v) => p.store.editLayout((l) => updateRoom(l, id, { floor: v || null }))} />
@@ -439,6 +444,9 @@ function RoomInspector(p: Props & { id: string }) {
     </>
   );
 }
+
+/** "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"). */
+export const retakeUrl = (roomId: string) => `/plan/import?room=${encodeURIComponent(roomId)}`;
 
 const cmSize = (f: { kind: string; size?: [number, number, number] }) => {
   const s = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
