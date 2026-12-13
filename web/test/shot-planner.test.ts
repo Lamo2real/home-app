@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout, LayoutRoom } from '../../shared/contract';
 import { emptyLayout, pointInPolygon, type Point } from '../src/lib/layout-edit';
-import { corners, doorwayFor, headingDeg, planShots, planTour, roomWord, shotCount, sideOf } from '../src/lib/shot-planner';
+import { corners, doorwayFor, headingDeg, MAX_SHOTS_PER_ROOM, planRoomTour, planShots, planTour, roomWord, shotCount, sideOf } from '../src/lib/shot-planner';
 
 const rect = (w: number, d: number, x = 0, z = 0): Point[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
 const room = (id: string, poly: Point[], name = 'Bedroom', archetype: LayoutRoom['archetype'] = 'bedroom'): LayoutRoom => ({ id, name, archetype, polygon: poly });
@@ -92,5 +92,24 @@ describe('shot planner', () => {
     const one = planTour({ ...emptyLayout(), rooms: [rooms[0]!], fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'r0', position: [1, 2.5, 1] }] });
     expect(one[0]!.shots.some((s) => s.kind === 'ceiling')).toBe(false);
     expect(headingDeg({ kind: 'corner', stand: [0, 0], look: [1, 1], text: '' })).toBeCloseTo(45);
+  });
+
+  it('plans a retake of one room with as many photos as one read takes: doorway, every corner, the ceiling', () => {
+    const l: HomeLayout = {
+      ...emptyLayout(),
+      walls: [{ a: [0, 3], b: [4, 3], thickness: 0.12, openings: [{ kind: 'door', at: 1, width: 0.9 }] }],
+      rooms: [room('a', rect(4, 3)), room('b', rect(4, 3, 5))],
+      // A lamp is already there: the retake still photographs the ceiling, so the lamps are seen again.
+      fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'a', position: [2, 2.5, 1.5] }],
+    };
+    const [t, ...rest] = planRoomTour(l, 'a', 6);
+    expect(rest).toEqual([]);
+    expect(t!.roomId).toBe('a');
+    expect(t!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'ceiling']);
+    // Fewer allowed: the first ones, the ceiling last.
+    expect(planRoomTour(l, 'a', 3)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'ceiling']);
+    // Never more than the phone takes for one room, and nothing for a room that is not there.
+    expect(planRoomTour(l, 'b', 50)[0]!.shots.length).toBeLessThanOrEqual(MAX_SHOTS_PER_ROOM);
+    expect(planRoomTour(l, 'gone', 6)).toEqual([]);
   });
 });

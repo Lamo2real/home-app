@@ -4,7 +4,7 @@ import type { RoomArchetype } from '../../../../shared/contract';
 import { ARCHETYPES } from '../../lib/catalog';
 import { afterFile, afterPicture, afterRead, afterScale } from '../../lib/import-flow';
 import { ACCEPT, fileKind, MAX_PDF_PAGES, openPdf, pdfPage, pdfThumbs, reencodeImage, reencodeSvg, type PdfDoc } from '../../lib/import-image';
-import { applyRoomFill, planToLayout, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
+import { applyRoomFill, planToLayout, replaceRoomFill, roomCeilingCm, type ReviewItem } from '../../lib/import-merge';
 import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, scaleBody, scaleProblem, scaleSummary, setProposedWallLength, type ScaleLine } from '../../lib/import-scale';
 import { CmField } from '../plan/fields';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
@@ -12,11 +12,12 @@ import {
   hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
   type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
-import { planTour, type RoomShots } from '../../lib/shot-planner';
+import { planRoomTour, planTour, roomWord, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
 import { PhotoTour } from './PhoneTour';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ReviewStep } from './ReviewStep';
 import type { RoomJob } from './TourStep';
 
@@ -36,6 +37,14 @@ type Step =
 
 const STEP_NO: Record<Step['id'], number> = { start: 1, pages: 1, scale: 1, reading: 2, proposal: 2, applied: 2, tour: 3, filling: 4, review: 4, done: 4 };
 const STEP_NAMES = ['Your plan', 'Check it', 'Photos', 'Furniture'];
+/** "Retake photos of this room": no plan steps. */
+const RETAKE_STEP_NO: Partial<Record<Step['id'], number>> = { tour: 1, filling: 2, review: 2, done: 2 };
+const RETAKE_STEP_NAMES = ['Photos', 'Furniture'];
+
+/** The room to retake, from `/plan/import?room=<id>` (docs/LAYOUT-IMPORT.md "Retake one room"); null for the whole flow. */
+export function retakeRoomId(search: string): string | null {
+  return new URLSearchParams(search).get('room')?.trim() || null;
+}
 
 async function toPicture(file: Blob): Promise<Picture> {
   const r = await reencodeImage(file);
@@ -47,10 +56,16 @@ const asPicture = (r: { blob: Blob; width: number; height: number; pageMm?: [num
 /** True when a drag carries files (not text or a link). */
 const dragsFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
-/** Plan → "Use my own floor plan" (docs/LAYOUT-IMPORT.md). Route /plan/import. */
+/**
+ * Plan → "Use my own floor plan" (docs/LAYOUT-IMPORT.md). Route /plan/import. With `?room=<id>` ("Retake photos
+ * of this room", docs/LAYOUT-IMPORT.md "Retake one room"): only that room's photos and furniture, put in its place.
+ */
 export function ImportPage() {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
+  const ready = useApp((s) => s.status === 'ready');
+  const [retakeId] = useState(() => retakeRoomId(location.search));
+  const retakeRoom = retakeId ? layout.rooms.find((r) => r.id === retakeId) ?? null : null;
   const api = useMemo(() => importApiFor(store.provider), [store]);
   const { backup } = useImportState();
 
@@ -84,6 +99,16 @@ export function ImportPage() {
   const errorText = useCallback((e: unknown) => importErrorText(e, { resetAt }), [resetAt]);
   const fail = useCallback((e: unknown) => { setError(errorText(e)); playSound('error'); }, [errorText]);
   const usedUpReads = useCallback(() => setInfo((i) => (i ? { ...i, aiReadsToday: Math.max(i.aiReadsToday, i.limits.aiReadsPerDay) } : i)), []);
+  // Retake one room: straight to its photos once the AI is known to be on (no plan steps).
+  const perRead = info?.limits.photosPerRoomRead ?? 6;
+  useEffect(() => {
+    if (!retakeId || !ai || step.id !== 'start') return;
+    const t = planRoomTour(store.get().layout, retakeId, perRead);
+    if (!t.length) return;
+    setTour(t);
+    setStep({ id: 'tour' });
+  }, [retakeId, ai, step.id, store, perRead, layout]);
+
   // Rooms already drawn (by hand or an earlier import): the photo tour can start without a new plan.
   const haveRooms = useMemo(() => planTour(layout).length > 0, [layout]);
 
@@ -387,7 +412,19 @@ export function ImportPage() {
   }, [step.id, pending, jobs]);
 
   const [notice, setNotice] = useState<string | null>(null);
-  const applyRoom = (roomId: string, items: ReviewItem[]) => {
+  // Retake: "Replace the furniture in …?" first, then the room's old furniture goes and the new goes in, one undo step.
+  const [confirm, setConfirm] = useState<{ roomId: string; items: ReviewItem[] } | null>(null);
+  const [replaced, setReplaced] = useState(false);
+  const replaceRoom = (roomId: string, items: ReviewItem[]) => {
+    setConfirm(null);
+    const { layout: next, added, removed, skipped } = replaceRoomFill(store.get().layout, roomId, items);
+    if (added || removed) { store.editLayout(() => next); setReplaced(true); }
+    setNotice(skipped ? `${skipped} ${skipped === 1 ? 'thing' : 'things'} could not be added. You can add ${skipped === 1 ? 'it' : 'them'} in the Plan.` : null);
+    setStep({ id: 'done' });
+    playSound(skipped ? 'error' : 'success');
+  };
+  const applyRoom = (roomId: string, items: ReviewItem[]): false | void => {
+    if (retakeId) { setConfirm({ roomId, items }); return false; }
     const { layout: next, added, skipped } = applyRoomFill(store.get().layout, roomId, items);
     if (added) store.editLayout(() => next);
     if (skipped) {
@@ -406,10 +443,28 @@ export function ImportPage() {
   };
 
   // ----- screens -----
-  const n = STEP_NO[step.id];
+  const n = retakeId ? RETAKE_STEP_NO[step.id] ?? 1 : STEP_NO[step.id];
+  const stepNames = retakeId ? RETAKE_STEP_NAMES : STEP_NAMES;
+  const roomName = retakeRoom?.name ?? 'this room';
   let body: ReactNode;
   switch (step.id) {
     case 'start':
+      if (retakeId) {
+        body = (
+          <>
+            <p className="imp-lead">Take new photos of {retakeRoom ? roomWord(retakeRoom) : 'this room'}. Lumen looks at them again and puts new furniture in this room only.</p>
+            {ready && !retakeRoom
+              ? <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> Lumen can't find that room in your plan. Pick it again in the Plan.</p>
+              : api
+                ? <AiState api info={info} infoError={infoError} />
+                : <p className="notice info"><Info size={16} aria-hidden="true" /> In the demo Lumen can't look at photos. Sign in to retake a room.</p>}
+            <div className="imp-actions">
+              <button className="btn primary large" onClick={() => navigate('/plan')}>Back to the Plan</button>
+            </div>
+          </>
+        );
+        break;
+      }
       body = (
         <>
           <p className="imp-lead">Add your floor plan. Lumen draws your walls and rooms from it, and reads its size from the measurements on it. Then you check them.</p>
@@ -571,20 +626,52 @@ export function ImportPage() {
       break;
     case 'tour':
       body = (
+        <>
+        {retakeId && <p className="imp-help imp-retake-tip" data-testid="retake-tip">More photos from different corners give a better result. Lumen looks at up to {perRead} photos of a room.</p>}
         <PhotoTour
           layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
           onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan}
           onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
         />
+        </>
       );
       break;
     case 'filling':
       body = <Progress title="Lumen is looking at your photos" text={`${pending} ${pending === 1 ? 'room' : 'rooms'} to go. This takes about 20 to 60 seconds a room.`} />;
       break;
     case 'review':
-      body = <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onRetry={startRoomRead} onDone={finish} notice={notice} />;
+      body = (
+        <>
+          <ReviewStep layout={layout} jobs={jobs} onApply={applyRoom} onRetry={startRoomRead} onDone={finish} notice={notice} />
+          {confirm && (
+            <ConfirmDialog title={`Replace the furniture in ${roomName}?`} confirmLabel="Yes, replace it" cancelLabel="Keep what I have"
+              onConfirm={() => replaceRoom(confirm.roomId, confirm.items)} onCancel={() => setConfirm(null)}>
+              <p>The furniture there now goes, and what you picked goes in. Lamps linked to your lights stay. You can undo it.</p>
+            </ConfirmDialog>
+          )}
+        </>
+      );
       break;
     case 'done':
+      if (retakeId) {
+        body = (
+          <>
+            <Done title={replaced ? `${roomName} is done` : `Nothing changed in ${roomName}`} text={retakeDoneText(jobs, replaced)} />
+            {notice && <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> {notice}</p>}
+            {replaced && (
+              <div className="imp-undo">
+                <span>Not what you wanted?</span>
+                <button className="btn large" onClick={() => { if (store.undoLayout()) playSound('success'); setReplaced(false); }}><Undo2 size={18} /> Undo</button>
+              </div>
+            )}
+            <div className="imp-actions">
+              <button className="btn primary large" onClick={() => navigate('/plan')}>Open the Plan</button>
+              <button className="btn large" onClick={() => navigate('/')}>See it in 3D</button>
+            </div>
+          </>
+        );
+        break;
+      }
       body = (
         <>
           <Done title="Your home is ready" text={doneText(jobs, skippedTour)} />
@@ -603,9 +690,9 @@ export function ImportPage() {
     <div className="page imp" data-step={step.id} ref={pageRef} {...dropProps}>
       <div className="imp-inner">
         <button className="btn ghost imp-back" onClick={() => { abort.current?.abort(); navigate('/plan'); }}><ArrowLeft size={18} /> Plan</button>
-        <h1 className="page-title">Use my own floor plan</h1>
+        <h1 className="page-title">{retakeId ? `Retake photos · ${roomName}` : 'Use my own floor plan'}</h1>
         <ol className="imp-steps" aria-label="Steps">
-          {STEP_NAMES.map((s, i) => (
+          {stepNames.map((s, i) => (
             <li key={s} aria-current={i + 1 === n ? 'step' : undefined} data-done={i + 1 < n || undefined}>{s}</li>
           ))}
         </ol>
@@ -624,6 +711,14 @@ export function doneText(jobs: Record<string, RoomJob>, skippedTour: boolean): s
   if (!all.length) return skippedTour ? 'You can add furniture and lamps in the Plan any time.' : 'Everything can still be moved and changed in the Plan.';
   if (all.every((j) => j.status === 'failed')) return 'Lumen could not read your photos. You can add furniture in the Plan.';
   return 'Everything can still be moved and changed in the Plan.';
+}
+
+/** The last screen's sentence after "Retake photos of this room". */
+export function retakeDoneText(jobs: Record<string, RoomJob>, replaced: boolean): string {
+  if (replaced) return 'The new furniture is in. Lamps linked to your lights stayed. You can still move and change everything in the Plan.';
+  const all = Object.values(jobs);
+  if (all.length && all.every((j) => j.status === 'failed')) return 'Lumen could not read your photos. The room is as it was.';
+  return 'The room is as it was. You can try again any time.';
 }
 
 function AiState({ api, info, infoError, compact }: { api: boolean; info: ImportInfo | null; infoError: string | null; compact?: boolean }) {

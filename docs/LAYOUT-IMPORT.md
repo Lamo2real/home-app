@@ -302,6 +302,28 @@ started on the computer (the Mac app or a desktop browser).
   on the computer's own tour; a reload of `/snap` goes on with the kept code; a code that ran out while away),
   vitest (`test/phone-resume.test.ts`: time limits, the given-up photo, the code kept for the tab).
 
+## Retake one room
+
+Not happy with one room? Plan → select the room → **Retake photos of this room** (side panel, or the phone's
+sheet). It opens `/plan/import?room=<roomId>` (`retakeRoomId` in `ui/import/ImportPage.tsx`; the Shell routes by
+path, so the query does not change the tab).
+
+- **No plan steps.** The header reads "Retake photos · <room>", and the steps are only Photos and Furniture. Once
+  the overview says the AI is on, the photo tour of just that room starts (QR code for the phone on a computer,
+  or this device's camera). In the demo, or with the AI off, the page says so and offers the way back.
+- **More photos.** `planRoomTour` (`lib/shot-planner.ts`) plans as many shots as one room read takes
+  (`limits.photosPerRoomRead`, at most 8, the phone's per-room limit): the doorway, every corner, then the
+  ceiling, so the lamps are seen again too. The page says "More photos from different corners give a better
+  result."
+- **One room read**, the same job, review, "Try again" and cost guards as the whole flow. A failed read keeps
+  its photos.
+- **Replace, after asking.** "Accept all" (or "Add N") asks first: "Replace the furniture in <room>? … Lamps
+  linked to your lights stay." `replaceRoomFill` (`lib/import-merge.ts`) then takes out the room's furniture
+  and its lamps with no `hueLightId`, keeps every linked lamp, skips a proposed lamp within 50 cm of a kept
+  one (the same lamp seen again), and adds the rest as `applyRoomFill` does. Other rooms are never touched.
+- **One undo step.** The change is one `editLayout`, so Undo on the last screen (or in the Plan) puts the room
+  back. The old-layout backup of a whole import is not touched.
+
 ## UI rules
 
 - Plain words for a 7-year-old. 48 px targets. The cursor is always the default arrow.

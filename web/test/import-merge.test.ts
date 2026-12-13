@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import { emptyLayout } from '../src/lib/layout-edit';
-import { applyRoomFill, flagsFor, itemSummary, patchItem, planToLayout, reviewItems, roomCeilingCm, roomFlags } from '../src/lib/import-merge';
-import { doneText } from '../src/ui/import/ImportPage';
+import { applyRoomFill, flagsFor, itemSummary, patchItem, planToLayout, replaceRoomFill, reviewItems, roomCeilingCm, roomFlags } from '../src/lib/import-merge';
+import { doneText, retakeDoneText, retakeRoomId } from '../src/ui/import/ImportPage';
 import type { PlanResult, RoomResult } from '../src/lib/layoutImport';
 
 const PLAN: PlanResult = {
@@ -153,6 +153,66 @@ describe('room proposal into the layout', () => {
     const l = emptyLayout();
     const items = reviewItems(ROOM).map((it) => ({ ...it, accepted: false }));
     expect(applyRoomFill(l, 'x', items).layout).toBe(l);
+  });
+});
+
+describe('retake one room: replace its furniture', () => {
+  const twoRooms = (): HomeLayout => ({
+    ...emptyLayout('x'),
+    rooms: [
+      { id: 'r2', name: 'Bedroom', archetype: 'bedroom', polygon: [[6, 0], [12, 0], [12, 4.5], [6, 4.5]] },
+      { id: 'r1', name: 'Living room', archetype: 'living_room', polygon: [[0, 0], [6, 0], [6, 4.5], [0, 4.5]] },
+    ],
+    furniture: [
+      { id: 'old-bed', kind: 'bed', roomId: 'r2', position: [8, 0, 1] },
+      { id: 'old-desk', kind: 'desk', roomId: 'r2', position: [11, 0, 4] },
+      { id: 'sofa', kind: 'sofa', roomId: 'r1', position: [3, 0, 2] },
+    ],
+    fixtures: [
+      { id: 'linked', kind: 'ceiling', roomId: 'r2', position: [9, 2.5, 2], hueLightId: 'h1' }, // where the proposed pendant is
+      { id: 'loose', kind: 'floor_lamp', roomId: 'r2', position: [11, 0, 0.5] },
+      { id: 'other', kind: 'pendant', roomId: 'r1', position: [3, 2, 2] },
+    ],
+  });
+
+  it('takes out only that room\'s furniture and unlinked lamps, keeps linked lamps and other rooms, adds the new items', () => {
+    let i = 0;
+    const r = replaceRoomFill(twoRooms(), 'r2', reviewItems(ROOM), { furniture: () => `fu-${++i}`, fixture: () => `fx-${++i}` });
+    expect(r.removed).toBe(3); // two pieces and the lamp with no light
+    expect(r.kept).toBe(1);
+    expect(r.already).toBe(1); // the pendant is where the linked lamp is: not added twice
+    expect(r.added).toBe(3); // bed, nightstand, track
+    expect(r.skipped).toBe(1); // the piano is not in the catalogue
+    expect(r.layout.furniture.map((f) => [f.id, f.kind, f.roomId])).toEqual([
+      ['sofa', 'sofa', 'r1'], ['fu-1', 'bed', 'r2'], ['fu-2', 'nightstand', 'r2'],
+    ]);
+    expect(r.layout.fixtures.map((f) => [f.id, f.roomId])).toEqual([['linked', 'r2'], ['other', 'r1'], ['fx-3', 'r2']]);
+    expect(r.layout.fixtures.find((f) => f.id === 'linked')).toEqual(twoRooms().fixtures[0]);
+    expect(r.layout.rooms).toEqual(twoRooms().rooms);
+  });
+
+  it('leaves out what the owner removed, and empties the room when nothing is accepted', () => {
+    const none = reviewItems(ROOM).map((it) => ({ ...it, accepted: false }));
+    const r = replaceRoomFill(twoRooms(), 'r2', none);
+    expect(r.added).toBe(0);
+    expect(r.already).toBe(0);
+    expect(r.layout.furniture.map((f) => f.id)).toEqual(['sofa']);
+    expect(r.layout.fixtures.map((f) => f.id)).toEqual(['linked', 'other']);
+  });
+
+  it('changes nothing in a room that has nothing and gets nothing', () => {
+    const l = twoRooms();
+    expect(replaceRoomFill(l, 'nowhere', []).layout).toBe(l);
+  });
+
+  it('reads the room from the address and says what happened in plain words', () => {
+    expect(retakeRoomId('?room=bedroom')).toBe('bedroom');
+    expect(retakeRoomId('?room=a%20b')).toBe('a b');
+    expect(retakeRoomId('')).toBeNull();
+    expect(retakeRoomId('?room=')).toBeNull();
+    expect(retakeDoneText({}, true)).toMatch(/^The new furniture is in\. Lamps linked to your lights stayed\./);
+    expect(retakeDoneText({ r: { status: 'failed', error: 'x', photoIds: [], canRetry: false } }, false)).toBe('Lumen could not read your photos. The room is as it was.');
+    expect(retakeDoneText({}, false)).toBe('The room is as it was. You can try again any time.');
   });
 });
 

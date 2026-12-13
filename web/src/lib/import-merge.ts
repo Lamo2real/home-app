@@ -6,7 +6,7 @@
 import type { FixtureKind, HomeLayout, RoomArchetype } from '../../../shared/contract';
 import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, lampKind, lengthRange, FIXTURE_RANGES } from './catalog';
 import {
-  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, emptyLayout, newId, WALL_DEFAULTS, type FixtureProps, type Point,
+  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, WALL_DEFAULTS, type FixtureProps, type Point,
 } from './layout-edit';
 import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
 
@@ -157,6 +157,42 @@ export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewIte
     if (next === l) skipped++; else { l = next; added++; }
   }
   return { layout: l, added, skipped };
+}
+
+export type ReplaceMerge = FillMerge & {
+  /** Furniture and lamps taken out of the room (lamps not linked to a light). */
+  removed: number;
+  /** Lamps linked to a light: they stay. */
+  kept: number;
+  /** Proposed lamps left out because a lamp that stays is already on that spot. */
+  already: number;
+};
+
+/** A proposed lamp this close (plan metres) to a lamp that stays is the same lamp, seen again. */
+export const SAME_LAMP_M = 0.5;
+
+/**
+ * "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"): the room's furniture and its lamps
+ * that are not linked to a light are taken out, then the accepted items go in as applyRoomFill adds them.
+ * A lamp linked to a light (`hueLightId`) always stays, and a proposed lamp on the same spot as one of
+ * those is not added a second time. Other rooms are not touched.
+ */
+export function replaceRoomFill(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string } = {}): ReplaceMerge {
+  let l = base;
+  let removed = 0;
+  for (const f of base.furniture) if (f.roomId === roomId) { l = deleteFurniture(l, f.id); removed++; }
+  const linked = base.fixtures.filter((f) => f.roomId === roomId && f.hueLightId);
+  for (const f of base.fixtures) if (f.roomId === roomId && !f.hueLightId) { l = deleteFixture(l, f.id); removed++; }
+  let already = 0;
+  const fresh = items.filter((it) => {
+    if (!it.accepted || it.type !== 'lamp') return true;
+    const at: Point = [m(it.item.position[0]), m(it.item.position[2])];
+    const same = linked.some((f) => Math.hypot(f.position[0] - at[0], f.position[2] - at[1]) <= SAME_LAMP_M);
+    if (same) already++;
+    return !same;
+  });
+  const fill = applyRoomFill(l, roomId, fresh, ids);
+  return { ...fill, removed, kept: linked.length, already };
 }
 
 /** An item with one field changed (the review's "tap to fix"). Pure, for the review screen. */

@@ -726,6 +726,114 @@ test('rooms already drawn: skip straight to the photos', async ({ page }, info) 
   expect(errors).toEqual([]);
 });
 
+// ---- retake one room (docs/LAYOUT-IMPORT.md "Retake one room") ----------------------------------------------------------
+
+/** Plan → select the living room → "Retake photos of this room" → its photo tour with this device's camera. */
+async function retakeLiving(page: Page, info: TestInfo) {
+  await openPlan(page, info);
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'living' }));
+  const retake = page.getByRole('button', { name: 'Retake photos of this room' });
+  await retake.scrollIntoViewIfNeeded();
+  await expect(retake).toBeVisible();
+  expect((await retake.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await retake.evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
+  await retake.click();
+  await expect(page).toHaveURL(/\/plan\/import\?room=living$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Retake photos · Living room' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['Photos', 'Furniture']);
+  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 6 photos of a room.');
+  if (!isPhone(info)) {
+    await expect(async () => {
+      await page.getByRole('button', { name: "Use this computer's camera instead" }).click({ timeout: 3000 });
+      await expect(page.getByRole('button', { name: 'Take the photo' })).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+  }
+  // Just this room, with as many photos as one read takes: the doorway or a corner first, the ceiling last.
+  await expect(page.locator('.imp-tour-count')).toHaveText(/^Living room 1 of 1 · photo 1 of [56]$/);
+}
+
+const roomPhoto = async (page: Page) => ({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
+
+test('retake one room: new photos, a new read, and only that room\'s furniture replaced', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page);
+  await retakeLiving(page, info);
+  const before = await layoutOf(page);
+  const camera = page.locator('input[type=file][capture=environment]');
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 2 of the Living room' })).toBeVisible();
+  await shot(page, info, 'retake-tour');
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+
+  // One read, of the living room only, with both photos; then the review.
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(1);
+  expect(api.roomReads[0]!.room.id).toBe('living');
+  expect(api.roomReads[0]!.photoIds).toHaveLength(2);
+  await page.getByRole('button', { name: 'Accept all' }).click();
+
+  // Asked first, in plain words. "Keep what I have" changes nothing and stays on the review.
+  const ask = page.getByRole('alertdialog', { name: 'Replace the furniture in Living room?' });
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('Lamps linked to your lights stay.');
+  await shot(page, info, 'retake-confirm');
+  await ask.getByRole('button', { name: 'Keep what I have' }).click();
+  await expect(ask).toHaveCount(0);
+  expect((await layoutOf(page)).furniture).toEqual(before.furniture);
+  await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await ask.getByRole('button', { name: 'Yes, replace it' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
+  expect(await sounds(page)).toContain(900);
+  const after = await layoutOf(page);
+  const inRoom = (l: HomeLayout, id: string) => l.furniture.filter((f) => f.roomId === id);
+  expect(inRoom(after, 'living').map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
+  // The other rooms are untouched, and every lamp linked to a light is still there.
+  expect(after.furniture.filter((f) => f.roomId !== 'living')).toEqual(before.furniture.filter((f) => f.roomId !== 'living'));
+  expect(after.rooms).toEqual(before.rooms);
+  expect(after.walls).toEqual(before.walls);
+  for (const f of before.fixtures.filter((x) => x.hueLightId)) expect(after.fixtures).toContainEqual(f);
+  expect(after.fixtures.filter((f) => f.roomId === 'living' && !f.hueLightId).map((f) => f.kind)).toEqual(['pendant']);
+  await expect.poll(() => api.puts.at(-1)?.furniture.filter((f) => f.roomId === 'living').length).toBe(3);
+  await shot(page, info, 'retake-done');
+
+  // One undo step puts the room back as it was.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await layoutOf(page)).furniture).toEqual(before.furniture);
+  expect((await layoutOf(page)).fixtures).toEqual(before.fixtures);
+  await page.getByRole('button', { name: 'Open the Plan' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  expect(errors).toEqual([]);
+});
+
+test('retake one room: a failed read keeps the photos and offers Try again', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const api = await deployed(page, { failRoomReads: 1 });
+  await retakeLiving(page, info);
+  await page.locator('input[type=file][capture=environment]').setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy right now. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
+  expect(await sounds(page)).toContain(440);
+  const again = page.getByRole('button', { name: 'Try again' });
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await again.click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(2);
+  expect(api.roomReads[1]!.photoIds).toEqual(api.roomReads[0]!.photoIds);
+  await page.getByRole('button', { name: 'Accept all' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, replace it' }).click();
+  await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
+  expect((await layoutOf(page)).furniture.filter((f) => f.roomId === 'living').map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
+  expect(errors).toEqual([]);
+});
+
 // ---- the daily AI-read budget and scan reuse (docs/LAYOUT-IMPORT.md "Cost guards") ----------------------------------
 
 const planFile = async (page: Page) => ({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
