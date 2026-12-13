@@ -12,7 +12,7 @@ import {
   hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
   type ImportInfo, type Job, type PlanResult, type RoomReadRequest, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
-import { planRoomTour, planTour, roomWord, type RoomShots } from '../../lib/shot-planner';
+import { PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, type RoomShots } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
@@ -100,7 +100,7 @@ export function ImportPage() {
   const fail = useCallback((e: unknown) => { setError(errorText(e)); playSound('error'); }, [errorText]);
   const usedUpReads = useCallback(() => setInfo((i) => (i ? { ...i, aiReadsToday: Math.max(i.aiReadsToday, i.limits.aiReadsPerDay) } : i)), []);
   // Retake one room: straight to its photos once the AI is known to be on (no plan steps).
-  const perRead = info?.limits.photosPerRoomRead ?? 6;
+  const perRead = info?.limits.photosPerRoomRead ?? PHOTOS_PER_ROOM_READ;
   useEffect(() => {
     if (!retakeId || !ai || step.id !== 'start') return;
     const t = planRoomTour(store.get().layout, retakeId, perRead);
@@ -383,7 +383,7 @@ export function ImportPage() {
       const req: RoomReadRequest = {
         room: { id: room.id, name: room.name, archetype: room.archetype, polygon: room.polygon.map(([x, z]) => [Math.round(x * 1000) / 10, Math.round(z * 1000) / 10] as [number, number]) },
         ceilingCm: roomCeilingCm(store.get().layout, room.id),
-        photoIds: ids.slice(0, info?.limits.photosPerRoomRead ?? 6),
+        photoIds: ids.slice(0, perRead),
       };
       const job: Job<RoomResult> = await waitForJob(api, await api.roomRead(scanId, req));
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
@@ -398,7 +398,7 @@ export function ImportPage() {
         [roomId]: { status: 'failed', error: errorText(e), photoIds, canRetry: code !== 'room_read_limit' && code !== 'daily_limit' && !isNoScan(e) },
       }));
     });
-  }, [api, ensureScan, info, store, scans, errorText, usedUpReads]);
+  }, [api, ensureScan, perRead, store, scans, errorText, usedUpReads]);
 
   const pending = Object.values(jobs).filter((j) => j.status === 'running').length;
   useEffect(() => {
@@ -630,7 +630,7 @@ export function ImportPage() {
         {retakeId && <p className="imp-help imp-retake-tip" data-testid="retake-tip">More photos from different corners give a better result. Lumen looks at up to {perRead} photos of a room.</p>}
         <PhotoTour
           layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
-          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan}
+          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan} perRoom={perRead}
           onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
         />
         </>
@@ -743,7 +743,7 @@ function AiState({ api, info, infoError, compact }: { api: boolean; info: Import
       </p>
     );
   }
-  return <p className="imp-cost" data-testid="cost">{info.costHint || 'About $0.05–0.30 per home scan'}. You check everything before it is used.</p>;
+  return <p className="imp-cost" data-testid="cost">{info.costHint || 'About $2–8 per home scan'}. You check everything before it is used.</p>;
 }
 
 function Progress({ title, text, children }: { title: string; text: string; children?: ReactNode }) {

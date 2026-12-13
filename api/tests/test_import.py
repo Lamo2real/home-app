@@ -208,10 +208,10 @@ def test_overview(svc: Services) -> None:
     assert body["limits"]["aiReadsPerDay"] == limits.AI_READS_PER_DAY == 40
     assert body["aiReadsToday"] == 0
     assert body["aiReadsResetAt"] == "2026-12-11T00:00:00.000Z"
-    assert body["limits"]["photosPerScan"] == 60
+    assert body["limits"]["photosPerScan"] == 200
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
-    assert body["costHint"] == "About $1\u20134 per home scan"
+    assert body["costHint"] == "About $2\u20138 per home scan"
 
 
 def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
@@ -456,7 +456,7 @@ def test_upload_limits(svc: Services) -> None:
     status, body, _ = call(event("POST", path, claims=USER, body={"files": [{"kind": "video", "bytes": 10}]}))
     assert (status, body["error"]["code"]) == (400, "invalid_request")
     ten = {"files": [{"kind": "photo", "bytes": 100}] * 10}
-    for _ in range(6):
+    for _ in range(limits.PHOTOS_PER_SCAN // 10):
         assert call(event("POST", path, claims=USER, body=ten))[0] == 200
     status, body, _ = call(event("POST", path, claims=USER, body={"files": [{"kind": "photo", "bytes": 100}]}))
     assert (status, body["error"]["code"]) == (429, "photo_limit")
@@ -471,7 +471,7 @@ def test_upload_limits(svc: Services) -> None:
 def test_plan_and_photo_limits_do_not_leak_when_one_fails(svc: Services) -> None:
     scan_id = new_scan()
     path = f"/api/import/scans/{scan_id}/uploads"
-    for _ in range(6):
+    for _ in range(limits.PHOTOS_PER_SCAN // 10):
         call(event("POST", path, claims=USER, body={"files": [{"kind": "photo", "bytes": 100}] * 10}))
     status, _, _ = call(
         event(
@@ -724,10 +724,10 @@ def start_room(svc: Services, scan_id: str, count: int = 2) -> tuple[str, list[s
 def test_room_read_validation(svc: Services) -> None:
     scan_id = new_scan()
     path = f"/api/import/scans/{scan_id}/room-read"
-    eleven = [f"p_{i:016x}" for i in range(limits.PHOTOS_PER_ROOM_READ + 1)]
+    too_many = [f"p_{i:016x}" for i in range(limits.PHOTOS_PER_ROOM_READ + 1)]
     for body in [
         {"room": ROOM, "photoIds": []},
-        {"room": ROOM, "photoIds": eleven},
+        {"room": ROOM, "photoIds": too_many},
         {"room": ROOM, "photoIds": ["p_0000000000000001", "p_0000000000000001"]},
         {"room": {**ROOM, "polygon": [[0, 0], [1, 0], [0, 1]]}, "photoIds": ["p_0000000000000001"]},
         {"room": {**ROOM, "archetype": "dungeon"}, "photoIds": ["p_0000000000000001"]},
@@ -1005,8 +1005,13 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert limits.PRIMARY_MODEL == limits.ESCALATION_MODEL == FABLE
     assert limits.model_plan() == (FABLE, FABLE, FABLE)
     assert limits.EFFORT == "high"
-    assert limits.CALL_TIMEOUT_SECONDS == 240.0
-    assert limits.PHOTOS_PER_ROOM_READ == 10 <= limits.PHOTOS_PER_SCAN
+    assert limits.CALL_TIMEOUT_SECONDS == 300.0
+    assert limits.SDK_MAX_RETRIES == 1
+    assert limits.PHOTOS_PER_ROOM_READ == 20 <= limits.PHOTOS_PER_SCAN == 200
+    assert limits.ROOM_READS_PER_SCAN == 30
+    # A fresh worker: one call and its SDK retry, at the longest, still end before the worker's 600 s.
+    per_call = min(limits.CALL_TIMEOUT_SECONDS, (600 - limits.WORKER_RESERVE_SECONDS) / (limits.SDK_MAX_RETRIES + 1))
+    assert per_call == 290 and per_call * (limits.SDK_MAX_RETRIES + 1) <= 600 - limits.WORKER_RESERVE_SECONDS
     # The worker Lambda stops at 600 s (infra/import.tf); a job is only called stale after that.
     assert limits.JOB_STALE_SECONDS == 660 > 600
     for kind in ("mirror", "shower", "cabinet", "shelf", "washing_machine"):
@@ -1019,13 +1024,13 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert enum == [*kinds, "other"]
 
 
-def test_room_read_takes_up_to_ten_photos(svc: Services) -> None:
+def test_room_read_takes_up_to_twenty_photos(svc: Services) -> None:
     scan_id = new_scan()
     _, photo_ids = start_room(svc, scan_id, count=limits.PHOTOS_PER_ROOM_READ)
-    assert len(photo_ids) == 10
+    assert len(photo_ids) == 20
     body = {"room": ROOM, "ceilingCm": 250, "photoIds": [*photo_ids, photo_ids[0]]}
     status, _, _ = call(event("POST", f"/api/import/scans/{scan_id}/room-read", claims=USER, body=body))
-    assert status == 400  # 11 photos
+    assert status == 400  # 21 photos
 
 
 def test_room_prompt_asks_for_the_built_ins_and_how_to_measure() -> None:

@@ -2,7 +2,7 @@ import { Camera, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayoutRoom } from '../../../../shared/contract';
 import { importErrorText, type RoomResult } from '../../lib/layoutImport';
-import { roomWord, type RoomShots } from '../../lib/shot-planner';
+import { canAddPhoto, extrasTaken, MAX_SHOTS_PER_ROOM, nextShot, roomPhotoIds, roomWord, withExtras, type RoomShots } from '../../lib/shot-planner';
 import { createPhotoAttempts } from '../../lib/photo-attempt';
 import { playSound } from '../../lib/sound';
 import { isTimeout, PHOTO_TIMEOUT_MS, timed } from '../../lib/timeout';
@@ -37,6 +37,8 @@ export type TourLayout = {
  * plan showing where to stand and which way to point. The phone's camera opens straight away; a
  * computer picks a file. Every shot can be skipped or taken again. The phone page (/snap, docs/LAYOUT-IMPORT.md
  * "Phone camera") shows this same tour: it starts where the tour got to and says where it is with `onMove`.
+ * "Add another photo of this room" adds photos on top of the planned ones, up to `perRoom` a room; they get the
+ * shot numbers after the planned ones, so they go with the room to its read like the rest.
  */
 export function TourStep(p: {
   layout: TourLayout;
@@ -50,9 +52,21 @@ export function TourStep(p: {
   /** Photos already taken (by the phone), keyed `room:shot`: shown and sent with their room like the rest. */
   given?: Record<string, Taken>;
   onMove?: (at: TourAt) => void;
+  /** The most photos of one room, added ones included (the API's photosPerRoomRead, at most MAX_SHOTS_PER_ROOM). */
+  perRoom?: number;
 }) {
+  const cap = Math.min(MAX_SHOTS_PER_ROOM, p.perRoom ?? MAX_SHOTS_PER_ROOM);
   const [ri, setRi] = useState(p.start?.room ?? 0);
-  const [si, setSi] = useState(p.start?.shot ?? 0);
+  // A start past the room's planned shots is on an added photo (the phone came back to one): kept when it is saved.
+  const [si, setSi] = useState(() => {
+    const r = p.start?.room ?? 0, planned = p.tour[r]?.shots.length ?? 1;
+    const count = planned + extrasTaken(Object.keys(p.given ?? {}), r, planned);
+    return Math.max(0, Math.min(p.start?.shot ?? 0, count - 1));
+  });
+  // Photos added to each room (by room index), on top of the ones the plan asked for.
+  const [added, setAdded] = useState<Record<number, number>>({});
+  // Added from the middle of a room: where to go back to after it.
+  const resume = useRef<number | null>(null);
   const { onMove } = p;
   useEffect(() => { onMove?.({ room: ri, shot: si }); }, [onMove, ri, si]);
   const [taken, setTaken] = useState<Record<string, Taken>>(() => ({ ...p.given }));
@@ -119,16 +133,19 @@ export function TourStep(p: {
   const current = rooms[ri];
   const room = current ? p.layout.rooms.find((r) => r.id === current.roomId) : undefined;
   if (!current || !room) return null;
-  const shot = current.shots[si]!;
+  const extras = Math.max(added[ri] ?? 0, extrasTaken(Object.keys(taken), ri, current.shots.length));
+  const shots = withExtras(current.shots, extras, room, Math.max(cap, current.shots.length));
+  const shot = shots[si] ?? shots[shots.length - 1]!;
   const key = `${ri}:${si}`;
   const photo = taken[key];
 
   /** Sends this room's photos to be read. */
   const submit = (from: number) => {
-    const ids = current.shots.map((_, i) => taken[`${from}:${i}`]?.photoId).filter((x): x is string => !!x);
+    const ids = roomPhotoIds(taken, from, MAX_SHOTS_PER_ROOM);
     if (ids.length) p.onRoomDone(current.roomId, ids);
   };
   const nextRoom = (from: number, send = true) => {
+    resume.current = null;
     if (send) submit(from);
     if (from + 1 >= rooms.length) { p.onFinish(false); return; }
     setRi(from + 1);
@@ -136,9 +153,22 @@ export function TourStep(p: {
   };
   const next = () => {
     setError(null);
-    if (si + 1 < current.shots.length) setSi(si + 1);
-    else nextRoom(ri);
+    const to = nextShot(si, shots.length, current.shots.length, (i) => !!taken[`${ri}:${i}`], resume.current);
+    resume.current = null;
+    if (to === null) nextRoom(ri);
+    else setSi(to);
   };
+  /** "Add another photo of this room": one more step at the end of the room; from the middle, back after it. */
+  const addPhoto = () => {
+    setError(null);
+    const at = shots.length;
+    // Back to this shot after it, or to the one after it when this one has its photo already.
+    const back = photo ? si + 1 : si;
+    if (back < at) resume.current = back;
+    setAdded((a) => ({ ...a, [ri]: at + 1 - current.shots.length }));
+    setSi(at);
+  };
+  const canAdd = canAddPhoto(shots.length, cap);
 
   const onFile = async (file: File | undefined) => {
     freshInput();
@@ -192,10 +222,10 @@ export function TourStep(p: {
   return (
     <div className="imp-tour">
       <p className="imp-tour-count" role="status">
-        <strong>{room.name}</strong> {ri + 1} of {rooms.length} · photo {si + 1} of {current.shots.length}
+        <strong>{room.name}</strong> {ri + 1} of {rooms.length} · photo {si + 1} of {shots.length}
       </p>
       <div className="imp-tour-body">
-        <MiniPlan layout={p.layout} room={room} shot={shot} label={`Plan of the ${room.name}. The dot is where to stand.${shot.kind === 'ceiling' ? '' : ' The arrow is where to point.'}`} />
+        <MiniPlan layout={p.layout} room={room} shot={shot} label={shot.kind === 'extra' ? `Plan of the ${room.name}.` : `Plan of the ${room.name}. The dot is where to stand.${shot.kind === 'ceiling' ? '' : ' The arrow is where to point.'}`} />
         <div className="imp-tour-side">
           <p className="imp-tour-say">{shot.text}</p>
           {photo && (photo.url
@@ -214,6 +244,11 @@ export function TourStep(p: {
               </>
             )}
           </div>
+          {canAdd && (
+            <button className="btn large imp-add-photo" onClick={addPhoto} disabled={busy}>
+              <Camera size={18} aria-hidden="true" /> Add another photo of this room
+            </button>
+          )}
           {error && <p className="notice warn" role="alert">{error}</p>}
         </div>
       </div>

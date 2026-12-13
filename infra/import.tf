@@ -170,7 +170,7 @@ resource "aws_lambda_function" "import" {
   filename         = var.lambda_zip
   source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
   memory_size      = 1024
-  timeout          = 600 # high-effort reads of up to 10 photos; the API marks a job stale after 660 s
+  timeout          = 600 # high-effort reads of up to 20 photos; the API marks a job stale after 660 s
 
   environment {
     variables = {

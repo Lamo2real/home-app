@@ -60,8 +60,20 @@ measurements → **Use this layout**. The scale line is only asked for when the 
 3. **Photo tour.** For each room, Lumen shows a small plan with a "stand here" dot and an arrow for
    the direction to point, plus one plain sentence, e.g. "Stand in the bedroom doorway. Point at the
    far left corner."
-   - Shots per room: about 2–4 corner-to-corner photos, plus one of the ceiling if lamps are unknown.
-   - Every shot can be skipped or retaken. Progress shows as "Bedroom 2 of 4 · photo 3 of 4".
+   - Shots per room (owner, 2026-12-13: "I would be more willing to take more images"): 6 to 14 by floor area
+     (below 6 m² 6, below 10 m² 8, below 20 m² 10, below 35 m² 12, else 14), plus one for every corner past four,
+     plus one of the ceiling if lamps are unknown. In order: the doorway, every corner (corner to corner), a
+     close-up of each wall ("Stand close to the wall the arrow points at. Take a photo of what is on it, top to
+     bottom.", so built-in wardrobes up to the ceiling, mirrors and shower glass are seen), then across the room
+     from the middle of each wall ("Stand on the dot with your back to the wall. Point at the wall across the
+     room."), then two more close-ups on walls of 3.5 m or more. A 4 × 3 m bedroom gets 10 (+ ceiling), an
+     L-shaped 27 m² room 14 (+ ceiling). `planShots` in `web/src/lib/shot-planner.ts`.
+   - **Add another photo of this room** (on the computer and on `/snap`, at any time in a room) adds one more
+     step at the end of the room ("Take a photo of something the other photos missed, like a cupboard, a mirror
+     or a shelf."), up to 20 photos a room in all (`limits.photosPerRoomRead`). An added photo gets the next shot
+     number after the planned ones, so it goes to the room read with the rest; added from the middle of a room,
+     **Next** goes back to where the owner was.
+   - Every shot can be skipped or retaken. Progress shows as "Bedroom 2 of 4 · photo 3 of 11".
    - The phone camera opens directly (`<input type=file accept=image/* capture=environment>`).
      Computers can pick files instead.
 4. **Lumen fills the rooms.** For each room the AI returns furniture with:
@@ -187,7 +199,8 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
   the app says "The AI isn't switched on in AWS yet".
 - **Cost guards:**
-  - At most 3 plan reads, 30 room reads and 60 photos per scan (the cost guard for one scan).
+  - At most 3 plan reads, 30 room reads and 200 photos per scan (the cost guard for one scan), and 20 photos
+    per room read.
   - A daily budget of AI reads (plan reads + room reads), 40 by default (Terraform
     `import_ai_reads_per_day`, 1–1000, passed to the API as `IMPORT_AI_READS_PER_DAY`). It resets at
     midnight UTC. Creating a scan is free, so opening the import page or starting over never uses the
@@ -199,8 +212,11 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     ceiling on paid reads even if a read keeps failing and is retried in a loop.
   - When the day's reads are used up the UI says so in plain words, with the local time they come back
     ("You've used today's AI reads. More at 01:00."), and "Trace it by hand" still works.
-  - The UI shows "About $1–4 per home scan" before starting (Claude Fable 5.2 at high effort, up to 10
-    photos a room: roughly $0.30–0.60 a room read).
+  - The UI shows "About $2–8 per home scan" before starting (Claude Fable 5.2 at high effort, $8 per million
+    input and $40 per million output tokens; a photo is at most ~4,800 tokens, so 10–20 photos a room is about
+    $0.50–1.40 a room read; 4–8 rooms plus the plan read).
+  - Time: one call may take up to 300 s (`CALL_TIMEOUT_SECONDS`) with one SDK retry (`SDK_MAX_RETRIES`); each
+    call gets at most (time left − 20 s) / 2, so a call and its retry always fit inside the 600 s worker.
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
     page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
@@ -273,11 +289,11 @@ started on the computer (the Mac app or a desktop browser).
   moves on; photos already taken of that room are still read.
 - **What the code can do, and nothing else:** read that one scan's shot list and the small plan (room
   outlines, names and types, wall lines: no lamps, furniture, lights, scenes or settings), ask for upload links
-  for room photos of that scan (one at a time; the scan's 60-photo cap counts), say a photo finished uploading
+  for room photos of that scan (one at a time; the scan's 200-photo cap counts), say a photo finished uploading
   (the API checks it is a JPEG of at most 2048 px with no EXIF, XMP, ICC or comment segments, or deletes it),
   and say where the phone is or that it is done. It cannot read or change the layout, lights, scenes,
   settings, plans, jobs or any other scan, and cannot start an AI read: the computer starts the room reads.
-- **Limits:** 800 calls per code in all (a full tour needs about 300), 20 codes per scan, and API Gateway
+- **Limits:** 1500 calls per code in all (a full tour of 200 photos needs about 800), 20 codes per scan, and API Gateway
   throttles each of the four `/api/snap/*` routes on its own at 5 requests a second (burst 10:
   `snap_rate_limit`, `snap_burst_limit`). The rest of the API keeps its own 20/40. API Gateway's throttle is
   shared by every caller (HTTP APIs have no per-caller limit and cannot take AWS WAF), so a flood of junk
@@ -312,8 +328,9 @@ path, so the query does not change the tab).
   the overview says the AI is on, the photo tour of just that room starts (QR code for the phone on a computer,
   or this device's camera). In the demo, or with the AI off, the page says so and offers the way back.
 - **More photos.** `planRoomTour` (`lib/shot-planner.ts`) plans as many shots as one room read takes
-  (`limits.photosPerRoomRead`, at most 8, the phone's per-room limit): the doorway, every corner, then the
-  ceiling, so the lamps are seen again too. The page says "More photos from different corners give a better
+  (`limits.photosPerRoomRead`, at most 20, the phone's per-room limit): the doorway, every corner, close-ups
+  and across-the-room photos of the walls, then the ceiling, so the lamps are seen again too (17 or so for a
+  4 × 3 m room). **Add another photo of this room** works here too. The page says "More photos from different corners give a better
   result."
 - **One room read**, the same job, review, "Try again" and cost guards as the whole flow. A failed read keeps
   its photos.
@@ -363,9 +380,9 @@ right, `z` down the image (plan y = world z). The web divides by 100 when it mer
 | AI reads (plan + room) per UTC day; reads that fail before any model call give their slot back | 40 (Terraform `import_ai_reads_per_day`) | `429 daily_limit` on plan-read / room-read |
 | Plan reads per scan | 3 | `429 plan_read_limit` |
 | Room reads per scan (retries and repeats of the same photos included) | 30 | `429 room_read_limit` |
-| Photos per scan (upload URLs issued, kind `photo`) | 60 | `429 photo_limit` |
+| Photos per scan (upload URLs issued, kind `photo`) | 200 | `429 photo_limit` |
 | Plan files per scan (kind `plan`) | 3 | `429 plan_limit` |
-| Photos per room read | 1–10 | `400 invalid_request` |
+| Photos per room read | 1–20 | `400 invalid_request` |
 | Upload size | 1 B – 5 MiB, `image/jpeg` only | `413 too_large` / `400 invalid_request` |
 | Upload URL lifetime | 10 minutes | S3 answers 403 after that |
 
@@ -376,11 +393,11 @@ What the import screen needs before it starts.
 ```json
 {
   "aiConnected": true,
-  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 60,
-              "plansPerScan": 3, "photosPerRoomRead": 10, "maxUploadBytes": 5242880 },
+  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 200,
+              "plansPerScan": 3, "photosPerRoomRead": 20, "maxUploadBytes": 5242880 },
   "aiReadsToday": 3,
   "aiReadsResetAt": "2026-12-12T00:00:00.000Z",
-  "costHint": "About $0.05–0.30 per home scan",
+  "costHint": "About $2–8 per home scan",
   "underlay": null
 }
 ```
@@ -468,7 +485,7 @@ accepted plan). The photos are deleted from S3 as soon as the read finishes.
 ```
 
 `ceilingCm` is optional (default 250, 200–500). `202` → `{ "job": Job }`. Errors as for plan-read, with
-`429 room_read_limit` in place of `plan_read_limit` (1–10 `photoIds`). Every room read counts, also a
+`429 room_read_limit` in place of `plan_read_limit` (1–20 `photoIds`). Every room read counts, also a
 second read of the same photos.
 
 ### `GET /api/import/jobs/{jobId}`
@@ -601,8 +618,8 @@ Keeps an uploaded plan as the Plan editor's underlay (tracing works without the 
 ### `POST /api/import/scans/{scanId}/pairing` (owner) → 201
 
 A new phone code for the scan ("Phone camera" above). Body: the tour and the small plan, in metres like the
-layout. `tour`: 1 to 60 rooms, each `{ roomId, shots: [{ kind: "doorway"|"corner"|"ceiling", stand: [x, z],
-look: [x, z], text }] }` (1 to 8 shots a room, 60 in all, `text` at most 200 characters; every `roomId` must be
+layout. `tour`: 1 to 200 rooms, each `{ roomId, shots: [{ kind: "doorway"|"corner"|"closeup"|"wall"|"ceiling",
+stand: [x, z], look: [x, z], text }] }` (1 to 20 shots a room, 200 in all, `text` at most 200 characters; every `roomId` must be
 in `plan.rooms`). `plan`: `{ rooms: [{ id, name, archetype, polygon }], walls: [{ a, b, thickness? }] }`. Any
 other field is dropped. Answer: `{ "pairing": { "code", "status": "waiting", "expiresAt", "at": { "room": 0,
 "shot": 0 }, "done": false, "photos": [] } }`. The code is in this answer only. Errors: `404 no_scan`,
@@ -629,8 +646,8 @@ with `{ "message": "Too Many Requests" }` and no `error`: the phone waits and tr
 |---|---|---|
 | `session` | | `{ tour, plan, at, done, taken: [{ room, shot }], expiresAt, limits: { maxUploadBytes, maxSide: 2048 } }` |
 | `uploads` | `{ bytes }` | `{ upload: { photoId, method: "PUT", url, headers: { "Content-Type": "image/jpeg" }, expiresAt } }`; `413 too_large`, `429 photo_limit` |
-| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour) |
-| `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour) |
+| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour: the room must be on it, the shot one of its planned ones or an added one, below 20) |
+| `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour, as for `photos`) |
 
 ### Notes for the web
 

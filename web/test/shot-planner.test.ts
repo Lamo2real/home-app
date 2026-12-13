@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout, LayoutRoom } from '../../shared/contract';
 import { emptyLayout, pointInPolygon, type Point } from '../src/lib/layout-edit';
-import { corners, doorwayFor, headingDeg, MAX_SHOTS_PER_ROOM, planRoomTour, planShots, planTour, roomWord, shotCount, sideOf } from '../src/lib/shot-planner';
+import {
+  ACROSS_TEXT, canAddPhoto, CLOSE_UP_TEXT, corners, doorwayFor, EXTRA_TEXT, extrasTaken, headingDeg, MAX_PHOTOS, MAX_SHOTS_PER_ROOM, nextShot,
+  PHOTOS_PER_ROOM_READ, planRoomTour, planShots, planTour, roomPhotoIds, roomWord, shotCount, sideOf, withExtras,
+} from '../src/lib/shot-planner';
 
 const rect = (w: number, d: number, x = 0, z = 0): Point[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
 const room = (id: string, poly: Point[], name = 'Bedroom', archetype: LayoutRoom['archetype'] = 'bedroom'): LayoutRoom => ({ id, name, archetype, polygon: poly });
@@ -11,17 +14,55 @@ describe('shot planner', () => {
     expect(corners([[0, 0], [2, 0], [4, 0], [4, 3], [0, 3]])).toEqual([[0, 0], [4, 0], [4, 3], [0, 3]]);
   });
 
-  it('gives small rooms 2 shots, middle 3, large 4', () => {
-    expect(shotCount(4)).toBe(2);
-    expect(shotCount(12)).toBe(3);
-    expect(shotCount(30)).toBe(4);
-    expect(planShots(room('r', rect(2, 2))).length).toBe(2);
-    expect(planShots(room('r', rect(4, 3))).length).toBe(3);
-    expect(planShots(room('r', rect(6, 5))).length).toBe(4);
+  it('gives more photos to bigger rooms and to rooms with more corners', () => {
+    expect([shotCount(4), shotCount(8), shotCount(12), shotCount(30), shotCount(50)]).toEqual([6, 8, 10, 12, 14]);
+    expect(shotCount(27, 6)).toBe(14);
+    expect(shotCount(500, 40)).toBe(MAX_SHOTS_PER_ROOM - 1);
+    expect(planShots(room('r', rect(2, 2))).length).toBe(6);
+    expect(planShots(room('r', rect(4, 3))).length).toBe(10);
+    expect(planShots(room('r', rect(4, 3)), { ceiling: true }).length).toBe(11);
+    expect(planShots(room('r', rect(6, 5))).length).toBe(12);
+  });
+
+  it('a 4 × 3 m room: every corner, a close-up of each wall, then across the room from the long walls', () => {
+    const shots = planShots(room('r', rect(4, 3)));
+    expect(shots.map((s) => s.kind)).toEqual(['corner', 'corner', 'corner', 'corner', 'closeup', 'closeup', 'closeup', 'closeup', 'wall', 'wall']);
+    for (const s of shots) expect(pointInPolygon(s.stand, rect(4, 3))).toBe(true);
+    const close = shots.filter((s) => s.kind === 'closeup');
+    // Close to the wall (1 m at most) and facing it: the arrow ends at the wall.
+    for (const s of close) {
+      expect(Math.hypot(s.look[0] - s.stand[0], s.look[1] - s.stand[1])).toBeLessThanOrEqual(1);
+      expect(Math.min(s.look[0], 4 - s.look[0], s.look[1], 3 - s.look[1])).toBeLessThan(0.1);
+      expect(s.text).toBe(CLOSE_UP_TEXT);
+    }
+    // Across: back to the middle of a 4 m wall, pointing 3 m over to the other one.
+    for (const s of shots.filter((x) => x.kind === 'wall')) {
+      expect(s.stand[0]).toBeCloseTo(2);
+      expect(Math.abs(s.look[1] - s.stand[1])).toBeGreaterThan(2);
+      expect(s.text).toBe(ACROSS_TEXT);
+    }
+  });
+
+  it('an L-shaped room gets more: all six corners and a close-up of all six walls', () => {
+    const l: Point[] = [[0, 0], [6, 0], [6, 3], [3, 3], [3, 6], [0, 6]];
+    const shots = planShots(room('r', l), { ceiling: true });
+    expect(shots.length).toBe(15);
+    expect(shots.filter((s) => s.kind === 'corner').length).toBe(6);
+    expect(shots.filter((s) => s.kind === 'closeup').length).toBe(6);
+    for (const s of shots) expect(pointInPolygon(s.stand, l) || s.kind === 'ceiling' || s.kind === 'corner').toBe(true);
+    for (const s of shots.filter((x) => x.kind === 'closeup')) expect(pointInPolygon(s.stand, l)).toBe(true);
+  });
+
+  it('uses plain words for every shot', () => {
+    expect(CLOSE_UP_TEXT).toBe('Stand close to the wall the arrow points at. Take a photo of what is on it, top to bottom.');
+    for (const s of planShots(room('r', rect(5, 4)), { doorway: [2.5, 3.6], ceiling: true })) {
+      expect(s.text.length).toBeLessThanOrEqual(200);
+      expect(s.text).toMatch(/^Stand /);
+    }
   });
 
   it('stands just inside a corner and points at the opposite corner', () => {
-    const shots = planShots(room('r', rect(6, 5)));
+    const shots = planShots(room('r', rect(6, 5))).filter((s) => s.kind === 'corner');
     for (const s of shots) {
       expect(s.kind).toBe('corner');
       expect(pointInPolygon(s.stand, rect(6, 5))).toBe(true);
@@ -41,7 +82,7 @@ describe('shot planner', () => {
     expect(shots[0]!.kind).toBe('doorway');
     expect(shots[0]!.stand).toEqual([2, 2.7]);
     expect(shots[0]!.text).toMatch(/^Stand in the bedroom doorway\. Point at the far (left|right) corner\.$/);
-    expect(shots.length).toBe(3);
+    expect(shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'closeup', 'closeup', 'closeup', 'closeup', 'wall']);
   });
 
   it('adds a ceiling photo when the lamps are unknown', () => {
@@ -83,18 +124,20 @@ describe('shot planner', () => {
     expect(doorwayFor(w, w.rooms[0]!)).toBeNull();
   });
 
-  it('plans a tour for every room, never more than 60 photos, and points the arrow', () => {
+  it('plans a tour for every room, never more than 200 photos, and points the arrow', () => {
+    expect(MAX_PHOTOS).toBe(200);
     const rooms = Array.from({ length: 20 }, (_, i) => room(`r${i}`, rect(6, 5, i * 7)));
     const tour = planTour({ ...emptyLayout(), rooms });
     const total = tour.reduce((n, r) => n + r.shots.length, 0);
-    expect(total).toBe(60);
+    expect(total).toBe(200);
+    expect(tour.every((r) => r.shots.length <= MAX_SHOTS_PER_ROOM)).toBe(true);
     // A room with a lamp gets no ceiling photo.
     const one = planTour({ ...emptyLayout(), rooms: [rooms[0]!], fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'r0', position: [1, 2.5, 1] }] });
     expect(one[0]!.shots.some((s) => s.kind === 'ceiling')).toBe(false);
     expect(headingDeg({ kind: 'corner', stand: [0, 0], look: [1, 1], text: '' })).toBeCloseTo(45);
   });
 
-  it('plans a retake of one room with as many photos as one read takes: doorway, every corner, the ceiling', () => {
+  it('plans a retake of one room with as many photos as one read takes (20 at most), the ceiling last', () => {
     const l: HomeLayout = {
       ...emptyLayout(),
       walls: [{ a: [0, 3], b: [4, 3], thickness: 0.12, openings: [{ kind: 'door', at: 1, width: 0.9 }] }],
@@ -102,14 +145,62 @@ describe('shot planner', () => {
       // A lamp is already there: the retake still photographs the ceiling, so the lamps are seen again.
       fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'a', position: [2, 2.5, 1.5] }],
     };
-    const [t, ...rest] = planRoomTour(l, 'a', 6);
+    const [t, ...rest] = planRoomTour(l, 'a', PHOTOS_PER_ROOM_READ);
     expect(rest).toEqual([]);
     expect(t!.roomId).toBe('a');
-    expect(t!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'ceiling']);
+    // Doorway, 4 corners, 4 close-ups, 4 across, 4 more close-ups at the ends of the two 4 m walls, the ceiling.
+    expect(t!.shots.length).toBe(18);
+    expect(t!.shots[0]!.kind).toBe('doorway');
+    expect(t!.shots.at(-1)!.kind).toBe('ceiling');
+    expect(t!.shots.filter((s) => s.kind === 'closeup').length).toBe(8);
+    expect(planRoomTour(l, 'a', 6)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'ceiling']);
     // Fewer allowed: the first ones, the ceiling last.
     expect(planRoomTour(l, 'a', 3)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'ceiling']);
     // Never more than the phone takes for one room, and nothing for a room that is not there.
+    expect(MAX_SHOTS_PER_ROOM).toBe(20);
+    const big: HomeLayout = { ...l, rooms: [room('big', [[0, 0], [12, 0], [12, 4], [8, 4], [8, 9], [4, 9], [4, 4], [0, 4]])] };
+    expect(planRoomTour(big, 'big', 50)[0]!.shots.length).toBe(MAX_SHOTS_PER_ROOM);
     expect(planRoomTour(l, 'b', 50)[0]!.shots.length).toBeLessThanOrEqual(MAX_SHOTS_PER_ROOM);
     expect(planRoomTour(l, 'gone', 6)).toEqual([]);
+  });
+
+  describe('added photos ("Add another photo of this room")', () => {
+    const planned = planShots(room('r', rect(4, 3)));
+
+    it('adds steps at the end, never past the cap, the planned ones kept', () => {
+      const two = withExtras(planned, 2, room('r', rect(4, 3)));
+      expect(two.length).toBe(12);
+      expect(two.slice(0, 10)).toEqual(planned);
+      expect(two[10]).toEqual({ kind: 'extra', stand: [2, 1.5], look: [2, 1.5], text: EXTRA_TEXT });
+      expect(withExtras(planned, 50, room('r', rect(4, 3))).length).toBe(MAX_SHOTS_PER_ROOM);
+      expect(withExtras(planned, 5, room('r', rect(4, 3)), 12).length).toBe(12);
+      expect(withExtras(planned, 0, room('r', rect(4, 3)))).toBe(planned);
+      expect(canAddPhoto(19)).toBe(true);
+      expect(canAddPhoto(20)).toBe(false);
+      expect(canAddPhoto(6, 6)).toBe(false);
+    });
+
+    it('counts added photos already saved (the phone after a reload)', () => {
+      expect(extrasTaken(['0:0', '0:3', '1:12', '0:11'], 0, 10)).toBe(2);
+      expect(extrasTaken(['0:0', '0:3'], 0, 10)).toBe(0);
+      expect(extrasTaken(['1:12'], 1, 10)).toBe(3);
+      expect(extrasTaken([], 0, 10)).toBe(0);
+    });
+
+    it('sends every photo of the room to its read, the added ones last', () => {
+      const taken = { '0:0': { photoId: 'a' }, '0:2': { photoId: 'b' }, '0:10': { photoId: 'x' }, '0:11': { photoId: 'y' }, '1:0': { photoId: 'other' } };
+      expect(roomPhotoIds(taken, 0, MAX_SHOTS_PER_ROOM)).toEqual(['a', 'b', 'x', 'y']);
+      expect(roomPhotoIds(taken, 1, MAX_SHOTS_PER_ROOM)).toEqual(['other']);
+    });
+
+    it('goes on through the planned shots, passes over added ones already taken, and comes back after one added mid-room', () => {
+      const has = (set: number[]) => (i: number) => set.includes(i);
+      expect(nextShot(3, 10, 10, has([]))).toBe(4);
+      expect(nextShot(9, 10, 10, has([]))).toBeNull();
+      expect(nextShot(4, 10, 10, has([5, 6]))).toBe(5); // planned ones are never passed over
+      expect(nextShot(9, 12, 10, has([10]))).toBe(11);
+      expect(nextShot(9, 12, 10, has([10, 11]))).toBeNull();
+      expect(nextShot(10, 11, 10, has([10]), 3)).toBe(3); // added from shot 4: back to it
+    });
   });
 });

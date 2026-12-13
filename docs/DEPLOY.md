@@ -174,21 +174,21 @@ account, no API key, no secret, and it is billed on the AWS bill (docs/LAYOUT-IM
    slot, it only forgets it (a `removed` block in `infra/import.tf`). The slot never held a key; an admin
    can delete it once with `aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1`.
    (Done on 2026-12-11: the boundary already allows Bedrock.)
-2. **Switch the two models on, once** (AWS console, signed in as the admin): in commercial regions Bedrock
+2. **Switch the model on, once** (AWS console, signed in as the admin): in commercial regions Bedrock
    has no access request to submit any more (the old **Model access** page is for GovCloud only). A
    model is switched on the first time someone invokes it: Bedrock then starts its AWS Marketplace
    subscription in the background. That works only if whoever makes that first call has
    `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`.
    The worker role deliberately has none of them (only `bedrock:InvokeModel`), so the worker cannot
-   switch the models on itself and the admin has to make the first call:
-   - Bedrock console → region **Europe (Stockholm) eu-north-1** → **Model catalog** → **Claude Sonnet 5.5**
-     → open it in the playground and run one short prompt. Then the same for **Claude Opus 5.5**.
+   switch the model on itself and the admin has to make the first call:
+   - Bedrock console → region **Europe (Stockholm) eu-north-1** → **Model catalog** → **Claude Fable 5.2**
+     → open it in the playground and run one short prompt. Every read (primary and escalation) uses it.
    - The account needs a valid payment method for AWS Marketplace purchases. No use-case form is needed:
      Anthropic's first-time-use form applies only to models older than Claude Opus 4.7.
    - By invoking a third-party model for the first time you accept its end user licence agreement
      (AWS Service Terms, Serverless Third-Party Model License Agreements).
-   - Command-line alternative (admin + MFA, AWS CLI 2.27.42 or later), per model, with the foundation
-     model id (the profile id without `eu.`, e.g. `anthropic.claude-sonnet-5-5`):
+   - Command-line alternative (admin + MFA, AWS CLI 2.27.42 or later), with the foundation model id (the
+     profile id without `eu.`: `anthropic.claude-fable-5-2`):
      `aws bedrock list-foundation-model-agreement-offers --model-id <id> --region eu-north-1`, then
      `aws bedrock create-foundation-model-agreement --model-id <id> --offer-token <token> --region eu-north-1`.
    - Check with `aws bedrock get-foundation-model-availability --model-id <id> --region eu-north-1`:
@@ -198,7 +198,7 @@ account, no API key, no secret, and it is billed on the AWS bill (docs/LAYOUT-IM
      agreement is `PENDING`). If the status is `AVAILABLE`, the region offers the model and calls are
      still refused, AWS says some models need extra account-level access: contact AWS Sales.
 
-Until both are done the import screen says "The AI isn't switched on in AWS yet" and tracing over the plan
+Until that is done the import screen says "The AI isn't switched on in AWS yet" and tracing over the plan
 still works. After a refusal the app waits 10 minutes before it tries Bedrock again, on top of AWS's own
 few minutes after the models are switched on. The model ids are
 Terraform variables (`bedrock_primary_model`, `bedrock_escalation_model`, EU inference profiles only).
@@ -234,7 +234,7 @@ self sign-up.
 | Item | Estimate |
 | --- | --- |
 | Secrets Manager, 2 secrets | ~$0.80 |
-| Claude on Amazon Bedrock (floor-plan import, pay per token, EU inference profiles) | $0 when unused; about $0.05–0.30 per home scan |
+| Claude on Amazon Bedrock (floor-plan import, pay per token, EU inference profiles) | $0 when unused; about $2–8 per home scan |
 | CloudFront, S3, Lambda, API Gateway, DynamoDB (a few thousand requests a day) | well under $1, mostly free tier |
 | Cognito Essentials (a handful of users) | $0 (first 10,000 MAU free) |
 | CloudWatch logs (30-day retention) | cents |

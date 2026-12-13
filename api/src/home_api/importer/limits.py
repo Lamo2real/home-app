@@ -10,17 +10,20 @@ AI_READS_PER_DAY_RANGE = (1, 1000)
 PLAN_READS_PER_SCAN = 3
 # Room reads (each up to 3 AI calls) per scan, retries included: one per room for a big home, plus room to retry.
 ROOM_READS_PER_SCAN = 30
-PHOTOS_PER_SCAN = 60
+PHOTOS_PER_SCAN = 200
 PLANS_PER_SCAN = 3
-# Up to 10 photos of one room per read: enough to see every wall, corner and built-in from several spots.
-PHOTOS_PER_ROOM_READ = 10
+# Up to 20 photos of one room per read (the owner would rather take more photos for a truer room): every corner,
+# a close-up of each wall top to bottom, across the room from each wall, and the owner's own added photos.
+PHOTOS_PER_ROOM_READ = 20
 FILES_PER_UPLOAD_CALL = 10
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 UPLOAD_URL_SECONDS = 600
 UNDERLAY_URL_SECONDS = 900
 SCAN_TTL_SECONDS = 30 * 24 * 3600
-# Claude Fable 5.2 at high effort, up to 10 photos a room: roughly $0.30-0.60 a room read, a few rooms a home.
-COST_HINT = "About $1\u20134 per home scan"  # en dash, as the UI shows it
+# Claude Fable 5.2 ($8 per million input tokens, $40 per million output). A photo is at most ~4,800 tokens, so a
+# room read of 10-20 photos is ~50-100k tokens in ($0.40-0.80) and up to ~16k out, thinking included ($0.20-0.60):
+# about $0.50-1.40 a read. 4-8 rooms plus a plan read ($0.15-0.30) is about $2-8 a home, retries not counted.
+COST_HINT = "About $2\u20138 per home scan"  # en dash, as the UI shows it
 
 # The AI: Claude on Amazon Bedrock, through the EU cross-region inference profiles (requests stay in EU
 # regions). Claude Fable 5.2, Anthropic's most capable model, for every read (owner decision 2026-12-13): the
@@ -40,9 +43,11 @@ AI_OFF_RECHECK_SECONDS = 600
 MAX_OUTPUT_TOKENS = 16_000
 # High effort: the room reads must be accurate (built-ins, mirrors, shower screens, true sizes).
 EFFORT = "high"
-# Per-call HTTP timeout ceiling (seconds). The worker also keeps every call inside its own 10-minute limit.
-CALL_TIMEOUT_SECONDS = 240.0
-SDK_MAX_RETRIES = 2
+# Per-call HTTP timeout ceiling (seconds): one high-effort answer on 20 photos can take minutes. ai.read gives
+# each call at most (time left - WORKER_RESERVE_SECONDS) / (SDK_MAX_RETRIES + 1), so with a fresh 600 s worker
+# a call gets 290 s and its one SDK retry another 290 s: both fit inside the worker's 10-minute limit.
+CALL_TIMEOUT_SECONDS = 300.0
+SDK_MAX_RETRIES = 1
 # A job still queued or running this long after its last update has lost its worker (the worker stops at 600 s):
 # it is marked failed (`worker_timeout`); its daily read is given back only if it was never picked up (still queued).
 JOB_STALE_SECONDS = 660

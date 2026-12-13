@@ -72,6 +72,8 @@ describe('phone camera: rooms to read', () => {
     const name = (id: string) => (id === 'r1' ? 'Living room' : "Emma's room");
     expect(phoneProgress({ at: { room: 1, shot: 1 } }, TOUR, name)).toBe("Emma's room · room 2 of 2 · photo 2 of 2");
     expect(phoneProgress({ at: { room: 5, shot: 0 } }, TOUR, name)).toBe('');
+    // On a photo the owner added past the planned ones.
+    expect(phoneProgress({ at: { room: 1, shot: 3 } }, TOUR, name)).toBe("Emma's room · room 2 of 2 · photo 4 of 4");
   });
 });
 

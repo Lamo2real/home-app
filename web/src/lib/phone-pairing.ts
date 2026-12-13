@@ -114,11 +114,13 @@ export function roomsToRead(view: Pick<PairingView, 'at' | 'done' | 'photos'>, t
   return out;
 }
 
-/** "Living room · room 1 of 2 · photo 2 of 5", from where the phone is. */
+/** "Living room · room 1 of 2 · photo 2 of 5", from where the phone is (an added photo counts on the end). */
 export function phoneProgress(view: Pick<PairingView, 'at'>, tour: RoomShots[], name: (roomId: string) => string): string {
   const room = tour[view.at.room];
   if (!room) return '';
-  return `${name(room.roomId)} · room ${view.at.room + 1} of ${tour.length} · photo ${Math.min(view.at.shot + 1, room.shots.length)} of ${room.shots.length}`;
+  // Past the planned shots: the phone is on a photo the owner added.
+  const count = Math.max(room.shots.length, view.at.shot + 1);
+  return `${name(room.roomId)} · room ${view.at.room + 1} of ${tour.length} · photo ${view.at.shot + 1} of ${count}`;
 }
 
 // ---------- the QR code (drawn here: no outside service) ----------

@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import pytest
 
 from home_api.importer import limits, pairing, photos
+from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
 from home_api.routes.snap import jpeg_metadata
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, call, event
@@ -164,6 +165,25 @@ def test_stop_keeps_the_photos_and_the_place_for_the_next_code(svc: Services) ->
     assert out["at"] == {"room": 0, "shot": 2} and out["taken"] == [{"room": 0, "shot": 0}, {"room": 0, "shot": 1}]
 
 
+def test_photos_added_after_the_planned_shots_are_kept_with_their_room(svc: Services) -> None:
+    """ "Add another photo of this room": the phone sends shots past the planned ones, up to MAX_SHOTS_PER_ROOM."""
+    scan_id = new_scan()
+    code = pair(scan_id)["code"]  # rooms with 3 and 2 shots
+    planned = phone_photo(svc, scan_id, code, 0, 2)
+    added = [phone_photo(svc, scan_id, code, 0, n) for n in (3, MAX_SHOTS_PER_ROOM - 1)]
+    assert snap("progress", code, room=0, shot=MAX_SHOTS_PER_ROOM - 1)[0] == 200
+    _, view = owner_view(scan_id)
+    assert [(p["room"], p["shot"], p["photoId"]) for p in view["pairing"]["photos"]] == [
+        (0, 2, planned),
+        (0, 3, added[0]),
+        (0, MAX_SHOTS_PER_ROOM - 1, added[1]),
+    ]
+    assert view["pairing"]["at"] == {"room": 0, "shot": MAX_SHOTS_PER_ROOM - 1}
+    _, out = snap("session", code)
+    assert {"room": 0, "shot": 3} in out["taken"]
+    assert MAX_SHOTS_PER_ROOM == 20 == limits.PHOTOS_PER_ROOM_READ
+
+
 def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: Any) -> None:
     scan_id = new_scan()
     pair(scan_id)
@@ -305,7 +325,8 @@ def test_photos_and_places_must_be_real(svc: Services) -> None:
     code = pair(scan_id)["code"]  # rooms with 3 and 2 shots
     status, out = snap("photos", code, photoId="p_0000000000000000", room=0, shot=0)
     assert (status, out["error"]["code"]) == (404, "no_photo")
-    for room, shot_no in ((2, 0), (1, 2), (0, 3)):
+    # Past the planned shots is an added photo ("Add another photo of this room"), up to MAX_SHOTS_PER_ROOM a room.
+    for room, shot_no in ((2, 0), (0, MAX_SHOTS_PER_ROOM), (1, MAX_SHOTS_PER_ROOM)):
         assert snap("photos", code, photoId="p_0000000000000000", room=room, shot=shot_no)[0] == 400
         assert snap("progress", code, room=room, shot=shot_no)[0] == 400
     assert snap("progress", code, room=-1, shot=0)[0] == 400
@@ -323,8 +344,13 @@ def test_tour_validation(svc: Services) -> None:
     bad_room = tour_body()
     bad_room["tour"][0]["roomId"] = "nope"
     assert post(bad_room)[0] == 400
-    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 8} for _ in range(8)]}
-    assert post(too_many)[0] == 400  # 64 photos > 60
+    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(11)]}
+    assert post(too_many)[0] == 400  # 220 photos > 200
+    one_room = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * (MAX_SHOTS_PER_ROOM + 1)}]}
+    assert post(one_room)[0] == 400  # 21 shots in one room
+    kinds = {**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": k} for k in ("closeup", "wall")]}]}
+    assert post(kinds)[0] == 201
+    assert post({**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": "extra"}]}]})[0] == 400
     assert post({**tour_body(), "tour": []})[0] == 400
     long_text = tour_body()
     long_text["tour"][0]["shots"][0]["text"] = "x" * 201
