@@ -858,6 +858,9 @@ export async function createHouse(
   // ---------- pointer: taps select, presses on furniture in edit mode drag it ----------
 
   const TAP_SLOP = 6;
+  /** When the finger or button actually went down or up, not when this busy page got to it: a slow frame
+   *  between the two must not turn a quick tap into a long press. */
+  const eventTime = (e: Event) => (e.timeStamp > 0 ? e.timeStamp : performance.now());
   /** Two taps on one room this close in time (ms) and space (px) walk into it. */
   const DOUBLE_MS = 400, DOUBLE_PX = 30;
   let lastTap: { x: number; y: number; t: number; room: string } | null = null;
@@ -872,12 +875,12 @@ export async function createHouse(
       // Walking: a drag looks around, a tap turns a lamp on or off. Any finger: the other thumb may be
       // on the stick (the primary pointer then), and you look with this one.
       if (walkDrag) return;
-      walkDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false };
+      walkDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: eventTime(e), moved: false };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       return;
     }
     if (!e.isPrimary) return;
-    down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    down = { x: e.clientX, y: e.clientY, t: eventTime(e), id: e.pointerId };
     if (!editMode || dragging || e.button > 0) return;
     const ref = pick(e.clientX, e.clientY);
     if (ref?.kind !== 'furniture') return;
@@ -908,7 +911,7 @@ export async function createHouse(
     if (wd && e.pointerId === wd.pointerId) {
       walkDrag = null;
       try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
-      if (wd.moved || performance.now() - wd.t > 600 || !walkState) return;
+      if (wd.moved || eventTime(e) - wd.t > 600 || !walkState) return;
       const id = fixtureUnder(e.clientX, e.clientY);
       if (id) emit('select', { kind: 'fixture', id });
       return;
@@ -922,7 +925,7 @@ export async function createHouse(
     }
     if (!down || e.pointerId !== down.id) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    const quick = performance.now() - down.t < 600;
+    const quick = eventTime(e) - down.t < 600;
     down = null;
     if (moved > TAP_SLOP || !quick) return;
     const o = hitTagged(e.clientX, e.clientY);
@@ -933,7 +936,7 @@ export async function createHouse(
       : kind === 'furniture' ? (o!.userData.roomId as string | undefined) ?? null
       : kind === 'fixture' ? model.layout.fixtures.find((f) => f.id === id)?.roomId ?? null
       : null;
-    const t = performance.now();
+    const t = eventTime(e);
     if (!editMode && room && lastTap && lastTap.room === room && t - lastTap.t < DOUBLE_MS
       && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_PX) {
       lastTap = null;

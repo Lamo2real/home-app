@@ -61,6 +61,10 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await doubleTap(page, await livingFloor(page), phone);
   await expect(page.locator('.walk-room')).toHaveText('Living room');
   await expect(page.getByRole('button', { name: 'Leave and see the whole room' })).toBeVisible();
+  // The hint shows for 6 s; a slow CI machine may get here after it has gone, and "?" brings it back.
+  const help = page.getByRole('button', { name: 'How to walk around' });
+  await expect(page.locator('.walk-hint').or(help)).toBeVisible();
+  if (await help.isVisible()) await help.click();
   await expect(page.locator('.walk-hint')).toContainText(phone ? 'Drag to look around' : 'W A S D to walk');
   await expect(page.locator('.overlay')).toBeHidden();
   await expect(page.locator('.walk-stick')).toHaveCount(phone ? 1 : 0);
