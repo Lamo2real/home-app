@@ -76,6 +76,8 @@ export type House = {
   placeForTests(pos: [number, number], yaw: number, pitch: number): void;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
+  /** Tests: a frame is booked (something is still moving). */
+  readonly drawing: boolean;
   dispose(): void;
 };
 
@@ -1078,6 +1080,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
+    get drawing() { return raf !== 0; },
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);

@@ -45,8 +45,9 @@ export async function settled(page: Page, quietMs = 600) {
   let last = -1;
   let since = Date.now();
   await expect.poll(async () => {
-    const f = await page.evaluate(() => window.__lumen!.frames());
-    if (f !== last) { last = f; since = Date.now(); }
+    // A slow machine can take longer than `quietMs` to draw one frame: a booked frame is not quiet yet.
+    const [f, drawing] = await page.evaluate(() => [window.__lumen!.frames(), !!window.__lumen!.house?.drawing] as const);
+    if (f !== last || drawing) { last = f; since = Date.now(); }
     return Date.now() - since;
   }, { timeout: 20_000, intervals: [100] }).toBeGreaterThanOrEqual(quietMs);
 }

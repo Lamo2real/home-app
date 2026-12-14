@@ -595,6 +595,7 @@ house.look(dx: number, dy: number): void;          // screen pixels, as a drag m
 readonly walking: boolean;
 readonly walkSpot: { pos: [x, z], yaw, pitch, roomId } | null;  // where you stand (plan metres)
 house.placeForTests(pos: [x, z], yaw, pitch): void;            // tests only
+readonly drawing: boolean;                                      // tests: a frame is booked, something still moves
 house.on('walk',  ({ on: boolean, roomId: string | null }) => {});  // in, out, or into another room
 house.on('aim',   ({ fixtureId: string | null }) => {});            // the lamp under the centre dot
 ```
