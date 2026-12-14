@@ -1,0 +1,280 @@
+/**
+ * Walking inside a room (docs/WALK.md): where you start, how far a step goes, what is in the way.
+ * Pure, so vitest covers it; the engine (engine/index.ts) moves the camera with it.
+ *
+ * Plan coordinates are metres, x right and z down the plan (CONTRACT §5). The camera looks along
+ * -z at yaw 0, and yaw turns it to the left (three.js rotation.y).
+ */
+import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
+import { catalogItem, defaultShade, UNKNOWN_FURNITURE_SIZE } from './catalog';
+
+export type P = [number, number];
+
+/** Half the width of a floor lamp's foot, m. */
+const FLOOR_LAMP_FOOT = 0.16;
+
+export const WALK = {
+  /** Eyes above the floor, m. */
+  eye: 1.6,
+  /** How close the eye may come to a wall or a piece of furniture, m. */
+  radius: 0.22,
+  /** m/s walking, and with Shift or the stick pushed all the way. */
+  speed: 1.4,
+  run: 2.8,
+  /** Turning with the arrow keys or Q and E, radians per second. */
+  turn: 1.8,
+  /** Looking up or down stops this far from level. */
+  pitchMax: (80 * Math.PI) / 180,
+  /** Radians the view turns per screen pixel of mouse or finger. */
+  lookPerPx: 0.0032,
+  /** Vertical field of view while walking, degrees. */
+  fov: 70,
+  /** Furniture lower than this is walked over (a rug). */
+  stepOver: 0.15,
+  /** Furniture that starts higher than this is walked under (a TV on the wall, a shelf, a mirror). */
+  headroom: 0.5,
+} as const;
+
+/** A wall piece between doors: a line with a half thickness. */
+export type Seg = { a: P; b: P; r: number };
+/** A piece of furniture's footprint: centre, half width and depth, and its turn. */
+export type Footprint = { c: P; hw: number; hd: number; cos: number; sin: number };
+export type WalkWorld = { segs: Seg[]; boxes: Footprint[]; rooms: LayoutRoom[] };
+export type WalkInput = { forward: number; right: number; turn?: number; run?: boolean };
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const finiteP = (p: unknown): p is P => Array.isArray(p) && finite(p[0]) && finite(p[1]);
+const DEG = Math.PI / 180;
+
+/** What is in the way: wall pieces (doors cut out of them; windows block) and furniture that stands on the floor. */
+export function walkWorld(layout: HomeLayout): WalkWorld {
+  const segs: Seg[] = [];
+  for (const w of layout.walls ?? []) {
+    if (!finiteP(w.a) || !finiteP(w.b)) continue;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len <= 1e-3) continue;
+    const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : 0.12) / 2;
+    const ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
+    const doors = (w.openings ?? [])
+      .filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width) && o.width > 0)
+      .map((o) => [Math.max(0, o.at - o.width / 2), Math.min(len, o.at + o.width / 2)] as const)
+      .sort((p, q) => p[0] - q[0]);
+    let from = 0;
+    const piece = (t0: number, t1: number) => {
+      if (t1 - t0 <= 1e-3) return;
+      segs.push({ a: [w.a[0] + ux * t0, w.a[1] + uz * t0], b: [w.a[0] + ux * t1, w.a[1] + uz * t1], r });
+    };
+    for (const [d0, d1] of doors) { piece(from, d0); from = Math.max(from, d1); }
+    piece(from, len);
+  }
+  const boxes: Footprint[] = [];
+  for (const f of layout.furniture ?? []) {
+    const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+    const [w, h, d] = size;
+    const [x, y, z] = f.position ?? [NaN, 0, NaN];
+    if (!finite(x) || !finite(z) || !finite(w) || !finite(h) || !finite(d)) continue;
+    const base = finite(y) ? y : 0;
+    if (h < WALK.stepOver || base > WALK.headroom) continue;
+    const a = (finite(f.rotation) ? f.rotation : 0) * DEG;
+    boxes.push({ c: [x, z], hw: Math.abs(w) / 2, hd: Math.abs(d) / 2, cos: Math.cos(a), sin: Math.sin(a) });
+  }
+  // Floor lamps stand in the way too (a table lamp sits on furniture that already does): the wider of
+  // the shade and the foot.
+  for (const f of layout.fixtures ?? []) {
+    if (f.kind !== 'floor_lamp') continue;
+    const [x, , z] = f.position ?? [NaN, 0, NaN];
+    if (!finite(x) || !finite(z)) continue;
+    const shade = f.shade === undefined ? defaultShade('floor_lamp') : f.shade;
+    const r = Math.max(FLOOR_LAMP_FOOT, finite(shade?.diameter) ? shade!.diameter / 2 : 0);
+    boxes.push({ c: [x, z], hw: r, hd: r, cos: 1, sin: 0 });
+  }
+  const rooms = (layout.rooms ?? []).filter((r) => (r.polygon ?? []).filter(finiteP).length >= 3);
+  return { segs, boxes, rooms };
+}
+
+export function inPolygon(p: P, poly: P[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!, [xj, zj] = poly[j]!;
+    if ((zi > p[1]) !== (zj > p[1]) && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The room you are standing in, or null between rooms (in a door, outside). */
+export function roomAt(world: WalkWorld, p: P): string | null {
+  for (const r of world.rooms) if (inPolygon(p, r.polygon)) return r.id;
+  return null;
+}
+
+/** Closest point to p on segment ab. */
+function closest(p: P, a: P, b: P): P {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0;
+  return [a[0] + t * dx, a[1] + t * dz];
+}
+
+/** A furniture footprint in its own frame: rotation.y = a turns local (lx, lz) to (lx·cos + lz·sin, −lx·sin + lz·cos). */
+function toLocal(p: P, b: Footprint): P {
+  const dx = p[0] - b.c[0], dz = p[1] - b.c[1];
+  return [dx * b.cos - dz * b.sin, dx * b.sin + dz * b.cos];
+}
+function toWorld(l: P, b: Footprint): P {
+  return [b.c[0] + l[0] * b.cos + l[1] * b.sin, b.c[1] - l[0] * b.sin + l[1] * b.cos];
+}
+
+/** p moved the least distance so that nothing is closer than the radius; a few passes settle corners. */
+export function pushOut(world: WalkWorld, p: P, radius: number = WALK.radius): P {
+  let [x, z] = p;
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const s of world.segs) {
+      const q = closest([x, z], s.a, s.b);
+      const dx = x - q[0], dz = z - q[1];
+      const d = Math.hypot(dx, dz), min = s.r + radius;
+      if (d >= min) continue;
+      if (d > 1e-9) { x = q[0] + (dx / d) * min; z = q[1] + (dz / d) * min; }
+      else {
+        // Standing exactly on the wall's line: step off along its normal.
+        const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1;
+        x = q[0] - ((s.b[1] - s.a[1]) / len) * min; z = q[1] + ((s.b[0] - s.a[0]) / len) * min;
+      }
+      moved = true;
+    }
+    for (const b of world.boxes) {
+      const [lx, lz] = toLocal([x, z], b);
+      const cx = Math.max(-b.hw, Math.min(b.hw, lx)), cz = Math.max(-b.hd, Math.min(b.hd, lz));
+      const dx = lx - cx, dz = lz - cz;
+      const d = Math.hypot(dx, dz);
+      if (d >= radius) continue;
+      let nl: P;
+      if (d > 1e-9) nl = [cx + (dx / d) * radius, cz + (dz / d) * radius];
+      else {
+        // Inside the footprint: out through the nearest side.
+        const ex = b.hw - Math.abs(lx), ez = b.hd - Math.abs(lz);
+        nl = ex < ez ? [Math.sign(lx || 1) * (b.hw + radius), lz] : [lx, Math.sign(lz || 1) * (b.hd + radius)];
+      }
+      [x, z] = toWorld(nl, b);
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return [x, z];
+}
+
+/** Nothing closer than the radius (a small tolerance for rounding). */
+export function isFree(world: WalkWorld, p: P, radius: number = WALK.radius): boolean {
+  const q = pushOut(world, p, radius);
+  return Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-4;
+}
+
+/**
+ * One step of walking. `dt` in seconds, capped so a stalled frame never jumps through a wall; the
+ * move is split so no part of it is longer than half the radius.
+ */
+export function step(world: WalkWorld, pos: P, yaw: number, input: WalkInput, dt: number): P {
+  const t = Math.min(Math.max(dt, 0), 0.1);
+  let f = finite(input.forward) ? input.forward : 0, r = finite(input.right) ? input.right : 0;
+  const m = Math.hypot(f, r);
+  if (m < 1e-3 || t === 0) return pos;
+  if (m > 1) { f /= m; r /= m; }
+  const speed = input.run ? WALK.run : WALK.speed;
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  // Forward is -z at yaw 0; right is +x.
+  const vx = (-sin * f + cos * r) * speed * t;
+  const vz = (-cos * f - sin * r) * speed * t;
+  const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) / (WALK.radius / 2)));
+  let p: P = pos;
+  for (let i = 0; i < n; i++) p = pushOut(world, [p[0] + vx / n, p[1] + vz / n]);
+  return p;
+}
+
+export function clampPitch(pitch: number): number {
+  return Math.max(-WALK.pitchMax, Math.min(WALK.pitchMax, finite(pitch) ? pitch : 0));
+}
+
+/** The yaw that looks from `from` towards `to`. */
+export function yawTowards(from: P, to: P): number {
+  return Math.atan2(-(to[0] - from[0]), -(to[1] - from[1]));
+}
+
+function bbox(poly: P[]) {
+  const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
+/** A free point inside the room, as near `want` as a 10 cm grid finds, or null when there is none. */
+function nearestFree(world: WalkWorld, poly: P[], want: P): P | null {
+  const b = bbox(poly);
+  let best: P | null = null, bestD = Infinity;
+  const stepM = 0.1;
+  for (let x = b.x0 + stepM / 2; x < b.x1; x += stepM) {
+    for (let z = b.z0 + stepM / 2; z < b.z1; z += stepM) {
+      const d = Math.hypot(x - want[0], z - want[1]);
+      if (d >= bestD) continue;
+      const p: P = [x, z];
+      if (inPolygon(p, poly) && isFree(world, p)) { best = p; bestD = d; }
+    }
+  }
+  return best;
+}
+
+/** How far you can walk straight ahead before something is in the way (up to `max`), m. */
+export function clearance(world: WalkWorld, pos: P, yaw: number, max: number): number {
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  for (let d = 0.1; d <= max; d += 0.1) {
+    if (!isFree(world, [pos[0] + fx * d, pos[1] + fz * d])) return d - 0.1;
+  }
+  return max;
+}
+
+/**
+ * Where you stand when you walk in, and which way you face: at the tapped point (or the room's
+ * middle), moved to the nearest free spot inside the room. A tap faces you towards the room's middle,
+ * the middle along the room's long side; either way never straight at something within reach. Null: no such room,
+ * or nowhere to stand in it.
+ */
+export function startSpot(world: WalkWorld, roomId: string, at?: P | null): { pos: P; yaw: number } | null {
+  const room = world.rooms.find((r) => r.id === roomId);
+  if (!room) return null;
+  const poly = room.polygon.filter(finiteP);
+  const b = bbox(poly);
+  const mid: P = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+  const want: P = at && finiteP(at) && inPolygon(at, poly) ? at : mid;
+  let pos = pushOut(world, want);
+  if (!inPolygon(pos, poly) || !isFree(world, pos)) {
+    const found = nearestFree(world, poly, want);
+    if (!found) return null;
+    pos = found;
+  }
+  // Face the way with the most room to walk: towards the middle after a tap, else along the room's
+  // long side, unless something (the back of a sofa) is right in front of you.
+  const long: P = b.x1 - b.x0 >= b.z1 - b.z0 ? [1, 0] : [0, 1];
+  const toMid = at && Math.hypot(mid[0] - pos[0], mid[1] - pos[1]) > 0.6 ? yawTowards(pos, mid) : null;
+  let yaw = 0, best = -Infinity;
+  for (let i = 0; i < 16; i++) {
+    const y = (i / 16) * Math.PI * 2 - Math.PI;
+    const fx = -Math.sin(y), fz = -Math.cos(y);
+    const room = Math.min(clearance(world, pos, y, 6), 4);
+    const bonus = toMid !== null ? Math.cos(y - toMid) * 1.5 : Math.abs(fx * long[0] + fz * long[1]) * 0.6;
+    const score = room + bonus;
+    if (score > best + 1e-9) { best = score; yaw = y; }
+  }
+  if (toMid !== null && clearance(world, pos, toMid, 6) >= 1.2) yaw = toMid;
+  return { pos, yaw };
+}
+
+/** Keys held while walking, as a walk input. Arrow left and right, Q and E turn; A and D step sideways. */
+export function keysInput(keys: ReadonlySet<string>): WalkInput {
+  const has = (...k: string[]) => k.some((c) => keys.has(c));
+  return {
+    forward: (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0),
+    right: (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0),
+    turn: (has('ArrowLeft', 'KeyQ') ? 1 : 0) - (has('ArrowRight', 'KeyE') ? 1 : 0),
+    run: has('ShiftLeft', 'ShiftRight'),
+  };
+}
+
+/** The keys walking reads (so the page doesn't scroll on the arrows, and nothing else is taken). */
+export const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);

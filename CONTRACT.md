@@ -582,3 +582,24 @@ Backend rules: kept photos are only ever in the private import bucket and are se
 Bedrock; logs never carry photo bytes, captions, asks or AI text. Deleting a photo deletes its file at once;
 saving a layout without a room moves that room's photos to `gone/`, deleted a day later, and a save with the room
 back (Undo) brings them back.
+
+## v1.10 (2026-12-14) — walk inside a room
+
+Spec: `docs/WALK.md`. No data or HTTP change. Engine (§6), added:
+
+```ts
+house.walk(roomId: string, at?: { clientX: number; clientY: number }): boolean; // false: no such room or no walls
+house.leaveWalk(): void;
+house.walkInput(input: { forward: number; right: number; run?: boolean }): void; // -1..1 each, the phone's stick
+house.look(dx: number, dy: number): void;          // screen pixels, as a drag moves
+readonly walking: boolean;
+readonly walkSpot: { pos: [x, z], yaw, pitch, roomId } | null;  // where you stand (plan metres)
+house.placeForTests(pos: [x, z], yaw, pitch): void;            // tests only
+house.on('walk',  ({ on: boolean, roomId: string | null }) => {});  // in, out, or into another room
+house.on('aim',   ({ fixtureId: string | null }) => {});            // the lamp under the centre dot
+```
+
+Rules: a double tap (or double click) on a room, outside edit mode, walks into it; the engine reports it with
+`walk`. `focusRoom` while walking only sets the room the camera goes back to on `leaveWalk`. While walking the engine still draws only while something moves. Keys are read only while walking and never
+while a text field has focus. A tap or click on a lamp while walking, or Enter with a lamp under the centre dot, is a `select` of that
+fixture; the app decides what it does (it turns the lamp on or off).

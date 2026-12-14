@@ -6,7 +6,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 - `CONTRACT.md` — **the contract** (v1 to v1.6). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
 - `shared/contract.ts` — TS types for the contract, imported by web (`../../../shared/contract`). The Python mirror is `api/src/home_api/models.py` (pydantic).
 - `PRODUCT.md` — product purpose, users, principles, accessibility. `README.md` — overview and dev quickstart.
-- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
+- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room, first person), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
 - `.github/workflows/` — `ci.yml` (checks: e2e matrix, static, desktop), `deploy.yml` (calls ci, then deploys), `desktop.yml` (builds the installers).
 - `.claude/launch.json` — dev server preview config `web` (port 5173).
 - `review/`, `web/review/`, `web/test-results/`, `*/dist`, `api/build` — gitignored output (e2e screenshots, traces, builds). Ignore them.
@@ -32,11 +32,11 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.
   - Photo tour: `shot-planner.ts`, `phone-pairing.ts`, `photo-attempt.ts`, `timeout.ts`.
   - Install and updates: `install.ts` (411), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
-  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
+  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
 - `src/ui/` — React components.
   - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (456) — engine lifecycle and the 3D view. `Pages.tsx` — Rooms and Scenes pages.
   - `Plan.tsx` (504) — the Plan tab container. `Inspector.tsx` — light panel. `GetApp.tsx` (557) — download page.
-  - `ModeEditor.tsx` — the light mode editor (docs/MODES.md).
+  - `ModeEditor.tsx` — the light mode editor (docs/MODES.md). `Walk.tsx` — the walk view's dot, hint and phone stick (docs/WALK.md).
   - Also: `SignIn`, `Welcome`, `UpdatePrompt`, `TimeOfDayMenu`, `SkyReadout`, `LocationSettings`, `HomeMap` (leaflet), `context.tsx`.
   - `ui/plan/PlanCanvas.tsx` (1618) — 2D editor canvas: pointer gestures, drawing, dragging, snapping. `ui/plan/PlanPanel.tsx` (848) — side panel and phone sheet for editing the selected element. `ui/plan/fields.tsx` — length and degree inputs. Smaller files: labels, lamps, viewport, input, NorthCompass, types.
   - `ui/import/ImportPage.tsx` (683) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls.

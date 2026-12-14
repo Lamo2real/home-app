@@ -2047,3 +2047,45 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 input, textarea { caret-color: var(--accent); }
 
 /* Reduce motion: the app-wide rule above ("prefers-reduced-motion") makes all of this instant. */
+
+/* ---------- walking inside a room (docs/WALK.md) ---------- */
+
+.overlay[hidden] { display: none; }
+.walk-room { gap: 8px; margin: 0; }
+.walk-room svg { color: var(--accent); flex: none; }
+/* The dot: where a click lands. A ring that fills in the accent when a lamp is under it. */
+.walk-dot {
+  position: absolute; left: 50%; top: 50%; z-index: 5; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+  border-radius: 50%; border: 1.5px solid rgba(255, 248, 238, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none; transition: transform var(--t-glide, 0.38s) var(--ease-glide, ease), background 0.2s;
+}
+.walk-dot[data-aim='true'] { transform: scale(1.5); background: var(--accent); border-color: var(--accent); }
+.walk-aim {
+  position: absolute; left: 50%; top: calc(50% + 22px); z-index: 5; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 1px; margin: 0; padding: 6px 12px; border-radius: var(--radius-s);
+  width: max-content; max-width: min(320px, calc(100vw - 32px)); text-align: center; overflow-wrap: anywhere;
+  pointer-events: none; animation: walk-aim-in 0.2s var(--ease-glide, ease) backwards;
+}
+.walk-aim-name { font-size: var(--fs-s); font-weight: 600; color: var(--text); }
+.walk-aim-state { font-size: var(--fs-xs); color: var(--text-2); }
+@keyframes walk-aim-in { from { opacity: 0; } }
+.walk-hint {
+  position: absolute; left: 50%; top: calc(var(--below-bar, 72px) + 8px); z-index: 6; transform: translateX(-50%);
+  width: max-content; max-width: min(460px, calc(100vw - 32px)); margin: 0; padding: 10px 16px; border-radius: var(--radius-s);
+  font-size: var(--fs-s); color: var(--text); text-align: center; line-height: 1.45;
+  animation: walk-aim-in 0.3s var(--ease-glide, ease) backwards;
+}
+.walk-help { position: absolute; right: var(--gutter); top: calc(var(--below-bar, 72px) + 8px); z-index: 6; }
+@media (max-width: 479px) { .walk-help { right: var(--gutter-p); } }
+/* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */
+.walk-stick {
+  position: absolute; left: max(16px, env(safe-area-inset-left)); z-index: 11;
+  bottom: calc(12px + 60px + 20px + var(--safe-b)); width: 120px; height: 120px; border-radius: 50%;
+  display: grid; place-items: center; touch-action: none;
+}
+.walk-knob {
+  width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 244, 228, 0.22);
+  border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.walk-stick:not([data-held='true']) .walk-knob { transition: transform 0.22s var(--ease-glide, ease); }
+.walk-stick[data-held='true'] .walk-knob { background: color-mix(in srgb, var(--accent) 55%, transparent); }
