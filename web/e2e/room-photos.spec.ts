@@ -221,6 +221,15 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   await expect(tiles).toHaveCount(3);
   await expect(tiles.nth(0)).toContainText('Stand in the bedroom doorway.');
   await shot(page, info, '1-grid');
+  // Nothing in a tile sticks out over the next one (a phone's two columns are narrow).
+  const spill = await tiles.evaluateAll((els) => els.flatMap((t) => {
+    const r = t.getBoundingClientRect();
+    return [...t.querySelectorAll('*')].filter((c) => {
+      const b = c.getBoundingClientRect();
+      return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
+    }).map((c) => c.className || c.tagName);
+  }));
+  expect(spill).toEqual([]);
 
   // Replace photo 2: the same slot, in the same place, with the new picture.
   const before = w.kept.rooms.get('bedroom')!.photos.map((p) => p.id);
@@ -234,7 +243,7 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   expect(put.scanId).toBe('s_room');
   expect(w.kept.rooms.get('bedroom')!.photos.map((p) => p.id)).toEqual(before);
   expect(w.kept.rooms.get('bedroom')!.photos[1]!.photoId).toBe(put.photoId);
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
 
   // Delete photo 1: asked first, "Keep" changes nothing.
   const del = tiles.nth(0).getByRole('button', { name: 'Delete photo 1' });
@@ -317,7 +326,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   await clearSounds(page);
   await use.click();
   await expect(page.getByText('The wall is now 4.12 m.')).toBeVisible();
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
   const l1 = await layoutOf(page);
   expect(edge(l1, 'bedroom', 0)).toBeCloseTo(4.12, 9);
   expect(edge(l1, 'office', 0)).toBeCloseTo(2.88, 9);
@@ -382,7 +391,7 @@ test('add photos: on a computer the phone\'s QR code or a file; a read Lumen can
   await clearSounds(page);
   await page.getByRole('button', { name: 'Read the room again' }).click();
   await expect(page.getByRole('alert')).toHaveText('Lumen has read this room 6 times today. Try again tomorrow.');
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
   expect(w.reads).toHaveLength(0);
   expect(errors).toEqual([]);
 });
@@ -405,7 +414,7 @@ test('the review asks for a photo: take it there, read the room again, and the n
   await clearSounds(page);
   await takeWith(page, info, takeIt);
   await expect(asks.getByText('You took this one')).toBeVisible();
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
   expect(w.kept.calls.at(-1)!.photos![0]).toMatchObject({ source: 'missing', ask: REVIEW_ASK });
   await shot(page, info, '7-review-ask');
   // The main button now: a second read of the kept photos (the new one too), outside a scan.

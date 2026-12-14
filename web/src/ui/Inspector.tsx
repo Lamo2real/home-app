@@ -1,6 +1,7 @@
 import { AlertTriangle, Lightbulb, MapPin, Move, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToHex, rgbToXy, xyToRgb, kelvinToRgb } from '../lib/color';
+import { doneOnce, useIgnite } from './motion';
 import { REASONS, describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 
 const COLORS = ['#ff6a3d', '#ff9f43', '#ffd166', '#7bd389', '#4cc9f0', '#5a5bd8', '#b072e6', '#ff5d8f'];
@@ -44,12 +45,13 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const lit = !!view && view.shown.on && view.light.reachable;
+  const ignited = useIgnite(lit);
   if (!view) return null;
   const { light, shown } = view;
   const brightness = drag.brightness ?? shown.brightness;
   const kelvin = drag.kelvin ?? (shown.mirek ? mirekToKelvin(shown.mirek) : 2700);
   const [kMin, kMax] = [mirekToKelvin(light.mirekRange[1]), mirekToKelvin(light.mirekRange[0])];
-  const lit = shown.on && light.reachable;
   const shownHex = shown.xy ? rgbToHex(xyToRgb(shown.xy)) : null;
 
   return (
@@ -57,6 +59,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <div className="insp-head">
         <div className="lamp-orb" data-on={lit} style={{ ['--lamp' as string]: view.color }}>
+          {ignited > 0 && <span key={ignited} className="orb-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
           <Lightbulb size={20} strokeWidth={1.8} />
         </div>
         <div className="insp-title">

@@ -307,7 +307,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
   // Photo 1 on the phone: it arrives on the computer.
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
   await expect(ph.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
-  expect(await sounds(ph)).toContain(900);
+  await expect.poll(() => sounds(ph)).toContain(900); // the sound plays a moment after the screen changes
   await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await expect(page.getByText('1 photo so far')).toBeVisible();
   await shot(ph, info, '2-phone-tour');
@@ -392,7 +392,7 @@ test('Stop turns the code off at once, keeps the photos, and a new code works', 
   await ph.goto(old);
   await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
   await expect(ph.getByRole('alert')).toHaveText(GONE);
-  expect(await sounds(ph)).toContain(440);
+  await expect.poll(() => sounds(ph)).toContain(440); // the sound plays a moment after the screen changes
   await shot(ph, info, '4-phone-gone');
 
   await page.getByRole('button', { name: 'Show a new code' }).click();
@@ -517,7 +517,7 @@ async function recoversFromHang(page: Page, take: () => Promise<Buffer>) {
   const look = await camera.evaluate((e) => ({ display: getComputedStyle(e).display, visibility: getComputedStyle(e).visibility }));
   expect(look.display).not.toBe('none');
   expect(look.visibility).toBe('visible');
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
 
   hang.on = false;
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await take() });
@@ -572,11 +572,14 @@ test('back from another app with a code that ran out: plain words to get a new o
   const ph = await newPhone(browser, w);
   await ph.goto(`/snap#${CODES[0]}`);
   await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 2');
+  // A real phone has been tapped before (it took the photos), which lets the page play sounds; WebKit
+  // otherwise may keep the audio locked, and Lumen drops a sound it can't play now (docs/SOUNDS-AND-CURSOR.md).
+  await ph.locator('.imp-tour-count').click();
   w.expired = true;
   await awayAndBack(ph);
   await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
   await expect(ph.getByRole('alert')).toHaveText(GONE);
-  expect(await sounds(ph)).toContain(440);
+  await expect.poll(() => sounds(ph)).toContain(440); // the sound plays a moment after the screen changes
   await shot(ph, info, '7-phone-ran-out');
   // A reload still says so (the old code is kept for the tab, and the API still refuses it).
   await ph.reload();
