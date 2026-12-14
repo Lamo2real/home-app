@@ -38,11 +38,11 @@ async function faceTowards(page: Page, to: [number, number]) {
 }
 
 type Spot = { pos: [number, number]; yaw: number; roomId: string | null };
-/** Holds a key (W by default) until `done` says you are there; fails after 10 s. */
+/** Holds a key (W by default) until `done` says you are there; fails after 30 s (CI draws slowly). */
 async function walkUntil(page: Page, done: (s: Spot) => boolean, code = 'KeyW') {
   await page.evaluate((c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c })), code);
   try {
-    await expect.poll(async () => done((await spot(page))!), { timeout: 10_000, intervals: [50] }).toBe(true);
+    await expect.poll(async () => done((await spot(page))!), { timeout: 30_000, intervals: [50] }).toBe(true);
   } finally {
     await page.evaluate((c) => window.dispatchEvent(new KeyboardEvent('keyup', { code: c, key: c })), code);
   }
@@ -85,19 +85,14 @@ test('W A S D walks, arrows turn, walls stop you, and you can walk into the next
   const s1 = (await spot(page))!;
   await walkUntil(page, (s) => s.yaw > s1.yaw + 0.3, 'ArrowLeft');
   expect((await spot(page))!.pos).toEqual(s1.pos); // turning doesn't walk
-  // Turn to face the open-plan dining room and walk into it: the top bar and the scenes follow.
-  // Round the back of the sofa, between it and the plant, to the near end of the dining table. Each leg
-  // holds W until you get there (a headless browser draws fewer frames, so time alone isn't distance).
-  await faceTowards(page, [-1.0, -3.05]);
-  await walkUntil(page, (s) => s.pos[0] > -1.3);
-  await faceTowards(page, [1.3, -1.25]);
+  // Walk over into the open-plan dining room: the top bar and the scenes follow. CI's software GPU draws a
+  // frame every few seconds, so start a short step from the edge (the whole route is in walk.test.ts).
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([0.3, -1.8], -Math.PI / 2, 0)); // facing +x
   await walkUntil(page, (s) => s.roomId === 'dining');
   await expect(page.locator('.walk-room')).toHaveText('Dining');
   expect(await page.evaluate(() => window.__lumenStore!.get().focusRoom)).toBe('dining');
   // Into the north wall: stops short of it, never through.
-  await page.evaluate(() => window.__lumen!.house!.walk('living'));
-  await settled(page);
-  await faceTowards(page, [(await spot(page))!.pos[0], -10]); // due north, −z
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.445, -3.15], 0, 0)); // due north, −z
   await walkUntil(page, (s) => s.pos[1] < -3.4);
   await hold(page, 'KeyW', 1500); // keep pushing into the wall
   const s2 = (await spot(page))!;
