@@ -1,4 +1,4 @@
-import { Hand, Maximize2, X } from 'lucide-react';
+import { Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House } from '../engine';
 import { spreadSpots } from '../lib/hotspots';
@@ -13,6 +13,7 @@ import { Inspector } from './Inspector';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
+import { useCoarsePointer, WalkHud } from './Walk';
 import { GetAppChip } from './Welcome';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
@@ -51,6 +52,13 @@ export function Stage({ visible }: { visible: boolean }) {
   const ignite = useIgnites(visible);
   /** The piece of furniture tapped while arranging: its sheet shows here, over the 3D home. */
   const [piece, setPiece] = useState<string | null>(null);
+  /** Walking inside a room (docs/WALK.md): the room you are in. */
+  const [walking, setWalking] = useState<{ roomId: string | null } | null>(null);
+  /** Leaving puts the keyboard back on "Walk in", where it was. */
+  const walkInRef = useRef<HTMLButtonElement>(null);
+  const walkingRef = useRef(false);
+  const [aimId, setAimId] = useState<string | null>(null);
+  const coarse = useCoarsePointer();
 
   const layout = useApp((s) => s.layout);
   const home = useApp((s) => s.home);
@@ -88,8 +96,25 @@ export function Stage({ visible }: { visible: boolean }) {
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
+        h.on('walk', (e) => {
+          walkingRef.current = e.on;
+          setWalking(e.on ? { roomId: e.roomId } : null);
+          if (!e.on) { setAimId(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
+          // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          // Scenes follow you: they change the room you are standing in.
+          if (e.roomId && store.get().focusRoom !== e.roomId) store.setFocusRoom(e.roomId);
+          if (store.get().selection) store.select(null);
+        });
+        h.on('aim', (e) => setAimId(e.fixtureId));
         h.on('select', (e) => {
           const s = store.get();
+          if (walkingRef.current) {
+            // Walking: a tap or click on a lamp turns it on or off, right there.
+            const f = e.kind === 'fixture' ? s.layout.fixtures.find((x) => x.id === e.id) : null;
+            if (f?.hueLightId && !hueNotLinked(s)) store.toggleLight(f.hueLightId);
+            return;
+          }
           if (e.kind === 'furniture') {
             // Only reported in Arrange: a small sheet opens here, with its sizes (and a way to the Plan).
             store.setPlanSelection({ type: 'furniture', id: e.id! });
@@ -138,6 +163,8 @@ export function Stage({ visible }: { visible: boolean }) {
     const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
     houseRef.current?.highlight({ kind, id });
   }, [highlightRef, ready]);
+  // Another tab: stop walking (the keys must not walk a home you can't see).
+  useEffect(() => { if (!visible) houseRef.current?.leaveWalk(); }, [visible, ready]);
   useEffect(() => {
     const onVis = () => houseRef.current?.setActive(visible && document.visibilityState === 'visible');
     onVis();
@@ -237,6 +264,11 @@ export function Stage({ visible }: { visible: boolean }) {
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && !unlinkedFocus;
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
+  const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
+  const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
+  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
+  const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on && aimView.light.reachable } : null;
+  const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
@@ -265,7 +297,7 @@ export function Stage({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -273,7 +305,7 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      <div className="overlay">
+      <div className="overlay" hidden={!!walking}>
         {!editMode && layout.rooms.map((r) => (
           <button
             key={r.id} className="room-tag" data-hidden={!!focusRoom}
@@ -327,6 +359,16 @@ export function Stage({ visible }: { visible: boolean }) {
           <span className="chip-text" aria-hidden={statusText !== statusFull || undefined}>{statusText}</span>
           {statusText !== statusFull && <span className="sr-only">{statusFull}</span>}
         </button>
+        {walking ? (
+          <>
+            <p className="chip glass walk-room" role="status"><Footprints size={16} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">{walkName}</span></p>
+            <span className="spacer" />
+            <TimeOfDayMenu view={sunView} />
+            <button className="chip glass labelled walk-leave" onClick={() => houseRef.current?.leaveWalk()} aria-label="Leave and see the whole room" title="Leave (Esc)">
+              <LogOut size={16} strokeWidth={1.8} /><span className="chip-text">Leave</span>
+            </button>
+          </>
+        ) : <>
         <GetAppChip />
         {focusName && (
           <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
@@ -335,6 +377,12 @@ export function Stage({ visible }: { visible: boolean }) {
         )}
         <span className="spacer" />
         <TimeOfDayMenu view={sunView} />
+        {canWalk && (
+          <button ref={walkInRef} className="chip glass labelled walk-in" onClick={() => { if (focusRoom) houseRef.current?.walk(focusRoom); }}
+            title={`Walk around ${focusName} (or double-tap a room)`} aria-label={`Walk around ${focusName}`}>
+            <Footprints size={16} strokeWidth={1.8} /><span className="chip-text">Walk in</span>
+          </button>
+        )}
         <button
           className="chip glass labelled" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
           title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
@@ -344,9 +392,12 @@ export function Stage({ visible }: { visible: boolean }) {
         <button className="chip glass labelled" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
           <Maximize2 size={16} strokeWidth={1.8} /><span className="chip-text">Whole home</span>
         </button>
+        </>}
       </div>
 
-      {!selectedLight && !editMode && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
+      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} />}
+
+      {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
       {!selectedLight && (
         <div className="scenebar-wrap">
@@ -357,7 +408,7 @@ export function Stage({ visible }: { visible: boolean }) {
                 <button className="btn small primary" onClick={() => store.setEditMode(false)} aria-label="Stop arranging">Done</button>
               </p>
             )
-          ) : notLinked ? null : unlinkedFocus ? (
+          ) : notLinked || walking ? null : unlinkedFocus ? (
             <p className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
               <button className="scope-link" onClick={() => store.setFocusRoom(null)}>use the whole home</button>
@@ -389,7 +440,7 @@ export function Stage({ visible }: { visible: boolean }) {
               <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
             </div>
           )}
-          {!editMode && unplaced && (
+          {!editMode && !walking && unplaced && (
             <div className="empty-note glass" role="status" data-testid="home-empty">
               <strong>{notDrawn ? 'Your home isn’t drawn yet' : 'Put your lamps on the plan'}</strong>
               <span>{notDrawn

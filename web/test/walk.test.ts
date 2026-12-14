@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import { clampPitch, clearance, inPolygon, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
+
+/** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
+function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
+  return {
+    version: 1, name: 't', placeholder: false,
+    rooms: [
+      { id: 'a', name: 'A', archetype: 'living_room', polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] },
+      { id: 'b', name: 'B', archetype: 'bedroom', polygon: [[4, 0], [8, 0], [8, 4], [4, 4]] },
+    ],
+    walls: [
+      { a: [0, 0], b: [8, 0], thickness: 0.2 },
+      { a: [8, 0], b: [8, 4], thickness: 0.2 },
+      { a: [8, 4], b: [0, 4], thickness: 0.2, openings: [{ at: 6, width: 1, kind: 'window' }] },
+      { a: [0, 4], b: [0, 0], thickness: 0.2 },
+      { a: [4, 0], b: [4, 4], thickness: 0.1, openings: [{ at: 2, width: 0.9, kind: 'door' }] },
+    ],
+    fixtures: [],
+    furniture: [],
+    ...extra,
+  };
+}
+
+const walkFor = (world: ReturnType<typeof walkWorld>, from: P, yaw: number, forward: number, seconds: number, right = 0) => {
+  let p = from;
+  for (let t = 0; t < seconds; t += 1 / 60) p = step(world, p, yaw, { forward, right }, 1 / 60);
+  return p;
+};
+
+describe('walk world', () => {
+  it('cuts doors out of walls, keeps windows as walls', () => {
+    const w = walkWorld(twoRooms());
+    // 4 outer walls + the middle wall in two pieces either side of the door.
+    expect(w.segs).toHaveLength(6);
+    const middle = w.segs.filter((s) => s.a[0] === 4 && s.b[0] === 4);
+    expect(middle.map((s) => [s.a[1], s.b[1]])).toEqual([[0, 1.55], [2.45, 4]]);
+  });
+
+  it('skips rugs, wall-hung things and broken walls; keeps what stands on the floor', () => {
+    const w = walkWorld(twoRooms({
+      walls: [{ a: [0, 0], b: [0, 0] }, { a: [NaN, 0], b: [1, 1] }],
+      furniture: [
+        { id: 'r', kind: 'rug', roomId: 'a', position: [2, 0, 2] },
+        { id: 't', kind: 'tv', roomId: 'a', position: [2, 1.25, 0.2] },
+        { id: 's', kind: 'sofa', roomId: 'a', position: [2, 0, 3] },
+      ],
+    }));
+    expect(w.segs).toHaveLength(0);
+    expect(w.boxes).toHaveLength(1);
+    expect(w.boxes[0]!.hw).toBeCloseTo(1.15);
+  });
+
+  it('a floor lamp is in the way; a ceiling lamp is not', () => {
+    const w = walkWorld(twoRooms({ fixtures: [
+      { id: 'f', kind: 'floor_lamp', roomId: 'a', position: [2, 0, 2] },
+      { id: 'c', kind: 'ceiling', roomId: 'a', position: [1, 2.5, 1] },
+    ] }));
+    expect(w.boxes).toHaveLength(1);
+    expect(isFree(w, [2, 2])).toBe(false);
+    expect(isFree(w, [1, 1])).toBe(true);
+  });
+
+  it('finds the room under a point', () => {
+    const w = walkWorld(twoRooms());
+    expect(roomAt(w, [1, 1])).toBe('a');
+    expect(roomAt(w, [6, 1])).toBe('b');
+    expect(roomAt(w, [9, 1])).toBeNull();
+    expect(inPolygon([2, 2], [[0, 0], [4, 0], [4, 4], [0, 4]])).toBe(true);
+  });
+});
+
+describe('walking', () => {
+  const world = walkWorld(twoRooms());
+
+  it('never goes through a wall', () => {
+    // From the middle of A, 5 s north (−z) at full speed: stops a radius off the outer wall.
+    const p = walkFor(world, [2, 2], 0, 1, 5);
+    expect(p[1]).toBeCloseTo(0.1 + WALK.radius, 2);
+    expect(p[0]).toBeCloseTo(2, 5);
+  });
+
+  it('slides along a wall when walking into it at an angle', () => {
+    const p = walkFor(world, [2, 1], yawTowards([2, 1], [3, 0]), 1, 2);
+    expect(p[1]).toBeCloseTo(0.1 + WALK.radius, 2);
+    expect(p[0]).toBeGreaterThan(2.5);
+  });
+
+  it('walks through a door into the next room', () => {
+    const p = walkFor(world, [2, 2], yawTowards([2, 2], [6, 2]), 1, 4);
+    expect(roomAt(world, p)).toBe('b');
+  });
+
+  it('does not walk through a window', () => {
+    const p = walkFor(world, [6, 2], Math.PI, 1, 5); // yaw π faces +z, the wall with the window
+    expect(p[1]).toBeCloseTo(4 - 0.1 - WALK.radius, 2);
+  });
+
+  it('does not go through furniture', () => {
+    const w = walkWorld(twoRooms({ furniture: [{ id: 's', kind: 'sofa', roomId: 'a', position: [2, 0, 1], size: [2, 0.8, 0.9] }] }));
+    const p = walkFor(w, [2, 3], 0, 1, 4);
+    expect(p[1]).toBeCloseTo(1 + 0.45 + WALK.radius, 2);
+  });
+
+  it('respects a turned piece of furniture', () => {
+    // A 2 × 0.4 m bench turned 90°: it now runs along z, so it blocks walking east.
+    const w = walkWorld(twoRooms({ furniture: [{ id: 'b', kind: 'bench', roomId: 'a', position: [2.5, 0, 2], rotation: 90, size: [2, 0.45, 0.4] }] }));
+    const p = walkFor(w, [1, 2], yawTowards([1, 2], [3, 2]), 1, 3);
+    expect(p[0]).toBeCloseTo(2.5 - 0.2 - WALK.radius, 2);
+  });
+
+  it('walks 1.4 m a second, twice that with Shift, and strafes', () => {
+    expect(walkFor(world, [1, 3], 0, 1, 1)[1]).toBeCloseTo(3 - 1.4, 1);
+    let p: P = [1, 3.5];
+    for (let t = 0; t < 1; t += 1 / 60) p = step(world, p, 0, { forward: 1, right: 0, run: true }, 1 / 60);
+    expect(p[1]).toBeCloseTo(3.5 - 2.8, 1);
+    expect(walkFor(world, [1, 2], 0, 0, 1, 1)[0]).toBeCloseTo(2.4, 1);
+  });
+
+  it('does not jump through a wall after a stalled frame, and ignores junk input', () => {
+    const p = step(world, [2, 0.5], 0, { forward: 1, right: 0, run: true }, 5);
+    expect(p[1]).toBeGreaterThanOrEqual(0.1 + WALK.radius - 1e-6);
+    expect(step(world, [2, 2], 0, { forward: NaN, right: Infinity }, 0.1)).toEqual([2, 2]);
+    // Diagonal is no faster than straight.
+    const d = walkFor(world, [1, 3], 0, 1, 0.5, 1);
+    expect(Math.hypot(d[0] - 1, d[1] - 3)).toBeCloseTo(0.7, 1);
+  });
+
+  it('keeps looking up and down within 80°', () => {
+    expect(clampPitch(3)).toBeCloseTo(WALK.pitchMax);
+    expect(clampPitch(-3)).toBeCloseTo(-WALK.pitchMax);
+    expect(clampPitch(NaN)).toBe(0);
+  });
+
+  it('reads the keys', () => {
+    expect(keysInput(new Set(['KeyW', 'KeyD', 'ShiftLeft']))).toEqual({ forward: 1, right: 1, turn: 0, run: true });
+    expect(keysInput(new Set(['ArrowDown', 'ArrowLeft']))).toEqual({ forward: -1, right: 0, turn: 1, run: false });
+    expect(keysInput(new Set(['KeyW', 'KeyS']))).toMatchObject({ forward: 0 });
+  });
+});
+
+describe('where you start', () => {
+  it('stands where you tapped, facing the middle of the room', () => {
+    const w = walkWorld(twoRooms());
+    const s = startSpot(w, 'a', [1, 3])!;
+    expect(s.pos).toEqual([1, 3]);
+    // Facing (2,2) from (1,3): +x and up the plan (−z).
+    expect(-Math.sin(s.yaw)).toBeGreaterThan(0);
+    expect(-Math.cos(s.yaw)).toBeLessThan(0);
+  });
+
+  it('starts in the middle, facing along the long side, when nothing was tapped', () => {
+    const w = walkWorld({
+      ...twoRooms(),
+      rooms: [{ id: 'long', name: 'L', archetype: 'hallway', polygon: [[0, 0], [6, 0], [6, 2], [0, 2]] }],
+      walls: [{ a: [0, 0], b: [6, 0] }, { a: [6, 0], b: [6, 2] }, { a: [6, 2], b: [0, 2] }, { a: [0, 2], b: [0, 0] }],
+    });
+    const s = startSpot(w, 'long')!;
+    expect(s.pos).toEqual([3, 1]);
+    expect(Math.abs(Math.cos(s.yaw))).toBeLessThan(1e-9); // looking along x
+  });
+
+  it('never faces the back of a sofa right in front of you', () => {
+    // A sofa just east of the middle, across the room's long (x) side: you face away from it, still along x.
+    const w = walkWorld(twoRooms({
+      rooms: [{ id: 'long', name: 'L', archetype: 'living_room', polygon: [[0, 0], [8, 0], [8, 4], [0, 4]] }],
+      walls: [{ a: [0, 0], b: [8, 0] }, { a: [8, 0], b: [8, 4] }, { a: [8, 4], b: [0, 4] }, { a: [0, 4], b: [0, 0] }],
+      furniture: [{ id: 's', kind: 'sofa', roomId: 'long', position: [4.9, 0, 2], rotation: -90, size: [2.3, 0.8, 0.95] }],
+    }));
+    const s = startSpot(w, 'long')!;
+    expect(isFree(w, s.pos)).toBe(true);
+    expect(clearance(w, s.pos, s.yaw, 6)).toBeGreaterThan(1.2);
+  });
+
+  it('moves off furniture, out of walls and back into the room', () => {
+    const w = walkWorld(twoRooms({ furniture: [{ id: 'bed', kind: 'bed', roomId: 'a', position: [2, 0, 2], size: [1.8, 0.55, 2.1] }] }));
+    const s = startSpot(w, 'a', [2, 2])!;
+    expect(isFree(w, s.pos)).toBe(true);
+    expect(roomAt(w, s.pos)).toBe('a');
+    const t = startSpot(w, 'a', [0.02, 2])!; // on the outer wall
+    expect(isFree(w, t.pos)).toBe(true);
+    expect(roomAt(w, t.pos)).toBe('a');
+    expect(pushOut(w, [0.02, 2])[0]).toBeCloseTo(0.1 + WALK.radius);
+  });
+
+  it('a tap outside the room starts in its middle; no room or no space: null', () => {
+    const w = walkWorld(twoRooms());
+    expect(startSpot(w, 'a', [6, 2])!.pos).toEqual([2, 2]);
+    expect(startSpot(w, 'nope')).toBeNull();
+    const tiny = walkWorld({ ...twoRooms(), rooms: [{ id: 't', name: 'T', archetype: 'other', polygon: [[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]] }] });
+    expect(startSpot(tiny, 't')).toBeNull();
+  });
+});

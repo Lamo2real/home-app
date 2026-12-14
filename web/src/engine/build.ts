@@ -20,6 +20,7 @@ const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialPa
 
 export const M = {
   plaster: std('#ebe4da', 0.92),
+  ceiling: std('#f1ece5', 0.95),
   plasterOuter: std('#d9d0c4', 0.95),
   wallCap: std('#3a322c', 0.9),
   slab: std('#2a2420', 0.95),
@@ -314,6 +315,33 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
     lid.position.y = top;
     lid.name = `roof:${room.id}`;
     group.add(lid);
+  }
+  return group;
+}
+
+/**
+ * The rooms' ceilings, seen from below while walking inside (docs/WALK.md): plaster facing down at
+ * the top of the walls, lit by the lamps. Hidden in the dollhouse view; never picked, never casts
+ * (the shadow-only roof above does that).
+ */
+export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
+  const group = new THREE.Group();
+  group.name = 'ceiling';
+  const top = wallTop(walls);
+  if (top <= 0) return group;
+  for (const room of rooms) {
+    if (OPEN_AIR.has(room.archetype)) continue;
+    const pts = (room.polygon ?? []).filter(finitePoint);
+    if (pts.length < 3) continue;
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z))));
+    geo.rotateX(Math.PI / 2); // (x, z, 0) to (x, 0, z), the face turned down
+    const m = new THREE.Mesh(geo, M.ceiling);
+    m.position.y = top - 0.002;
+    m.receiveShadow = true;
+    m.castShadow = false;
+    m.raycast = () => {};
+    m.name = `ceiling:${room.id}`;
+    group.add(m);
   }
   return group;
 }

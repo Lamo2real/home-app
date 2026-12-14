@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { SHADOW_LAYER, disposeObject } from './build';
+import { clampPitch, keysInput, roomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type P, type WalkInput, type WalkWorld } from '../lib/walk';
+import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import { LayoutView, type EngineRef } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 
@@ -18,6 +19,10 @@ export type EngineEvents = {
   move: { kind: EngineRef['kind']; id: string; position: [number, number, number]; roomId: string | null };
   anchors: Record<string, Anchor>;
   frame: { count: number };
+  /** Walking inside a room started, ended, or went into another room (docs/WALK.md). */
+  walk: { on: boolean; roomId: string | null };
+  /** While walking: the lamp under the dot in the middle of the view. */
+  aim: { fixtureId: string | null };
 };
 type Handler<K extends keyof EngineEvents> = (e: EngineEvents[K]) => void;
 
@@ -53,6 +58,22 @@ export type House = {
   /** The lamp or piece of furniture under a screen point, if any. */
   pick(clientX: number, clientY: number): EngineRef | null;
   resetView(): void;
+  /**
+   * Walk inside a room at eye height (docs/WALK.md). `at` is a screen point on its floor to stand on.
+   * False when there is no such room, no walls, nowhere free to stand, or while arranging.
+   */
+  walk(roomId: string, at?: { clientX: number; clientY: number }): boolean;
+  /** Back to the dollhouse view of the room you walked in (or the one focusRoom named since). */
+  leaveWalk(): void;
+  /** The phone's stick: -1..1 forward and right; run when pushed all the way. */
+  walkInput(input: WalkInput): void;
+  /** Turn the view by screen pixels, as a drag moves. */
+  look(dx: number, dy: number): void;
+  readonly walking: boolean;
+  /** Where you stand while walking (plan metres), which way you face, and the room; null when not walking. */
+  readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null } | null;
+  /** Tests only: stand at a plan point (out of anything in the way), facing yaw, looking pitch. */
+  placeForTests(pos: [number, number], yaw: number, pitch: number): void;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   dispose(): void;
@@ -93,6 +114,9 @@ export function pixelRatioFor(devicePixelRatio: number, quality: Quality): numbe
   return Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
 }
 
+/** The dollhouse camera's vertical field of view, degrees. Walking widens it to WALK.fov. */
+const BASE_FOV = 32;
+
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -118,7 +142,7 @@ export async function createHouse(
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 200);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -186,16 +210,28 @@ export async function createHouse(
     raf = 0;
     let more = false;
 
-    if (cameraTween) {
-      const k = Math.min(1, (now - cameraTween.t0) / cameraTween.dur);
+    if (poseTween) {
+      const k = Math.min(1, (now - poseTween.t0) / poseTween.dur);
       const e = easeInOut(k);
-      camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
-      controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
-      if (k >= 1) cameraTween = null; else more = true;
+      camera.position.lerpVectors(poseTween.p0, poseTween.p1, e);
+      camera.quaternion.slerpQuaternions(poseTween.q0, poseTween.q1, e);
+      setFov(poseTween.f0 + (poseTween.f1 - poseTween.f0) * e);
       anchorsDirty = true;
+      if (k >= 1) { const done = poseTween.done; poseTween = null; done?.(); } else more = true;
+    } else if (walkState) {
+      if (walkFrame(now)) more = true;
+    } else {
+      if (cameraTween) {
+        const k = Math.min(1, (now - cameraTween.t0) / cameraTween.dur);
+        const e = easeInOut(k);
+        camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
+        controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
+        if (k >= 1) cameraTween = null; else more = true;
+        anchorsDirty = true;
+      }
+      if (controls.update()) { more = true; anchorsDirty = true; }
+      updateCutaway();
     }
-    if (controls.update()) { more = true; anchorsDirty = true; }
-    updateCutaway();
 
     for (const [id, tw] of tweens) {
       const k = Math.min(1, (now - tw.t0) / tw.dur);
@@ -234,13 +270,24 @@ export async function createHouse(
     });
   }
 
+  /** Every outer wall at full height (walking inside: no dollhouse cut). */
+  function fullWalls() {
+    model.walls?.traverse((o) => { if ((o.userData as { wall?: boolean }).wall) o.scale.y = 1; });
+  }
+
   // ---------- building ----------
 
   /** Brings the drawing in step with a layout; returns whether anything was redrawn. */
   function build(next: HomeLayout): boolean {
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
-    if (r.structure) fitShadow();
+    if (r.structure) { fitShadow(); rebuildCeiling(); }
+    if (walkState && r.changed) {
+      // The plan changed under your feet (another device, undo; a floor lamp moved): stay put, out of anything new.
+      walkState.world = walkWorld(model.layout);
+      walkState.pos = pushOut(walkState.world, walkState.pos);
+      fullWalls();
+    }
     if (r.structure || r.fixtures.size) renderer.shadowMap.needsUpdate = true;
     if (r.changed) {
       anchorsDirty = true;
@@ -306,7 +353,7 @@ export async function createHouse(
     const lampGainChanged = Math.abs(s.lampGain - currentSky.lampGain) > 1e-6;
     currentSky = s;
     skyMode = mode;
-    model.shadowRoof = mode === 'live';
+    model.shadowRoof = mode === 'live' || !!walkState;
     sun.color.set(s.sunColor);
     sun.intensity = s.castShadow ? s.sunIntensity : 0;
     sun.castShadow = s.castShadow;
@@ -402,6 +449,8 @@ export async function createHouse(
     const ins = fitInsets(w);
     if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
     fitCam.copy(camera);
+    fitCam.fov = BASE_FOV;
+    fitCam.updateProjectionMatrix();
     const fits = (d: number) => {
       fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
       fitCam.lookAt(center);
@@ -424,7 +473,7 @@ export async function createHouse(
 
   function viewFor(center: THREE.Vector3, span: number, polar: number, azimuth: number) {
     const aspect = Math.max(0.3, camera.aspect);
-    const vfov = (camera.fov * Math.PI) / 180;
+    const vfov = (BASE_FOV * Math.PI) / 180;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
     const fit = Math.min(vfov, hfov);
     const dist = (span * 0.55) / Math.tan(fit / 2) + 1.2;
@@ -433,6 +482,8 @@ export async function createHouse(
   }
 
   function flyTo(v: { pos: THREE.Vector3; target: THREE.Vector3 }, dur = 750) {
+    // Still gliding out of a walk: land it now, so the flight starts from where the camera really is.
+    if (poseTween && !walkState) finishGlide();
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) dur = 0;
     if (dur === 0) {
       camera.position.copy(v.pos); controls.target.copy(v.target); cameraTween = null;
@@ -442,17 +493,234 @@ export async function createHouse(
     requestRender();
   }
 
-  function focusRoom(roomId: string | null) {
-    if (!roomId) { flyTo(homeView()); return; }
+  /** The dollhouse view of one room from the given angles; null when the room has no shape. */
+  function roomView(roomId: string, polar: number, azimuth: number) {
     const room = model.layout.rooms.find((r) => r.id === roomId);
-    if (!room || !room.polygon?.length) return;
+    if (!room || !room.polygon?.length) return null;
     const xs = room.polygon.map((p) => p[0]);
     const zs = room.polygon.map((p) => p[1]);
     const center = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
     const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) + 1.2;
-    const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
-    flyTo(viewFor(center, span, Math.min(0.95, Math.max(0.6, sph.phi)), sph.theta));
+    return viewFor(center, span, polar, azimuth);
   }
+
+  function focusRoom(roomId: string | null) {
+    // Walking: only where the camera goes back to when you leave.
+    if (walkState) { walkState.back = roomId; return; }
+    if (!roomId) { flyTo(homeView()); return; }
+    const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const v = roomView(roomId, Math.min(0.95, Math.max(0.6, sph.phi)), sph.theta);
+    if (v) flyTo(v);
+  }
+
+  // ---------- walking inside a room (docs/WALK.md) ----------
+
+  type WalkState = {
+    world: WalkWorld; pos: P; yaw: number; pitch: number;
+    /** The room you are in now (null in a doorway), and the room the camera goes back to. */
+    roomId: string | null; back: string | null;
+    keys: Set<string>; stick: WalkInput; last: number; aim: string | null;
+  };
+  let walkState: WalkState | null = null;
+  let poseTween: { p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; f0: number; f1: number; t0: number; dur: number; done?: () => void } | null = null;
+  const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const canvas = renderer.domElement;
+
+  function setFov(f: number) {
+    if (Math.abs(camera.fov - f) < 1e-3) return;
+    camera.fov = f;
+    camera.updateProjectionMatrix();
+  }
+
+  function reducedMotion() {
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function finishGlide() {
+    const g = poseTween;
+    if (!g) return;
+    poseTween = null;
+    camera.position.copy(g.p1); camera.quaternion.copy(g.q1); setFov(g.f1);
+    g.done?.();
+    anchorsDirty = true;
+  }
+
+  function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, done?: () => void) {
+    cameraTween = null;
+    if (reducedMotion()) dur = 0;
+    if (dur <= 0) {
+      camera.position.copy(p1); camera.quaternion.copy(q1); setFov(f1);
+      poseTween = null; anchorsDirty = true; done?.(); requestRender(); return;
+    }
+    poseTween = { p0: camera.position.clone(), p1, q0: camera.quaternion.clone(), q1, f0: camera.fov, f1, t0: performance.now(), dur, done };
+    requestRender();
+  }
+
+  function eyePose(ws: WalkState) {
+    walkEuler.set(ws.pitch, ws.yaw, 0, 'YXZ');
+    return { pos: new THREE.Vector3(ws.pos[0], WALK.eye, ws.pos[1]), q: new THREE.Quaternion().setFromEuler(walkEuler) };
+  }
+
+  function emitWalk() {
+    emit('walk', { on: !!walkState, roomId: walkState?.roomId ?? null });
+  }
+
+  /** The floor point under a screen point, if the ray meets the floor. */
+  function floorAt(clientX: number, clientY: number): P | null {
+    toNdc(clientX, clientY);
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const p = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+    return p ? [p.x, p.z] : null;
+  }
+
+  function walk(roomId: string, at?: { clientX: number; clientY: number }): boolean {
+    if (editMode || dragging || disposed) return false;
+    const w = walkWorld(model.layout);
+    if (!w.segs.length) return false;
+    const s = startSpot(w, roomId, at ? floorAt(at.clientX, at.clientY) : null);
+    if (!s) return false;
+    const back = walkState?.back ?? roomId;
+    walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: roomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null };
+    controls.enabled = false;
+    fullWalls();
+    if (ceiling) ceiling.visible = true;
+    model.shadowRoof = true;
+    renderer.shadowMap.needsUpdate = true;
+    const eye = eyePose(walkState);
+    glideTo(eye.pos, eye.q, WALK.fov, 900, requestRender); // one walking frame after: names the lamp under the dot
+    emitWalk();
+    return true;
+  }
+
+  function leaveWalk() {
+    const ws = walkState;
+    if (!ws) return;
+    walkState = null;
+    if (ceiling) ceiling.visible = false;
+    model.shadowRoof = skyMode === 'live';
+    renderer.shadowMap.needsUpdate = true;
+    if (ws.aim) emit('aim', { fixtureId: null });
+    const v = (ws.back ? roomView(ws.back, 0.9, ws.yaw) : null) ?? homeView();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.pos, v.target, camera.up));
+    glideTo(v.pos, q, BASE_FOV, 800, () => {
+      controls.target.copy(v.target);
+      controls.enabled = !dragging;
+      controls.update();
+      updateCutaway();
+    });
+    emitWalk();
+  }
+
+  /** One frame of walking: move with the keys and the stick, place the camera, name the lamp in the middle. */
+  function walkFrame(now: number): boolean {
+    const ws = walkState!;
+    const k = keysInput(ws.keys);
+    const clamp1 = (n: number) => Math.max(-1, Math.min(1, n));
+    const input: WalkInput = {
+      forward: clamp1(k.forward + (ws.stick.forward || 0)),
+      right: clamp1(k.right + (ws.stick.right || 0)),
+      run: k.run || !!ws.stick.run,
+    };
+    const turn = k.turn ?? 0;
+    const moving = Math.abs(input.forward) + Math.abs(input.right) > 1e-3 || turn !== 0;
+    if (moving) {
+      const dt = ws.last ? (now - ws.last) / 1000 : 0;
+      ws.last = now;
+      ws.yaw += turn * WALK.turn * Math.min(dt, 0.1);
+      ws.pos = step(ws.world, ws.pos, ws.yaw, input, dt);
+      const room = roomAt(ws.world, ws.pos);
+      if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
+    } else ws.last = 0;
+    const eye = eyePose(ws);
+    camera.position.copy(eye.pos);
+    camera.quaternion.copy(eye.q);
+    anchorsDirty = true;
+    updateAim();
+    return moving;
+  }
+
+  /** The first thing a ray meets, walls included: a lamp behind a wall is not under the dot. */
+  function firstTagged(): THREE.Object3D | null {
+    const hits = raycaster.intersectObjects(world.children, true);
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      let o: THREE.Object3D | null = h.object;
+      while (o && !o.userData?.kind) o = o.parent;
+      return o && o.userData.kind !== 'room' ? o : null;
+    }
+    return null;
+  }
+
+  function fixtureUnder(clientX?: number, clientY?: number): string | null {
+    camera.updateMatrixWorld(); // moved this frame and not drawn yet: aim from where it is now
+    if (clientX === undefined || clientY === undefined) { ndc.set(0, 0); raycaster.setFromCamera(ndc, camera); }
+    else toNdc(clientX, clientY);
+    raycaster.far = 12;
+    const o = firstTagged();
+    raycaster.far = Infinity;
+    return o?.userData.kind === 'fixture' ? (o.userData.id as string) : null;
+  }
+
+  function updateAim() {
+    const ws = walkState;
+    if (!ws) return;
+    const id = fixtureUnder();
+    if (id === ws.aim) return;
+    ws.aim = id;
+    emit('aim', { fixtureId: id });
+  }
+
+  function look(dx: number, dy: number) {
+    const ws = walkState;
+    if (!ws || poseTween || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    ws.yaw -= dx * WALK.lookPerPx;
+    ws.pitch = clampPitch(ws.pitch - dy * WALK.lookPerPx);
+    requestRender();
+  }
+
+  const editable = (t: EventTarget | null) => {
+    const el = t as HTMLElement | null;
+    return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''));
+  };
+  /** Focus in a menu, list or dialog (the time-of-day menu stays open while walking): its arrows are its own. */
+  const inWidget = (t: EventTarget | null) =>
+    !!(t as Element | null)?.closest?.('[role=listbox],[role=menu],[role=dialog],[role=radiogroup],[role=slider]');
+  const onKeyDown = (e: KeyboardEvent) => {
+    const ws = walkState;
+    if (!ws || !active) return;
+    // macOS sends no keyup for keys let go while Cmd is down: drop them all so nothing walks on alone.
+    if (e.metaKey || e.key === 'Meta') { clearKeys(); return; }
+    if (editable(e.target) || inWidget(e.target) || e.ctrlKey || e.altKey) return;
+    if (e.code === 'Escape' || e.key === 'Escape') { leaveWalk(); return; }
+    // Enter or Space with nothing else focused: switch the lamp under the dot (keyboard, screen readers).
+    if ((e.code === 'Enter' || e.code === 'Space') && (e.target === document.body || e.target === canvas || e.target === document.documentElement)) {
+      e.preventDefault();
+      if (ws.aim) emit('select', { kind: 'fixture', id: ws.aim });
+      return;
+    }
+    if (!WALK_KEYS.has(e.code)) return;
+    e.preventDefault();
+    if (poseTween) return;
+    ws.keys.add(e.code);
+    requestRender();
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === 'Meta') { clearKeys(); return; }
+    walkState?.keys.delete(e.code);
+  };
+  const clearKeys = () => { if (walkState) { walkState.keys.clear(); walkState.stick = { forward: 0, right: 0 }; } };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', clearKeys);
+
+  let ceiling: THREE.Group | null = null;
+  function rebuildCeiling() {
+    if (ceiling) { world.remove(ceiling); disposeObject(ceiling); }
+    ceiling = buildCeiling(model.layout.rooms, model.layout.walls);
+    ceiling.visible = !!walkState;
+    world.add(ceiling);
+  }
+  rebuildCeiling();
 
   // ---------- anchors ----------
 
@@ -590,12 +858,24 @@ export async function createHouse(
   // ---------- pointer: taps select, presses on furniture in edit mode drag it ----------
 
   const TAP_SLOP = 6;
+  /** Two taps on one room this close in time (ms) and space (px) walk into it. */
+  const DOUBLE_MS = 400, DOUBLE_PX = 30;
+  let lastTap: { x: number; y: number; t: number; room: string } | null = null;
+  let walkDrag: { pointerId: number; x: number; y: number; lx: number; ly: number; t: number; moved: boolean } | null = null;
   let down: { x: number; y: number; t: number; id: number } | null = null;
   let canvasDrag: { pointerId: number; x: number; y: number; moved: boolean } | null = null;
 
   // Capture phase: on the canvas itself this runs before OrbitControls' own listener, so a press
   // on furniture can switch orbiting off before the controls start a rotate.
   const onDown = (e: PointerEvent) => {
+    if (walkState) {
+      // Walking: a drag looks around, a tap turns a lamp on or off. Any finger: the other thumb may be
+      // on the stick (the primary pointer then), and you look with this one.
+      if (walkDrag) return;
+      walkDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      return;
+    }
     if (!e.isPrimary) return;
     down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
     if (!editMode || dragging || e.button > 0) return;
@@ -607,6 +887,15 @@ export async function createHouse(
     try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   };
   const onMove = (e: PointerEvent) => {
+    const wd = walkDrag;
+    if (wd && e.pointerId === wd.pointerId) {
+      if (!wd.moved && Math.hypot(e.clientX - wd.x, e.clientY - wd.y) < TAP_SLOP) return;
+      if (!wd.moved) { wd.lx = e.clientX; wd.ly = e.clientY; }
+      wd.moved = true;
+      look(e.clientX - wd.lx, e.clientY - wd.ly);
+      wd.lx = e.clientX; wd.ly = e.clientY;
+      return;
+    }
     const d = canvasDrag;
     if (!d || e.pointerId !== d.pointerId) return;
     // Jitter during a tap is not a drag.
@@ -615,6 +904,15 @@ export async function createHouse(
     dragTo(e.clientX, e.clientY);
   };
   const onUp = (e: PointerEvent) => {
+    const wd = walkDrag;
+    if (wd && e.pointerId === wd.pointerId) {
+      walkDrag = null;
+      try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      if (wd.moved || performance.now() - wd.t > 600 || !walkState) return;
+      const id = fixtureUnder(e.clientX, e.clientY);
+      if (id) emit('select', { kind: 'fixture', id });
+      return;
+    }
     const d = canvasDrag;
     if (d && e.pointerId === d.pointerId) {
       canvasDrag = null;
@@ -630,12 +928,25 @@ export async function createHouse(
     const o = hitTagged(e.clientX, e.clientY);
     const kind = o?.userData.kind as string | undefined;
     const id = o?.userData.id as string | undefined;
+    // Which room the tap was in: a floor, or the room a lamp or a piece of furniture belongs to.
+    const room = kind === 'room' ? id!
+      : kind === 'furniture' ? (o!.userData.roomId as string | undefined) ?? null
+      : kind === 'fixture' ? model.layout.fixtures.find((f) => f.id === id)?.roomId ?? null
+      : null;
+    const t = performance.now();
+    if (!editMode && room && lastTap && lastTap.room === room && t - lastTap.t < DOUBLE_MS
+      && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_PX) {
+      lastTap = null;
+      if (walk(room, { clientX: e.clientX, clientY: e.clientY })) return;
+    }
+    lastTap = room ? { x: e.clientX, y: e.clientY, t, room } : null;
     if (kind === 'fixture' || kind === 'room') emit('select', { kind, id: id! });
     else if (kind === 'furniture' && editMode) emit('select', { kind: 'furniture', id: id! });
     else if (kind === 'furniture' && o!.userData.roomId) emit('select', { kind: 'room', id: o!.userData.roomId as string });
     else emit('select', { kind: 'none', id: null });
   };
   const onCancel = (e: PointerEvent) => {
+    if (walkDrag?.pointerId === e.pointerId) walkDrag = null;
     if (down?.id === e.pointerId) down = null;
     if (canvasDrag?.pointerId !== e.pointerId) return;
     canvasDrag = null;
@@ -718,11 +1029,13 @@ export async function createHouse(
     get skyMode() { return skyMode; },
     focusRoom,
     setEditMode(on) {
+      if (on) leaveWalk();
       editMode = on;
       if (!on) { canvasDrag = null; endDrag(); }
     },
     setActive(a) {
       active = a;
+      if (!a) clearKeys();
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       // Shadows too: a context restored while hidden comes back with empty shadow maps.
       if (a) { renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender(); }
@@ -734,7 +1047,28 @@ export async function createHouse(
       model.highlight(ref);
       requestRender();
     },
-    resetView() { flyTo(homeView()); },
+    resetView() {
+      if (walkState) { walkState.back = null; leaveWalk(); return; }
+      flyTo(homeView());
+    },
+    walk, leaveWalk, look,
+    walkInput(input) {
+      if (!walkState) return;
+      walkState.stick = { forward: Number(input.forward) || 0, right: Number(input.right) || 0, run: !!input.run };
+      requestRender();
+    },
+    get walking() { return !!walkState; },
+    placeForTests(pos, yaw, pitch) {
+      if (!walkState) return;
+      poseTween = null;
+      walkState.pos = pushOut(walkState.world, pos);
+      walkState.yaw = yaw;
+      walkState.pitch = clampPitch(pitch);
+      walkState.roomId = roomAt(walkState.world, walkState.pos) ?? walkState.roomId;
+      setFov(WALK.fov);
+      requestRender();
+    },
+    get walkSpot() { return walkState ? { pos: [walkState.pos[0], walkState.pos[1]] as [number, number], yaw: walkState.yaw, pitch: walkState.pitch, roomId: walkState.roomId } : null; },
     on(event, fn) {
       const set = (listeners[event] ??= new Set() as never) as Set<typeof fn>;
       set.add(fn);
@@ -747,6 +1081,9 @@ export async function createHouse(
       ro.disconnect();
       dprQuery?.removeEventListener('change', onDprChange);
       controls.dispose();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
       renderer.domElement.removeEventListener('pointerdown', onDown, { capture: true });
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
