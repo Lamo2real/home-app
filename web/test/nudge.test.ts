@@ -81,6 +81,7 @@ describe('never interrupt', () => {
     expect(mayInterrupt({ ...calm, planGesture: true })).toBe(false);
     expect(mayInterrupt({ ...calm, dialogOpen: true })).toBe(false);
     expect(mayInterrupt({ ...calm, typing: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, walking: true })).toBe(false);
   });
   it('waits for the home to load and a save when asked', () => {
     expect(mayInterrupt({ ...calm, homeLoaded: false })).toBe(true);

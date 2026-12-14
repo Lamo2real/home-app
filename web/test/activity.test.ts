@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { focusIsFree, planGestureActive, setPlanDraft, setPlanGesture, subscribeActivity, typingNow } from '../src/lib/activity';
+import { focusIsFree, planGestureActive, setPlanDraft, setPlanGesture, setWalkActive, subscribeActivity, typingNow, walkingNow } from '../src/lib/activity';
 
 describe('what the owner is in the middle of', () => {
-  afterEach(() => { setPlanGesture(false); setPlanDraft(false); document.body.innerHTML = ''; });
+  afterEach(() => { setPlanGesture(false); setPlanDraft(false); setWalkActive(false); document.body.innerHTML = ''; });
 
   it('an unfinished Plan drawing counts as busy, like a press-drag', () => {
     let told = 0;
@@ -15,6 +15,19 @@ describe('what the owner is in the middle of', () => {
     setPlanGesture(true);
     expect(planGestureActive()).toBe(true);
     expect(told).toBe(3);
+    off();
+  });
+
+  it('walking inside a room counts as busy, and says so once per change', () => {
+    let told = 0;
+    const off = subscribeActivity(() => { told++; });
+    expect(walkingNow()).toBe(false);
+    setWalkActive(true);
+    setWalkActive(true);
+    expect(walkingNow()).toBe(true);
+    setWalkActive(false);
+    expect(walkingNow()).toBe(false);
+    expect(told).toBe(2);
     off();
   });
 

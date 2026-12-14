@@ -184,3 +184,16 @@ test('phone: drag to look, push the stick to walk', async ({ page }, info) => {
   await page.waitForTimeout(300);
   expect((await spot(page))!.pos).toEqual(s2.pos);
 });
+
+test('the welcome card steps aside while you walk, and comes back when you leave', async ({ page }) => {
+  await page.goto('/?demo=1&nudge=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  const card = page.getByTestId('welcome');
+  await expect(card).toBeVisible();
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('bedroom'));
+  await page.getByRole('button', { name: 'Walk around Bedroom' }).click();
+  await expect(page.locator('.walk-room')).toHaveText('Bedroom');
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Leave and see the whole room' }).click();
+  await expect(card).toBeVisible();
+});

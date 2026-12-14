@@ -65,11 +65,13 @@ export type Activity = {
   signingIn: boolean; homeLoaded: boolean; planGesture: boolean; savePending: boolean; dialogOpen: boolean;
   /** Typing in a field: a pop-up that takes focus could turn the next Enter into its button. */
   typing?: boolean;
+  /** Walking inside a room (docs/WALK.md): the card waits until the owner leaves. */
+  walking?: boolean;
 };
 
 /** A card or pop-up may appear only over a loaded home with no edit, save or dialog in progress. */
 export function mayInterrupt(a: Activity, opts: { needsHome?: boolean; waitForSave?: boolean } = {}): boolean {
-  if (a.signingIn || a.planGesture || a.dialogOpen || a.typing) return false;
+  if (a.signingIn || a.planGesture || a.dialogOpen || a.typing || a.walking) return false;
   if (opts.needsHome && !a.homeLoaded) return false;
   if (opts.waitForSave && a.savePending) return false;
   return true;
