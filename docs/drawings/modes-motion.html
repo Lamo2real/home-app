@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-MD-001 · Light modes · Motion</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; flex: none; transform-origin: 50% 50%;
+    background: #fff; --sans: Arimo, Helvetica, Arial, sans-serif; font-family: var(--sans); }
+  .ground { position: absolute; inset: 0; background: #fff; }
+  .dw-cam { position: absolute; left: 0; top: 0; width: 1900px; height: 1060px; transform-origin: 0 0; will-change: transform; }
+  .dw-cam svg { position: absolute; left: 100px; top: 0; width: 1700px; height: 1060px; overflow: visible; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage" role="img" aria-label="Animated dimensional drawing UI-MD-001, light modes: the mode editor plan draws in, the layer stack lifts into an exploded view, then the full sheet with the cards, details and tables resolves."></div></div>
+<script>
+/* Kit shim (same API as Claude Motion / the headless player). */
+var SCENES = {};
+var kit = (function () {
+  const stage = document.getElementById('stage');
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const eo = x => 1 - Math.pow(1 - x, 3);
+  const ei = x => x * x * x;
+  const eio = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  return { seg, lerp, eo, ei, eio, clamp01, stage, width: 1920, height: 1080,
+    h: s => { const d = document.createElement('div'); d.innerHTML = s.trim(); return d.firstElementChild; },
+    css: s => { const st = document.createElement('style'); st.textContent = s; stage.appendChild(st); },
+    scene: (id, o) => { SCENES[id] = o; } };
+})();
+
+/* The sheet builder, verbatim from modes.html. */
+function buildSheet() {
+
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+/* ===================================================== SHEET 1 · LIGHT MODES */
+begin('s1');
+title(30, 40, 'Notes', 'Scenes page · Your modes / Ideas cards · mode editor');
+notes(30, 72, 440, [
+  [0, 'Every code resolves in the tables at right. Editor: desktop 620 wide, centred; phone (< 480 vw) a full-width sheet from the bottom.'],
+  [0, 'Editor height closes: HE = 2·B + HD + HB + HF. Whole home: 2 + 74 + 602.6 + 105.8 = 784.4 (MEAS 784.5). It never passes MH; then the body scrolls.'],
+  [0, 'HB = S4 + HN + T1 + HS + HG + 3·S6 + S5 = 4 + 70.4 + 48 + 82.8 + 333.4 + 48 + 16 = 602.6.'],
+  [1, 'Head HD = S1 + T1 + S3 = 74. Close is T1 × T1 and sits −10 into the right pad (icon optically on the S1 line).'],
+  [2, 'Outer radius R1 = R3 + B + S1 = 12 + 1 + 18 = 31: inner surfaces share the centre. Phone: bottom corners 0.'],
+  [3, 'Target HT = T1 + 3·S11 + 2·H4 + HH = 303.4; field H4 = 2·T1 + S12 = 104: exact number first, slider under it.'],
+  [4, 'Footer: problem line, then actions end-aligned (wrap). Save min-width W2 120. Saved modes add Duplicate and Delete.'],
+  [5, 'Room by room: each room a group (R4 22) with Leave alone · Whole room · Each lamp. ▲ MEAS: the room name keeps the UA h4 margin 1.33em = 19.9 above and below — SYS 0 [TBD].'],
+  [6, 'Cards: one grid with Ready-made (W FLEX 179 P / 271 D, min H7 128). Your modes card: change action T1 × T1 at S16 8, R7 14. Idea card: dashed border, plus tile Z5 28, R9.'],
+]);
+
+// ---- Viewport placement (under the notes)
+title(30, 438, 'Viewport placement', 'Scale 0.2:1 · desktop 1512 × 982 · phone 402 × 874');
+{
+  const k = 0.2, x = 30, y = 482;
+  rect(x, y, 1512 * k, 982 * k, 4, 'obj');
+  hatch(x, y, 1512 * k, 982 * k);
+  const ex = x + (1512 - 620) / 2 * k, ey = y + 20 * k;
+  rect(ex, y + (982 - 784.5) / 2 * k, 620 * k, 784.5 * k, 31 * k, 'objf');
+  rect(ex, ey, 620 * k, 942 * k, 0, 'env');
+  txt(ex + 62, y + 98, 'EDITOR · W1 620', 'sl', { 'text-anchor': 'middle' });
+  txt(x + 4, y + 10, 'SCRIM', 'sl');
+  line(x + 1512 * k / 2, y - 6, x + 1512 * k / 2, y + 982 * k + 6, 'cl');
+  dimV(y, ey, x + 1512 * k + 14, x + 1512 * k, ex + 620 * k, 'V1', { side: 'r', dy: -6 });
+  dimV(ey, ey + 942 * k, x + 1512 * k + 14, null, null, 'MH', { side: 'r' });
+  dimH(ex, ex + 620 * k, y + 982 * k + 16, y + 982 * k, y + 982 * k, 'W1 = min(620, 100%)', { below: true });
+  // phone
+  const px = 392, pw = 402 * k, ph = 874 * k;
+  rect(px, y, pw, ph, 8, 'obj'); hatch(px, y, pw, 8 * k + 1);
+  el('path', { d: `M${px},${y + ph} V${y + 8 * k + 31 * k} A${31 * k},${31 * k} 0 0 1 ${px + 31 * k},${y + 8 * k} H${px + pw - 31 * k} A${31 * k},${31 * k} 0 0 1 ${px + pw},${y + 8 * k + 31 * k} V${y + ph}`, class: 'obj' });
+  txt(px + pw / 2, y + 90, 'SHEET', 'sl', { 'text-anchor': 'middle' });
+  txt(px + pw / 2, y + 102, 'FILL', 'sl', { 'text-anchor': 'middle' });
+  dimV(y, y + 8 * k, px - 10, px, px, 'V2', { side: 'l', dy: -8 });
+  txt(px, y + ph + 16, '< 480 VW', 'sl'); txt(px, y + ph + 29, 'BOTTOM R 0', 'sl');
+}
+
+// ---- PLAN VIEW · editor, whole home, desktop
+const PX = 570, PY = 120, k = 0.72;
+title(PX, 48, 'Plan view · mode editor', 'Scale 0.72:1 · desktop W1 620 · "Whole home" · new mode');
+{
+  const B = 1, W = 620, S1 = 18, S3 = 8, HD = 74, S4 = 4, HN = 70.4, HS = 82.8, HG = 333.4, S6 = 16, S5 = 16, HF = 105.8;
+  const HB = S4 + HN + 48 + HS + HG + 3 * S6 + S5, HE = 2 * B + HD + HB + HF;
+  const X = v => PX + v * k, Y = v => PY + v * k;
+  rect(X(0), Y(0), W * k, HE * k, 31 * k, 'obj');
+  const c0 = B + S1, c1 = W - B - S1, cw = c1 - c0;
+  // head
+  slot(X(c0), Y(B + 28.8), 140 * k, 26.4 * k, 'TITLE · HUG');
+  const cx = W - B - S1 + 10 - 48;
+  rect(X(cx), Y(B + S1), 48 * k, 48 * k, 12 * k, 'slot'); xbox(X(cx + 14), Y(B + S1 + 14), 20 * k, 20 * k);
+  nb(X(cx) - 12, Y(B + S1 + 24), 1);
+  // body
+  let y = B + HD + S4; const at = { body: B + HD };
+  at.name = y; slot(X(c0), Y(y), 60 * k, 17.4 * k, 'LABEL'); rect(X(c0), Y(y + 22.4), cw * k, 48 * k, 10 * k, 'inset'); txt(X(c0) + 8, Y(y + 22.4 + 27), 'INPUT · FILL · 16 PX', 'sl'); y += HN + S6;
+  at.cap = y; rect(X(c0), Y(y), 226 * k, 48 * k, 12 * k, 'hug'); txt(X(c0 + 113), Y(y + 27), 'CAPTURE · HUG', 'sl', { 'text-anchor': 'middle' }); y += 48 + S6;
+  at.seg = y; slot(X(c0), Y(y), 90 * k, 18.8 * k, 'SUB');
+  rect(X(c0), Y(y + 26.8), cw * k, 56 * k, 28 * k, 'inset');
+  const sw = (cw - 2 - 6 - 2) / 2;
+  for (let i = 0; i < 2; i++) { const bx = c0 + 4 + i * (sw + 2); rect(X(bx), Y(y + 30.8), sw * k, 48 * k, 24 * k, i ? 'slot' : 'hug'); txt(X(bx + sw / 2), Y(y + 30.8 + 27), i ? 'SEG · FLEX' : 'PRESSED', 'sl', { 'text-anchor': 'middle' }); }
+  y += HS + S6;
+  at.grp = y;
+  rect(X(c0), Y(y), cw * k, HG * k, 22 * k, 'inset');
+  const g0 = c0 + B + 14, g1 = c1 - B - 14, gw = g1 - g0;
+  let ty = y + B + 14; at.tgt = ty;
+  rect(X(g0), Y(ty + 12), 40 * k, 24 * k, 12 * k, 'hug'); circ(X(g0 + 28), Y(ty + 24), 10 * k, 'objf', { 'stroke-width': 0.9 });
+  slot(X(g0 + 52), Y(ty + 13), 40 * k, 21.8 * k, '');
+  rect(X(g0), Y(ty), gw * k, 48 * k, 0, 'ghost');
+  ty += 48 + 10;
+  for (let f = 0; f < 2; f++) {
+    at['f' + f] = ty;
+    slot(X(g0), Y(ty + 15.3), 120 * k, 17.4 * k, 'LABEL · FLEX');
+    const rx = g1 - 200;
+    rect(X(rx), Y(ty), 48 * k, 48 * k, 10 * k, 'hug'); rect(X(rx + 52), Y(ty), 96 * k, 48 * k, 10 * k, 'inset'); rect(X(rx + 152), Y(ty), 48 * k, 48 * k, 10 * k, 'hug');
+    txt(X(rx + 24), Y(ty + 28), '−', 'sl', { 'text-anchor': 'middle' }); txt(X(rx + 176), Y(ty + 28), '+', 'sl', { 'text-anchor': 'middle' }); txt(X(rx + 100), Y(ty + 28), 'NUMBER', 'sl', { 'text-anchor': 'middle' });
+    rect(X(g0), Y(ty + 56 + 18), gw * k, 12 * k, 6 * k, f ? 'inset' : 'hug');
+    rect(X(g0), Y(ty + 56), gw * k, 48 * k, 0, 'ghost');
+    circ(X(g0 + gw * (f ? 0.18 : 0.1)), Y(ty + 80), 9 * k, 'objf', { 'stroke-width': 0.9 });
+    ty += 104 + 10;
+  }
+  at.hint = ty; slot(X(g0), Y(ty), 170 * k, 17.4 * k, 'HINT · HUG');
+  nb(X(g1) + 12, Y(at.f0) + 6, 3);
+  y += HG + S5;
+  // footer
+  at.foot = B + HD + HB;
+  line(X(0), Y(at.foot), X(W), Y(at.foot), 'thin');
+  let fy = at.foot + B + 12;
+  slot(X(c0), Y(fy), 200 * k, 18.8 * k, 'PROBLEM LINE · HUG'); fy += 18.8 + 8;
+  rect(X(c1 - 120), Y(fy), 120 * k, 48 * k, 12 * k, 'hug'); txt(X(c1 - 60), Y(fy + 27), 'SAVE', 'sl', { 'text-anchor': 'middle' });
+  rect(X(c1 - 120 - 10 - 90.4), Y(fy), 90.4 * k, 48 * k, 12 * k, 'slot'); txt(X(c1 - 130 - 45.2), Y(fy + 27), 'TRY · HUG', 'sl', { 'text-anchor': 'middle' });
+  nb(X(c0) + 8, Y(fy + 24), 4);
+  // top chain
+  dimH(X(0), X(c0), Y(0) - 18, Y(0), Y(B + 28.8), 'B+S1', { dx: -16 });
+  dimH(X(c0), X(c1), Y(0) - 18, Y(at.name), Y(at.name), 'CONTENT · FILL');
+  dimH(X(c1), X(W), Y(0) - 18, Y(B + S1), Y(0), 'S1+B', { dx: 16 });
+  dimH(X(0), X(W), Y(0) - 44, Y(0), Y(0), 'W1 = min(620, 100%)');
+  // left chain
+  const L = X(0) - 26;
+  dimV(Y(0), Y(at.body), L, X(0), null, 'B+HD', { side: 'l' });
+  dimV(Y(at.body), Y(at.name), L, null, null, 'S4', { side: 'l', dy: 6 });
+  dimV(Y(at.name), Y(at.name + HN), L, null, null, 'HN', { side: 'l' });
+  dimV(Y(at.name + HN), Y(at.cap), L, null, null, 'S6', { side: 'l' });
+  dimV(Y(at.cap), Y(at.cap + 48), L, null, null, 'T1', { side: 'l' });
+  dimV(Y(at.cap + 48), Y(at.seg), L, null, null, 'S6', { side: 'l' });
+  dimV(Y(at.seg), Y(at.seg + HS), L, null, null, 'HS', { side: 'l' });
+  dimV(Y(at.seg + HS), Y(at.grp), L, null, null, 'S6', { side: 'l' });
+  dimV(Y(at.grp), Y(at.grp + HG), L, null, null, 'HG', { side: 'l' });
+  dimV(Y(at.grp + HG), Y(at.foot), L, null, null, 'S5', { side: 'l' });
+  dimV(Y(at.foot), Y(HE), L, null, X(0), 'HF', { side: 'l' });
+  dimV(Y(0), Y(HE), L - 60, X(0), X(0), 'HE (REF 784.4)');
+  // right chain: head + target
+  const R = X(W) + 22;
+  dimV(Y(0), Y(B + S1), R, X(W), null, 'B+S1', { side: 'r', dy: -4 });
+  dimV(Y(B + S1), Y(B + S1 + 48), R, null, null, 'T1', { side: 'r' });
+  dimV(Y(B + S1 + 48), Y(at.body), R, null, null, 'S3', { side: 'r', dy: 4 });
+  dimV(Y(at.tgt), Y(at.tgt + 48), R, null, null, 'T1', { side: 'r' });
+  dimV(Y(at.tgt + 48), Y(at.f0), R, null, null, 'S11', { side: 'r' });
+  dimV(Y(at.f0), Y(at.f0 + 104), R, null, null, 'H4', { side: 'r' });
+  dimV(Y(at.f0 + 104), Y(at.f1), R, null, null, 'S11', { side: 'r' });
+  dimV(Y(at.f1), Y(at.f1 + 104), R, null, null, 'H4', { side: 'r' });
+  dimV(Y(at.f1 + 104), Y(at.hint), R, null, null, 'S11', { side: 'r' });
+  dimV(Y(at.hint), Y(at.hint + 17.4), R, null, null, 'HH', { side: 'r', dy: 4 });
+  // bottom chain: footer actions
+  const by = Y(HE) + 22;
+  dimH(X(c1 - 220.4), X(c1 - 130), by, Y(HE), Y(HE), 'HUG', { below: true });
+  dimH(X(c1 - 130), X(c1 - 120), by, null, null, 'S18', { below: true, dy: 12 });
+  dimH(X(c1 - 120), X(c1), by, null, null, 'W2 ≥ 120', { below: true });
+  dimH(X(c1), X(W), by, null, Y(HE), 'S1+B', { below: true, dx: 18 });
+  txt(X(c0), by + 13, 'END-ALIGNED · WRAPS', 'sl');
+  rad(X(0), Y(HE), 31 * k, 'bl', 'R1', 26);
+  nb(X(0) + 30, Y(HE) + 16, 2);
+  detailRef(X(g0 + gw * 0.7), Y(at.f0 + 30), 34, 'DETAIL A', X(W) + 30, 268);
+  detailRef(X(c1 - 80), Y(at.foot + 60), 34, 'DETAIL E', X(W) + 120, Y(HE) + 30);
+}
+
+// ---- DETAIL A · one field (number first, slider under it), FLEX broken
+{
+  const x = 1100, y = 56, s = 0.9;
+  title(x, y, 'Detail A · brightness / warmth field', 'Scale 0.9:1 · pf grid 1FR | 200 · label FLEX broken');
+  const ty = y + 72, lw = 60, w = (lw + 10 + 200) * s;
+  slot(x, ty + 15.3 * s, lw * s - 12, 17.4 * s, 'LABEL');
+  line(x + lw * s - 10, ty - 6, x + lw * s - 2, ty + 110 * s, 'thin'); line(x + lw * s - 4, ty - 6, x + lw * s + 4, ty + 110 * s, 'thin');
+  const rx = x + (lw + 10) * s;
+  rect(rx, ty, 48 * s, 48 * s, 10 * s, 'hug'); rect(rx + 52 * s, ty, 96 * s, 48 * s, 10 * s, 'inset'); rect(rx + 152 * s, ty, 48 * s, 48 * s, 10 * s, 'hug');
+  txt(rx + 24 * s, ty + 28, '−', 'dt', { 'text-anchor': 'middle' }); txt(rx + 176 * s, ty + 28, '+', 'dt', { 'text-anchor': 'middle' });
+  txt(rx + 100 * s, ty + 27, 'NUMBER · UNIT', 'sl', { 'text-anchor': 'middle' });
+  const sy = ty + 56 * s;
+  rect(x, sy + 18 * s, w, 12 * s, 6 * s, 'hug'); rect(x, sy, w, 48 * s, 0, 'ghost');
+  circ(x + w * 0.45, sy + 24 * s, 11 * s, 'objf');
+  txt(x, sy + 48 * s + 14, 'SLIDER · FILL · HIT T1 · TRACK = REAL COLOUR', 'sl');
+  dimH(x + lw * s, rx, ty - 12, ty, ty, 'S13', { dy: -10 });
+  dimH(rx, rx + 48 * s, ty - 12, ty, ty, 'T1');
+  dimH(rx + 48 * s, rx + 52 * s, ty - 12, ty, ty, 'S14', { dy: -10, dx: 4 });
+  dimH(rx + 52 * s, rx + 148 * s, ty - 12, ty, ty, 'Z6 96');
+  dimH(rx + 152 * s, rx + 200 * s, ty - 12, ty, ty, 'T1');
+  dimH(rx, rx + 200 * s, ty - 36, ty, ty, 'PF-ROW 200 = 2·T1 + Z6 + 2·S14');
+  dimV(ty, ty + 48 * s, x + w + 14, rx + 200 * s, null, 'T1', { side: 'r' });
+  dimV(ty + 48 * s, sy, x + w + 14, null, null, 'S12', { side: 'r' });
+  dimV(sy, sy + 48 * s, x + w + 14, null, x + w, 'T1', { side: 'r' });
+  dimV(ty, sy + 48 * s, x + w + 66, null, null, 'H4 104');
+  callout(rx + 176 * s, ty + 45, x + w - 70, sy + 48 * s + 32, 'R3 10', 'r');
+  nb(x - 14, ty + 64, 3);
+}
+
+// ---- DETAIL B · room by room group (schematic)
+{
+  const x = 1100, y = 300, s = 0.42;
+  title(x, y, 'Detail B · room by room', 'Scale 0.42:1 · phone 364 · "Each lamp" · 2 lamps');
+  const gx = x + 20, gy = y + 40, gw = 364 * s;
+  const H = 2 + 28 + 19.9 * 2 + 18 + 12 + 56 + 12 + 48 + 8 + 303.4 + 12 + 1 + 10 + 48;
+  rect(gx, gy, gw, H * s, 22 * s, 'inset');
+  let yy = gy + (1 + 14) * s;
+  const ix = gx + 15 * s, iw = gw - 30 * s;
+  rect(ix, yy, iw, 19.9 * s, 0, 'ghost'); yy += 19.9 * s;
+  slot(ix, yy, 60, 18 * s, ''); const nameY = yy; yy += 18 * s;
+  rect(ix, yy, iw, 19.9 * s, 0, 'ghost'); yy += 19.9 * s + 12 * s;
+  const segY = yy; rect(ix, yy, iw, 56 * s, 28 * s, 'objf');
+  for (let i = 0; i < 3; i++) rect(ix + 2 + i * (iw - 4) / 3, yy + 2, (iw - 4) / 3 - 1, 52 * s, 24 * s, i === 2 ? 'hug' : 'slot');
+  yy += 56 * s + 12 * s;
+  const lampY = yy;
+  rect(ix + 1, yy + 12 * s, 40 * s, 24 * s, 12 * s, 'hug'); slot(ix + 52 * s, yy + 13 * s, 50, 21.8 * s, ''); yy += 48 * s + 8 * s;
+  rect(ix, yy, iw, 303.4 * s, 0, 'phantom'); txt(ix + iw / 2, yy + 66, 'TARGET · DETAIL A', 'sl', { 'text-anchor': 'middle' }); yy += 303.4 * s + 12 * s;
+  line(ix, yy, ix + iw, yy, 'thin'); const lamp2 = yy; yy += (1 + 10) * s;
+  rect(ix + 1, yy + 12 * s, 40 * s, 24 * s, 12 * s, 'inset'); slot(ix + 52 * s, yy + 13 * s, 50, 21.8 * s, ''); slot(ix + 52 * s + 58, yy + 15 * s, 32, 18 * s, '');
+  const R = gx + gw + 14;
+  dimV(gy, gy + 15 * s, R, gx + gw, null, 'B+S9', { side: 'r', dy: -4 });
+  dimV(gy + 15 * s, nameY, R, null, null, 'UA 19.9 ▲', { side: 'r' });
+  dimV(nameY + 18 * s, segY - 12 * s, R, null, null, 'UA 19.9 ▲', { side: 'r', dy: 2 });
+  dimV(segY, segY + 56 * s, R, null, null, 'H3 56', { side: 'r' });
+  dimV(lampY, lampY + 48 * s, R, null, null, 'T1', { side: 'r' });
+  dimV(lamp2, lamp2 + 11 * s, R, null, null, 'B+S21', { side: 'r' });
+  dimV(lampY + 48 * s, lampY + 56 * s, R + 72, null, null, 'S12', { side: 'r' });
+  dimV(lampY + 56 * s + 303.4 * s, lamp2, R + 72, null, null, 'S10', { side: 'r' });
+  txt(gx, gy + H * s + 16, 'LEAVE ALONE · WHOLE ROOM · EACH LAMP', 'sl');
+  txt(gx, gy + H * s + 29, 'LAMP SWITCH OFF → "LEFT ALONE", NO TARGET', 'sl');
+  nb(gx - 10, nameY + 4, 5);
+}
+
+// ---- DETAIL C · "Your modes" card + DETAIL D · idea card (1:1, desktop)
+{
+  const x = 520, y = 790;
+  title(x, y, 'Detail C · your mode card', 'Scale 1:1 · desktop 271 · change action');
+  const cy = y + 60, W = 271, H = 139.9;
+  rect(x, cy, W, H, 22, 'obj');
+  circ(x + 1 + 16 + 14, cy + 1 + 16 + 14, 14, 'hug');
+  slot(x + 17, cy + 59, W - 34, 20.4, 'TITLE SLOT · FLEX');
+  slot(x + 17, cy + 83.4, W - 60, 36.8, 'META · HUG · WRAPS');
+  const ax = x + W - 8 - 48, ay = cy + 8;
+  rect(ax, ay, 48, 48, 14, 'hug'); xbox(ax + 16, ay + 16, 16, 16);
+  dimH(x, x + 17, cy - 12, cy, cy + 17, 'B+S14', { dx: -14 });
+  dimH(x + 17, x + 45, cy - 12, cy + 17, cy + 17, 'Z4');
+  dimH(ax, ax + 48, cy - 12, ay, ay, 'T1');
+  dimH(ax + 48, x + W, cy - 12, ay, cy, 'S16', { dx: 12 });
+  dimV(cy, cy + 59, x - 14, x, x + 17, '59 = B+S14+Z4+S15', { side: 'l' });
+  dimV(cy, cy + H, x + W + 50, x + W, x + W, 'HC ≥ H7 128');
+  dimV(ay, ay + 48, x + W + 14, ax + 48, null, 'T1', { side: 'r' });
+  callout(ax + 3, ay + 3, ax - 60, cy - 30, 'R7 = R1 − S16 = 14', 'l');
+  rad(x, cy + H, 22, 'bl', 'R1 22', 22);
+  nb(x + W - 14, cy + H + 16, 6);
+}
+{
+  const x = 930, y = 790;
+  title(x, y, 'Detail D · idea card', 'Scale 1:1 · dashed border · tap adds the mode');
+  const cy = y + 48, W = 271, H = 139.9;
+  rect(x, cy, W, H, 22, 'obj', { style: 'stroke-dasharray:7 4' });
+  rect(x + 17, cy + 17, 28, 28, 9, 'hug');
+  line(x + 31, cy + 23, x + 31, cy + 39, 'obj'); line(x + 23, cy + 31, x + 39, cy + 31, 'obj');
+  slot(x + 17, cy + 59, W - 34, 20.4, 'NAME SLOT · FLEX');
+  slot(x + 17, cy + 83.4, W - 80, 15, 'ABOUT · HUG · WRAPS');
+  dimH(x + 17, x + 45, cy - 12, cy + 17, cy + 17, 'Z5 28');
+  dimH(x, x + W, cy + H + 16, cy + H, cy + H, 'W · FLEX · 179 P / 271 D', { below: true });
+  dimV(cy + 17, cy + 45, x + 60, x + 45, null, 'I2 18', { side: 'r' });
+  callout(x + 18, cy + 18, x + W + 14, cy + 4, 'R5 9', 'r');
+  callout(x + W - 1, cy + 70, x + W + 14, cy + 70, 'DASHED B', 'r');
+  txt(x, cy + H + 44, 'SAME GRID + HEIGHT AS SCENE CARDS (SEE UI-RS-001)', 'sl');
+}
+
+// ---- Footer actions (saved mode) + scenes page stack
+{
+  const x = 1410, y = 800;
+  title(x, y, 'Detail E · footer, saved mode', 'Scale 0.45:1 · desktop 582 · end-aligned, wraps');
+  const s = 0.45, fy = y + 40, w = 582 * s;
+  rect(x, fy, w, 48 * s, 0, 'ghost');
+  const items = [['TRY', 90.4, 'slot'], ['DUPLICATE', 117, 'slot'], ['DELETE', 98, 'slot'], ['SAVE', 120, 'hug']];
+  let ex = x + w; const xs = [];
+  for (let i = items.length - 1; i >= 0; i--) { const [, bw] = items[i]; ex -= bw * s; xs[i] = ex; ex -= 10 * s; }
+  items.forEach(([l, bw, c], i) => { rect(xs[i], fy, bw * s, 48 * s, 12 * s, c); txt(xs[i] + bw * s / 2, fy + 14, l, 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); });
+  dimH(xs[3], x + w, fy + 48 * s + 12, fy + 48 * s, fy + 48 * s, 'W2', { below: true });
+  dimH(xs[2] + 98 * s, xs[3], fy + 48 * s + 12, fy + 48 * s, fy + 48 * s, 'S18', { below: true, dy: 12 });
+  txt(x, fy + 74, 'PHONE: THE ACTIONS FILL THE ROW', 'sl');
+}
+
+// ---- Exploded view
+{
+  const x0 = 70, y0 = 1000; title(30, 760, 'Exploded view', 'Layer stack · not to scale');
+  const layers = [
+    ['SCENES PAGE', 0, 'objf', 200, 120],
+    ['SCRIM · FULL BLEED', 40, 'inset', 200, 120],
+    ['EDITOR · R1 · B', 80, 'objf', 160, 100],
+    ['GROUPS · FIELDS', 120, 'inset', 140, 80],
+    ['SWITCHES · STEPS · SAVE', 160, 'hug', 120, 60],
+  ];
+  layers.forEach(([lab, z, cls, w, h], i) => {
+    const g = el('g', { transform: `matrix(.94,.17,-.34,.47,${x0 + 170 + i * 8},${y0 - z})` });
+    el('rect', { x: -w / 2 + 40, y: -h / 2, width: w, height: h, rx: i < 2 ? 0 : 14, class: cls, 'vector-effect': 'non-scaling-stroke' }, g);
+    const lx = 30, ly = y0 - z - 26;
+    line(lx + 150, ly - 2, x0 + 130 + i * 8, ly + 12, 'ldr');
+    txt(lx, ly - 4, lab, 'sl');
+  });
+}
+
+// ---- Tables
+{
+  let y = 56; const x = 1410;
+  y = table(x, y, 'Spacing', [
+    ['S1', 'pad-card', '18'],
+    ['S3', 'head-pad-b', '8'],
+    ['S4', 'body-pad-t', '4'],
+    ['S5', 'body-pad-b', '16'],
+    ['S6', 'body-gap', '16'],
+    ['S9', 'group-pad', '14'],
+    ['S10', 'group · lamps gap', '12'],
+    ['S11', 'target-gap', '10'],
+    ['S12', 'field-gap · use-gap', '8'],
+    ['S13', 'pf col-gap', '10'],
+    ['S14', 'step gap', '4'],
+    ['S15', 'card-gap', '14'],
+    ['S16', 'card action inset', '8'],
+    ['S18', 'actions gap', '10'],
+    ['S21', 'lamp pad-top', '10'],
+    ['V1', 'scrim pad · D', '20'],
+    ['V2', 'scrim pad-top · P', 'max(8, safe-t)'],
+  ]);
+  y = table(x, y, 'Size', [
+    ['T1', 'touch-min', '48'],
+    ['W1', 'editor', 'min(620, 100%)'],
+    ['MH', 'editor max', '100vh − 2·V1'],
+    ['HD', 'head = S1+T1+S3', '74'],
+    ['HN', 'name = 17.4+5+T1', '70.4'],
+    ['HS', 'which = 18.8+8+H3', '82.8'],
+    ['H3', 'seg = 2·3+2·B+T1', '56'],
+    ['H4', 'field = 2·T1+S12', '104'],
+    ['HH', 'hint', 'HUG 17.4'],
+    ['HT', 'target · note 3', '303.4'],
+    ['HG', 'group = 2B+2·S9+HT', '333.4'],
+    ['HF', 'foot = B+12+HP+8+T1+S1', '105.8'],
+    ['HP', 'problem line', 'HUG 18.8'],
+    ['HB', 'body · notes', '602.6 (whole home)'],
+    ['HE', 'editor = 2B+HD+HB+HF', '784.4'],
+    ['W2', 'save min', '120'],
+    ['Z4·Z5', 'swatch · plus tile', '28 · 28'],
+    ['Z6', 'number box', '96'],
+    ['H7', 'card min', '128'],
+  ]);
+  y = table(x, y, 'Radius', [
+    ['R1', 'editor = R3+B+S1', '12+1+18 = 31'],
+    ['R3', 'input · btn · step', '10 · 12 · 10'],
+    ['R4', 'group · card', '22'],
+    ['R5', 'plus tile', '9'],
+    ['R7', 'card action', '14'],
+  ]);
+}
+
+}
+
+/* ---------------- scene ---------------- */
+const { seg, lerp, eo, eio, clamp01 } = kit;
+const SPEED = 0.85;           /* scene time = real time / SPEED */
+const DURATION = 10;          /* real seconds */
+const OX = 100;               /* sheet x offset inside the 1900-wide camera plane */
+/* Camera keys in sheet coordinates (+OX applied below). */
+const DW_CAM = [{"t":0,"cx":790,"cy":190,"z":3.4},{"t":2.3,"cx":796,"cy":196,"z":3.2},{"t":4.2,"cx":800,"cy":410,"z":1.6},{"t":5,"cx":796,"cy":414,"z":1.57},{"t":7.2,"cx":230,"cy":880,"z":1.8},{"t":7.7,"cx":232,"cy":878,"z":1.76},{"t":9.2,"cx":850,"cy":530,"z":1},{"t":12,"cx":850,"cy":530,"z":0.99}];
+/* Regions of the sheet: [name, x0, y0, x1, y1]; the first that holds a mark's centre wins. */
+const REGIONS = [["notes",0,0,480,425],["placement",0,425,480,740],["explode",0,740,420,1060],["detA",1060,40,1400,290],["detB",1060,290,1400,660],["detE",1400,780,1700,1060],["tables",1400,40,1700,780],["detC",420,760,890,1060],["detD",890,760,1400,1060],["plan",480,0,1060,760]];
+/* When each region draws: [name, start, span, per-mark, geometry first]. */
+const TIMING = [["explode",5,2,0.45,false],["border",7.2,1,1,true],["notes",7.35,0.5,0.3,true],["placement",7.55,0.5,0.35,true],["detA",7.85,0.45,0.35,true],["detB",8,0.45,0.35,true],["detC",8.15,0.45,0.35,true],["detD",8.3,0.45,0.35,true],["detE",8.45,0.45,0.3,true],["tables",8.6,0.6,0.3,false]];
+
+kit.scene('drawing', {
+  init(kit) {
+    const root = kit.h('<div class="ground"><div class="dw-cam"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div></div>');
+    kit.stage.append(root);
+    this.cam = root.querySelector('.dw-cam').style;
+    buildSheet();
+    const svg = document.getElementById('s1');
+
+    /* Layer stack of the exploded view: groups with an axonometric matrix. */
+    const LAY = this.layers = [];
+    svg.querySelectorAll(':scope > g[transform^="matrix"]').forEach((g, i) => {
+      const M = g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      LAY.push({ g, iso: M, i, r: g.firstElementChild });
+    });
+    const Z0 = Math.max(...LAY.map(l => l.iso[5]));
+
+    const leaves = [...svg.querySelectorAll('rect,circle,line,path,polyline,polygon,text')]
+      .filter(e => !e.closest('defs') && !e.closest('g[transform^="matrix"]'));
+    const ANNOT = /(^| )(dim|ext|ldr|cl|phantom|dt|sl|vt|vs|nt|tt|tc)( |$)/;
+    const FADE = /(^| )(slot|cl|phantom|ghost|env|tcell|thead)( |$)/;
+    const G = {}; for (const r of REGIONS) G[r[0]] = []; G.border = []; G.rest = [];
+    for (const e of leaves) {
+      const c = e.getAttribute('class') || '';
+      const b = e.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const tag = e.tagName;
+      const it = { e, k: (tag === 'text' || FADE.test(c) || (e.getAttribute('fill') || '').startsWith('url')) ? 'f' : 'd',
+        an: tag === 'text' || ANNOT.test(c) || !!e.closest('.nb') || (tag === 'circle' && !c), last: -1 };
+      if (/(^| )sheet( |$)/.test(c)) { G.border.push(it); continue; }
+      const r = REGIONS.find(r => cx >= r[1] && cx < r[3] && cy >= r[2] && cy < r[4]);
+      G[r ? r[0] : 'rest'].push(it);
+    }
+    const REG = this.reg = [];
+    const lay = (list, a, span, d, split = true) => {
+      const ord = split ? list.filter(x => !x.an).concat(list.filter(x => x.an)) : list;
+      const n = ord.length, s = n > 1 ? Math.max(0, span - d) / (n - 1) : 0;
+      ord.forEach((it, i) => { it.a = a + i * s; it.b = it.a + d; if (it.k === 'd') it.e.setAttribute('pathLength', '1'); it.e.style.opacity = 0; REG.push(it); });
+    };
+    /* The plan's first outline draws slowly from the first frame. */
+    const pi = G.plan.findIndex(x => x.e.tagName === 'rect' && /(^| )obj( |$)/.test(x.e.getAttribute('class') || ''));
+    const outline = pi >= 0 ? G.plan.splice(pi, 1)[0] : null;
+    if (outline) lay([outline], -0.9, 2.4, 2.4);
+    const geo = G.plan.filter(x => !x.an), ann = G.plan.filter(x => x.an);
+    lay(geo, -0.35, 2.55, 0.5, false);
+    lay(ann, 2.3, 2.1, 0.5, false);
+    for (const [name, a, span, d, split] of TIMING) lay(G[name], a, span, d, split);
+    lay(G.rest, 8.4, 0.6, 0.3);
+    LAY.forEach((L, i) => {
+      L.a = 4.4 + i * 0.32;
+      L.flat = [L.iso[0], L.iso[1], L.iso[2], L.iso[3], L.iso[4], Z0];
+      L.g.style.opacity = 0; L.last = -1;
+    });
+    this.end = DURATION / SPEED;
+  },
+  render(t) {
+    t = t / SPEED;
+    let i = 0; while (i < DW_CAM.length - 2 && t > DW_CAM[i + 1].t) i++;
+    const c0 = DW_CAM[i], c1 = DW_CAM[i + 1], p = eio(seg(t, c0.t, c1.t));
+    const z = Math.exp(lerp(Math.log(c0.z), Math.log(c1.z), p)), cx = lerp(c0.cx, c1.cx, p) + OX, cy = lerp(c0.cy, c1.cy, p);
+    this.cam.transform = 'translate(' + (960 - cx * z) + 'px,' + (540 - cy * z) + 'px) scale(' + z + ')';
+    for (const it of this.reg) {
+      let v = clamp01((t - it.a) / (it.b - it.a)); v = Math.round(v * 400) / 400;
+      if (v === it.last) continue; it.last = v; const s = it.e.style;
+      if (it.k === 'f') { s.opacity = eo(v); continue; }
+      const e = eio(v); s.opacity = Math.min(1, v * 6);
+      if (v >= 1) { s.strokeDasharray = ''; s.strokeDashoffset = ''; } else { s.strokeDasharray = '1 2'; s.strokeDashoffset = 1 - e; }
+      s.fillOpacity = eo(seg(v, .55, 1));
+    }
+    for (const L of this.layers) {
+      const v = Math.round(eio(seg(t, L.a + 0.25, L.a + 1.5)) * 400) / 400;
+      const so = Math.round(eo(seg(t, L.a, L.a + 0.45)) * 400) / 400;
+      const fo = Math.round(eo(seg(t, L.a + 0.55, L.a + 1.25)) * 400) / 400;
+      const key = v + '|' + so + '|' + fo; if (key === L.last) continue; L.last = key;
+      L.g.style.opacity = so > 0 ? 1 : 0;
+      L.r.style.strokeOpacity = so; L.r.style.fillOpacity = fo;
+      const M = L.iso.slice(); M[5] = lerp(L.flat[5], L.iso[5], v);
+      L.g.setAttribute('transform', 'matrix(' + M.join(',') + ')');
+    }
+  },
+});
+
+/* ---------------- player ---------------- */
+(function () {
+  const SC = SCENES.drawing; SC.init(kit);
+  const stage = kit.stage;
+  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = 'scale(' + s + ')'; };
+  fit(); addEventListener('resize', fit);
+  const R = t => SC.render(Math.max(0, Math.min(DURATION, t)));
+  window.R = R; window.DURATION = DURATION;
+  const q = new URLSearchParams(location.search);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let start = null, raf = 0;
+  window.__DONE__ = false;
+  const tick = now => { if (start == null) start = now; const t = (now - start) / 1000; R(t);
+    if (t < DURATION) raf = requestAnimationFrame(tick); else window.__DONE__ = true; };
+  const play = () => { cancelAnimationFrame(raf); if (reduce.matches) { R(DURATION); window.__DONE__ = true; return; } start = null; raf = requestAnimationFrame(tick); };
+  if (q.has('t')) { R(parseFloat(q.get('t')) || 0); window.__DONE__ = true; }
+  else play();
+  /* Click or Space replays (reduced motion: shows the finished sheet). */
+  addEventListener('click', play);
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); play(); } });
+  reduce.addEventListener('change', play);
+  window.__READY__ = true;
+})();
+</script>
+</body>
+</html>

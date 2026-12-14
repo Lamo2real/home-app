@@ -543,6 +543,10 @@ enum is `anyOf [ {type: string, enum}, {type: null} ]`, never an enum with a typ
 
 ## Web
 
+**Drawing:** `docs/drawings/room-photos.html` (UI-RP-001: the page column, asks box, photo tile, add-photo
+sheets; `room-photos.png`) and the motion film `docs/drawings/room-photos-motion.html`. Note 5 there flags a
+phone bug: the tiles overflow their 158 px column because the Replace / Delete row sets the track to 181 px.
+
 ### Types and client (`web/src/lib/layoutImport.ts`)
 
 - Imports the v1.9 types from `shared/contract.ts`; `RoomResult` gains `check?: RoomCheck`; `Job` gets
