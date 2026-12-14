@@ -22,6 +22,8 @@ Settings → **Sun and weather** → **Lights follow the daylight**:
   - The rules, in one line: "Lumen never turns a light off. If you change a light yourself, Lumen leaves it
     alone until tomorrow evening."
 - Switches and choices are at least 48 px, play the success sound when saved, and use the default arrow cursor.
+- **Drawing:** `docs/drawings/daylight.html` (UI-DL-001: the card, its states, the switch row, room rows and
+  brightness choice; `daylight.png`) and the motion film `docs/drawings/daylight-motion.html`.
 
 ## How dark is it outside?
 

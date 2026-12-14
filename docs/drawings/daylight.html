@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-DL-001 · Daylight card · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Daylight card</div><div class="scope">Settings → Sun and weather · main switch row, status line, rooms list, brightness choice</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-DL-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered build · 402 &amp; 1512 vw</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Units are CSS px at 1×. Values measured with getBoundingClientRect / getComputedStyle on the running build (demo home) at 402 × 874 (webkit) and 1512 × 982 (chromium).</li>
+      <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
+      <li>Every dimension is a code; derived values are written as formulas with the result.</li>
+      <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+      <li>[TBD] = not defined in the source; drawn as a proportional schematic.</li>
+      <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
+      <li>Behaviour and words: docs/DAYLIGHT.md "What the owner sees". Every touch target ≥ T1 48.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>R1</b> · card 35</div>
+    <div class="tb-cell"><b>R2</b> · rows = r1 − b − s1 = 16</div>
+    <div class="tb-cell"><b>S1</b> · card-pad 18</div>
+    <div class="tb-cell"><b>H2</b> · room row = 2·s6 + z2h + 2·b</div>
+    <div class="tb-cell"><b>H3</b> · segmented = 2·s11 + 2·b + h4</div>
+    <div class="tb-cell"><b>HC</b> · card = 2·b+2·s1+tt+hl+h1+st+hm+4·s2</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-14 | UI component reference</span><span>Daylight card, architecture | 1</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+/* ===================================================== SHEET 1 · DAYLIGHT CARD */
+begin('s1');
+title(30, 40, 'Notes', 'Settings → Sun and weather · daylight card');
+notes(30, 72, 440, [
+  [0, 'Every code resolves in the tables at right. Phone 402 vw: card FILL 370. Desktop 1512 vw: card FILL 788 in the 340 | 24 | 788 split.'],
+  [0, 'On: HC = 2·B + 2·S1 + TT + HL + H1 + ST + HM + 4·S2. Phone, N = 8: 2 + 36 + 20.4 + 56.5 + 85.3 + 43.5 + 624.7 + 56 = 924.4 (MEAS 924.5).'],
+  [0, 'Off: the MORE block is gone; HC = 2·B + 2·S1 + TT + HL + H1 + ST + 3·S2 = 264 (phone).'],
+  [1, 'Main switch row H1 = max(64, 2·S8 + 2·B + text): 64.1 desktop, 85.3 phone (the name wraps). The whole row is the button.'],
+  [2, 'Switches are drawn, not hit areas: main Z1 56 × 32, room Z2 51 × 31. Each row is the button.'],
+  [3, 'Room row H2 = 2·S6 + Z2H + 2·B = 16 + 31 + 2 = 49 ≥ T1. "Every room" first; single rooms list only while it is off.'],
+  [4, 'Rooms list HR = N·H2 + (N − 1)·S5. MORE: HM = 190.7 + HR.'],
+  [5, 'Brightness: 3 FLEX segments, H4 = T1 inside H3 = 2·S11 + 2·B + H4 = 56; MW 420; pill R4 = H3 ÷ 2.'],
+  [6, 'Status line is role=status and wraps (1–2 lines + optional notes). Every change saves at once.'],
+]);
+
+// ---- States + page placement (under the notes)
+title(30, 418, 'States · placement', 'Scale 0.25:1 phone · 0.2:1 desktop · schematic');
+{
+  const k = 0.25, y = 462;
+  // off
+  let x = 44;
+  rect(x, y, 370 * k, 264 * k, 35 * k, 'obj');
+  rect(x + 5, y + 31, 370 * k - 10, 85 * k, 4, 'inset');
+  txt(x + 370 * k / 2, y + 264 * k + 14, 'OFF · HC 264', 'sl', { 'text-anchor': 'middle' });
+  // on
+  x = 158;
+  rect(x, y, 370 * k, 924.5 * k, 35 * k, 'obj');
+  rect(x + 5, y + 31, 370 * k - 10, 85 * k, 4, 'inset');
+  for (let i = 0; i < 8; i++) rect(x + 5, y + 79 + i * 55 * k, 370 * k - 10, 49 * k, 4, 'inset');
+  rect(x + 5, y + 200, 370 * k - 10, 14, 7, 'inset');
+  txt(x + 370 * k / 2, y + 924.5 * k + 14, 'ON · N = 8 · HC 924.5', 'sl', { 'text-anchor': 'middle' });
+  // desktop split
+  const kd = 0.2, dx = 270, dy = y;
+  rect(dx, dy, 1152 * kd, 260 * kd, 4, 'phantom');
+  hatch(dx, dy, 340 * kd, 260 * kd);
+  txt(dx + 34, dy + 30, 'LIST', 'sl', { 'text-anchor': 'middle' });
+  rect(dx + 364 * kd, dy, 788 * kd, 225 * kd, 35 * kd, 'obj');
+  txt(dx + (364 + 394) * kd, dy + 24, 'CARD · FILL', 'sl', { 'text-anchor': 'middle' });
+  dimH(dx, dx + 340 * kd, dy + 260 * kd + 14, dy + 260 * kd, dy + 260 * kd, 'SL 340', { below: true });
+  dimH(dx + 340 * kd, dx + 364 * kd, dy + 260 * kd + 14, dy + 225 * kd, dy + 225 * kd, 'GS', { below: true, dy: 12 });
+  dimH(dx + 364 * kd, dx + 1152 * kd, dy + 260 * kd + 40, dy + 225 * kd, dy + 225 * kd, 'W 788 · DT', { below: true });
+  txt(dx, dy + 120, 'DESKTOP: TWO COLUMNS · PHONE: ONE COLUMN', 'sl');
+  txt(dx, dy + 134, 'CARD SITS UNDER THE LOCATION CARD', 'sl');
+}
+
+// ---- PLAN VIEW
+const PX = 600, PY = 124, k = 0.9;
+title(PX, 48, 'Plan view · daylight card', 'Scale 0.9:1 · phone 370 · on · "every room" off · N = 3 rows');
+{
+  const B = 1, S1 = 18, S2 = 14, TT = 20.4, HL = 56.5, H1 = 85.3, ST = 43.5, S3 = 10, S4 = 8, HLB = 19.5, S5 = 6, H2 = 49, N = 3, H3 = 56, S14 = 2, HF = 37.7;
+  const HR = N * H2 + (N - 1) * S5, HM = S4 + HLB + S3 + HR + S3 + S4 + HLB + S3 + H3 + S3 + S14 + HF;
+  const HC = 2 * B + 2 * S1 + TT + HL + H1 + ST + HM + 4 * S2, W = 370;
+  const X = v => PX + v * k, Y = v => PY + v * k;
+  rect(X(0), Y(0), W * k, HC * k, 35 * k, 'obj');
+  const c0 = B + S1, c1 = W - B - S1, cw = c1 - c0;
+  let y = B + S1; const at = {};
+  at.tt = y; slot(X(c0), Y(y), 200 * k, TT * k, 'TITLE SLOT · HUG'); y += TT + S2;
+  at.hl = y; slot(X(c0), Y(y), cw * k, HL * k, 'HELP SLOT · FILL · WRAPS'); y += HL + S2;
+  at.tg = y;
+  rect(X(c0), Y(y), cw * k, H1 * k, 16 * k, 'inset');
+  const tc = y + H1 / 2;
+  xbox(X(c0 + 15), Y(tc - 11), 22 * k, 22 * k);
+  slot(X(c0 + 51), Y(y + 11), 196 * k, 42.5 * k, 'NAME SLOT · FLEX · WRAPS');
+  slot(X(c0 + 51), Y(y + 55.5), 70 * k, 18.8 * k, 'STATE · HUG');
+  const swx = c1 - 15 - 56;
+  rect(X(swx), Y(tc - 16), 56 * k, 32 * k, 16 * k, 'hug'); circ(X(swx + 40), Y(tc), 13 * k, 'objf', { 'stroke-width': 0.9 });
+  nb(X(c0) - 2, Y(y) - 2, 1); nb(X(swx) - 10, Y(tc) - 18, 2);
+  y += H1 + S2;
+  at.st = y; slot(X(c0), Y(y), cw * k, ST * k, 'STATUS SLOT · FILL · WRAPS'); nb(X(c1) - 6, Y(y) + 8, 6); y += ST + S2;
+  at.more = y;
+  rect(X(c0) - 4, Y(y), cw * k + 8, HM * k, 0, 'phantom');
+  y += S4; at.l1 = y; slot(X(c0), Y(y), 110 * k, HLB * k, 'LABEL · HUG'); y += HLB + S3;
+  at.list = y;
+  for (let i = 0; i < N; i++) {
+    const ry = y + i * (H2 + S5);
+    rect(X(c0), Y(ry), cw * k, H2 * k, 16 * k, 'inset');
+    slot(X(c0 + 15), Y(ry + 13.6), 96 * k, 21.8 * k, i ? 'ROOM · HUG' : 'LABEL · HUG');
+    const sx = c1 - 15 - 51;
+    rect(X(sx), Y(ry + 9), 51 * k, 31 * k, 15.5 * k, 'hug');
+    circ(X(i ? sx + 35.5 : sx + 15.5), Y(ry + 24.5), 13.5 * k, 'objf', { 'stroke-width': 0.9 });
+    if (i === 0) nb(X(c0 + 130), Y(ry + 24.5), 3);
+  }
+  nb(X(c0) - 16, Y(y + HR / 2), 4);
+  y += HR + S3;
+  y += S4; at.l2 = y; slot(X(c0), Y(y), 190 * k, HLB * k, 'LABEL · HUG'); y += HLB + S3;
+  at.seg = y;
+  rect(X(c0), Y(y), cw * k, H3 * k, 28 * k, 'inset');
+  const sw = (cw - 2 - 6 - 4) / 3;
+  for (let i = 0; i < 3; i++) {
+    const bx = c0 + 4 + i * (sw + 2);
+    rect(X(bx), Y(y + 4), sw * k, 48 * k, 24 * k, i === 1 ? 'hug' : 'slot');
+    txt(X(bx + sw / 2), Y(y + 28) + 3, 'SEG · FLEX', 'sl', { 'text-anchor': 'middle' });
+  }
+  nb(X(c1) + 14, Y(y + 10), 5);
+  y += H3 + S3 + S14;
+  at.hf = y; slot(X(c0), Y(y), cw * k, HF * k, 'FOOT HELP · FILL · WRAPS'); y += HF;
+  // centre lines through the switches
+  line(X(swx + 28), Y(at.tg) - 30, X(swx + 28), Y(at.list + HR) + 10, 'cl');
+  line(X(c1 - 15 - 25.5), Y(at.tg + H1) + 6, X(c1 - 15 - 25.5), Y(at.list + HR) + 10, 'cl');
+  // top chain
+  dimH(X(0), X(c0), Y(0) - 18, Y(0), Y(at.tt), 'B+S1', { dx: -16 });
+  dimH(X(c0), X(c1), Y(0) - 18, Y(at.tt), Y(at.tt), 'CONTENT · FILL');
+  dimH(X(c1), X(W), Y(0) - 18, Y(at.tt), Y(0), 'S1+B', { dx: 16 });
+  dimH(X(0), X(W), Y(0) - 44, Y(0), Y(0), 'W · FILL · 370 PH / 788 DT');
+  // left region chain
+  const L = X(0) - 26;
+  dimV(Y(0), Y(at.tt), L, X(0), null, 'B+S1', { side: 'l' });
+  dimV(Y(at.tt), Y(at.tt + TT), L, null, null, 'TT', { side: 'l', dy: 2 });
+  dimV(Y(at.tt + TT), Y(at.hl), L, null, null, 'S2', { side: 'l', dy: 4 });
+  dimV(Y(at.hl), Y(at.hl + HL), L, null, null, 'HL · HUG', { side: 'l' });
+  dimV(Y(at.hl + HL), Y(at.tg), L, null, null, 'S2', { side: 'l' });
+  dimV(Y(at.tg), Y(at.tg + H1), L, null, null, 'H1', { side: 'l' });
+  dimV(Y(at.tg + H1), Y(at.st), L, null, null, 'S2', { side: 'l' });
+  dimV(Y(at.st), Y(at.st + ST), L, null, null, 'ST · HUG', { side: 'l' });
+  dimV(Y(at.st + ST), Y(at.more), L, null, null, 'S2', { side: 'l' });
+  dimV(Y(at.more), Y(at.more + HM), L, null, null, 'HM', { side: 'l' });
+  dimV(Y(at.more + HM), Y(HC), L, null, X(0), 'S1+B', { side: 'l' });
+  dimV(Y(0), Y(HC), L - 82, X(0), X(0), 'HC (REF 649.4 · N = 3)');
+  // right chain inside MORE
+  const R = X(W) + 22;
+  dimV(Y(at.more), Y(at.list), R, X(W), null, 'S4+HLB+S3', { side: 'r' });
+  dimV(Y(at.list), Y(at.list + HR), R, null, null, 'HR', { side: 'r' });
+  dimV(Y(at.list + HR), Y(at.seg), R, null, null, 'S3+S4+HLB+S3', { side: 'r' });
+  dimV(Y(at.seg), Y(at.seg + H3), R, null, null, 'H3', { side: 'r' });
+  dimV(Y(at.seg + H3), Y(at.hf), R, null, null, 'S3+S14', { side: 'r', dy: 3 });
+  dimV(Y(at.hf), Y(at.hf + HF), R, null, null, 'HF', { side: 'r' });
+  // row chain (row 1)
+  dimV(Y(at.list + H2), Y(at.list + H2 + S5), X(c0 + 150), null, null, 'S5', { side: 'r' });
+  // bottom chain (last room row)
+  const lr = at.list + (N - 1) * (H2 + S5), by = Y(HC) + 24;
+  dimH(X(c0), X(c0 + 15), by, Y(HC), Y(HC), 'S7+B', { below: true, dx: -14 });
+  dimH(X(c0 + 15), X(c0 + 111), by, null, null, 'HUG', { below: true });
+  dimH(X(c0 + 111), X(c1 - 66), by, null, null, 'FLEX', { below: true });
+  dimH(X(c1 - 66), X(c1 - 15), by, null, null, 'Z2W', { below: true });
+  dimH(X(c1 - 15), X(c1), by, null, null, 'S7+B', { below: true, dx: 16 });
+  // radius callouts + detail refs
+  rad(X(0), Y(HC), 35 * k, 'bl', 'R1', 30);
+  detailRef(X(swx + 28), Y(tc), 40, 'DETAIL A', X(W) + 104, 240);
+  detailRef(X(c0 + cw / 2), Y(at.list + H2 + S5 + H2 / 2), 34, 'DETAIL B', X(W) + 150, Y(at.list) + 80);
+  detailRef(X(c0 + cw / 2), Y(at.seg + H3 / 2), 30, 'DETAIL C', X(W) + 150, Y(at.seg) + 70);
+  detailRef(X(0) + 12, Y(0) + 12, 22, 'DETAIL D', X(0) - 30, Y(0) - 70);
+}
+
+// ---- DETAIL A: main switch row 1.4:1 (name column broken)
+{
+  const x = 1075, y = 56, s = 1.25;
+  title(x, y, 'Detail A · main switch row', 'Scale 1.25:1 · columns 22 | 1FR | 56 · FLEX broken');
+  const ty = y + 48, h = 64.1 * s, cols = [14, 22, 14, 80, 14, 56, 14], w = cols.reduce((a, b) => a + b) * s;
+  rect(x, ty, w, h, 16 * s, 'inset');
+  let cx = x; const xs = [x]; cols.forEach(c => { cx += c * s; xs.push(cx); });
+  const cy = ty + h / 2;
+  xbox(xs[1], cy - 11 * s, 22 * s, 22 * s);
+  slot(xs[3], ty + 10 * s, 80 * s, 22 * s, 'NAME · FLEX'); slot(xs[3], ty + 34 * s, 30 * s, 18 * s, '');
+  line(xs[3] + 40 * s - 4, ty - 6, xs[3] + 40 * s + 4, ty + h + 6, 'thin'); line(xs[3] + 40 * s + 2, ty - 6, xs[3] + 40 * s + 10, ty + h + 6, 'thin');
+  rect(xs[5], cy - 16 * s, 56 * s, 32 * s, 16 * s, 'hug'); circ(xs[5] + 40 * s, cy, 13 * s, 'objf');
+  line(x - 8, cy, x + w + 8, cy, 'cl');
+  const labs = ['S9', 'I1', 'S10', '1FR', 'S10', 'Z1W', 'S9'];
+  labs.forEach((l, i) => dimH(xs[i], xs[i + 1], ty - 14, ty, ty, l, { dy: i % 2 && cols[i] < 20 ? -10 : 0 }));
+  dimV(ty, ty + h, x - 18, x, x, 'H1 64', { side: 'l' });
+  dimV(ty, ty + 10 * s, x + w + 16, x + w, null, 'S8', { side: 'r' });
+  dimV(cy - 16 * s, cy + 16 * s, x + w + 16, xs[6], null, 'Z1H 32', { side: 'r' });
+  rad(x + w, ty + h, 16 * s, 'br', 'R2 16', 20);
+  nb(x + 7, ty + h + 31, 1); txt(x + 20, ty + h + 34, 'PHONE: NAME WRAPS → H1 85.3 · ICON + SWITCH CENTRED', 'sl');
+}
+
+// ---- DETAIL B: room row 1.4:1
+{
+  const x = 1075, y = 280, s = 1.25;
+  title(x, y, 'Detail B · room row', 'Scale 1.25:1 · drawn 49 vs hit 48');
+  const ty = y + 42, h = 49 * s, w = 200 * s, cy = ty + h / 2;
+  rect(x, ty, w, h, 16 * s, 'inset');
+  slot(x + 15 * s, cy - 10.9 * s, 64 * s, 21.8 * s, 'ROOM · HUG');
+  const sx = x + w - 15 * s - 51 * s;
+  rect(sx, cy - 15.5 * s, 51 * s, 31 * s, 15.5 * s, 'hug'); circ(sx + 35.5 * s, cy, 13.5 * s, 'objf');
+  rect(x, cy - 24 * s, w, 48 * s, 0, 'ghost');
+  line(x - 8, cy, x + w + 8, cy, 'cl');
+  dimH(x, x + 15 * s, ty + h + 14, ty + h, ty + h, 'S7+B', { below: true, dx: -6 });
+  dimH(sx, sx + 51 * s, ty + h + 14, ty + h, ty + h, 'Z2W 51', { below: true });
+  dimH(sx + 51 * s, x + w, ty + h + 14, ty + h, ty + h, 'S7+B', { below: true, dy: 12, dx: 8 });
+  dimV(ty, ty + h, x - 16, x, x, 'H2 49', { side: 'l' });
+  dimV(ty, ty + 9 * s, x + w + 16, x + w, null, 'S6+B', { side: 'r' });
+  dimV(cy - 15.5 * s, cy + 15.5 * s, x + w + 16, sx + 51 * s, null, 'Z2H 31', { side: 'r' });
+  txt(x, ty + h + 46, 'H2 = 2·S6 + Z2H + 2·B = 49 ≥ T1 48', 'sl'); nb(x + 230, ty + h + 43, 3);
+}
+
+// ---- DETAIL C: brightness segmented 1:1
+{
+  const x = 520, y = 800;
+  title(x, y, 'Detail C · brightness choice', 'Scale 1:1 · phone 332 · desktop MW 420');
+  const ty = y + 50, w = 332, h = 56, sw = (w - 2 - 6 - 4) / 3;
+  rect(x, ty, w, h, 28, 'inset');
+  for (let i = 0; i < 3; i++) { const bx = x + 4 + i * (sw + 2); rect(bx, ty + 4, sw, 48, 24, i === 1 ? 'hug' : 'slot'); txt(bx + sw / 2, ty + 31, i === 1 ? 'PRESSED' : 'SEG · FLEX', 'sl', { 'text-anchor': 'middle' }); }
+  line(x - 8, ty + h / 2, x + w + 8, ty + h / 2, 'cl');
+  dimH(x, x + 4, ty - 14, ty, ty, 'S11+B', { dx: -18 });
+  dimH(x + 4 + sw, x + 6 + sw, ty - 14, ty + 4, ty + 4, 'S12', { dx: 10 });
+  dimH(x + 4, x + 4 + sw, ty + h + 46, ty + 52, ty + 52, 'SEG = (W − 2·B − 2·S11 − 2·S12) ÷ 3', { below: true, c: x + 120 });
+  dimV(ty, ty + h, x - 16, x, x, 'H3 56', { side: 'l' });
+  dimV(ty + 4, ty + 52, x + w + 16, x + w, x + w, 'H4 48', { side: 'r' });
+  dimH(x, x + w, ty + h + 18, ty + h, ty + h, 'W · FILL ≤ MW 420', { below: true });
+  rad(x + w, ty + h, 28, 'br', 'R4 = H3 ÷ 2', 22);
+  nb(x + w + 16, ty - 22, 5);
+}
+
+// ---- DETAIL D: nested corner 4:1
+{
+  const x = 930, y = 800, s = 4;
+  title(x, y, 'Detail D · nested corner', 'Scale 2:1 · shared centre');
+  const ox = x + 6, oy = y + 36, R1 = 35 * s * 0.5, B = 1 * s * 0.5, S1 = 18 * s * 0.5, R2 = 16 * s * 0.5, ext = 140;
+  // drawn at 2:1 effective to fit; values in the callouts
+  el('path', { d: `M${ox},${oy + ext} V${oy + R1} A${R1},${R1} 0 0 1 ${ox + R1},${oy} H${ox + ext + 40}`, class: 'obj' });
+  el('path', { d: `M${ox + B},${oy + ext} V${oy + R1} A${R1 - B},${R1 - B} 0 0 1 ${ox + R1},${oy + B} H${ox + ext + 40}`, class: 'thin' });
+  const ix = ox + B + S1, iy = oy + B + S1;
+  el('path', { d: `M${ix},${oy + ext} V${iy + R2} A${R2},${R2} 0 0 1 ${ix + R2},${iy} H${ox + ext + 40}`, class: 'obj', style: 'stroke-dasharray:6 3' });
+  const ccx = ox + R1, ccy = oy + R1;
+  circ(ccx, ccy, 2, '', { fill: '#000' }); line(ccx - 8, ccy, ccx + 8, ccy, 'cl'); line(ccx, ccy - 8, ccx, ccy + 8, 'cl');
+  dimH(ox + B, ix, oy + ext + 16, oy + ext, oy + ext, 'S1', { below: true });
+  rad(ox, oy, R1, 'tl', 'R1 35', 28);
+  callout(ix + R2 * 0.3, iy + R2 * 0.3, ox + ext + 50, oy + 40, 'R2 = R1 − B − S1\n= 35 − 1 − 18 = 16');
+  callout(ccx, ccy, ox + ext + 50, oy + 92, 'SHARED CENTRE');
+  txt(x, oy + ext + 50, 'APPLIES TO THE SWITCH ROW AND EVERY ROOM ROW', 'sl');
+}
+
+// ---- Exploded axonometric
+{
+  const x0 = 70, y0 = 1000; title(30, 800, 'Exploded view', 'Layer stack · not to scale');
+  const layers = [
+    ['SETTINGS PAGE', 0, 'objf', 200, 120],
+    ['CARD · R1 · B', 46, 'inset', 170, 100],
+    ['ROWS · SEGMENTED', 92, 'inset', 150, 80],
+    ['SWITCHES · PRESSED', 138, 'hug', 130, 60],
+  ];
+  layers.forEach(([lab, z, cls, w, h], i) => {
+    const g = el('g', { transform: `matrix(.94,.17,-.34,.47,${x0 + 170 + i * 10},${y0 - z})` });
+    el('rect', { x: -w / 2 + 40, y: -h / 2, width: w, height: h, rx: i === 0 ? 0 : 14, class: cls, 'vector-effect': 'non-scaling-stroke' }, g);
+    const lx = 30, ly = y0 - z - 30;
+    line(lx + 150, ly - 2, x0 + 130 + i * 10, ly + 14, 'ldr');
+    txt(lx, ly - 4, lab, 'sl');
+  });
+}
+
+// ---- Tables (right column)
+{
+  let y = 372; const x = 1410;
+  y = table(x, y, 'Spacing', [
+    ['S1', 'card-pad', '18'],
+    ['S2', 'card-gap', '14'],
+    ['S3', 'more-gap', '10'],
+    ['S4', 'label-mt', '8'],
+    ['S5', 'rooms-gap', '6'],
+    ['S6', 'row-pad-y', '8'],
+    ['S7', 'row-pad-x', '14'],
+    ['S8', 'switch-row-pad-y', '10'],
+    ['S9', 'switch-row-pad-x', '14'],
+    ['S10', 'switch-row-col-gap', '14'],
+    ['S11', 'seg-pad', '3'],
+    ['S12', 'seg-gap', '2'],
+    ['S14', 'foot-help-mt', '2'],
+    ['GS', 'split-gap · DT', '24'],
+  ]);
+  y = table(x, y, 'Size', [
+    ['T1', 'touch-min', '48'],
+    ['H1', 'switch row', '≥ 64 · 64.1 D / 85.3 P'],
+    ['H2', 'room row', '2·S6+Z2H+2·B = 49'],
+    ['H3', 'segmented', '2·S11+2·B+H4 = 56'],
+    ['H4', 'segment', '48 = T1'],
+    ['HR', 'rooms list', 'N·H2 + (N−1)·S5'],
+    ['HM', 'more block', '190.7 + HR'],
+    ['Z1', 'main switch', '56 × 32'],
+    ['Z2', 'room switch', '51 × 31'],
+    ['I1', 'icon', '22'],
+    ['TT', 'title', 'HUG 20.4'],
+    ['HL', 'help', 'HUG 18.8 D / 56.5 P'],
+    ['ST', 'status', 'HUG 21.8 – 43.5'],
+    ['HLB', 'label', 'HUG 19.5'],
+    ['HF', 'foot help', 'HUG 37.7 P'],
+    ['MW', 'segmented max', '420'],
+  ]);
+  y = table(x, y, 'Radius', [
+    ['R1', 'card', '35'],
+    ['R2', 'rows = R1−B−S1', '35−1−18 = 16'],
+    ['R4', 'segmented', '999 = H3 ÷ 2'],
+    ['B', 'border', '1'],
+  ]);
+}
+// ---- Behaviour (above the tables)
+{
+  const x = 1410, y = 56;
+  title(x, y, 'Behaviour', 'What the card shows · one save per tap');
+  const box = (bx, by, t1, t2) => { rect(bx, by, 270, 44, 10, 'objf'); txt(bx + 10, by + 18, t1, 'sl', { style: 'font-weight:700' }); txt(bx + 10, by + 33, t2, 'sl'); };
+  box(x, y + 30, 'OFF', 'HC = … + 3·S2 = 264 · NO MORE BLOCK');
+  el('line', { x1: x + 135, y1: y + 74, x2: x + 135, y2: y + 100, class: 'dim', 'marker-end': `url(#${AR})` }); txt(x + 145, y + 92, 'MAIN SWITCH', 'sl');
+  box(x, y + 100, 'ON · EVERY ROOM', 'N = 1 · HR = H2 = 49');
+  el('line', { x1: x + 135, y1: y + 144, x2: x + 135, y2: y + 170, class: 'dim', 'marker-end': `url(#${AR})` }); txt(x + 145, y + 162, '"EVERY ROOM" OFF', 'sl');
+  box(x, y + 170, 'ON · ROOM BY ROOM', 'N = 1 + ROOMS · HR = N·H2 + (N−1)·S5');
+  txt(x, y + 240, 'EACH TAP SAVES AT ONCE (SUCCESS SOUND);', 'sl');
+  txt(x, y + 253, 'A FAILED SAVE PUTS THE OLD STATE BACK.', 'sl');
+  txt(x, y + 272, 'RELOADS THE STATUS EVERY 5 MIN.', 'sl');
+}
+</script>
+</body>
+</html>
