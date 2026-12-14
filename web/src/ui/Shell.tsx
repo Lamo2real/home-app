@@ -14,6 +14,7 @@ import { screenFor, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
 import { UpdatePrompt } from './UpdatePrompt';
+import { Indicator, useIndicator, useWave } from './motion';
 import { InstallDone, WelcomeCard } from './Welcome';
 
 const TABS = [
@@ -52,6 +53,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const screen = screenFor(path) ?? null;
 
   useEffect(() => { store.select(null); }, [current, store]);
+  // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
+  const [navRef, navBox, navStill] = useIndicator<HTMLElement>(current);
+  const [barRef, barBox, barStill] = useIndicator<HTMLElement>(tab);
 
   return (
     <div className="shell">
@@ -63,7 +67,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
             <div className="brand-sub">Your home, lit</div>
           </div>
         </div>
-        <nav className="nav">
+        <nav className="nav" ref={navRef}>
+          <Indicator className="nav-ind" box={navBox} still={navStill} />
           {TABS.map(({ path: p, label, Icon }) => (
             <button key={p} className="nav-item" aria-current={current === p ? 'page' : undefined} onClick={() => navigate(p)}>
               <Icon size={18} strokeWidth={1.8} /> {label}
@@ -98,7 +103,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         )}
       </main>
 
-      <nav className="tabbar" aria-label="Navigation">
+      <nav className="tabbar" aria-label="Navigation" ref={barRef}>
+        <Indicator className="tab-ind" box={barBox} still={barStill} />
         {TABS.map(({ path: p, label, Icon }) => (
           <button key={p} className="tab" aria-current={tab === p ? 'page' : undefined} onClick={() => navigate(p)}>
             <Icon size={22} strokeWidth={1.7} />
@@ -115,6 +121,7 @@ function SideRooms() {
   const home = useApp((s) => s.home);
   const focus = useApp((s) => s.focusRoom);
   const state = useApp((s) => s);
+  const [wave, startWave] = useWave<string>();
   if (!home) return null;
   return (
     <section className="side-section" aria-label="Rooms">
@@ -125,7 +132,7 @@ function SideRooms() {
           const on = views.filter((v) => v.shown.on && v.light.reachable);
           const layoutRoom = store.layoutRoomFor(r.id);
           return (
-            <div className="side-room" key={r.id} data-focused={!!layoutRoom && focus === layoutRoom}>
+            <div className="side-room" key={r.id} data-focused={!!layoutRoom && focus === layoutRoom} data-wave={wave === r.id || undefined}>
               <button className="side-room-btn" onClick={() => { navigate('/'); store.setFocusRoom(layoutRoom); }}
                 aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}
                 title={layoutRoom ? undefined : `${r.name} isn’t on your floor plan yet. Match it in Settings, My home.`}
@@ -133,8 +140,8 @@ function SideRooms() {
                 <div className="side-room-name">{r.name}</div>
                 <div className="side-room-meta num">
                   <span className="glow-dots" aria-hidden="true">
-                    {views.slice(0, 6).map((v) => (
-                      <span key={v.light.id} className="glow-dot" style={v.shown.on && v.light.reachable ? { background: v.color, boxShadow: `0 0 6px ${v.color}` } : undefined} />
+                    {views.slice(0, 6).map((v, i) => (
+                      <span key={v.light.id} className="glow-dot" style={{ ['--i' as string]: i, ...(v.shown.on && v.light.reachable ? { background: v.color, boxShadow: `0 0 6px ${v.color}` } : {}) }} />
                     ))}
                   </span>
                   {on.length ? `${on.length} on` : 'Off'}
@@ -142,7 +149,7 @@ function SideRooms() {
               </button>
               {!layoutRoom && <span className="sr-only" id={`side-room-why-${r.id}`}>{r.name} isn’t on your floor plan yet. Match it in Settings, My home.</span>}
               <button className="switch small" role="switch" aria-checked={on.length > 0} aria-label={r.name}
-                onClick={() => store.setRoomOn(r.id, on.length === 0)} />
+                onClick={() => { startWave(r.id); store.setRoomOn(r.id, on.length === 0); }} />
             </div>
           );
         })}

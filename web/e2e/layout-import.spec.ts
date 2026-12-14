@@ -412,7 +412,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   expect(imported.rooms.map((r) => [r.name, r.archetype])).toEqual([['Living room', 'living_room'], ["Emma's room", 'kids_bedroom']]);
   expect(imported.furniture).toEqual([]);
   expect(imported.fixtures).toEqual([]);
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
   await expect(page.getByRole('button', { name: 'Undo / go back to my old layout' })).toBeVisible();
   await shot(page, info, '2-applied');
 
@@ -549,7 +549,7 @@ test('a failed room read says why, plays the error sound, and can be tried again
   // The only read failed: the review shows the reason (not "Your home is ready"), with Step down.
   await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy right now. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Your home is ready' })).toHaveCount(0);
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
   const again = page.getByRole('button', { name: 'Try again' });
   const box = await again.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -596,7 +596,7 @@ test('without the AI: not switched on in AWS yet, and tracing still works', asyn
   // A PDF that won't open: what to do instead, with the error sound.
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%generated\n') });
   await expect(page.getByRole('alert')).toContainText('take a screenshot of the plan');
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
   await shot(page, info, 'no-ai');
 
   // A real one-page PDF: page 1 is drawn, and the scale step opens with it.
@@ -662,7 +662,7 @@ test('no scale on the plan: one line from the owner, and the same proposal is re
   expect(w[0]!.b[0]).toBeCloseTo(11.1, 1);
   expect(w[0]!.thickness).toBeCloseTo(0.2, 2);
   expect(w[0]!.openings![0]!.width).toBeCloseTo(1.4, 1);
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
   await expect(page.getByRole('button', { name: 'Undo / go back to my old layout' })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -825,7 +825,7 @@ test('retake one room: new photos, a new read, and only that room\'s furniture r
   await ask.getByRole('button', { name: 'Yes, replace it' }).click();
 
   await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
-  expect(await sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
   const after = await layoutOf(page);
   const inRoom = (l: HomeLayout, id: string) => l.furniture.filter((f) => f.roomId === id);
   expect(inRoom(after, 'living').map((f) => f.kind)).toEqual(['sofa', 'coffee_table', 'plant']);
@@ -856,7 +856,7 @@ test('retake one room: a failed read keeps the photos and offers Try again', asy
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The AI is busy right now. Try again in a minute.' })).toBeVisible({ timeout: 30_000 });
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
   const again = page.getByRole('button', { name: 'Try again' });
   expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await again.click();
@@ -884,7 +884,7 @@ test('one scan for the whole visit and the next: retries and coming back do not 
   await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
   await expect(page.getByRole('alert')).toContainText('The AI took too long to answer. Try again.', { timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Trace it by hand' })).toBeVisible();
-  expect(await sounds(page)).toContain(440);
+  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
   await shot(page, info, 'read-failed');
   // Try again on the same picture: the same scan, and the plan is not uploaded twice.
   await page.getByLabel('How long is the line?').fill('1000');

@@ -6,6 +6,7 @@ import {
   describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
 } from '../lib/modes';
 import { matchRooms } from '../lib/placement';
+import { useWave } from './motion';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
@@ -48,7 +49,7 @@ export function RoomsPage() {
           </div>
         )}
       </div>
-      {selection?.kind === 'light' && <Inspector lightId={selection.id} onClose={() => store.select(null)} />}
+      {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
     </div>
   );
 }
@@ -77,6 +78,7 @@ function RoomPanel({ room }: { room: Room }) {
   const lit = views.filter((v) => v.shown.on && v.light.reachable);
   const avg = lit.length ? Math.round(lit.reduce((a, v) => a + v.shown.brightness, 0) / lit.length) : 0;
   const [drag, setDrag] = useState<number | null>(null);
+  const [wave, startWave] = useWave<true>();
   const shownAvg = drag ?? avg;
   const anyOn = lit.length > 0;
   const color = lit[0]?.color ?? '#f2b35c';
@@ -86,7 +88,7 @@ function RoomPanel({ room }: { room: Room }) {
   const layoutRoomId = useApp((s) => (real && s.home ? matchRooms(s.layout, s.home).get(room.id)?.id ?? null : null));
 
   return (
-    <section className="panel room-panel" aria-labelledby={`room-${room.id}`}>
+    <section className="panel room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined} style={{ ['--lamp' as string]: color }}>
       <div className="room-panel-head">
         <div>
           <h2 className="room-panel-name" id={`room-${room.id}`}>{room.name}</h2>
@@ -97,7 +99,7 @@ function RoomPanel({ room }: { room: Room }) {
         </div>
         {real && (
           <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name}
-            onClick={() => store.setRoomOn(room.id, !anyOn)} />
+            onClick={() => { startWave(true); store.setRoomOn(room.id, !anyOn); }} />
         )}
       </div>
       {real && (
@@ -110,8 +112,8 @@ function RoomPanel({ room }: { room: Room }) {
         />
       )}
       <div className="light-rows">
-        {views.map((v) => (
-          <div className="light-row" key={v.light.id}>
+        {views.map((v, i) => (
+          <div className="light-row" key={v.light.id} style={{ ['--i' as string]: Math.min(i, 8) }}>
             <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
               <span className="mini-orb" data-on={v.shown.on && v.light.reachable} style={{ ['--lamp' as string]: v.color }} />
               <span style={{ minWidth: 0 }}>

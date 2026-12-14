@@ -10,6 +10,7 @@ import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
+import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { GetAppChip } from './Welcome';
@@ -47,6 +48,7 @@ export function Stage({ visible }: { visible: boolean }) {
   const anchorsRef = useRef<Record<string, Anchor>>({});
   const [failed, setFailed] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const ignite = useIgnites(visible);
   /** The piece of furniture tapped while arranging: its sheet shows here, over the 3D home. */
   const [piece, setPiece] = useState<string | null>(null);
 
@@ -232,6 +234,9 @@ export function Stage({ visible }: { visible: boolean }) {
   const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
+  // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
+  const barShown = !selectedLight && !editMode && !notLinked && !noLamps && !unlinkedFocus;
+  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
@@ -261,7 +266,7 @@ export function Stage({ visible }: { visible: boolean }) {
 
   return (
     <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} hidden={!visible} aria-label="Your home in 3D">
-      <div className="canvas-host" ref={hostRef} />
+      <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
           <p>The 3D view needs WebGL, which this browser has turned off. Rooms and Scenes still work.</p>
@@ -283,6 +288,7 @@ export function Stage({ visible }: { visible: boolean }) {
           const v = f.hueLightId ? viewLight(state, f.hueLightId) : null;
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v && v.shown.on && v.light.reachable;
+          const lit = ignite(f.id, on);
           return (
             <button
               key={f.id}
@@ -305,6 +311,7 @@ export function Stage({ visible }: { visible: boolean }) {
                 if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
               }}
             >
+              {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
               <span className="hotspot-dot" />
               {v && <span className="hotspot-label">{v.light.name}</span>}
             </button>
@@ -396,7 +403,8 @@ export function Stage({ visible }: { visible: boolean }) {
             </div>
           )}
           {!editMode && !notLinked && !noLamps && !unlinkedFocus && (
-            <nav className="scenebar glass" aria-label="Scenes">
+            <nav className="scenebar glass" aria-label="Scenes" ref={sceneRef}>
+              <Indicator className="scene-ind" box={sceneBox} still={sceneStill} style={{ ['--sw' as string]: scenes.find((s) => s.id === active)?.swatch }} />
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
                   <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
@@ -408,7 +416,7 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      {selectedLight && <Inspector lightId={selectedLight} onClose={() => store.select(null)} />}
+      {selectedLight && <Inspector key={selectedLight} lightId={selectedLight} onClose={() => store.select(null)} />}
       {editMode && piece && <PieceSheet id={piece} onClose={() => { setPiece(null); store.setPlanSelection(null); }} />}
     </div>
   );
