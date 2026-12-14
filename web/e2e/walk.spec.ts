@@ -20,9 +20,18 @@ async function livingFloor(page: Page) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** On a phone the two taps go in one go: two separate touchscreen.tap calls can land more than the
+ *  400 ms double-tap window apart on a slow CI machine, which a real finger never would. */
 async function doubleTap(page: Page, p: { x: number; y: number }, phone: boolean) {
-  if (phone) { await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y); }
-  else await page.mouse.dblclick(p.x, p.y);
+  if (!phone) { await page.mouse.dblclick(p.x, p.y); return; }
+  await page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('.stage canvas')!;
+    const at = { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true };
+    for (let i = 0; i < 2; i++) {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at));
+    }
+  }, p);
 }
 
 /** Turns the view (as a mouse would) to face a point on the plan. */
@@ -183,4 +192,17 @@ test('phone: drag to look, push the stick to walk', async ({ page }, info) => {
   const s2 = (await spot(page))!;
   await page.waitForTimeout(300);
   expect((await spot(page))!.pos).toEqual(s2.pos);
+});
+
+test('the welcome card steps aside while you walk, and comes back when you leave', async ({ page }) => {
+  await page.goto('/?demo=1&nudge=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  const card = page.getByTestId('welcome');
+  await expect(card).toBeVisible();
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('bedroom'));
+  await page.getByRole('button', { name: 'Walk around Bedroom' }).click();
+  await expect(page.locator('.walk-room')).toHaveText('Bedroom');
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Leave and see the whole room' }).click();
+  await expect(card).toBeVisible();
 });

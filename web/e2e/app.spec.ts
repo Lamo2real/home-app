@@ -113,13 +113,14 @@ test('idle draws nothing', async ({ page }) => {
   await settled(page);
   // Let the opening camera ease and lamp fades finish (slow on software WebGL): wait for a
   // full second with no new frame, then a quiet page must draw nothing at all.
+  // A frame still booked means something is still moving (CI can take seconds per frame).
   let last = -1;
   await expect.poll(async () => {
-    const now = await page.evaluate(() => window.__lumen!.frames());
-    const still = now === last;
+    const [now, drawing] = await page.evaluate(() => [window.__lumen!.frames(), !!window.__lumen!.house?.drawing] as const);
+    const still = now === last && !drawing;
     last = now;
     return still;
-  }, { intervals: [1000], timeout: 20_000 }).toBe(true);
+  }, { intervals: [1000], timeout: 30_000 }).toBe(true);
   const a = await page.evaluate(() => window.__lumen!.frames());
   await page.waitForTimeout(2000);
   const b = await page.evaluate(() => window.__lumen!.frames());

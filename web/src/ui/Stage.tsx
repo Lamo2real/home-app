@@ -1,6 +1,7 @@
 import { Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House } from '../engine';
+import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
 import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -163,6 +164,9 @@ export function Stage({ visible }: { visible: boolean }) {
     const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
     houseRef.current?.highlight({ kind, id });
   }, [highlightRef, ready]);
+  // Pop-ups wait while walking (lib/activity); the flag is cleared if the 3D view goes away mid-walk.
+  useEffect(() => { setWalkActive(!!walking); }, [walking]);
+  useEffect(() => () => setWalkActive(false), []);
   // Another tab: stop walking (the keys must not walk a home you can't see).
   useEffect(() => { if (!visible) houseRef.current?.leaveWalk(); }, [visible, ready]);
   useEffect(() => {

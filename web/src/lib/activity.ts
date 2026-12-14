@@ -1,11 +1,13 @@
 /**
  * What the owner is in the middle of, so pop-ups (the update pop-up, the welcome card) never interrupt:
- * a Plan gesture or an unfinished Plan drawing, typing in a field, a pending layout save, an open dialog.
+ * a Plan gesture or an unfinished Plan drawing, typing in a field, a pending layout save, an open dialog,
+ * walking inside a room (docs/WALK.md).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 let gesture = false;
 let drawing = false;
+let walking = false;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 
@@ -21,6 +23,23 @@ export function setPlanDraft(on: boolean): void {
   if (drawing === on) return;
   drawing = on;
   tell();
+}
+
+/** The 3D view reports walking inside a room here (Stage, on the engine's walk event). */
+export function setWalkActive(on: boolean): void {
+  if (walking === on) return;
+  walking = on;
+  tell();
+}
+
+/** Walking inside a room: a card over the view would block the room and the keys. */
+export function walkingNow(): boolean {
+  return walking;
+}
+
+/** Re-renders while walking starts and stops. */
+export function useWalkingNow(): boolean {
+  return useSyncExternalStore(subscribeActivity, walkingNow, () => false);
 }
 
 /** A press-drag in the Plan, or a drawing made of several clicks that isn't finished yet. */

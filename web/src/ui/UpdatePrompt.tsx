@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dialogOpenNow, focusIsFree, planGestureActive, typingNow, useClear } from '../lib/activity';
+import { dialogOpenNow, focusIsFree, planGestureActive, typingNow, useClear, walkingNow } from '../lib/activity';
 import { mayInterrupt } from '../lib/nudge';
 import { applyUpdate, snoozeUpdate, useUpdate } from '../lib/update';
 import { useAppStore } from './context';
@@ -19,7 +19,7 @@ export function UpdatePrompt({ hold = false }: { hold?: boolean }) {
   const now = useRef<HTMLButtonElement>(null);
   const check = useCallback(() => mayInterrupt({
     signingIn: false, homeLoaded: true, planGesture: planGestureActive(),
-    savePending: store.layoutSavePending(), dialogOpen: dialogOpenNow(), typing: typingNow(),
+    savePending: store.layoutSavePending(), dialogOpen: dialogOpenNow(), typing: typingNow(), walking: walkingNow(),
   }, { waitForSave: true }), [store]);
   const clear = useClear(check, available && !shown && !hold);
 

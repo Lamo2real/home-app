@@ -1,6 +1,6 @@
 import { CircleCheck, Download } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { dialogOpenNow, planGestureActive, typingNow, useClear } from '../lib/activity';
+import { dialogOpenNow, planGestureActive, typingNow, useClear, useWalkingNow, walkingNow } from '../lib/activity';
 import { DOWNLOADS, buttonText, desktopOf, useRelease, type DesktopOS } from '../lib/downloads';
 import { OS_THING, clearJustInstalled, markDownloaded, useInstall } from '../lib/install';
 import { NUDGE_KEY, dismissNudge, mayInterrupt, nudgesDisabled, offerWanted, readNudge, welcomeWanted } from '../lib/nudge';
@@ -43,19 +43,21 @@ export function WelcomeCard({ visible }: { visible: boolean }) {
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const [how, setHow] = useState(false);
+  const walking = useWalkingNow();
 
   const homeLoaded = status === 'ready' || status === 'unlinked';
   const wanted = visible && !closed && homeLoaded && !update.available && welcomeWanted(install, nudge, opened, disabled);
   const check = useCallback(() => mayInterrupt({
     signingIn: false, homeLoaded: true, planGesture: planGestureActive(), savePending: false, dialogOpen: dialogOpenNow(),
-    typing: typingNow(),
+    typing: typingNow(), walking: walkingNow(),
   }), []);
   const clear = useClear(check, wanted && !shown);
   useEffect(() => { if (clear && wanted) setShown(true); }, [clear, wanted]);
 
   // Once on screen it stays until put away; installing removes it for good. It steps aside while the
-  // update pop-up is up (same corner), and comes back once that is answered.
-  if (!shown || closed || !visible || update.available || !offerWanted(install)) return null;
+  // update pop-up is up (same corner), and comes back once that is answered. It also steps aside while
+  // the owner walks inside a room, and comes back when they leave.
+  if (!shown || closed || !visible || walking || update.available || !offerWanted(install)) return null;
 
   const notNow = () => {
     const next = dismissNudge(nudge, Date.now());
