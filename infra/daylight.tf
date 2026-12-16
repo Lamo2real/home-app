@@ -8,15 +8,8 @@ locals {
 
 resource "aws_iam_role" "daylight" {
   name                 = "${var.name}-svc-daylight"
-  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.name}-svc-boundary"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "lambda.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
+  permissions_boundary = local.svc_boundary_arn
+  assume_role_policy   = local.lambda_trust_policy
 }
 
 resource "aws_iam_role_policy" "daylight" {
@@ -63,11 +56,11 @@ resource "aws_cloudwatch_log_group" "daylight" {
 resource "aws_lambda_function" "daylight" {
   function_name    = local.daylight_function
   role             = aws_iam_role.daylight.arn
-  runtime          = "python3.13"
-  architectures    = ["arm64"]
+  runtime          = local.lambda_runtime
+  architectures    = local.lambda_architectures
   handler          = "home_api.daylight.worker.handler"
   filename         = var.lambda_zip
-  source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
+  source_code_hash = local.lambda_zip_hash
   memory_size      = 256
   timeout          = 60
 

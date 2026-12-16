@@ -2,6 +2,20 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   app_origin = "https://${aws_cloudfront_distribution.site.domain_name}"
 
+  # The three Lambdas (API, daylight, import worker) share one zip, one runtime and one role shape.
+  svc_boundary_arn = "arn:aws:iam::${local.account_id}:policy/${var.name}-svc-boundary"
+  lambda_trust_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+  lambda_runtime       = "python3.13"
+  lambda_architectures = ["arm64"]
+  lambda_zip_hash      = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
+
   # CONTRACT.md section 7. Only health, the Hue OAuth callback and the phone camera's four /api/snap routes
   # are reachable without a Cognito token.
   routes = {

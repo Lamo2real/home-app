@@ -123,15 +123,8 @@ resource "aws_s3_bucket_cors_configuration" "import" {
 # ---- Worker Lambda -------------------------------------------------------------------------------------
 resource "aws_iam_role" "import" {
   name                 = "${var.name}-svc-import"
-  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.name}-svc-boundary"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "lambda.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
+  permissions_boundary = local.svc_boundary_arn
+  assume_role_policy   = local.lambda_trust_policy
 }
 
 resource "aws_iam_role_policy" "import" {
@@ -167,7 +160,8 @@ resource "aws_iam_role_policy" "import" {
         Resource = ["${aws_s3_bucket.import.arn}/scans/*", "${aws_s3_bucket.import.arn}/rooms/*"]
       },
       {
-        Sid      = "DeleteRoomPhotos"
+        # A read deletes its scan's photos once used (docs/LAYOUT-IMPORT.md).
+        Sid      = "DeleteScanPhotos"
         Effect   = "Allow"
         Action   = ["s3:DeleteObject"]
         Resource = "${aws_s3_bucket.import.arn}/scans/*/photo/*"
@@ -184,11 +178,11 @@ resource "aws_cloudwatch_log_group" "import" {
 resource "aws_lambda_function" "import" {
   function_name    = local.import_worker
   role             = aws_iam_role.import.arn
-  runtime          = "python3.13"
-  architectures    = ["arm64"]
+  runtime          = local.lambda_runtime
+  architectures    = local.lambda_architectures
   handler          = "home_api.importer.worker.handler"
   filename         = var.lambda_zip
-  source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
+  source_code_hash = local.lambda_zip_hash
   memory_size      = 1536 # more CPU too: up to 60 photos are made smaller before a read (importer/images.py)
   timeout          = 600  # high-effort reads of up to 60 photos; the API marks a job stale after 660 s
 
@@ -218,15 +212,4 @@ resource "aws_lambda_function_event_invoke_config" "import" {
   function_name                = aws_lambda_function.import.function_name
   maximum_retry_attempts       = 0
   maximum_event_age_in_seconds = 600
-}
-
-# The old Anthropic key slot (lumen/anthropic-api-key) is no longer used: the AI runs on Amazon Bedrock.
-# The deploy role is no longer allowed to touch lumen/* secrets, so Terraform forgets the slot instead of
-# deleting it. It never held a key. An admin can delete it once:
-#   aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1
-removed {
-  from = aws_secretsmanager_secret.anthropic
-  lifecycle {
-    destroy = false
-  }
 }

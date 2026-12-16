@@ -373,7 +373,7 @@ saved layout's room ids. Best effort: any error is logged by type only and never
 - `infra/api.tf` API role, `ImportFiles`: add `"${bucket}/rooms/*"` and `"${bucket}/gone/*"` to
   Get/Put/DeleteObject. `ImportListScan`: `s3:prefix` also `rooms/*` and `gone/*`.
 - `infra/import.tf` worker: `ReadScanFiles` also `"${bucket}/rooms/*"` (GetObject only; the worker never writes or
-  deletes kept photos). `DeleteRoomPhotos` stays on `scans/*/photo/*` (the old route still deletes its scan
+  deletes kept photos). `DeleteScanPhotos` stays on `scans/*/photo/*` (the old route still deletes its scan
   photos after a read). Memory 1536 MB. Lifecycle: rule `gone-1-day`, `filter { prefix = "gone/" }`,
   `expiration { days = 1 }`, next to `scans-30-days` and the multipart rule. Comment above the rules updated:
   kept room photos under `rooms/` never expire.

@@ -16,7 +16,7 @@ provider "aws" {
   region = var.region
   default_tags {
     tags = {
-      app       = "home-app"
+      app       = var.name
       managedBy = "terraform-bootstrap"
     }
   }
@@ -239,8 +239,8 @@ resource "aws_iam_policy" "svc_boundary" {
         Resource = local.app_secrets
       },
       {
-        # The layout import's AI (docs/LAYOUT-IMPORT.md): Anthropic Claude models only, EU regions only,
-        # non-streaming invoke only. No other Bedrock action (no admin, no model access, no other providers).
+        # The layout import's AI (docs/LAYOUT-IMPORT.md): Anthropic Claude models only (EU or global
+        # inference profiles), non-streaming invoke only. No other Bedrock action (no admin, no model access, no other providers).
         Sid      = "ClaudeOnBedrock"
         Effect   = "Allow"
         Action   = ["bedrock:InvokeModel"]
@@ -348,7 +348,7 @@ resource "aws_iam_role_policy" "deploy" {
         Resource = local.state_objs
       },
       {
-        # Read-only calls IAM checks against "*" (no resource type), plus the one create that is scoped by tag.
+        # Read-only calls IAM checks against "*" (no resource type).
         Sid    = "AccountWideRead"
         Effect = "Allow"
         Action = [
@@ -741,6 +741,11 @@ output "deploy_role_arn" {
 
 output "state_bucket" {
   value = aws_s3_bucket.state.bucket
+}
+
+# The main stack's state object. The deploy role may read and write only this key (and its lock).
+output "state_key" {
+  value = local.state_key
 }
 
 output "svc_boundary_arn" {
