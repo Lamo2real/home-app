@@ -1,15 +1,13 @@
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from './test';
-import { isPhone, roomPhotoStore, settled, sounds, type StubLastRead } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
-import type { HomeLayout, HomeState } from '../../shared/contract';
+import { clearSounds, emptyHome, isPhone, openPanel, recordSounds, roomPhotoStore, settled, SHOTS, signedIn, sounds, storeReady, type StubLastRead, watchErrors } from './helpers';
+import { readFileSync } from 'node:fs';
+import type { HomeLayout } from '../../shared/contract';
 
 /**
  * docs/ROOM-PHOTOS.md: every room keeps its photos; the owner replaces, deletes and adds them; Lumen asks for the
  * photos it still needs and checks the walls. The API and S3 are stubbed at the network (a copy of the demo home,
  * never the owner's); every picture is generated on a canvas.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/room-photos-${info.project.name}-${step}.png` });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -51,10 +49,6 @@ type World = {
   image: Buffer | null;
 };
 
-function homeFor(): HomeState {
-  return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
-}
-
 /** Signed in, with a copy of the demo home and the bedroom keeping 3 photos (one read before). */
 async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise<World> {
   const w: World = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, kept: roomPhotoStore(BUCKET), reads: [], uploads: 0, pairings: [], image: null };
@@ -64,21 +58,9 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
     { photoId: 'p_0000000000000003', source: 'added', shot: null },
   ], LAST_READ);
   if (opts.readsToday) w.kept.rooms.get('bedroom')!.readsToday = opts.readsToday;
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-    const g = window as unknown as { __sounds: number[] };
-    g.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
-  await page.route('**/api/home', (r) => r.fulfill({ json: homeFor() }));
+  await signedIn(page);
+  await recordSounds(page);
+  await page.route('**/api/home', (r) => r.fulfill({ json: emptyHome() }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
   await page.route('**/api/daylight**', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No.' } } }));
@@ -184,8 +166,6 @@ const edge = (l: HomeLayout, roomId: string, i: number) => {
   const a = p[i]!, b = p[(i + 1) % p.length]!;
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
 };
-const clearSounds = (page: Page) => page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
-
 async function big(target: Locator) {
   await target.scrollIntoViewIfNeeded();
   // Measured once a dialog's opening animation has finished.
@@ -193,22 +173,14 @@ async function big(target: Locator) {
   expect(await target.evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/409|Conflict/.test(m.text())) errors.push(m.text()); });
-  return errors;
-}
-
 test('from the Plan: see the room\'s photos, replace one (it keeps its place), and delete one after a question', async ({ page }, info) => {
   test.setTimeout(90_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/plan');
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {});
+    await openPanel(page);
   }
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'bedroom' }));
   const see = page.getByRole('button', { name: /^See this room's photos/ });
@@ -271,7 +243,7 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
 
 test('a room keeps up to 150 photos, and one read takes every one of them', async ({ page }, info) => {
   test.setTimeout(90_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   const many = (count: number) => Array.from({ length: count }, (_, i) => ({ photoId: `p_${String(5000 + i).padStart(16, '0')}` }));
   w.kept.seed('bedroom', many(120), LAST_READ);
@@ -305,7 +277,7 @@ test('a room keeps up to 150 photos, and one read takes every one of them', asyn
 });
 
 test('photo links that are about to stop working are loaded again, so no picture breaks', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   w.kept.links.seconds = 30; // less than the minute's notice: the page asks for fresh links at once
   await page.goto('/plan/photos?room=bedroom');
@@ -325,7 +297,7 @@ test('photo links that are about to stop working are loaded again, so no picture
 
 test('Lumen asks for a photo: take it, read the room again, use its wall length, and undo it', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/plan/photos?room=bedroom');
   const asks = page.getByTestId('missing-photos');
@@ -400,10 +372,9 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   await page.getByRole('alertdialog', { name: 'Replace the furniture in Bedroom?' }).getByRole('button', { name: 'Yes, replace it' }).click();
   await expect(page.getByRole('heading', { name: 'Bedroom is done' })).toBeVisible();
   await page.getByRole('button', { name: 'Open the Plan' }).click();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {});
+    await openPanel(page);
   }
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'bedroom' }));
   await expect(page.getByLabel('Width', { exact: true })).toHaveValue('412');
@@ -414,7 +385,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
 
 test('add photos: on a computer the phone\'s QR code or a file; a read Lumen cannot start says why with Step down', async ({ page }, info) => {
   test.setTimeout(90_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page, { readsToday: 6 });
   await page.goto('/plan/photos?room=bedroom');
   await expect(page.getByTestId('room-photo')).toHaveCount(3);
@@ -454,7 +425,7 @@ test('add photos: on a computer the phone\'s QR code or a file; a read Lumen can
 
 test('the review asks for a photo: take it there, read the room again, and the new result comes in', async ({ page }, info) => {
   test.setTimeout(90_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/plan/photos?room=bedroom');
   await page.getByRole('button', { name: 'Read the room again' }).click();
@@ -488,7 +459,7 @@ test('the review asks for a photo: take it there, read the room again, and the n
 
 test('walking: tap a wall, replace the photo nearest to your view, add one of this wall, and read the room again', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/');
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready' && (window.__lumen?.frames() ?? 0) > 0);

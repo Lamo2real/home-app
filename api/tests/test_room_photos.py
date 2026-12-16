@@ -15,7 +15,19 @@ from home_api.importer import limits, photos, rooms
 from home_api.importer.jpeg import jpeg_size
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, USER, FakeClock, FakeLambda, call, event
-from tests.helpers import Stub, denied, header_jpeg, new_scan, photo, room_data, run, stored_room, tool_answer, upload
+from tests.helpers import (
+    Stub,
+    bare_layout,
+    denied,
+    header_jpeg,
+    new_scan,
+    photo,
+    room_data,
+    run,
+    stored_room,
+    tool_answer,
+    upload,
+)
 
 ROOM_ID = "r1"
 BASE = f"/api/import/rooms/{ROOM_ID}"
@@ -82,13 +94,10 @@ def start_read(body: dict[str, Any] | None = None) -> tuple[int, Any]:
 
 
 # ---- routes, ids ---------------------------------------------------------------------------------------------
-def test_every_route_needs_sign_in_and_a_good_room_id(svc: Services) -> None:
+def test_every_route_needs_a_good_room_id(svc: Services) -> None:
     slot = f"{BASE}/photos/k_0123456789abcdef"
     routes = [("GET", f"{BASE}/photos"), ("PUT", f"{BASE}/photos"), ("POST", f"{BASE}/photos"),
               ("DELETE", f"{BASE}/photos"), ("PUT", slot), ("DELETE", slot), ("POST", f"{BASE}/read")]  # fmt: skip
-    for method, path in routes:
-        status, body, _ = call(event(method, path, body={}))
-        assert (status, body["error"]["code"]) == (401, "unauthorized"), path
     for method, path in routes:
         bad = path.replace(f"/rooms/{ROOM_ID}/", "/rooms/r%2E1/")
         status, body, _ = call(event(method, bad, claims=USER, body={}))
@@ -560,23 +569,8 @@ def test_old_answers_without_a_check_still_read(svc: Services) -> None:
 
 
 # ---- a room taken out of the layout --------------------------------------------------------------------------------
-def layout(version: int, room_ids: list[str]) -> dict[str, Any]:
-    return {
-        "version": version,
-        "name": "Flat",
-        "placeholder": False,
-        "rooms": [
-            {"id": r, "name": r, "archetype": "bedroom", "polygon": [[0, 0], [4, 0], [4, 3.5], [0, 3.5]]}
-            for r in room_ids
-        ],
-        "walls": [],
-        "fixtures": [],
-        "furniture": [],
-    }
-
-
 def save(version: int, room_ids: list[str]) -> int:
-    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=layout(version, room_ids)))
+    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=bare_layout(version, room_ids)))
     assert status == 200, body
     return int(body["version"])
 

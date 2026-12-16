@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from home_api.daylight.plan import (
     DARK_MIREK,
     MIN_BRIGHTNESS,
     START_MIREK,
-    Lamp,
     Memory,
     Sent,
     changed_by_hand,
@@ -16,22 +13,7 @@ from home_api.daylight.plan import (
     step_due,
     target_brightness,
 )
-
-
-def lamp(lid: str = "l1", **kw: object) -> Lamp:
-    base = Lamp(
-        id=lid,
-        room_id="r1",
-        on=False,
-        brightness=0.0,
-        mirek=None,
-        color_mode="ct",
-        dimming=True,
-        ct=True,
-        mirek_range=(153, 454),
-        reachable=True,
-    )
-    return replace(base, **kw)  # type: ignore[arg-type]
+from tests.helpers import lamp
 
 
 def test_nothing_before_the_evening_starts() -> None:

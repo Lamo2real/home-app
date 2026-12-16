@@ -1,6 +1,5 @@
-import { mkdirSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
-import { isPhone, sounds } from './helpers';
+import { goTo, isPhone, recordSounds, SHOTS, sounds } from './helpers';
 import { expect, test } from './test';
 
 /**
@@ -8,8 +7,6 @@ import { expect, test } from './test';
  * brightness, rooms), make a new one from how the lights are now, duplicate and delete. Demo only: no
  * sign-in, no API, no Hue.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 async function big(...els: Locator[]) {
   for (const el of els) {
@@ -21,14 +18,9 @@ async function big(...els: Locator[]) {
 
 test('make, switch to, change, duplicate and delete light modes', async ({ page }, info) => {
   const phone = isPhone(info);
-  await page.addInitScript(() => {
-    const w = window as unknown as { __sounds: number[] };
-    w.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
-  });
+  await recordSounds(page);
   await page.goto('/');
-  await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Scenes' }).click();
+  await goTo(page, 'Scenes', phone);
   await expect(page.getByRole('heading', { name: 'Your modes' })).toBeVisible();
 
   // One tap adds an idea; it moves from Ideas to Your modes.

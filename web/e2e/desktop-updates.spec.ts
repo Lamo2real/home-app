@@ -1,15 +1,12 @@
-import { expect, test, type Page, type TestInfo } from './test';
-import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from './test';
+import { isPhone, openPanel, SHOTS, storeReady } from './helpers';
 
 /**
  * The desktop app downloads (docs/DESKTOP-APP.md), the welcome card and phone chip
  * (docs/INSTALL-AND-SETTINGS.md §3), the new-version pop-up (docs/UPDATES.md), and the phone Plan's
  * words. Screenshots for review in web/review.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
 const RELEASE = 'https://github.com/Lamo2real/home-app/releases/download/desktop-latest';
 
 const UAS = {
@@ -301,7 +298,7 @@ for (const how of ['user agent', 'window.__LUMEN_DESKTOP__'] as const) {
         const ua = navigator.userAgent;
         Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => `${ua} LumenDesktop/1.0.0`, configurable: true });
       } else {
-        (window as unknown as { __LUMEN_DESKTOP__: unknown }).__LUMEN_DESKTOP__ = { version: '1.0.0', os: 'macos' };
+        window.__LUMEN_DESKTOP__ = { version: '1.0.0', os: 'macos' };
       }
     }, how);
     await page.goto('/?demo=1&nudge=1');
@@ -413,11 +410,8 @@ test('a new version: the pop-up, Later (Escape) snoozes it, Update now posts SKI
 test('the pop-up waits while a dialog is open and while the Plan is open, then shows elsewhere', async ({ page }, info) => {
   await fakeServiceWorker(page, { waiting: false });
   await page.goto('/plan?demo=1');
-  await page.waitForFunction(() => (window as unknown as { __lumenStore?: { get: () => { status: string } } }).__lumenStore?.get().status === 'ready');
-  if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
-  }
+  await storeReady(page);
+  if (isPhone(info)) await openPanel(page);
   await page.getByRole('button', { name: 'Start from an empty plan' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
@@ -436,7 +430,7 @@ test('the pop-up waits while a dialog is open and while the Plan is open, then s
 test('the pop-up never takes focus from a field, and Escape outside it is not Later', async ({ page }) => {
   await fakeServiceWorker(page, { waiting: false });
   await page.goto('/scenes?demo=1');
-  await page.waitForFunction(() => (window as unknown as { __lumenStore?: { get: () => { status: string } } }).__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   // A field the owner is typing in (any text field behaves the same).
   await page.evaluate(() => {
     const i = document.createElement('input');
@@ -507,7 +501,7 @@ test('Settings → Me shows this version', async ({ page }) => {
 test('phone Plan: touch words, the sheet hides the scale bar, only the active tool looks chosen', async ({ page }, info) => {
   test.skip(!isPhone(info), 'phone');
   await page.goto('/plan?demo=1');
-  await page.waitForFunction(() => (window as unknown as { __lumenStore?: { get: () => { status: string } } }).__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   const bar = page.getByRole('toolbar', { name: 'Plan tools' });
   await bar.getByRole('button', { name: 'Wall', exact: true }).click();
   // Straight away (no fade): Select is not lit while Wall is.
@@ -531,8 +525,7 @@ test('phone Plan: touch words, the sheet hides the scale bar, only the active to
 
   for (const t of ['Door', 'Furniture', 'Lamp']) {
     await bar.getByRole('button', { name: t, exact: true }).click();
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
+    await openPanel(page);
     await expect(page.locator('.plan-tool-help').first()).not.toContainText(/click|Esc|Shift|double/i);
   }
   await page.screenshot({ path: `${SHOTS}/plan-tools-${info.project.name}.png` });

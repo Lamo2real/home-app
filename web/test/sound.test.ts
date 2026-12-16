@@ -3,6 +3,7 @@ import {
   DEFAULT_SOUND, gainFor, getSoundSettings, playSound, previewSound, readSoundSettings, RECIPES, resetSoundForTests,
   setSoundSettings, SOUND_KEY, startSoundUnlock, subscribeSound,
 } from '../src/lib/sound';
+import { memoryStorage } from './fake-provider';
 
 /** A recording fake of the bits of Web Audio that sound.ts uses. */
 type Call = [string, ...unknown[]];
@@ -54,12 +55,7 @@ const ctx = () => FakeContext.made[0]!;
 const masters = () => ctx().gains.filter((g) => g.connected.includes(ctx().destination));
 
 beforeEach(() => {
-  const disk = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (k: string) => disk.get(k) ?? null,
-    setItem: (k: string, v: string) => { disk.set(k, String(v)); },
-    removeItem: (k: string) => { disk.delete(k); },
-  });
+  vi.stubGlobal('localStorage', memoryStorage());
   vi.stubGlobal('AudioContext', FakeContext);
   FakeContext.made = [];
   FakeContext.failOn = null;
