@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
+import { MIN_GAP_MS } from '../src/lib/geocode';
 import * as sound from '../src/lib/sound';
 import { liveView } from '../src/state/live';
 import { liveSelected, Store } from '../src/state/store';
@@ -157,6 +158,9 @@ describe('the time-of-day dropdown', () => {
 });
 
 describe('Settings → where is your home: the address search and the pin', () => {
+  // Fake clocks: the app's one search throttle (a second between searches) and the layout save run on them.
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
   const RESULTS = [
     { lat: '45.12345678', lon: '7.65432109', display_name: '12, Example Street, Sampletown, Exampleland' },
     { lat: '46.5', lon: '8.5', display_name: 'Example Street, Othertown, Exampleland' },
@@ -183,7 +187,7 @@ describe('Settings → where is your home: the address search and the pin', () =
     expect(el.textContent).toContain('Search by OpenStreetMap');
 
     await act(async () => { input.form!.requestSubmit(); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^https:\/\/nominatim\.openstreetmap\.org\/search\?format=jsonv2&limit=5&q=Example\+Street\+12%2C\+Sampletown&accept-language=/);
     const results = [...el.querySelectorAll<HTMLButtonElement>('.loc-result')];
@@ -196,7 +200,7 @@ describe('Settings → where is your home: the address search and the pin', () =
     expect(s.get().layout.site).toEqual({ lat: 45.1235, lon: 7.6543, northDeg: 135 });
     expect(el.textContent).toContain('Saved. The sun now follows your home.');
     // The address never reaches Lumen's own API or this device's storage.
-    await act(async () => { await new Promise((r) => setTimeout(r, 1700)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1700); }); // past the layout save
     expect(writes.join('')).not.toContain('Example Street');
     expect(fetchMock.mock.calls.every(([u]) => String(u).startsWith('https://nominatim.openstreetmap.org/'))).toBe(true);
   });
@@ -211,8 +215,8 @@ describe('Settings → where is your home: the address search and the pin', () =
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Nowhere Lane 1');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    // A second search right after the last test's waits out Nominatim's one second.
-    await act(async () => { input.form!.requestSubmit(); await new Promise((r) => setTimeout(r, 1100)); });
+    // The throttle is the app's own, so a search right after another one waits out Nominatim's second.
+    await act(async () => { input.form!.requestSubmit(); await vi.advanceTimersByTimeAsync(MIN_GAP_MS); });
     expect(el.querySelector('[role="alert"]')!.textContent).toMatch(/isn’t answering right now/);
     expect(play).toHaveBeenLastCalledWith('error');
     expect(s.get().layout.site).toBeUndefined();
