@@ -204,7 +204,7 @@ function SideFoot({ email }: { email?: string }) {
     <div className="side-foot">
       <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked ? 'idle' : failed ? 'bad' : 'ok'}>
         <span className="status-dot" />
-        {mode === 'demo' ? 'Demo · simulated lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
+        {mode === 'demo' ? 'Demo · pretend lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
       {email && <span className="side-email">{email}</span>}
     </div>

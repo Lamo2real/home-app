@@ -178,7 +178,7 @@ export function LocationSettings() {
   return (
     <section className="panel set-card" aria-labelledby="loc-h">
       <H className="section-title" id="loc-h">Where is your home?</H>
-      <p className="set-help" style={{ marginTop: 6 }}>
+      <p className="set-help loc-lead">
         Lumen uses this to show the real sun and weather on your home, even when you are away.
       </p>
 
