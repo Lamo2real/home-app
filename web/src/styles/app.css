@@ -772,10 +772,10 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-hit { stroke: transparent; fill: none; pointer-events: stroke; }
 .pl-hit-area { fill: transparent; pointer-events: all; }
 .pl-gap { stroke: var(--plan-oak-1); stroke-linecap: butt; pointer-events: none; }
-/* A window: a pale pane inside the wall's thickness between two hairline frames, quieter than the wall. */
-.pl-gap[data-kind='window'] { stroke: #e4e1db; }
-.pl-win { stroke: rgba(29, 26, 23, 0.5); stroke-width: 0.75; pointer-events: none; }
-.pl-win-glass { stroke: #b8c5ce; stroke-width: 1.4; }
+/* A window: the wall's faces as hairline frames, a pale glass pane and a mullion, quieter than the wall. */
+.pl-gap[data-kind='window'] { stroke: var(--plan-window); }
+.pl-win { stroke: rgba(29, 26, 23, 0.55); stroke-width: 0.75; pointer-events: none; }
+.pl-win-glass { stroke: var(--plan-glass); stroke-opacity: 0.55; }
 .pl-door-leaf { stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .pl-door-swing { fill: none; stroke: rgba(29, 26, 23, 0.5); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .pl-front-arrow { fill: none; stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

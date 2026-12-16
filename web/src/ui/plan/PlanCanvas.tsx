@@ -850,7 +850,7 @@ export function PlanCanvas(p: Props) {
       const m = S(pointOnWall(w, o.at));
       const len = wallLength(w);
       const nrm: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
-      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      const t = wallPx(w, s);
       // Outside the home first, away from the furniture.
       const wm: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
       const outward = (wm[0] + nrm[0] - centre[0]) ** 2 + (wm[1] + nrm[1] - centre[1]) ** 2 >= (wm[0] - nrm[0] - centre[0]) ** 2 + (wm[1] - nrm[1] - centre[1]) ** 2 ? 1 : -1;
@@ -920,7 +920,7 @@ export function PlanCanvas(p: Props) {
 
   const wallNodes = layout.walls.map((w, i) => {
     const a = S(w.a), b = S(w.b);
-    const t = Math.max(4, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    const t = wallPx(w, s);
     return (
       <g key={`w${i}`}>
         <line className="pl-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t} />
@@ -1006,7 +1006,7 @@ export function PlanCanvas(p: Props) {
   if (sel?.type === 'wall' && layout.walls[sel.index]) {
     const w = layout.walls[sel.index]!;
     const a = S(w.a), b = S(w.b);
-    const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    const t = wallPx(w, s);
     overlay.push(<line key="glow" className="pl-sel-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t + 8} />);
     overlay.push(<line key="sel" className="pl-sel-line" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
     overlay.push(<StartMark key="start" w={w} view={view} />);
@@ -1125,7 +1125,7 @@ export function PlanCanvas(p: Props) {
     const w = layout.walls[sel.wall];
     const o = w?.openings?.[sel.index];
     if (w && o) {
-      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      const t = wallPx(w, s);
       const A = S(pointOnWall(w, o.at - o.width / 2)), B = S(pointOnWall(w, o.at + o.width / 2));
       overlay.push(<line key="glow" className="pl-sel-wall" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 8} />);
       overlay.push(<StartMark key="start" w={w} view={view} />);
@@ -1404,11 +1404,14 @@ function SizeTag({ at: raw, text, quiet, edge, warn, hit, label }: {
   );
 }
 
+/** A wall's thickness on screen: its real thickness, never under 4 px (UI-PLAN-002 WT). */
+const wallPx = (w: Wall, s: number) => Math.max(4, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+
 function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall; o: Opening; view: View; wi: number; oi: number; selected: boolean; warn: boolean }) {
   const len = wallLength(w);
   if (len === 0) return null;
   const s = view.scale;
-  const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+  const t = wallPx(w, s);
   const A = toScreen(view, pointOnWall(w, o.at - o.width / 2));
   const B = toScreen(view, pointOnWall(w, o.at + o.width / 2));
   const u: Point = [(B[0] - A[0]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1])), (B[1] - A[1]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1]))];
@@ -1416,12 +1419,14 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
   const W = o.width * s;
   let shape: ReactNode;
   if (o.kind === 'window') {
-    const k = t * 0.32;
+    // The wall's two faces as hairline frames, one pale pane between them and a mullion across the middle.
+    const k = t / 2 - 0.4, M: Point = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
     shape = (
       <>
+        <line className="pl-win pl-win-glass" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={Math.max(1.4, t * 0.34)} />
         <line className="pl-win" x1={A[0] + n[0] * k} y1={A[1] + n[1] * k} x2={B[0] + n[0] * k} y2={B[1] + n[1] * k} />
         <line className="pl-win" x1={A[0] - n[0] * k} y1={A[1] - n[1] * k} x2={B[0] - n[0] * k} y2={B[1] - n[1] * k} />
-        <line className="pl-win pl-win-glass" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+        {W > 24 && <line className="pl-win" x1={M[0] + n[0] * k} y1={M[1] + n[1] * k} x2={M[0] - n[0] * k} y2={M[1] - n[1] * k} />}
       </>
     );
   } else {
