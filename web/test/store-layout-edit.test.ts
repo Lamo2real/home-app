@@ -7,13 +7,12 @@ import {
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
-import { rebaseLayout, Store } from '../src/state/store';
+import { rebaseLayout } from '../src/state/store';
 import { FakeHue, hueHome, light } from './fake-provider';
+import { bootStore } from './helpers';
 
 async function booted(p = new FakeHue()) {
-  const s = new Store(p);
-  s.setVisible(false);
-  await s.boot();
+  const s = await bootStore(p);
   await vi.advanceTimersByTimeAsync(800); // the starting layout is stored (v1)
   return { s, p };
 }

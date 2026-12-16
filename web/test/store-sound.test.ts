@@ -1,27 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '../src/providers/types';
-import { NORTH_SET_KEY, Store } from '../src/state/store';
-import { FakeHue } from './fake-provider';
+import { NORTH_SET_KEY } from '../src/state/store';
+import { FakeHue, memoryStorage } from './fake-provider';
+import { bootStore } from './helpers';
 
 const played: string[] = [];
 vi.mock('../src/lib/sound', () => ({ playSound: (name: string) => { played.push(name); } }));
 
 async function ready(p = new FakeHue()) {
-  const s = new Store(p);
-  s.setVisible(false); // no polling loop: refresh by hand
-  await s.boot();
+  const s = await bootStore(p);
   played.length = 0;
   return { s, p };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
-  const disk = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (k: string) => disk.get(k) ?? null,
-    setItem: (k: string, v: string) => { disk.set(k, String(v)); },
-    removeItem: (k: string) => { disk.delete(k); },
-  });
+  vi.stubGlobal('localStorage', memoryStorage());
   played.length = 0;
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });

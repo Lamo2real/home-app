@@ -3,6 +3,7 @@ import {
   RELOAD_GUARD_MS, SNOOZE_KEY, SNOOZE_MS, applyUpdate, checkForUpdates, getUpdateSnapshot, isSnoozed, makeSnooze,
   mayReload, readSnooze, resetUpdatesForTests, snoozeUpdate, startUpdates,
 } from '../src/lib/update';
+import { memoryStorage } from './fake-provider';
 
 const T0 = Date.UTC(2026, 11, 10, 12);
 
@@ -66,15 +67,6 @@ class FakeContainer extends Emitter {
   register = vi.fn(async () => this.reg);
 }
 
-function memoryStorage() {
-  const m = new Map<string, string>();
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => { m.set(k, String(v)); },
-    removeItem: (k: string) => { m.delete(k); },
-    clear: () => m.clear(),
-  };
-}
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
 

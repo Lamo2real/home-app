@@ -9,6 +9,7 @@ import { StoreContext } from '../src/ui/context';
 import { LocationSettings } from '../src/ui/LocationSettings';
 import { CHOICES, moveIndex, nowSubtitle, simpleWeather, TimeOfDayMenu, weatherGlyph } from '../src/ui/TimeOfDayMenu';
 import { hueStore } from './helpers';
+import { memoryStorage } from './fake-provider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,8 +33,7 @@ const key = (target: Element, k: string) => act(async () => { target.dispatchEve
 
 beforeEach(() => {
   history.replaceState(null, '', '/');
-  const mem = new Map<string, string>();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear() });
+  vi.stubGlobal('localStorage', memoryStorage());
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
