@@ -64,7 +64,8 @@ class TokenManager:
             tokens = self._secrets.get_json(self._tokens_id, fresh=True)
         return tokens if _complete(tokens) else None
 
-    def save_link(self, tokens: oauth.TokenSet, app_key: str, bridge_id: str | None) -> dict[str, Any]:
+    def save_link(self, tokens: oauth.TokenSet, app_key: str) -> dict[str, Any]:
+        """A new link. Its bridge id is not known until the bridge is asked with these tokens (`set_bridge_id`)."""
         now = self._clock.now()
         value: dict[str, Any] = {
             "accessToken": tokens.access_token,
@@ -72,11 +73,17 @@ class TokenManager:
             "accessExpiresAt": iso(now + tokens.expires_in),
             "refreshExpiresAt": None,
             "appKey": app_key,
-            "bridgeId": bridge_id,
+            "bridgeId": None,
             "linkedAt": iso(now),
         }
         self._secrets.put_json(self._tokens_id, value)
         return value
+
+    def set_bridge_id(self, bridge_id: str) -> None:
+        """Note the linked bridge's id (shown in Settings). Nothing to do once the link is gone again."""
+        tokens = self.load()
+        if tokens is not None:
+            self._secrets.put_json(self._tokens_id, {**tokens, "bridgeId": bridge_id})
 
     def clear(self) -> None:
         self._secrets.put_json(self._tokens_id, {})

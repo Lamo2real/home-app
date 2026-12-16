@@ -10,6 +10,7 @@ from collections.abc import Sequence
 Poly = Sequence[Sequence[float]]
 
 RIGHT_ANGLE_SLACK_DEG = 0.5  # as web/src/lib/layout-edit.ts isRectRoom
+MIN_FLOOR_AREA_CM2 = 1000.0  # under 0.1 m²: not a room
 
 
 def wall_lengths(poly: Poly) -> list[float]:
@@ -20,6 +21,11 @@ def wall_lengths(poly: Poly) -> list[float]:
 def _signed_area(poly: Poly) -> float:
     n = len(poly)
     return sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)) / 2
+
+
+def area(poly: Poly) -> float:
+    """The floor area inside the outline, in cm²."""
+    return abs(_signed_area(poly))
 
 
 def corner_angles(poly: Poly) -> list[float]:

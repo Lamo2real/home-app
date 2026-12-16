@@ -27,21 +27,16 @@ from __future__ import annotations
 
 import json
 import zlib
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
-from home_api.clock import Clock, iso
+from home_api.clock import DAY_SECONDS, Clock, iso, next_utc_midnight, utc_day
 from home_api.importer import limits
-from home_api.store import HOME_PK
+from home_api.store import HOME_PK, failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
-
-
-def _failed_condition(exc: ClientError) -> bool:
-    return exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
 def _n(item: dict[str, Any], name: str) -> int:
@@ -49,7 +44,7 @@ def _n(item: dict[str, Any], name: str) -> int:
 
 
 ROOM_INDEX_SK = "ROOMPHOTOINDEX"
-GONE_ITEM_SECONDS = 3 * 86400
+GONE_ITEM_SECONDS = 3 * DAY_SECONDS
 
 
 def _room_key(room_id: str) -> dict[str, Any]:
@@ -65,12 +60,11 @@ class ImportStore:
     # ---- daily AI-read budget ------------------------------------------------------------------------
     def day(self) -> str:
         """Today's UTC day, the key of the daily AI-read counter."""
-        return datetime.fromtimestamp(self._clock.now(), UTC).strftime("%Y-%m-%d")
+        return utc_day(self._clock.now())
 
     def reset_at(self) -> float:
         """When today's AI reads start again: the next UTC midnight."""
-        now = datetime.fromtimestamp(self._clock.now(), UTC)
-        return datetime(now.year, now.month, now.day, tzinfo=UTC).timestamp() + 86400
+        return next_utc_midnight(self._clock.now())
 
     def _day_key(self, day: str) -> dict[str, Any]:
         return {"pk": {"S": f"IMPORTDAY#{day}"}, "sk": {"S": "IMPORTDAY"}}
@@ -92,11 +86,11 @@ class ImportStore:
                 ExpressionAttributeValues={
                     ":one": {"N": "1"},
                     ":max": {"N": str(maximum)},
-                    ":ttl": {"N": str(int(self._clock.now()) + 2 * 86400)},
+                    ":ttl": {"N": str(int(self._clock.now()) + 2 * DAY_SECONDS)},
                 },
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return None
             raise
         return day
@@ -113,7 +107,7 @@ class ImportStore:
                 ExpressionAttributeValues={":minus": {"N": "-1"}, ":zero": {"N": "0"}},
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     # ---- scans --------------------------------------------------------------------------------------
@@ -170,7 +164,7 @@ class ImportStore:
                 ExpressionAttributeValues={":n": {"N": str(amount)}, ":room": {"N": str(maximum - amount)}},
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -200,7 +194,7 @@ class ImportStore:
                 },
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     # ---- jobs ---------------------------------------------------------------------------------------
@@ -263,7 +257,7 @@ class ImportStore:
                 **kwargs,
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -310,7 +304,7 @@ class ImportStore:
                 ExpressionAttributeNames={"#a": "at"},
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     # ---- kept room photos (docs/ROOM-PHOTOS.md) ---------------------------------------------------------
@@ -363,7 +357,7 @@ class ImportStore:
                 ExpressionAttributeValues=values,
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -394,7 +388,7 @@ class ImportStore:
                 },
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -410,7 +404,7 @@ class ImportStore:
                 ExpressionAttributeValues={":yes": {"BOOL": True}, ":gone": {"S": "gone"}},
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     def delete_room(self, room_id: str) -> None:
@@ -462,7 +456,7 @@ class ImportStore:
                 ExpressionAttributeValues=values,
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -478,7 +472,7 @@ class ImportStore:
                 ExpressionAttributeValues={":job": {"S": job_id}},
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     def take_room_read(self, room_id: str, maximum: int) -> str | None:
@@ -496,7 +490,7 @@ class ImportStore:
             )
             return day
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
         try:
             self._db.update_item(
@@ -508,7 +502,7 @@ class ImportStore:
                 ExpressionAttributeValues={":today": {"S": day}, ":one": {"N": "1"}, ":max": {"N": str(maximum)}},
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return None
             raise
         return day
@@ -524,7 +518,7 @@ class ImportStore:
                 ExpressionAttributeValues={":minus": {"N": "-1"}, ":day": {"S": day}, ":zero": {"N": "0"}},
             )
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
 
     def finish_room_read(
@@ -550,7 +544,7 @@ class ImportStore:
                 ExpressionAttributeValues=values,
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return
             raise
         self.clear_room_job(room_id, job_id)

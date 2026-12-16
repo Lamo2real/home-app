@@ -16,6 +16,7 @@ exact size, valid for a few minutes.
 from __future__ import annotations
 
 import re
+import secrets
 from typing import TYPE_CHECKING, Literal
 
 from botocore.exceptions import ClientError
@@ -29,9 +30,12 @@ Kind = Literal["plan", "photo"]
 JPEG = "image/jpeg"
 UNDERLAY_KEY = "underlay/plan.jpg"
 ID_PATTERN = re.compile(r"^[a-z]_[0-9a-f]{16}$")
-
-
 Place = Literal["rooms", "gone"]
+
+
+def new_id(prefix: str) -> str:
+    """A fresh id matching ID_PATTERN: `s_` a scan, `p_` an upload, `j_` a job, `k_` a kept photo's slot."""
+    return f"{prefix}_{secrets.token_hex(8)}"
 
 
 def key(scan_id: str, kind: Kind, photo_id: str) -> str:
@@ -133,15 +137,5 @@ class PhotoBucket:
         return deleted
 
     def list_keys(self, prefix: str) -> list[str]:
-        keys: list[str] = []
-        token: str | None = None
-        while True:
-            page = (
-                self._s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix, ContinuationToken=token)
-                if token
-                else self._s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix)
-            )
-            keys.extend(obj["Key"] for obj in page.get("Contents", []))
-            if not page.get("IsTruncated"):
-                return keys
-            token = page.get("NextContinuationToken")
+        pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
+        return [obj["Key"] for page in pages for obj in page.get("Contents", [])]

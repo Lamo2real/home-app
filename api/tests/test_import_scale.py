@@ -23,7 +23,7 @@ from home_api.importer.scale import (
 )
 from home_api.services import Services
 from tests.conftest import USER, call, event
-from tests.test_import import Stub, make_jpeg, new_scan, plan_data, run, tool_answer, upload
+from tests.helpers import Stub, header_jpeg, new_scan, plan_data, run, tool_answer, upload
 
 W, H = 2000, 1400
 
@@ -269,7 +269,7 @@ def _with_dimensions(**extra: Any) -> dict[str, Any]:
 
 
 def _start(svc: Services, scan_id: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    plan = upload(svc, scan_id, "plan", header_jpeg(1000, 800))
     status, out, _ = call(
         event("POST", f"/api/import/scans/{scan_id}/plan-read", claims=USER, body={"photoId": plan, **body})
     )

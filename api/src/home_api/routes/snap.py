@@ -20,15 +20,14 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field
 
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import limits, pairing, photos
-from home_api.importer.jobs import new_id, scan_or_404
+from home_api.importer.jobs import scan_or_404
 from home_api.importer.jpeg import has_metadata, jpeg_size
-from home_api.routes.common import json_body
-from home_api.routes.hue import _first_error
+from home_api.routes.common import RequestBody, json_body, parse_body
 from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
 from home_api.services import Services, get_services
 
@@ -38,21 +37,17 @@ MAX_SIDE = limits.MAX_PHOTO_SIDE  # the browser re-encodes every photo to at mos
 Index = Annotated[int, Field(ge=0, le=1000, strict=True)]
 
 
-class _Body(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-
-class UploadRequest(_Body):
+class UploadRequest(RequestBody):
     bytes: Annotated[int, Field(ge=1, strict=True)]
 
 
-class PhotoDone(_Body):
-    photo_id: Annotated[str, Field(pattern=photos.ID_PATTERN.pattern, alias="photoId")]
+class PhotoDone(RequestBody):
+    photo_id: Annotated[str, Field(pattern=photos.ID_PATTERN.pattern)]
     room: Index
     shot: Index
 
 
-class Progress(_Body):
+class Progress(RequestBody):
     room: Index
     shot: Index
     done: bool = False
@@ -65,13 +60,6 @@ def _open() -> tuple[Services, pairing.Pairing, dict[str, Any]]:
         raise ApiError(400, "invalid_request", "A JSON object is required.")
     svc = get_services()
     return svc, svc.pairings.use(body.get("code")), body
-
-
-def _parse[M: BaseModel](model: type[M], body: dict[str, Any]) -> M:
-    try:
-        return model.model_validate(body)
-    except ValidationError as exc:
-        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
 
 
 def _check_place(p: pairing.Pairing, room: int, shot: int) -> None:
@@ -103,14 +91,14 @@ def session() -> dict[str, Any]:
 @router.post("/api/snap/uploads")
 def upload() -> dict[str, Any]:
     svc, p, body = _open()
-    req = _parse(UploadRequest, body)
+    req = parse_body(router, UploadRequest, body)
     if req.bytes > limits.MAX_UPLOAD_BYTES:
         raise ApiError(413, "too_large", "That photo is too big. Try again.")
     scan_or_404(svc, p.scan_id)
     # The same cap as photos from the computer: both count on the scan.
     if not svc.imports.take(p.scan_id, "photos", 1, limits.PHOTOS_PER_SCAN):
         raise ApiError(429, "photo_limit", "That is enough photos for this scan.")
-    photo_id = new_id("p")
+    photo_id = photos.new_id("p")
     return {
         "upload": {
             "photoId": photo_id,
@@ -125,7 +113,7 @@ def upload() -> dict[str, Any]:
 @router.post("/api/snap/photos")
 def photo_done() -> dict[str, Any]:
     svc, p, body = _open()
-    req = _parse(PhotoDone, body)
+    req = parse_body(router, PhotoDone, body)
     _check_place(p, req.room, req.shot)
     object_key = photos.key(p.scan_id, "photo", req.photo_id)
     size = svc.photos.size(object_key)
@@ -144,7 +132,7 @@ def photo_done() -> dict[str, Any]:
 @router.post("/api/snap/progress")
 def progress() -> dict[str, Any]:
     svc, p, body = _open()
-    req = _parse(Progress, body)
+    req = parse_body(router, Progress, body)
     _check_place(p, req.room, req.shot)
     svc.pairings.move(p, req.room, req.shot, req.done)
     return {"ok": True}

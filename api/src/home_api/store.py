@@ -37,8 +37,9 @@ OAUTH_STATE_TTL = 600
 MAX_LAYOUT_STORED_BYTES = 400_000
 
 
-def _code(exc: ClientError) -> str:
-    return str(exc.response.get("Error", {}).get("Code", ""))
+def failed_condition(exc: ClientError) -> bool:
+    """The write was refused because its ConditionExpression did not hold (someone else changed the item)."""
+    return exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
 class Store:
@@ -82,7 +83,7 @@ class Store:
                 ExpressionAttributeValues={":v": {"N": str(expected)}},
             )
         except ClientError as exc:
-            if _code(exc) == "ConditionalCheckFailedException":
+            if failed_condition(exc):
                 raise ApiError(
                     409, "version_conflict", "The layout was changed elsewhere. Reload it and try again."
                 ) from exc
@@ -91,18 +92,12 @@ class Store:
 
     # ---- custom scenes ------------------------------------------------------------------------------
     def list_scenes(self) -> list[dict[str, Any]]:
-        scenes: list[dict[str, Any]] = []
-        kwargs: dict[str, Any] = {
-            "TableName": self._table,
-            "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
-            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": "SCENE#"}},
-        }
-        while True:
-            page = self._db.query(**kwargs)
-            scenes.extend(json.loads(item["doc"]["S"]) for item in page.get("Items", []))
-            if "LastEvaluatedKey" not in page:
-                return scenes
-            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        pages = self._db.get_paginator("query").paginate(
+            TableName=self._table,
+            KeyConditionExpression="pk = :pk AND begins_with(sk, :prefix)",
+            ExpressionAttributeValues={":pk": {"S": HOME_PK}, ":prefix": {"S": "SCENE#"}},
+        )
+        return [json.loads(item["doc"]["S"]) for page in pages for item in page.get("Items", [])]
 
     def put_scene(self, scene: dict[str, Any]) -> dict[str, Any]:
         self._db.put_item(
@@ -165,7 +160,7 @@ class Store:
                 ReturnValues="ALL_OLD",
             ).get("Attributes")
         except ClientError as exc:
-            if _code(exc) == "ConditionalCheckFailedException":
+            if failed_condition(exc):
                 return None
             raise
         if not old or int(old["ttl"]["N"]) < self._clock.now():

@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from home_api.clock import Clock
 from home_api.daylight.plan import Memory
 from home_api.models import DaylightSettings
-from home_api.store import HOME_PK
+from home_api.store import HOME_PK, failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -143,7 +143,7 @@ class DaylightStore:
                 ExpressionAttributeValues={":until": {"N": repr(now + LEASE_SECONDS)}, ":now": {"N": repr(now)}},
             )
         except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            if failed_condition(exc):
                 return False
             raise
         return True

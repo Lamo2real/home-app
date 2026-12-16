@@ -18,13 +18,23 @@ Two steps, on purpose:
 from __future__ import annotations
 
 import math
-from typing import Any, Literal, get_args
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal, NamedTuple, get_args
 
+from anthropic.types import ToolParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from home_api.importer import outline
 from home_api.importer import scale as scale_maths
-from home_api.importer.limits import FURNITURE_KINDS, LAMP_KINDS, MATERIALS, ROOM_ARCHETYPES
+from home_api.importer.limits import (
+    FURNITURE_KINDS,
+    LAMP_KINDS,
+    MATERIALS,
+    ROOM_ARCHETYPES,
+    FurnitureKind,
+    Material,
+)
 from home_api.models import (
     FIXTURE_FIELDS,
     LENGTH_RANGE,
@@ -33,6 +43,8 @@ from home_api.models import (
     MAX_ROOMS,
     MAX_WALLS,
     CheckStatus,
+    FixtureKind,
+    RoomArchetype,
     RoomMissingKind,
 )
 
@@ -60,11 +72,13 @@ LENGTH_MIN_DIFF_CM = 3.0
 MAX_WALL_CM = 2000.0
 ANGLE_MIN_DIFF_DEG = 2.0
 ANGLE_MAX_DIFF_DEG = 20.0
-ANGLE_CM = (30.0, 330.0)
+ANGLE_DEG = (30.0, 330.0)
 RECT_PAIR_CM = 5.0
 MAX_FEATURES = 12
 FEATURE_MIN_CONFIDENCE = 0.5
-EXACT_CONFIDENCE = 0.85  # the web's "Lumen is sure" line; the API does not use it
+MIN_DOOR_HEAD_CM = 150.0  # a door's top is at least this high
+SILL_BELOW_CEILING_CM = 30.0  # a window's sill is at least this far under the ceiling
+MIN_WINDOW_HEIGHT_CM = 20.0  # a window's top is at least this far above its sill
 NOT_SURE = "Lumen sees this wall differently but is not sure enough. Measure it."
 NOT_SURE_CORNER = "Lumen sees this corner differently but is not sure enough. Measure it."
 DISAGREE = "The photos do not agree about this wall's length."
@@ -103,7 +117,7 @@ class RawPoint(_Raw):
 
 class RawRoomShape(_Raw):
     name: str
-    archetype: Literal[ROOM_ARCHETYPES]  # type: ignore[valid-type]
+    archetype: RoomArchetype
     polygon: list[RawPoint]
 
 
@@ -127,7 +141,7 @@ class RawPlan(_Raw):
 
 
 class RawFurniture(_Raw):
-    kind: Literal[(*FURNITURE_KINDS, "other")]  # type: ignore[valid-type]
+    kind: FurnitureKind | Literal["other"]
     label: str
     width_cm: float = Field(allow_inf_nan=False)
     height_cm: float = Field(allow_inf_nan=False)
@@ -137,12 +151,12 @@ class RawFurniture(_Raw):
     elevation_cm: float = Field(allow_inf_nan=False)
     rotation_deg: float = Field(allow_inf_nan=False)
     color: str | None
-    material: Literal[MATERIALS] | None  # type: ignore[valid-type]
+    material: Material | None
     confidence: float = Field(allow_inf_nan=False)
 
 
 class RawLamp(_Raw):
-    kind: Literal[LAMP_KINDS]  # type: ignore[valid-type]
+    kind: FixtureKind
     x_cm: float = Field(allow_inf_nan=False)
     y_cm: float = Field(allow_inf_nan=False)
     z_cm: float = Field(allow_inf_nan=False)
@@ -207,7 +221,7 @@ def _obj(props: dict[str, Any]) -> dict[str, Any]:
 _NUM = {"type": "number"}
 _NUM_OR_NULL = {"type": ["number", "null"]}
 
-PLAN_TOOL: dict[str, Any] = {
+PLAN_TOOL: ToolParam = {
     "name": "submit_plan",
     "description": (
         "Submit the walls, doors, windows and rooms you read from the floor plan image. All coordinates are "
@@ -284,7 +298,7 @@ PLAN_TOOL: dict[str, Any] = {
     ),
 }
 
-ROOM_TOOL: dict[str, Any] = {
+ROOM_TOOL: ToolParam = {
     "name": "submit_room",
     "description": (
         "Submit the furniture, built-ins and lamps you can actually see in the photos of this one room, each "
@@ -436,14 +450,14 @@ def _clamp(value: float, lo: float, hi: float, flags: Flags, path: str, what: st
     return value
 
 
-def _cm(value: float) -> float:
-    """Whole millimetres are plenty; also turns -0.0 into 0.0."""
+def _round1(value: float) -> float:
+    """To one decimal (whole millimetres for centimetres, a tenth of a degree for angles); also turns -0.0 into 0.0."""
     return round(value, 1) + 0.0
 
 
 def _rotation(value: float) -> float:
     deg = math.fmod(value, 360.0)
-    return _cm(deg)
+    return _round1(deg)
 
 
 def resized_size(width: int, height: int, max_edge: int = 2576, max_tokens: int = 4784) -> tuple[int, int]:
@@ -517,7 +531,7 @@ def plan_proposal(
     def point(x: float, y: float, path: str) -> list[float]:
         cx = _clamp(x * sx, 0.0, max_x, flags, path, "A corner")
         cz = _clamp(y * sy, 0.0, max_z, flags, path, "A corner")
-        return [_cm(cx), _cm(cz)]
+        return [_round1(cx), _round1(cz)]
 
     walls: list[dict[str, Any]] = []
     for i, w in enumerate(raw.walls):
@@ -546,14 +560,14 @@ def plan_proposal(
                     width, OPENING_WIDTH_CM[0], min(OPENING_WIDTH_CM[1], length), flags, opath, f"A {o.kind}"
                 )
             at = _clamp(o.at_px * s_len, 0.0, length - width, flags, f"{opath}.atCm", f"A {o.kind} position")
-            openings.append({"kind": o.kind, "atCm": _cm(at), "widthCm": _cm(width)})
+            openings.append({"kind": o.kind, "atCm": _round1(at), "widthCm": _round1(width)})
         walls.append(
             {
                 "id": f"w{len(walls) + 1}",
                 "a": a,
                 "b": b,
                 "outer": w.outer,
-                "thicknessCm": _cm(thickness),
+                "thicknessCm": _round1(thickness),
                 **({"thicknessDefault": True} if w.thickness_px is None else {}),
                 "openings": openings,
             }
@@ -572,7 +586,7 @@ def plan_proposal(
                 corners.append(c)
         if len(corners) > 1 and math.dist(corners[0], corners[-1]) < 1.0:
             corners.pop()
-        if len(corners) < 3 or _area(corners) < 1000.0:  # under 0.1 m²
+        if len(corners) < 3 or outline.area(corners) < outline.MIN_FLOOR_AREA_CM2:
             flags.add(path, "dropped", "A room's outline could not be read.")
             continue
         if len(corners) > MAX_ROOM_CORNERS:
@@ -592,13 +606,6 @@ def plan_proposal(
         "flags": flags.items,
         "notes": " ".join(raw.notes.split())[:300],
     }
-
-
-def _area(poly: list[list[float]]) -> float:
-    s = 0.0
-    for (x1, z1), (x2, z2) in zip(poly, poly[1:] + poly[:1], strict=True):
-        s += x1 * z2 - x2 * z1
-    return abs(s) / 2
 
 
 def _inside(x: float, z: float, poly: list[list[float]]) -> bool:
@@ -738,7 +745,7 @@ def room_proposal(
             continue
         path = f"furniture[{len(furniture)}]"
         size = [
-            _cm(_clamp(v, *FURNITURE_SIZE_CM, flags, f"{path}.sizeCm", "A size"))
+            _round1(_clamp(v, *FURNITURE_SIZE_CM, flags, f"{path}.sizeCm", "A size"))
             for v in (f.width_cm, f.height_cm, f.depth_cm)
         ]
         x, z = _place(f.x_cm, f.z_cm, polygon, flags, f"{path}.position")
@@ -753,7 +760,7 @@ def room_proposal(
                 "id": f"f{len(furniture) + 1}",
                 "kind": f.kind,
                 "sizeCm": size,
-                "position": [_cm(x), _cm(y), _cm(z)],
+                "position": [_round1(x), _round1(y), _round1(z)],
                 "rotation": _rotation(rotation),
                 "color": _color(f.color, flags, f"{path}.color"),
                 "material": f.material,
@@ -772,16 +779,16 @@ def room_proposal(
         out: dict[str, Any] = {
             "id": f"l{len(lamps) + 1}",
             "kind": lamp.kind,
-            "position": [_cm(x), _cm(y), _cm(z)],
+            "position": [_round1(x), _round1(y), _round1(z)],
         }
         kind = lamp.kind
         if kind in FIXTURE_FIELDS["rotation"]:
             out["rotation"] = _rotation(lamp.rotation_deg or 0.0)
         if kind in FIXTURE_FIELDS["tilt"] and lamp.tilt_deg is not None:
-            out["tilt"] = _cm(_clamp(lamp.tilt_deg, 0.0, 90.0, flags, f"{path}.tilt", "A tilt"))
+            out["tilt"] = _round1(_clamp(lamp.tilt_deg, 0.0, 90.0, flags, f"{path}.tilt", "A tilt"))
         if kind in FIXTURE_FIELDS["length"] and lamp.length_cm is not None:
             lo, hi = LAMP_LENGTH_CM[kind]
-            out["lengthCm"] = _cm(_clamp(lamp.length_cm, lo, hi, flags, f"{path}.lengthCm", "A length"))
+            out["lengthCm"] = _round1(_clamp(lamp.length_cm, lo, hi, flags, f"{path}.lengthCm", "A length"))
         if kind in FIXTURE_FIELDS["arms"] and lamp.arms is not None:
             out["arms"] = int(_clamp(lamp.arms, 3, 16, flags, f"{path}.arms", "The number of arms"))
         if kind in FIXTURE_FIELDS["heads"] and lamp.heads is not None:
@@ -830,12 +837,36 @@ def room_check(
     n = len(polygon)
     plan_cm = [round(v, 1) for v in outline.wall_lengths(polygon)]
     plan_deg = [round(v, 1) for v in outline.corner_angles(polygon)]
+    missing = _missing(raw.missing, n, flags)  # first: its flags come before the walls' and corners'
+    walls = _checks(
+        _WALLS,
+        [_Seen(w.wall_number, w.status, w.seen_length_cm, w.confidence, w.reason) for w in raw.walls],
+        plan_cm,
+        flags,
+    )
+    corners = _checks(
+        _CORNERS,
+        [_Seen(c.corner_number, c.status, c.seen_angle_deg, c.confidence) for c in raw.corners],
+        plan_deg,
+        flags,
+    )
+    if outline.is_rectangle(polygon):
+        _rectangle_rules(walls, corners, flags)
+    return {
+        "confidence": None if raw.confidence is None else _unit(raw.confidence),
+        "missing": missing,
+        "walls": walls,
+        "corners": corners,
+        "features": _features(raw.features, plan_cm, ceiling_cm, openings, flags),
+    }
 
-    # -- what is missing
+
+def _missing(asked: list[RawMissing], n: int, flags: Flags) -> list[dict[str, Any]]:
+    """The photos Lumen still needs: texts cut short, repeats dropped, at most MAX_MISSING."""
     missing: list[dict[str, Any]] = []
     seen: set[str] = set()
     over = False
-    for m in raw.missing:
+    for m in asked:
         text = short_text(m.text, MISSING_TEXT_CHARS)
         key = text.casefold()
         if not text or key in seen:
@@ -855,85 +886,101 @@ def room_check(
         )
     if over:
         flags.add("missing", "dropped", f"Lumen asked for more than {MAX_MISSING} photos; the first ones are shown.")
+    return missing
 
-    # -- walls
-    by_wall: dict[int, RawWallCheck] = {}
-    for wall_check in raw.walls:
-        i = _index(wall_check.wall_number, n)
-        if i is None or i in by_wall:
-            flags.add("walls", "dropped", "Lumen's check named a wall twice or one that is not there.")
+
+class _Seen(NamedTuple):
+    """One wall's or corner's answer from the model, before it is checked."""
+
+    number: int  # 1-based, as the prompt numbers them
+    status: CheckStatus
+    value: float | None  # the length or angle the model measured
+    confidence: float
+    reason: str | None = None  # walls only
+
+
+@dataclass(frozen=True)
+class _Measure:
+    """How the walls' lengths or the corners' angles are checked against the plan."""
+
+    name: str  # "wall" or "corner": the entry's index key and the flag path
+    unit: str  # "Cm" or "Deg": planCm, seenCm, suggestCm
+    seen_range: tuple[float, float]
+    what: str
+    digits: int  # a measured value is rounded to this many decimals
+    min_diff: float  # closer to the plan than this: no suggestion, nothing to say
+    max_diff: Callable[[float], float]  # further from the plan than this (given the plan value): not trusted
+    not_sure: str
+    reasons: bool = False  # the entry carries the model's `reason`
+
+
+_WALLS = _Measure(
+    "wall",
+    "Cm",
+    (MIN_WALL_CM, MAX_WALL_CM),
+    "A length",
+    0,
+    LENGTH_MIN_DIFF_CM,
+    length_max_diff_cm,
+    NOT_SURE,
+    reasons=True,
+)
+_CORNERS = _Measure(
+    "corner", "Deg", ANGLE_DEG, "An angle", 1, ANGLE_MIN_DIFF_DEG, lambda _plan: ANGLE_MAX_DIFF_DEG, NOT_SURE_CORNER
+)
+
+
+def _checks(m: _Measure, answers: list[_Seen], plan: list[float], flags: Flags) -> list[dict[str, Any]]:
+    """One entry per wall (or corner) of the plan: `not_seen` unless the model checked it. A measured value that
+    differs enough is suggested only when the model is sure enough and the difference is believable."""
+    n = len(plan)
+    by_index: dict[int, _Seen] = {}
+    for given in answers:
+        i = _index(given.number, n)
+        if i is None or i in by_index:
+            flags.add(f"{m.name}s", "dropped", f"Lumen's check named a {m.name} twice or one that is not there.")
             continue
-        by_wall[i] = wall_check
-    walls: list[dict[str, Any]] = []
+        by_index[i] = given
+    out: list[dict[str, Any]] = []
     for i in range(n):
-        w = by_wall.get(i)
         entry: dict[str, Any] = {
-            "wall": i,
-            "planCm": plan_cm[i],
+            m.name: i,
+            f"plan{m.unit}": plan[i],
             "status": "not_seen",
-            "seenCm": None,
-            "suggestCm": None,
-            "confidence": 0.0,
-            "reason": "",
-        }
-        if w is not None:
-            entry["status"] = w.status
-            entry["confidence"] = _unit(w.confidence)
-            entry["reason"] = short_text(w.reason, REASON_CHARS)
-            if w.status == "different" and w.seen_length_cm is not None:
-                path = f"walls[{i}]"
-                seen_cm = float(round(_clamp(w.seen_length_cm, MIN_WALL_CM, MAX_WALL_CM, flags, path, "A length")))
-                entry["seenCm"] = seen_cm
-                diff = abs(seen_cm - plan_cm[i])
-                if diff >= LENGTH_MIN_DIFF_CM:
-                    if entry["confidence"] >= SUGGEST_MIN_CONFIDENCE and diff <= length_max_diff_cm(plan_cm[i]):
-                        entry["suggestCm"] = seen_cm
-                    else:
-                        flags.add(path, "dropped", NOT_SURE)
-        walls.append(entry)
-
-    # -- corners
-    by_corner: dict[int, RawCornerCheck] = {}
-    for corner_check in raw.corners:
-        i = _index(corner_check.corner_number, n)
-        if i is None or i in by_corner:
-            flags.add("corners", "dropped", "Lumen's check named a corner twice or one that is not there.")
-            continue
-        by_corner[i] = corner_check
-    corners: list[dict[str, Any]] = []
-    for i in range(n):
-        c = by_corner.get(i)
-        centry: dict[str, Any] = {
-            "corner": i,
-            "planDeg": plan_deg[i],
-            "status": "not_seen",
-            "seenDeg": None,
-            "suggestDeg": None,
+            f"seen{m.unit}": None,
+            f"suggest{m.unit}": None,
             "confidence": 0.0,
         }
-        if c is not None:
-            centry["status"] = c.status
-            centry["confidence"] = _unit(c.confidence)
-            if c.status == "different" and c.seen_angle_deg is not None:
-                path = f"corners[{i}]"
-                seen_deg = round(_clamp(c.seen_angle_deg, *ANGLE_CM, flags, path, "An angle"), 1)
-                centry["seenDeg"] = seen_deg
-                diff = abs(seen_deg - plan_deg[i])
-                if diff >= ANGLE_MIN_DIFF_DEG:
-                    if centry["confidence"] >= SUGGEST_MIN_CONFIDENCE and diff <= ANGLE_MAX_DIFF_DEG:
-                        centry["suggestDeg"] = seen_deg
+        if m.reasons:
+            entry["reason"] = ""
+        answer = by_index.get(i)
+        if answer is not None:
+            entry["status"] = answer.status
+            entry["confidence"] = _unit(answer.confidence)
+            if m.reasons:
+                entry["reason"] = short_text(answer.reason or "", REASON_CHARS)
+            if answer.status == "different" and answer.value is not None:
+                path = f"{m.name}s[{i}]"
+                seen = float(round(_clamp(answer.value, *m.seen_range, flags, path, m.what), m.digits))
+                entry[f"seen{m.unit}"] = seen
+                diff = abs(seen - plan[i])
+                if diff >= m.min_diff:
+                    if entry["confidence"] >= SUGGEST_MIN_CONFIDENCE and diff <= m.max_diff(plan[i]):
+                        entry[f"suggest{m.unit}"] = seen
                     else:
-                        flags.add(path, "dropped", NOT_SURE_CORNER)
-        corners.append(centry)
+                        flags.add(path, "dropped", m.not_sure)
+        out.append(entry)
+    return out
 
-    if outline.is_rectangle(polygon):
-        _rectangle_rules(walls, corners, flags)
 
-    # -- doors, windows and niches
+def _features(
+    found: list[RawFeature], plan_cm: list[float], ceiling_cm: float, openings: list[dict[str, Any]], flags: Flags
+) -> list[dict[str, Any]]:
+    """Doors, windows and niches the plan does not have (or has elsewhere), placed on the plan's walls."""
     features: list[dict[str, Any]] = []
     too_many = False
-    for f in raw.features:
-        i = _index(f.wall_number, n)
+    for f in found:
+        i = _index(f.wall_number, len(plan_cm))
         if f.confidence < FEATURE_MIN_CONFIDENCE:
             continue  # not sure enough to show the owner
         if i is None:
@@ -951,10 +998,13 @@ def room_check(
         head: float | None
         if f.kind == "door":
             sill = None
-            head = None if f.head_cm is None else _clamp(f.head_cm, 150.0, ceiling_cm, flags, path, "A height")
+            head = (
+                None if f.head_cm is None else _clamp(f.head_cm, MIN_DOOR_HEAD_CM, ceiling_cm, flags, path, "A height")
+            )
         else:
-            sill = None if f.sill_cm is None else _clamp(f.sill_cm, 0.0, ceiling_cm - 30.0, flags, path, "A height")
-            low = (sill or 0.0) + 20.0
+            top = ceiling_cm - SILL_BELOW_CEILING_CM
+            sill = None if f.sill_cm is None else _clamp(f.sill_cm, 0.0, top, flags, path, "A height")
+            low = (sill or 0.0) + MIN_WINDOW_HEIGHT_CM
             head = None if f.head_cm is None else _clamp(f.head_cm, low, ceiling_cm, flags, path, "A height")
         k = _index(f.plan_opening, len(openings))
         if k is not None and int(openings[k].get("wall", -1)) != i:
@@ -964,24 +1014,17 @@ def room_check(
                 "id": f"x{len(features) + 1}",
                 "wall": i,
                 "kind": f.kind,
-                "centerCm": _cm(center),
-                "widthCm": _cm(width),
-                "sillCm": None if sill is None else _cm(sill),
-                "headCm": None if head is None else _cm(head),
+                "centerCm": _round1(center),
+                "widthCm": _round1(width),
+                "sillCm": None if sill is None else _round1(sill),
+                "headCm": None if head is None else _round1(head),
                 "planOpening": k,
                 "confidence": _unit(f.confidence),
             }
         )
     if too_many:
         flags.add("features", "dropped", "Lumen saw more doors and windows than it can show; the rest were left out.")
-
-    return {
-        "confidence": None if raw.confidence is None else _unit(raw.confidence),
-        "missing": missing,
-        "walls": walls,
-        "corners": corners,
-        "features": features,
-    }
+    return features
 
 
 def _rectangle_rules(walls: list[dict[str, Any]], corners: list[dict[str, Any]], flags: Flags) -> None:
