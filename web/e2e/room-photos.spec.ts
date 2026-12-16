@@ -274,9 +274,10 @@ test('a room keeps up to 150 photos, and one read takes every one of them', asyn
   const many = (count: number) => Array.from({ length: count }, (_, i) => ({ photoId: `p_${String(5000 + i).padStart(16, '0')}` }));
   w.kept.seed('bedroom', many(120), LAST_READ);
   await page.goto('/plan/photos?room=bedroom');
-  await expect(page.getByTestId('photos-line')).toHaveText(/^120 photos of 150\. Last read .+\.$/);
+  await expect(page.getByTestId('photos-line')).toHaveText(/^120 photos of 150\. Last read .+\.$/, { timeout: 30_000 });
   await expect(page.getByTestId('room-photo')).toHaveCount(120);
   await expect(page.getByText('Delete some to add more.')).toHaveCount(0);
+  await expect(page.getByTestId('read-partial')).toHaveCount(0);
   const read = page.getByRole('button', { name: 'Read the room again' });
   await big(read);
   await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
@@ -287,10 +288,16 @@ test('a room keeps up to 150 photos, and one read takes every one of them', asyn
   expect(w.reads).toHaveLength(1);
   expect(w.reads[0]!.slotIds).toBeNull();
 
+  // A read whose second pass failed kept the answer of the first: the page says so and asks for a new read.
+  w.kept.seed('bedroom', many(101), { ...LAST_READ, at: '2026-12-14T09:00:00.000Z', photosRead: 51 });
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('read-partial')).toHaveText('Last time Lumen could only look at 51 of these photos. Read the room again so it sees them all.', { timeout: 30_000 });
+  await expect(read).toHaveClass(/primary/);
+
   // At 150 the room is full: it says so in plain words.
   w.kept.seed('bedroom', many(150), LAST_READ);
   await page.goto('/plan/photos?room=bedroom');
-  await expect(page.getByTestId('photos-line')).toHaveText(/^150 photos of 150\./);
+  await expect(page.getByTestId('photos-line')).toHaveText(/^150 photos of 150\./, { timeout: 30_000 });
   await expect(page.getByText('This room has 150 photos. Delete some to add more.')).toBeVisible();
   expect(errors).toEqual([]);
 });

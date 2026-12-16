@@ -214,7 +214,8 @@ goes in passes, all inside one job, one worker run and one daily AI read:
    added up over the passes (one `Usage` shared by every `ai.read`). `lastRead.photosRead` is the number of
    photos that answer has seen.
 7. **A later pass that fails** (unreadable after its three tries, timed out, busy) leaves the answer so far: the
-   read is `done` with the photos of the passes that answered (`photosRead` says how many), and the log says
+   read is `done` with the photos of the passes that answered (`photosRead` says how many, and the room photos
+   page tells the owner, "Room photos page"), and the log says
    `room read pass failed, kept the answer so far` with the pass and error code only. Those photos were read and
    paid for, so throwing the answer away would only cost the owner another read. A failed first pass fails the
    job exactly as a one-pass read fails.
@@ -635,6 +636,9 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   `lastRead.at` ("You took this one").
 - `newSinceRead(lastRead, photos)`: photos taken or replaced after the last read (the "Read the room again"
   button is the main button when > 0).
+- `unreadByLastRead(lastRead, photos)` (2026-12-16): photos older than the last finished read, less
+  `lastRead.photosRead` (never below 0; the page always reads the whole set, so these are the ones a failed later
+  pass left out). `partialReadWords(lastRead, photos)`: the sentence the page shows when it is above 0, else null.
 - `readState(photos, info)`: `{ can: boolean; why: string | null; left: number }` (no photos, reading now, AI off,
   no reads left today, 6 reads of this room today).
 - `roomPhotoCount(roomId)` and a tiny cache of the last `RoomPhotos` per room (module-local; `reset*ForTests()`).
@@ -700,6 +704,9 @@ to the Plan.
 - Demo (`importApiFor` null): "In the demo Lumen can't keep photos. Sign in to see this room's photos." and Back.
 - Room not in the layout: "Lumen can't find that room in your plan. Pick it again in the Plan."
 - Top line: "24 photos of 150. Last read 3 days ago." (or "Not read yet.") and `confidenceWords(lastRead)`.
+- When the last finished read could not look at every photo (a later pass failed, "Reads in passes"), under it:
+  "Last time Lumen could only look at 51 of these photos. Read the room again so it sees them all."
+  (`partialReadWords`), and **Read the room again** is the primary button.
 - **"To make this exact, take these photos:"** card when `lastRead.missing` is not empty: one row per item, the
   text, a mini plan with the wall or corner marked, and **Take this photo** (48 px). A row already answered
   shows a check and "You took this one".
@@ -811,7 +818,8 @@ API (`api/tests`, moto S3 + DynamoDB, the stubbed Bedrock client; no real AWS):
 
 Web (`web/test`, vitest): `room-check.test.ts` (wallAlongEdge, roomOpenings, checkItems, applyWallLength on a
 rectangle with a neighbour room and on an L shape, applyCornerAngle, applyFeature, shiftReviewItems, refused
-ops), `room-photos.test.ts` (keepFromTour, askAnswered, newSinceRead, readState, the cache),
+ops), `room-photos.test.ts` (keepFromTour, askAnswered, newSinceRead, unreadByLastRead and partialReadWords, readState,
+the cache),
 `shot-planner.test.ts` (missingShot, againShot, the 20/150 caps), `import-merge.test.ts` (roomHasFill), the
 client methods in the existing import client test file.
 

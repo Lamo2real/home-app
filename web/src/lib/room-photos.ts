@@ -80,6 +80,22 @@ export function newSinceRead(lastRead: RoomLastRead | null, photos: readonly Roo
   return photos.filter((p) => changedAt(p) > since).length;
 }
 
+/**
+ * Photos that were here at the last finished read but its answer has not seen: a read in passes whose later pass
+ * failed keeps the answer so far (docs/ROOM-PHOTOS.md "Reads in passes"). The page always reads the whole set, so
+ * the photos older than the read, less what the answer saw, are the ones it missed.
+ */
+export function unreadByLastRead(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[]): number {
+  if (!lastRead || lastRead.status !== 'done') return 0;
+  return Math.max(0, photos.length - newSinceRead(lastRead, photos) - lastRead.photosRead);
+}
+
+/** "Last time Lumen could only look at 75 of these photos. …", or null when it saw them all. */
+export function partialReadWords(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[]): string | null {
+  if (!lastRead || unreadByLastRead(lastRead, photos) === 0) return null;
+  return `Last time Lumen could only look at ${lastRead.photosRead} of these photos. Read the room again so it sees them all.`;
+}
+
 /** Today's AI reads left (from the overview), 0 when unknown. */
 export const readsLeft = (info: ImportInfo | null) => (info ? Math.max(0, info.limits.aiReadsPerDay - info.aiReadsToday) : 0);
 

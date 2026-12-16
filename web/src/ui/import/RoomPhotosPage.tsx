@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { importApiFor, importErrorText, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
 import { roomReadBody } from '../../lib/room-check';
 import {
-  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, PHOTOS_PER_ROOM, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
+  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, partialReadWords, PHOTOS_PER_ROOM, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
 } from '../../lib/room-photos';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
@@ -87,7 +87,8 @@ export function RoomPhotosPage() {
   const answered = askAnswered(lr, photos);
   const fresh = newSinceRead(lr, photos);
   const state = readState(rp, info);
-  const readFirst = photos.length > 0 && (fresh > 0 || answered.size > 0);
+  const partial = partialReadWords(lr, photos);
+  const readFirst = photos.length > 0 && (fresh > 0 || answered.size > 0 || partial !== null);
   const confidence = confidenceWords(lr?.confidence);
   const asks = lr?.missing ?? [];
   const open = asks.filter((m) => !answered.has(m.id));
@@ -128,6 +129,7 @@ export function RoomPhotosPage() {
   return frame(<>
     <p className="imp-lead rp-line" data-testid="photos-line">{photosLine(rp)}</p>
     {confidence && <p className="rp-sure" data-testid="room-sure">{confidence}</p>}
+    {partial && <p className="rp-sure" data-testid="read-partial">{partial}</p>}
     {rp.reading && (
       <div className="notice info rp-reading" role="status"><Info size={16} aria-hidden="true" />
         <span>Lumen is reading this room… <button className="btn ghost" onClick={() => navigate(`/plan/import?room=${encodeURIComponent(room.id)}&job=${encodeURIComponent(rp.reading!.jobId)}`)}>See how it is going</button></span>

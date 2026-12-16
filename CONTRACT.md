@@ -623,4 +623,4 @@ unchanged); only limit values the API already reports:
 A room read of more than 100 photos (Claude's most images in one request) is read in passes inside the one job;
 the `Job` it returns, its `usage` (added up over the passes) and its result are as before. It takes one daily AI
 read. `lastRead.photosRead` is the number of photos the answer has seen, which can be fewer than were sent when a
-later pass failed. A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.
+later pass failed (the room photos page then says how many it looked at). A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.

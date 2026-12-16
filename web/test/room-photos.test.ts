@@ -4,8 +4,8 @@ import demo from '../src/engine/demo-layout.json';
 import { roomHasFill } from '../src/lib/import-merge';
 import { createImportApi, importErrorText, type ImportInfo, type RoomLastRead, type RoomPhoto, type RoomPhotos } from '../src/lib/layoutImport';
 import {
-  askAnswered, cachedRoomPhotos, confidenceWords, forgetRoomPhotos, keepForAsk, keepFromTour, newSinceRead, photosLine, photosRoomId, photosUrl,
-  readState, rememberRoomPhotos, resetRoomPhotosForTests, roomPhotoCount, roomPhotosSupported, timeAgo,
+  askAnswered, cachedRoomPhotos, confidenceWords, forgetRoomPhotos, keepForAsk, keepFromTour, newSinceRead, partialReadWords, photosLine, photosRoomId, photosUrl,
+  readState, rememberRoomPhotos, resetRoomPhotosForTests, roomPhotoCount, roomPhotosSupported, timeAgo, unreadByLastRead,
 } from '../src/lib/room-photos';
 import type { Shot } from '../src/lib/shot-planner';
 
@@ -73,6 +73,20 @@ describe('room photos (docs/ROOM-PHOTOS.md)', () => {
     expect(askAnswered(null, photos).size).toBe(0);
     expect(newSinceRead(lr, photos)).toBe(2);
     expect(newSinceRead(null, photos)).toBe(4);
+  });
+
+  it('says when the last read could not look at every photo (a later pass failed)', () => {
+    const old = (n: number) => Array.from({ length: n }, (_, i) => photo(`k${i}`));
+    expect(unreadByLastRead(lastRead({ photosRead: 3 }), old(3))).toBe(0);
+    expect(unreadByLastRead(lastRead({ photosRead: 51 }), old(101))).toBe(50);
+    // Photos added since are "new", not missed; photos deleted since never make a false alarm.
+    const fresh = photo('new', { takenAt: '2026-12-12T10:00:00.000Z' });
+    expect(unreadByLastRead(lastRead({ photosRead: 3 }), [...old(3), fresh])).toBe(0);
+    expect(unreadByLastRead(lastRead({ photosRead: 5 }), old(3))).toBe(0);
+    expect(unreadByLastRead(lastRead({ photosRead: 1, status: 'failed' }), old(3))).toBe(0);
+    expect(unreadByLastRead(null, old(3))).toBe(0);
+    expect(partialReadWords(lastRead({ photosRead: 75 }), old(150))).toBe('Last time Lumen could only look at 75 of these photos. Read the room again so it sees them all.');
+    expect(partialReadWords(lastRead({ photosRead: 150 }), old(150))).toBeNull();
   });
 
   it('says when a read cannot start, and why', () => {
