@@ -87,6 +87,34 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   In Arrange ("Move"), tapping furniture opens a small sheet with its exact sizes and **Open in Plan**.
   With every lamp off, the scene bar shows **All off** as the scene that is on.
 
+## The picture look
+
+The Plan looks like a picture of the home seen from above, not a dark drawing: a warm wood floor,
+black walls, white windows, real-looking furniture with soft shadows, and the home floating over a
+soft, blurry photo. It is still a precise editor: every handle, length, snap guide, lamp, selection
+and warning stays and works as before. The drawing sheet is `docs/drawings/plan-picture.html`
+(UI-PLAN-002); its tables hold the exact colours and sizes.
+
+- **Behind the home:** a blurry photo of one of the owner's own rooms, if the app already has one
+  (room photos first, a corner or doorway shot, then a day window view), shown from its small
+  thumbnail. No photo, an expired link, or the demo: a warm blurry gradient. It stays still while the
+  plan moves.
+- **Floors:** each room shows its floor (wood, tile, carpet, stone) as a texture made in code. Wood
+  planks are 14 cm wide and run along the room's longest wall, at that wall's real angle. Each texture
+  is made once per floor and zoom step and then reused, so moving and zooming stay smooth.
+- **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
+  **Windows** are white gaps with thin frame lines. **Doors** are gaps with the door and its swing; a
+  door in an outside wall also gets a small arrow and the words "Front door".
+- **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
+  plant has leaves, a bed has pillows), drawn at its real size and turn, on one soft shadow. A kind
+  the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
+- **Room names** are italic, with the area under them.
+- **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
+- **Lamps** keep their symbols, with a thin dark ring so they show on a light floor. Selection,
+  handles and lengths get a dark edge or a light halo for the same reason.
+- **Cheaper, not different:** on small slow phones there are no shadows, no daylight patches and
+  smaller textures. With reduced motion nothing fades. The cursor is the same arrow.
+
 ## Where it lives
 
 - A **Plan** tab (route `/plan`) in the sidebar and phone tab bar, between Rooms and Scenes.

@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-PLAN-002 · Plan picture look · dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #ffffff; color: #000000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000000; border-radius: 16px; overflow: hidden; margin-bottom: 18px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-head { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 8px 12px; border-right: 0.8px solid #000000; min-width: 0; }
+  .tb-cell:last-child { border-right: 0; }
+  .lbl { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #555555; }
+  .val { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 3px; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: 0.16em; text-transform: uppercase; }
+  .scope { font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: #333333; margin-top: 4px; }
+  .notes { padding: 10px 12px; font-size: 10.5px; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.55; }
+  .notes h4 { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; }
+  .notes-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .notes ol { margin: 0; padding-left: 20px; }
+  .keys { grid-template-columns: repeat(7, 1fr); }
+  .keys .tb-cell { font-size: 10.5px; letter-spacing: 0.04em; }
+  .keys b { font-weight: 700; text-transform: uppercase; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  svg.sheet { width: 100%; min-width: 1100px; display: block; background: #ffffff; }
+  .foot { display: flex; justify-content: space-between; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #333333; margin: 0 4px 22px; }
+  /* drawing classes (monochrome) */
+  .border { fill: none; stroke: #000000; stroke-width: 1.2; }
+  .obj { fill: #ffffff; stroke: #000000; stroke-width: 1.6; }
+  .objn { fill: none; stroke: #000000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000000; stroke-width: 0.9; }
+  .hug { fill: #e6e6e6; stroke: #000000; stroke-width: 1; }
+  .inset { fill: #f3f3f3; stroke: #000000; stroke-width: 1; }
+  .slot { fill: none; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .slotf { fill: #fafafa; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .phantom { fill: none; stroke: #777777; stroke-width: 0.9; stroke-dasharray: 14 4; }
+  .center { fill: none; stroke: #666666; stroke-width: 0.6; stroke-dasharray: 12 3 2 3; }
+  .env { fill: none; stroke: #000000; stroke-width: 0.9; stroke-dasharray: 10 3 2 3; }
+  .ext { stroke: #000000; stroke-width: 0.55; }
+  .dim { stroke: #000000; stroke-width: 0.7; fill: none; }
+  .lead { stroke: #000000; stroke-width: 0.6; fill: none; }
+  .xmark { stroke: #555555; stroke-width: 0.7; }
+  .dt { font: 11px Arimo, Helvetica, Arial, sans-serif; fill: #000000; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font: 9px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #333333; text-transform: uppercase; }
+  .vt { font: 12px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.14em; fill: #000000; }
+  .vs { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #444444; }
+  .nt { font: 10px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.04em; fill: #000000; }
+  .tbh { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.1em; fill: #000000; font-weight: 700; }
+  .tbt { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.03em; fill: #000000; }
+  .nbt { font: 9px Arimo, Helvetica, Arial, sans-serif; fill: #000000; font-weight: 700; }
+  .rule { stroke: #000000; stroke-width: 0.8; }
+  .rule-l { stroke: #999999; stroke-width: 0.5; }
+  .bar-ok { fill: #e6e6e6; stroke: #000000; stroke-width: 0.9; }
+  .bar-low { stroke: #000000; stroke-width: 0.9; }
+  /* picture-look symbols (monochrome stand-ins for the colour tokens) */
+  .sy { fill: #ffffff; stroke: #000000; stroke-width: 1.1; }
+  .syg { fill: #e4e4e4; stroke: #000000; stroke-width: 1; }
+  .syd { fill: #b4b4b4; stroke: #000000; stroke-width: 1; }
+  .syk { fill: #1a1a1a; stroke: #000000; stroke-width: 1; }
+  .syl { fill: none; stroke: #000000; stroke-width: 0.6; }
+  .syf { fill: none; stroke: #555555; stroke-width: 0.5; }
+  .wall { fill: #1a1a1a; stroke: #000000; stroke-width: 0.8; }
+  .floor { fill: url(#oak-s1); stroke: none; }
+  .shd { fill: #000000; opacity: 0.22; }
+  .it { font: italic 500 13px Arimo, Helvetica, Arial, sans-serif; fill: #000000; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .plate { fill: #ffffff; stroke: #000000; stroke-width: 1.2; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-head">
+    <div class="tb-cell"><div class="big">Plan · picture look</div><div class="scope">Backdrop · floor textures · walls · openings · furniture symbols with shadow · room labels · editing overlay on the warm floor</div></div>
+    <div class="tb-cell"><div class="lbl">Dwg no.</div><div class="val">UI-PLAN-002</div></div>
+    <div class="tb-cell"><div class="lbl">Rev</div><div class="val">A · design spec</div></div>
+    <div class="tb-cell"><div class="lbl">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lbl">Units</div><div class="val">CSS px · plan m</div></div>
+    <div class="tb-cell"><div class="lbl">Scale</div><div class="val">As noted per view</div></div>
+    <div class="tb-cell"><div class="lbl">Source</div><div class="val">Design target, demo home</div></div>
+  </div>
+  <div class="tb-row">
+    <div class="notes">
+      <h4>Notes: (unless otherwise specified)</h4>
+      <div class="notes-cols">
+        <ol>
+          <li>Do not scale the drawing; use the dimensions and the tables.</li>
+          <li>Screen sizes are CSS px. Plan sizes are metres and scale with the zoom s (px per metre).</li>
+          <li>This sheet is a design target, not a measurement. The builder measures the result and marks each row ✓.</li>
+          <li>Slots are placeholders; no copy is drawn. Symbols are drawn to their own box, not to one scale.</li>
+        </ol>
+        <ol start="5">
+          <li>Grayscale only: gray stands in for colour. The colour tokens table gives the real values.</li>
+          <li>Every editing aid (handles, lengths, snap guides, lamps, selection, warnings) stays and works as on UI-PLAN-001.</li>
+          <li>[TBD] = not fixed yet; the builder picks it and writes it back here.</li>
+          <li>Everything is made in code. No image is fetched for the look; only the owner's own photos already in the app are used.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="tb-row keys">
+    <div class="tb-cell"><b>WT · wall-px</b><br>max(4, thickness · s)</div>
+    <div class="tb-cell"><b>SH · shadow</b><br>dy 2 · σ 2.5 · α 0.32</div>
+    <div class="tb-cell"><b>PW · plank-w</b><br>0.14 m · length 1.20 m</div>
+    <div class="tb-cell"><b>PD · plank-dir</b><br>along the longest room wall</div>
+    <div class="tb-cell"><b>RL · room-label</b><br>italic 500 · 13 / 12 px</div>
+    <div class="tb-cell"><b>ZB · zoom-bucket</b><br>2^round(log2 s)</div>
+    <div class="tb-cell"><b>T1 · touch-min</b><br>48 (unchanged)</div>
+  </div>
+</div>
+
+<div class="frame"><svg class="sheet" id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-16 | UI component reference</span><span>Plan picture look, layers and rules | 1</span></div>
+
+<div class="frame"><svg class="sheet" id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-16 | UI component reference</span><span>Plan picture look, furniture symbols and editing overlay | 2</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+function begin(id) {
+  const svg = document.getElementById(id);
+  const mk = (t, a = {}, p = svg) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  const defs = mk('defs');
+  const m = mk('marker', { id: 'ar-' + id, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, defs);
+  mk('path', { d: 'M0,1.5 L10,5 L0,8.5 z', fill: '#000000' }, m);
+  const pat = mk('pattern', { id: 'ht-' + id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+  mk('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: '#777777', 'stroke-width': 0.8 }, pat);
+  mk('rect', { x: 8, y: 8, width: 1684, height: 1044, rx: 14, class: 'border' });
+  const AR = `url(#ar-${id})`, HT = `url(#ht-${id})`;
+  const T = (x, y, s, cls = 'dt', a = {}) => { const e = mk('text', { x, y, class: cls, ...a }); e.textContent = s; return e; };
+  const L = (x1, y1, x2, y2, cls = 'ext') => mk('line', { x1, y1, x2, y2, class: cls });
+  const R = (x, y, w, h, cls = 'obj', rx = 0, a = {}) => mk('rect', { x, y, width: w, height: h, rx, class: cls, ...a });
+  const P = (d, cls = 'objn', a = {}) => mk('path', { d, class: cls, ...a });
+  const C = (cx, cy, r, cls = 'objn') => mk('circle', { cx, cy, r, class: cls });
+  const arrowLine = (x1, y1, x2, y2, both = true) => mk('line', { x1, y1, x2, y2, class: 'dim', 'marker-end': AR, ...(both ? { 'marker-start': AR } : {}) });
+
+  function dimH(x1, x2, y, e1, e2, label, o = {}) {
+    const s1 = y < e1 ? -1 : 1, s2 = y < e2 ? -1 : 1;
+    if (e1 !== null) L(x1, e1 + 3 * s1, x1, y + 5 * s1);
+    if (e2 !== null) L(x2, e2 + 3 * s2, x2, y + 5 * s2);
+    const span = Math.abs(x2 - x1);
+    if (span >= 28) arrowLine(x1, y, x2, y);
+    else { mk('line', { x1: x1 - 14, y1: y, x2: x1, y2: y, class: 'dim', 'marker-end': AR }); mk('line', { x1: x2 + 14, y1: y, x2: x2, y2: y, class: 'dim', 'marker-end': AR }); L(x1, y, x2, y, 'dim'); }
+    const tx = (x1 + x2) / 2 + (o.dx || 0), ty = (o.below ? y + 13 : y - 4) + (o.dy || 0);
+    T(tx, ty, label, 'dt', { 'text-anchor': o.anchor || 'middle' });
+  }
+  function dimV(y1, y2, x, e1, e2, label, o = {}) {
+    const s1 = x < e1 ? -1 : 1, s2 = x < e2 ? -1 : 1;
+    if (e1 !== null) L(e1 + 3 * s1, y1, x + 5 * s1, y1);
+    if (e2 !== null) L(e2 + 3 * s2, y2, x + 5 * s2, y2);
+    const span = Math.abs(y2 - y1);
+    if (span >= 28) arrowLine(x, y1, x, y2);
+    else { mk('line', { x1: x, y1: y1 - 14, x2: x, y2: y1, class: 'dim', 'marker-end': AR }); mk('line', { x1: x, y1: y2 + 14, x2: x, y2: y2, class: 'dim', 'marker-end': AR }); L(x, y1, x, y2, 'dim'); }
+    const my = (y1 + y2) / 2 + (o.dy || 0);
+    if (o.side === 'l') T(x - 5 + (o.dx || 0), my + 4, label, 'dt', { 'text-anchor': 'end' });
+    else if (o.side === 'r') T(x + 5 + (o.dx || 0), my + 4, label, 'dt', { 'text-anchor': 'start' });
+    else T(x - 4 + (o.dx || 0), my, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 4 + (o.dx || 0)} ${my})` });
+  }
+  function callout(px, py, ex, ey, label, dir = 1) {
+    C(px, py, 1.8, 'hug').setAttribute('style', 'fill:#000000');
+    mk('polyline', { points: `${px},${py} ${ex},${ey} ${ex + 12 * dir},${ey}`, class: 'lead' });
+    T(ex + 15 * dir, ey + 3.5, label, 'sl', { 'text-anchor': dir > 0 ? 'start' : 'end' });
+  }
+  function rad(cx, cy, r, corner, label, len = 26) {
+    const v = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] }[corner];
+    const px = cx + v[0] * r * 0.7071, py = cy + v[1] * r * 0.7071;
+    const ex = px + v[0] * len, ey = py + v[1] * len;
+    mk('line', { x1: ex, y1: ey, x2: px, y2: py, class: 'dim', 'marker-end': AR });
+    mk('line', { x1: ex, y1: ey, x2: ex + 10 * v[0], y2: ey, class: 'lead' });
+    T(ex + 13 * v[0], ey + 4, label, 'dt', { 'text-anchor': v[0] > 0 ? 'start' : 'end' });
+  }
+  function nb(x, y, n) { R(x - 7, y - 7, 14, 14, 'thin', 0, { style: 'fill:#ffffff' }); T(x, y + 3.2, String(n), 'nbt', { 'text-anchor': 'middle' }); }
+  function detailRef(cx, cy, r, label, lx, ly) {
+    mk('circle', { cx, cy, r, class: 'slot', style: 'stroke:#000000' });
+    const a = Math.atan2(ly - cy, lx - cx);
+    mk('line', { x1: cx + r * Math.cos(a), y1: cy + r * Math.sin(a), x2: lx, y2: ly, class: 'lead' });
+    T(lx + (lx >= cx ? 4 : -4), ly + 3.5, label, 'sl', { 'text-anchor': lx >= cx ? 'start' : 'end', style: 'fill:#000000' });
+  }
+  function title(x, y, t, sub) { T(x, y, t, 'vt'); T(x, y + 14, sub, 'vs'); }
+  function table(x, y, ttl, rows, w = [40, 124, 106]) {
+    const W = w[0] + w[1] + w[2], rh = 16.5;
+    R(x, y, W, 18, 'thin', 0, { style: 'fill:#ececec;stroke:#000000' });
+    T(x + 6, y + 12.5, ttl, 'tbh');
+    let yy = y + 18;
+    for (const r of rows) {
+      L(x, yy + rh, x + W, yy + rh, 'rule-l');
+      T(x + 6, yy + 12, r[0], 'tbt', { style: 'font-weight:700' });
+      T(x + w[0] + 4, yy + 12, r[1], 'tbt');
+      T(x + W - 6, yy + 12, r[2], 'tbt', { 'text-anchor': 'end' });
+      yy += rh;
+    }
+    R(x, y, W, yy - y, 'thin', 0, { style: 'fill:none;stroke:#000000;stroke-width:0.8' });
+    L(x + w[0], y + 18, x + w[0], yy, 'rule-l');
+    return yy + 14;
+  }
+  function notes(x, y, w, list) {
+    let yy = y;
+    for (const [n, t] of list) {
+      const words = t.split(' '); let line = '', lines = [];
+      const max = Math.floor((w - 22) / 5.6);
+      for (const wd of words) { if ((line + ' ' + wd).trim().length > max) { lines.push(line.trim()); line = wd; } else line += ' ' + wd; }
+      lines.push(line.trim());
+      if (n) nb(x + 7, yy - 3.5, n);
+      lines.forEach((ln, i) => T(x + 22, yy + i * 13, ln.toUpperCase(), 'nt'));
+      yy += lines.length * 13 + 5;
+    }
+    return yy;
+  }
+  function iconBox(cx, cy, s, cls = 'thin') {
+    R(cx - s / 2, cy - s / 2, s, s, cls);
+    L(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, 'xmark'); L(cx + s / 2, cy - s / 2, cx - s / 2, cy + s / 2, 'xmark');
+  }
+  function breakLine(x1, x2, y) {
+    const n = 6, w = (x2 - x1) / n; let d = `M${x1 - 6},${y}`;
+    for (let i = 0; i < n; i++) d += ` L${x1 + i * w + w * 0.35},${y - 5} L${x1 + i * w + w * 0.65},${y + 5} L${x1 + (i + 1) * w},${y}`;
+    d += ` L${x2 + 6},${y}`; P(d, 'thin');
+  }
+  return { mk, T, L, R, P, C, dimH, dimV, callout, rad, nb, detailRef, title, table, notes, iconBox, breakLine, AR, HT };
+}
+
+/* ---------- shared picture-look helpers ---------- */
+function look(k, id) {
+  const { mk } = k;
+  const defs = k.mk('defs');
+  // oak: two staggered plank rows, monochrome stand-in for --plan-oak-*
+  const oak = mk('pattern', { id: 'oak-' + id, width: 96, height: 16, patternUnits: 'userSpaceOnUse' }, defs);
+  mk('rect', { width: 96, height: 16, fill: '#dedede' }, oak);
+  mk('rect', { y: 8, width: 96, height: 8, fill: '#d2d2d2' }, oak);
+  for (const [x1, y1, x2] of [[0, 3, 60], [10, 5.5, 80], [4, 11, 50], [30, 13.5, 92]]) mk('line', { x1, y1, x2, y2: y1, stroke: '#c4c4c4', 'stroke-width': 0.4 }, oak);
+  mk('line', { x1: 0, y1: 8, x2: 96, y2: 8, stroke: '#8a8a8a', 'stroke-width': 0.6 }, oak);
+  mk('line', { x1: 0, y1: 16, x2: 96, y2: 16, stroke: '#8a8a8a', 'stroke-width': 0.6 }, oak);
+  mk('line', { x1: 40, y1: 0, x2: 40, y2: 8, stroke: '#8a8a8a', 'stroke-width': 0.6 }, oak);
+  mk('line', { x1: 72, y1: 8, x2: 72, y2: 16, stroke: '#8a8a8a', 'stroke-width': 0.6 }, oak);
+  const oakV = mk('pattern', { id: 'oakv-' + id, width: 96, height: 16, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(90)' }, defs);
+  oakV.innerHTML = oak.innerHTML;
+  const chk = mk('pattern', { id: 'chk-' + id, width: 8, height: 8, patternUnits: 'userSpaceOnUse' }, defs);
+  mk('rect', { width: 8, height: 8, fill: '#ffffff' }, chk);
+  mk('rect', { width: 4, height: 4, fill: '#9a9a9a' }, chk);
+  mk('rect', { x: 4, y: 4, width: 4, height: 4, fill: '#9a9a9a' }, chk);
+  const tile = mk('pattern', { id: 'tile-' + id, width: 18, height: 18, patternUnits: 'userSpaceOnUse' }, defs);
+  mk('rect', { width: 18, height: 18, fill: '#eeeeee', stroke: '#9a9a9a', 'stroke-width': 0.6 }, tile);
+  const f = mk('filter', { id: 'soft-' + id, x: '-30%', y: '-30%', width: '160%', height: '160%' }, defs);
+  mk('feGaussianBlur', { stdDeviation: 3 }, f);
+  const f2 = mk('filter', { id: 'blur-' + id, x: '-30%', y: '-30%', width: '160%', height: '160%' }, defs);
+  mk('feGaussianBlur', { stdDeviation: 12 }, f2);
+  return { OAK: `url(#oak-${id})`, OAKV: `url(#oakv-${id})`, CHK: `url(#chk-${id})`, TILE: `url(#tile-${id})`, SOFT: `url(#soft-${id})`, BLUR: `url(#blur-${id})` };
+}
+
+function speckle(k, x, y, w, h, n = 14) {
+  let s = 7;
+  for (let i = 0; i < n; i++) {
+    s = (s * 9301 + 49297) % 233280; const a = s / 233280;
+    s = (s * 9301 + 49297) % 233280; const b = s / 233280;
+    k.C(x + 3 + a * (w - 6), y + 3 + b * (h - 6), 0.6, 'syf');
+  }
+}
+
+/* Top-down symbol of one furniture kind, in its box (x, y, w along width, h along depth; back edge on top). */
+function symbol(k, kind, x, y, w, h, g) {
+  const { R, L, C, P, mk } = k;
+  const E = (cx, cy, rx, ry, cls, rot = 0) => mk('ellipse', { cx, cy, rx, ry, class: cls, transform: `rotate(${rot} ${cx} ${cy})` });
+  const cx = x + w / 2, cy = y + h / 2, m = Math.min(w, h);
+  switch (kind) {
+    case 'sofa': case 'armchair': {
+      R(x, y, w, h, 'sy', 4);
+      const arm = Math.max(5, w * (kind === 'sofa' ? 0.08 : 0.16)), back = h * 0.26;
+      R(x + 1.5, y + 1.5, w - 3, back, 'syg', 3);
+      R(x + 1.5, y + back, arm, h - back - 1.5, 'syg', 3);
+      R(x + w - arm - 1.5, y + back, arm, h - back - 1.5, 'syg', 3);
+      const seats = kind === 'sofa' ? 3 : 1, sw = (w - 2 * arm - 3) / seats;
+      for (let i = 0; i < seats; i++) R(x + arm + 1.5 + i * sw + 1, y + back + 1, sw - 2, h - back - 4, 'sy', 3);
+      if (kind === 'sofa') { R(x + arm + 4, y + back - 2, 9, 9, 'syd', 2, { transform: `rotate(18 ${x + arm + 8} ${y + back + 2})` }); R(x + w - arm - 13, y + back - 2, 9, 9, 'syg', 2, { transform: `rotate(-14 ${x + w - arm - 8} ${y + back + 2})` }); }
+      break;
+    }
+    case 'coffee_table': E(cx, cy, w / 2, h / 2, 'syd'); R(cx - w * 0.2, cy - 6, 9, 7, 'sy', 1); C(cx + w * 0.12, cy + 3, 4.5, 'syg'); break;
+    case 'tv_console': R(x, y, w, h, 'syd', 2); L(x + w / 3, y + 2, x + w / 3, y + h - 2, 'syl'); L(x + 2 * w / 3, y + 2, x + 2 * w / 3, y + h - 2, 'syl'); C(x + w * 0.85, cy, Math.min(4, h / 3), 'sy'); break;
+    case 'tv': R(x, y, w, Math.max(3, h), 'syk', 1); L(cx - w * 0.15, y + Math.max(3, h) + 3, cx + w * 0.15, y + Math.max(3, h) + 3, 'syl'); break;
+    case 'bookshelf': R(x, y, w, h, 'syg', 1); for (let i = 1; i < 5; i++) L(x + (w * i) / 5, y, x + (w * i) / 5, y + h, 'syl'); for (let i = 0; i < 12; i++) L(x + 3 + i * (w - 6) / 12, y + 2, x + 3 + i * (w - 6) / 12, y + h - 2, 'syf'); break;
+    case 'dining_table': {
+      const round = Math.abs(w - h) / Math.max(w, h) < 0.15;
+      if (round) E(cx, cy, w / 2, h / 2, 'syg'); else R(x, y, w, h, 'syg', 6);
+      for (let i = 1; i < 4; i++) L(x + 8, y + (h * i) / 4, x + w - 8, y + (h * i) / 4, 'syf');
+      C(cx, cy, Math.min(6, m / 6), 'sy'); C(cx, cy, Math.min(2.5, m / 14), 'syd');
+      break;
+    }
+    case 'chair': R(x + 2, y + h * 0.18, w - 4, h * 0.78, 'sy', 5); P(`M${x + 2},${y + h * 0.26} Q${cx},${y - h * 0.05} ${x + w - 2},${y + h * 0.26}`, 'syl'); L(x + 3, y + h * 0.12, x + w - 3, y + h * 0.12, 'objn'); break;
+    case 'bench': R(x, y, w, h, 'syd', 2); for (let i = 1; i < 4; i++) L(x + 2, y + (h * i) / 4, x + w - 2, y + (h * i) / 4, 'syl'); break;
+    case 'counter': case 'island': {
+      R(x, y, w, h, 'sy', 1); speckle(k, x, y, w, h, 18);
+      if (kind === 'counter') { L(x, y + h - 3, x + w, y + h - 3, 'syl'); R(x + w * 0.58, y + h * 0.2, w * 0.2, h * 0.55, 'syl', 3); for (const i of [0, 1]) for (const j of [0, 1]) C(x + w * 0.14 + i * w * 0.14, y + h * 0.32 + j * h * 0.34, Math.min(5, h / 7), 'syl'); }
+      else R(x + 3, y + 3, w - 6, h - 6, 'syl', 1);
+      break;
+    }
+    case 'fridge': R(x, y, w, h, 'sy', 2); L(x, y + h * 0.82, x + w, y + h * 0.82, 'syl'); L(cx - w * 0.15, y + h - 2.5, cx + w * 0.15, y + h - 2.5, 'objn'); break;
+    case 'bed': {
+      R(x, y, w, h, 'syg', 3); R(x + 3, y + 3, w - 6, h - 6, 'sy', 3);
+      R(x + 7, y + 7, w / 2 - 10, h * 0.14, 'sy', 4); R(x + w / 2 + 3, y + 7, w / 2 - 10, h * 0.14, 'sy', 4);
+      L(x + 3, y + h * 0.3, x + w - 3, y + h * 0.3, 'syl'); R(x + 3, y + h * 0.76, w - 6, h * 0.12, 'syd', 1);
+      break;
+    }
+    case 'nightstand': R(x, y, w, h, 'syg', 2); L(x + 2, cy, x + w - 2, cy, 'syl'); C(cx, cy + h * 0.22, 1.4, 'syd'); break;
+    case 'wardrobe': R(x, y, w, h, 'syg', 1); for (let i = 1; i < 3; i++) L(x + (w * i) / 3, y, x + (w * i) / 3, y + h, 'syl'); L(x + 4, cy, x + w - 4, cy, 'syf'); break;
+    case 'desk': R(x, y, w, h, 'syg', 2); R(x + w * 0.35, y + h * 0.2, w * 0.3, h * 0.42, 'sy', 1); C(x + w * 0.82, y + h * 0.35, 3, 'sy'); break;
+    case 'bathtub': R(x, y, w, h, 'sy', 4); R(x + 5, y + 5, w - 10, h - 10, 'syl', Math.min(14, h / 3)); C(x + w * 0.16, cy, 2, 'syl'); break;
+    case 'sink': R(x, y, w, h, 'sy', 2); E(cx, cy + 2, w * 0.32, h * 0.3, 'syl'); C(cx, y + 5, 1.6, 'syd'); break;
+    case 'toilet': R(x + w * 0.08, y, w * 0.84, h * 0.3, 'sy', 2); E(cx, y + h * 0.62, w * 0.42, h * 0.36, 'sy'); E(cx, y + h * 0.64, w * 0.26, h * 0.24, 'syl'); break;
+    case 'mirror': R(x, y, w, Math.max(4, h), 'syg', 1); L(x + 2, y + Math.max(4, h) / 2, x + w - 2, y + Math.max(4, h) / 2, 'syf'); break;
+    case 'shower': R(x, y, w, h, 'sy', 2); L(x + 3, y + 3, x + w - 3, y + h - 3, 'syf'); L(x + w - 3, y + 3, x + 3, y + h - 3, 'syf'); C(cx, cy, 3, 'syl'); L(x, y + h - 1.5, x + w, y + h - 1.5, 'objn'); break;
+    case 'cabinet': R(x, y, w, h, 'syg', 1); L(cx, y, cx, y + h, 'syl'); C(cx - 4, cy, 1.3, 'syd'); C(cx + 4, cy, 1.3, 'syd'); break;
+    case 'shelf': R(x, y, w, h, 'syg', 1); R(x + w * 0.15, y + 2, w * 0.12, h - 4, 'sy', 1); C(x + w * 0.7, cy, Math.min(4, h / 3), 'syl'); break;
+    case 'washing_machine': R(x, y, w, h, 'sy', 3); L(x, y + h * 0.18, x + w, y + h * 0.18, 'syl'); C(cx, y + h * 0.58, m * 0.3, 'syl'); C(cx, y + h * 0.58, m * 0.2, 'syf'); break;
+    case 'rug': R(x, y, w, h, 'syl', 1, { style: `fill:${g.CHK};stroke:#000;stroke-width:0.8` }); R(x + 5, y + 5, w - 10, h - 10, 'syl', 0, { style: 'fill:none' }); R(x + 9, y + 9, w - 18, h - 18, 'syl', 0, { style: 'fill:#ffffff;fill-opacity:0.55' }); break;
+    case 'plant': {
+      C(cx, cy, m * 0.3, 'syg');
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; E(cx + Math.cos(a) * m * 0.26, cy + Math.sin(a) * m * 0.26, m * 0.22, m * 0.08, 'syd', (a * 180) / Math.PI); }
+      C(cx, cy, m * 0.08, 'syk');
+      break;
+    }
+    default: R(x, y, w, h, 'sy', 3); R(x + 4, y + 4, w - 8, h - 8, 'syf', 2); k.T(cx, cy + 3, 'NAME · HUG', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  }
+}
+
+/* ======================= SHEET 1 · LAYERS AND RULES ======================= */
+(() => {
+  const k = begin('s1');
+  const g = look(k, 's1');
+  const { T, L, R, P, C, mk, dimH, dimV, callout, nb, title, table, notes } = k;
+
+  T(30, 40, 'NOTES', 'vt');
+  notes(30, 62, 335, [
+    [1, 'Eight layers, drawn bottom to top as VIEW A. The editing overlay always paints last and is never filtered, so handles and lengths stay sharp.'],
+    [2, 'Backdrop is fixed to the canvas box: it does not pan or zoom. Everything from L1 up pans and zooms with the plan.'],
+    [3, 'Walls are true thickness on screen, never thinner than 4 px, near-black, square ends. Joins stay mitred as today.'],
+    [4, 'A window is a white gap the width of the wall with two thin frame lines on the wall faces and one glass line in the middle.'],
+    [5, 'A door is a gap that shows the floor, with its leaf and dashed swing as today. A door in an outside wall also gets a chevron and the italic words "Front door" outside.'],
+    [6, 'Each furniture piece sits on one soft contact shadow (SH). Rugs get a faint one. Wall-hung pieces (tv, mirror, shelf) a smaller one.'],
+    [7, 'Floors are textures made in code once per material and zoom bucket (DETAIL F), then reused as SVG patterns. No feTurbulence over the canvas, nothing redrawn per frame.'],
+    [8, 'Planks run along the longest wall of each room (VIEW E). Tile, carpet and stone are not turned.'],
+    [9, 'The grid is gone while selecting. It shows, faint, while the Wall or Room tool is on and on an empty plan (SHEET 2, VIEW K).'],
+    [0, 'Low quality phones and prefers-reduced-motion: see the REDUCED table. The look is the same, only cheaper.'],
+  ]);
+
+  /* VIEW A · layer stack */
+  const ax = 430;
+  title(ax, 40, 'VIEW A · LAYER STACK', 'NOT TO SCALE · BOTTOM = DRAWN FIRST');
+  const layers = [
+    ['L7', 'EDITING OVERLAY', 'handles · lengths · snaps · warnings'],
+    ['L6', 'LAMPS', 'today’s symbols · dark ring'],
+    ['L5', 'LABELS', 'italic room names · upright areas'],
+    ['L4', 'FURNITURE + SHADOW', 'symbol per kind · contact shadow'],
+    ['L3', 'WALLS + OPENINGS', 'ink walls · white windows'],
+    ['L2', 'DAYLIGHT POOLS [TBD]', 'soft · static · by windows'],
+    ['L1', 'FLOOR', 'texture per room'],
+    ['L0', 'BACKDROP', 'own photo · or gradient'],
+  ];
+  layers.forEach(([code, name, sub], i) => {
+    const y = 76 + i * 56, x0 = ax;
+    mk('polygon', { points: `${x0 + 40},${y} ${x0 + 250},${y} ${x0 + 210},${y + 34} ${x0},${y + 34}`, class: i === 7 ? 'plate' : 'plate', style: i === 6 ? `fill:${g.OAK}` : i === 7 ? 'fill:#eeeeee;stroke-dasharray:6 3' : '' });
+    if (i === 3) { R(x0 + 80, y + 10, 40, 16, 'sy', 2); R(x0 + 130, y + 8, 22, 20, 'syg', 2); }
+    if (i === 4) { L(x0 + 40, y + 4, x0 + 240, y + 4, 'objn'); mk('line', { x1: x0 + 38, y1: y + 5, x2: x0 + 4, y2: y + 33, stroke: '#1a1a1a', 'stroke-width': 4 }); }
+    if (i === 0) { R(x0 + 110, y + 8, 40, 18, 'thin', 0, { style: 'stroke-dasharray:4 3' }); for (const d of [[x0 + 108, y + 8], [x0 + 150, y + 8], [x0 + 108, y + 26], [x0 + 150, y + 26]]) R(d[0] - 2, d[1] - 2, 4, 4, 'sy'); }
+    if (i === 1) { C(x0 + 120, y + 17, 6, 'objn'); C(x0 + 120, y + 17, 2, 'syk'); }
+    if (i === 2) { mk('text', { x: x0 + 125, y: y + 21, class: 'it', 'text-anchor': 'middle', style: 'font-size:11px' }).textContent = 'Name'; }
+    if (i === 5) mk('polygon', { points: `${x0 + 100},${y + 3} ${x0 + 160},${y + 3} ${x0 + 150},${y + 30} ${x0 + 90},${y + 30}`, style: `fill:#ffffff;opacity:0.8;filter:${g.SOFT}` });
+    if (i === 7) { C(x0 + 80, y + 17, 9, 'syd'); C(x0 + 150, y + 15, 12, 'syg'); }
+    T(x0 + 262, y + 14, `${code} · ${name}`, 'tbh');
+    T(x0 + 262, y + 27, sub.toUpperCase(), 'sl');
+  });
+  nb(ax + 250, 70, 1);
+
+  /* VIEW B · walls and openings */
+  const bx = 930, wy = 176, t = 12;
+  title(bx - 20, 40, 'VIEW B · WALLS AND OPENINGS', 'SCALE 1:1 AT s = 100 PX/M · THICKNESS 0.12 M');
+  R(bx, wy + t / 2, 430, 130, 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  R(bx - 6, wy - t / 2, 436, t, 'wall');
+  R(bx - 6, wy - t / 2, t, 140, 'wall');
+  // window
+  const w1 = 1010, w2 = 1110;
+  R(w1, wy - t / 2, w2 - w1, t, 'sy', 0, { style: 'stroke:none' });
+  L(w1, wy - t / 2, w2, wy - t / 2, 'objn'); L(w1, wy + t / 2, w2, wy + t / 2, 'objn');
+  mk('line', { x1: w1, y1: wy, x2: w2, y2: wy, stroke: '#777777', 'stroke-width': 0.8 });
+  L(w1, wy - t / 2, w1, wy + t / 2, 'thin'); L(w2, wy - t / 2, w2, wy + t / 2, 'thin');
+  // door
+  const d1 = 1200, d2 = 1280;
+  R(d1, wy - t / 2 - 0.5, d2 - d1, t + 1, 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  mk('line', { x1: d1, y1: wy + t / 2, x2: d1, y2: wy + t / 2 + (d2 - d1), stroke: '#000', 'stroke-width': 2 });
+  P(`M${d2},${wy + t / 2} A${d2 - d1},${d2 - d1} 0 0 1 ${d1},${wy + t / 2 + (d2 - d1)}`, 'thin', { style: 'stroke-dasharray:3 3' });
+  // front door chevron outside
+  const dc = (d1 + d2) / 2;
+  P(`M${dc - 9},${wy - 30} L${dc},${wy - 21} L${dc + 9},${wy - 30}`, 'objn');
+  mk('text', { x: dc, y: wy - 40, class: 'it', 'text-anchor': 'middle', style: 'font-size:12px' }).textContent = 'Front door';
+  // dims
+  dimV(wy - t / 2, wy + t / 2, 1378, 1360, 1360, 'WT', { side: 'r' });
+  dimH(w1, w2, wy - 26, wy - t / 2, wy - t / 2, 'OW · s');
+  callout(w1 + 30, wy - t / 2, w1 + 10, wy - 56, 'WF 1 PX · --PLAN-INK', -1);
+  callout(w2 - 24, wy, w2 - 6, wy + 40, 'WG 0.8 PX · --PLAN-GLASS', 1);
+  callout(w1 + 70, wy + 2, w1 + 50, wy + 70, 'GAP FILL --PLAN-WINDOW', 1);
+  callout(d1, wy + 50, d1 - 40, wy + 104, 'DL 2 PX · ARC 1 PX 3/3', -1);
+  callout(dc + 9, wy - 30, dc + 40, wy - 62, 'OUTSIDE WALL ONLY', 1);
+  callout(1360, wy + 4, 1330, wy + 60, 'SQUARE END', -1);
+  callout(bx - 6, wy + 120, bx + 40, wy + 140, 'MITRED JOIN AS TODAY', 1);
+  nb(1230, 36, 3); nb(1252, 36, 4); nb(1274, 36, 5);
+
+  /* DETAIL C · contact shadow */
+  const cxx = 880, cyy = 400;
+  title(cxx, cyy, 'DETAIL C · CONTACT SHADOW', 'SCALE 3:1 · ONE PER PIECE');
+  R(cxx, cyy + 26, 240, 150, 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  R(cxx + 64, cyy + 66 + 6, 112, 64, 'shd', 6, { style: `filter:${g.SOFT}` });
+  R(cxx + 64, cyy + 66, 112, 64, 'sy', 6);
+  dimV(cyy + 130, cyy + 136, cxx + 196, cxx + 176, cxx + 176, 'DY 2', { side: 'r' });
+  callout(cxx + 100, cyy + 140, cxx + 80, cyy + 166, 'BLUR 2.5 · OPACITY .32 · --PLAN-SHADOW', -1);
+  callout(cxx + 70, cyy + 70, cxx + 30, cyy + 50, 'SYMBOL', -1);
+  nb(cxx + 228, cyy + 40, 6);
+
+  /* DETAIL D · room label */
+  const lx = 1150, ly = 400;
+  title(lx, ly, 'DETAIL D · ROOM LABEL', 'SCALE 2:1 · CENTRE OF THE ROOM');
+  R(lx, ly + 26, 240, 150, 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  mk('text', { x: lx + 120, y: ly + 96, class: 'it', 'text-anchor': 'middle', style: 'font-size:26px;stroke-width:6px' }).textContent = 'Name · hug';
+  T(lx + 120, ly + 128, 'AREA · HUG', 'dt', { 'text-anchor': 'middle', style: 'font-size:16px' });
+  dimV(ly + 77, ly + 98, lx + 30, lx + 46, lx + 46, 'RL', { side: 'l' });
+  dimV(ly + 102, ly + 114, lx + 30, lx + 72, lx + 72, 'S 4', { side: 'l' });
+  callout(lx + 184, ly + 80, lx + 170, ly + 48, 'HALO 3 PX', -1);
+
+  /* VIEW E · plank direction */
+  const ex = 430, ey = 590;
+  title(ex, ey, 'VIEW E · PLANK DIRECTION', 'SCALE 1:100 (60 PX/M) · PLANKS ALONG THE LONGEST WALL');
+  const r1 = [ex + 20, ey + 70, 300, 180], r2 = [ex + 340, ey + 40, 150, 300];
+  R(r1[0], r1[1], r1[2], r1[3], 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  R(r2[0], r2[1], r2[2], r2[3], 'thin', 0, { style: `fill:${g.OAKV};stroke:none` });
+  for (const r of [r1, r2]) { R(r[0] - 3, r[1] - 3, r[2] + 6, r[3] + 6, 'thin', 0, { style: 'fill:none;stroke:#1a1a1a;stroke-width:6' }); }
+  L(r1[0], r1[1] + r1[3] + 18, r1[0] + r1[2], r1[1] + r1[3] + 18, 'env');
+  L(r2[0] + r2[2] + 18, r2[1], r2[0] + r2[2] + 18, r2[1] + r2[3], 'env');
+  T(r1[0], r1[1] + r1[3] + 34, 'LONGEST WALL 5.00 M → PLANKS ACROSS THE PAGE', 'sl');
+  T(r2[0] + r2[2] + 26, r2[1] + r2[3] / 2, 'LONGEST', 'sl'); T(r2[0] + r2[2] + 26, r2[1] + r2[3] / 2 + 11, 'WALL 5.00 M', 'sl');
+  mk('text', { x: r1[0] + 150, y: r1[1] + 95, class: 'it', 'text-anchor': 'middle' }).textContent = 'Room A';
+  mk('text', { x: r2[0] + 75, y: r2[1] + 155, class: 'it', 'text-anchor': 'middle' }).textContent = 'Room B';
+  dimV(r1[1], r1[1] + 8, r1[0] - 18, r1[0], r1[0], 'PW 0.14 M', { side: 'l' });
+  dimH(r1[0], r1[0] + 40, r1[1] - 16, r1[1], r1[1], 'STAGGER PL ÷ 3', { anchor: 'start', dx: -20 });
+  dimH(r1[0] + 40, r1[0] + 136, r1[1] - 40, r1[1], r1[1], 'PL 1.20 M · [TBD 1.0–1.4]', { anchor: 'start', dx: -40 });
+  notes(ex, ey + 380, 520, [
+    [8, 'Direction = the longest edge of the room outline, at its real angle (not only 0° or 90°). Equal edges: the one nearer plan x. The pattern is anchored at the plan origin, so two rooms with the same direction line up across a door.'],
+  ]);
+
+  /* DETAIL F · texture cache */
+  const fx = 1030, fy = 590;
+  title(fx, fy, 'DETAIL F · TEXTURE, MADE ONCE', 'CANVAS → IMAGE → SVG PATTERN · CACHED');
+  R(fx + 6, fy + 40, 110, 110, 'thin', 0, { style: `fill:${g.OAK};stroke:#000` });
+  T(fx + 6, fy + 166, 'ONE TILE · ≤ 512 PX', 'sl'); T(fx + 6, fy + 177, 'KEY = MATERIAL × ZB', 'sl');
+  k.mk('line', { x1: fx + 126, y1: fy + 95, x2: fx + 186, y2: fy + 95, class: 'dim', 'marker-end': k.AR });
+  mk('polygon', { points: `${fx + 196},${fy + 40} ${fx + 350},${fy + 40} ${fx + 350},${fy + 110} ${fx + 290},${fy + 110} ${fx + 290},${fy + 150} ${fx + 196},${fy + 150}`, style: `fill:${g.OAK};stroke:#000;stroke-width:1` });
+  T(fx + 196, fy + 166, 'PATTERN · SCALE(s ÷ ZB) · ROTATE(PD)', 'sl'); T(fx + 196, fy + 177, 'CLIP = ROOM OUTLINE', 'sl');
+  R(fx + 300, fy + 120, 50, 30, 'thin', 0, { style: `fill:${g.TILE};stroke:#000` });
+  T(fx + 300, fy + 116, 'TILE 0.30', 'sl', { style: 'font-size:7px' });
+  nb(fx + 350, fy + 20, 7);
+
+  /* DETAIL G · backdrop */
+  const gx = 1030, gy = 810;
+  title(gx, gy, 'DETAIL G · BACKDROP', 'FIXED TO THE CANVAS BOX · DOES NOT PAN');
+  R(gx + 6, gy + 30, 350, 176, 'thin', 0, { style: 'fill:#efefef;stroke:#000' });
+  for (const [x, y, r, f] of [[gx + 60, gy + 80, 40, '#d0d0d0'], [gx + 300, gy + 70, 46, '#c4c4c4'], [gx + 250, gy + 180, 50, '#dadada'], [gx + 70, gy + 175, 34, '#bbbbbb']]) mk('circle', { cx: x, cy: y, r, fill: f, style: `filter:${g.BLUR}` });
+  R(gx + 120, gy + 70, 120, 96, 'thin', 0, { style: `fill:${g.OAK};stroke:#1a1a1a;stroke-width:5` });
+  callout(gx + 300, gy + 70, gx + 320, gy + 46, 'OWN PHOTO · THUMB 384 · BLUR BB', 1);
+  callout(gx + 20, gy + 196, gx + 40, gy + 222, 'VEIL --PLAN-VEIL AT THE EDGES', 1);
+  callout(gx + 230, gy + 160, gx + 250, gy + 222, 'NO PHOTO: WARM GRADIENT', 1);
+  nb(gx + 350, gy + 10, 2);
+
+  /* tables */
+  let ty = table(1420, 30, 'COLOUR TOKENS · NEW', [
+    ['ink', 'walls · frames · leaf', '#1d1a17'],
+    ['window', 'window gap', '#f7f5f1'],
+    ['glass', 'glass line', '#9fb4c4'],
+    ['oak-1', 'plank base', '#c99a64'],
+    ['oak-2', 'light plank', '#d8ad78'],
+    ['oak-3', 'dark plank', '#b0824f'],
+    ['seam', 'plank seam', '#8f6438 · .35'],
+    ['grain', 'grain line', '#6e4623 · .14'],
+    ['tile', 'tile · grout', '#e7e3dc · #c9c2b8'],
+    ['carpet', 'carpet ±6 %', '#b9a89a'],
+    ['stone', 'stone slab · vein', '#d6d0c5 · .18'],
+    ['fabric', 'sofa · chair body', '#ece6dc'],
+    ['cushion', 'seat · pillow', '#f6f2ea'],
+    ['accent-fab', 'throw pillow', '#b98a5a'],
+    ['wood-d', 'dark wood', '#5a3b2a'],
+    ['wood-m', 'mid wood', '#a8774a'],
+    ['wood-l', 'light wood', '#c9a37a'],
+    ['stone-top', 'counter · island', '#ece9e4'],
+    ['white', 'porcelain · appliance', '#f3f2ef'],
+    ['line', 'symbol detail', '#2b1c10 · .35'],
+    ['leaf-1 · 2', 'plant leaves', '#4f6b3c · #6d8a4f'],
+    ['rug-1 · 2', 'rug pattern', '#e9e0d2 · #6e7d63'],
+    ['shadow', 'contact shadow', '#2b1c10 · .32'],
+    ['label', 'room name · lengths', '#2a211b'],
+    ['halo', 'text halo', '#fff8ee · .75'],
+    ['back-a · b', 'fallback gradient', '#d9c7b2 · #8a6e55'],
+    ['veil', 'backdrop edge', '#17120f · .45'],
+    ['grid', 'grid minor · major', '#1d1a17 · .06 · .11'],
+    ['accent', 'selection (kept)', 'var(--accent)'],
+    ['danger', 'warnings (kept)', 'var(--danger)'],
+  ], [74, 112, 84]);
+  T(1420, ty - 2, 'ALL NAMES ARE --PLAN-<NAME> ON .PLAN', 'sl');
+  ty = table(1420, ty + 8, 'SIZES', [
+    ['WT', 'wall on screen', 'max(4, t·s)'],
+    ['WF · WG', 'frame · glass line', '1 · 0.8'],
+    ['DL', 'door leaf · arc', '2 · 1 (3/3)'],
+    ['SH', 'shadow dy · σ · α', '2 · 2.5 · .32'],
+    ['SH-r', 'rug shadow', '0 · 1 · .15'],
+    ['SH-w', 'tv · mirror · shelf', '1 · 1.5 · .25'],
+    ['PW · PL', 'plank w · l (m)', '0.14 · 1.20'],
+    ['TL · SL', 'tile · stone slab (m)', '0.30 · 0.60'],
+    ['RL', 'room name D / P', '13 / 12 it.'],
+    ['RA', 'area text', '11 upright'],
+    ['ZB', 'zoom bucket', '2^round(log₂s)'],
+    ['BB', 'backdrop blur', '28 · ×1.12'],
+    ['LP', 'daylight pool [TBD]', '1.2 m · σ18 · .14'],
+  ], [56, 130, 84]);
+})();
+
+/* ======================= SHEET 2 · SYMBOLS AND OVERLAY ======================= */
+(() => {
+  const k = begin('s2');
+  const g = look(k, 's2');
+  const { T, L, R, P, C, mk, dimH, dimV, callout, nb, title, table, notes } = k;
+
+  T(30, 40, 'NOTES', 'vt');
+  notes(30, 62, 335, [
+    [1, 'One symbol per catalogue kind, drawn top-down in the piece’s own box: width × depth at its real size, turned by its rotation. Back edge = the side that was “top” before turning.'],
+    [2, 'Symbols are plain SVG shapes (rect, ellipse, path) in plan units: no images, no per-symbol filters. One shadow filter for the whole furniture layer.'],
+    [3, 'A kind the app does not know gets the tidy fallback: a rounded block, an inset line and its name.'],
+    [4, 'Names on furniture show only while selected, or for the fallback. The inspector still names every piece.'],
+    [5, 'Dining table: round when width and depth are within 15 %, else a rounded rectangle. Chairs are their own pieces.'],
+    [6, 'Lamps keep today’s symbols, with a 1 px dark ring (--plan-ink at .5) so they read on oak and on white stone.'],
+    [7, 'Selection, handles, lengths and the size tag keep their sizes. Each gets a dark edge or a halo so it reads on a light floor.'],
+    [8, 'Warnings: --danger dashed outline drawn above the symbol, never only a colour change.'],
+    [9, 'Grid: hidden while selecting; faint while Wall or Room is on, or the plan is empty. Hit areas never change.'],
+  ]);
+
+  /* VIEW H · symbol grid */
+  const hx = 430, hy = 70, cw = 106, ch = 160;
+  title(hx, 40, 'VIEW H · ONE SYMBOL PER KIND', 'NOT TO ONE SCALE · EACH FITS ITS SLOT · PROPORTION = CATALOGUE W × D');
+  const kinds = [
+    ['sofa', 2.3, 0.95, 'FAB · CUS'], ['armchair', 0.85, 0.85, 'FAB · CUS'], ['coffee_table', 1.1, 0.6, 'WD-D'], ['tv_console', 2.0, 0.42, 'WD-D'],
+    ['tv', 1.4, 0.05, 'INK'], ['bookshelf', 1.6, 0.35, 'WD-M'], ['dining_table', 1.7, 0.9, 'WD-M'], ['chair', 0.55, 0.55, 'CUS · LINE'],
+    ['bench', 1.2, 0.38, 'WD-D'], ['counter', 2.0, 0.62, 'STN'], ['island', 1.3, 0.75, 'STN'], ['fridge', 0.65, 0.66, 'WHITE'],
+    ['bed', 1.8, 2.1, 'CUS · WD-L'], ['nightstand', 0.45, 0.4, 'WD-L'], ['wardrobe', 1.4, 0.6, 'WD-L'], ['desk', 1.5, 0.7, 'WD-L'],
+    ['bathtub', 1.7, 0.75, 'WHITE'], ['sink', 0.6, 0.45, 'WHITE'], ['toilet', 0.4, 0.65, 'WHITE'], ['mirror', 0.6, 0.03, 'GLASS'],
+    ['shower', 0.9, 0.9, 'WHITE · GLASS'], ['cabinet', 1.0, 0.4, 'WD-M'], ['shelf', 0.8, 0.3, 'WD-M'], ['washing_machine', 0.6, 0.6, 'WHITE'],
+    ['rug', 2.0, 1.4, 'RUG-1 · 2'], ['plant', 0.45, 0.45, 'LEAF · POT'], ['(unknown)', 1.0, 0.6, 'WHITE · LINE'],
+  ];
+  kinds.forEach(([kind, w, d, mat], i) => {
+    const col = i % 9, row = Math.floor(i / 9);
+    const x = hx + col * cw, y = hy + row * ch;
+    R(x + 3, y + 3, cw - 6, ch - 6, 'slot', 6);
+    const box = 82, sc = box / Math.max(w, d);
+    const bw = Math.max(w * sc, 4), bd = Math.max(d * sc, 4);
+    const bx = x + cw / 2 - bw / 2, by = y + 12 + box / 2 - bd / 2;
+    if (kind !== 'rug') R(bx, by + 2.5, bw, bd, 'shd', 4, { style: `filter:${g.SOFT}` });
+    symbol(k, kind === '(unknown)' ? 'x-unknown' : kind, bx, by, bw, bd, g);
+    T(x + cw / 2, y + ch - 32, kind.toUpperCase(), 'sl', { 'text-anchor': 'middle' });
+    T(x + cw / 2, y + ch - 18, mat, 'sl', { 'text-anchor': 'middle', style: 'fill:#000000' });
+  });
+  nb(hx + 9 * cw + 4, 64, 1);
+
+  /* VIEW J · editing overlay on the floor */
+  const jx = 430, jy = 590;
+  title(jx, jy, 'VIEW J · EDITING OVERLAY ON THE FLOOR', 'SCALE 1:1 AT s = 100 PX/M · SOFA SELECTED');
+  R(jx, jy + 30, 470, 300, 'thin', 0, { style: `fill:${g.OAK};stroke:none` });
+  R(jx - 4, jy + 26, 478, 10, 'wall');
+  T(jx + 240, jy + 52, '470', 'dt', { 'text-anchor': 'middle' });
+  // sofa selected
+  const sx = jx + 120, sy = jy + 100, sw = 230, sd = 95;
+  R(sx, sy + 2.5, sw, sd, 'shd', 4, { style: `filter:${g.SOFT}` });
+  symbol(k, 'sofa', sx, sy, sw, sd, g);
+  mk('rect', { x: sx - 2, y: sy - 2, width: sw + 4, height: sd + 4, fill: 'none', stroke: '#000', 'stroke-width': 4, opacity: 0.35 });
+  mk('rect', { x: sx - 2, y: sy - 2, width: sw + 4, height: sd + 4, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' });
+  for (const [hx2, hy2] of [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]]) R(sx - 2 + hx2 * (sw + 4) - 5, sy - 2 + hy2 * (sd + 4) - 5, 10, 10, 'sy', 2, { style: 'stroke-width:1.4' });
+  C(sx + sw + 26, sy + sd / 2, 8, 'sy'); L(sx + sw + 2, sy + sd / 2, sx + sw + 18, sy + sd / 2, 'thin');
+  R(sx + sw / 2 - 36, sy + sd + 12, 72, 22, 'syg', 11); T(sx + sw / 2, sy + sd + 27, 'W × D', 'dt', { 'text-anchor': 'middle' });
+  // snap guide
+  mk('line', { x1: sx - 2, y1: jy + 70, x2: sx - 2, y2: jy + 320, stroke: '#000', 'stroke-width': 1, 'stroke-dasharray': '4 4' });
+  // lamp
+  const lx = jx + 380, ly = jy + 140;
+  C(lx, ly, 16, 'syg'); C(lx, ly, 12.5, 'thin'); C(lx, ly, 11, 'syd'); C(lx, ly, 3, 'sy');
+  // warned piece
+  R(jx + 340, jy + 242, 90, 60, 'shd', 3, { style: `filter:${g.SOFT}` });
+  symbol(k, 'cabinet', jx + 340, jy + 240, 90, 60, g);
+  mk('rect', { x: jx + 337, y: jy + 237, width: 96, height: 66, fill: 'none', stroke: '#000', 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+  callout(sx - 2, sy + 30, jx - 10, jy + 130, 'ACCENT DASH 1.5 + DARK EDGE 4 @ .35', -1);
+  callout(sx - 2, sy + sd + 2, jx - 10, jy + 215, 'HANDLES AS TODAY · 1.4 DARK BORDER', -1);
+  callout(sx + sw / 2 - 36, sy + sd + 23, jx - 10, jy + 245, 'SIZE TAG · PILL KEPT', -1);
+  callout(lx - 10, ly - 10, lx - 30, jy + 82, 'LAMP · RING 1 PX INK .5', -1);
+  callout(jx + 400, jy + 303, jx + 420, jy + 320, '--DANGER DASH 5/3', -1);
+  callout(sx - 2, jy + 300, jx - 10, jy + 300, 'SNAP GUIDE', -1);
+  callout(jx + 228, jy + 48, jx + 200, jy + 64, 'LENGTH · --PLAN-LABEL + HALO', -1);
+  nb(jx + 470, jy + 18, 7);
+
+  /* VIEW K · grid rule */
+  const kx = 940, ky = 590;
+  title(kx, ky, 'VIEW K · WHEN THE GRID SHOWS', 'NOT TO SCALE');
+  const mini = (x, y, grid, label) => {
+    R(x, y, 210, 170, 'thin', 0, { style: 'fill:#e9e9e9;stroke:#000' });
+    if (grid) { for (let i = 1; i < 21; i++) L(x + i * 10, y, x + i * 10, y + 170, i % 5 ? 'syf' : 'syl'); for (let j = 1; j < 17; j++) L(x, y + j * 10, x + 210, y + j * 10, j % 5 ? 'syf' : 'syl'); }
+    R(x + 40, y + 35, 130, 100, 'thin', 0, { style: `fill:${g.OAK};stroke:#1a1a1a;stroke-width:5;fill-opacity:${grid ? 0.75 : 1}` });
+    if (grid) { for (let i = 5; i < 17; i++) L(x + i * 10, y + 37, x + i * 10, y + 133, 'syf'); }
+    T(x, y + 188, label, 'sl');
+  };
+  mini(kx, ky + 34, false, 'SELECT · FURNITURE · LAMP: NO GRID');
+  mini(kx + 230, ky + 34, true, 'WALL · ROOM · EMPTY PLAN: GRID');
+  callout(kx + 230 + 175, ky + 70, kx + 230 + 190, ky + 250, 'MINOR 0.1 M · .06 · MAJOR 1 M · .11', -1);
+  nb(kx + 440, ky + 20, 9);
+
+  /* tables */
+  let ty = table(1420, 30, 'REDUCED · LOW QUALITY', [
+    ['RM', 'reduced motion', 'no fades'],
+    ['RM', 'texture swap on zoom', 'instant'],
+    ['LQ', 'lowEnd() phones', 'see rows'],
+    ['LQ', 'furniture shadow', 'off'],
+    ['LQ', 'daylight pools', 'off'],
+    ['LQ', 'texture tile', '≤ 256 px'],
+    ['LQ', 'backdrop blur', 'none · ×0.25 img'],
+    ['ALL', 'while panning', 'no new tiles'],
+  ], [40, 140, 90]);
+  ty = table(1420, ty, 'LEGIBILITY ON THE FLOOR', [
+    ['SEL', 'selection outline', 'accent + dark 4'],
+    ['HND', 'handles', 'white · 1.4 ink'],
+    ['DIM', 'lengths · tags', 'label + halo 3.5'],
+    ['LMP', 'lamp ring', '1 px ink .5'],
+    ['WRN', 'warning', 'danger dash'],
+    ['GST', 'ghost line', 'as today'],
+    ['T1', 'hit areas', 'unchanged'],
+    ['CUR', 'cursor', 'arrow, never'],
+  ], [40, 140, 90]);
+  ty = table(1420, ty, 'BACKDROP SOURCE · IN ORDER', [
+    ['1', 'room photo, living', 'thumbUrl'],
+    ['2', 'room photo, any', 'thumbUrl'],
+    ['3', 'window view, day', 'thumbUrl'],
+    ['4', 'no photo', 'gradient'],
+    ['—', 'photo fails or expires', 'gradient'],
+    ['—', 'demo (?demo=1)', 'gradient'],
+  ], [40, 140, 90]);
+  T(1420, ty + 2, 'ONLY PHOTOS THE STORE ALREADY HAS', 'tbh');
+  T(1420, ty + 16, 'NOTHING NEW IS FETCHED FOR THE LOOK', 'tbh');
+  T(1420, ty + 34, 'CORNER OR DOORWAY SHOTS FIRST:', 'sl');
+  T(1420, ty + 46, 'THEY SHOW THE MOST ROOM.', 'sl');
+})();
+</script>
+</body>
+</html>
