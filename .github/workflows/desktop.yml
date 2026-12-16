@@ -3,7 +3,7 @@ name: Desktop app
 # Builds Lumen for Mac, Windows and Linux (desktop/, docs/DESKTOP-APP.md).
 # - Pull requests that touch the app: build all three and upload the files as the "lumen-desktop"
 #   artifact, so they can be tried before merging. Nothing is published.
-# - main (and Run workflow on main): also replace the GitHub Release "desktop-latest" with the new files.
+# - main (and Run workflow on main): also put the new files on the GitHub Release "desktop-latest".
 #   Their names never change, so the download links in the web app never break:
 #   https://github.com/Lamo2real/home-app/releases/download/desktop-latest/<file>
 # Free: unsigned builds on GitHub's runners, the Mac app ad-hoc signed. No secrets; GITHUB_TOKEN only.
@@ -255,17 +255,24 @@ jobs:
           } > ../notes.md
           cat ../notes.md
 
-      - name: Replace the desktop-latest release
+      - name: Publish the desktop-latest release
+        # An existing release keeps standing while its files are swapped in place, so the release check
+        # in the web app (web/src/lib/downloads.ts) never sees it gone. --clobber removes each old file
+        # just before its new copy uploads, so a link misses its file only for those seconds.
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release delete "$TAG" --yes --cleanup-tag
-          elif gh api "repos/$GH_REPO/git/refs/tags/$TAG" >/dev/null 2>&1; then
-            gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG"
-          fi
           read -ra files <<< "$FILES"
-          gh release create "$TAG" \
-            "${files[@]/#/dist/}" dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" \
-            --title "Lumen desktop $VERSION" \
-            --notes-file notes.md \
-            --latest
+          release_files=("${files[@]/#/dist/}" dist/SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${release_files[@]}" --clobber
+            gh release edit "$TAG" --title "Lumen desktop $VERSION" --notes-file notes.md --latest
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            if gh api "repos/$GH_REPO/git/refs/tags/$TAG" >/dev/null 2>&1; then
+              gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG"
+            fi
+            gh release create "$TAG" "${release_files[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Lumen desktop $VERSION" \
+              --notes-file notes.md \
+              --latest
+          fi

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import WORKFLOW from '../../.github/workflows/desktop.yml?raw';
 import {
-  DESKTOP_FILES, DOWNLOADS, RELEASE_API, RELEASE_BASE, RELEASE_CHECK_KEY, RELEASE_CHECK_TTL, RELEASE_TAG, buttonText, cachedRelease,
+  DESKTOP_FILES, DOWNLOADS, RELEASE_API, RELEASE_BASE, RELEASE_CHECK_KEY, RELEASE_CHECK_TTL, RELEASE_MISSING_TTL, RELEASE_TAG, buttonText, cachedRelease,
   cachedReleaseInfo, checkRelease, desktopOf, downloadUrl, parseReleaseInfo, shortHash,
 } from '../src/lib/downloads';
 
@@ -30,7 +30,9 @@ describe('desktop downloads', () => {
     expect(yml).toMatch(/^\s*for f in \$FILES; do$/m);
     expect(yml).toMatch(/^\s*sha256sum \$FILES > SHA256SUMS\.txt$/m);
     expect(yml).toMatch(/^\s*read -ra files <<< "\$FILES"$/m);
-    expect(yml).toContain('"${files[@]/#/dist/}"');
+    expect(yml).toContain('release_files=("${files[@]/#/dist/}" dist/SHA256SUMS.txt)');
+    // The one list both `gh release upload` and `gh release create` attach.
+    expect(lines.filter((l) => /gh release (upload|create) "\$TAG" "\$\{release_files\[@\]\}"/.test(l))).toHaveLength(2);
     expect(yml).toContain(RELEASE_TAG);
   });
 
@@ -94,15 +96,18 @@ describe('does the desktop release exist yet?', () => {
     expect(await checkRelease(slow, memory(), 1000, 10)).toBe('unknown');
   });
 
-  it('remembers a yes or a no for 10 minutes in this tab; never an unknown', async () => {
+  it('remembers a yes for 10 minutes and a no for 1 minute in this tab; never an unknown', async () => {
     const s = memory();
     expect(await checkRelease(answer(404), s, 1000)).toBe('missing');
     expect(JSON.parse(s.m.get(RELEASE_CHECK_KEY)!)).toEqual({ state: 'missing', at: 1000 });
     const f = answer(200);
-    expect(await checkRelease(f, s, 1000 + RELEASE_CHECK_TTL - 1)).toBe('missing');
+    expect(await checkRelease(f, s, 1000 + RELEASE_MISSING_TTL - 1)).toBe('missing');
     expect(f).not.toHaveBeenCalled();
-    expect(await checkRelease(f, s, 1000 + RELEASE_CHECK_TTL)).toBe('ready');
+    expect(await checkRelease(f, s, 1000 + RELEASE_MISSING_TTL)).toBe('ready');
     expect(f).toHaveBeenCalledOnce();
+    const later = answer(404);
+    expect(await checkRelease(later, s, 1000 + RELEASE_MISSING_TTL + RELEASE_CHECK_TTL - 1)).toBe('ready');
+    expect(later).not.toHaveBeenCalled();
 
     const u = memory();
     expect(await checkRelease(answer(500), u, 1000)).toBe('unknown');

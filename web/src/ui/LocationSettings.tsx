@@ -70,6 +70,7 @@ export function LocationSettings() {
   const [search, setSearch] = useState<Search>({ busy: false, error: null, results: null });
   /** Where the pin on the map is: the saved home, a place picked, or where the owner dragged it. */
   const [pin, setPin] = useState<Pin | null>(site ? { lat: site.lat, lon: site.lon } : null);
+  const numbersRef = useRef<HTMLDetailsElement>(null);
   /** Bumped when the map should jump to the pin. */
   const [view, setView] = useState(0);
   /** Remove asked for, waiting for a yes; then removed, with an undo until something else happens. */
@@ -138,7 +139,9 @@ export function LocationSettings() {
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       playSound('error');
-      setSearch({ busy: false, error: searchErrorText(err), results: null });
+      setSearch({ busy: false, error: searchErrorText(err, !!pin), results: null });
+      // With no map to drag a pin on, the two numbers are the other way in: open them.
+      if (!pin && numbersRef.current) numbersRef.current.open = true;
     }
   };
 
@@ -266,7 +269,7 @@ export function LocationSettings() {
         </ConfirmDialog>
       )}
 
-      <details className="loc-numbers">
+      <details ref={numbersRef} className="loc-numbers">
         <summary><ChevronRight className="loc-numbers-chev" size={16} aria-hidden="true" />Or type the two numbers</summary>
         <p className="set-help loc-hint">A map app shows them when you press and hold on your home.</p>
         <form className="loc-form" onSubmit={save} noValidate>

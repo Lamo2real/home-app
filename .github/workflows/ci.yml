@@ -1,9 +1,10 @@
 name: Check
 
-# Runs on pull requests, and Deploy (deploy.yml) calls it before every deploy, so the same checks gate
-# production. Deploy turns the browser tests off: main requires this check, strict, so the commit being
-# deployed already passed them on its pull request. Make the "check" job required in branch protection
-# for main.
+# Runs on every pull request, and is called by Deploy (deploy.yml) before every deploy, so the same
+# checks gate production. Make the "check" job required in branch protection for main.
+# Pull requests only (a push to a PR branch already triggers pull_request, so a push trigger ran every
+# check twice). Deploy calls it with browser-tests off: main is protected with this check required and
+# strict, so the exact code being deployed already passed the browser tests on its pull request.
 on:
   pull_request:
   workflow_call:
@@ -143,6 +144,7 @@ jobs:
           key: check
       - name: cargo check and unit tests
         working-directory: desktop/src-tauri
+        # --locked: the crate versions in the committed Cargo.lock, the same ones desktop.yml ships.
         run: |
           cargo check --locked --all-targets
           cargo test --locked

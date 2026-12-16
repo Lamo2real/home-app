@@ -61,7 +61,9 @@ once.
    - The address is never stored or logged. It is never sent to Lumen's own API, and it is sent to
      Nominatim only when the owner searches.
    - Respect Nominatim's policy: at most one request per second, no autocomplete, the attribution
-     "Search by OpenStreetMap" shown, and a clear error when it fails.
+     "Search by OpenStreetMap" shown, and a clear error when it fails. The error points at the other
+     way in that is on screen: the pin on the map, or, before a home is saved and so with no map, the
+     two numbers (which open).
 2. **Map with a draggable pin:**
    - Leaflet with OpenStreetMap tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
    - Zoomed to the building, around zoom 18. The owner drags the pin, or taps the map, onto the exact

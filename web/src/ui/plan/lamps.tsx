@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import type { Fixture, FixtureKind, HomeLayout } from '../../../../shared/contract';
+import type { Fixture, FixtureKind } from '../../../../shared/contract';
 import { chandelierRadius, resolveFixture } from '../../lib/catalog';
-import { distance, pointOnWall, projectOnWall, r6, wallLength, WALL_DEFAULTS, type Point } from '../../lib/layout-edit';
+import type { Point } from '../../lib/layout-edit';
 
 /*
  * Plan geometry of the light types (docs/LIGHT-TYPES.md). `rotation` turns a lamp about the
@@ -20,8 +20,6 @@ export const facing = (deg: number): Point => [Math.sin(deg * DEG), Math.cos(deg
 
 /** Rotation (one decimal) whose `along` is the direction from `a` to `b`. */
 export const rotationAlong = (a: Point, b: Point) => round1(Math.atan2(-(b[1] - a[1]), b[0] - a[0]) / DEG);
-/** Rotation (one decimal) whose `facing` is the direction `n`. */
-export const rotationFacing = (n: Point) => round1(Math.atan2(n[0], n[1]) / DEG);
 
 const round1 = (deg: number) => {
   const v = Math.round(deg * 10) / 10;
@@ -58,34 +56,6 @@ export function fixtureBounds(f: Fixture): [number, number, number, number] {
   if (r.shade) rad = Math.max(rad, r.shade.diameter / 2);
   if (f.kind === 'chandelier') rad = Math.max(rad, chandelierRadius(r.arms) + (r.shade?.diameter ?? 0.04) / 2);
   return [x - rad, y - rad, x + rad, y + rad];
-}
-
-/**
- * Where a wall light near `p` mounts: on the face of the nearest wall that is on `p`'s side,
- * facing into the room (away from the wall). `snapAlong` rounds the distance along the wall.
- * Null when there are no walls.
- */
-export function wallMount(l: HomeLayout, p: Point, snapAlong: (m: number) => number = (m) => m): { at: Point; rotation: number; wall: number } | null {
-  let best: { wall: number; along: number; foot: Point; d: number } | null = null;
-  l.walls.forEach((w, i) => {
-    const len = wallLength(w);
-    if (len < 0.1) return;
-    const t = Math.min(len, Math.max(0, projectOnWall(w, p)));
-    const foot = pointOnWall(w, t);
-    const d = distance(p, foot);
-    if (!best || d < best.d) best = { wall: i, along: t, foot, d };
-  });
-  if (!best) return null;
-  const { wall, along: t0 } = best as { wall: number; along: number; foot: Point; d: number };
-  const w = l.walls[wall]!;
-  const len = wallLength(w);
-  const t = Math.min(len, Math.max(0, snapAlong(t0)));
-  const foot = pointOnWall(w, t);
-  const n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
-  const side = (p[0] - foot[0]) * n[0] + (p[1] - foot[1]) * n[1] < 0 ? -1 : 1;
-  const out: Point = [n[0] * side, n[1] * side];
-  const half = (w.thickness ?? WALL_DEFAULTS.thickness) / 2;
-  return { at: [r6(foot[0] + out[0] * half), r6(foot[1] + out[1] * half)], rotation: rotationFacing(out), wall };
 }
 
 // ---------- icons ----------
