@@ -10,7 +10,7 @@ import { navigate, useApp, useAppStore } from './context';
 type Icon = typeof Sun;
 
 /** The fixed moods, in the order of a day. */
-export const MOODS: readonly { id: TimeOfDay; label: string; Icon: Icon }[] = [
+const MOODS: readonly { id: TimeOfDay; label: string; Icon: Icon }[] = [
   { id: 'sunrise', label: 'Sunrise', Icon: Sunrise },
   { id: 'afternoon', label: 'Afternoon', Icon: Sun },
   { id: 'sunset', label: 'Sunset', Icon: Sunset },

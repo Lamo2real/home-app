@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { HOME_ZOOM, roundCoord } from '../lib/geocode';
 
 /** OpenStreetMap's own tiles (allowed by the site's img-src). */
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 /** Plain text (a tiny link would be a sub-48 px target): the credit OpenStreetMap asks for. */
-export const TILE_ATTRIBUTION = '© OpenStreetMap contributors';
+const TILE_ATTRIBUTION = '© OpenStreetMap contributors';
 /** How far one arrow-key press moves the pin, in screen pixels. Shift moves further. */
 const NUDGE_PX = 6;
 

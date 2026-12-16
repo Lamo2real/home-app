@@ -22,7 +22,7 @@ import { QrCode } from './QrCode';
 export type Keeper = ReturnType<typeof useRoomKeeper>;
 
 /** What the photos are for. `shot`: where an added photo was taken from and aimed at, when that is known. */
-export type PhotoGoal =
+type PhotoGoal =
   | { kind: 'add'; shot?: Shot }
   | { kind: 'replace'; photo: RoomPhoto; number: number }
   | { kind: 'asks'; asks: RoomMissingPhoto[] };
@@ -173,7 +173,7 @@ export function TakePhotoButton(p: {
 const goalTitle = (g: PhotoGoal) => (g.kind === 'replace' ? `Replace photo ${g.number}` : g.kind === 'asks' ? 'Take this photo' : 'Add photos');
 
 /** The shots the phone shows for a goal. */
-export function phoneShots(goal: PhotoGoal, room: Pick<LayoutRoom, 'polygon'>): Shot[] {
+function phoneShots(goal: PhotoGoal, room: Pick<LayoutRoom, 'polygon'>): Shot[] {
   if (goal.kind === 'replace') return [againShot(goal.photo, room)];
   if (goal.kind === 'asks') return goal.asks.slice(0, 20).map((a) => missingShot(room, a));
   return [goal.shot ?? extraShot(room)];

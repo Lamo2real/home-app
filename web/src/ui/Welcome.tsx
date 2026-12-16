@@ -17,7 +17,7 @@ function session(): Storage | null {
 }
 
 /** Nudges off with ?nonudge=1, and under test automation unless the test asks with ?nudge=1. */
-export function useNudgesDisabled(): boolean {
+function useNudgesDisabled(): boolean {
   const [off] = useState(() => nudgesDisabled(
     typeof location === 'undefined' ? '' : location.search,
     typeof navigator !== 'undefined' && !!navigator.webdriver,

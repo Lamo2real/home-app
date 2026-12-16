@@ -21,7 +21,7 @@ import type { RoomJob } from './TourStep';
 const cm = (m: number) => m / 100;
 
 /** Said when an accepted wall, corner or opening could not be changed (the editor refused it). */
-export const CANT_CHANGE_TEXT = 'Lumen could not change that wall. Change it in the Plan.';
+const CANT_CHANGE_TEXT = 'Lumen could not change that wall. Change it in the Plan.';
 
 /**
  * Step 4 (docs/LAYOUT-IMPORT.md): the furniture and lamps Lumen saw, one room at a time. Everything

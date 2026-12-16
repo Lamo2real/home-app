@@ -49,7 +49,7 @@ export function retakeRoomId(search: string): string | null {
 }
 
 /** A room read started from the room's photos page, `/plan/import?room=<id>&job=<jobId>` (docs/ROOM-PHOTOS.md): no tour, straight to its result. */
-export function readJobId(search: string): string | null {
+function readJobId(search: string): string | null {
   const id = new URLSearchParams(search).get('job')?.trim();
   return id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
 }

@@ -26,7 +26,7 @@ import { GetAppChip } from './Welcome';
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
 
 /** Longer bridge names show as "Hue Bridge" in the top bar (the full name is in the chip's label). */
-export const BRIDGE_NAME_MAX = 18;
+const BRIDGE_NAME_MAX = 18;
 
 /** Pointer travel (px) before a press on a lamp in Arrange becomes a drag rather than a tap. */
 const DRAG_THRESHOLD = 4;
