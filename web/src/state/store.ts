@@ -749,7 +749,9 @@ export class Store {
     return l ? { on: l.on, brightness: l.brightness, mirek: l.mirek ?? undefined, xy: l.xy ?? undefined } : null;
   }
 
+  /** On to off or off to on. A lamp Hue can't reach is left alone, with the error sound (PRODUCT.md: never pretend). */
   toggleLight(id: string) {
+    if (this.light(id)?.reachable === false) { playSound('error'); return; }
     const t = this.intended(id);
     if (!t) return;
     const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, 30) };

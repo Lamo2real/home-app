@@ -38,6 +38,17 @@ describe('store: what plays where', () => {
     expect(played).toEqual(['success']);
   });
 
+  it('a lamp Hue can\'t reach is not switched: error, and nothing is sent', async () => {
+    const p = new FakeHue();
+    p.home.lights.find((l) => l.id === 'l1')!.reachable = false;
+    const { s } = await ready(p);
+    s.toggleLight('l1');
+    await flush();
+    expect(played).toEqual(['error']);
+    expect(p.calls.send ?? 0).toBe(0);
+    expect(s.get().pending.l1).toBeUndefined();
+  });
+
   it('a room switch, a scene and a time of day play success', async () => {
     const { s } = await ready();
     s.setRoomOn('r1', true);
