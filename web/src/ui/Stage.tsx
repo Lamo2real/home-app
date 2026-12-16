@@ -100,7 +100,6 @@ export function Stage({ visible }: { visible: boolean }) {
   const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
-  const state = useApp((s) => s);
 
   // ----- engine lifecycle -----
   useEffect(() => {
@@ -333,8 +332,9 @@ export function Stage({ visible }: { visible: boolean }) {
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
+  const lights = { home, pending, failed: failedLights };
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
-  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
+  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(lights, aimFixture.hueLightId) : null;
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
   const inBuilding = view === 'building';
   // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
@@ -399,7 +399,7 @@ export function Stage({ visible }: { visible: boolean }) {
         ))}
 
         {fixtures.map((f) => {
-          const v = f.hueLightId ? viewLight(state, f.hueLightId) : null;
+          const v = f.hueLightId ? viewLight(lights, f.hueLightId) : null;
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v && v.shown.on && v.light.reachable;
           const lit = ignite(f.id, on);

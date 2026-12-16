@@ -25,7 +25,7 @@ export type LightView = {
   color: string;           // CSS colour of the light as shown
 };
 
-export function viewLight(s: AppState, id: string): LightView | null {
+export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'>, id: string): LightView | null {
   const light = s.home?.lights.find((l) => l.id === id);
   if (!light) return null;
   const p: LightTarget | undefined = s.pending[id]?.target;
