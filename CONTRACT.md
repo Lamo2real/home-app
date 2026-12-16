@@ -184,7 +184,7 @@ Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gate
 
 Backend rules:
 - One household: every signed-in user shares home `default`. Users are created by the owner (no self sign-up).
-- Hue OAuth client id/secret live in Secrets Manager (`home-app/hue-client`, JSON `{ clientId, clientSecret, appId }`), set by the owner. Tokens and the application key live in `home-app/hue-tokens`, written only by the Lambda. Refresh the access token when it expires in under 1 hour.
+- Hue OAuth client id/secret live in Secrets Manager (`home-app/hue-client`, JSON `{ clientId, clientSecret, appId }`), set by the owner. Tokens and the application key live in `home-app/hue-tokens`, written by the API and daylight Lambdas. Refresh the access token when it expires in under 1 hour.
 - Be gentle with Hue: send commands one at a time, at most 10 per second, `grouped_light` counted the same. Retry a 429/503 once after 1 s.
 - Never log tokens, keys or the OAuth code.
 

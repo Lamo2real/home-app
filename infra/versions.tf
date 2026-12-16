@@ -18,7 +18,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      app       = "home-app"
+      app       = var.name
       managedBy = "terraform"
     }
   }
