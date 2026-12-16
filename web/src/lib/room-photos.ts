@@ -5,13 +5,13 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ImportInfo, KeepPhoto, RoomLastRead, RoomPhoto, RoomPhotos, RoomShotInfo } from './layoutImport';
-import { outOfReadsText } from './layoutImport';
+import { NO_PHOTOS_TEXT, outOfReadsText, PHOTOS_PER_ROOM, READS_PER_ROOM_PER_DAY, ROOM_BUSY_TEXT } from './layoutImport';
 import type { Wall } from '../../../shared/contract';
 import { distanceToWall, WALL_DEFAULTS, type Point } from './layout-edit';
 import { cutText, type Shot } from './shot-planner';
 
 /** Room ids that can keep photos (the API's rule): every id `newId` makes, and the demo's. */
-export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const roomPhotosSupported = (id: string | null | undefined): id is string => !!id && ROOM_ID.test(id);
 
 /** The room photos page. */
@@ -21,14 +21,10 @@ export function photosRoomId(search: string): string | null {
   return new URLSearchParams(search).get('room')?.trim() || null;
 }
 
-/** The most kept photos of one room, and in one read, when the API has not said. */
-export const PHOTOS_PER_ROOM = 150;
-/** The most reads of one room a day, when the API has not said. */
-export const READS_PER_ROOM_PER_DAY = 6;
 /** The longest "take this photo" text the API keeps with a photo. */
-export const ASK_CHARS = 160;
+const ASK_CHARS = 160;
 /** At or above this Lumen is sure (the review's "sure" line, docs/ROOM-PHOTOS.md). */
-export const EXACT_CONFIDENCE = 0.85;
+const EXACT_CONFIDENCE = 0.85;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const pt = (p: readonly number[]): [number, number] => [r3(p[0]!), r3(p[1]!)];
@@ -62,7 +58,7 @@ const time = (iso: string | null | undefined) => {
   return Number.isFinite(t) ? t : 0;
 };
 /** When the photo in a slot last changed. */
-export const changedAt = (p: Pick<RoomPhoto, 'takenAt' | 'replacedAt'>) => Math.max(time(p.takenAt), time(p.replacedAt));
+const changedAt = (p: Pick<RoomPhoto, 'takenAt' | 'replacedAt'>) => Math.max(time(p.takenAt), time(p.replacedAt));
 
 /** The asks of the last read that have a photo taken for them since (by its text): "You took this one". */
 export function askAnswered(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[], asks = lastRead?.missing ?? []): Set<string> {
@@ -105,8 +101,8 @@ export const readsLeft = (info: ImportInfo | null) => (info ? Math.max(0, info.l
 export function readState(rp: Pick<RoomPhotos, 'photos' | 'reading' | 'readsToday' | 'limits'> | null, info: ImportInfo | null): { can: boolean; why: string | null; left: number } {
   const left = readsLeft(info);
   const no = (why: string) => ({ can: false, why, left });
-  if (!rp || !rp.photos.length) return no('This room has no photos yet. Take some first.');
-  if (rp.reading) return no('Lumen is reading this room now. Wait for it to finish.');
+  if (!rp || !rp.photos.length) return no(NO_PHOTOS_TEXT);
+  if (rp.reading) return no(ROOM_BUSY_TEXT);
   if (!info) return no('Checking…');
   if (!info.aiConnected) return no("The AI isn't switched on in AWS yet.");
   if (left <= 0) return no(outOfReadsText(info.aiReadsResetAt));

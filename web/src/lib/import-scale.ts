@@ -11,7 +11,7 @@ export type ScaleLine = { a: Px; b: Px };
 /** The shortest line Lumen trusts, in image pixels: shorter and a pixel of error is too much. */
 export const MIN_LINE_PX = 20;
 /** The known length the owner may type, in cm: 10 cm .. 50 m (the longest wall the editor draws). */
-export const CM_RANGE = [10, 5000] as const;
+const CM_RANGE = [10, 5000] as const;
 
 export const lineLengthPx = (l: ScaleLine) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
 
@@ -72,7 +72,7 @@ export const imageSizeM = (widthPx: number, heightPx: number, cmPerPixel: number
 // ---------- the scale read from the plan (docs/LAYOUT-IMPORT.md "Scale from the plan") ----------
 
 /** The page sizes the API uses, in mm (over 10, at most 5000). */
-export const PAGE_MM_RANGE = [10, 5000] as const;
+const PAGE_MM_RANGE = [10, 5000] as const;
 const pageSideOk = (mm: number) => Number.isFinite(mm) && mm > PAGE_MM_RANGE[0] && mm <= PAGE_MM_RANGE[1];
 
 /**

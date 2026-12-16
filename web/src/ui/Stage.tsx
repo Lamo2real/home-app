@@ -5,7 +5,7 @@ import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
 import { readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
-import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
+import { furnitureLabel, furnitureSize } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
@@ -13,12 +13,13 @@ import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
-import { navigate, useApp, useAppStore, viewLight } from './context';
+import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
+import { matchesNow, PHONE_QUERY } from './media';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 
@@ -36,7 +37,7 @@ declare global {
 }
 
 /** A small phone with few cores: the engine's low quality path, and a smaller ground photo. */
-const lowEnd = () => matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
+const lowEnd = () => matchesNow(PHONE_QUERY) && (navigator.hardwareConcurrency ?? 8) < 6;
 
 /** A room name's pill size on screen, measured once per size of the window (read every frame). */
 const pillSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
@@ -100,7 +101,6 @@ export function Stage({ visible }: { visible: boolean }) {
   const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
-  const state = useApp((s) => s);
 
   // ----- engine lifecycle -----
   useEffect(() => {
@@ -252,7 +252,7 @@ export function Stage({ visible }: { visible: boolean }) {
     }
     // On a phone, lamps first, then room names: a name steps aside off a lamp dot or another name,
     // and hides when it can't, so two names never sit on top of each other. Wider screens have room.
-    const crowdCheck = window.innerWidth < 768;
+    const crowdCheck = matchesNow(PHONE_QUERY);
     const entries = [...hotspotRefs.current].sort(([a], [b]) => Number(a.startsWith('room:')) - Number(b.startsWith('room:')));
     const dots: { x: number; y: number }[] = [];
     const tags: { l: number; t: number; r: number; b: number }[] = [];
@@ -331,8 +331,9 @@ export function Stage({ visible }: { visible: boolean }) {
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
+  const lights = { home, pending, failed: failedLights };
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
-  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
+  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(lights, aimFixture.hueLightId) : null;
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
   const inBuilding = view === 'building';
   // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
@@ -397,7 +398,7 @@ export function Stage({ visible }: { visible: boolean }) {
         ))}
 
         {fixtures.map((f) => {
-          const v = f.hueLightId ? viewLight(state, f.hueLightId) : null;
+          const v = f.hueLightId ? viewLight(lights, f.hueLightId) : null;
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v && v.shown.on && v.light.reachable;
           const lit = ignite(f.id, on);
@@ -583,18 +584,14 @@ export function Stage({ visible }: { visible: boolean }) {
 function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const store = useAppStore();
   const f = useApp((s) => s.layout.furniture.find((x) => x.id === id));
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useEscape(onClose);
   if (!f) return null;
-  const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const size = furnitureSize(f);
   const max = LIMITS.size * 100;
   const resize = (i: 0 | 1 | 2) => (v: number, o: { coalesceKey?: string }) => store.editLayout((l) => {
     const cur = l.furniture.find((x) => x.id === id);
     if (!cur) return l;
-    const s = [...(cur.size ?? catalogItem(cur.kind)?.size ?? UNKNOWN_FURNITURE_SIZE)] as [number, number, number];
+    const s = [...furnitureSize(cur)] as [number, number, number];
     s[i] = v;
     return resizeFurniture(l, id, s);
   }, o);

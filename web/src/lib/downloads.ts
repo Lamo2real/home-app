@@ -5,6 +5,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { sessionStore } from './storage';
 import { timed } from './timeout';
 
 export const RELEASE_TAG = 'desktop-latest';
@@ -19,7 +20,7 @@ export const DESKTOP_FILES = {
 } as const;
 
 export type DesktopOS = 'mac' | 'windows' | 'linux';
-export const DESKTOP_OSES: readonly DesktopOS[] = ['mac', 'windows', 'linux'];
+const DESKTOP_OSES: readonly DesktopOS[] = ['mac', 'windows', 'linux'];
 
 export const downloadUrl = (file: string) => `${RELEASE_BASE}/${file}`;
 
@@ -54,7 +55,7 @@ export const RELEASE_CHECK_KEY = 'lumen.release.check';
 export const RELEASE_CHECK_TTL = 10 * 60 * 1000;
 /** A "not yet" is remembered for a minute only, so the button shows soon after the first release is up. */
 export const RELEASE_MISSING_TTL = 60 * 1000;
-export const RELEASE_CHECK_TIMEOUT = 5000;
+const RELEASE_CHECK_TIMEOUT = 5000;
 
 /** 'checking' only until the first answer; then the release is there, not there yet, or unknown. */
 export type Release = 'checking' | 'ready' | 'missing' | 'unknown';
@@ -109,7 +110,7 @@ function cachedEntry(store: Store | null, now: number): CacheEntry | null {
 
 /** Ask GitHub whether the `desktop-latest` release exists. Never throws. */
 export async function checkRelease(
-  fetchFn: typeof fetch = fetch, store: Store | null = session(), now = Date.now(), timeout = RELEASE_CHECK_TIMEOUT,
+  fetchFn: typeof fetch = fetch, store: Store | null = sessionStore(), now = Date.now(), timeout = RELEASE_CHECK_TIMEOUT,
 ): Promise<Exclude<Release, 'checking'>> {
   const cached = cachedRelease(store, now);
   if (cached) return cached;
@@ -129,10 +130,6 @@ export async function checkRelease(
   return state;
 }
 
-function session(): Store | null {
-  try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; }
-}
-
 // One check per page load, shared by every button on it.
 let release: Release = 'checking';
 let pending: Promise<unknown> | null = null;
@@ -142,10 +139,10 @@ let releaseInfo: ReleaseInfo | null = null;
 
 function startCheck(): void {
   if (pending || release !== 'checking') return;
-  const cached = cachedEntry(session(), Date.now());
+  const cached = cachedEntry(sessionStore(), Date.now());
   if (cached) { release = cached.state; releaseInfo = infoOf(cached); return; }
   pending = checkRelease().then((s) => {
-    release = s; releaseInfo = cachedReleaseInfo(session()); pending = null; listeners.forEach((l) => l());
+    release = s; releaseInfo = cachedReleaseInfo(sessionStore()); pending = null; listeners.forEach((l) => l());
   });
 }
 

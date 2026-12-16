@@ -1,5 +1,5 @@
 /** The light types and furniture catalogue (docs/LIGHT-TYPES.md "The types", docs/LAYOUT-EDITOR.md). */
-import type { Fixture, FixtureKind, LayoutRoom, RoomArchetype, Shade, ShadeStyle } from '../../../shared/contract';
+import type { Fixture, FixtureKind, Furniture, LayoutRoom, RoomArchetype, Shade, ShadeStyle } from '../../../shared/contract';
 
 /** Groups the catalogue is shown in. */
 export type FurnitureCategory = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'office' | 'bathroom' | 'storage' | 'decor';
@@ -68,6 +68,10 @@ export const UNKNOWN_FURNITURE_SIZE: [number, number, number] = [0.6, 0.6, 0.6];
 export function catalogItem(kind: string): CatalogItem | undefined {
   return BY_KIND.get(kind);
 }
+
+/** A piece's size in metres: its own, else its kind's, else the plain block's. */
+export const furnitureSize = (f: Pick<Furniture, 'kind' | 'size'>): [number, number, number] =>
+  f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
 
 /** Label for any furniture kind, including ones outside the catalogue. */
 export function furnitureLabel(kind: string): string {

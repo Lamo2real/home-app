@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent,
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
   ARCHETYPES, carriesShade, catalogItem, fieldApplies, FIXTURE_RANGES, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
-  FURNITURE_CATEGORIES, furnitureLabel, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
-  UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind, type FurnitureCategory,
+  FURNITURE_CATEGORIES, furnitureLabel, furnitureSize, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
+  type FixtureField, type FloorKind, type FurnitureCategory,
 } from '../../lib/catalog';
 import {
   addOpeningFitted, addShade, changeFixtureKind, distance, DOOR_DEFAULTS, insertVertex, isRectRoom, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
@@ -477,7 +477,7 @@ function RoomInspector(p: Props & { id: string }) {
 const retakeUrl = (roomId: string) => `/plan/import?room=${encodeURIComponent(roomId)}`;
 
 const cmSize = (f: { kind: string; size?: [number, number, number] }) => {
-  const s = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const s = furnitureSize(f);
   return `${cm(s[0])} × ${cm(s[2])} cm`;
 };
 
@@ -492,9 +492,9 @@ function FurnitureInspector(p: Props & { id: string }) {
   const f = p.layout.furniture.find((x) => x.id === p.id);
   if (!f) return null;
   const id = f.id;
-  const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const size = furnitureSize(f);
   const cur = (l: HomeLayout) => l.furniture.find((x) => x.id === id)!;
-  const sizeOf = (l: HomeLayout) => cur(l).size ?? catalogItem(cur(l).kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const sizeOf = (l: HomeLayout) => furnitureSize(cur(l));
   const kinds = FURNITURE_CATALOG.map((c) => ({ value: c.kind, label: c.label }));
   if (!catalogItem(f.kind)) kinds.unshift({ value: f.kind, label: furnitureLabel(f.kind) });
   return (

@@ -16,7 +16,7 @@
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
 import type { RoomMissingPhoto, RoomPhoto } from './layoutImport';
 import { archetypeLabel } from './catalog';
-import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, wallLength, type Point } from './layout-edit';
+import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 
 /** `extra`: one the owner added ("Add another photo of this room"); it never goes to the API's tour. */
 export type ShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
@@ -31,16 +31,16 @@ export type Shot = {
 };
 
 /** How far in from a corner or doorway to stand, metres. */
-export const STAND_IN = 0.4;
+const STAND_IN = 0.4;
 /** How far from a wall to stand for its close-up, metres (less in a narrow room). */
-export const CLOSE_UP = 1;
+const CLOSE_UP = 1;
 /** Walls shorter than this get no close-up or across-the-room photo (m). */
-export const SHORT_WALL = 0.8;
+const SHORT_WALL = 0.8;
 /** Walls at least this long get two more close-ups, one at each end (m). */
-export const LONG_WALL = 3.5;
+const LONG_WALL = 3.5;
 /** Floor areas (m²) where a room gets more photos: below 6 → 6, 10 → 8, 20 → 10, 35 → 12, else 14. */
-export const SMALL_ROOM = 6;
-export const LARGE_ROOM = 20;
+const SMALL_ROOM = 6;
+const LARGE_ROOM = 20;
 /** At most this many photos in one scan (the API's photosPerScan). */
 export const MAX_PHOTOS = 1000;
 /** At most this many photos in one room read (the API's photosPerRoomRead), when the API has not said. */
@@ -114,7 +114,7 @@ export function doorwayFor(layout: HomeLayout, room: LayoutRoom): Point | null {
     for (const o of w.openings ?? []) {
       if (o.kind !== 'door') continue;
       const at = pointOnWall(w, o.at);
-      const near = edgeDistance(at, room.polygon) <= (w.thickness ?? 0.12) / 2 + 0.15;
+      const near = edgeDistance(at, room.polygon) <= (w.thickness ?? WALL_DEFAULTS.thickness) / 2 + 0.15;
       if (!near) continue;
       const d = distance(at, c);
       if (!best || d < best.d) best = { p: at, d };
@@ -350,7 +350,7 @@ export function planRoomTour(layout: HomeLayout, roomId: string, max: number): R
 export const headingDeg = (s: Shot) => (Math.atan2(s.look[1] - s.stand[1], s.look[0] - s.stand[0]) * 180) / Math.PI;
 
 /** The longest shot text the API takes (RoomShotInfo.text). */
-export const SHOT_TEXT_CHARS = 200;
+const SHOT_TEXT_CHARS = 200;
 
 /** `text` cut to `max` characters at the last space, with "…" (never cut mid-word when it can be helped). */
 export function cutText(text: string, max = SHOT_TEXT_CHARS): string {

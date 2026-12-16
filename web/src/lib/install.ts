@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import type { DesktopOS } from './downloads';
 import { playSound } from './sound';
+import { readItem, writeItem } from './storage';
 
 export type OS = 'windows' | 'mac' | 'linux' | 'chromeos' | 'iphone' | 'ipad' | 'android' | 'unknown';
 export type Browser = 'chrome' | 'edge' | 'firefox' | 'safari' | 'opera' | 'brave' | 'vivaldi' | 'samsung' | 'other';
@@ -185,9 +186,7 @@ export function desktopAppName(shell: DesktopShell, fallback: OS): string {
 }
 
 function currentShell(): DesktopShell | null {
-  if (typeof navigator === 'undefined') return null;
-  const injected = typeof window === 'undefined' ? undefined : window.__LUMEN_DESKTOP__;
-  return detectDesktopShell(navigator.userAgent ?? '', injected);
+  return detectDesktopShell(navigator.userAgent ?? '', window.__LUMEN_DESKTOP__);
 }
 
 /** A download of the desktop app from this browser: `lumen.install.downloaded` = { os, at }. */
@@ -244,26 +243,20 @@ const APP_MODES = ['standalone', 'window-controls-overlay', 'minimal-ui'];
 const FULLSCREEN = 'fullscreen';
 const DISPLAY_MODES = [...APP_MODES, FULLSCREEN];
 
-function storage(): Storage | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
-
 /** Evidence apart from the window itself: the stored flag, `appinstalled`, or getInstalledRelatedApps. */
 let known = false;
 
 function runningInstalled(): boolean {
-  if (typeof window === 'undefined') return false;
   if (currentShell()) return true;
   if ((navigator as { standalone?: boolean }).standalone) return true;
   if (typeof matchMedia !== 'function') return false;
   if (APP_MODES.some((m) => matchMedia(`(display-mode: ${m})`).matches)) return true;
   if (!matchMedia(`(display-mode: ${FULLSCREEN})`).matches) return false;
-  const pageFullscreen = typeof document !== 'undefined' && !!document.fullscreenElement;
+  const pageFullscreen = !!document.fullscreenElement;
   return known && !pageFullscreen;
 }
 
 function currentPlatform(): Platform {
-  if (typeof navigator === 'undefined') return { os: 'unknown', browser: 'other', canInstall: 'unsupported' };
   const uaData = (navigator as { userAgentData?: UAData }).userAgentData;
   return detectPlatform(navigator.userAgent, uaData, navigator.maxTouchPoints ?? 0);
 }
@@ -299,10 +292,10 @@ function installedNow() {
 }
 
 function markInstalled() {
-  storage()?.setItem(INSTALLED_KEY, '1');
+  writeItem(INSTALLED_KEY, '1');
   deferred = null;
   known = true;
-  const fresh = !storage()?.getItem(NOTE_KEY);
+  const fresh = !readItem(NOTE_KEY);
   set({ running: runningInstalled(), canPrompt: false, installedNote: fresh });
 }
 
@@ -311,9 +304,9 @@ function markInstalled() {
  * early `beforeinstallprompt` is not missed. Safe to call again (it only starts once).
  */
 export function startInstallCapture(): void {
-  if (started || typeof window === 'undefined') return;
+  if (started) return;
   started = true;
-  known = storage()?.getItem(INSTALLED_KEY) === '1';
+  known = readItem(INSTALLED_KEY) === '1';
   const running = runningInstalled();
   snap = {
     installed: running || known,
@@ -321,9 +314,9 @@ export function startInstallCapture(): void {
     platform: currentPlatform(),
     canPrompt: false,
     dismissed: false,
-    installedNote: known && !running && !storage()?.getItem(NOTE_KEY),
+    installedNote: known && !running && !readItem(NOTE_KEY),
     desktop: currentShell(),
-    downloaded: readDownloaded(storage()?.getItem(DOWNLOADED_KEY) ?? null),
+    downloaded: readDownloaded(readItem(DOWNLOADED_KEY)),
     justInstalled: false,
   };
 
@@ -331,7 +324,7 @@ export function startInstallCapture(): void {
     e.preventDefault(); // keep the mini-infobar away; Lumen shows its own button
     deferred = e as BeforeInstallPromptEvent;
     // The browser only offers this when Lumen is not installed, so an old flag is stale (it was removed).
-    if (storage()?.getItem(INSTALLED_KEY)) storage()?.removeItem(INSTALLED_KEY);
+    writeItem(INSTALLED_KEY, null);
     known = false;
     set({ canPrompt: true, running: runningInstalled(), installedNote: false });
   });
@@ -343,7 +336,7 @@ export function startInstallCapture(): void {
       matchMedia(`(display-mode: ${m})`).addEventListener?.('change', recheck);
     }
   }
-  document.addEventListener?.('fullscreenchange', recheck);
+  document.addEventListener('fullscreenchange', recheck);
 
   // Chromium can say whether this very app is installed (the manifest lists itself in related_applications).
   const related = (navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
@@ -370,7 +363,7 @@ export async function promptInstall(): Promise<PromptResult> {
 /** The owner clicked a desktop download: remember it, so the nudges stop on this browser. */
 export function markDownloaded(os: DesktopOS, now = Date.now()): void {
   const d: Downloaded = { os, at: now };
-  try { storage()?.setItem(DOWNLOADED_KEY, JSON.stringify(d)); } catch { /* private mode: only this visit */ }
+  writeItem(DOWNLOADED_KEY, JSON.stringify(d));
   set({ downloaded: d });
 }
 
@@ -381,7 +374,7 @@ export function clearJustInstalled(): void {
 
 /** The quiet "Lumen is installed" line has been shown; it won't come back after this visit. */
 export function noteInstalledSeen(): void {
-  storage()?.setItem(NOTE_KEY, '1');
+  writeItem(NOTE_KEY, '1');
 }
 
 export function getInstallSnapshot(): InstallSnapshot {

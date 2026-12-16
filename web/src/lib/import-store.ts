@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from 'react';
 import type { HomeLayout } from '../../../shared/contract';
 import type { ImportApi } from './layoutImport';
+import { writeItem } from './storage';
 
 type UnderlayImage = { src: string; widthPx: number; heightPx: number; cmPerPx: number };
 /**
@@ -73,7 +74,7 @@ export function setUnderlayPrefs(patch: Partial<UnderlayPrefs>) {
     opacity: clampOpacity(patch.opacity ?? state.prefs.opacity),
     offset: cleanOffset(patch.offset ?? state.prefs.offset),
   };
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode: this visit only */ }
+  writeItem(PREFS_KEY, JSON.stringify(prefs));
   set({ prefs });
 }
 
@@ -150,11 +151,11 @@ export async function removeUnderlay(api: ImportApi | null): Promise<void> {
 /** Keeps the layout the home had before an import ("Undo / go back to my old layout"). */
 export function keepBackup(layout: HomeLayout) {
   const backup = { layout: structuredClone(layout), savedAt: Date.now() };
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify(backup)); } catch { /* too big or private mode: undo history still has it */ }
+  writeItem(BACKUP_KEY, JSON.stringify(backup)); // too big or private mode: undo history still has it
   set({ backup });
 }
 
 export function forgetBackup() {
-  try { localStorage.removeItem(BACKUP_KEY); } catch { /* nothing kept */ }
+  writeItem(BACKUP_KEY, null);
   set({ backup: null });
 }

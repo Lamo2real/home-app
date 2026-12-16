@@ -19,7 +19,7 @@ export const DIRECT_SUN_MIN = 20;
  * Apparent altitude (degrees) of the sun's centre at sunrise and sunset as sunTimes defines them
  * (upper rim on the horizon, geometric -0.833° plus NOAA refraction): from here on its disc shows.
  */
-export const RIM_ALTITUDE = -0.44;
+const RIM_ALTITUDE = -0.44;
 /** Below this the sun's centre is "on the horizon" in the readout rather than "0° high". */
 const ON_HORIZON = 0.5;
 
@@ -70,11 +70,6 @@ export function clock(d: Date, locale?: string, timeZone?: string): string {
   const twelve = cycle === 'h11' || cycle === 'h12';
   return d.toLocaleTimeString(locale, { hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', timeZone });
 }
-
-const compassWords: Record<CompassPoint, string> = {
-  north: 'north', 'north-east': 'north-east', east: 'east', 'south-east': 'south-east',
-  south: 'south', 'south-west': 'south-west', west: 'west', 'north-west': 'north-west',
-};
 
 function nextSunrise(now: Date, site: Site): Date | null {
   for (let i = 0; i < 3; i++) {
@@ -151,8 +146,8 @@ export function liveView(site: Site, sky: SkyResponse | null, now: Date, opts: {
   if (up) {
     if (direct) {
       const where = sun.altitudeDeg < ON_HORIZON
-        ? `sun on the horizon in the ${compassWords[compass]}`
-        : `sun ${Math.max(1, Math.round(sun.altitudeDeg))}° high in the ${compassWords[compass]}`;
+        ? `sun on the horizon in the ${compass}`
+        : `sun ${Math.max(1, Math.round(sun.altitudeDeg))}° high in the ${compass}`;
       const parts = [
         ...(cond ? [cond] : []),
         where,
@@ -186,7 +181,7 @@ export function liveView(site: Site, sky: SkyResponse | null, now: Date, opts: {
 
 /** "24° high, south-west" for the detail card; "on the horizon, east" within half a degree; "6° below the horizon" when down. */
 export function describeSun(sun: SunPosition): string {
-  const where = compassWords[compassName(sun.azimuthDeg)];
+  const where = compassName(sun.azimuthDeg);
   if (Math.abs(sun.altitudeDeg) < ON_HORIZON) return `on the horizon, ${where}`;
   return sun.altitudeDeg > 0
     ? `${Math.round(sun.altitudeDeg)}° high, ${where}`

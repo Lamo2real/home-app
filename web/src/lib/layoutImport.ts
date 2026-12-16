@@ -8,9 +8,10 @@
  * windows are docs/WINDOW-VIEWS.md, CONTRACT.md v1.12.
  */
 import type { AllWindowViews, FixtureKind, RoomArchetype, WindowViewAngle, WindowViews, WindowViewTime } from '../../../shared/contract';
-import { ProviderError, type Provider } from '../providers/types';
+import { errorCode, hasCode, NETWORK_TEXT, networkError, ProviderError, shortMessage, type Provider } from '../providers/types';
 import { blobBytes } from './import-image';
-import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
+import { readItem, writeItem } from './storage';
+import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed, TIMEOUT_TEXT } from './timeout';
 
 // ---------- types (mirroring the API section) ----------
 
@@ -302,18 +303,7 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
     // must not wait for ever.
     uploadUrls: async (scanId, files) => (await timed(API_TIMEOUT_MS, (signal) =>
       api.request<{ uploads: UploadTicket[] }>('POST', `/import/scans/${enc(scanId)}/uploads`, { files }, { signal }))).uploads,
-    async upload(ticket, body) {
-      // Sent as bytes, not a Blob: the size is part of the signature, and every engine sends bytes as they are.
-      const bytes = await blobBytes(body);
-      const res = await timed(PUT_TIMEOUT_MS, async (signal) => {
-        try {
-          return await put(ticket.url, { method: ticket.method ?? 'PUT', headers: ticket.headers, body: bytes as BodyInit, signal });
-        } catch {
-          throw new ProviderError('network', 'No connection. Check your internet and try again.');
-        }
-      });
-      if (!res.ok) throw new ProviderError('upload_failed', 'The picture did not upload. Try again.', res.status);
-    },
+    upload: (ticket, body) => putTicket(put, ticket, body, 'The picture did not upload. Try again.'),
     planRead: async (scanId, photoId, opts = {}) =>
       (await api.request<{ job: Job<PlanResult> }>('POST', `/import/scans/${enc(scanId)}/plan-read`, {
         photoId, ...(opts.scale ? { scale: opts.scale } : {}), ...(opts.page ? { page: opts.page } : {}),
@@ -344,6 +334,22 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
   };
 }
 
+/**
+ * Sends one picture to its presigned upload link, with a time limit. Sent as bytes, not a Blob: the size is part
+ * of the signature, and every engine sends bytes as they are. `failText` is said when the store turns it down.
+ */
+export async function putTicket(put: typeof fetch, ticket: Pick<UploadTicket, 'url' | 'method' | 'headers'>, blob: Blob, failText: string): Promise<void> {
+  const bytes = await blobBytes(blob);
+  const res = await timed(PUT_TIMEOUT_MS, async (signal) => {
+    try {
+      return await put(ticket.url, { method: ticket.method ?? 'PUT', headers: ticket.headers, body: bytes as BodyInit, signal });
+    } catch {
+      throw networkError();
+    }
+  });
+  if (!res.ok) throw new ProviderError('upload_failed', failText, res.status);
+}
+
 // ---------- helpers the screens share ----------
 
 /**
@@ -366,7 +372,7 @@ export async function waitForJob<R extends PlanResult | RoomResult>(
       opts.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new ProviderError('cancelled', 'Stopped.')); }, { once: true });
     });
     if (opts.signal?.aborted) throw new ProviderError('cancelled', 'Stopped.');
-    if (Date.now() > deadline) throw new ProviderError('timeout', 'This is taking too long. Try again.');
+    if (Date.now() > deadline) throw new ProviderError('timeout', TIMEOUT_TEXT);
     cur = await api.job<R>(cur.id);
     opts.onUpdate?.(cur);
   }
@@ -391,29 +397,38 @@ export const outOfReadsText = (resetAt?: string | null, now?: Date) => `You've u
 /** True when the overview says today's AI reads are used up. */
 export const outOfReads = (info: ImportInfo | null) => !!info && info.aiReadsToday >= info.limits.aiReadsPerDay;
 
+/** The most kept photos of one room, and in one read, when the API has not said (docs/ROOM-PHOTOS.md). */
+export const PHOTOS_PER_ROOM = 150;
+/** The most reads of one room a day, when the API has not said. */
+export const READS_PER_ROOM_PER_DAY = 6;
+/** The most reads of one plan picture in a scan (the API's planReadsPerScan). */
+const PLAN_READS_PER_SCAN = 3;
+/** Said while a read of the room is running. */
+export const ROOM_BUSY_TEXT = 'Lumen is reading this room now. Wait for it to finish.';
+/** Said when a room has no kept photos to read. */
+export const NO_PHOTOS_TEXT = 'This room has no photos yet. Take some first.';
+
 /**
  * One plain sentence for an import error code (the API's own message is used when it has one). Codes that end a
  * read (a job's `error.code`) say why, so the owner is not left guessing. A read that fails never counts toward the
  * day's AI reads.
  */
 export function importErrorText(e: unknown, opts: { resetAt?: string | null } = {}): string {
-  const code = (e as { code?: string } | null)?.code;
-  const raw = (e as { message?: string } | null)?.message;
   // The API's sentence, when it sent a usable one (one code can mean more than one thing, like room_busy).
-  const said = (fallback: string) => (raw && raw.length < 160 ? raw : fallback);
-  switch (code) {
+  const said = (fallback: string) => shortMessage(e, fallback);
+  switch (errorCode(e)) {
     case 'ai_not_connected': return "The AI isn't switched on in AWS yet. You can still trace your plan by hand.";
     case 'daily_limit': return outOfReadsText(opts.resetAt);
     case 'room_read_limit': return 'Lumen has looked at enough rooms for this scan. Add the rest in the Plan.';
-    case 'plan_read_limit': return 'Lumen has read this plan 3 times already. Try again to start fresh.';
+    case 'plan_read_limit': return `Lumen has read this plan ${PLAN_READS_PER_SCAN} times already. Try again to start fresh.`;
     case 'plan_limit': return 'That is all the plan pictures one scan can take. Try again to start fresh.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
     // Room photos (docs/ROOM-PHOTOS.md).
-    case 'room_photo_limit': return 'This room has 150 photos. Delete some first.';
-    case 'room_busy': return said('Lumen is reading this room now. Wait for it to finish.');
-    case 'no_photos': return 'This room has no photos yet. Take some first.';
-    case 'room_daily_limit': return 'Lumen has read this room 6 times today. Try again tomorrow.';
+    case 'room_photo_limit': return `This room has ${PHOTOS_PER_ROOM} photos. Delete some first.`;
+    case 'room_busy': return said(ROOM_BUSY_TEXT);
+    case 'no_photos': return NO_PHOTOS_TEXT;
+    case 'room_daily_limit': return `Lumen has read this room ${READS_PER_ROOM_PER_DAY} times today. Try again tomorrow.`;
     case 'not_jpeg': return 'That photo could not be used. Take it again.';
     case 'window_busy': return 'Someone else is changing these photos. Try again.';
     // Why a read failed (the job's error code).
@@ -426,8 +441,8 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'worker_unavailable': return 'Lumen could not start reading. Try again.';
     case 'worker_timeout': return 'Reading stopped before it finished. Try again.';
     case 'internal_error': return 'Something went wrong while reading. Try again.';
-    case 'timeout': return 'This is taking too long. Try again.';
-    case 'network': return 'No connection. Check your internet and try again.';
+    case 'timeout': return TIMEOUT_TEXT;
+    case 'network': return NETWORK_TEXT;
     default: return said('Something went wrong. Try again.');
   }
 }
@@ -439,21 +454,12 @@ export const SCAN_KEY = 'lumen.import.scan';
 const SCAN_ID = /^s_[A-Za-z0-9]{1,32}$/;
 
 function storedScan(): string | null {
-  try {
-    const v = sessionStorage.getItem(SCAN_KEY);
-    return v && SCAN_ID.test(v) ? v : null;
-  } catch { return null; }
+  const v = readItem(SCAN_KEY, 'session');
+  return v && SCAN_ID.test(v) ? v : null;
 }
 
-function storeScan(id: string | null) {
-  try {
-    if (id) sessionStorage.setItem(SCAN_KEY, id);
-    else sessionStorage.removeItem(SCAN_KEY);
-  } catch { /* private mode: the scan lives as long as the page */ }
-}
-
-/** True when `e` is an API error with this code. */
-export const hasCode = (e: unknown, code: string) => (e as { code?: string } | null)?.code === code;
+/** Private mode: the scan lives as long as the page. */
+const storeScan = (id: string | null) => writeItem(SCAN_KEY, id || null, 'session');
 
 /** True for the API's "that scan is gone" (expired after 30 days, or never existed). */
 export const isNoScan = (e: unknown) => hasCode(e, 'no_scan');

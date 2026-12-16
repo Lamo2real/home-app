@@ -1,6 +1,7 @@
 import { Laptop, Smartphone } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { importErrorText } from '../../lib/layoutImport';
+import { hasCode } from '../../providers/types';
 import {
   browserWantsPhone, pairingApiFor, phoneProgress, phoneTourBody, roomsToRead, snapUrl, type PairingApi, type PairingView,
 } from '../../lib/phone-pairing';
@@ -94,7 +95,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
         const v = await api.get(scan.current);
         if (live) setView(v);
       } catch (e) {
-        if (live && (e as { code?: string }).code === 'no_pairing') { setStopped(true); setCode(null); }
+        if (live && hasCode(e, 'no_pairing')) { setStopped(true); setCode(null); }
       }
     };
     const t = setInterval(() => { void tick(); }, POLL_MS);

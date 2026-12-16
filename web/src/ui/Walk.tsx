@@ -8,20 +8,10 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import type { House } from '../engine';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
 import { navigate } from './context';
+import { COARSE_QUERY, useMediaQuery } from './media';
 
 /** A finger or a pen, not a mouse: the stick shows and the words say "drag". */
-export function useCoarsePointer(): boolean {
-  const query = '(pointer: coarse)';
-  const [coarse, setCoarse] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const m = matchMedia(query);
-    const on = () => setCoarse(m.matches);
-    m.addEventListener?.('change', on);
-    return () => m.removeEventListener?.('change', on);
-  }, []);
-  return coarse;
-}
+export const useCoarsePointer = () => useMediaQuery(COARSE_QUERY);
 
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;

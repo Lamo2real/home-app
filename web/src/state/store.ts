@@ -21,6 +21,7 @@ import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 import { playSound } from '../lib/sound';
+import { readItem, writeItem } from '../lib/storage';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
 type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
@@ -82,6 +83,16 @@ const BUSY_HINT_MAX_MS = 5 * 60_000;
 /** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
 const BUSY_RETRY_FIRST_MS = 3000;
 const BUSY_RETRY_MAX_MS = 60_000;
+/** A lamp or room switched on comes on at least this bright (0..100), so "on" is never dark. */
+const MIN_ON_BRIGHTNESS = 30;
+/** Fades, ms: one lamp switched, a slider move, a whole room switched. */
+const TOGGLE_TRANSITION_MS = 300;
+const SLIDER_TRANSITION_MS = 200;
+const ROOM_TRANSITION_MS = 400;
+/** Slider moves are sent at most this often. */
+const SLIDER_THROTTLE_MS = 150;
+/** Layout edits are saved this long after the last one. */
+const SAVE_DEBOUNCE_MS = 800;
 
 /** Hue (or the API on its behalf) said "too many requests". */
 function isRateLimited(e: unknown): boolean {
@@ -174,31 +185,18 @@ const TIMES_OF_DAY: readonly TimeOfDay[] = ['sunrise', 'afternoon', 'sunset', 'b
 
 /** The sky choice kept on this device: Live, a fixed mood, or nothing chosen yet. */
 export function readSkyPref(): { pref: SkyPref; timeOfDay: TimeOfDay | null } {
-  try {
-    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(SKY_PREF_KEY);
-    if (v === 'live') return { pref: 'live', timeOfDay: null };
-    if (TIMES_OF_DAY.includes(v as TimeOfDay)) return { pref: 'preset', timeOfDay: v as TimeOfDay };
-  } catch { /* unreadable: nothing chosen */ }
+  const v = readItem(SKY_PREF_KEY);
+  if (v === 'live') return { pref: 'live', timeOfDay: null };
+  if (TIMES_OF_DAY.includes(v as TimeOfDay)) return { pref: 'preset', timeOfDay: v as TimeOfDay };
   return { pref: null, timeOfDay: null };
 }
 
-function writeSkyPref(v: 'live' | TimeOfDay) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(SKY_PREF_KEY, v);
-  } catch { /* private mode: kept for this session only */ }
-}
+const writeSkyPref = (v: 'live' | TimeOfDay) => writeItem(SKY_PREF_KEY, v);
 /** localStorage prefix of "north was confirmed", per home (the signed-in account, or the demo). */
 export const NORTH_SET_KEY = 'lumen.northSet';
 
-function readFlag(key: string): boolean {
-  try { return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1'; } catch { return false; }
-}
-function writeFlag(key: string, on: boolean) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key);
-  } catch { /* private mode: kept for this session only */ }
-}
+const readFlag = (key: string) => readItem(key) === '1';
+const writeFlag = (key: string, on: boolean) => writeItem(key, on ? '1' : null);
 
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 const OFFERED_KEY = 'lumen.hue.offered';
@@ -237,6 +235,21 @@ function canon(v: unknown): string {
 type Keyed = { id: string };
 
 /**
+ * `there` (the server's copy of one item) with every field this device changed since `was` set to `mine`'s value,
+ * field by field: a field not changed here keeps the server's value. `skip` leaves a field to the caller.
+ */
+function applyLocalChanges<T extends object>(there: T, was: T | undefined, mine: T, skip?: (key: string) => boolean): T {
+  const out = { ...there } as Record<string, unknown>;
+  const m = mine as Record<string, unknown>;
+  const w = (was ?? {}) as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(w), ...Object.keys(m)])) {
+    if (skip?.(key) || canon(m[key]) === canon(w[key])) continue;
+    if (m[key] === undefined) delete out[key]; else out[key] = structuredClone(m[key]);
+  }
+  return out as T;
+}
+
+/**
  * Three-way merge of one id'd collection: what `local` deleted, added or changed since `base`
  * is applied to `next` (the server's copy), field by field, so the other device's edits to other
  * fields and other items survive. An item the other device deleted stays deleted, even if it
@@ -256,15 +269,8 @@ function mergeById<T extends Keyed>(
     if (before && canon(before) === canon(item)) continue; // untouched here
     const i = items.findIndex((x) => x.id === item.id);
     if (i >= 0) {
-      const there = { ...items[i]! } as Record<string, unknown>;
-      const mine = item as unknown as Record<string, unknown>;
-      const was = (before ?? {}) as Record<string, unknown>;
-      for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
-        if (opts.skipField?.(key) || canon(mine[key]) === canon(was[key])) continue;
-        if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
-      }
       items = items.slice();
-      items[i] = there as unknown as T;
+      items[i] = applyLocalChanges(items[i]!, before, item, opts.skipField);
       changed.push({ item, before });
     } else if (!before) {
       const copy = structuredClone(item);
@@ -340,14 +346,7 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
     usedNext.add(at);
     const j = changedTo.get(i);
     if (j === undefined) { out[at] = null; return; } // deleted here
-    const there = { ...next[at]! } as Record<string, unknown>;
-    const mine = local[j]! as unknown as Record<string, unknown>;
-    const was = bw as unknown as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
-      if (canon(mine[key]) === canon(was[key])) continue; // not changed here: the server's value stands
-      if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
-    }
-    out[at] = there as unknown as Wall;
+    out[at] = applyLocalChanges(next[at]!, bw, local[j]!);
   });
   const result = out.filter((w): w is Wall => w !== null);
   for (const j of added) if (!pairedLocal.has(j)) result.push(structuredClone(local[j]!));
@@ -378,12 +377,12 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     if (local.site && !fresh.site) next.site = structuredClone(local.site);
     if (local.building && !fresh.building) next.building = structuredClone(local.building);
   }
-  if (local.walls || fresh.walls) next.walls = mergeWalls(base?.walls, local.walls ?? [], next.walls ?? []);
-  if (local.furniture || fresh.furniture) next.furniture = mergeById(base?.furniture, local.furniture ?? [], next.furniture ?? []).items;
+  next.walls = mergeWalls(base?.walls, local.walls, next.walls);
+  next.furniture = mergeById(base?.furniture, local.furniture, next.furniture).items;
 
   // Lamps: links are applied after every other change, and only to a light no other lamp shows.
   // A lamp added here always joins (with its exact place); its link follows below, if the light is free.
-  const fixtures = mergeById(base?.fixtures, local.fixtures ?? [], next.fixtures ?? [], {
+  const fixtures = mergeById(base?.fixtures, local.fixtures, next.fixtures, {
     skipField: (k) => k === 'hueLightId',
     added: (f) => (({ hueLightId: _d, ...rest }) => rest)(f),
   });
@@ -398,16 +397,16 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   }
   // A kind changed on one device and a field set on the other can meet in one lamp: drop what its
   // kind does not use (or that is out of range), so the merged layout always saves (CONTRACT v1.5).
-  if (local.fixtures || fresh.fixtures) next.fixtures = fx.map(cleanFixture);
+  next.fixtures = fx.map(cleanFixture);
 
   // Rooms: a Hue room linked here is unlinked from every other model room.
-  const rooms = mergeById(base?.rooms, local.rooms ?? [], next.rooms ?? []);
+  const rooms = mergeById(base?.rooms, local.rooms, next.rooms);
   let rs = rooms.items;
   for (const { item, before } of rooms.changed) {
     if (!item.hueRoomId || (before?.hueRoomId ?? null) === item.hueRoomId) continue;
     rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
   }
-  if (local.rooms || fresh.rooms) next.rooms = rs;
+  next.rooms = rs;
   return next;
 }
 
@@ -448,7 +447,7 @@ export class Store {
   private savedLayout: HomeLayout | null = null;
   /** Undo history of layout edits; anything else that changes the layout is carried into it. */
   private history: History;
-  private visible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+  private visible = document.visibilityState === 'visible';
   /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
   private offered = new Map<string, Set<string>>();
   /** Live: the 30 s sun step and the weather refresh, running only while visible and in use. */
@@ -489,7 +488,7 @@ export class Store {
       planSelection: null,
       layoutHistory: { canUndo: false, canRedo: false },
       lastSync: null,
-      online: typeof navigator === 'undefined' ? true : navigator.onLine,
+      online: navigator.onLine,
       northConfirmed: false,
       hueBusy: false,
     };
@@ -710,7 +709,7 @@ export class Store {
     let seen: Set<string> | null = this.offered.get(key) ?? null;
     if (!seen) {
       try {
-        const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+        const raw = readItem(key);
         const ids: unknown = raw ? JSON.parse(raw) : null;
         if (Array.isArray(ids)) seen = new Set(ids.filter((x): x is string => typeof x === 'string'));
       } catch { /* unreadable: treated as never seen */ }
@@ -719,7 +718,7 @@ export class Store {
     const all = new Set([...(seen ?? []), ...ids]);
     if (!seen || all.size !== seen.size) {
       this.offered.set(key, all);
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify([...all])); } catch { /* private mode: kept in memory */ }
+      writeItem(key, JSON.stringify([...all]));
     }
     if (layout.placeholder) return null;
     // First sight of this bridge on an edited layout: nothing is new, nothing is placed.
@@ -796,13 +795,13 @@ export class Store {
     if (this.light(id)?.reachable === false) { playSound('error'); return; }
     const t = this.intended(id);
     if (!t) return;
-    const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, 30) };
+    const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, MIN_ON_BRIGHTNESS) };
     playSound('success'); // sent and accepted locally; the bridge's confirmation plays nothing
-    void this.run([toCommand({ type: 'light', id }, next, 300)], new Map([[id, next]]));
+    void this.run([toCommand({ type: 'light', id }, next, TOGGLE_TRANSITION_MS)], new Map([[id, next]]));
   }
 
   /**
-   * Sliders call this on every move. Moves are sent at most every 150 ms, one request at a
+   * Sliders call this on every move. Moves are sent at most every SLIDER_THROTTLE_MS, one request at a
    * time, newest value wins: requests can't overtake each other and leave a lamp at an old value.
    */
   adjustLight(id: string, patch: Partial<LightTarget>) {
@@ -822,7 +821,7 @@ export class Store {
     // A room move supersedes queued moves of its own lights (they'd undo it).
     if (target.type === 'grouped_light') for (const id of expected.keys()) this.sliderQueue.delete(`light:${id}`);
     this.sliderQueue.set(key, { target, command, expected });
-    if (!this.sliderInFlight) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 150);
+    if (!this.sliderInFlight) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), SLIDER_THROTTLE_MS);
   }
 
   private async flushSliders() {
@@ -834,7 +833,7 @@ export class Store {
     for (const b of batch) for (const [id, t] of b.expected) expected.set(id, t);
     this.sliderInFlight = true;
     try {
-      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, 200))), expected);
+      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS))), expected);
     } catch (e) {
       this.failSend(expected, e);
     } finally {
@@ -849,11 +848,11 @@ export class Store {
     const expected = new Map<string, LightTarget>();
     for (const id of room.lightIds) {
       const prev = this.intended(id);
-      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? 0, 30) } : { on: false });
+      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? 0, MIN_ON_BRIGHTNESS) } : { on: false });
     }
     const commands = room.groupedLightId
-      ? [toCommand({ type: 'grouped_light', id: room.groupedLightId }, on ? { on: true } : { on: false }, 400)]
-      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, 400));
+      ? [toCommand({ type: 'grouped_light', id: room.groupedLightId }, on ? { on: true } : { on: false }, ROOM_TRANSITION_MS)]
+      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS));
     // Grouped "on" keeps each bulb's last brightness; expect only on/off.
     for (const [id, t] of expected) expected.set(id, { on: t.on });
     if (commands.length) playSound('success');
@@ -1232,10 +1231,10 @@ export class Store {
     return !!this.saveTimer || this.saving;
   }
 
-  /** Debounced 800 ms. Saves run one at a time, each carrying the version the last one returned. */
+  /** Debounced by SAVE_DEBOUNCE_MS. Saves run one at a time, each carrying the version the last one returned. */
   private queueLayoutSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.saveLayoutNow(); }, 800);
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.saveLayoutNow(); }, SAVE_DEBOUNCE_MS);
   }
 
   private async saveLayoutNow() {
@@ -1312,9 +1311,8 @@ export class Store {
   captureScene(name: string, hueRoomId: string | null): AppScene {
     const home = this.state.home!;
     const lights: Record<string, LightTarget> = {};
-    const roomIds = hueRoomId ? [hueRoomId] : home.rooms.map((r) => r.id);
     for (const l of home.lights) {
-      if (hueRoomId && !roomIds.includes(l.roomId ?? '')) continue;
+      if (hueRoomId && l.roomId !== hueRoomId) continue;
       lights[l.id] = l.on
         ? { on: true, brightness: l.brightness, ...(l.colorMode === 'xy' && l.xy ? { xy: l.xy } : l.mirek ? { mirek: l.mirek } : {}) }
         : { on: false };

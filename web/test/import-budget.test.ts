@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  hasCode, importErrorText, isNoScan, nextUtcMidnight, outOfReads, outOfReadsText, resetTimeText, SCAN_KEY, scanKeeper, waitForJob,
+  importErrorText, isNoScan, nextUtcMidnight, outOfReads, outOfReadsText, resetTimeText, SCAN_KEY, scanKeeper, waitForJob,
   type ImportApi, type ImportInfo, type Job, type Scan,
 } from '../src/lib/layoutImport';
+import { hasCode } from '../src/providers/types';
 
 const hhmm = (d: Date) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 const scan = (id: string): Scan => ({ id, createdAt: '', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } });
