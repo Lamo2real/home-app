@@ -10,6 +10,7 @@
 import type { AllWindowViews, FixtureKind, RoomArchetype, WindowViewAngle, WindowViews, WindowViewTime } from '../../../shared/contract';
 import { errorCode, hasCode, NETWORK_TEXT, networkError, ProviderError, shortMessage, type Provider } from '../providers/types';
 import { blobBytes } from './import-image';
+import { readItem, writeItem } from './storage';
 import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed, TIMEOUT_TEXT } from './timeout';
 
 // ---------- types (mirroring the API section) ----------
@@ -400,6 +401,8 @@ export const outOfReads = (info: ImportInfo | null) => !!info && info.aiReadsTod
 export const PHOTOS_PER_ROOM = 150;
 /** The most reads of one room a day, when the API has not said. */
 export const READS_PER_ROOM_PER_DAY = 6;
+/** The most reads of one plan picture in a scan (the API's planReadsPerScan). */
+const PLAN_READS_PER_SCAN = 3;
 /** Said while a read of the room is running. */
 export const ROOM_BUSY_TEXT = 'Lumen is reading this room now. Wait for it to finish.';
 /** Said when a room has no kept photos to read. */
@@ -417,7 +420,7 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'ai_not_connected': return "The AI isn't switched on in AWS yet. You can still trace your plan by hand.";
     case 'daily_limit': return outOfReadsText(opts.resetAt);
     case 'room_read_limit': return 'Lumen has looked at enough rooms for this scan. Add the rest in the Plan.';
-    case 'plan_read_limit': return 'Lumen has read this plan 3 times already. Try again to start fresh.';
+    case 'plan_read_limit': return `Lumen has read this plan ${PLAN_READS_PER_SCAN} times already. Try again to start fresh.`;
     case 'plan_limit': return 'That is all the plan pictures one scan can take. Try again to start fresh.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
@@ -451,19 +454,12 @@ export const SCAN_KEY = 'lumen.import.scan';
 const SCAN_ID = /^s_[A-Za-z0-9]{1,32}$/;
 
 function storedScan(): string | null {
-  try {
-    const v = sessionStorage.getItem(SCAN_KEY);
-    return v && SCAN_ID.test(v) ? v : null;
-  } catch { return null; }
+  const v = readItem(SCAN_KEY, 'session');
+  return v && SCAN_ID.test(v) ? v : null;
 }
 
-function storeScan(id: string | null) {
-  try {
-    if (id) sessionStorage.setItem(SCAN_KEY, id);
-    else sessionStorage.removeItem(SCAN_KEY);
-  } catch { /* private mode: the scan lives as long as the page */ }
-}
-
+/** Private mode: the scan lives as long as the page. */
+const storeScan = (id: string | null) => writeItem(SCAN_KEY, id || null, 'session');
 
 /** True for the API's "that scan is gone" (expired after 30 days, or never existed). */
 export const isNoScan = (e: unknown) => hasCode(e, 'no_scan');
