@@ -1,8 +1,5 @@
 import { expect, test, type Page } from './test';
-import { mkdirSync } from 'node:fs';
-
-const SHOTS = '../review';
-mkdirSync(SHOTS, { recursive: true });
+import { goTo, isPhone, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -18,7 +15,8 @@ async function snapshot(page: Page): Promise<Snapshot> {
   });
 }
 
-async function settled(page: Page) {
+/** Waits until no lamp command is pending (not `settled` from helpers, which waits for the frames to stop). */
+async function lampsSettled(page: Page) {
   try {
     await expect.poll(async () => (await snapshot(page)).pending, { timeout: process.env.CI ? 20_000 : 8000 }).toBe(0);
   } catch (e) {
@@ -36,14 +34,6 @@ async function settled(page: Page) {
   }
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('requestfailed', (r) => errors.push(`failed: ${r.url()}`));
-  return errors;
-}
-
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1');
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
@@ -51,7 +41,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('boots the demo home with no errors and no horizontal scroll', async ({ page }, info) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { failedRequests: true });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   await page.waitForTimeout(1200);
@@ -62,7 +52,7 @@ test('boots the demo home with no errors and no horizontal scroll', async ({ pag
 });
 
 test('navigation: tab bar on the phone, sidebar on desktop', async ({ page }, info) => {
-  const phone = info.project.name.startsWith('iphone');
+  const phone = isPhone(info);
   const tabbar = page.locator('nav.tabbar');
   const sidebar = page.locator('aside.sidebar');
   if (phone) {
@@ -84,7 +74,7 @@ test('every scene lands on every light', async ({ page }) => {
   const names = await chips.allInnerTexts();
   for (const name of names) {
     await chips.filter({ hasText: name }).first().click();
-    await settled(page);
+    await lampsSettled(page);
     const s = await snapshot(page);
     expect(s.failed, name).toBe(0);
     await expect(chips.filter({ hasText: name }).first()).toHaveAttribute('aria-pressed', 'true');
@@ -94,7 +84,7 @@ test('every scene lands on every light', async ({ page }) => {
 
 test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Evening' }).click();
-  await settled(page);
+  await lampsSettled(page);
   const lamp = page.locator('.hotspot[data-on="true"]').first();
   await lamp.click();
   const card = page.getByRole('dialog');
@@ -104,23 +94,16 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-lamp.png` });
   await toggle.click();
   await expect(card.getByText('Waiting for the lamp')).toBeVisible();
-  await settled(page);
+  await lampsSettled(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(card.getByText('Off', { exact: true })).toBeVisible();
 });
 
 test('idle draws nothing', async ({ page }) => {
-  await settled(page);
+  await lampsSettled(page);
   // Let the opening camera ease and lamp fades finish (slow on software WebGL): wait for a
   // full second with no new frame, then a quiet page must draw nothing at all.
-  // A frame still booked means something is still moving (CI can take seconds per frame).
-  let last = -1;
-  await expect.poll(async () => {
-    const [now, drawing] = await page.evaluate(() => [window.__lumen!.frames(), !!window.__lumen!.house?.drawing] as const);
-    const still = now === last && !drawing;
-    last = now;
-    return still;
-  }, { intervals: [1000], timeout: 30_000 }).toBe(true);
+  await settled(page, 1000);
   const a = await page.evaluate(() => window.__lumen!.frames());
   await page.waitForTimeout(2000);
   const b = await page.evaluate(() => window.__lumen!.frames());
@@ -128,24 +111,24 @@ test('idle draws nothing', async ({ page }) => {
 });
 
 test('room focus scopes scenes to that room', async ({ page }, info) => {
-  test.skip(info.project.name.startsWith('iphone'), 'room tags are desktop-only; phones focus from Rooms');
+  test.skip(isPhone(info), 'room tags are desktop-only; phones focus from Rooms');
   await page.locator('.room-tag', { hasText: 'Dining' }).click();
   await expect(page.getByText('Scenes change Dining only')).toBeVisible();
   await page.getByRole('button', { name: 'All off' }).click();
-  await settled(page);
+  await lampsSettled(page);
   const dining = await page.evaluate(() => {
     const s = window.__lumenStore!.get();
     const room = s.home!.rooms.find((r) => r.id === 'dining')!;
     return s.home!.lights.filter((l) => room.lightIds.includes(l.id)).every((l) => !l.on);
   });
   expect(dining).toBe(true);
-  await page.waitForTimeout(900);
+  await settled(page);
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-room.png` });
 });
 
 test('Rooms, Scenes and Settings pages render at this size', async ({ page }, info) => {
-  const phone = info.project.name.startsWith('iphone');
-  const nav = phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav');
+  const phone = isPhone(info);
+  const nav = tabs(page, phone);
   for (const name of ['Rooms', 'Scenes', 'Settings']) {
     await nav.getByRole('button', { name }).click();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -156,18 +139,18 @@ test('Rooms, Scenes and Settings pages render at this size', async ({ page }, in
 });
 
 test('room switch on the Rooms page turns the room off and back on', async ({ page }, info) => {
-  const phone = info.project.name.startsWith('iphone');
+  const phone = isPhone(info);
   await page.getByRole('button', { name: 'Evening' }).click();
-  await settled(page);
-  await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Rooms' }).click();
+  await lampsSettled(page);
+  await goTo(page, 'Rooms', phone);
   const sw = page.locator('main').getByRole('switch', { name: 'Kitchen', exact: true });
   await sw.click();
-  await settled(page);
+  await lampsSettled(page);
   await expect(page.locator('main').getByRole('switch', { name: 'Kitchen', exact: true })).toHaveAttribute('aria-checked', 'false');
 });
 
 test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ page }) => {
-  await settled(page);
+  await lampsSettled(page);
   await page.getByRole('button', { name: 'Arrange lamps' }).click();
   const position = (id: string) => page.evaluate((id) => window.__lumenStore!.get().layout.fixtures.find((f) => f.id === id)!.position, id);
   const centre = async (id: string) => {
@@ -191,7 +174,7 @@ test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ pag
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(p0.x + i * 4, p0.y + i * 2);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await settled(page);
   const p1 = await centre(id);
   expect(Math.abs(p1.x - (p0.x + 32))).toBeLessThan(4);
   expect(Math.abs(p1.y - (p0.y + 16))).toBeLessThan(4);
@@ -203,9 +186,9 @@ test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ pag
 });
 
 test('room labels sit centred on their room', async ({ page }, info) => {
-  test.skip(info.project.name.startsWith('iphone'), 'room tags are desktop-only');
+  test.skip(isPhone(info), 'room tags are desktop-only');
+  await lampsSettled(page);
   await settled(page);
-  await page.waitForTimeout(1000);
   const { anchor, canvas } = await page.evaluate(() => new Promise<{ anchor: { x: number; y: number }; canvas: { x: number; y: number } }>((res) => {
     const h = window.__lumen!.house!;
     const off = h.on('anchors', (a) => {
@@ -215,15 +198,15 @@ test('room labels sit centred on their room', async ({ page }, info) => {
     });
     h.setActive(true);
   }));
-  await page.waitForTimeout(100);
+  await stopsMoving(page.locator('.room-tag', { hasText: 'Kitchen' }));
   const b = (await page.locator('.room-tag', { hasText: 'Kitchen' }).boundingBox())!;
   expect(Math.abs(b.x + b.width / 2 - (canvas.x + anchor.x))).toBeLessThan(2);
   expect(Math.abs(b.y + b.height / 2 - (canvas.y + anchor.y))).toBeLessThan(2);
 });
 
 test('the model redraws after the GPU context is lost and restored', async ({ page }) => {
+  await lampsSettled(page);
   await settled(page);
-  await page.waitForTimeout(800);
   const hasExt = await page.evaluate(() => {
     const canvas = document.querySelector('.canvas-host canvas') as HTMLCanvasElement;
     const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext | null;
@@ -288,7 +271,7 @@ test('topbar buttons keep a full tap target with a room focused', async ({ page 
 });
 
 test('room tags on the 3D home are full 48 px tap targets', async ({ page }, info) => {
-  test.skip(info.project.name.startsWith('iphone'), 'room tags are hidden on the phone');
+  test.skip(isPhone(info), 'room tags are hidden on the phone');
   const tags = page.locator('.room-tag');
   await expect(tags.first()).toBeVisible();
   for (const b of await tags.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, h: r.height, w: r.width }; }))) {

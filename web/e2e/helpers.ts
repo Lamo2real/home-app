@@ -1,7 +1,12 @@
 /** Helpers shared by several browser specs. Imports go through './test' (the real-Hue guard). */
-import { expect, type Page, type TestInfo } from './test';
+import { expect, type Locator, type Page, type TestInfo } from './test';
+import { mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import type { HomeLayout, HomeState, Light } from '../../shared/contract';
+import type { HomeLayout, HomeState, Light, MeResponse } from '../../shared/contract';
+
+/** Where specs save screenshots (web/review, gitignored). */
+export const SHOTS = 'review';
+mkdirSync(SHOTS, { recursive: true });
 
 /** A tile that reads as a map: pale blocks and darker streets (256 × 256 PNG, made here). */
 function tilePng(): Buffer {
@@ -56,8 +61,94 @@ export async function openHome(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 
-export async function goTo(page: Page, name: 'Home' | 'Plan' | 'Settings', phone: boolean) {
-  await (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name }).click();
+/** A home with no rooms and no lights, as the API returns it before any are set up. */
+export function emptyHome(): HomeState {
+  return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
+}
+
+/**
+ * Signed in to a deployed-looking app: `/config.json`, Cognito and `/api/me` stubbed at the network, and a refresh
+ * token on disk. `hue` is what `/api/me` says about the bridge (linked by default); Cognito calls are pushed to
+ * `cognito` by name. The spec stubs the rest of the API.
+ */
+export async function signedIn(page: Page, opts: { hue?: MeResponse['hue']; cognito?: string[] } = {}) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
+  });
+  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST' };
+  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    opts.cognito?.push(route.request().headers()['x-amz-target']!.split('.').pop()!);
+    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
+  });
+  const hue = opts.hue ?? { linked: true, clientConfigured: true, bridgeId: 'b' };
+  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue } }));
+}
+
+/** Collects page errors and console errors from now on. `ignore`: console errors the spec expects; `failedRequests`: count requests that fail too. */
+export function watchErrors(page: Page, opts: { ignore?: RegExp; failedRequests?: boolean } = {}) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !opts.ignore?.test(m.text())) errors.push(m.text()); });
+  if (opts.failedRequests) page.on('requestfailed', (r) => errors.push(`failed: ${r.url()}`));
+  return errors;
+}
+
+/** Records the frequencies the app's sounds set (Droplet starts at 900 Hz, Step down at 440 Hz); read with `sounds`. */
+export async function recordSounds(page: Page) {
+  await page.addInitScript(() => {
+    window.__sounds = [];
+    const set = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { window.__sounds.push(v); return set.call(this, v, t); };
+  });
+}
+
+/** Frequencies the app's sounds have set so far (see `recordSounds`). */
+export const sounds = (page: Page) => page.evaluate(() => window.__sounds);
+
+/** Forgets the sounds recorded so far. */
+export const clearSounds = (page: Page) => page.evaluate(() => { window.__sounds.length = 0; });
+
+declare global {
+  interface Window { __sounds: number[] }
+}
+
+/** The app's main navigation: the tab bar on a phone, the sidebar elsewhere. */
+export const tabs = (page: Page, phone: boolean) => (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav'));
+
+export async function goTo(page: Page, name: 'Home' | 'Rooms' | 'Plan' | 'Scenes' | 'Settings', phone: boolean) {
+  await tabs(page, phone).getByRole('button', { name }).click();
+}
+
+/** Waits until the store has loaded the home. */
+export async function storeReady(page: Page) {
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+}
+
+/** Opens the demo home's Plan and waits for the canvas and the store. */
+export async function openPlan(page: Page) {
+  await page.goto('/plan?demo=1');
+  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
+  await storeReady(page);
+}
+
+/** The layout the store holds now. */
+export const layout = (page: Page): Promise<HomeLayout> => page.evaluate(() => window.__lumenStore!.get().layout);
+
+/** Picks a Plan tool from the tool bar. */
+export async function tool(page: Page, name: string) {
+  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name, exact: true }).click();
+}
+
+/** On a phone, opens the Plan's bottom sheet if it is closed. */
+export async function openPanel(page: Page) {
+  const expand = page.getByRole('button', { name: 'Expand the inspector' });
+  if (await expand.isVisible()) {
+    // The sheet may open by itself between the check and the click; it must be open after either way.
+    await expand.click({ timeout: 5000 }).catch(() => {});
+    await expect(page.locator('.plan-panel')).toHaveAttribute('data-open', 'true');
+  }
 }
 
 /** Settings → Sun and weather, where the home's location is set. */
@@ -82,6 +173,17 @@ export async function settled(page: Page, quietMs = 600) {
   }, { timeout: 20_000, intervals: [100] }).toBeGreaterThanOrEqual(quietMs);
 }
 
+/** Waits until an element stops moving: a sheet sliding up, or the plan panning above it. */
+export async function stopsMoving(target: Locator) {
+  let last = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await target.boundingBox());
+    const still = now === last && now !== 'null'; // an element not drawn yet is not still
+    last = now;
+    return still;
+  }, { timeout: 10_000, intervals: [100] }).toBe(true);
+}
+
 /** Width and height from a JPEG's SOF segment. */
 export function jpegSize(b: Buffer): { w: number; h: number } {
   let i = 2;
@@ -93,9 +195,6 @@ export function jpegSize(b: Buffer): { w: number; h: number } {
   }
   return { w: 0, h: 0 };
 }
-
-/** Frequencies the app's sounds have set so far (recorded by an init script patching AudioParam). */
-export const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sounds: number[] }).__sounds);
 
 // ---------- room photos (docs/ROOM-PHOTOS.md), stubbed: every room's kept set lives in this object ----------
 

@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { HomeLayout, WindowView, WindowViewAngle, WindowViewTime } from '../../shared/contract';
-import { homeFor, isPhone, settled, sounds } from './helpers';
+import { homeFor, isPhone, openPanel, recordSounds, settled, SHOTS, signedIn, sounds, storeReady, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
 
 /**
@@ -8,8 +8,6 @@ import { expect, test, type Page, type TestInfo } from './test';
  * from the Plan or by tapping the glass while walking, and sees them through the glass in 3D. The API and S3 are
  * stubbed at the network (a copy of the demo home, never the owner's); every picture is drawn on a canvas.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/window-views-${info.project.name}-${step}.png` });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -30,20 +28,8 @@ const windowOut = (w: World) => ({ windowId: WINDOW, views: w.views.map((k) => v
 /** Signed in, with a copy of the demo home; `seed` views already kept for the window. */
 async function deployed(page: Page, seed: Kept[] = []): Promise<World> {
   const w: World = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, views: [...seed], image: null, keeps: [], deletes: [], gets: 0 };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-    const g = window as unknown as { __sounds: number[] };
-    g.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await signedIn(page);
+  await recordSounds(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(w.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
@@ -116,13 +102,6 @@ async function seedImage(page: Page, w: World) {
   w.image = (await viewPhoto(page)).buffer;
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  return errors;
-}
-
 const windowRef = (l: HomeLayout) => {
   for (let wall = 0; wall < l.walls.length; wall++) {
     const index = l.walls[wall]!.openings?.findIndex((o) => o.id === WINDOW) ?? -1;
@@ -136,10 +115,9 @@ test('from the Plan: the guide says what is missing, a photo is kept in its plac
   const errors = watchErrors(page);
   const w = await deployed(page);
   await page.goto('/plan');
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {});
+    await openPanel(page);
   }
   await page.evaluate((ref) => window.__lumenStore!.setPlanSelection(ref), windowRef(w.layout));
   const open = page.getByRole('button', { name: /^Photos of the view/ });

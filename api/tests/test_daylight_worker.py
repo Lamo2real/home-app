@@ -23,12 +23,9 @@ from home_api.models import DaylightSettings
 from home_api.services import Services
 from home_api.sky import OPEN_METEO_URL
 from tests.conftest import USER, FakeClock, call, event
+from tests.helpers import lamp, ts
 
 SITE = {"lat": 59.0, "lon": 10.0, "northDeg": 0}  # a made-up place
-
-
-def at(text: str) -> float:
-    return datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()
 
 
 class FakeLamps:
@@ -75,11 +72,6 @@ class FakeLamps:
 
     def owner(self, lid: str, **kw: Any) -> None:
         self.lamps[lid] = replace(self.lamps[lid], **kw)
-
-
-def lamp(lid: str, room: str = "r1", **kw: Any) -> Lamp:
-    base = Lamp(lid, room, False, 0.0, None, "ct", True, True, (153, 454), True)
-    return replace(base, **kw)
 
 
 def clear_sky(lat: float, lon: float) -> dict[str, Any] | None:
@@ -135,9 +127,9 @@ def test_hue_not_linked_means_no_weather_and_no_hue(svc: Services, clock: FakeCl
 def evening(
     svc: Services, clock: FakeClock, port: FakeLamps, start: str, end: str, sky: Any = clear_sky
 ) -> list[worker.Outcome]:
-    clock.t = at(start)
+    clock.t = ts(start)
     out = []
-    while clock.t <= at(end):
+    while clock.t <= ts(end):
         out.append(run_once(svc, lambda: port, sky))
         clock.advance(300)
     return out
@@ -184,7 +176,7 @@ def test_an_overcast_evening_starts_earlier(svc: Services, clock: FakeClock) -> 
     for name, sky in (("clear", clear_sky), ("cloudy", Sky(clock))):
         forget_state(svc)
         port = FakeLamps([lamp("a")])
-        clock.t = at("2026-12-14T12:00:00")
+        clock.t = ts("2026-12-14T12:00:00")
         while not port.sent:
             run_once(svc, lambda p=port: p, sky)  # type: ignore[misc]
             clock.advance(300)
@@ -335,7 +327,7 @@ def test_put_saves_and_reports_when_the_lamps_start(svc: Services, clock: FakeCl
     meteo_ok(meteo)
     setup(svc, enabled=False)
     unlink(svc)
-    clock.t = at("2026-12-13T10:00:00")
+    clock.t = ts("2026-12-13T10:00:00")
     status, body, _ = call(
         event("PUT", "/api/daylight", claims=USER, body={"enabled": True, "roomIds": ["r1"], "brightness": 40})
     )

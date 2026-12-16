@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeState, Light } from '../../shared/contract';
 import { BUILT_IN_SCENES, activeScene, fitTarget, intendedHome, matches, planScene } from '../src/lib/scenes';
+import { light as fakeLight } from './fake-provider';
 
-const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => ({
-  id, name: id, archetype: 'classic_bulb', roomId, on: false, brightness: 0, mirek: 366, xy: null,
-  colorMode: 'ct', supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 454], reachable: true, ...extra,
-});
+const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => fakeLight(id, { roomId, mirekRange: [153, 454], ...extra });
 
 const home: HomeState = {
   source: 'demo', fetchedAt: '', hueScenes: [],

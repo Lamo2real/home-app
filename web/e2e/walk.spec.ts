@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, settled } from './helpers';
+import { isPhone, settled, SHOTS } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game,
 // switch lamps from where you stand, and leave. Demo home: nothing reaches Hue.
@@ -101,7 +101,7 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   const f = await page.evaluate(() => window.__lumen!.frames());
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f);
-  await page.screenshot({ path: `review/walk-${info.project.name}.png` });
+  await page.screenshot({ path: `${SHOTS}/walk-${info.project.name}.png` });
 });
 
 test('W A S D walks, arrows turn, walls stop you, and you can walk into the next room', async ({ page }, info) => {
@@ -306,7 +306,7 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   const length = sheet.getByRole('textbox', { name: 'Inside length' });
   await expect(length).toHaveValue('444');
   await expect(sheet.getByTestId('wall-photos-demo')).toHaveText('Photos need you to sign in. Here in the demo you can still measure the wall.');
-  await page.screenshot({ path: `review/walk-wall-${info.project.name}.png` });
+  await page.screenshot({ path: `${SHOTS}/walk-wall-${info.project.name}.png` });
   // 450 cm: the far corner moves (the bedroom wall, 6 cm south); the near corner stays.
   await length.fill('450');
   await length.press('Enter');
