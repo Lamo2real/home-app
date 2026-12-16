@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { Building, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
@@ -222,6 +222,18 @@ describe('history and changes made outside it', () => {
     s.undoLayout();
     expect(sofa(s.get().layout).position).not.toEqual([-2, 0, -1]);
     expect(s.get().layout.furniture.some((f) => f.id === 'living-rug')).toBe(false);
+  });
+
+  it('a broken building in the other device\'s copy is dropped, never drawn or saved again', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    p.commitLayout({ ...structuredClone(p.stored!), building: { broken: true } as unknown as Building });
+    s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2, -1]));
+    await vi.advanceTimersByTimeAsync(800); // conflict: merged and saved
+    expect(s.get().message).toBeNull();
+    expect(s.get().layout).not.toHaveProperty('building');
+    expect(p.stored).not.toHaveProperty('building');
   });
 
   it('when the merge fails, the latest copy is shown and undo cannot reach past it', async () => {

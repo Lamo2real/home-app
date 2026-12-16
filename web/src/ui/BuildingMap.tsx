@@ -36,6 +36,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
   const hostRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<{ L: L; map: import('leaflet').Map } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [touch] = useState(touchFirst);
   const handlers = useRef({ onPick, onMoveHome });
   handlers.current = { onPick, onMoveHome };
   const latLng = (enu: P2): LatLng => { const p = fromEnu(enu, site); return [p.lat, p.lon]; };
@@ -74,6 +75,14 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     return () => { group.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, candidates, pickedId]);
+
+  // A new answer from the map: show every building found, not just the pin's middle.
+  useEffect(() => {
+    if (!map || !candidates?.length) return;
+    const all = candidates.flatMap((c) => c.ring.map(latLng));
+    map.map.fitBounds(all, { padding: [24, 24], maxZoom: 19, animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, candidates]);
 
   // The home's rooms (and a saved outline while nothing is found yet), made once and moved with the draft below:
   // remaking them on every move would drop the finger mid-drag.
@@ -135,6 +144,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
   return (
     <div className="home-map-wrap">
       <div className="home-map bmap" ref={hostRef} role="application" aria-label="Map of the buildings around your home. Tap your building, then drag your home into place." />
+      {touch && !failed && <p className="home-map-hint">Use two fingers to move the map.</p>}
       {failed && <p className="home-map-failed">The map couldn’t load. You can still use the buttons below.</p>}
     </div>
   );

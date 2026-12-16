@@ -43,7 +43,8 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
 1. **Find my building.** The map (a photo from above, Esri World Imagery) opens on the home's pin. The button
    asks OpenStreetMap (through the Overpass API) for the buildings within 60 m: only when pressed, once per press.
    Each one is drawn on the map and listed below it as a big button ("Building 1 · 6 floors · about 24 × 12 m");
-   the one under the pin is picked first. A tap on an outline or a button picks another.
+   the one under the pin is picked first, and the map zooms to show them all. A tap on an outline or a button
+   picks another. Asking again with a building saved keeps how it was placed when the map still knows it.
 2. **Floors.** "How many floors does the building have?" (1..200) starts from OpenStreetMap's `building:levels`
    (or its `height` ÷ 3 m). When the map doesn't know, it starts at 4 and says: "The map doesn't say. Count the
    floors and set it here." "Which floor is your home on?" counts up from the ground: "On the ground floor",

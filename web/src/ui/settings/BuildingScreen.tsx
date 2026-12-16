@@ -111,7 +111,10 @@ export function BuildingScreen() {
         return;
       }
       setSearch({ busy: false, error: null });
-      pick(found[0]!);
+      // Asked again for the saved building: keep how it was placed, only mark it on the map.
+      const kept = saved?.osmId ? found.find((c) => c.osmId === saved.osmId) : undefined;
+      if (kept) setDraft((d) => (d ? { ...d, pickedId: kept.osmId } : d));
+      else pick(found[0]!);
     } catch (e) {
       if (!alive.current) return;
       playSound('error');

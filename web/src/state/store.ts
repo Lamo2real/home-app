@@ -1228,7 +1228,7 @@ export class Store {
   /** Another device saved first: put this device's edits on top of its copy and save once more. */
   private async resolveConflict() {
     const loaded = await this.provider.getLayout().catch(() => null);
-    const fresh = loaded && withCleanSite(loaded);
+    const fresh = loaded && withCleanBuilding(withCleanSite(loaded));
     if (!fresh) { this.set({ message: "Couldn't save the layout. Try again in a moment." }); return; }
     const local = this.state.layout;
     const merged = rebaseLayout(this.savedLayout, local, fresh);

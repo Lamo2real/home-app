@@ -209,6 +209,11 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
   const saved = api.puts.findLast((l) => l.building)!.building!;
   expect(saved).toMatchObject({ levels: 5, floor: 0, roof: 'flat', osmId: 'way/101' });
   expect(JSON.stringify(saved)).not.toContain('Example House');
+  // Asking again keeps the saved placement: nothing new to save.
+  await page.getByRole('button', { name: 'Find my building again' }).click();
+  await expect.poll(() => api.overpass.length).toBe(2);
+  await expect(found.getByRole('button', { name: /^Example House/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Save my building' })).toBeDisabled();
 
   await goTo(page, 'Home', phone);
   await viewIs(page, 'building');
@@ -216,5 +221,5 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
   await expect(page.getByText(/Photo: Esri, Maxar, Earthstar Geographics · Building outline © OpenStreetMap contributors/)).toBeVisible();
   await settled(page);
   await page.screenshot({ path: `${SHOTS}/building-real-${info.project.name}.png` });
-  expect(api.overpass).toHaveLength(1); // the 3D view never asks the map again
+  expect(api.overpass).toHaveLength(2); // the 3D view never asks the map again
 });

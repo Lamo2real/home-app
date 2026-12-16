@@ -1,5 +1,5 @@
 import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House, type View } from '../engine';
 import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
 import { readStartView } from '../lib/building';
@@ -208,13 +208,16 @@ export function Stage({ visible }: { visible: boolean }) {
   // Position hotspots straight from the engine's anchors, without a React render per frame. Lamp
   // buttons that would overlap are nudged apart so each stays a whole 48 px target. While arranging,
   // each button keeps the nudge it had when Arrange began, so a dragged lamp stays under the finger.
-  function placeHotspots() {
+  function placeHomeButton() {
     const home = homeButtonRef.current;
     const at = anchorsRef.current['building:home'];
-    if (home && at) {
-      home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-      home.style.visibility = at.visible ? '' : 'hidden';
-    }
+    if (!home || !at) return;
+    home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    home.style.visibility = at.visible ? '' : 'hidden';
+  }
+
+  function placeHotspots() {
+    placeHomeButton();
     const arranging = editModeRef.current;
     let spread: Map<string, { x: number; y: number }> | null = null;
     if (!arranging) {
@@ -308,6 +311,11 @@ export function Stage({ visible }: { visible: boolean }) {
   const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on && aimView.light.reachable } : null;
   const inBuilding = view === 'building';
+  // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
+  useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding]);
+  const credit = !layout.building ? ''
+    : mode === 'demo' ? 'A made-up building (demo)'
+    : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT].filter(Boolean).join(' · ');
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
@@ -459,11 +467,7 @@ export function Stage({ visible }: { visible: boolean }) {
 
       {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} />}
 
-      {inBuilding && layout.building && (
-        <p className="building-credit">
-          {mode === 'demo' ? 'A made-up building (demo)' : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT].filter(Boolean).join(' · ')}
-        </p>
-      )}
+      {inBuilding && credit && <p className="building-credit">{credit}</p>}
 
       {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 

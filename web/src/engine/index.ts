@@ -652,15 +652,17 @@ export async function createHouse(
       camera.far = Math.max(200, building.groundRadius * 3);
       camera.updateProjectionMatrix();
     }
-    // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab.
-    if (!first && !had && next.building) {
+    // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
+    // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
+    if (!first && !had && next.building && !walkState && !editMode) {
       fadeTween = null;
       setView('building');
       if (framed) jumpTo(buildingCamera());
     } else if (!first && had && !next.building) {
+      const out = view === 'building';
       fadeTween = null;
       setView('home');
-      if (framed) jumpTo(homeView());
+      if (framed && out) jumpTo(homeView());
     }
     applyFade(view === 'building' && !fadeTween ? 1 : fade);
     anchorsDirty = true;
@@ -1285,6 +1287,7 @@ export async function createHouse(
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       model.dispose();
+      building?.dispose();
       disposeObject(scene);
       renderer.dispose();
       renderer.domElement.remove();
