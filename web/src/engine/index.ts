@@ -1,3 +1,8 @@
+/**
+ * The 3D home (CONTRACT.md §6 Engine API): renderer, lights, the sky in both modes (docs/LIVE-SUN.md), lamp fades,
+ * camera flights and framing, the building around the home (docs/BUILDING.md), walking inside a room
+ * (docs/WALK.md), picking, dragging and taps. Drawn on demand only.
+ */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
@@ -7,6 +12,7 @@ import type { GroundPhoto } from '../lib/aerial';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
 import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import { BuildingView } from './building';
+import { BASE_FOV, boxCorners, fitDistance, roomBox, viewFor, type CameraView } from './camera-fit';
 import { LayoutView, type EngineRef } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WindowViewLayer } from './window-views';
@@ -148,9 +154,6 @@ export function pixelRatioFor(devicePixelRatio: number, quality: Quality): numbe
   return Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.5);
 }
 
-/** The dollhouse camera's vertical field of view, degrees. Walking widens it to WALK.fov. */
-const BASE_FOV = 32;
-
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 /** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"). */
@@ -173,14 +176,15 @@ export async function createHouse(
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.setClearColor(0x000000, 0);
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.touchAction = 'none';
-  renderer.domElement.setAttribute('aria-hidden', 'true');
-  el.appendChild(renderer.domElement);
+  const canvas = renderer.domElement;
+  canvas.style.display = 'block';
+  canvas.style.touchAction = 'none';
+  canvas.setAttribute('aria-hidden', 'true');
+  el.appendChild(canvas);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 200);
-  const controls = new OrbitControls(camera, renderer.domElement);
+  const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
   controls.minPolarAngle = 0.12;
@@ -246,6 +250,10 @@ export async function createHouse(
   const emit = <K extends keyof EngineEvents>(k: K, e: EngineEvents[K]) => {
     (listeners[k] as Set<Handler<K>> | undefined)?.forEach((fn) => fn(e));
   };
+
+  function reducedMotion() {
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  }
 
   function requestRender() {
     if (!active || disposed || raf) return;
@@ -486,76 +494,26 @@ export async function createHouse(
     const center = bounds.getCenter(new THREE.Vector3());
     center.y = 0;
     const { portrait, azimuth, polar } = homeAngles();
-    const v = viewFor(center, Math.hypot(size.x, size.z) * (portrait ? 0.86 : 0.8), polar, azimuth);
+    const v = viewFor(camera.aspect, center, Math.hypot(size.x, size.z) * (portrait ? 0.86 : 0.8), polar, azimuth);
     // The whole home and every lamp must be on screen and clear of the bars (a phone in portrait
     // crops the turned footprint otherwise): move back until they all project inside.
     if (bounds.isEmpty()) return v;
-    const pts: THREE.Vector3[] = [];
-    for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) pts.push(new THREE.Vector3(x, y, z));
+    const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const dist = fitDistance(center, polar, azimuth, v.pos.distanceTo(center), pts);
+    const dist = fitFrom(center, polar, azimuth, v.pos.distanceTo(center), pts);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
   }
 
-  /**
-   * Where the home has to fit, in canvas pixels: under the top bar and the sky row, above the scene bar,
-   * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable.
-   */
-  function fitInsets(w: number) {
-    const phone = w < 768;
-    const top = 12 + 48 + 8 + 48 + 8; // S1 + top bar + S6 + sky row + S6
-    const bottom = phone ? 12 + 48 + 8 : 12 + 60 + 8; // S9 + scene bar (chips on the phone) + S6
-    const m = 24;
-    return { l: m, r: m, t: top + m, b: bottom + m };
+  /** fitDistance for the canvas as it is now. */
+  function fitFrom(center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[]) {
+    return fitDistance(camera, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, base, pts);
   }
 
-  const fitCam = new THREE.PerspectiveCamera();
-  const fitV = new THREE.Vector3();
-  /** The smallest distance (not less than `base`) at which every point projects inside the free area. */
-  function fitDistance(center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[]): number {
-    const w = renderer.domElement.clientWidth || el.clientWidth;
-    const h = renderer.domElement.clientHeight || el.clientHeight;
-    if (!w || !h) return base;
-    const ins = fitInsets(w);
-    if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
-    fitCam.copy(camera);
-    fitCam.fov = BASE_FOV;
-    fitCam.updateProjectionMatrix();
-    const fits = (d: number) => {
-      fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
-      fitCam.lookAt(center);
-      fitCam.updateMatrixWorld();
-      for (const p of pts) {
-        fitV.copy(p).project(fitCam);
-        if (fitV.z > 1) return false;
-        const x = (fitV.x * 0.5 + 0.5) * w, y = (-fitV.y * 0.5 + 0.5) * h;
-        if (x < ins.l || x > w - ins.r || y < ins.t || y > h - ins.b) return false;
-      }
-      return true;
-    };
-    if (fits(base)) return base;
-    let lo = base, hi = base * 1.5;
-    for (let i = 0; i < 8 && !fits(hi); i++) { lo = hi; hi *= 1.5; }
-    if (!fits(hi)) return hi;
-    for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
-    return hi;
-  }
-
-  function viewFor(center: THREE.Vector3, span: number, polar: number, azimuth: number) {
-    const aspect = Math.max(0.3, camera.aspect);
-    const vfov = (BASE_FOV * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-    const fit = Math.min(vfov, hfov);
-    const dist = (span * 0.55) / Math.tan(fit / 2) + 1.2;
-    const pos = new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center);
-    return { pos, target: center.clone() };
-  }
-
-  function flyTo(v: { pos: THREE.Vector3; target: THREE.Vector3 }, dur = 750, orbit = false) {
+  function flyTo(v: CameraView, dur = 750, orbit = false) {
     // Still gliding out of a walk: land it now, so the flight starts from where the camera really is.
     if (poseTween && !walkState) finishGlide();
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) dur = 0;
+    if (reducedMotion()) dur = 0;
     if (dur === 0) {
       camera.position.copy(v.pos); controls.target.copy(v.target); cameraTween = null;
       controls.update(); anchorsDirty = true; requestRender(); return;
@@ -573,12 +531,9 @@ export async function createHouse(
   /** The dollhouse view of one room from the given angles; null when the room has no shape. */
   function roomView(roomId: string, polar: number, azimuth: number) {
     const room = model.layout.rooms.find((r) => r.id === roomId);
-    if (!room || !room.polygon?.length) return null;
-    const xs = room.polygon.map((p) => p[0]);
-    const zs = room.polygon.map((p) => p[1]);
-    const center = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
-    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) + 1.2;
-    return viewFor(center, span, polar, azimuth);
+    if (!room || !room.polygon.length) return null;
+    const box = roomBox(room.polygon);
+    return viewFor(camera.aspect, new THREE.Vector3(box.x, 0, box.z), box.span + 1.2, polar, azimuth);
   }
 
   function focusRoom(roomId: string | null) {
@@ -611,10 +566,8 @@ export async function createHouse(
     const off = Math.hypot(hx - center.x, hz - center.z);
     const azimuth = off > 1 ? Math.atan2(hx - center.x, hz - center.z) : homeAngles().azimuth;
     const polar = 0.98;
-    const pts: THREE.Vector3[] = [];
-    for (const x of [b.bounds.min.x, b.bounds.max.x]) for (const y of [b.bounds.min.y, b.bounds.max.y]) for (const z of [b.bounds.min.z, b.bounds.max.z]) pts.push(new THREE.Vector3(x, y, z));
-    const base = viewFor(center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
-    const dist = fitDistance(center, polar, azimuth, base, pts);
+    const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
+    const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));
     controls.maxDistance = Math.max(40, dist * 1.6);
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
@@ -660,7 +613,7 @@ export async function createHouse(
     emit('view', { view });
   }
 
-  function jumpTo(v: { pos: THREE.Vector3; target: THREE.Vector3 }) {
+  function jumpTo(v: CameraView) {
     cameraTween = null;
     camera.position.copy(v.pos);
     controls.target.copy(v.target);
@@ -737,16 +690,11 @@ export async function createHouse(
   let walkState: WalkState | null = null;
   let poseTween: { p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; f0: number; f1: number; t0: number; dur: number; done?: () => void } | null = null;
   const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-  const canvas = renderer.domElement;
 
   function setFov(f: number) {
     if (Math.abs(camera.fov - f) < 1e-3) return;
     camera.fov = f;
     camera.updateProjectionMatrix();
-  }
-
-  function reducedMotion() {
-    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
   function finishGlide() {
@@ -830,10 +778,9 @@ export async function createHouse(
   function walkFrame(now: number): boolean {
     const ws = walkState!;
     const k = keysInput(ws.keys);
-    const clamp1 = (n: number) => Math.max(-1, Math.min(1, n));
     const input: WalkInput = {
-      forward: clamp1(k.forward + (ws.stick.forward || 0)),
-      right: clamp1(k.right + (ws.stick.right || 0)),
+      forward: THREE.MathUtils.clamp(k.forward + ws.stick.forward, -1, 1),
+      right: THREE.MathUtils.clamp(k.right + ws.stick.right, -1, 1),
       run: k.run || !!ws.stick.run,
     };
     const turn = k.turn ?? 0;
@@ -951,8 +898,8 @@ export async function createHouse(
   const v3 = new THREE.Vector3();
   function computeAnchors(): Record<string, Anchor> {
     const out: Record<string, Anchor> = {};
-    const w = renderer.domElement.clientWidth;
-    const h = renderer.domElement.clientHeight;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
     const project = (p: THREE.Vector3): Anchor => {
       v3.copy(p).project(camera);
       const x = (v3.x * 0.5 + 0.5) * w;
@@ -961,10 +908,9 @@ export async function createHouse(
     };
     for (const [id, v] of views) out[id] = project(v.source);
     for (const r of model.layout.rooms) {
-      if (!r.polygon?.length) continue;
-      const xs = r.polygon.map((p) => p[0]);
-      const zs = r.polygon.map((p) => p[1]);
-      out[`room:${r.id}`] = project(new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0.05, (Math.min(...zs) + Math.max(...zs)) / 2));
+      if (!r.polygon.length) continue;
+      const box = roomBox(r.polygon);
+      out[`room:${r.id}`] = project(new THREE.Vector3(box.x, 0.05, box.z));
     }
     if (view === 'building' && building) out['building:home'] = project(building.facadeToward(camera.position));
     return out;
@@ -975,7 +921,7 @@ export async function createHouse(
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   function toNdc(clientX: number, clientY: number) {
-    const r = renderer.domElement.getBoundingClientRect();
+    const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
   }
@@ -1114,7 +1060,7 @@ export async function createHouse(
     beginDrag(ref, e.clientX, e.clientY);
     if (!dragging) return;
     canvasDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
-    try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   };
   const onMove = (e: PointerEvent) => {
     const wd = walkDrag;
@@ -1160,7 +1106,7 @@ export async function createHouse(
     const d = canvasDrag;
     if (d && e.pointerId === d.pointerId) {
       canvasDrag = null;
-      try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       if (d.moved) { down = null; endDrag(); return; }
       cancelDrag(); // a press without a move: no drag, fall through to the tap
     }
@@ -1199,11 +1145,11 @@ export async function createHouse(
     canvasDrag = null;
     cancelDrag();
   };
-  renderer.domElement.addEventListener('pointerdown', onDown, { capture: true });
-  renderer.domElement.addEventListener('pointermove', onMove);
-  renderer.domElement.addEventListener('pointerup', onUp);
-  renderer.domElement.addEventListener('pointercancel', onCancel);
-  renderer.domElement.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('pointerdown', onDown, { capture: true });
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
+  canvas.addEventListener('pointerleave', onLeave);
 
   // ---------- size ----------
 
@@ -1217,8 +1163,8 @@ export async function createHouse(
     const pr = pixelRatioFor(window.devicePixelRatio, quality);
     if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    renderer.domElement.style.width = `${w}px`;
-    renderer.domElement.style.height = `${h}px`;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (first) jumpTo(view === 'building' && building ? buildingCamera() : homeView());
@@ -1255,8 +1201,8 @@ export async function createHouse(
     anchorsDirty = true;
     requestRender();
   };
-  renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   syncBuilding(opts.layout);
   renderer.shadowMap.needsUpdate = true;
@@ -1345,19 +1291,19 @@ export async function createHouse(
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearKeys);
-      renderer.domElement.removeEventListener('pointerdown', onDown, { capture: true });
-      renderer.domElement.removeEventListener('pointermove', onMove);
-      renderer.domElement.removeEventListener('pointerup', onUp);
-      renderer.domElement.removeEventListener('pointercancel', onCancel);
-      renderer.domElement.removeEventListener('pointerleave', onLeave);
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
-      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      canvas.removeEventListener('pointerdown', onDown, { capture: true });
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       model.dispose();
       building?.dispose();
       windowViews.dispose();
       disposeObject(scene);
       renderer.dispose();
-      renderer.domElement.remove();
+      canvas.remove();
     },
   };
   return house;
