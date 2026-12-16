@@ -3,7 +3,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
-  emptyLayout, linkFixture, moveFurniture, moveWall, moveWallEnd, renameLayout, updateRoom, updateWall,
+  emptyLayout, linkFixture, moveFurniture, moveWall, moveWallEnd, r6, renameLayout, roomAt, updateRoom, updateWall, validate,
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
@@ -112,15 +112,28 @@ describe('editLayout, undo and redo', () => {
     const f = s.get().layout.fixtures.find((x) => x.id === 'f-living-arc')!;
     const bedroom = s.get().layout.rooms.find((r) => r.id !== f.roomId && r.polygon.length >= 3)!;
     const [x, z] = bedroom.polygon.reduce(([ax, az], [px, pz]) => [ax + px / bedroom.polygon.length, az + pz / bedroom.polygon.length], [0, 0]);
-    s.moveFixture(f.id, [x, 0, z]);
+    s.moveFixture(f.id, [x, f.position[1], z]);
     const moved = s.get().layout.fixtures.find((y) => y.id === f.id)!;
-    expect(moved.position).toEqual([x, 0, z]);
+    expect(moved.position).toEqual([r6(x), f.position[1], r6(z)]);
     expect(moved.roomId).toBe(bedroom.id);
-    s.moveFixture(f.id, [1, 0, 1], 'explicit');
-    expect(s.get().layout.fixtures.find((y) => y.id === f.id)!.roomId).toBe('explicit');
-    s.undoLayout();
     s.undoLayout();
     expect(s.get().layout.fixtures.find((y) => y.id === f.id)).toEqual(f);
+  });
+
+  it('a wall light dragged in 3D lands on the nearest wall face, facing into the room', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    s.editLayout((l) => addFixture(l, 'wall', [0, -2], { id: 'sconce' }));
+    const height = s.get().layout.fixtures.find((x) => x.id === 'sconce')!.position[1];
+    // The demo's top outside wall runs along z = -3.8, 20 cm thick, the house below it. The drop
+    // is just outside its centre line, the way a 3D drag across the wall can end.
+    s.moveFixture('sconce', [0.4, height, -3.81]);
+    const moved = s.get().layout.fixtures.find((x) => x.id === 'sconce')!;
+    expect(moved.position).toEqual([0.4, height, -3.7]);
+    expect(moved.rotation).toBe(0); // faces +z, into the living room
+    expect(moved.roomId).toBe(roomAt(s.get().layout, [0.4, -3.7])!.id);
+    expect(validate(s.get().layout).filter((w) => w.ref.type === 'fixture' && w.ref.id === 'sconce')).toEqual([]);
   });
 
   it('linking a Hue room is undoable and does not mark the plan as the real one', async () => {

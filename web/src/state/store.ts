@@ -8,8 +8,8 @@ import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import {
-  cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, normalizeNorth, roomAt, setSite, updateRoom, validLatitude, validLongitude,
-  type ElementRef,
+  cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
+  setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
@@ -1035,16 +1035,19 @@ export class Store {
     return null;
   }
 
-  /** The 3D Arrange drag of a lamp (on release). One undo step. */
-  moveFixture(fixtureId: string, position: [number, number, number], roomId?: string) {
+  /**
+   * The 3D Arrange drag of a lamp (on release), as the Plan's drag does it: one undo step, the
+   * room it lands in, and a wall light snapped onto the nearest wall face, facing into the room
+   * (docs/LIGHT-TYPES.md "The types").
+   */
+  moveFixture(fixtureId: string, position: [number, number, number]) {
     this.editLayout((l) => {
-      const i = l.fixtures.findIndex((x) => x.id === fixtureId);
-      const f = l.fixtures[i];
+      const f = l.fixtures.find((x) => x.id === fixtureId);
       if (!f) return l;
-      const next = { ...f, position, roomId: roomId ?? roomAt(l, [position[0], position[2]])?.id ?? f.roomId };
-      const fixtures = l.fixtures.slice();
-      fixtures[i] = next;
-      return { ...l, fixtures, placeholder: false };
+      const to: Point = [position[0], position[2]];
+      const mount = f.kind === 'wall' ? wallMount(l, to) : null;
+      const moved = setFixtureHeight(moveLayoutFixture(l, fixtureId, mount?.at ?? to), fixtureId, position[1]);
+      return mount ? setFixtureRotation(moved, fixtureId, mount.rotation) : moved;
     });
   }
 

@@ -133,7 +133,7 @@ export function Stage({ visible }: { visible: boolean }) {
           else if (room) store.setFocusRoom(room);
         });
         h.on('move', (e) => {
-          if (e.kind === 'fixture') store.moveFixture(e.id, e.position, e.roomId ?? undefined);
+          if (e.kind === 'fixture') store.moveFixture(e.id, e.position);
           else store.editLayout((l) => moveFurniture(l, e.id, [e.position[0], e.position[2]]));
         });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
