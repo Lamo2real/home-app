@@ -78,6 +78,16 @@ const BUSY_POLL_MAX_MS = 60_000;
 const BUSY_HINT_MAX_MS = 5 * 60_000;
 /** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
 const BUSY_RETRY_FIRST_MS = 3000;
+/** A lamp or room switched on comes on at least this bright (0..100), so "on" is never dark. */
+const MIN_ON_BRIGHTNESS = 30;
+/** Fades, ms: one lamp switched, a slider move, a whole room switched. */
+const TOGGLE_TRANSITION_MS = 300;
+const SLIDER_TRANSITION_MS = 200;
+const ROOM_TRANSITION_MS = 400;
+/** Slider moves are sent at most this often. */
+const SLIDER_THROTTLE_MS = 150;
+/** Layout edits are saved this long after the last one. */
+const SAVE_DEBOUNCE_MS = 800;
 const BUSY_RETRY_MAX_MS = 60_000;
 
 /** Hue (or the API on its behalf) said "too many requests". */
@@ -781,13 +791,13 @@ export class Store {
     if (this.light(id)?.reachable === false) { playSound('error'); return; }
     const t = this.intended(id);
     if (!t) return;
-    const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, 30) };
+    const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, MIN_ON_BRIGHTNESS) };
     playSound('success'); // sent and accepted locally; the bridge's confirmation plays nothing
-    void this.run([toCommand({ type: 'light', id }, next, 300)], new Map([[id, next]]));
+    void this.run([toCommand({ type: 'light', id }, next, TOGGLE_TRANSITION_MS)], new Map([[id, next]]));
   }
 
   /**
-   * Sliders call this on every move. Moves are sent at most every 150 ms, one request at a
+   * Sliders call this on every move. Moves are sent at most every SLIDER_THROTTLE_MS, one request at a
    * time, newest value wins: requests can't overtake each other and leave a lamp at an old value.
    */
   adjustLight(id: string, patch: Partial<LightTarget>) {
@@ -807,7 +817,7 @@ export class Store {
     // A room move supersedes queued moves of its own lights (they'd undo it).
     if (target.type === 'grouped_light') for (const id of expected.keys()) this.sliderQueue.delete(`light:${id}`);
     this.sliderQueue.set(key, { target, command, expected });
-    if (!this.sliderInFlight) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 150);
+    if (!this.sliderInFlight) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), SLIDER_THROTTLE_MS);
   }
 
   private async flushSliders() {
@@ -819,7 +829,7 @@ export class Store {
     for (const b of batch) for (const [id, t] of b.expected) expected.set(id, t);
     this.sliderInFlight = true;
     try {
-      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, 200))), expected);
+      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS))), expected);
     } catch (e) {
       this.failSend(expected, e);
     } finally {
@@ -834,11 +844,11 @@ export class Store {
     const expected = new Map<string, LightTarget>();
     for (const id of room.lightIds) {
       const prev = this.intended(id);
-      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? 0, 30) } : { on: false });
+      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? 0, MIN_ON_BRIGHTNESS) } : { on: false });
     }
     const commands = room.groupedLightId
-      ? [toCommand({ type: 'grouped_light', id: room.groupedLightId }, on ? { on: true } : { on: false }, 400)]
-      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, 400));
+      ? [toCommand({ type: 'grouped_light', id: room.groupedLightId }, on ? { on: true } : { on: false }, ROOM_TRANSITION_MS)]
+      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS));
     // Grouped "on" keeps each bulb's last brightness; expect only on/off.
     for (const [id, t] of expected) expected.set(id, { on: t.on });
     if (commands.length) playSound('success');
@@ -1217,10 +1227,10 @@ export class Store {
     return !!this.saveTimer || this.saving;
   }
 
-  /** Debounced 800 ms. Saves run one at a time, each carrying the version the last one returned. */
+  /** Debounced by SAVE_DEBOUNCE_MS. Saves run one at a time, each carrying the version the last one returned. */
   private queueLayoutSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.saveLayoutNow(); }, 800);
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.saveLayoutNow(); }, SAVE_DEBOUNCE_MS);
   }
 
   private async saveLayoutNow() {
@@ -1297,9 +1307,8 @@ export class Store {
   captureScene(name: string, hueRoomId: string | null): AppScene {
     const home = this.state.home!;
     const lights: Record<string, LightTarget> = {};
-    const roomIds = hueRoomId ? [hueRoomId] : home.rooms.map((r) => r.id);
     for (const l of home.lights) {
-      if (hueRoomId && !roomIds.includes(l.roomId ?? '')) continue;
+      if (hueRoomId && l.roomId !== hueRoomId) continue;
       lights[l.id] = l.on
         ? { on: true, brightness: l.brightness, ...(l.colorMode === 'xy' && l.xy ? { xy: l.xy } : l.mirek ? { mirek: l.mirek } : {}) }
         : { on: false };
