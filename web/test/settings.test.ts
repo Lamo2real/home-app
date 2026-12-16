@@ -10,7 +10,8 @@ import { SettingsPage, sunStatus } from '../src/ui/settings/SettingsPage';
 import { GetAppPanel } from '../src/ui/GetApp';
 import { resetReleaseForTests, type Release } from '../src/lib/downloads';
 import { getSoundSettings, resetSoundForTests, SOUND_KEY } from '../src/lib/sound';
-import { FakeHue } from './fake-provider';
+import { FakeHue, memoryStorage } from './fake-provider';
+import { bootStore } from './helpers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,13 +105,7 @@ beforeEach(() => {
   resetReleaseForTests('ready'); // never ask the real GitHub from a unit test
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   history.replaceState(null, '', '/settings');
-  const disk = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (k: string) => disk.get(k) ?? null,
-    setItem: (k: string, v: string) => { disk.set(k, String(v)); },
-    removeItem: (k: string) => { disk.delete(k); },
-    clear: () => disk.clear(),
-  });
+  vi.stubGlobal('localStorage', memoryStorage());
   resetInstallForTests();
   startInstallCapture();
 });
@@ -205,10 +200,7 @@ describe('Settings list and screens', () => {
   async function hueStore(linked = true) {
     const p = new FakeHue();
     p.linked = linked;
-    const s = new Store(p);
-    s.setVisible(false);
-    await s.boot();
-    return s;
+    return bootStore(p);
   }
 
   it('the list: big rows with an icon, a name and a status in words', async () => {
@@ -281,7 +273,7 @@ describe('Settings list and screens', () => {
 
     async function me() {
       await render(() => createElement(SettingsPage, { screen: 'me', email: 'me@example.com', onSignOut: () => {} }), await hueStore());
-      const toggle = el.querySelector<HTMLButtonElement>('.sound-toggle')!;
+      const toggle = el.querySelector<HTMLButtonElement>('.toggle-row')!;
       const slider = el.querySelector<HTMLInputElement>('.sound-slider')!;
       return { toggle, slider, value: () => el.querySelector('.sound-volume-value')!.textContent };
     }
@@ -330,7 +322,7 @@ describe('Settings list and screens', () => {
 
     it('is there in the demo too', async () => {
       await render(() => createElement(SettingsPage, { screen: 'me' }), await hueStore());
-      expect(el.querySelector('.sound-toggle')).not.toBeNull();
+      expect(el.querySelector('.toggle-row')).not.toBeNull();
     });
   });
 

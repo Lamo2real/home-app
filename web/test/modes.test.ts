@@ -7,11 +7,10 @@ import {
   openSuggestions, sceneFromDraft, suggestionScene, tvSideLights,
 } from '../src/lib/modes';
 import { activeScene, planScene } from '../src/lib/scenes';
+import { FakeHue, hueHome, light as fakeLight } from './fake-provider';
+import { bootStore } from './helpers';
 
-const light = (id: string, roomId: string | null, extra: Partial<Light> = {}): Light => ({
-  id, name: id, archetype: 'classic_bulb', roomId, on: false, brightness: 0, mirek: 366, xy: null,
-  colorMode: 'ct', supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 500], reachable: true, ...extra,
-});
+const light = (id: string, roomId: string | null, extra: Partial<Light> = {}): Light => fakeLight(id, { roomId, ...extra });
 
 const home = (): HomeState => ({
   source: 'demo', fetchedAt: '', hueScenes: [],
@@ -224,13 +223,9 @@ describe('applying a mode costs few Hue calls', () => {
 
 describe('store: tapping a mode', () => {
   it('sends only what changes, and a second tap sends nothing', async () => {
-    const { Store } = await import('../src/state/store');
-    const { FakeHue, hueHome, light: fakeLight } = await import('./fake-provider');
     const p = new FakeHue();
     p.home = hueHome([fakeLight('l1'), fakeLight('l2')]);
-    const s = new Store(p);
-    s.setVisible(false);
-    await s.boot();
+    const s = await bootStore(p);
     const sent: number[] = [];
     p.onSend = async (cmds) => { sent.push(cmds.length); p.applyNow(cmds); return cmds.map((c) => ({ target: c.target, ok: true })); };
     const mode: AppScene = { id: 'm', name: 'Night', builtIn: false, swatch: '#fff', default: { on: true, brightness: 5, mirek: 500 } };

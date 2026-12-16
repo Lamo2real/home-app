@@ -138,7 +138,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       <div className="insp-foot">
         <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
         {editMode ? (
-          <span className="btn small ghost" aria-hidden="true"><Move size={14} /> Drag the dot to move</span>
+          <span className="insp-hint"><Move size={14} aria-hidden="true" /> Drag the dot to move</span>
         ) : (
           <button className="btn small ghost" onClick={onClose}><X size={14} /> Close</button>
         )}

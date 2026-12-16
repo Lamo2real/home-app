@@ -3,9 +3,9 @@ import { HOME_ZOOM, roundCoord } from '../lib/geocode';
 import { COARSE_QUERY, matchesNow } from './media';
 
 /** OpenStreetMap's own tiles (allowed by the site's img-src). */
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 /** Plain text (a tiny link would be a sub-48 px target): the credit OpenStreetMap asks for. */
-export const TILE_ATTRIBUTION = '© OpenStreetMap contributors';
+const TILE_ATTRIBUTION = '© OpenStreetMap contributors';
 /** How far one arrow-key press moves the pin, in screen pixels. Shift moves further. */
 const NUDGE_PX = 6;
 
@@ -94,7 +94,6 @@ export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (
       markerRef.current = null;
     };
     // The map is made once; `pin` and `view` are followed below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The pin follows the parent (a picked result, Undo); the map jumps there only when `view` changes.
@@ -108,7 +107,7 @@ export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (
     const map = mapRef.current;
     if (!map || !view) return;
     map.setView([pin.lat, pin.lon], HOME_ZOOM, { animate: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only when asked to centre again (`view`), not on every pin move.
   }, [view, ready]);
 
   return (

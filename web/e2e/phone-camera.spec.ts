@@ -1,15 +1,13 @@
 import { devices, expect, test, type Browser, type Page, type Route, type TestInfo, REAL_HUE } from './test';
-import { isPhone, jpegSize, roomPhotoStore, sounds } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
-import type { HomeLayout, HomeState } from '../../shared/contract';
+import { emptyHome, isPhone, jpegSize, recordSounds, roomPhotoStore, SHOTS, signedIn, sounds, watchErrors } from './helpers';
+import { readFileSync } from 'node:fs';
+import type { HomeLayout } from '../../shared/contract';
 
 /**
  * docs/LAYOUT-IMPORT.md "Phone camera": on a computer the photo tour shows a QR code; a phone opens /snap#<code>,
  * takes the photos, and the computer shows them arriving and reads the rooms. On a phone there is no QR code.
  * The API and S3 are stubbed at the network; every picture is generated.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/phone-${info.project.name}-${step}.png` });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -95,21 +93,9 @@ const view = (w: World) => ({
 
 /** The computer: signed in, the import API (with the phone code routes) stubbed. */
 async function computer(page: Page, w: World) {
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-    const g = window as unknown as { __sounds: number[] };
-    g.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  const home: HomeState = { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await signedIn(page);
+  await recordSounds(page);
+  const home = emptyHome();
   await page.route('**/api/home', (r) => r.fulfill({ json: home }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
@@ -179,12 +165,7 @@ async function computer(page: Page, w: World) {
 
 /** The phone: no sign-in at all; only the four /api/snap routes, which need the current code in the body. */
 async function phone(page: Page, w: World) {
-  await page.addInitScript(() => {
-    const g = window as unknown as { __sounds: number[] };
-    g.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { g.__sounds.push(v); return set.call(this, v, t); };
-  });
+  await recordSounds(page);
   await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
   await page.route('https://cognito-idp.eu-north-1.amazonaws.com/**', (r) => { w.calls.push('PHONE cognito'); return r.abort(); });
   await page.route('**/api/**', async (r) => {
@@ -240,13 +221,6 @@ async function picture(page: Page, kind: 'plan' | 'photo'): Promise<Buffer> {
   return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif, jpeg.subarray(2)]);
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/404|Not Found/.test(m.text())) errors.push(m.text()); });
-  return errors;
-}
-
 /** Plan → proposal → "Use this layout" → "Start the photo tour". */
 async function toPhotoStep(page: Page) {
   await page.goto('/plan/import');
@@ -260,7 +234,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
   test.skip(isPhone(info), 'a phone takes the photos itself (next test)');
   test.setTimeout(150_000);
   const w = newWorld();
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /404|Not Found/ });
   await computer(page, w);
   await toPhotoStep(page);
 
@@ -286,7 +260,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
 
   // The phone opens the link: no sign-in, the same guided tour, the code gone from the address bar.
   const ph = await newPhone(browser, w);
-  const phoneErrors = watchErrors(ph);
+  const phoneErrors = watchErrors(ph, { ignore: /404|Not Found/ });
   await ph.goto(url);
   await expect(ph.getByRole('heading', { name: 'Photos of your home' })).toBeVisible();
   const count = ph.locator('.imp-tour-count');
@@ -529,7 +503,7 @@ test('back from another app on /snap, a photo stuck saving is given up and the c
   test.setTimeout(90_000);
   const w = phoneWorld();
   const ph = await newPhone(browser, w);
-  const errors = watchErrors(ph);
+  const errors = watchErrors(ph, { ignore: /404|Not Found/ });
   await ph.goto(`/snap#${CODES[0]}`);
   await expect(ph.locator('.imp-tour-count')).toHaveText('Living room 1 of 2 · photo 1 of 2');
   await recoversFromHang(ph, () => picture(ph, 'photo'));

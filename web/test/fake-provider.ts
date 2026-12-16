@@ -5,6 +5,18 @@ import type {
 import type { BuildingCandidate } from '../src/lib/building';
 import { ProviderError, type Provider } from '../src/providers/types';
 
+/** An in-memory `localStorage`; `map` is what it holds. */
+export function memoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, String(v)); },
+    removeItem: (k: string) => { map.delete(k); },
+    clear: () => map.clear(),
+    map,
+  };
+}
+
 export function light(id: string, extra: Partial<Light> = {}): Light {
   return {
     id, name: id, archetype: 'classic_bulb', roomId: 'r1',

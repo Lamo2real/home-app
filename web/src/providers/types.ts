@@ -1,3 +1,4 @@
+/** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
   AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand, MeResponse, Site,
   SkyResponse,

@@ -1,4 +1,6 @@
+/** Live sun lighting in the engine: the sky applied and the sun's shadow box (docs/LIVE-SUN.md). */
 import * as THREE from 'three';
+import { finite } from './build';
 
 /**
  * The sky the engine lights the home with in Live mode (docs/LIVE-SUN.md). Everything is already
@@ -38,11 +40,10 @@ export type ResolvedSky = {
 };
 
 /** Below this the sun is treated as off (intensity 0, no shadows). */
-export const SUN_OFF_INTENSITY = 1e-3;
+const SUN_OFF_INTENSITY = 1e-3;
 /** Sun this close to the horizon (direction y) gives no light: it would graze along the floor only. */
-export const HORIZON_EPSILON = 1e-3;
+const HORIZON_EPSILON = 1e-3;
 
-const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const CSS_FN = /^(?:rgb|rgba|hsl|hsla)\(\s*[-0-9.%\s,]+\)$/i;
 

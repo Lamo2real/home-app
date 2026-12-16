@@ -61,7 +61,7 @@ type Props = {
 const useCommit = (store: Store) =>
   <T,>(op: (l: HomeLayout, v: T) => HomeLayout) => (v: T, o: CommitOpts = {}) => { store.editLayout((l) => op(l, v), o); };
 
-export function titleFor(layout: HomeLayout, sel: ElementRef | null, tool: Tool): { title: string; sub?: string } {
+function titleFor(layout: HomeLayout, sel: ElementRef | null, tool: Tool): { title: string; sub?: string } {
   if (sel) {
     switch (sel.type) {
       case 'wall': { const w = layout.walls[sel.index]; return { title: 'Wall', sub: w ? `${cm(wallLength(w))} cm` : undefined }; }
@@ -94,7 +94,7 @@ function whatIs(layout: HomeLayout, sel: ElementRef): string {
 }
 
 /** What an item is called in lists and in "Also here". */
-export function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: string }[]): string {
+function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: string }[]): string {
   switch (ref.type) {
     case 'room': return l.rooms.find((r) => r.id === ref.id)?.name ?? 'Room';
     case 'furniture': { const f = l.furniture.find((x) => x.id === ref.id); return f ? furnitureLabel(f.kind) : 'Furniture'; }
@@ -474,7 +474,7 @@ function RoomInspector(p: Props & { id: string }) {
 }
 
 /** "Take all photos again" (docs/LAYOUT-IMPORT.md "Retake one room"). */
-export const retakeUrl = (roomId: string) => `/plan/import?room=${encodeURIComponent(roomId)}`;
+const retakeUrl = (roomId: string) => `/plan/import?room=${encodeURIComponent(roomId)}`;
 
 const cmSize = (f: { kind: string; size?: [number, number, number] }) => {
   const s = furnitureSize(f);

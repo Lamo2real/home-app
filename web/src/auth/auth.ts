@@ -1,13 +1,12 @@
-import type { RuntimeConfig } from '../../../shared/contract';
-import { writeItem } from '../lib/storage';
-import { NETWORK_TEXT } from '../providers/types';
-
 /**
  * Sign-in inside the app, talking to the Cognito user pool API directly (no hosted page).
  * Public client, no secret. The password goes over TLS to Cognito only, never to our API.
  * The refresh token is kept in localStorage so the installed app stays signed in (30 days);
- * access and ID tokens live in memory only.
+ * access and ID tokens live in memory only. (CONTRACT.md "v1.2", sign-in inside the app.)
  */
+import type { RuntimeConfig } from '../../../shared/contract';
+import { writeItem } from '../lib/storage';
+import { NETWORK_TEXT } from '../providers/types';
 
 type Tokens = { accessToken: string; expiresAt: number; refreshToken?: string; email?: string };
 type AuthResult = { AccessToken: string; ExpiresIn: number; IdToken?: string; RefreshToken?: string };
@@ -51,6 +50,10 @@ function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
 function store(t: Pick<Tokens, 'refreshToken' | 'email'>) {
   writeItem(KEY, JSON.stringify(t));
 }
+
+/** Cognito usernames are the lower-case address; codes are typed or pasted with spaces. */
+const normEmail = (email: string) => email.trim().toLowerCase();
+const normCode = (code: string) => code.replace(/\s/g, '');
 
 function decodeEmail(idToken?: string): string | undefined {
   if (!idToken) return undefined;
@@ -116,7 +119,7 @@ export class Auth {
   }
 
   async signIn(email: string, password: string): Promise<Step> {
-    const e = email.trim().toLowerCase();
+    const e = normEmail(email);
     const r = await this.call<InitiateResponse>('InitiateAuth', {
       AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: e, PASSWORD: password },
     });
@@ -134,7 +137,7 @@ export class Auth {
   async confirmMfa(step: Extract<Step, { kind: 'mfa' }>, code: string): Promise<Step> {
     const r = await this.call<InitiateResponse>('RespondToAuthChallenge', {
       ChallengeName: 'SOFTWARE_TOKEN_MFA', Session: step.session,
-      ChallengeResponses: { USERNAME: step.email, SOFTWARE_TOKEN_MFA_CODE: code.replace(/\s/g, '') },
+      ChallengeResponses: { USERNAME: step.email, SOFTWARE_TOKEN_MFA_CODE: normCode(code) },
     });
     return this.next(r, step.email);
   }
@@ -145,7 +148,7 @@ export class Auth {
    */
   async forgotPassword(email: string): Promise<void> {
     try {
-      await this.call('ForgotPassword', { Username: email.trim().toLowerCase() });
+      await this.call('ForgotPassword', { Username: normEmail(email) });
     } catch (e) {
       const neutral = ['NotAuthorizedException', 'UserNotFoundException', 'InvalidParameterException', 'SessionExpired', 'UserNotConfirmedException'];
       if (e instanceof AuthError && neutral.includes(e.code)) return;
@@ -155,7 +158,7 @@ export class Auth {
 
   async confirmForgotPassword(email: string, code: string, password: string): Promise<void> {
     await this.call('ConfirmForgotPassword', {
-      Username: email.trim().toLowerCase(), ConfirmationCode: code.replace(/\s/g, ''), Password: password,
+      Username: normEmail(email), ConfirmationCode: normCode(code), Password: password,
     });
   }
 

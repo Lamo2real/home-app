@@ -1,11 +1,16 @@
-"""What the import tests share (docs/LAYOUT-IMPORT.md, docs/ROOM-PHOTOS.md): made-up pictures, a stubbed Bedrock
-client that answers with real SDK messages, the model answers, and the route calls a test needs to get a job going.
-Every picture is generated here: nothing from a real home."""
+"""What several test files share. Import (docs/LAYOUT-IMPORT.md, docs/ROOM-PHOTOS.md): made-up pictures, a stubbed
+Bedrock client that answers with real SDK messages, the model answers, and the route calls a test needs to get a job
+going. Also the routes that need sign-in (CONTRACT.md section 7), a bare layout, and daylight lamps and times
+(docs/DAYLIGHT.md). Every picture is generated here: nothing from a real home."""
 
 from __future__ import annotations
 
 import io
+import re
 import struct
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import anthropic
@@ -14,6 +19,8 @@ from anthropic.types import ContentBlock, Message, StopReason, TextBlock, ToolUs
 from anthropic.types import Usage as ApiUsage
 from PIL import Image, ImageDraw
 
+from home_api.app import app
+from home_api.daylight.plan import Lamp
 from home_api.importer import photos
 from home_api.importer.jobs import run_job
 from home_api.services import Services
@@ -222,3 +229,69 @@ def stored_room(svc: Services, room_id: str) -> dict[str, Any]:
     item = svc.imports.get_room(room_id)
     assert item is not None, room_id
     return item
+
+
+# ---- routes that need sign-in ------------------------------------------------------------------------------
+PUBLIC_ROUTES = {
+    ("GET", "/api/health"),
+    ("GET", "/api/hue/callback"),  # Hue's redirect: the state parameter is the check
+    ("POST", "/api/snap/session"),  # the phone page: the pairing code is the check
+    ("POST", "/api/snap/uploads"),
+    ("POST", "/api/snap/photos"),
+    ("POST", "/api/snap/progress"),
+}
+# A well-formed value for each path parameter, so a route fails on sign-in and not on a bad id.
+_PARAMS = {
+    "scene_id": "s1",
+    "scan_id": "s_0000000000000000",
+    "job_id": "j_0000000000000000",
+    "room_id": "r1",
+    "slot_id": "k_0123456789abcdef",
+    "window_id": "win-1",
+    "time": "day",
+    "angle": "left",
+}
+
+
+def owner_routes() -> list[tuple[str, str]]:
+    """Every route the app mounts except the public ones, read from the router so a new route is covered too.
+    `{scan}` stays in scan paths for tests that fill in a real scan."""
+    routes = [(r.method, r.path) for r in app._static_routes + app._dynamic_routes]
+    fill = {**_PARAMS, "scan_id": "{scan}"}
+    out = [(m, re.sub(r"<(\w+)>", lambda g: fill[g[1]], p)) for m, p in routes if (m, p) not in PUBLIC_ROUTES]
+    assert len(out) + len(PUBLIC_ROUTES) == len(routes), "a public route was renamed"
+    return out
+
+
+def with_ids(path: str) -> str:
+    """An `owner_routes()` path with a made-up scan id."""
+    return path.format(scan=_PARAMS["scan_id"])
+
+
+# ---- layouts -----------------------------------------------------------------------------------------------
+def bare_layout(version: int = 0, rooms: Sequence[str] = (), **extra: Any) -> dict[str, Any]:
+    """A layout with only the named bedrooms (4 x 3.5 m) and nothing else."""
+    return {
+        "version": version,
+        "name": "Flat",
+        "placeholder": False,
+        "rooms": [
+            {"id": r, "name": r, "archetype": "bedroom", "polygon": [[0, 0], [4, 0], [4, 3.5], [0, 3.5]]} for r in rooms
+        ],
+        "walls": [],
+        "fixtures": [],
+        "furniture": [],
+        **extra,
+    }
+
+
+# ---- daylight ----------------------------------------------------------------------------------------------
+def lamp(lid: str = "l1", room: str = "r1", **kw: Any) -> Lamp:
+    """An off, reachable white-ambiance lamp; `kw` changes any field."""
+    base = Lamp(lid, room, False, 0.0, None, "ct", True, True, (153, 454), True)
+    return replace(base, **kw)
+
+
+def ts(text: str) -> float:
+    """Seconds since the epoch for an ISO time without a zone, read as UTC."""
+    return datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()

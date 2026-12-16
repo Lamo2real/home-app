@@ -1,14 +1,12 @@
 import { expect, test, type Page, type Route, type TestInfo } from './test';
-import { isPhone, jpegSize, roomPhotoStore, sounds } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
-import type { HomeLayout, HomeState } from '../../shared/contract';
+import { clearSounds, emptyHome, isPhone, jpegSize, openPanel, recordSounds, roomPhotoStore, SHOTS, signedIn, sounds, storeReady, watchErrors } from './helpers';
+import { readFileSync } from 'node:fs';
+import type { HomeLayout } from '../../shared/contract';
 
 /**
  * docs/LAYOUT-IMPORT.md: floor plan → proposal → photo tour → furniture review, with the API and S3
  * stubbed at the network. Every picture here is generated; no real photo or plan is used.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, info: TestInfo, step: string) => page.screenshot({ path: `${SHOTS}/import-${info.project.name}-${step}.png` });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -94,10 +92,6 @@ type Api = {
   planReads: { photoId: string; scale?: unknown; page?: { widthMm: number; heightMm: number } }[];
 };
 
-function homeFor(): HomeState {
-  return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
-}
-
 /** A signed-in home with the import API and S3 stubbed. */
 /**
  * `planScale`: false, every plan read finds no scale; a list, one entry per read in order (true when missing).
@@ -115,22 +109,9 @@ async function deployed(page: Page, opts: {
     layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
     roomReads: [], readScans: [], kept: roomPhotoStore(BUCKET), failRoomReads: opts.failRoomReads ?? 0, planReads: [],
   };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-    // Records the click sounds (Droplet starts at 900 Hz, Step down at 440 Hz).
-    const w = window as unknown as { __sounds: number[] };
-    w.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST,PUT,GET' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
-  await page.route('**/api/home', (r) => r.fulfill({ json: homeFor() }));
+  await signedIn(page);
+  await recordSounds(page);
+  await page.route('**/api/home', (r) => r.fulfill({ json: emptyHome() }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
   await page.route('**/api/layout', async (r) => {
@@ -308,10 +289,9 @@ const layoutOf = (page: Page) => page.evaluate(() => window.__lumenStore!.get().
 async function openPlan(page: Page, info: TestInfo) {
   await page.goto('/plan');
   await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
+    await openPanel(page);
   }
 }
 
@@ -321,16 +301,9 @@ async function startTour(page: Page, info: TestInfo) {
   if (!isPhone(info)) await page.getByRole('button', { name: "Use this computer's camera instead" }).click();
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/409|Conflict/.test(m.text())) errors.push(m.text()); });
-  return errors;
-}
-
 test('the whole flow: plan, proposal, photo tour, furniture review', async ({ page }, info) => {
   test.setTimeout(180_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page);
   await openPlan(page, info);
   await page.getByRole('button', { name: 'Use my own floor plan' }).first().click();
@@ -532,8 +505,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   await expect(page.locator('image.pl-underlay')).toHaveCount(1);
   await shot(page, info, '6-underlay');
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
+    await openPanel(page);
   }
   await page.getByRole('button', { name: 'Undo / go back to my old layout' }).click();
   await expect.poll(async () => (await layoutOf(page)).walls.length).toBe(SAMPLE.walls.length);
@@ -542,7 +514,7 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
 
 test('a failed room read says why, plays the error sound, and can be tried again', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { failRoomReads: 1 });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
@@ -551,7 +523,7 @@ test('a failed room read says why, plays the error sound, and can be tried again
   await startTour(page, info);
   await page.locator('input[type=file][capture=environment]').setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1600, h: 1200, photo: true }) });
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
-  await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
+  await clearSounds(page);
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
 
   // The only read failed: the review shows the reason (not "Your home is ready"), with Step down.
@@ -594,7 +566,7 @@ test('when every room read fails, the end says so', async ({ page }, info) => {
 });
 
 test('without the AI: not switched on in AWS yet, and tracing still works', async ({ page }, info) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { ai: false });
   // The second way in: Settings → My home.
   await page.goto('/settings/home');
@@ -646,7 +618,7 @@ test('without the AI: not switched on in AWS yet, and tracing still works', asyn
 });
 
 test('no scale on the plan: one line from the owner, and the same proposal is rescaled without a second read', async ({ page }, info) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { planScale: false });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
@@ -690,7 +662,7 @@ test('the measuring line\'s ends are 48 px to the finger, also on a square plan 
 });
 
 test('a second plan with no scale on it starts fresh: nothing renamed or left out on the first carries over', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { planScale: [true, false] });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
@@ -732,7 +704,7 @@ test('a PDF plan is read with its size on paper', async ({ page }) => {
 
 test('on a computer, the plan can be dropped on the page', async ({ page }, info) => {
   test.skip(isPhone(info), 'phones pick files; there is nothing to drag');
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page);
   await page.goto('/plan/import');
   await expect(page.getByText('You can also drop the file here.')).toBeVisible();
@@ -755,7 +727,7 @@ test('on a computer, the plan can be dropped on the page', async ({ page }, info
 });
 
 test('rooms already drawn: skip straight to the photos', async ({ page }, info) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   await deployed(page);
   await openPlan(page, info);
   const rooms = await page.evaluate(() => window.__lumenStore!.get().layout.rooms.length);
@@ -814,7 +786,7 @@ const roomPhoto = async (page: Page) => ({ name: 'room.jpg', mimeType: 'image/jp
 
 test('retake one room: new photos, a new read, and only that room\'s furniture replaced', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page);
   await retakeLiving(page, info);
   const before = await layoutOf(page);
@@ -842,7 +814,7 @@ test('retake one room: new photos, a new read, and only that room\'s furniture r
   await ask.getByRole('button', { name: 'Keep what I have' }).click();
   await expect(ask).toHaveCount(0);
   expect((await layoutOf(page)).furniture).toEqual(before.furniture);
-  await page.evaluate(() => { (window as unknown as { __sounds: number[] }).__sounds.length = 0; });
+  await clearSounds(page);
   await page.getByRole('button', { name: 'Accept all' }).click();
   await ask.getByRole('button', { name: 'Yes, replace it' }).click();
 
@@ -871,7 +843,7 @@ test('retake one room: new photos, a new read, and only that room\'s furniture r
 
 test('retake one room: a failed read keeps the photos and offers Try again', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { failRoomReads: 1 });
   await retakeLiving(page, info);
   await page.locator('input[type=file][capture=environment]').setInputFiles(await roomPhoto(page));
@@ -899,7 +871,7 @@ const scansCreated = (api: Api) => api.calls.filter((c) => c === 'POST /import/s
 
 test('one scan for the whole visit and the next: retries and coming back do not make new scans', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { failPlanReads: ['ai_timeout'] });
   await page.goto('/plan/import');
   // The first read fails: the reason in plain words, and tracing by hand still there.
@@ -928,7 +900,7 @@ test('one scan for the whole visit and the next: retries and coming back do not 
 });
 
 test('a read the AI turns away because it is not switched on leaves only tracing by hand', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { failPlanReads: ['ai_not_connected'] });
   await page.goto('/plan/import');
   await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
@@ -942,7 +914,7 @@ test('a read the AI turns away because it is not switched on leaves only tracing
 });
 
 test('a scan the API no longer has is made again, once', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
@@ -971,7 +943,7 @@ const storedScan = (page: Page) => page.evaluate(() => sessionStorage.getItem('l
 
 test('a scan that has taken all its photos: the photo goes on a new scan, the room is read there, and the end lets go of it', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { fullScan: 'photo_limit' });
   await tourWithAPhoto(page, info);
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
@@ -990,7 +962,7 @@ test('a scan that has taken all its photos: the photo goes on a new scan, the ro
 
 test('a scan that has had all its room reads is let go: the next import starts a new one', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const api = await deployed(page, { fullScan: 'room_read_limit' });
   await tourWithAPhoto(page, info);
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
@@ -1011,7 +983,7 @@ test.describe('today\'s AI reads used up', () => {
   test.use({ timezoneId: 'Europe/Stockholm' });
 
   test('the first screen says when more come, and tracing by hand still works', async ({ page }, info) => {
-    const errors = watchErrors(page);
+    const errors = watchErrors(page, { ignore: /409|Conflict/ });
     const api = await deployed(page, { readsToday: 40, readsPerDay: 40 });
     await page.goto('/plan/import');
     // Reads start again at midnight UTC: 01:00 in Stockholm in winter.
@@ -1031,7 +1003,7 @@ test.describe('today\'s AI reads used up', () => {
   });
 
   test('when the API turns a read away, the same plain words, and tracing stays', async ({ page }) => {
-    const errors = watchErrors(page);
+    const errors = watchErrors(page, { ignore: /409|Conflict/ });
     await deployed(page, { readsLeft: 0 });
     await page.goto('/plan/import');
     await expect(page.getByTestId('cost')).toBeVisible();

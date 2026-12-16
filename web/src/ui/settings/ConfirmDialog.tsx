@@ -77,7 +77,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ca
     const opener = dialogOpener(returnFocusTo);
     safe.current?.focus();
     return () => { if (opener && document.contains(opener)) opener.focus(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the opener is read once, when the dialog opens
+    // The opener is read once, when the dialog opens.
   }, []);
 
   useEffect(() => {

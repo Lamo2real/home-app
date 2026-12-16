@@ -100,7 +100,7 @@ type Props = {
 };
 
 /** Where a wall chain continues from: the end of the wall it last added, as it is now. */
-export function draftFrom(d: Extract<Draft, { kind: 'wall' }>, l: HomeLayout): Point {
+function draftFrom(d: Extract<Draft, { kind: 'wall' }>, l: HomeLayout): Point {
   const w = d.lastWall !== null ? l.walls[d.lastWall] : undefined;
   return w ? [w.b[0], w.b[1]] : d.from;
 }

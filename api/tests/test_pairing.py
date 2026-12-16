@@ -15,7 +15,7 @@ from home_api.importer.jpeg import has_metadata
 from home_api.routes.pairing import MAX_SHOTS_PER_ROOM, PLANNED_SHOTS_PER_ROOM
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, FakeClock, FakeLambda, call, event
-from tests.helpers import header_jpeg, new_scan, stored_scan
+from tests.helpers import header_jpeg, new_scan, owner_routes, stored_scan
 
 ROOMS = [
     {"id": "r1", "name": "Living room", "archetype": "living_room", "polygon": [[0, 0], [6, 0], [6, 4.5], [0, 4.5]]},
@@ -227,40 +227,11 @@ def test_codes_belong_to_one_scan(svc: Services) -> None:
 
 
 # ---- scope: what a pairing code can never reach ------------------------------------------------------------
-OWNER_ROUTES = [
-    ("GET", "/api/me"),
-    ("GET", "/api/home"),
-    ("GET", "/api/layout"),
-    ("PUT", "/api/layout"),
-    ("GET", "/api/scenes"),
-    ("PUT", "/api/scenes/s1"),
-    ("DELETE", "/api/scenes/s1"),
-    ("POST", "/api/lights/commands"),
-    ("POST", "/api/hue/scenes/x/recall"),
-    ("GET", "/api/hue/authorize"),
-    ("DELETE", "/api/hue/link"),
-    ("GET", "/api/sky"),
-    ("GET", "/api/import"),
-    ("POST", "/api/import/scans"),
-    ("GET", "/api/import/scans/{scan}"),
-    ("POST", "/api/import/scans/{scan}/uploads"),
-    ("POST", "/api/import/scans/{scan}/plan-read"),
-    ("POST", "/api/import/scans/{scan}/room-read"),
-    ("DELETE", "/api/import/scans/{scan}/photos"),
-    ("GET", "/api/import/jobs/j_0000000000000000"),
-    ("PUT", "/api/import/underlay"),
-    ("DELETE", "/api/import/underlay"),
-    ("POST", "/api/import/scans/{scan}/pairing"),
-    ("GET", "/api/import/scans/{scan}/pairing"),
-    ("DELETE", "/api/import/scans/{scan}/pairing"),
-]
-
-
 def test_a_code_opens_none_of_the_owner_routes(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
     code = pair(scan_id)["code"]
     before = svc.imports.get_scan(scan_id)
-    for method, path in OWNER_ROUTES:
+    for method, path in owner_routes():
         ev = event(method, path.format(scan=scan_id), body={"code": code, "files": [{"kind": "plan", "bytes": 10}]})
         ev["headers"]["authorization"] = f"Bearer {code}"
         ev["headers"]["x-lumen-pair"] = code

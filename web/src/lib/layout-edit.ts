@@ -17,6 +17,7 @@ import {
   archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureSize, isFixtureKind, lampKind,
   lengthRange, resolveFixture, SHADE_STYLES, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
 } from './catalog';
+import { clamp } from './math';
 
 export type Point = [number, number];
 
@@ -62,7 +63,6 @@ export const r6 = (v: number) => {
   const out = Math.round(v * 1e6) / 1e6;
   return Object.is(out, -0) ? 0 : out;
 };
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const coord = (v: number) => r6(clamp(Number.isFinite(v) ? v : 0, -LIMITS.coord, LIMITS.coord));
 const size = (v: number) => r6(clamp(Number.isFinite(v) ? v : MIN_SIZE, MIN_SIZE, LIMITS.size));
 const elevation = (v: number) => r6(clamp(Number.isFinite(v) ? v : 0, 0, LIMITS.size));

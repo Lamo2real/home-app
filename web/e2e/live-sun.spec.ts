@@ -1,11 +1,9 @@
 import { expect, test, type Page } from './test';
-import { goTo, goToSun, homeFor, openHome, settled } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { goTo, goToSun, homeFor, isPhone, openHome, settled, SHOTS, signedIn, watchErrors } from './helpers';
+import { readFileSync } from 'node:fs';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
 
 /** Screenshots of Live, for review (docs/LIVE-SUN.md). */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 /** Stockholm, living room windows (plan top) facing south. */
@@ -30,16 +28,7 @@ async function linkedHome(page: Page, opts: { site?: Site | null; sky?: Api['sky
   const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3 };
   if (opts.site) layout.site = { ...opts.site };
   const api: Api = { layout, puts: [], skyCalls: 0, sky: opts.sky ?? CLEAR };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/layout', async (r) => {
@@ -60,7 +49,6 @@ async function linkedHome(page: Page, opts: { site?: Site | null; sky?: Api['sky
   return api;
 }
 
-const isPhone = (name: string) => name.startsWith('iphone');
 /** The time-of-day pill on Home (docs/TIME-AND-LOCATION.md §1). */
 const timePill = (page: Page) => page.getByRole('button', { name: /^Time of day:/ });
 type Choice = 'Now' | 'Sunrise' | 'Afternoon' | 'Sunset' | 'Blue hour' | 'Night';
@@ -73,13 +61,6 @@ async function choose(page: Page, name: Choice) {
 const expectChoice = (page: Page, name: Choice) =>
   expect(timePill(page)).toHaveAccessibleName(name === 'Now' ? 'Time of day: Now, the real sun and weather' : `Time of day: ${name}`);
 const readout = (page: Page) => page.locator('.sky-chip .sky-summary');
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/409|Conflict/.test(m.text())) errors.push(m.text()); });
-  return errors;
-}
 
 /** Waits until the engine has drawn the Live sky and the view is still. */
 async function liveDrawn(page: Page) {
@@ -118,7 +99,7 @@ for (const scene of [
   { name: 'night', at: NIGHT_TIME, sky: NIGHT, text: /^Sun below the horizon · set 14:\d\d \/ rises 08:\d\d$/, sun: 'down' },
 ] as const) {
   test(`Live readout and light: ${scene.name}`, async ({ page }, info) => {
-    const errors = watchErrors(page);
+    const errors = watchErrors(page, { ignore: /409|Conflict/ });
     await page.clock.setFixedTime(scene.at);
     const api = await linkedHome(page, { site: SITE, sky: scene.sky });
     await openHome(page);
@@ -131,7 +112,7 @@ for (const scene of [
     expect(overflow).toBeLessThanOrEqual(0);
     await shot(page, `${SHOTS}/live-${info.project.name}-${scene.name}.png`);
     // (The phone shows no room tags to measure next to.)
-    if (scene.name === 'midday-clear' && !isPhone(info.project.name)) {
+    if (scene.name === 'midday-clear' && !isPhone(info)) {
       // The walls and roof block the sun: the bedroom (windows north and east, sun in the south)
       // stays in shade, clearly darker than under the fixed Afternoon mood, which has no roof and
       // sun on every floor. Without the shadow stand-ins Live lit it like Afternoon (ratio ~1).
@@ -172,7 +153,7 @@ test('the weather service down: the last reading stays, and the readout says so'
 });
 
 test('Live is the default once the home has a location, and the choice is remembered', async ({ page }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   await page.clock.setFixedTime(MIDDAY);
   const api = await linkedHome(page, { site: null });
   await openHome(page);
@@ -216,7 +197,7 @@ test('Live is the default once the home has a location, and the choice is rememb
 });
 
 test('Settings: the location from this device, only when asked for', async ({ page, context }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   await page.clock.setFixedTime(MIDDAY);
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 59.329323, longitude: 18.068581, accuracy: 25 });
@@ -273,13 +254,13 @@ test('Settings: location access refused says what to do instead', async ({ page 
     Object.defineProperty(navigator.geolocation, 'getCurrentPosition', { value: deny });
   });
   await openHome(page);
-  await goToSun(page, isPhone(info.project.name));
+  await goToSun(page, isPhone(info));
   await page.getByRole('button', { name: /I’m at home right now/ }).click();
   await expect(page.getByRole('alert')).toContainText('Lumen isn’t allowed to see where you are');
 });
 
 test('Plan: north typed or dragged on the compass is saved and survives a reload', async ({ page }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   await page.clock.setFixedTime(MIDDAY);
   const api = await linkedHome(page, { site: { ...SITE, northDeg: 0 } });
   await openHome(page);

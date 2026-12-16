@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { sessionStore } from './storage';
+import { timed } from './timeout';
 
 export const RELEASE_TAG = 'desktop-latest';
 export const RELEASE_BASE = `https://github.com/Lamo2real/home-app/releases/download/${RELEASE_TAG}`;
@@ -90,11 +91,14 @@ export function cachedRelease(store: Store | null, now = Date.now()): 'ready' | 
 
 /** The version and hashes remembered with a 'ready' answer, or null. */
 export function cachedReleaseInfo(store: Store | null, now = Date.now()): ReleaseInfo | null {
-  const e = cachedEntry(store, now);
-  return e?.state === 'ready' ? e.info ?? null : null;
+  return infoOf(cachedEntry(store, now));
 }
 
-function cachedEntry(store: Store | null, now: number): { state: 'ready' | 'missing'; info?: ReleaseInfo | null } | null {
+type CacheEntry = { state: 'ready' | 'missing'; info?: ReleaseInfo | null };
+
+const infoOf = (e: CacheEntry | null) => (e?.state === 'ready' ? e.info ?? null : null);
+
+function cachedEntry(store: Store | null, now: number): CacheEntry | null {
   try {
     const v = JSON.parse(store?.getItem(RELEASE_CHECK_KEY) ?? 'null') as { state?: unknown; at?: unknown; info?: unknown } | null;
     if (!v || (v.state !== 'ready' && v.state !== 'missing') || typeof v.at !== 'number') return null;
@@ -110,16 +114,16 @@ export async function checkRelease(
 ): Promise<Exclude<Release, 'checking'>> {
   const cached = cachedRelease(store, now);
   if (cached) return cached;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeout);
   let state: Exclude<Release, 'checking'> = 'unknown';
   let info: ReleaseInfo | null = null;
   try {
-    const res = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal, credentials: 'omit' });
-    state = res.ok ? 'ready' : res.status === 404 ? 'missing' : 'unknown';
-    if (res.ok) { try { info = parseReleaseInfo(await res.json()); } catch { /* not JSON: no version to show */ } }
+    ({ state, info } = await timed(timeout, async (signal) => {
+      const res = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal, credentials: 'omit' });
+      let info: ReleaseInfo | null = null;
+      if (res.ok) { try { info = parseReleaseInfo(await res.json()); } catch { /* not JSON: no version to show */ } }
+      return { state: res.ok ? 'ready' as const : res.status === 404 ? 'missing' as const : 'unknown' as const, info };
+    }));
   } catch { state = 'unknown'; }
-  finally { clearTimeout(timer); }
   if (state !== 'unknown') {
     try { store?.setItem(RELEASE_CHECK_KEY, JSON.stringify(info ? { state, at: now, info } : { state, at: now })); } catch { /* private mode */ }
   }
@@ -135,18 +139,20 @@ let releaseInfo: ReleaseInfo | null = null;
 
 function startCheck(): void {
   if (pending || release !== 'checking') return;
-  const cached = cachedRelease(sessionStore());
-  if (cached) { release = cached; releaseInfo = cachedReleaseInfo(sessionStore()); return; }
+  const cached = cachedEntry(sessionStore(), Date.now());
+  if (cached) { release = cached.state; releaseInfo = infoOf(cached); return; }
   pending = checkRelease().then((s) => {
     release = s; releaseInfo = cachedReleaseInfo(sessionStore()); pending = null; listeners.forEach((l) => l());
   });
 }
 
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
 /** The published version and hashes, once the check has them (null before, or when GitHub didn't say). */
 export function useReleaseInfo(): ReleaseInfo | null {
   startCheck();
   return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    subscribe,
     () => releaseInfo,
     () => releaseInfo,
   );
@@ -156,7 +162,7 @@ export function useReleaseInfo(): ReleaseInfo | null {
 export function useRelease(): Release {
   startCheck();
   return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    subscribe,
     () => release,
     () => release,
   );

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { isPhone, sounds } from './helpers';
+import { goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
@@ -11,25 +11,12 @@ const cursorAt = (page: Page, x: number, y: number) =>
     return el ? `${el.tagName.toLowerCase()}:${getComputedStyle(el).cursor}` : 'none';
   }, [x, y]);
 
-/**
- * Records what the click sounds schedule, without changing them: every AudioParam value set at a
- * time (the Droplet starts at 900 Hz, Step down at 440 Hz then 330 Hz).
- */
-async function recordSounds(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __sounds: number[] };
-    w.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
-  });
-}
-
 test.describe('the cursor is always the default arrow', () => {
   test('buttons, rows, tabs, scene chips and the 3D view', async ({ page }, info) => {
     await page.goto('/?demo=1');
     await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
     await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-    const nav = isPhone(info) ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav');
+    const nav = tabs(page, isPhone(info));
     const samples: Locator[] = [
       page.locator('.canvas-host canvas'),
       page.locator('.canvas-host'),
@@ -67,7 +54,7 @@ test.describe('the cursor is always the default arrow', () => {
   test('the Plan: canvas, tools, while dragging a piece and the compass; text fields keep the I-beam', async ({ page }) => {
     await page.goto('/plan?demo=1');
     await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-    await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+    await storeReady(page);
     const svg = page.locator('.plan-svg');
     expect(await cursorOf(svg)).toBe('default');
     expect(await cursorOf(page.locator('[data-hit="wall"]').first())).toBe('default');
@@ -116,10 +103,9 @@ test.describe('the cursor is always the default arrow', () => {
     // On the phone the bottom sheet can be mid-animation when the wall is tapped, so select and open
     // the inspector until the field shows (slow software WebGL on CI makes this race visible).
     const length = page.getByLabel('Length', { exact: true });
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
     await expect(async () => {
       await page.locator('[data-hit="wall"]').first().click({ force: true });
-      if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
+      await openPanel(page);
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 30_000 });
     expect(await cursorOf(length)).toBe('text');
@@ -166,20 +152,19 @@ test.describe('sounds', () => {
   test('Droplet plays when a lamp is switched, Step down on a value the Plan refuses, nothing when off', async ({ page }, info) => {
     await recordSounds(page);
     await page.goto('/rooms?demo=1');
-    await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+    await storeReady(page);
     const sw = page.locator('main').getByRole('switch').first();
     await sw.click();
     await expect.poll(async () => (await sounds(page)).includes(900)).toBe(true);
     expect((await sounds(page)).includes(440)).toBe(false);
 
-    await (isPhone(info) ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Plan' }).click();
+    await goTo(page, 'Plan', isPhone(info));
     const length = page.getByLabel('Length', { exact: true });
     // On a phone the tap can land before the Plan has drawn, or the sheet can stay closed: try until the
     // wall's Length field is there.
     await expect(async () => {
       await page.locator('[data-hit="wall"]').first().click({ force: true, timeout: 5000 });
-      const expand = page.getByRole('button', { name: 'Expand the inspector' });
-      if (await expand.isVisible()) await expand.click({ timeout: 5000 });
+      await openPanel(page);
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 60_000 });
     // A too-small length is made to fit now; only text that is no number is refused.
@@ -192,7 +177,7 @@ test.describe('sounds', () => {
     // Sounds off: nothing is scheduled at all.
     await page.evaluate(() => localStorage.setItem('lumen.sound', JSON.stringify({ on: false, volume: 70 })));
     await page.goto('/rooms?demo=1');
-    await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+    await storeReady(page);
     await page.locator('main').getByRole('switch').first().click();
     await page.waitForTimeout(200);
     expect(await sounds(page)).toEqual([]);

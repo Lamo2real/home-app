@@ -4,6 +4,7 @@ import {
   markDownloaded, noteInstalledSeen, promptInstall, putOnLine, readDownloaded, resetInstallForTests, startInstallCapture,
   subscribeInstall, type UAData,
 } from '../src/lib/install';
+import { memoryStorage } from './fake-provider';
 
 // Real user agent strings, as the browsers send them.
 const UA = {
@@ -133,13 +134,7 @@ function installEvent(outcome: 'accepted' | 'dismissed') {
 
 describe('install store', () => {
   beforeEach(() => {
-    const disk = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => disk.get(k) ?? null,
-      setItem: (k: string, v: string) => { disk.set(k, String(v)); },
-      removeItem: (k: string) => { disk.delete(k); },
-      clear: () => disk.clear(),
-    });
+    vi.stubGlobal('localStorage', memoryStorage());
     resetInstallForTests();
     vi.stubGlobal('matchMedia', fakeMatchMedia([]));
   });
@@ -293,13 +288,7 @@ describe('desktop shell detection', () => {
 describe('install store: desktop app and downloads', () => {
   const realUA = navigator.userAgent;
   beforeEach(() => {
-    const disk = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => disk.get(k) ?? null,
-      setItem: (k: string, v: string) => { disk.set(k, String(v)); },
-      removeItem: (k: string) => { disk.delete(k); },
-      clear: () => disk.clear(),
-    });
+    vi.stubGlobal('localStorage', memoryStorage());
     resetInstallForTests();
     vi.stubGlobal('matchMedia', fakeMatchMedia([]));
   });

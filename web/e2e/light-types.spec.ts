@@ -1,23 +1,11 @@
-import { expect, test, type Page, type TestInfo } from './test';
-import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from './test';
+import { goTo, isPhone, layout, openPanel, openPlan, settled, SHOTS, stopsMoving, tool, watchErrors } from './helpers';
 import type { Fixture, HomeLayout } from '../../shared/contract';
 
 // docs/LIGHT-TYPES.md: every light type placed, edited and deleted from the Plan.
 
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
-
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
-const layout = (page: Page): Promise<HomeLayout> => page.evaluate(() => window.__lumenStore!.get().layout);
 const fixture = async (page: Page, id: string): Promise<Fixture | undefined> => (await layout(page)).fixtures.find((f) => f.id === id);
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error' && !/409|Conflict/.test(m.text())) errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  return errors;
-}
 
 /** The part of the canvas no toolbar or sheet covers, in page pixels. */
 async function freeArea(page: Page) {
@@ -43,14 +31,8 @@ async function homeArea(page: Page) {
   return { left, right, top, bottom, cx: (left + right) / 2, cy: (top + bottom) / 2 };
 }
 
-async function openPanel(page: Page) {
-  const expand = page.getByRole('button', { name: 'Expand the inspector' });
-  // The sheet may expand by itself as the selection lands; then the button is gone and that is fine.
-  if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {});
-}
-
 async function pickLamp(page: Page, label: string) {
-  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Lamp', exact: true }).click();
+  await tool(page, 'Lamp');
   // Once a lamp is picked the sheet steps down and a pill says what a tap does; Change brings the list back.
   const change = page.locator('.plan-drawing').getByRole('button', { name: 'Change' });
   if (await change.isVisible()) await change.click();
@@ -58,7 +40,7 @@ async function pickLamp(page: Page, label: string) {
   const btn = page.getByRole('group', { name: 'Type of lamp' }).getByRole('button', { name: label, exact: true });
   await btn.click();
   await expect(page.locator('.plan-drawing')).toContainText(`place the ${label.toLowerCase()}`);
-  await page.waitForTimeout(350); // the sheet settles
+  await stopsMoving(page.locator('.plan-panel')); // the sheet settles
 }
 
 /** Pixels per metre, read off the scale bar. */
@@ -101,15 +83,11 @@ function nearestWall(l: HomeLayout, p: [number, number]) {
   return best;
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/plan?demo=1');
-  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
-});
+test.beforeEach(async ({ page }) => { await openPlan(page); });
 
 test('the Lamp tool places all 11 light types, grouped, each with its own icon', async ({ page }, info) => {
-  const errors = watchErrors(page);
-  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Lamp', exact: true }).click();
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
+  await tool(page, 'Lamp');
   await openPanel(page);
   const picker = page.getByRole('group', { name: 'Type of lamp' });
   await expect(picker.locator('.plan-lamp-group h3')).toHaveText(['Ceiling', 'Wall', 'Standing', 'Accent']);
@@ -128,7 +106,7 @@ test('the Lamp tool places all 11 light types, grouped, each with its own icon',
     }
   }
   await picker.getByRole('button', { name: 'Chandelier', exact: true }).click();
-  await page.waitForTimeout(350);
+  await stopsMoving(page.locator('.plan-panel'));
   await page.screenshot({ path: `${SHOTS}/lights-${info.project.name}-picker.png` });
 
   const kinds: [string, Fixture['kind']][] = [
@@ -187,15 +165,15 @@ test('the Lamp tool places all 11 light types, grouped, each with its own icon',
 
   // The 3D view with several types in it.
   await page.keyboard.press('Escape');
-  await (isPhone(info) ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav')).getByRole('button', { name: 'Home' }).click();
+  await goTo(page, 'Home', isPhone(info));
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await page.waitForTimeout(1500);
+  await settled(page);
   await page.screenshot({ path: `${SHOTS}/lights-${info.project.name}-3d.png` });
   expect(errors).toEqual([]);
 });
 
 test('a lamp\'s fields, shade and type are edited exactly; undo and delete work', async ({ page }, info) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   await pickLamp(page, 'Pendant light');
   const a = await freeArea(page);
   const f = await tapPlace(page, a.cx, a.cy);
@@ -345,7 +323,7 @@ test('a wall light dragged along the plan stays on a wall face', async ({ page }
 });
 
 test('a lamp turned into a wall light in the Inspector moves onto the nearest wall face, facing the room', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
   await pickLamp(page, 'Pendant light');
   const room = (await page.locator('[data-hit="room"]').first().boundingBox())!;
   const f = await tapPlace(page, room.x + room.width / 2, room.y + Math.min(40, room.height / 4));

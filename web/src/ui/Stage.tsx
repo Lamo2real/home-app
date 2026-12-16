@@ -27,7 +27,7 @@ import { GetAppChip } from './Welcome';
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
 
 /** Longer bridge names show as "Hue Bridge" in the top bar (the full name is in the chip's label). */
-export const BRIDGE_NAME_MAX = 18;
+const BRIDGE_NAME_MAX = 18;
 
 /** Pointer travel (px) before a press on a lamp in Arrange becomes a drag rather than a tap. */
 const DRAG_THRESHOLD = 4;
@@ -169,7 +169,7 @@ export function Stage({ visible }: { visible: boolean }) {
       .catch((e) => setFailed(e instanceof Error ? e.message : 'WebGL is not available.'));
     const s0 = () => store.get();
     return () => { cancelled = true; house?.dispose(); houseRef.current = null; window.__lumen = undefined; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The engine is made once, on mount.
   }, []);
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
@@ -196,17 +196,15 @@ export function Stage({ visible }: { visible: boolean }) {
       .catch((e: unknown) => { console.warn('The ground photo did not load; the ground stays plain.', e); });
     return () => { cancelled = true; h.setGround(null); setPhotoShown(false); };
     // `site` is in the key.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoKey]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); if (!editMode) setPiece(null); }, [editMode, ready]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
-  const highlightRef = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture')
-    ? `${planSelection.type}:${planSelection.id}` : null;
+  const hl = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture') ? planSelection : null;
+  const hlKind = hl?.type ?? null;
+  const hlId = hl?.id ?? null;
   useEffect(() => {
-    if (!highlightRef) { houseRef.current?.highlight(null); return; }
-    const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
-    houseRef.current?.highlight({ kind, id });
-  }, [highlightRef, ready]);
+    houseRef.current?.highlight(hlKind && hlId ? { kind: hlKind, id: hlId } : null);
+  }, [hlKind, hlId, ready]);
   useEffect(() => { if (windowViews) houseRef.current?.setWindowViews(windowViews); }, [windowViews, ready]);
   // While walking, the views out of the windows are read again once their links may have run out.
   const isWalking = !!walking;

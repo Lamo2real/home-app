@@ -11,7 +11,7 @@ import { navigate, useApp } from './context';
 import { firstOpenSteps, menuSteps, Steps, stepsFor } from './GetApp';
 
 /** Nudges off with ?nonudge=1, and under test automation unless the test asks with ?nudge=1. */
-export function useNudgesDisabled(): boolean {
+function useNudgesDisabled(): boolean {
   const [off] = useState(() => nudgesDisabled(
     location.search,
     !!navigator.webdriver,

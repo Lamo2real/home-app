@@ -2,15 +2,11 @@
 // building flies out, and Settings → Your building chooses and places it. The demo's building is made up; the
 // real-home case stubs Overpass and the Esri photo tiles, so no request leaves the test. Made-up places only.
 
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { goTo, homeFor, isPhone, openHome, settled, TILE } from './helpers';
+import { goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
 import { expect, test, type Page } from './test';
-
-
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 /** A made-up home in the middle of a field. */
@@ -159,16 +155,7 @@ const OVERPASS = {
 
 async function linkedHome(page: Page) {
   const api = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { ...FAKE_SITE } } as HomeLayout, puts: [] as HomeLayout[], overpass: [] as string[], tiles: 0 };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
+  await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ json: { cloudCover: 10, directRadiation: 500, diffuseRadiation: 90, isDay: true, condition: 'clear', fetchedAt: new Date().toISOString(), stale: false } }));

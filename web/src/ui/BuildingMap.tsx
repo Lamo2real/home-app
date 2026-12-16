@@ -58,7 +58,6 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     }).catch((e: unknown) => { console.warn('The building map did not load.', e); if (!cancelled) setFailed(true); });
     return () => { cancelled = true; made?.remove(); setMap(null); };
     // The map is made once for the screen; its place is the saved site.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The buildings found: each a tappable outline, the picked one in the accent colour.
@@ -73,7 +72,6 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
       shape.on('click', () => handlers.current.onPick(c.osmId));
     }
     return () => { group.remove(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, candidates, pickedId]);
 
   // A new answer from the map: show every building found, not just the pin's middle.
@@ -81,7 +79,6 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     if (!map || !candidates?.length) return;
     const all = candidates.flatMap((c) => c.ring.map(latLng));
     map.map.fitBounds(all, { padding: [24, 24], maxZoom: 19, animate: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, candidates]);
 
   // The home's rooms (and a saved outline while nothing is found yet), made once and moved with the draft below:
@@ -101,7 +98,6 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     shapes.current = { outline, rooms: homeRooms };
     const offs = homeRooms.map(({ shape }) => dragHome(shape.getElement() as SVGElement | undefined));
     return () => { for (const off of offs) off?.(); group.remove(); shapes.current = null; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, placed, rooms, candidates]);
 
   useEffect(() => {

@@ -1,3 +1,7 @@
+/**
+ * The single app store (CONTRACT.md §2 HomeState, §5 HomeLayout, §4 Scenes): status, home, layout, scenes,
+ * polling and the Hue-busy retry (CONTRACT.md "v1.6"), and undo history (docs/LAYOUT-EDITOR.md).
+ */
 import { useRef, useSyncExternalStore } from 'react';
 import type {
   AppScene, Building, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
