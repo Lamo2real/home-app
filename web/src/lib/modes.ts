@@ -24,13 +24,12 @@ export type ModeDraft = {
   everywhere: boolean;
   all: DraftTarget;
   rooms: Record<string, RoomDraft>;
-  /** Hue light ids of the lamps that are in no room. */
-  loose: string[];
   /**
-   * Room by room: the setting for the lamps in no room, or `null` to leave them alone. Saved as the
-   * mode's `default` when nothing else is left alone, so it also reaches lamps put in no room later.
+   * Room by room: the lamps that are in no room, one more group set like a room. As "Whole room" it is
+   * saved as the mode's `default` when nothing else is left alone, so it also reaches lamps put in no
+   * room later; otherwise its lamps are named one by one.
    */
-  elsewhere: DraftTarget | null;
+  loose: RoomDraft;
 };
 
 export const DEFAULT_TARGET: DraftTarget = { on: true, brightness: 60, kelvin: 2700 };
@@ -82,14 +81,33 @@ const looseLamps = (home: HomeState) => {
   return home.lights.filter((l) => !inRoom.has(l.id));
 };
 
+const groupDraft = (ids: string[], t: DraftTarget = DEFAULT_TARGET): RoomDraft =>
+  ({ use: 'room', room: { ...t }, lamps: Object.fromEntries(ids.map((id) => [id, { ...t }])) });
+
 /** A fresh mode: the whole home at a warm 60 %. */
 export function newDraft(home: HomeState, name = ''): ModeDraft {
   const rooms: Record<string, RoomDraft> = {};
-  for (const r of home.rooms) {
-    rooms[r.id] = { use: 'room', room: { ...DEFAULT_TARGET }, lamps: Object.fromEntries(r.lightIds.map((id) => [id, { ...DEFAULT_TARGET }])) };
-  }
-  const loose = looseLamps(home).map((l) => l.id);
-  return { id: newModeId(), name, everywhere: true, all: { ...DEFAULT_TARGET }, rooms, loose, elsewhere: loose.length ? { ...DEFAULT_TARGET } : null };
+  for (const r of home.rooms) rooms[r.id] = groupDraft(r.lightIds);
+  const loose = groupDraft(looseLamps(home).map((l) => l.id));
+  return { id: newModeId(), name, everywhere: true, all: { ...DEFAULT_TARGET }, rooms, loose };
+}
+
+/**
+ * How a group of lamps (a room, or the lamps in no room) takes part in a saved scene: `own` is the
+ * group's one setting in the scene (the room's, or the `default`), used when no lamp has its own.
+ */
+function groupFromScene(scene: AppScene, lamps: Light[], room: Room | undefined, own: LightTarget | undefined): RoomDraft {
+  const ids = lamps.map((l) => l.id);
+  if (own && !lamps.some((l) => scene.lights?.[l.id])) return groupDraft(ids, fromLightTarget(own));
+  const drafts = lamps.map((l) => resolveTarget(scene, l, room)).map((t) => (t ? fromLightTarget(t) : null));
+  if (drafts.every((d) => !d)) return { ...groupDraft(ids), use: 'skip' };
+  const first = drafts[0];
+  if (first && drafts.every((d) => d && sameDraft(d, first))) return groupDraft(ids, first);
+  return {
+    use: 'lamps',
+    room: drafts.find((d): d is DraftTarget => !!d) ?? { ...DEFAULT_TARGET },
+    lamps: Object.fromEntries(ids.map((id, i) => [id, drafts[i] ?? null])),
+  };
 }
 
 /** Open a saved mode (or a suggestion) in the editor. Rooms and lamps the home no longer has are dropped. */
@@ -100,69 +118,42 @@ export function draftFromScene(scene: AppScene, home: HomeState): ModeDraft {
     && !Object.keys(scene.lights ?? {}).length && !Object.keys(scene.archetypes ?? {}).length;
   if (onlyDefault) {
     draft.all = fromLightTarget(scene.default!);
-    draft.elsewhere = { ...draft.all };
-    for (const rd of Object.values(draft.rooms)) {
-      rd.room = { ...draft.all };
-      for (const id of Object.keys(rd.lamps)) rd.lamps[id] = { ...draft.all };
-    }
+    for (const room of home.rooms) draft.rooms[room.id] = groupDraft(room.lightIds, draft.all);
+    draft.loose = groupDraft(Object.keys(draft.loose.lamps), draft.all);
     return draft;
   }
   draft.everywhere = false;
   if (scene.default) draft.all = fromLightTarget(scene.default);
-  const looseTarget = looseLamps(home).map((l) => resolveTarget(scene, l, undefined)).find((t) => !!t);
-  draft.elsewhere = scene.default ? fromLightTarget(scene.default) : looseTarget ? fromLightTarget(looseTarget) : null;
-  for (const room of home.rooms) {
-    const rd = draft.rooms[room.id]!;
-    const lamps = lampsOf(room, home);
-    const targets = lamps.map((l) => resolveTarget(scene, l, room));
-    const own = scene.rooms?.[room.id];
-    const overridden = lamps.some((l) => scene.lights?.[l.id]);
-    if (own && !overridden) {
-      rd.room = fromLightTarget(own);
-      for (const id of Object.keys(rd.lamps)) rd.lamps[id] = { ...rd.room };
-      continue;
-    }
-    if (targets.every((t) => !t)) { rd.use = 'skip'; continue; }
-    const drafts = targets.map((t) => (t ? fromLightTarget(t) : null));
-    const first = drafts[0];
-    if (first && drafts.every((d) => d && sameDraft(d, first))) {
-      rd.room = first;
-      for (const id of Object.keys(rd.lamps)) rd.lamps[id] = { ...first };
-      continue;
-    }
-    rd.use = 'lamps';
-    rd.room = drafts.find((d): d is DraftTarget => !!d) ?? { ...DEFAULT_TARGET };
-    lamps.forEach((l, i) => { rd.lamps[l.id] = drafts[i] ?? null; });
-  }
+  for (const room of home.rooms) draft.rooms[room.id] = groupFromScene(scene, lampsOf(room, home), room, scene.rooms?.[room.id]);
+  draft.loose = groupFromScene(scene, looseLamps(home), undefined, scene.default);
   return draft;
+}
+
+/** A group of lamps as they are right now: one setting when they all match, else each lamp its own. */
+function groupFromLights(lamps: Light[]): RoomDraft {
+  const now = lamps.map(fromLight);
+  const first = now[0];
+  const uniform = !!first && now.every((d) => sameDraft(d, first));
+  return {
+    use: lamps.length ? (uniform ? 'room' : 'lamps') : 'skip',
+    room: first ? { ...first } : { ...DEFAULT_TARGET },
+    lamps: Object.fromEntries(lamps.map((l, i) => [l.id, now[i]!])),
+  };
 }
 
 /** "Use how my lights are now": every room and lamp as it is, keeping the name. */
 export function captureDraft(home: HomeState, base: ModeDraft): ModeDraft {
-  const loose = looseLamps(home).map(fromLight);
-  const looseFirst = loose[0];
-  const draft: ModeDraft = {
-    ...base, everywhere: false, rooms: {},
-    elsewhere: looseFirst && loose.every((d) => sameDraft(d, looseFirst)) ? looseFirst : base.elsewhere,
-  };
-  for (const room of home.rooms) {
-    const lamps = lampsOf(room, home);
-    const now = lamps.map(fromLight);
-    const first = now[0];
-    const uniform = !!first && now.every((d) => sameDraft(d, first));
-    draft.rooms[room.id] = {
-      use: lamps.length ? (uniform ? 'room' : 'lamps') : 'skip',
-      room: first ? { ...first } : { ...DEFAULT_TARGET },
-      lamps: Object.fromEntries(lamps.map((l, i) => [l.id, now[i]!])),
-    };
-  }
-  return draft;
+  const rooms = Object.fromEntries(home.rooms.map((room) => [room.id, groupFromLights(lampsOf(room, home))]));
+  const loose = looseLamps(home);
+  // With no lamp in no room there is nothing to capture: keep the group, and so the mode's reach of lamps added later.
+  return { ...base, everywhere: false, rooms, loose: loose.length ? groupFromLights(loose) : base.loose };
 }
 
 /** Does any lamp take part? A mode that changes nothing can't be saved. */
 export function draftHasTargets(d: ModeDraft): boolean {
-  if (d.everywhere || (d.elsewhere && d.loose.length)) return true;
-  return Object.values(d.rooms).some((r) => r.use === 'room' || (r.use === 'lamps' && Object.values(r.lamps).some((t) => !!t)));
+  if (d.everywhere) return true;
+  const takesPart = (r: RoomDraft) => r.use === 'room' || (r.use === 'lamps' && Object.values(r.lamps).some((t) => !!t));
+  return Object.values(d.rooms).some(takesPart) || (Object.keys(d.loose.lamps).length > 0 && takesPart(d.loose));
 }
 
 /** The colour of the card: the warmth of the brightest lit setting, or dark when everything is off. */
@@ -181,22 +172,24 @@ export function sceneFromDraft(d: ModeDraft): AppScene {
   const lights: Record<string, LightTarget> = {};
   const used: DraftTarget[] = [];
   let leftAlone = false;
+  const eachLamp = (r: RoomDraft) => {
+    for (const [lid, t] of Object.entries(r.lamps)) {
+      if (t) { lights[lid] = toLightTarget(t); used.push(t); } else leftAlone = true;
+    }
+  };
   for (const [id, r] of Object.entries(d.rooms)) {
     if (r.use === 'skip') leftAlone = true;
     if (r.use === 'room') { rooms[id] = toLightTarget(r.room); used.push(r.room); }
-    if (r.use === 'lamps') {
-      for (const [lid, t] of Object.entries(r.lamps)) {
-        if (t) { lights[lid] = toLightTarget(t); used.push(t); } else leftAlone = true;
-      }
-    }
+    if (r.use === 'lamps') eachLamp(r);
   }
   const scene: AppScene = { id: d.id, name, builtIn: false, swatch: '' };
-  if (d.elsewhere) {
-    used.push(d.elsewhere);
+  if (d.loose.use === 'lamps') eachLamp(d.loose);
+  else if (d.loose.use === 'room') {
     // A `default` reaches every lamp not named, so it is only safe when no room or lamp is left alone;
     // otherwise the lamps in no room are named one by one.
-    if (!leftAlone) scene.default = toLightTarget(d.elsewhere);
-    else for (const lid of d.loose) lights[lid] = toLightTarget(d.elsewhere);
+    if (Object.keys(d.loose.lamps).length) used.push(d.loose.room);
+    if (!leftAlone) scene.default = toLightTarget(d.loose.room);
+    else for (const id of Object.keys(d.loose.lamps)) lights[id] = toLightTarget(d.loose.room);
   }
   scene.swatch = swatchFor(used);
   if (Object.keys(rooms).length) scene.rooms = rooms;

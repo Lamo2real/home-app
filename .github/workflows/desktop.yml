@@ -252,8 +252,9 @@ jobs:
           cat ../notes.md
 
       - name: Publish the desktop-latest release
-        # An existing release keeps standing while its files are swapped in place, so the download
-        # links and the release check in the web app (web/src/lib/downloads.ts) never see it gone.
+        # An existing release keeps standing while its files are swapped in place, so the release check
+        # in the web app (web/src/lib/downloads.ts) never sees it gone. --clobber removes each old file
+        # just before its new copy uploads, so a link misses its file only for those seconds.
         run: |
           release_files=(dist/Lumen-mac.dmg dist/Lumen-windows-setup.exe dist/Lumen-linux.AppImage dist/Lumen-linux.deb dist/SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then

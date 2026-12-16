@@ -154,8 +154,7 @@ describe('ideas', () => {
     const s = suggestionScene(SUGGESTIONS[0]!, h, layout, 'm1');
     const d = draftFromScene(s, h);
     expect(d.everywhere).toBe(false);
-    expect(d.loose).toEqual(['hall']);
-    expect(d.elsewhere).toEqual({ on: true, brightness: 10, kelvin: 2200 });
+    expect(d.loose).toEqual({ use: 'room', room: { on: true, brightness: 10, kelvin: 2200 }, lamps: { hall: { on: true, brightness: 10, kelvin: 2200 } } });
     const again = sceneFromDraft(d);
     expect(again.default).toEqual({ on: true, brightness: 10, mirek: 455 });
     const { expected } = planScene(again, h);
@@ -173,9 +172,24 @@ describe('ideas', () => {
     expect(s.default).toBeUndefined();
     expect(s.lights?.hall).toEqual({ on: true, brightness: 10, mirek: 455 });
     expect(planScene(s, h).expected.has('c')).toBe(false);
-    // And turned off, they are left alone too.
-    d.elsewhere = null;
+    // And left alone, they are left alone too.
+    d.loose.use = 'skip';
     expect(sceneFromDraft(d).lights?.hall).toBeUndefined();
+  });
+
+  it('a lamp in no room by the TV keeps its own setting when Cinema is opened and saved again', () => {
+    const h = home();
+    h.lights.push(light('hall', null), light('tvside', null));
+    const withLoose = { ...layout, fixtures: [...layout.fixtures, { id: 'f4', kind: 'floor_lamp', roomId: 'living', position: [1, 0, 1], hueLightId: 'tvside' }] } as HomeLayout;
+    const s = suggestionScene(SUGGESTIONS[0]!, h, withLoose, 'm1');
+    expect(s.lights?.tvside).toEqual({ on: false });
+    const d = draftFromScene(s, h);
+    expect(d.loose.use).toBe('lamps');
+    expect(d.loose.lamps).toEqual({ hall: { on: true, brightness: 10, kelvin: 2200 }, tvside: { on: false, brightness: 60, kelvin: 2700 } });
+    const { expected } = planScene(sceneFromDraft(d), h);
+    expect(expected.get('tvside')).toEqual({ on: false });
+    expect(expected.get('hall')).toEqual({ on: true, brightness: 10, mirek: 455 });
+    expect(expected.get('tv')).toEqual({ on: false });
   });
 
   it('an idea goes away once a mode has its name', () => {

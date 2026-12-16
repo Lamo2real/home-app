@@ -67,7 +67,9 @@ rarely changes.
 **Publishing:**
 - The files are attached to a GitHub Release with the fixed tag `desktop-latest`, on the public repo. Each
   run swaps the files, the notes and the tag in place (the release is only created when there is none), so
-  the release never disappears and the links never 404 while a new build goes up. There is no AWS cost.
+  the release never disappears and Get the app never says "being prepared" while a new build goes up. A link
+  can only miss its file for the seconds that one file takes to upload (GitHub removes the old copy first).
+  There is no AWS cost.
 - The files have stable names, so the links never change:
   - `Lumen-mac.dmg`
   - `Lumen-windows-setup.exe`

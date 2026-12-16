@@ -9,7 +9,7 @@ import type { HomeState, Light } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import { KELVIN_MAX, KELVIN_MIN, kelvinToRgb, rgbToHex } from '../lib/color';
 import {
-  captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomUse,
+  captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomDraft, type RoomUse,
 } from '../lib/modes';
 import { IntField } from './plan/fields';
 import { dialogKey, dialogOpener, nextFocus } from './settings/ConfirmDialog';
@@ -68,11 +68,6 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
   const problem = !named ? 'Give your mode a name first.' : !hasTargets ? 'Pick at least one room or lamp.' : null;
   const lights = new Map(home.lights.map((l) => [l.id, l]));
 
-  const setRoom = (id: string, patch: Partial<ModeDraft['rooms'][string]>) =>
-    setD((x) => ({ ...x, rooms: { ...x.rooms, [id]: { ...x.rooms[id]!, ...patch } } }));
-  const setLamp = (roomId: string, lightId: string, t: DraftTarget | null) =>
-    setD((x) => ({ ...x, rooms: { ...x.rooms, [roomId]: { ...x.rooms[roomId]!, lamps: { ...x.rooms[roomId]!.lamps, [lightId]: t } } } }));
-
   return createPortal(
     <div className="confirm-backdrop mode-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} className="mode-editor" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -112,54 +107,14 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
             <ul className="mode-rooms">
               {home.rooms.map((room) => {
                 const rd = d.rooms[room.id];
-                if (!rd) return null;
-                return (
-                  <li key={room.id} className="mode-group" aria-label={room.name}>
-                    <h4 className="mode-room-name">{room.name}</h4>
-                    <div className="segmented mode-seg" role="group" aria-label={`${room.name}: how`}>
-                      {(['skip', 'room', 'lamps'] as RoomUse[]).map((use) => (
-                        <button key={use} type="button" className="seg" aria-pressed={rd.use === use}
-                          disabled={use === 'lamps' && room.lightIds.length === 0}
-                          onClick={() => setRoom(room.id, { use })}>
-                          {use === 'skip' ? 'Leave alone' : use === 'room' ? 'Whole room' : 'Each lamp'}
-                        </button>
-                      ))}
-                    </div>
-                    {rd.use === 'room' && <TargetFields label={room.name} value={rd.room} onChange={(t) => setRoom(room.id, { room: t })} />}
-                    {rd.use === 'lamps' && (
-                      <ul className="mode-lamps">
-                        {room.lightIds.map((lid) => {
-                          const l = lights.get(lid);
-                          if (!l) return null;
-                          const t = rd.lamps[lid] ?? null;
-                          return (
-                            <li key={lid} className="mode-lamp">
-                              <button type="button" className="mode-use" role="switch" aria-checked={!!t}
-                                aria-label={`Use ${l.name}`} onClick={() => setLamp(room.id, lid, t ? null : { ...rd.room })}>
-                                <span className="switch small" aria-hidden="true" data-on={!!t} />
-                                <span className="mode-lamp-name">{l.name}</span>
-                                {!t && <span className="mode-hint">Left alone</span>}
-                              </button>
-                              {t && <TargetFields label={l.name} value={t} light={l} onChange={(nt) => setLamp(room.id, lid, nt)} />}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </li>
+                return rd && (
+                  <GroupFields key={room.id} name={room.name} lampIds={room.lightIds} rd={rd} lights={lights}
+                    onChange={(patch) => setD((x) => ({ ...x, rooms: { ...x.rooms, [room.id]: { ...x.rooms[room.id]!, ...patch } } }))} />
                 );
               })}
-              {d.loose.length > 0 && (
-                <li className="mode-group" aria-label="Lamps in no room">
-                  <h4 className="mode-room-name">Lamps in no room</h4>
-                  <button type="button" className="mode-use" role="switch" aria-checked={!!d.elsewhere}
-                    aria-label="Use the lamps in no room" onClick={() => setD((x) => ({ ...x, elsewhere: x.elsewhere ? null : { ...x.all } }))}>
-                    <span className="switch small" aria-hidden="true" data-on={!!d.elsewhere} />
-                    <span className="mode-lamp-name">{d.loose.map((id) => lights.get(id)?.name ?? id).join(', ')}</span>
-                    {!d.elsewhere && <span className="mode-hint">Left alone</span>}
-                  </button>
-                  {d.elsewhere && <TargetFields label="Lamps in no room" value={d.elsewhere} onChange={(elsewhere) => setD((x) => ({ ...x, elsewhere }))} />}
-                </li>
+              {Object.keys(d.loose.lamps).length > 0 && (
+                <GroupFields name="Lamps in no room" isRoom={false} lampIds={Object.keys(d.loose.lamps)} rd={d.loose} lights={lights}
+                  onChange={(patch) => setD((x) => ({ ...x, loose: { ...x.loose, ...patch } }))} />
               )}
               {home.rooms.length === 0 && <li className="section-sub">Your lamps are not in any room yet, so use Whole home.</li>}
             </ul>
@@ -179,6 +134,47 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** One room (or the lamps in no room): left alone, one setting for all, or each lamp its own. */
+function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
+  name: string; /** False for the lamps in no room. */ isRoom?: boolean; lampIds: string[]; rd: RoomDraft; lights: Map<string, Light>; onChange: (patch: Partial<RoomDraft>) => void;
+}) {
+  return (
+    <li className="mode-group" aria-label={name}>
+      <h4 className="mode-room-name">{name}</h4>
+      <div className="segmented mode-seg" role="group" aria-label={`${name}: how`}>
+        {(['skip', 'room', 'lamps'] as RoomUse[]).map((use) => (
+          <button key={use} type="button" className="seg" aria-pressed={rd.use === use}
+            disabled={use === 'lamps' && lampIds.length === 0} onClick={() => onChange({ use })}>
+            {use === 'skip' ? 'Leave alone' : use === 'room' ? (isRoom ? 'Whole room' : 'All of them') : 'Each lamp'}
+          </button>
+        ))}
+      </div>
+      {rd.use === 'room' && <TargetFields label={name} value={rd.room} onChange={(room) => onChange({ room })} />}
+      {rd.use === 'lamps' && (
+        <ul className="mode-lamps">
+          {lampIds.map((lid) => {
+            const l = lights.get(lid);
+            if (!l) return null;
+            const t = rd.lamps[lid] ?? null;
+            const setLamp = (nt: DraftTarget | null) => onChange({ lamps: { ...rd.lamps, [lid]: nt } });
+            return (
+              <li key={lid} className="mode-lamp">
+                <button type="button" className="mode-use" role="switch" aria-checked={!!t}
+                  aria-label={`Use ${l.name}`} onClick={() => setLamp(t ? null : { ...rd.room })}>
+                  <span className="switch small" aria-hidden="true" data-on={!!t} />
+                  <span className="mode-lamp-name">{l.name}</span>
+                  {!t && <span className="mode-hint">Left alone</span>}
+                </button>
+                {t && <TargetFields label={l.name} value={t} light={l} onChange={setLamp} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
   );
 }
 

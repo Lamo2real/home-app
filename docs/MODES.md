@@ -28,9 +28,10 @@ The **Scenes** tab:
 - **Which lights?**: **Whole home, all the same** (one setting for every lamp) or **Room by room**.
 - Room by room, each room is **Leave alone**, **Whole room** (one setting) or **Each lamp** (a switch per lamp:
   off means that lamp is left alone, on shows its own setting). Lamps that are in no room are one more group,
-  **Lamps in no room**, with one switch and one setting. When no room or lamp is left alone, that setting is saved
-  as the mode's `default`, so it also reaches lamps put in no room later; otherwise those lamps are named one by
-  one. So an idea such as Cinema, opened and saved again, still reaches every lamp it did.
+  **Lamps in no room**, with **Leave alone**, **All of them** or **Each lamp**. As **All of them**, when no room
+  or lamp is left alone, its setting is saved as the mode's `default`, so it also reaches lamps put in no room
+  later; otherwise those lamps are named one by one. So an idea such as Cinema, opened and saved again, still
+  reaches every lamp it did, a lamp in no room by the TV still off.
 - A setting is: **On/Off**; **Brightness** 0–100 %; **Warmth** 2000–6500 K. Each has a slider and an exact
   number field with − and + (typed values outside the range are made the nearest end, and say so). The warmth
   slider is drawn warm to cool in the real colours. A lamp that has one white only greys the warmth out.
