@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import type { ImportInfo, KeepPhoto, RoomLastRead, RoomPhoto, RoomPhotos, RoomShotInfo } from './layoutImport';
 import { outOfReadsText } from './layoutImport';
 import type { Wall } from '../../../shared/contract';
-import { distanceToWall, type Point } from './layout-edit';
+import { distanceToWall, WALL_DEFAULTS, type Point } from './layout-edit';
 import { cutText, type Shot } from './shot-planner';
 
 /** Room ids that can keep photos (the API's rule): every id `newId` makes, and the demo's. */
@@ -145,7 +145,7 @@ export function nearestPhoto(photos: readonly RoomPhoto[], wall: Pick<Wall, 'a' 
   const heading = (a: readonly number[], b: readonly number[]) => (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) > 0.05 ? Math.atan2(b[1]! - a[1]!, b[0]! - a[0]!) : null);
   const mine = heading(from, to);
   if (mine === null) return null;
-  const reach = (wall.thickness ?? 0.12) / 2 + ON_WALL;
+  const reach = (wall.thickness ?? WALL_DEFAULTS.thickness) / 2 + ON_WALL;
   let best: { photo: RoomPhoto; onWall: boolean; turn: number } | null = null;
   for (const photo of photos) {
     const s = photo.shot;

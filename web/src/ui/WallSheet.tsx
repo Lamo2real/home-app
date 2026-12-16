@@ -27,7 +27,10 @@ export function WallSheet({ pick, onClose }: { pick: WallPick; onClose: () => vo
   const [hold] = useState(() => insideHold(store.get().layout, i, pick.at, pick.from));
   const run = hold ? insideRun(layout, i, hold.at, pick.from) : null;
   const wall = layout.walls[i];
-  const [edits, setEdits] = useState(0);
+  // The sheet's own undo steps: stepping a field joins one step (as the store's history does), so Undo here never
+  // reaches an edit made before the sheet opened.
+  const [steps, setSteps] = useState(0);
+  const lastKey = useRef<string | null>(null);
   const box = useRef<HTMLElement>(null);
 
   const close = useRef(onClose);
@@ -48,9 +51,16 @@ export function WallSheet({ pick, onClose }: { pick: WallPick; onClose: () => vo
   }, []);
 
   const edit = (op: Parameters<typeof store.editLayout>[0], o: { coalesceKey?: string }) => {
-    if (store.editLayout(op, o)) setEdits((n) => n + 1);
+    if (!store.editLayout(op, o)) return;
+    const key = o.coalesceKey ?? null;
+    const joins = key !== null && key === lastKey.current;
+    lastKey.current = key;
+    setSteps((n) => (joins && n > 0 ? n : n + 1));
   };
-  const undo = () => { if (store.undoLayout()) setEdits((n) => Math.max(0, n - 1)); };
+  const undo = () => {
+    lastKey.current = null;
+    if (store.undoLayout()) setSteps((n) => n - 1);
+  };
 
   const roomId = pick.roomId ?? store.get().focusRoom;
   const room = roomId ? layout.rooms.find((r) => r.id === roomId) ?? null : null;
@@ -70,7 +80,7 @@ export function WallSheet({ pick, onClose }: { pick: WallPick; onClose: () => vo
           help="From the floor up to the ceiling."
           onCommit={(v, o) => edit((l) => updateWall(l, i, { height: v }), o)} />
       </div>
-      {edits > 0 && canUndo && (
+      {steps > 0 && canUndo && (
         <div className="insp-foot wall-undo">
           <button className="btn small" onClick={undo}><Undo2 size={16} aria-hidden="true" /> Undo</button>
         </div>

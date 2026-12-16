@@ -241,10 +241,8 @@ test('a computer looks round by just moving the mouse; near an edge it keeps tur
   await expect.poll(async () => (await spot(page))!.yaw, { timeout: 30_000, intervals: [100] }).toBeLessThan(s2.yaw - 0.3);
   // Out of the view, onto the top bar: it stops, and nothing more is drawn.
   await page.getByRole('button', { name: 'Leave and see the whole room' }).hover();
-  await settled(page);
-  const s3 = (await spot(page))!;
-  await page.waitForTimeout(300);
-  expect((await spot(page))!.yaw).toBe(s3.yaw);
+  await settled(page); // quiet: no frame booked, so nothing turns
+  expect(await page.evaluate(() => window.__lumen!.house!.drawing)).toBe(false);
   // The arrow stays the arrow: no pointer lock, no cursor of its own.
   expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
   expect(await page.locator('.stage canvas').evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
@@ -261,6 +259,16 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   const sheet = page.getByTestId('wall-sheet');
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('heading', { name: 'This wall · Living room' })).toBeVisible();
+  if (!phone) {
+    // The sheet has the mouse: reaching for it across the view (and its edge) turns nothing.
+    const yaw = (await spot(page))!.yaw;
+    const box = (await sheet.boundingBox())!;
+    const { x, y } = await middle(page);
+    await page.mouse.move(x, y);
+    await page.mouse.move(box.x - 4, y, { steps: 8 });
+    await page.mouse.move(box.x + 20, box.y + 20);
+    expect((await spot(page))!.yaw).toBe(yaw);
+  }
   // 7.6 m between centre lines, less the 20 cm north wall's half and the 12 cm bedroom wall's half.
   const length = sheet.getByRole('textbox', { name: 'Inside length' });
   await expect(length).toHaveValue('444');

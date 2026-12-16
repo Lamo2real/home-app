@@ -619,5 +619,6 @@ house.on('wall', ({ roomId: string | null, wallIndex: number, at: [x, z] }) => {
 
 Rules: on a computer (`pointerType` mouse), moving the mouse over the view with no button held turns it (half a
 drag's turn per pixel), and the mouse resting in a band along an edge keeps turning (docs/WALK.md "Moving"); there is
-never a pointer lock. Leaving the view stops it. The engine still draws only while something moves. Touch is
+never a pointer lock. Leaving the view stops it, and so does focus in a dialog or menu (the wall sheet) until a
+click on the view. The engine still draws only while something moves. Touch is
 unchanged. The `select` of a lamp is unchanged; a tap on a wall is never a `select`.

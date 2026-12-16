@@ -920,7 +920,9 @@ export async function createHouse(
     const ws = walkState;
     if (ws && !wd && e.pointerType === 'mouse' && e.buttons === 0) {
       // A computer: moving the mouse looks around, no button held (the arrow stays: no pointer lock). The first
-      // move over the view only says where the mouse is.
+      // move over the view only says where the mouse is. A sheet or menu with the keyboard (the wall sheet, the
+      // time of day) has the mouse too: reaching for it turns nothing, until a click on the view.
+      if (inWidget(document.activeElement)) { ws.hover = null; return; }
       const r = canvas.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       if (ws.hover) look(x - ws.hover.x, y - ws.hover.y, WALK.hoverPerPx);

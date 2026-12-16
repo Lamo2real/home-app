@@ -39,8 +39,9 @@ that room. Walking is not offered while arranging (Move), and not on a home with
   mouse rests in it: from nothing at the band's inner side up to 2.2 rad/s sideways (1.1 rad/s up or down) at the
   edge. Looking up or down stops at 80°, and so do the frames. The first move over the view only says where the
   mouse is (nothing jumps), and moving the mouse off the view (onto the top bar, the scenes, a sheet, another
-  window) stops it at once. A press starts a drag as before; a click without moving still switches the lamp, or
-  opens the wall, under the arrow.
+  window) stops it at once. While a sheet or menu has the keyboard (the wall sheet, the time of day menu), moving
+  the mouse turns nothing, so you can reach for it; a click on the view gives the mouse back. A press starts a drag
+  as before; a click without moving still switches the lamp, or opens the wall, under the arrow.
 - The scene bar stays, so you can try every scene from where you stand.
 - The view is wider when you walk in (70° instead of 32°), the walls are full height (no dollhouse cut), and the
   rooms get a ceiling that the lamps light.
@@ -68,8 +69,10 @@ look or a lamp fades: standing still costs nothing (CONTRACT §6).
 
 A tap or click on a wall (a window counts as its wall; a lamp, furniture, the floor or the ceiling does not) opens a
 small sheet for that wall, where the light panel goes (computer: right, under the top bar; phone: a bottom sheet; the
-stick and the scene bar step aside while it is open). You keep walking and looking; a tap on another wall shows that
-one. The sheet takes the keyboard (the walking keys rest; click the view to walk again); Escape in it closes it.
+stick and the scene bar step aside while it is open). You stay walking; a tap on another wall shows that
+one. The sheet takes the keyboard and the mouse: the walking keys rest and moving the mouse turns nothing, so the
+wall stays in view while you reach for the sheet (dragging still looks); click the view to walk and look again.
+Escape in it closes it.
 
 - **Inside length**, in cm: what the owner measures with a tape inside the room, from one corner to the other. The
   plan keeps walls as centre lines with a thickness, joined at their centre lines, so Lumen works out the face on
