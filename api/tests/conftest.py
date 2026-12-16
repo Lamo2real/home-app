@@ -1,3 +1,7 @@
+"""Shared test setup (CLAUDE.md "Hue safety"): no socket may leave this machine, AWS is moto, Hue and Open-Meteo
+are respx mocks, and time is a FakeClock. Fixtures: `aws`, `clock`, `hue`, `meteo`, `lambdas`, `svc`; helpers:
+`event(...)`, `call(ev)` and `USER`."""
+
 from __future__ import annotations
 
 import base64
@@ -125,7 +129,15 @@ def meteo() -> respx.MockRouter:
 
 
 @pytest.fixture
-def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: respx.MockRouter) -> Iterator[Services]:
+def lambdas() -> FakeLambda:
+    """The import worker's Lambda as `svc` sees it: invokes are recorded, and `fail` makes them raise."""
+    return FakeLambda()
+
+
+@pytest.fixture
+def svc(
+    aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: respx.MockRouter, lambdas: FakeLambda
+) -> Iterator[Services]:
     settings = Settings(
         table_name=TABLE,
         hue_client_secret_id="home-app/hue-client",
@@ -141,7 +153,7 @@ def svc(aws: dict[str, Any], clock: FakeClock, hue: respx.MockRouter, meteo: res
         http=httpx.Client(base_url=HUE),
         sky_http=httpx.Client(transport=httpx.MockTransport(meteo.handler)),
     )
-    services.lambdas = FakeLambda()  # type: ignore[assignment]
+    services.lambdas = lambdas  # type: ignore[assignment]  # only `invoke` is used
     set_services(services)
     yield services
     set_services(None)

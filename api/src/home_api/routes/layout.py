@@ -1,3 +1,5 @@
+"""The saved layout and the owner's own light modes (CONTRACT.md section 7: `/api/layout`, `/api/scenes`)."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -8,9 +10,8 @@ from pydantic import ValidationError
 from home_api.errors import ApiError
 from home_api.importer import rooms
 from home_api.log import logger
-from home_api.models import FIELD_NOT_FOR_KIND, MAX_SCENES, AppScene, HomeLayout, dump
-from home_api.routes.common import claims, json_body
-from home_api.routes.hue import _ID, _first_error
+from home_api.models import FIELD_NOT_FOR_KIND, ID_RE, MAX_SCENES, AppScene, HomeLayout, dump
+from home_api.routes.common import claims, error_text, first_error, json_body, parse_body
 from home_api.services import get_services
 
 router = APIGatewayHttpRouter()
@@ -34,9 +35,8 @@ def put_layout() -> dict[str, Any]:
         # CONTRACT v1.5: a light field on a kind it does not apply to is 422 invalid_layout.
         for err in exc.errors(include_input=False, include_url=False):
             if err.get("type") == FIELD_NOT_FOR_KIND:
-                loc = ".".join(str(p) for p in err.get("loc", ()))
-                raise ApiError(422, "invalid_layout", f"{loc}: {err.get('msg', 'invalid')}") from exc
-        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
+                raise ApiError(422, "invalid_layout", error_text(err)) from exc
+        raise ApiError(400, "invalid_request", first_error(exc)) from exc
     svc = get_services()
     saved = svc.store.put_layout(dump(layout))
     # docs/ROOM-PHOTOS.md "Room deleted": photos of rooms that left the layout go a day later (Undo brings them
@@ -57,10 +57,7 @@ def list_scenes() -> dict[str, Any]:
 @router.put("/api/scenes/<scene_id>")
 def put_scene(scene_id: str) -> dict[str, Any]:
     claims(router)
-    try:
-        scene = AppScene.model_validate(json_body(router))
-    except ValidationError as exc:
-        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
+    scene = parse_body(router, AppScene)
     if scene.id != scene_id:
         raise ApiError(400, "id_mismatch", "The scene id in the path and the body differ.")
     store = get_services().store
@@ -73,7 +70,7 @@ def put_scene(scene_id: str) -> dict[str, Any]:
 @router.delete("/api/scenes/<scene_id>")
 def delete_scene(scene_id: str) -> dict[str, Any]:
     claims(router)
-    if not _ID.match(scene_id):
+    if not ID_RE.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
     get_services().store.delete_scene(scene_id)
     return {"ok": True}
