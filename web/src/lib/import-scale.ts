@@ -158,11 +158,12 @@ export function rescalePlan(plan: PlanResult, cmPerPx: number): PlanResult {
  */
 export function setProposedWallLength(plan: PlanResult, id: string, cm: number): PlanResult {
   const w = plan.walls.find((x) => x.id === id);
-  if (!w || !(cm > 0) || !(plan.cmPerPx > 0)) return plan;
+  if (!w || !(cm > 0)) return plan;
   const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
   const len = Math.hypot(dx, dy);
   if (len === 0) return plan;
-  const k = cm / plan.cmPerPx / len;
+  // Wall ends are already in centimetres (docs/LAYOUT-IMPORT.md "API"), so no pixel scale is needed.
+  const k = cm / len;
   const to: [number, number] = [w.a[0] + dx * k, w.a[1] + dy * k];
   const from = w.b;
   const near = (p: [number, number]) => Math.hypot(p[0] - from[0], p[1] - from[1]) <= 1.5;

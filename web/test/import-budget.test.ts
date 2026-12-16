@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  hasCode, importErrorText, isNoScan, nextUtcMidnight, outOfReads, outOfReadsText, resetTimeText, SCAN_KEY, scanKeeper, type ImportInfo, type Scan,
+  hasCode, importErrorText, isNoScan, nextUtcMidnight, outOfReads, outOfReadsText, resetTimeText, SCAN_KEY, scanKeeper, waitForJob,
+  type ImportApi, type ImportInfo, type Job, type Scan,
 } from '../src/lib/layoutImport';
 
 const hhmm = (d: Date) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
@@ -35,7 +36,7 @@ describe('the daily AI-read budget, in plain words', () => {
   });
 
   it('says why a read failed, for every job error code', () => {
-    const codes = ['ai_not_connected', 'ai_unreadable', 'ai_timeout', 'ai_busy', 'ai_unavailable', 'no_photo', 'bad_photo',
+    const codes = ['ai_not_connected', 'ai_unreadable', 'ai_timeout', 'ai_busy', 'ai_unavailable', 'bad_photo',
       'worker_unavailable', 'worker_timeout', 'internal_error'];
     const texts = codes.map((code) => importErrorText({ code, message: 'Server text.' }));
     expect(new Set(texts).size).toBe(codes.length); // each its own sentence
@@ -43,6 +44,9 @@ describe('the daily AI-read budget, in plain words', () => {
     expect(importErrorText({ code: 'ai_timeout' })).toBe('The AI took too long to answer. Try again.');
     expect(importErrorText({ code: 'worker_timeout' })).toBe('Reading stopped before it finished. Try again.');
     expect(importErrorText({ code: 'something_new', message: 'Its own words.' })).toBe('Its own words.');
+    // no_photo means more than one thing (a job's missing picture, a room photo gone on another device): the API's words.
+    expect(importErrorText({ code: 'no_photo', message: 'That photo is not there any more.' })).toBe('That photo is not there any more.');
+    expect(importErrorText({ code: 'no_photo' })).toBe('A picture did not finish uploading. Add it again.');
   });
 });
 
@@ -93,5 +97,33 @@ describe('one scan per tab', () => {
     expect(isNoScan({ code: 'no_scan' })).toBe(true);
     expect(isNoScan({ code: 'no_photo' })).toBe(false);
     expect(isNoScan(null)).toBe(false);
+  });
+});
+
+describe('waiting for a read', () => {
+  const job = (status: Job['status']): Job => ({
+    id: 'j', scanId: 's', type: 'room', status, createdAt: '', updatedAt: '', result: null, error: null,
+  } as unknown as Job);
+
+  it('keeps waiting for a slow read the worker still finishes (6 minutes), and gives up only after the API would', async () => {
+    vi.useFakeTimers();
+    try {
+      const start = Date.now();
+      const api = { job: async () => job(Date.now() - start >= 6 * 60_000 ? 'done' : 'running') } as unknown as ImportApi;
+      const slow = waitForJob(api, job('queued'));
+      await vi.advanceTimersByTimeAsync(6 * 60_000 + 2000);
+      expect((await slow).status).toBe('done');
+
+      const never = { job: async () => job('running') } as unknown as ImportApi;
+      const stuck = waitForJob(never, job('queued'));
+      let settled = false;
+      const caught = stuck.catch((e: { code?: string }) => e.code).finally(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      expect(settled).toBe(false); // the API has not given up on it yet
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(await caught).toBe('timeout');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

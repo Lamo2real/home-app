@@ -96,7 +96,7 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
     if (path === '/import') {
       return r.fulfill({ json: {
-        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', underlay: null,
+        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–2 a room read', underlay: null,
         limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
       } });
     }
@@ -264,6 +264,23 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   await page.getByRole('button', { name: 'Plan', exact: true }).first().click();
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'bedroom' }));
   await expect(page.getByRole('button', { name: "See this room's photos (2)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('photo links that are about to stop working are loaded again, so no picture breaks', async ({ page }) => {
+  const errors = watchErrors(page);
+  const w = await deployed(page);
+  w.kept.links.seconds = 30; // less than the minute's notice: the page asks for fresh links at once
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('room-photo')).toHaveCount(3);
+  await expect.poll(() => w.kept.links.gets).toBe(2);
+  // Fresh links still this short: the page waits a minute before it asks again, it does not ask over and over.
+  await page.waitForTimeout(1500);
+  expect(w.kept.links.gets).toBe(2);
+  // Coming back to the page after the links stopped working asks only when it is due.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect(w.kept.links.gets).toBe(2);
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–2 a room read.");
   expect(errors).toEqual([]);
 });
 

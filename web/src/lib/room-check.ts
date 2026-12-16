@@ -12,7 +12,7 @@ import {
   projectOnWall, r6, setRoomEdgeLength, signedArea, updateOpening, wallLength, WALL_DEFAULTS, type Point,
 } from './layout-edit';
 import { roomCeilingCm, type ReviewItem } from './import-merge';
-import type { RoomCheck, RoomFeature, RoomOpeningIn, RoomReadBody } from './layoutImport';
+import type { Flag, RoomCheck, RoomFeature, RoomOpeningIn, RoomReadBody } from './layoutImport';
 
 const unit = (a: Point, b: Point): Point => {
   const d = distance(a, b);
@@ -145,14 +145,24 @@ export type CheckItem =
   | { type: 'wall'; key: string; wall: number; planM: number; suggestM: number }
   | { type: 'wall_unsure'; key: string; wall: number; planM: number; seenM: number }
   | { type: 'corner'; key: string; corner: number; planDeg: number; suggestDeg: number }
+  | { type: 'corner_unsure'; key: string; corner: number; planDeg: number; seenDeg: number }
   | { type: 'feature'; key: string; feature: RoomFeature; mode: 'add' | 'move' | 'niche'; moveCm: number };
+
+/** The API's smallest wall change worth a word (`LENGTH_MIN_DIFF_CM` in api/src/home_api/importer/proposals.py). */
+const UNSURE_MIN_M = 0.03;
 
 /**
  * The suggestions still worth asking about, on the layout as it is now: a wall already within 1 cm of Lumen's
  * length, or a corner within 0.5° of its angle, is left out (accepting one wall of a rectangle fixes the wall
  * across too); so is a door or window that already sits within 5 cm of where Lumen sees it.
+ *
+ * A wall or corner Lumen sees differently but makes no suggestion for gets a "measure it" card only where the
+ * API said it was not sure (docs/ROOM-PHOTOS.md "Validation and clamping"): a wall 3 cm or more off, and a corner
+ * the result's `flags` name (a rectangle's lone corner is dropped without a flag, and needs no card).
  */
-export function checkItems(l: HomeLayout, roomId: string, check: RoomCheck | null | undefined, refs?: readonly OpeningRef[]): CheckItem[] {
+export function checkItems(
+  l: HomeLayout, roomId: string, check: RoomCheck | null | undefined, refs?: readonly OpeningRef[], flags: readonly Flag[] = [],
+): CheckItem[] {
   const r = roomOf(l, roomId);
   if (!r || !check) return [];
   const n = r.polygon.length;
@@ -163,14 +173,21 @@ export function checkItems(l: HomeLayout, roomId: string, check: RoomCheck | nul
     if (w.suggestCm !== null && Number.isFinite(w.suggestCm)) {
       const suggestM = w.suggestCm / 100;
       if (Math.abs(planM - suggestM) > 0.01 + 1e-9) out.push({ type: 'wall', key: `w${w.wall}`, wall: w.wall, planM, suggestM });
-    } else if (w.status === 'different' && w.seenCm !== null && Number.isFinite(w.seenCm) && Math.abs(planM - w.seenCm / 100) > 0.01) {
-      out.push({ type: 'wall_unsure', key: `w${w.wall}`, wall: w.wall, planM, seenM: w.seenCm / 100 });
+    } else if (w.status === 'different' && w.seenCm !== null && Number.isFinite(w.seenCm)) {
+      const seenM = w.seenCm / 100;
+      const off = Math.abs(planM - seenM);
+      if (off > 0.01 && off >= UNSURE_MIN_M - 1e-9) out.push({ type: 'wall_unsure', key: `w${w.wall}`, wall: w.wall, planM, seenM });
     }
   }
+  const unsureCorner = (i: number) => flags.some((f) => f.path === `corners[${i}]` && f.code === 'dropped');
   for (const c of check.corners ?? []) {
-    if (c.corner < 0 || c.corner >= n || c.suggestDeg === null || !Number.isFinite(c.suggestDeg)) continue;
+    if (c.corner < 0 || c.corner >= n) continue;
     const planDeg = interiorAngle(poly(r), c.corner);
-    if (Math.abs(planDeg - c.suggestDeg) > 0.5) out.push({ type: 'corner', key: `c${c.corner}`, corner: c.corner, planDeg, suggestDeg: c.suggestDeg });
+    if (c.suggestDeg !== null && Number.isFinite(c.suggestDeg)) {
+      if (Math.abs(planDeg - c.suggestDeg) > 0.5) out.push({ type: 'corner', key: `c${c.corner}`, corner: c.corner, planDeg, suggestDeg: c.suggestDeg });
+    } else if (c.status === 'different' && c.seenDeg !== null && Number.isFinite(c.seenDeg) && unsureCorner(c.corner)) {
+      if (Math.abs(planDeg - c.seenDeg) > 0.5) out.push({ type: 'corner_unsure', key: `c${c.corner}`, corner: c.corner, planDeg, seenDeg: c.seenDeg });
+    }
   }
   const ops = edgeOpenings(l, roomId);
   for (const f of check.features ?? []) {
@@ -367,6 +384,7 @@ export function checkText(it: CheckItem, corners: number): string {
     case 'wall': return `Lumen thinks ${wallWords(it.wall, corners)} is ${metresText(it.suggestM)}. Your plan says ${metresText(it.planM)}.`;
     case 'wall_unsure': return `Lumen sees ${wallWords(it.wall, corners)} differently, but is not sure enough. Measure it in the Plan.`;
     case 'corner': return `Lumen thinks corner ${it.corner + 1} is ${degText(it.suggestDeg)}. Your plan says ${degText(it.planDeg)}.`;
+    case 'corner_unsure': return `Lumen sees corner ${it.corner + 1} differently, but is not sure enough. Measure it in the Plan.`;
     case 'feature': {
       const what = it.feature.kind === 'door' ? 'a door' : it.feature.kind === 'window' ? 'a window' : 'a niche';
       if (it.mode === 'niche') return `Lumen sees ${what} on ${wallWords(it.feature.wall, corners)}. Lumen can't draw niches yet.`;

@@ -271,7 +271,9 @@ The job document (`GET /api/import/jobs/{id}`) changes: `scanId` is `string | nu
 
 A room with no item (or a gone one) answers 200 with `photos: []`, `lastRead: null`. `reading` is the room's
 `job` when that job (after `expire_if_stale`) is still queued or running; otherwise null (and `job` is removed).
-Links: two presigned GETs per photo, `expiresAt = now + 900 s`. Never 404.
+Links: two presigned GETs per photo, `expiresAt = now + 900 s`. Never 404. The gallery loads the photos again a
+minute before `expiresAt`, and at once when the page comes back into view after it, so a page left open never shows
+a broken picture.
 
 ### `PUT /api/import/rooms/{roomId}/photos` → 200 `RoomPhotos` (the whole set, from a tour)
 
@@ -562,7 +564,9 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   readRoom(roomId: string, body: RoomReadBody): Promise<Job<RoomResult>>;
   ```
 - `importErrorText` gains: `room_photo_limit` "This room has 60 photos. Delete some first.", `room_busy`
-  "Lumen is reading this room now. Wait for it to finish.", `no_photos` "This room has no photos yet. Take some
+  (the API's own sentence, which says whether a read is running or someone else is changing the photos; with none,
+  "Lumen is reading this room now. Wait for it to finish."), `no_photo` (the API's sentence too, "That photo is not
+  there any more." for a gone slot), `no_photos` "This room has no photos yet. Take some
   first.", `room_daily_limit` "Lumen has read this room 6 times today. Try again tomorrow.", `not_jpeg` "That
   photo could not be used. Take it again.".
 - `ImportInfo.limits` gains `photosPerRoom`, `readsPerRoomPerDay` (`GET /api/import` returns them;
@@ -705,7 +709,12 @@ to the Plan.
    - feature: "Lumen sees a window on the wall between corner 1 and corner 2 that your plan does not have." —
      **Add it** / **No**; a moved one: "…the door on wall 2 is 20 cm further along." — **Move it** / **No**;
      a niche: the sentence only, "Lumen can't draw niches yet.";
-   - a wall flagged "not sure enough": the sentence and "Measure it in the Plan." (no Use button).
+   - a wall Lumen sees 3 cm or more off with no suggestion (flagged "not sure enough"): "Lumen sees the wall
+     between corner 2 and corner 3 differently, but is not sure enough. Measure it in the Plan." (no Use button);
+   - a corner flagged "not sure enough": "Lumen sees corner 3 differently, but is not sure enough. Measure it in
+     the Plan." (no Use button).
+   The check's own flags on one wall, corner or door (`walls[i]`, `corners[i]`, `features[i]`) are not shown
+   again as notices beside the furniture: the card names which one.
    Use → one `store.editLayout((l) => applyWallLength(...).layout)` (one undo step each), then
    `shiftReviewItems` on this room's review items, Droplet; refused → the message above, Step down. Keep / No
    just hides the card. Lengths are shown in metres with 2 decimals, like the Plan's fields.
