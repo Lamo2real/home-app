@@ -293,7 +293,8 @@ def _read_room(
             openings,
             captioned=captions is not None,
         )
-        if answer is not None and answer.raw is not None:
+        if answer is not None:
+            assert answer.raw is not None  # only an answer that validated is kept
             prompt += "\n\n" + ai.refine_prompt(answer.raw, seen, len(pictures))
         reserve = (len(passes) - 1 - k) * share  # kept for the passes after this one
 
@@ -314,7 +315,6 @@ def _read_room(
         attempts += outcome.attempts
         if not isinstance(outcome.raw, proposals.RawRoom):
             if answer is None:
-                outcome.attempts = attempts
                 return outcome, 0
             logger.warning(
                 "room read pass failed, kept the answer so far",
