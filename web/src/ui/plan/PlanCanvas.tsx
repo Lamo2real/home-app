@@ -843,12 +843,15 @@ export function PlanCanvas(p: Props) {
     const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
     let best = side(1), k = 1;
     if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) { best = other; k = -1; } }
+    // Under the tool bar, the compass or the scale it would be cut off: the other side of the wall, if that is clear.
+    const under = (b: Rect) => cover.some((c) => overlaps(c, b));
+    if (under(best.box)) { const other = side(-k); if (!under(other.box)) { best = other; k = -k; } }
     const inner = innerWall(layout, w);
     const o = off * k, A = S(w.a), B = S(w.b);
     const line: [Point, Point, Point] = [[A[0] + n[0] * o, A[1] + n[1] * o], [B[0] + n[0] * o, B[1] + n[1] * o], n];
-    // Under the tool bar, the compass or the scale it would be cut off: it stays hidden (still in the page,
-    // for screen readers) until the wall is clear, and nothing else keeps out of its way meanwhile.
-    const covered = !selected && cover.some((c) => overlaps(c, best.box));
+    // Covered on both sides: it stays hidden (still in the page, for screen readers) until the wall is
+    // clear, and nothing else keeps out of its way meanwhile.
+    const covered = !selected && under(best.box);
     return { i, at: best.at, ang, text, selected, hover, inner, box: best.box, line, covered };
   });
 
