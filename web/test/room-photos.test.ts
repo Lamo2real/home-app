@@ -23,11 +23,11 @@ const lastRead = (over: Partial<RoomLastRead> = {}): RoomLastRead => ({
 });
 const set = (photos: RoomPhoto[], over: Partial<RoomPhotos> = {}): RoomPhotos => ({
   roomId: 'kitchen', photos, expiresAt: '', lastRead: null, reading: null, readsToday: 0,
-  limits: { photosPerRoom: 60, photosPerRead: 60, readsPerRoomPerDay: 6 }, ...over,
+  limits: { photosPerRoom: 150, photosPerRead: 150, readsPerRoomPerDay: 6 }, ...over,
 });
 const info = (over: Partial<ImportInfo> = {}): ImportInfo => ({
   aiConnected: true, aiReadsToday: 3, costHint: '', underlay: null,
-  limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5_242_880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
+  limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 1000, plansPerScan: 3, photosPerRoomRead: 150, maxUploadBytes: 5_242_880, photosPerRoom: 150, readsPerRoomPerDay: 6 },
   ...over,
 });
 
@@ -99,8 +99,8 @@ describe('room photos (docs/ROOM-PHOTOS.md)', () => {
     expect(timeAgo('2026-12-12T10:00:00.000Z', now)).toBe('yesterday');
     expect(timeAgo('2026-12-10T12:00:00.000Z', now)).toBe('3 days ago');
     expect(timeAgo('2026-11-22T12:00:00.000Z', now)).toBe('3 weeks ago');
-    expect(photosLine(set([photo('k1'), photo('k2')], { lastRead: lastRead({ at: '2026-12-10T12:00:00.000Z' }) }), now)).toBe('2 photos of 60. Last read 3 days ago.');
-    expect(photosLine(set([photo('k1')]), now)).toBe('1 photo of 60. Not read yet.');
+    expect(photosLine(set([photo('k1'), photo('k2')], { lastRead: lastRead({ at: '2026-12-10T12:00:00.000Z' }) }), now)).toBe('2 photos of 150. Last read 3 days ago.');
+    expect(photosLine(set([photo('k1')]), now)).toBe('1 photo of 150. Not read yet.');
   });
 
   it('remembers how many photos each room has', () => {
@@ -136,7 +136,7 @@ describe('room photos (docs/ROOM-PHOTOS.md)', () => {
     expect(calls[1]![2]).toEqual({ scanId: 's_1', photos: [] });
     expect(calls[3]![2]).toEqual({ scanId: 's_1', photoId: 'p_2' });
     expect(importErrorText({ code: 'room_daily_limit' })).toBe('Lumen has read this room 6 times today. Try again tomorrow.');
-    expect(importErrorText({ code: 'room_photo_limit' })).toBe('This room has 60 photos. Delete some first.');
+    expect(importErrorText({ code: 'room_photo_limit' })).toBe('This room has 150 photos. Delete some first.');
     expect(importErrorText({ code: 'room_busy' })).toBe('Lumen is reading this room now. Wait for it to finish.');
     expect(importErrorText({ code: 'no_photos' })).toBe('This room has no photos yet. Take some first.');
     expect(importErrorText({ code: 'not_jpeg' })).toBe('That photo could not be used. Take it again.');

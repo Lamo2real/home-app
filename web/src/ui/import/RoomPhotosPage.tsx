@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { importApiFor, importErrorText, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
 import { roomReadBody } from '../../lib/room-check';
 import {
-  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
+  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, PHOTOS_PER_ROOM, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
 } from '../../lib/room-photos';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
@@ -17,7 +17,7 @@ import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { MiniPlan } from './MiniPlan';
 import { TakePhotoButton, useRoomKeeper } from './RoomPhoneDialog';
 
-export const COST_TEXT = 'About $1–2 a room read.';
+export const COST_TEXT = 'About $1–5 a room read.';
 
 export function RoomPhotosPage() {
   const store = useAppStore();
@@ -81,7 +81,7 @@ export function RoomPhotosPage() {
   if (!room || !rp) return frame(<p className="imp-help" role="status">Opening the photos…</p>);
 
   const photos = rp.photos;
-  const max = rp.limits?.photosPerRoom ?? 60;
+  const max = rp.limits?.photosPerRoom ?? PHOTOS_PER_ROOM;
   const full = photos.length >= max;
   const lr = rp.lastRead;
   const answered = askAnswered(lr, photos);

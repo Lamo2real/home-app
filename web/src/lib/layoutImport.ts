@@ -22,7 +22,7 @@ type ImportLimits = {
   plansPerScan: number;
   photosPerRoomRead: number;
   maxUploadBytes: number;
-  /** v1.9: kept photos of one room (60). Absent from an older API. */
+  /** v1.9: kept photos of one room (150 since v1.14). Absent from an older API. */
   photosPerRoom?: number;
   /** v1.9: reads of one room a UTC day (6). */
   readsPerRoomPerDay?: number;
@@ -386,7 +386,7 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
     // Room photos (docs/ROOM-PHOTOS.md).
-    case 'room_photo_limit': return 'This room has 60 photos. Delete some first.';
+    case 'room_photo_limit': return 'This room has 150 photos. Delete some first.';
     case 'room_busy': return 'Lumen is reading this room now. Wait for it to finish.';
     case 'no_photos': return 'This room has no photos yet. Take some first.';
     case 'room_daily_limit': return 'Lumen has read this room 6 times today. Try again tomorrow.';

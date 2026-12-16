@@ -41,14 +41,14 @@ export const LONG_WALL = 3.5;
 export const SMALL_ROOM = 6;
 export const LARGE_ROOM = 20;
 /** At most this many photos in one scan (the API's photosPerScan). */
-export const MAX_PHOTOS = 400;
+export const MAX_PHOTOS = 1000;
 /** At most this many photos in one room read (the API's photosPerRoomRead), when the API has not said. */
-export const PHOTOS_PER_ROOM_READ = 60;
+export const PHOTOS_PER_ROOM_READ = 150;
 /**
  * The most photos of one room on the phone or this device, added ones included (api/src/home_api/routes/pairing.py
  * MAX_SHOTS_PER_ROOM, and the API's photosPerRoom).
  */
-export const MAX_SHOTS_PER_ROOM = 60;
+export const MAX_SHOTS_PER_ROOM = 150;
 /** The most shots the plan asks for in one room (the API's TourRoom.shots cap, PLANNED_SHOTS_PER_ROOM). */
 export const PLANNED_SHOTS_PER_ROOM = 20;
 

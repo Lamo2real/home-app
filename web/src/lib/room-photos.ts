@@ -20,7 +20,7 @@ export function photosRoomId(search: string): string | null {
 }
 
 /** The most kept photos of one room, and in one read, when the API has not said. */
-export const PHOTOS_PER_ROOM = 60;
+export const PHOTOS_PER_ROOM = 150;
 /** The most reads of one room a day, when the API has not said. */
 export const READS_PER_ROOM_PER_DAY = 6;
 /** The longest "take this photo" text the API keeps with a photo. */
@@ -122,7 +122,7 @@ export function timeAgo(iso: string | null | undefined, now: number = Date.now()
   return `${mo} months ago`;
 }
 
-/** "24 photos of 60. Last read 3 days ago." */
+/** "24 photos of 150. Last read 3 days ago." */
 export function photosLine(rp: Pick<RoomPhotos, 'photos' | 'lastRead' | 'limits'>, now?: number): string {
   const n = rp.photos.length;
   const max = rp.limits?.photosPerRoom ?? PHOTOS_PER_ROOM;

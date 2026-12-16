@@ -159,7 +159,7 @@ async function deployed(page: Page, opts: {
     if (path === '/import' && req.method() === 'GET') {
       return r.fulfill({ json: {
         aiConnected: api.ai, aiReadsToday: opts.readsToday ?? 0, aiReadsResetAt: resetAt, costHint: 'About $2–8 per home scan', underlay,
-        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
+        limits: { aiReadsPerDay: opts.readsPerDay ?? 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 1000, plansPerScan: 3, photosPerRoomRead: 150, maxUploadBytes: 5242880, photosPerRoom: 150, readsPerRoomPerDay: 6 },
       } });
     }
     // A scan the API has forgotten (expired): every call on it is 404 no_scan.
@@ -777,7 +777,7 @@ async function retakeLiving(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(/\/plan\/import\?room=living$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Retake photos · Living room' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['Photos', 'Furniture']);
-  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 60 photos of a room. These new photos take the place of the old ones.');
+  await expect(page.getByTestId('retake-tip')).toHaveText('More photos from different corners give a better result. Lumen looks at up to 150 photos of a room. These new photos take the place of the old ones.');
   if (!isPhone(info)) {
     await expect(async () => {
       await page.getByRole('button', { name: "Use this computer's camera instead" }).click({ timeout: 3000 });
