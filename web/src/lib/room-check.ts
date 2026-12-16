@@ -176,7 +176,7 @@ export function checkItems(
     } else if (w.status === 'different' && w.seenCm !== null && Number.isFinite(w.seenCm)) {
       const seenM = w.seenCm / 100;
       const off = Math.abs(planM - seenM);
-      if (off > 0.01 && off >= UNSURE_MIN_M - 1e-9) out.push({ type: 'wall_unsure', key: `w${w.wall}`, wall: w.wall, planM, seenM });
+      if (off >= UNSURE_MIN_M - 1e-9) out.push({ type: 'wall_unsure', key: `w${w.wall}`, wall: w.wall, planM, seenM });
     }
   }
   const unsureCorner = (i: number) => flags.some((f) => f.path === `corners[${i}]` && f.code === 'dropped');

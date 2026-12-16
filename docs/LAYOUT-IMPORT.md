@@ -540,7 +540,7 @@ daily AI read back.
 | `ai_busy` | Bedrock throttled the call (429) after the SDK's retries | The AI is busy right now. Try again in a minute. |
 | `ai_unavailable` | Any other Bedrock or connection error | Lumen could not reach the AI. Try again in a minute. |
 | `ai_unreadable` | Three answers failed validation (a refusal counts) | Lumen could not read that. Try a clearer picture. |
-| `no_photo` | An uploaded picture is not in S3 | The API's own sentence: A picture is missing. Take it again. (with none: A picture did not finish uploading. Add it again.) |
+| `no_photo` | An uploaded picture is not in S3 | The API's own sentence, "A picture is missing. Take it again." (with none: "A picture did not finish uploading. Add it again.") |
 | `bad_photo` | An uploaded picture is not a JPEG | A picture could not be opened. Add it again. |
 | `worker_unavailable` | The worker Lambda could not be started | Lumen could not start reading. Try again. |
 | `worker_timeout` | The worker stopped without finishing (see above) | Reading stopped before it finished. Try again. |

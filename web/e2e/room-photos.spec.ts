@@ -96,7 +96,7 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
     if (path === '/import') {
       return r.fulfill({ json: {
-        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–2 a room read', underlay: null,
+        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–3 a room read', underlay: null,
         limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
       } });
     }
@@ -279,8 +279,10 @@ test('photo links that are about to stop working are loaded again, so no picture
   expect(w.kept.links.gets).toBe(2);
   // Coming back to the page after the links stopped working asks only when it is due.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
   expect(w.kept.links.gets).toBe(2);
-  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–2 a room read.");
+  // The cost words are the API's own (`roomReadCostHint`), not a copy in the page.
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
   expect(errors).toEqual([]);
 });
 
@@ -308,7 +310,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   const read = page.getByRole('button', { name: 'Read the room again' });
   await big(read);
   await expect(read).toHaveClass(/primary/);
-  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–2 a room read.");
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
   await clearSounds(page);
   await read.click();
   await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
