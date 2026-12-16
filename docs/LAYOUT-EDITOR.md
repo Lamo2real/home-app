@@ -104,7 +104,9 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   is made once per floor and zoom step and then reused, so moving and zooming stay smooth.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
   **Windows** are white gaps with thin frame lines. **Doors** are gaps with the door and its swing; a
-  door in an outside wall also gets a small arrow and the words "Front door".
+  door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
+- **Daylight:** each outside window lays a soft, still patch of light on the floor inside it (a radial
+  gradient about 1.2 m deep, white at 16 % in the middle, kept inside the rooms). No blur filter, no motion.
 - **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
   plant has leaves, a bed has pillows), drawn at its real size and turn, on one soft shadow. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.

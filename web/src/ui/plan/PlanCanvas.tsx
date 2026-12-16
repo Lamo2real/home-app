@@ -14,6 +14,8 @@ import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField } from './fields';
 import { isTouchNow } from './input';
+import { DaylightLayer, FloorLayer, FrontDoorMarks, FurnitureArt, lowEnd, PlanBackdrop } from './look';
+import { gridShown, hasDrawing } from '../../lib/plan-look';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
@@ -211,6 +213,7 @@ export function PlanCanvas(p: Props) {
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const low = useMemo(lowEnd, []);
 
   // Latest props for the listeners that are bound once.
   const latest = useRef(p);
@@ -911,7 +914,7 @@ export function PlanCanvas(p: Props) {
 
   const wallNodes = layout.walls.map((w, i) => {
     const a = S(w.a), b = S(w.b);
-    const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    const t = Math.max(4, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
     return (
       <g key={`w${i}`}>
         <line className="pl-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t} />
@@ -944,12 +947,14 @@ export function PlanCanvas(p: Props) {
     const lw = (label.length * 6.2) / 2 + 3;
     const nameBox: Rect = { l: c[0] - lw, r: c[0] + lw, t: c[1] - 8, b: c[1] + 8 };
     const crowded = placedLabels.some((b) => overlaps(b, nameBox)) || shownDimBoxes.some((b) => overlaps(b, nameBox));
-    const fits = !underLamp && !crowded && along > label.length * 6.2 + 12 && Math.min(W, D) > 16;
+    // A drawn piece says its name only when selected; a kind without a drawing always does, where it fits.
+    const fits = (selected || !hasDrawing(f.kind)) && !underLamp && !crowded && along > label.length * 6.2 + 12 && Math.min(W, D) > 16;
     // The selected piece is drawn again on top of names and lamps (`lifted`, not a hit target).
     const hit = lifted ? {} : { 'data-hit': 'furniture', 'data-id': f.id };
     return (
       <g key={lifted ? `lift-${f.id}` : f.id} pointerEvents={lifted ? 'none' : undefined}>
         <g transform={`translate(${c[0]} ${c[1]}) rotate(${-rot})`}>
+          <FurnitureArt kind={f.kind} w={w} d={d} scale={s} />
           <rect
             className="pl-furn" data-kind={f.kind} data-selected={selected} data-warn={isWarned({ type: 'furniture', id: f.id })}
             data-lifted={lifted || undefined}
@@ -958,14 +963,14 @@ export function PlanCanvas(p: Props) {
           >
             {!lifted && <title>{`${label}, ${cm(w)} × ${cm(d)} cm`}</title>}
           </rect>
-          {/* The back edge (local -z), so a piece's facing reads at a glance. */}
-          <line className="pl-furn-back" x1={-W / 2 + 2} y1={-D / 2 + 1.5} x2={W / 2 - 2} y2={-D / 2 + 1.5} />
         </g>
         {fits && <text className="pl-furn-label" x={c[0]} y={c[1]} textAnchor="middle" dominantBaseline="central">{label}</text>}
       </g>
     );
   };
-  const furnitureNodes = layout.furniture.map((f) => furnitureNode(f));
+  // Rugs lie flat under everything else, on a lighter shadow of their own.
+  const rugNodes = layout.furniture.filter((f) => f.kind === 'rug').map((f) => furnitureNode(f));
+  const furnitureNodes = layout.furniture.filter((f) => f.kind !== 'rug').map((f) => furnitureNode(f));
 
   const fixtureNodes = layout.fixtures.map((f) => {
     const selected = sel?.type === 'fixture' && sel.id === f.id;
@@ -1251,11 +1256,13 @@ export function PlanCanvas(p: Props) {
   // ----- grid -----
   const empty = tool === 'select' && !draft && !layout.walls.length && !layout.rooms.length && !layout.furniture.length && !layout.fixtures.length;
   const minor = s >= MINOR_GRID_SCALE;
+  const grid = gridShown(tool, empty || !!draft);
   const M = s; // 1 m in px
   const origin = S([0, 0]);
 
   return (
-    <div className="plan-canvas" ref={wrapRef}>
+    <div className="plan-canvas" ref={wrapRef} data-low={low || undefined}>
+      <PlanBackdrop rooms={layout.rooms} low={low} />
       <svg
         ref={svgRef} width={size.w} height={size.h} className="plan-svg" data-tool={tool} tabIndex={0} data-kbd={kbd}
         onKeyDown={() => setKbd(true)}
@@ -1273,10 +1280,19 @@ export function PlanCanvas(p: Props) {
           <pattern id={`${uid}-major`} width={M} height={M} patternUnits="userSpaceOnUse" x={view.ox} y={view.oy}>
             <path d={`M ${M} 0 L 0 0 0 ${M}`} className="pl-grid-major" />
           </pattern>
+          {!low && (
+            <>
+              <filter id={`${uid}-shadow`} x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
+                <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#2b1c10" floodOpacity="0.32" />
+              </filter>
+              <filter id={`${uid}-rugshadow`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+                <feDropShadow dx="0" dy="0" stdDeviation="1" floodColor="#2b1c10" floodOpacity="0.15" />
+              </filter>
+            </>
+          )}
         </defs>
         <rect className="pl-bg" width={size.w} height={size.h} />
-        {minor && <rect width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
-        <rect width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />
+        <FloorLayer rooms={layout.rooms} view={view} uid={uid} low={low} />
         {p.underlay && (
           <image
             className="pl-underlay" href={p.underlay.src} pointerEvents="none" preserveAspectRatio="none"
@@ -1284,14 +1300,19 @@ export function PlanCanvas(p: Props) {
             width={(p.underlay.widthPx * p.underlay.cmPerPx / 100) * s} height={(p.underlay.heightPx * p.underlay.cmPerPx / 100) * s}
           />
         )}
+        {!low && <DaylightLayer layout={layout} view={view} uid={uid} />}
+        {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
+        {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
         <g>{roomNodes}</g>
+        <g filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>
         <g>{wallNodes}</g>
         <g>{dimHits}</g>
         <g>{openingNodes}</g>
-        <g>{furnitureNodes}</g>
+        <FrontDoorMarks layout={layout} view={view} />
+        <g className="pl-furniture" filter={low ? undefined : `url(#${uid}-shadow)`}>{furnitureNodes}</g>
         <g pointerEvents="none">{roomLabels}</g>
-        <g>{fixtureNodes}</g>
+        <g className="pl-lamps">{fixtureNodes}</g>
         <g pointerEvents="none">{dimNodes}</g>
         <g pointerEvents="none">{guides}</g>
         <g pointerEvents="none">{preview}</g>
@@ -1411,7 +1432,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
   }
   return (
     <g data-selected={selected} data-warn={warn} className="pl-opening">
-      <line className="pl-gap" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 1.5} />
+      <line className="pl-gap" data-kind={o.kind} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 1.5} />
       {shape}
       {selected && <line className="pl-sel-line" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />}
       <line className="pl-hit" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={Math.max(18, t + 8)} data-hit="opening" data-wall={wi} data-i={oi}>
