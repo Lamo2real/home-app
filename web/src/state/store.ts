@@ -1,15 +1,16 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
+  AppScene, Building, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
   TimeOfDay, Wall,
 } from '../../../shared/contract';
+import { cleanBuilding } from '../lib/building';
 import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
-  setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
+  setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
@@ -155,6 +156,14 @@ export function withCleanSite(layout: HomeLayout): HomeLayout {
   const site = cleanSite(layout.site);
   const { site: _raw, ...rest } = layout;
   return site ? { ...rest, site } : rest;
+}
+
+/** A layout from the provider with its `building` checked (lib/building cleanBuilding): a broken one is dropped. */
+export function withCleanBuilding(layout: HomeLayout): HomeLayout {
+  if (!('building' in layout)) return layout;
+  const building = cleanBuilding(layout.building);
+  const { building: _raw, ...rest } = layout;
+  return building ? { ...rest, building } : rest;
 }
 
 const TIMES_OF_DAY: readonly TimeOfDay[] = ['sunrise', 'afternoon', 'sunset', 'blue_hour', 'night'];
@@ -357,8 +366,13 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     if (canon(local.site) !== canon(base.site)) {
       if (local.site) next.site = structuredClone(local.site); else delete next.site;
     }
-  } else if (local.site && !fresh.site) {
-    next.site = structuredClone(local.site);
+    // The building as a whole too: it is placed together with north (docs/BUILDING.md).
+    if (canon(local.building) !== canon(base.building)) {
+      if (local.building) next.building = structuredClone(local.building); else delete next.building;
+    }
+  } else {
+    if (local.site && !fresh.site) next.site = structuredClone(local.site);
+    if (local.building && !fresh.building) next.building = structuredClone(local.building);
   }
   if (local.walls || fresh.walls) next.walls = mergeWalls(base?.walls, local.walls ?? [], next.walls ?? []);
   if (local.furniture || fresh.furniture) next.furniture = mergeById(base?.furniture, local.furniture ?? [], next.furniture ?? []).items;
@@ -396,7 +410,8 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
 /** Same layout content (a save only changes the version, keeping every part). */
 function sameContent(a: HomeLayout, b: HomeLayout): boolean {
   return a === b || (a.rooms === b.rooms && a.walls === b.walls && a.fixtures === b.fixtures
-    && a.furniture === b.furniture && a.name === b.name && a.placeholder === b.placeholder && a.site === b.site);
+    && a.furniture === b.furniture && a.name === b.name && a.placeholder === b.placeholder && a.site === b.site
+    && a.building === b.building);
 }
 
 function defaultTimeOfDay(d = new Date()): TimeOfDay {
@@ -542,7 +557,7 @@ export class Store {
         return;
       }
       const [loaded, scenes] = await Promise.all([this.provider.getLayout(), this.provider.listScenes()]);
-      const layout = loaded && withCleanSite(loaded);
+      const layout = loaded && withCleanBuilding(withCleanSite(loaded));
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again. Every window
       // gets its id (docs/WINDOW-VIEWS.md "Window ids"), saved below when it is new.
@@ -924,6 +939,16 @@ export class Store {
     return changed;
   }
 
+  /**
+   * The building the home is in, placed with `northDeg` (Settings → Your building): one undoable edit. Placing it
+   * turns north, so north counts as set. `null` forgets the building.
+   */
+  setBuilding(building: Building | null, northDeg?: number): boolean {
+    const changed = this.editLayout((l) => setBuilding(l, building, northDeg));
+    if (changed && building) this.confirmNorth();
+    return changed;
+  }
+
   /** Whether north was set when the home's location was last forgotten (so Undo can bring it back). */
   private northBeforeForget = false;
 
@@ -1232,7 +1257,7 @@ export class Store {
   /** Another device saved first: put this device's edits on top of its copy and save once more. */
   private async resolveConflict() {
     const loaded = await this.provider.getLayout().catch(() => null);
-    const fresh = loaded && withCleanSite(loaded);
+    const fresh = loaded && withCleanBuilding(withCleanSite(loaded));
     if (!fresh) { this.set({ message: "Couldn't save the layout. Try again in a moment." }); return; }
     const local = this.state.layout;
     const merged = rebaseLayout(this.savedLayout, local, fresh);

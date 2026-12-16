@@ -1,8 +1,9 @@
 import type {
-  AppScene, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
+  AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
   LightCommand, MeResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
+import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { DEFAULT_DAYLIGHT } from '../lib/daylight';
 import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
 import type { Provider } from './types';
@@ -13,9 +14,35 @@ import type { Provider } from './types';
  */
 export const DEMO_SITE: Site = { lat: 59.33, lon: 18.07, northDeg: 180 };
 
-/** The demo layout as the demo provider and the store start from: the sample home, with its site. */
+/**
+ * The demo home's building (docs/BUILDING.md "Demo"): a made-up six-floor block with a courtyard, not a real place.
+ * Plan metres; the home is the top wing's middle, three floors up.
+ */
+export const DEMO_BUILDING: Building = {
+  footprint: [[-12, -4], [22, -4], [22, 22], [-12, 22]],
+  holes: [[[0, 8], [12, 8], [12, 16], [0, 16]]],
+  levels: 6,
+  levelHeight: 3,
+  floor: 3,
+  roof: 'flat',
+  origin: [0, 0],
+};
+
+/** A made-up neighbour for Find my building in the demo: four floors and a pitched roof. */
+const DEMO_NEIGHBOUR: P2[] = [[26, -4], [44, -4], [44, 14], [26, 14]];
+
+/** The demo layout as the demo provider starts from: the sample home, with its site and its made-up building. */
 export function demoHomeLayout(): HomeLayout {
-  return { ...(structuredClone(demoLayout) as HomeLayout), site: { ...DEMO_SITE } };
+  return { ...(structuredClone(demoLayout) as HomeLayout), site: { ...DEMO_SITE }, building: structuredClone(DEMO_BUILDING) };
+}
+
+/** What Find my building offers in the demo, without asking the internet: the demo block and its neighbour. */
+export function demoBuildings(site: Site): BuildingCandidate[] {
+  const enu = (ring: P2[]) => ring.map((p) => planToEnu(p, site.northDeg, DEMO_BUILDING.origin));
+  return [
+    { osmId: 'way/1', name: 'Demo block', ring: enu(DEMO_BUILDING.footprint), holes: DEMO_BUILDING.holes!.map(enu), levels: 6, height: 18, roof: 'flat', roofHeight: null },
+    { osmId: 'way/2', name: 'Demo neighbour', ring: enu(DEMO_NEIGHBOUR), holes: [], levels: null, height: null, roof: 'pitched', roofHeight: null },
+  ];
 }
 
 /**
@@ -162,6 +189,11 @@ export class DemoProvider implements Provider {
   async getSky(): Promise<SkyResponse | null> {
     await wait(30);
     return this.layout.site ? demoSky(this.layout.site, new Date()) : null;
+  }
+
+  async findBuildings(site: Site): Promise<BuildingCandidate[]> {
+    await this.delay();
+    return demoBuildings(site);
   }
 
   async getDaylight(): Promise<DaylightResponse> {

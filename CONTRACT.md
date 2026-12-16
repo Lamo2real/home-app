@@ -677,6 +677,52 @@ show at sunrise, afternoon and sunset, 'night' ones at blue hour and night; with
 crossfades in 900 ms (at once with reduced motion). No photos: the window looks as before. Still 0 frames when
 nothing moves.
 
+## v1.13 (2026-12-16) — your building
+
+Spec: `docs/BUILDING.md`. Layout (§5), added: an optional `building`, set in Settings → Your building.
+
+```ts
+type HomeLayout = { /* …as §5… */ building?: Building };
+
+type Building = {
+  footprint: [number, number][];   // plan metres, the building's outline, 3..500 points, each -1000..1000
+  holes?: [number, number][][];    // courtyards, at most 20, each 3..500 points
+  levels: number;                  // whole floors above the ground, integer 1..200
+  levelHeight: number;             // metres per floor, 2..10
+  floor: number;                   // the floor the home is on, integer, 0 = ground floor, below `levels`
+  roof: 'flat' | 'pitched';
+  roofHeight?: number;             // pitched only: metres from the eaves to the top, 0.5..30 (default 3)
+  origin: [number, number];        // the plan point where site.lat/lon is: the ground photo is pinned here
+  osmId?: string;                  // 'way/<id>' or 'relation/<id>', where the outline came from
+};
+```
+
+The API refuses (400) a building outside these ranges, a `floor` not below `levels` and a `roofHeight` on a flat
+roof. Any other key in `building` is dropped, never stored (an address or a name from the map must not ride along).
+The app drops a `building` it reads back that is not one.
+
+Rules: turning `site.northDeg` by an angle turns `footprint`, `holes` and `origin` by the same angle about the
+middle of the rooms; moving `site.lat`/`lon` moves `origin` by the same distance on the plan
+(`web/src/lib/building.ts`). The outline and photo come from OpenStreetMap (Overpass) and Esri World Imagery,
+asked by the browser directly; no HTTP route changes.
+
+Engine (§6), added:
+
+```ts
+createHouse(el, { /* …as §6… */ startView?: 'building' | 'home' }); // with a building: where it opens (default 'building')
+house.setGround(photo: GroundPhoto | null): void;  // the photo from above, placed by layout.building.origin and site.northDeg
+type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number }; // metres from site
+house.goInside(roomId?: string): void;             // the fly-in (1.2 s); into one room when given
+house.showBuilding(): void;                        // the fly-out, back to the whole building
+readonly view: 'building' | 'home';                // 'home' whenever there is no building
+house.on('view', ({ view }) => {});                // at the start of each flight, and when a building comes or goes
+```
+
+Rules: a tap on the home's floor in the building view is `goInside()`; nothing else in that view is picked.
+`focusRoom(id)` in the building view goes inside to that room; `focusRoom(null)` there does nothing.
+`setEditMode(true)` goes inside at once. `walk()` is false in the building view. The `anchors` event adds
+`building:home` (the top of the home's floor) while the building view shows.
+
 ## v1.14 (2026-12-16) — more photos per room, read in passes
 
 Spec: `docs/ROOM-PHOTOS.md` ("Limits and cost guards", "Reads in passes") and `docs/LAYOUT-IMPORT.md` ("Which

@@ -2,6 +2,7 @@ import type {
   AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, Light, LightCommand, MeResponse,
   SkyResponse,
 } from '../../shared/contract';
+import type { BuildingCandidate } from '../src/lib/building';
 import { ProviderError, type Provider } from '../src/providers/types';
 
 export function light(id: string, extra: Partial<Light> = {}): Light {
@@ -140,6 +141,11 @@ export class FakeHue implements Provider {
     this.count('getSky');
     if (this.onSky) return this.onSky();
     return this.stored?.site ? structuredClone(this.sky) : null;
+  }
+
+  async findBuildings(): Promise<BuildingCandidate[]> {
+    this.count('findBuildings');
+    return [];
   }
 }
 

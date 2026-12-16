@@ -275,6 +275,38 @@ class Site(BaseModel):
         return self
 
 
+# docs/BUILDING.md "The data" (CONTRACT v1.13): the building the home is in, in plan metres. Like Site, only
+# the contract's keys are kept: a name or an address from the map must never be stored.
+BUILDING_COORD = 1000.0
+BUILDING_MAX_POINTS = 500
+BUILDING_MAX_HOLES = 20
+BuildingCoord = Annotated[float, Field(ge=-BUILDING_COORD, le=BUILDING_COORD, allow_inf_nan=False)]
+BuildingPoint = tuple[BuildingCoord, BuildingCoord]
+Ring = Annotated[list[BuildingPoint], Field(min_length=3, max_length=BUILDING_MAX_POINTS)]
+
+
+class Building(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+
+    footprint: Ring
+    holes: Annotated[list[Ring], Field(max_length=BUILDING_MAX_HOLES)] | None = None
+    levels: Annotated[int, Field(ge=1, le=200, strict=True)]
+    level_height: Annotated[float, Field(ge=2, le=10, allow_inf_nan=False)]
+    floor: Annotated[int, Field(ge=0, le=199, strict=True)]
+    roof: Literal["flat", "pitched"]
+    roof_height: Annotated[float, Field(ge=0.5, le=30, allow_inf_nan=False)] | None = None
+    origin: BuildingPoint
+    osm_id: Annotated[str, Field(pattern=r"^(way|relation)/\d{1,15}$")] | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Building:
+        if self.floor >= self.levels:
+            raise ValueError("floor must be below levels")
+        if self.roof == "flat" and self.roof_height is not None:
+            raise ValueError("roofHeight is only for a pitched roof")
+        return self
+
+
 class HomeLayout(_In):
     version: Annotated[int, Field(ge=0)]
     name: LayoutName
@@ -284,6 +316,7 @@ class HomeLayout(_In):
     fixtures: Annotated[list[Fixture], Field(max_length=MAX_FIXTURES)]
     furniture: Annotated[list[Furniture], Field(max_length=MAX_FURNITURE)]
     site: Site | None = None
+    building: Building | None = None
 
     @model_validator(mode="after")
     def _unique_ids(self) -> HomeLayout:

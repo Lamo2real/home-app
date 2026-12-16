@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-BD-001 · Your building · Motion</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; flex: none; transform-origin: 50% 50%;
+    background: #fff; --sans: Arimo, Helvetica, Arial, sans-serif; font-family: var(--sans); }
+  .ground { position: absolute; inset: 0; background: #fff; }
+  .dw-cam { position: absolute; left: 0; top: 0; width: 1900px; height: 1060px; transform-origin: 0 0; will-change: transform; }
+  .dw-cam svg { position: absolute; left: 100px; top: 0; width: 1700px; height: 1060px; overflow: visible; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage" role="img" aria-label="Animated dimensional drawing UI-BD-001, your building: the computer and phone building views draw in, the layers of the building lift into an exploded view, then the full sheet with the Settings details and tables resolves."></div></div>
+<script>
+/* Kit shim (same API as Claude Motion / the headless player). */
+var SCENES = {};
+var kit = (function () {
+  const stage = document.getElementById('stage');
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const eo = x => 1 - Math.pow(1 - x, 3);
+  const ei = x => x * x * x;
+  const eio = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  return { seg, lerp, eo, ei, eio, clamp01, stage, width: 1920, height: 1080,
+    h: s => { const d = document.createElement('div'); d.innerHTML = s.trim(); return d.firstElementChild; },
+    css: s => { const st = document.createElement('style'); st.textContent = s; stage.appendChild(st); },
+    scene: (id, o) => { SCENES[id] = o; } };
+})();
+
+/* The sheet builder, verbatim from building.html. */
+function buildSheet() {
+
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+/* ===================================================== SHEET 1 · YOUR BUILDING */
+begin('s1');
+title(30, 40, 'Notes', 'Building view, the fly-in and Settings → Your building');
+notes(30, 72, 392, [
+  [0, 'Every code resolves in the tables. Computer 1512 vw: stage FILL 1224 × 982 beside the 288 sidebar. Phone 402 vw: stage FILL 402 × 810 above the tab bar.'],
+  [0, 'Building view: the room names, lamp buttons, Arrange and Walk in are hidden; the scene bar and the time of day stay. Only YOUR HOME, GO INSIDE and a tap on the home\'s floor go in.'],
+  [1, 'Your home: a room-tag button, HUG × T1 48 (MEAS 106.5 × 48), its pill 98.5 × 32.8, R1. Pinned to the glass band of the wall between the home and the camera.'],
+  [2, 'Go inside: a top bar chip H3 48, accent fill, last in the bar. Whole building takes the same place inside the home (computer) or the second row (phone).'],
+  [3, 'Credit: fs 11, bottom-left at S2 14, above the scene bar. Demo: "A made-up building (demo)". Real: the Esri photo and the OpenStreetMap outline, joined by " · ".'],
+  [4, 'Settings card: one column, padding S6 18, R4 22. Map FILL × HM (360 computer, 300 phone). Every control is ≥ T1 48.'],
+  [5, 'Steppers: − value + , buttons T1 × T1, value FLEX ≥ 107. Floors 1..200; your floor 0..floors − 1, in words.'],
+  [6, 'Move pad: 3 × 3 grid of T1, gap S3 6, pitch P 54; four arrows, 50 cm a press. Turn left / right 5°, which turns north with it.'],
+  [7, 'Start view: a two-choice segmented control, each choice ≥ T1. Kept on this device only.'],
+]);
+
+table(30, 474, 'Behaviour · timing', [
+  ['TF', 'fly in / out', '1.2 s · ease in-out'],
+  ['FA', 'floors above + roof fade', '0 → 60 % of TF'],
+  ['FB', 'the rest of the building', '40 → 100 % of TF'],
+  ['RM', 'reduce motion', 'a cut · 0 s'],
+  ['IF', 'standing still', '0 frames'],
+  ['PZ', 'photo tiles', 'zoom 18 · low end 17 · ≤ 25'],
+  ['TP', 'chip press', 'scale 0.96 · 110 ms'],
+], [40, 140, 140]);
+
+// ---- COMPUTER PLAN VIEW
+const PX = 540, PY = 120, k = 0.4;
+title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512 vw · building view');
+{
+  const W = 1224, H = 982, X = v => PX + v * k, Y = v => PY + v * k;
+  rect(X(0), Y(0), W * k, H * k, 0, 'obj');
+  const ch = (x, w, lab, cls = 'hug') => { rect(X(x), Y(12), w * k, 48 * k, 24 * k, cls); txt(X(x + w / 2), Y(36) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' }); };
+  ch(14, 119.1, 'STATUS'); ch(976.9, 117.5, 'TIME'); ch(1102.3, 107.7, 'GO INSIDE', 'inset');
+  rect(X(141.1), Y(28), (968.9 - 141.1) * k, 16 * k, 0, 'phantom'); txt(X(555), Y(36) + 3, 'SPACER · FLEX', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px;paint-order:stroke;stroke:#fff;stroke-width:3px' });
+  // the building, schematic: three bands, the home's band hatched
+  const bx = X(260), bw = 720 * k;
+  rect(bx, Y(300), bw, 150 * k, 0, 'objf');
+  hatch(bx, Y(450), bw, 40 * k);
+  rect(bx, Y(490), bw, 230 * k, 0, 'objf');
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 12; c++) rect(bx + (14 + c * 58) * k, Y(320 + r * 64), 26 * k, 30 * k, 0, 'thin');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) rect(bx + (14 + c * 58) * k, Y(510 + r * 70), 26 * k, 30 * k, 0, 'thin');
+  line(bx - 40, Y(470), bx + bw + 40, Y(470), 'cl');
+  rect(X(558.7), Y(618.5 - 160), 106.5 * k, 48 * k, 0, 'slot');
+  rect(X(562.7), Y(626.1 - 160), 98.5 * k, 32.8 * k, 16.4 * k, 'hug'); txt(X(612), Y(482.5) + 3, 'YOUR HOME', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  txt(X(14), Y(894), 'CREDIT · FS 11', 'sl');
+  rect(X(264.1), Y(910), 695.8 * k, 60 * k, 30 * k, 'inset');
+  for (let i = 0; i < 7; i++) rect(X(270.1 + i * 98.5), Y(916), 92 * k, 48 * k, 24 * k, 'slot');
+  txt(X(612), Y(985) + 12, 'SCENE BAR · STAYS', 'sl', { 'text-anchor': 'middle' });
+  nb(X(672) + 10, Y(482), 1); nb(X(1210) - 4, Y(70) + 10, 2); nb(X(14) + 6, Y(870), 3);
+  dimH(X(0), X(14), Y(0) - 18, Y(0), Y(12), 'S2', { dx: -12 });
+  dimH(X(1210), X(1224), Y(0) - 18, Y(12), Y(0), 'S2', { dx: 12 });
+  dimH(X(0), X(W), Y(0) - 44, Y(0), Y(0), 'W · STAGE FILL (REF 1224)');
+  const L = X(0) - 22;
+  dimV(Y(0), Y(12), L, X(0), null, 'S1', { side: 'l' });
+  dimV(Y(12), Y(60), L, null, null, 'H3', { side: 'l' });
+  dimV(Y(0), Y(H), L - 52, X(0), X(0), 'H · STAGE FILL (REF 982)');
+  dimH(bx, bx + bw, Y(720) + 22, Y(720), Y(720), 'BUILDING · FIT TO VIEW');
+}
+
+// ---- PHONE PLAN VIEW
+{
+  const QX = 1170, QY = 120, q = 0.45, W = 402, H = 810, X = v => QX + v * q, Y = v => QY + v * q;
+  title(1140, 48, 'Plan view · phone', 'Scale 0.45:1 · 402 × 810 · building view');
+  rect(X(0), Y(0), W * q, H * q, 0, 'obj');
+  rect(X(12), Y(12), 115.1 * q, 48 * q, 24 * q, 'hug');
+  rect(X(158.8), Y(12), 117.5 * q, 48 * q, 24 * q, 'hug');
+  rect(X(282.3), Y(12), 107.7 * q, 48 * q, 24 * q, 'inset');
+  rect(X(40), Y(300), 322 * q, 90 * q, 0, 'objf'); hatch(X(40), Y(390), 322 * q, 24 * q); rect(X(40), Y(414), 322 * q, 150 * q, 0, 'objf');
+  rect(X(151.7), Y(449.4), 98.5 * q, 32.8 * q, 16.4 * q, 'hug');
+  txt(X(12), Y(735), 'CREDIT', 'sl', { style: 'font-size:7px' });
+  rect(X(8), Y(752), 386 * q, 50 * q, 25 * q, 'inset');
+  nb(X(250) + 10, Y(466), 1); nb(X(390) + 8, Y(36), 2);
+  dimH(X(0), X(12), Y(0) - 16, Y(0), Y(12), 'S2ᴾ', { dx: -14 });
+  dimH(X(0), X(W), Y(0) - 40, Y(0), Y(0), 'W (REF 402)');
+  dimV(Y(0), Y(H), X(W) + 26, X(W), X(W), 'H (REF 810)');
+}
+
+// ---- Detail C · Your home button
+{
+  title(450, 600, 'Detail C · Your home', 'Scale 2:1 · the tap area is wider than the pill');
+  const x = 520, y = 640, s = 2;
+  rect(x, y, 106.5 * s, 48 * s, 0, 'slot');
+  rect(x + 4 * s, y + 7.6 * s, 98.5 * s, 32.8 * s, 16.4 * s, 'hug');
+  txt(x + 53 * s, y + 24 * s + 4, 'YOUR HOME · FS 13', 'sl', { 'text-anchor': 'middle' });
+  dimH(x, x + 106.5 * s, y - 14, y, y, 'HUG (MEAS 106.5)');
+  dimV(y, y + 48 * s, x - 18, x, x, 'T1', { side: 'l' });
+  dimV(y + 7.6 * s, y + 40.4 * s, x + 106.5 * s + 22, x + 102.5 * s, x + 102.5 * s, '32.8', { side: 'r' });
+  rad(x + 4 * s, y + 7.6 * s, 16.4 * s, 'tl', 'R1', 26);
+  callout(x + 106.5 * s, y + 4, x + 106.5 * s + 70, y - 2, 'SLOT = TAP AREA', 'r');
+}
+
+// ---- Detail D · Settings card
+{
+  title(450, 760, 'Detail D · Settings → Your building', 'Scale 0.4:1 · computer card 788 wide · phone 370');
+  const x = 470, y = 790, s = 0.4, W = 788;
+  rect(x, y, W * s, 620 * s, 22 * s, 'obj');
+  txt(x + 19 * s, y + 30 * s, 'WHICH BUILDING IS YOURS?', 'sl', { style: 'font-size:7px' });
+  rect(x + 19 * s, y + 49 * s, 750 * s, 360 * s, 12 * s, 'inset'); txt(x + 394 * s, y + 230 * s, 'MAP · LEAFLET · PHOTO TILES', 'sl', { 'text-anchor': 'middle' });
+  rect(x + 19 * s, y + 423 * s, 218 * s, 48 * s, 12 * s, 'hug');
+  rect(x + 19 * s, y + 485 * s, 750 * s, 56 * s, 12 * s, 'objf'); rect(x + 19 * s, y + 549 * s, 750 * s, 56 * s, 12 * s, 'thin');
+  nb(x + W * s + 12, y + 12, 4);
+  dimV(y + 49 * s, y + 409 * s, x + W * s + 18, x + 769 * s, x + 769 * s, 'HM 360 · P 300', { side: 'r' });
+  dimV(y + 485 * s, y + 541 * s, x + W * s + 18, x + 769 * s, x + 769 * s, 'ROW 56', { side: 'r' });
+  dimH(x, x + 19 * s, y - 12, y, y, 'S6', { dx: -10 });
+  rad(x, y, 22 * s, 'tl', 'R4', 22);
+  // steppers
+  const sx = x + 372, sy = y + 110;
+  for (let r = 0; r < 2; r++) {
+    const yy = sy + r * 46;
+    rect(sx, yy, 48 * 0.6, 48 * 0.6, 12 * 0.6, 'hug'); txt(sx + 14.4, yy + 18, '−', 'dt', { 'text-anchor': 'middle' });
+    txt(sx + 30 + 40, yy + 19, r ? '3 FLOORS UP' : '6', 'sl', { 'text-anchor': 'middle' });
+    rect(sx + 112, yy, 48 * 0.6, 48 * 0.6, 12 * 0.6, 'hug'); txt(sx + 126.4, yy + 18, '+', 'dt', { 'text-anchor': 'middle' });
+  }
+  dimV(sy, sy + 28.8, sx - 14, sx, sx, 'T1', { side: 'l' });
+  nb(sx + 156, sy + 14, 5);
+  // start view
+  rect(sx, sy + 110, 234 * 0.6, 48 * 0.6, 14.4, 'inset');
+  line(sx + 128 * 0.6, sy + 112, sx + 128 * 0.6, sy + 136, 'thin');
+  txt(sx + 64 * 0.6, sy + 128, 'WHOLE BUILDING', 'sl', { 'text-anchor': 'middle', style: 'font-size:6.5px' });
+  txt(sx + 182 * 0.6, sy + 128, 'MY HOME', 'sl', { 'text-anchor': 'middle', style: 'font-size:6.5px' });
+  nb(sx + 156, sy + 124, 7);
+}
+
+// ---- Detail A · Move pad and turn
+{
+  title(990, 600, 'Detail A · Place my home', 'Scale 1:1 · move pad 3 × 3 · turn buttons');
+  const x = 1060, y = 668, P = 54, B = 48;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const on = (r + c) % 2 === 1;
+    rect(x + c * P, y + r * P, B, B, 12, on ? 'hug' : 'slot');
+  }
+  const ar = [[1, 0, '↑'], [0, 1, '←'], [2, 1, '→'], [1, 2, '↓']];
+  for (const [c, r, a] of ar) txt(x + c * P + 24, y + r * P + 29, a, 'dt', { 'text-anchor': 'middle' });
+  dimH(x, x + B, y - 14, y, y, 'T1');
+  dimH(x + B, x + P, y - 30, y, y, 'S3', { dx: 10 });
+  dimV(y, y + 3 * P - 6, x - 18, x, x, 'PAD = 3·P − S3 = 156', { dx: 0 });
+  rect(x + 200, y + 30, 120, 48, 12, 'hug'); txt(x + 260, y + 58, 'TURN LEFT 5°', 'sl', { 'text-anchor': 'middle' });
+  rect(x + 200, y + 90, 120, 48, 12, 'hug'); txt(x + 260, y + 118, 'TURN RIGHT 5°', 'sl', { 'text-anchor': 'middle' });
+  nb(x + 335, y + 54, 6);
+  txt(x, y + 176, 'ONE PRESS = 50 CM · DRAG ON THE MAP = ANY', 'sl');
+}
+
+// ---- Detail B · Section through the building
+{
+  title(990, 868, 'Detail B · Section', 'Not to scale · heights from the home floor');
+  const x = 1110, base = 1036, f = 21;
+  const lv = 6, home = 3;
+  for (let i = 0; i < lv; i++) {
+    const y = base - (i + 1) * f;
+    if (i === home) hatch(x, y, 200, f); else rect(x, y, 200, f, 0, 'objf');
+  }
+  line(x - 20, base, x + 230, base, 'obj');
+  dimV(base - lv * f, base, x + 230, x + 200, x + 200, 'LEVELS · LEVEL H', { side: 'r' });
+  dimV(base - (home + 1) * f, base - home * f, x - 18, x, x, 'HOME', { side: 'l' });
+  dimV(base - home * f, base, x - 60, x, x, 'FLOOR · H', { side: 'l' });
+  txt(x + 100, base - lv * f - 6, 'ROOF · FLAT OR PITCHED', 'sl', { 'text-anchor': 'middle' });
+}
+
+// ---- Exploded axonometric
+{
+  const x0 = 70, y0 = 968; title(30, 650, 'Exploded view', 'Layer stack · not to scale');
+  const layers = [
+    ['GROUND · PHOTO FROM ABOVE', 0, 'inset', 210, 130],
+    ['FLOORS BELOW', 40, 'objf', 170, 100],
+    ['HOME FLOOR · GLASS · ROOMS GLOW', 80, 'hug', 170, 100],
+    ['FLOORS ABOVE · ROOF', 120, 'objf', 170, 100],
+    ['YOUR HOME · CHIPS · CREDIT', 160, 'thin', 120, 60],
+  ];
+  layers.forEach(([lab, z, cls, w, h], i) => {
+    const g = el('g', { transform: `matrix(.94,.17,-.34,.47,${x0 + 170 + i * 10},${y0 - z})` });
+    el('rect', { x: -w / 2 + 40, y: -h / 2, width: w, height: h, rx: i === 4 ? 14 : 0, class: cls, 'vector-effect': 'non-scaling-stroke' }, g);
+    const lx = 30, ly = y0 - z - 30;
+    line(lx + 150, ly - 2, x0 + 130 + i * 10, ly + 14, 'ldr');
+    txt(lx, ly - 4, lab, 'sl');
+  });
+}
+
+// ---- Tables (right column)
+{
+  let y = 48; const x = 1410;
+  y = table(x, y, 'Spacing', [
+    ['S1', 'bar-top', '12 + safe-t'],
+    ['S2', 'gutter · computer', '14'],
+    ['S2ᴾ', 'gutter · phone', '12'],
+    ['S3', 'pad gap', '6'],
+    ['S6', 'card padding', '18'],
+  ], [40, 116, 124]);
+  y = table(x, y, 'Size', [
+    ['T1', 'touch-min', '48'],
+    ['H3', 'chip height', '48'],
+    ['P', 'pad pitch', 'T1 + S3 = 54'],
+    ['HM', 'map height', '360 · phone 300'],
+    ['ROW', 'building row', '56 · 2 lines 61.5'],
+    ['YH', 'Your home tap', 'HUG × 48'],
+    ['GI', 'Go inside', 'HUG 107.7 × 48'],
+    ['WB', 'Whole building', 'HUG 142.1 × 48'],
+  ], [40, 116, 124]);
+  y = table(x, y, 'Radius', [
+    ['R1', 'chips, pill', '999'],
+    ['R2', 'buttons, rows, map', '12'],
+    ['R4', 'card', '22'],
+  ], [40, 116, 124]);
+  y = table(x, y, 'Building · metres', [
+    ['LH', 'level height', '3 · 2..10'],
+    ['LV', 'floors', '1..200 · unknown 4'],
+    ['BAY', 'window bay', '3 · wall < 1.5 none'],
+    ['SL', 'home slab', '0.34'],
+    ['RF', 'pitched roof', '3 · 0.5..30'],
+    ['SR', 'outline search', '60 m'],
+  ], [40, 116, 124]);
+}
+
+}
+
+/* ---------------- scene ---------------- */
+const { seg, lerp, eo, eio, clamp01 } = kit;
+const SPEED = 0.85;           /* scene time = real time / SPEED */
+const DURATION = 10;          /* real seconds */
+const OX = 100;               /* sheet x offset inside the 1900-wide camera plane */
+/* Camera keys in sheet coordinates (+OX applied below). */
+const DW_CAM = [{"t":0,"cx":785,"cy":318,"z":3.4},{"t":2.3,"cx":790,"cy":322,"z":3.2},{"t":4.2,"cx":930,"cy":330,"z":1.5},{"t":5,"cx":928,"cy":332,"z":1.48},{"t":7.2,"cx":230,"cy":860,"z":1.8},{"t":7.7,"cx":232,"cy":858,"z":1.76},{"t":9.2,"cx":850,"cy":530,"z":1},{"t":12,"cx":850,"cy":530,"z":0.99}];
+/* Regions of the sheet: [name, x0, y0, x1, y1]; the first that holds a mark's centre wins. */
+const REGIONS = [["notes",0,0,440,455],["timing",0,455,440,640],["explode",0,640,440,1060],["plan",440,30,1130,575],["phone",1130,30,1405,575],["detC",440,575,980,740],["detD",440,740,980,1060],["detA",980,575,1405,845],["detB",980,845,1405,1060],["tables",1405,0,1700,1060]];
+/* When each region draws: [name, start, span, per-mark, geometry first]. */
+const TIMING = [["phone",3.0,1.4,0.45,true],["explode",5,2,0.45,false],["border",7.2,1,1,true],["notes",7.35,0.5,0.3,true],["timing",7.55,0.45,0.3,false],["detC",7.85,0.45,0.35,true],["detD",8,0.45,0.35,true],["detA",8.15,0.45,0.35,true],["detB",8.3,0.45,0.35,true],["tables",8.6,0.6,0.3,false]];
+
+kit.scene('drawing', {
+  init(kit) {
+    const root = kit.h('<div class="ground"><div class="dw-cam"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div></div>');
+    kit.stage.append(root);
+    this.cam = root.querySelector('.dw-cam').style;
+    buildSheet();
+    const svg = document.getElementById('s1');
+
+    /* Layer stack of the exploded view: groups with an axonometric matrix. */
+    const LAY = this.layers = [];
+    svg.querySelectorAll(':scope > g[transform^="matrix"]').forEach((g, i) => {
+      const M = g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      LAY.push({ g, iso: M, i, r: g.firstElementChild });
+    });
+    const Z0 = Math.max(...LAY.map(l => l.iso[5]));
+
+    const leaves = [...svg.querySelectorAll('rect,circle,line,path,polyline,polygon,text')]
+      .filter(e => !e.closest('defs') && !e.closest('g[transform^="matrix"]'));
+    const ANNOT = /(^| )(dim|ext|ldr|cl|phantom|dt|sl|vt|vs|nt|tt|tc)( |$)/;
+    const FADE = /(^| )(slot|cl|phantom|ghost|env|tcell|thead)( |$)/;
+    const G = {}; for (const r of REGIONS) G[r[0]] = []; G.border = []; G.rest = [];
+    for (const e of leaves) {
+      const c = e.getAttribute('class') || '';
+      const b = e.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const tag = e.tagName;
+      const it = { e, k: (tag === 'text' || FADE.test(c) || (e.getAttribute('fill') || '').startsWith('url')) ? 'f' : 'd',
+        an: tag === 'text' || ANNOT.test(c) || !!e.closest('.nb') || (tag === 'circle' && !c), last: -1 };
+      if (/(^| )sheet( |$)/.test(c)) { G.border.push(it); continue; }
+      const r = REGIONS.find(r => cx >= r[1] && cx < r[3] && cy >= r[2] && cy < r[4]);
+      G[r ? r[0] : 'rest'].push(it);
+    }
+    const REG = this.reg = [];
+    const lay = (list, a, span, d, split = true) => {
+      const ord = split ? list.filter(x => !x.an).concat(list.filter(x => x.an)) : list;
+      const n = ord.length, s = n > 1 ? Math.max(0, span - d) / (n - 1) : 0;
+      ord.forEach((it, i) => { it.a = a + i * s; it.b = it.a + d; if (it.k === 'd') it.e.setAttribute('pathLength', '1'); it.e.style.opacity = 0; REG.push(it); });
+    };
+    /* The plan's first outline draws slowly from the first frame. */
+    const pi = G.plan.findIndex(x => x.e.tagName === 'rect' && /(^| )obj( |$)/.test(x.e.getAttribute('class') || ''));
+    const outline = pi >= 0 ? G.plan.splice(pi, 1)[0] : null;
+    if (outline) lay([outline], -0.9, 2.4, 2.4);
+    const geo = G.plan.filter(x => !x.an), ann = G.plan.filter(x => x.an);
+    lay(geo, -0.35, 2.55, 0.5, false);
+    lay(ann, 2.3, 2.1, 0.5, false);
+    for (const [name, a, span, d, split] of TIMING) lay(G[name], a, span, d, split);
+    lay(G.rest, 8.4, 0.6, 0.3);
+    LAY.forEach((L, i) => {
+      L.a = 4.4 + i * 0.32;
+      L.flat = [L.iso[0], L.iso[1], L.iso[2], L.iso[3], L.iso[4], Z0];
+      L.g.style.opacity = 0; L.last = -1;
+    });
+    this.end = DURATION / SPEED;
+  },
+  render(t) {
+    t = t / SPEED;
+    let i = 0; while (i < DW_CAM.length - 2 && t > DW_CAM[i + 1].t) i++;
+    const c0 = DW_CAM[i], c1 = DW_CAM[i + 1], p = eio(seg(t, c0.t, c1.t));
+    const z = Math.exp(lerp(Math.log(c0.z), Math.log(c1.z), p)), cx = lerp(c0.cx, c1.cx, p) + OX, cy = lerp(c0.cy, c1.cy, p);
+    this.cam.transform = 'translate(' + (960 - cx * z) + 'px,' + (540 - cy * z) + 'px) scale(' + z + ')';
+    for (const it of this.reg) {
+      let v = clamp01((t - it.a) / (it.b - it.a)); v = Math.round(v * 400) / 400;
+      if (v === it.last) continue; it.last = v; const s = it.e.style;
+      if (it.k === 'f') { s.opacity = eo(v); continue; }
+      const e = eio(v); s.opacity = Math.min(1, v * 6);
+      if (v >= 1) { s.strokeDasharray = ''; s.strokeDashoffset = ''; } else { s.strokeDasharray = '1 2'; s.strokeDashoffset = 1 - e; }
+      s.fillOpacity = eo(seg(v, .55, 1));
+    }
+    for (const L of this.layers) {
+      const v = Math.round(eio(seg(t, L.a + 0.25, L.a + 1.5)) * 400) / 400;
+      const so = Math.round(eo(seg(t, L.a, L.a + 0.45)) * 400) / 400;
+      const fo = Math.round(eo(seg(t, L.a + 0.55, L.a + 1.25)) * 400) / 400;
+      const key = v + '|' + so + '|' + fo; if (key === L.last) continue; L.last = key;
+      L.g.style.opacity = so > 0 ? 1 : 0;
+      L.r.style.strokeOpacity = so; L.r.style.fillOpacity = fo;
+      const M = L.iso.slice(); M[5] = lerp(L.flat[5], L.iso[5], v);
+      L.g.setAttribute('transform', 'matrix(' + M.join(',') + ')');
+    }
+  },
+});
+
+/* ---------------- player ---------------- */
+(function () {
+  const SC = SCENES.drawing; SC.init(kit);
+  const stage = kit.stage;
+  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = 'scale(' + s + ')'; };
+  fit(); addEventListener('resize', fit);
+  const R = t => SC.render(Math.max(0, Math.min(DURATION, t)));
+  window.R = R; window.DURATION = DURATION;
+  const q = new URLSearchParams(location.search);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let start = null, raf = 0;
+  window.__DONE__ = false;
+  const tick = now => { if (start == null) start = now; const t = (now - start) / 1000; R(t);
+    if (t < DURATION) raf = requestAnimationFrame(tick); else window.__DONE__ = true; };
+  const play = () => { cancelAnimationFrame(raf); if (reduce.matches) { R(DURATION); window.__DONE__ = true; return; } start = null; raf = requestAnimationFrame(tick); };
+  if (q.has('t')) { R(parseFloat(q.get('t')) || 0); window.__DONE__ = true; }
+  else play();
+  /* Click or Space replays (reduced motion: shows the finished sheet). */
+  addEventListener('click', play);
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); play(); } });
+  reduce.addEventListener('change', play);
+  window.__READY__ = true;
+})();
+</script>
+</body>
+</html>

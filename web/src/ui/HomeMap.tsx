@@ -20,7 +20,7 @@ type LeafletNS = typeof import('leaflet');
 
 /** Leaflet and its stylesheet come from the app's own bundle (no CDN), loaded the first time a map shows. */
 let leaflet: Promise<LeafletNS> | null = null;
-function loadLeaflet(): Promise<LeafletNS> {
+export function loadLeaflet(): Promise<LeafletNS> {
   leaflet ??= Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([m]) => ((m as { default?: LeafletNS }).default ?? m) as LeafletNS);
   return leaflet;
 }

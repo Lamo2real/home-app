@@ -1,15 +1,17 @@
-import { ArrowLeft, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
 import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
+import { BuildingScreen } from './BuildingScreen';
 import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  lights: Lightbulb, home: House, sun: Sun, app: Download, me: UserRound, help: CircleHelp,
+  lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, me: UserRound, help: CircleHelp,
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
@@ -55,6 +57,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
       : { tone: 'warn', text: 'Not connected yet — tap to connect' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
+    building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
     app: downloaded ? { tone: 'ok', text: 'On this computer' } : { tone: 'info', text: putOnLine(platform) },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
@@ -152,6 +155,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'lights': return <LightsScreen {...props} />;
     case 'home': return <HomeScreen />;
     case 'sun': return <SunScreen />;
+    case 'building': return <BuildingScreen />;
     case 'app': return <AppScreen />;
     case 'me': return <MeScreen {...props} />;
     case 'help': return <HelpScreen />;

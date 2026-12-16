@@ -147,6 +147,27 @@ export type HomeLayout = {
   furniture: Furniture[];
   /** Where the home is and which way it faces (v1.4). Absent until the owner sets a location. */
   site?: Site;
+  /** The building the home is in (v1.13, docs/BUILDING.md). Absent until the owner chooses one. */
+  building?: Building;
+};
+
+/** v1.13. Building limits (docs/BUILDING.md); the API refuses anything outside them. */
+export const BUILDING_LIMITS = {
+  coord: 1000, maxPoints: 500, maxHoles: 20, maxLevels: 200,
+  levelHeightMin: 2, levelHeightMax: 10, roofHeightMin: 0.5, roofHeightMax: 30,
+} as const;
+
+/** v1.13. Plan metres, the same frame as the rooms. */
+export type Building = {
+  footprint: [number, number][];   // the outline, 3..500 points
+  holes?: [number, number][][];    // courtyards, at most 20
+  levels: number;                  // whole floors above the ground, 1..200
+  levelHeight: number;             // metres per floor, 2..10
+  floor: number;                   // the home's floor, 0 = ground floor, below levels
+  roof: 'flat' | 'pitched';
+  roofHeight?: number;             // pitched only, 0.5..30 m (default 3)
+  origin: [number, number];        // the plan point where site.lat/lon is (the ground photo's pin)
+  osmId?: string;                  // 'way/<id>' | 'relation/<id>'
 };
 
 /** v1.4. lat/lon in degrees, WGS84, kept to 4 decimals. northDeg: clockwise angle (degrees) from plan "up" (-z) to true north; 0 = plan up is north. */

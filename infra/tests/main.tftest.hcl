@@ -216,13 +216,13 @@ run "plan" {
   assert {
     condition = alltrue([
       for d in split("; ", aws_cloudfront_response_headers_policy.site["default"].security_headers_config[0].content_security_policy[0].content_security_policy) :
-      startswith(d, "connect-src ") ? d == "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
-        startswith(d, "img-src ") ? d == "img-src 'self' data: blob: https://tile.openstreetmap.org https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
+      startswith(d, "connect-src ") ? d == "connect-src 'self' https://cognito-idp.eu-north-1.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://overpass-api.de https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
+        startswith(d, "img-src ") ? d == "img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com" : (
           startswith(d, "script-src ") ? d == "script-src 'self'" : true
         )
       )
     ])
-    error_message = "CSP: connect-src adds only Nominatim, the GitHub API and the import bucket, img-src only the OpenStreetMap tiles and the import bucket, script-src stays 'self'"
+    error_message = "CSP: connect-src adds only Nominatim, the GitHub API, Overpass and the import bucket, img-src only the OpenStreetMap tiles, Esri World Imagery and the import bucket, script-src stays 'self'"
   }
 
   # ---- Outputs
