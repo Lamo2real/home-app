@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
+import { GLASS_STENCIL } from './window-views';
 import {
   FIXTURE_RANGES, SHADE_COLOR, SHADE_STYLES, chandelierRadius, lampKind, lengthRange, resolveFixture, type ResolvedFixture,
 } from '../lib/catalog';
@@ -44,7 +45,11 @@ export const M = {
   leaf: std('#4f6b3a', 0.85),
   leafDark: std('#3c5530', 0.85),
   pot: std('#a46e4f', 0.9),
-  glass: new THREE.MeshStandardMaterial({ color: '#a8c3cf', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
+  // Window glass marks the stencil where it is seen: the views out of the windows draw only there (window-views.ts).
+  glass: new THREE.MeshStandardMaterial({
+    color: '#a8c3cf', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false,
+    stencilWrite: true, stencilRef: GLASS_STENCIL, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  }),
   water: std('#dfe9ec', 0.1),
   mirror: std('#c9d3db', 0.08, { metalness: 0.9 }),
   /** Shower screens: clear, seen from both sides, and never in the way of light. */
@@ -225,6 +230,8 @@ export function buildWalls(walls: Wall[]) {
           const glass = mesh(new THREE.BoxGeometry(o.width, head - sill, 0.02), M.glass, false);
           glass.position.set(o.at, (head + sill) / 2, 0);
           glass.castShadow = false;
+          // Walking, a tap on the glass opens the window's views (docs/WINDOW-VIEWS.md "Where to find it").
+          if (o.id) glass.userData = { kind: 'window', id: o.id };
           wall.add(glass);
         }
         const frame = mesh(new THREE.BoxGeometry(o.width, 0.04, t + 0.04), M.woodLight, false);
