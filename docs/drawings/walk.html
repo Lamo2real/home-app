@@ -513,6 +513,7 @@ begin('s2');
   callout(x + eb / 2, y + H / 2, x + 20, y + H + 60, 'SIDE BAND: KEEPS TURNING · RATE = K·ET, K 0 → 1 TO THE EDGE', 'r');
   callout(x + W / 2, y + H - ebh / 2, x + 40, y + H + 90, 'TOP / BOTTOM BAND: KEEPS LOOKING UP / DOWN · RATE = K·EP · STOPS AT ±80°', 'r');
   callout(x + W - 4, y + H - 4, x + 60, y + H + 120, 'POINTER LEAVES THE CANVAS (TOP BAR, SCENES, SHEET): STOPS', 'r');
+  callout(x + W - eb / 2, y + ebh + 20, x + 80, y + H + 150, 'WALL SHEET OR MENU HAS THE KEYS: MOUSE TURNS NOTHING · CLICK THE VIEW TO GIVE IT BACK', 'r');
   // ramp
   const gx = 120, gy = 820, gw = 300, gh = 110;
   title(30, 670, 'A1 · Turning speed across a side band', 'Linear ramp · K = (EB − d) ÷ EB, d = distance to the edge');
