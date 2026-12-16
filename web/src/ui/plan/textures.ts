@@ -12,8 +12,8 @@ export type FloorTexture = { url: string; ppm: number };
 const ready = new Map<string, FloorTexture>();
 const making = new Map<string, Promise<FloorTexture | null>>();
 
-// Light, base and dark oak, kept close so the floor reads as one calm surface.
-const OAK = ['#d6ad7a', '#cda26d', '#c39864'] as const;
+// Light, base and dark oak, about 5 % apart in all, so the floor reads as one calm surface.
+const OAK = ['#d1a873', '#cda26d', '#c79d68'] as const;
 
 function mix(hex: string, k: number): string {
   // Lighter (k > 0) or darker (k < 0) by a fraction.
@@ -33,9 +33,11 @@ function paintWood(g: CanvasRenderingContext2D, ppm: number) {
   planks.forEach((p, idx) => {
     const rnd = seeded(1000 + idx * 7);
     const base = OAK[p.tone]!;
-    const j = p.jitter * 0.04;
-    const stops = [j + (rnd() - 0.5) * 0.03, j + (rnd() - 0.5) * 0.04, j - 0.015 + (rnd() - 0.5) * 0.03];
-    const lines = Array.from({ length: 6 + Math.floor(rnd() * 5) }, () => ({ gy: 0.08 + 0.84 * rnd(), amp: 0.05 * rnd(), wave: 1.2 + rnd() * 2.4, ph: rnd() * 6.28, a: 0.05 + rnd() * 0.07 }));
+    const j = p.jitter * 0.02;
+    const stops = [j + (rnd() - 0.5) * 0.02, j + (rnd() - 0.5) * 0.025, j - 0.01 + (rnd() - 0.5) * 0.02];
+    const lines = Array.from({ length: 8 + Math.floor(rnd() * 6) }, () => ({ gy: 0.06 + 0.88 * rnd(), amp: 0.06 * rnd(), wave: 1.2 + rnd() * 2.4, ph: rnd() * 6.28, a: 0.07 + rnd() * 0.09 }));
+    // Now and then a small knot, with the grain bending round it.
+    const knot = rnd() < 0.18 ? { kx: 0.15 + rnd() * 0.7, ky: 0.3 + rnd() * 0.4 } : null;
     const flecks = Array.from({ length: 10 }, () => ({ fx: rnd(), fy: rnd(), fl: 0.05 + rnd() * 0.15, a: 0.04 + rnd() * 0.05 }));
     for (const shift of [0, -Wpx]) {
       const x = px(p.x) + shift, y = px(p.y), w = px(p.w), h = px(p.h);
@@ -58,8 +60,16 @@ function paintWood(g: CanvasRenderingContext2D, ppm: number) {
           if (t) g.lineTo(gx, yy); else g.moveTo(gx, yy);
         }
         g.strokeStyle = `rgba(112, 72, 36, ${L.a})`;
-        g.lineWidth = Math.max(0.5, ppm * 0.0022);
+        g.lineWidth = Math.max(0.5, ppm * 0.0028);
         g.stroke();
+      }
+      if (knot) {
+        const kx = x + w * knot.kx, ky = y + h * knot.ky, r = h * 0.16;
+        g.fillStyle = 'rgba(110, 68, 32, 0.22)';
+        g.beginPath(); g.ellipse(kx, ky, r * 1.8, r, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(110, 68, 32, 0.12)';
+        g.lineWidth = Math.max(0.5, ppm * 0.002);
+        g.beginPath(); g.ellipse(kx, ky, r * 3.2, r * 1.7, 0, 0, Math.PI * 2); g.stroke();
       }
       for (const F of flecks) {
         g.fillStyle = `rgba(100, 62, 30, ${F.a})`;
@@ -68,10 +78,10 @@ function paintWood(g: CanvasRenderingContext2D, ppm: number) {
       g.restore();
     }
   });
-  // Seams: a fine dark line between rows and at each plank end, with a faint light edge beside it.
+  // Seams: a soft bevel, a fine darker line between rows and at each plank end with a faint light edge beside it.
   const seam = (x0: number, y0: number, x1: number, y1: number) => { g.moveTo(x0, y0); g.lineTo(x1, y1); };
   g.lineWidth = Math.max(0.8, ppm * 0.0025);
-  g.strokeStyle = 'rgba(120, 80, 42, 0.32)';
+  g.strokeStyle = 'rgba(120, 80, 42, 0.24)';
   g.beginPath();
   const rows = Math.round(T.h / PLANK.w);
   for (let r = 0; r < rows; r++) seam(0, px(r * PLANK.w), Wpx, px(r * PLANK.w));
