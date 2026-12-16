@@ -233,6 +233,21 @@ function canon(v: unknown): string {
 type Keyed = { id: string };
 
 /**
+ * `there` (the server's copy of one item) with every field this device changed since `was` set to `mine`'s value,
+ * field by field: a field not changed here keeps the server's value. `skip` leaves a field to the caller.
+ */
+function applyLocalChanges<T extends object>(there: T, was: T | undefined, mine: T, skip?: (key: string) => boolean): T {
+  const out = { ...there } as Record<string, unknown>;
+  const m = mine as Record<string, unknown>;
+  const w = (was ?? {}) as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(w), ...Object.keys(m)])) {
+    if (skip?.(key) || canon(m[key]) === canon(w[key])) continue;
+    if (m[key] === undefined) delete out[key]; else out[key] = structuredClone(m[key]);
+  }
+  return out as T;
+}
+
+/**
  * Three-way merge of one id'd collection: what `local` deleted, added or changed since `base`
  * is applied to `next` (the server's copy), field by field, so the other device's edits to other
  * fields and other items survive. An item the other device deleted stays deleted, even if it
@@ -252,15 +267,8 @@ function mergeById<T extends Keyed>(
     if (before && canon(before) === canon(item)) continue; // untouched here
     const i = items.findIndex((x) => x.id === item.id);
     if (i >= 0) {
-      const there = { ...items[i]! } as Record<string, unknown>;
-      const mine = item as unknown as Record<string, unknown>;
-      const was = (before ?? {}) as Record<string, unknown>;
-      for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
-        if (opts.skipField?.(key) || canon(mine[key]) === canon(was[key])) continue;
-        if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
-      }
       items = items.slice();
-      items[i] = there as unknown as T;
+      items[i] = applyLocalChanges(items[i]!, before, item, opts.skipField);
       changed.push({ item, before });
     } else if (!before) {
       const copy = structuredClone(item);
@@ -336,14 +344,7 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
     usedNext.add(at);
     const j = changedTo.get(i);
     if (j === undefined) { out[at] = null; return; } // deleted here
-    const there = { ...next[at]! } as Record<string, unknown>;
-    const mine = local[j]! as unknown as Record<string, unknown>;
-    const was = bw as unknown as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(was), ...Object.keys(mine)])) {
-      if (canon(mine[key]) === canon(was[key])) continue; // not changed here: the server's value stands
-      if (mine[key] === undefined) delete there[key]; else there[key] = structuredClone(mine[key]);
-    }
-    out[at] = there as unknown as Wall;
+    out[at] = applyLocalChanges(next[at]!, bw, local[j]!);
   });
   const result = out.filter((w): w is Wall => w !== null);
   for (const j of added) if (!pairedLocal.has(j)) result.push(structuredClone(local[j]!));
@@ -374,12 +375,12 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     if (local.site && !fresh.site) next.site = structuredClone(local.site);
     if (local.building && !fresh.building) next.building = structuredClone(local.building);
   }
-  if (local.walls || fresh.walls) next.walls = mergeWalls(base?.walls, local.walls ?? [], next.walls ?? []);
-  if (local.furniture || fresh.furniture) next.furniture = mergeById(base?.furniture, local.furniture ?? [], next.furniture ?? []).items;
+  next.walls = mergeWalls(base?.walls, local.walls, next.walls);
+  next.furniture = mergeById(base?.furniture, local.furniture, next.furniture).items;
 
   // Lamps: links are applied after every other change, and only to a light no other lamp shows.
   // A lamp added here always joins (with its exact place); its link follows below, if the light is free.
-  const fixtures = mergeById(base?.fixtures, local.fixtures ?? [], next.fixtures ?? [], {
+  const fixtures = mergeById(base?.fixtures, local.fixtures, next.fixtures, {
     skipField: (k) => k === 'hueLightId',
     added: (f) => (({ hueLightId: _d, ...rest }) => rest)(f),
   });
@@ -394,16 +395,16 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   }
   // A kind changed on one device and a field set on the other can meet in one lamp: drop what its
   // kind does not use (or that is out of range), so the merged layout always saves (CONTRACT v1.5).
-  if (local.fixtures || fresh.fixtures) next.fixtures = fx.map(cleanFixture);
+  next.fixtures = fx.map(cleanFixture);
 
   // Rooms: a Hue room linked here is unlinked from every other model room.
-  const rooms = mergeById(base?.rooms, local.rooms ?? [], next.rooms ?? []);
+  const rooms = mergeById(base?.rooms, local.rooms, next.rooms);
   let rs = rooms.items;
   for (const { item, before } of rooms.changed) {
     if (!item.hueRoomId || (before?.hueRoomId ?? null) === item.hueRoomId) continue;
     rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
   }
-  if (local.rooms || fresh.rooms) next.rooms = rs;
+  next.rooms = rs;
   return next;
 }
 
