@@ -153,17 +153,26 @@ def test_a_deleted_window_s_views_go_and_undo_brings_them_back(svc: Services, cl
     v = save(v, [WINDOW, "win-2"])  # still there: nothing moves
     assert len(objects(svc, f"windows/{WINDOW}/")) == 2
     v = save(v, ["win-2"])  # the window is deleted
-    assert objects(svc, f"windows/{WINDOW}/") == [] and len(objects(svc, f"gone/windows/{WINDOW}/")) == 2
+    assert objects(svc, f"windows/{WINDOW}/") == [] and len(objects(svc, f"gone/.windows/{WINDOW}/")) == 2
     item = svc.imports.get_window(WINDOW)
     assert item is not None and item["state"] == "gone" and listed() == []
     raw = svc.imports._db.get_item(TableName=svc.imports._table, Key={"pk": {"S": "HOME#default"},
                                    "sk": {"S": f"WINDOWVIEWS#{WINDOW}"}})["Item"]  # fmt: skip
     assert int(raw["ttl"]["N"]) == int(clock.now()) + 3 * 86400
     v = save(v, [WINDOW, "win-2"])  # Undo
-    assert objects(svc, f"gone/windows/{WINDOW}/") == []
+    assert objects(svc, f"gone/.windows/{WINDOW}/") == []
     assert [file_of(view) for w in listed() for view in w["views"]] == [f"{kept_id}.jpg"]
     assert "ttl" not in svc.imports._db.get_item(TableName=svc.imports._table, Key={"pk": {"S": "HOME#default"},
                                                  "sk": {"S": f"WINDOWVIEWS#{WINDOW}"}})["Item"]  # fmt: skip
+
+
+def test_a_room_called_windows_never_takes_a_gone_window_s_views(svc: Services) -> None:
+    v = save(0, [WINDOW])
+    keep(svc, new_scan(), "day", "front")
+    save(v, [])
+    status, _, _ = call(event("DELETE", "/api/import/rooms/windows/photos", claims=USER))
+    assert status == 200
+    assert len(objects(svc, f"gone/.windows/{WINDOW}/")) == 2
 
 
 def test_a_door_is_not_a_window(svc: Services) -> None:
@@ -190,7 +199,7 @@ def test_a_new_view_for_a_gone_window_brings_the_others_back(svc: Services) -> N
     save(v, [])
     _, body = keep(svc, scan_id, "night", "left", 1)
     assert [(x["time"], x["angle"]) for x in body["views"]] == [("day", "left"), ("night", "left")]
-    assert objects(svc, f"gone/windows/{WINDOW}/") == []
+    assert objects(svc, f"gone/.windows/{WINDOW}/") == []
 
 
 def test_window_ids_are_unique_in_a_layout(svc: Services) -> None:

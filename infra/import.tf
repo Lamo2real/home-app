@@ -70,8 +70,8 @@ resource "aws_s3_bucket_policy" "import" {
 # Scan files go after 30 days at the latest (a read through the old scan route deletes its photos at once).
 # Kept room photos live under rooms/ and never expire: they stay until the owner deletes them or their room
 # (docs/ROOM-PHOTOS.md), and so do window views under windows/ (docs/WINDOW-VIEWS.md). Photos of a room or a
-# window taken out of the layout wait under gone/ for a day (Undo brings them back), then this rule deletes them. The kept plan underlay lives under underlay/ and stays until the owner
-# deletes it in Settings.
+# window taken out of the layout wait under gone/ for a day (Undo brings them back), then this rule deletes them.
+# The kept plan underlay lives under underlay/ and stays until the owner deletes it in Settings.
 resource "aws_s3_bucket_lifecycle_configuration" "import" {
   bucket = aws_s3_bucket.import.id
 

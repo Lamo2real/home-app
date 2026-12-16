@@ -5,7 +5,7 @@
 A new photo is always uploaded to a scan first, like a room photo. Keeping it checks the JPEG (the same rule as
 room photos), copies it to the window with a 384 px thumbnail, writes the record on `rev` (retried a few times,
 then `409 window_busy`), and only then deletes the file it replaced and the scan upload. A window taken out of the
-layout has its files moved to `gone/windows/` (deleted a day later by the bucket's rule) and comes back with them
+layout has its files moved to `gone/.windows/` (deleted a day later by the bucket's rule) and comes back with them
 when a later save has the window again (Undo). Photos are the owner's private data: only ids and counts are logged.
 """
 
@@ -85,7 +85,7 @@ def _drop(svc: Services, keys: list[str], window_id: str) -> None:
 
 
 def _move(svc: Services, window_id: str, files: list[str], *, to_gone: bool) -> set[str]:
-    """Move each photo and thumbnail between windows/ and gone/windows/. The files now found where they went."""
+    """Move each photo and thumbnail between windows/ and gone/.windows/. The files now found where they went."""
     there: set[str] = set()
     for f in files:
         dest = photos.window_key(window_id, f, to_gone)
@@ -156,7 +156,7 @@ def delete_one(svc: Services, window_id: str, time: WindowViewTime, angle: Windo
 
 def delete_all(svc: Services, window_id: str) -> int:
     """Every file of the window (listed, so strays go too) and its record. The window stays in the layout."""
-    keys = svc.photos.list_keys(f"windows/{window_id}/") + svc.photos.list_keys(f"gone/windows/{window_id}/")
+    keys = svc.photos.list_keys(f"windows/{window_id}/") + svc.photos.list_keys(f"gone/.windows/{window_id}/")
     svc.photos.delete(keys)
     svc.imports.delete_window(window_id)
     logger.info("window views deleted", extra={"windowId": window_id, "objects": len(keys)})
