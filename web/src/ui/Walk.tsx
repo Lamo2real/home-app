@@ -23,11 +23,13 @@ export function useCoarsePointer(): boolean {
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse }: {
+export function WalkHud({ house, aim, coarse, stick }: {
   house: House | null;
   /** The lamp under the dot: its name and whether it is on; null when none. */
   aim: { name: string; on: boolean } | null;
   coarse: boolean;
+  /** The phone's stick shows (not while a wall's sheet covers its place). */
+  stick: boolean;
 }) {
   const [hint, setHint] = useState(true);
   useEffect(() => {
@@ -37,8 +39,8 @@ export function WalkHud({ house, aim, coarse }: {
   }, [hint]);
 
   const words = coarse
-    ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off.'
-    : 'Drag to look around. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Esc to leave.';
+    ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
+    : 'Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to leave.';
 
   return (
     <>
@@ -59,7 +61,7 @@ export function WalkHud({ house, aim, coarse }: {
           <HelpCircle size={18} strokeWidth={1.8} />
         </button>
       )}
-      {coarse && <Stick house={house} />}
+      {coarse && stick && <Stick house={house} />}
     </>
   );
 }

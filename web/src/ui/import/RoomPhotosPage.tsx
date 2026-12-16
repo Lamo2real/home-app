@@ -6,7 +6,8 @@
 import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CircleAlert, Info, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { importApiFor, importErrorText, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
+import type { HomeLayout } from '../../../../shared/contract';
+import { importApiFor, importErrorText, type ImportApi, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
 import { roomReadBody } from '../../lib/room-check';
 import {
   askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
@@ -18,6 +19,15 @@ import { MiniPlan } from './MiniPlan';
 import { TakePhotoButton, useRoomKeeper } from './RoomPhoneDialog';
 
 export const COST_TEXT = 'About $1–2 a room read.';
+
+/** "Read the room again": reads every kept photo of the room and opens the review. Throws, in plain words. */
+export async function readRoomAgain(api: ImportApi, layout: HomeLayout, roomId: string): Promise<void> {
+  const body = roomReadBody(layout, roomId, null);
+  if (!body) throw new Error("Lumen can't find that room in your plan. Pick it again in the Plan.");
+  const job = await api.readRoom(roomId, body);
+  playSound('success');
+  navigate(`/plan/import?room=${encodeURIComponent(roomId)}&job=${encodeURIComponent(job.id)}`);
+}
 
 export function RoomPhotosPage() {
   const store = useAppStore();
@@ -45,12 +55,6 @@ export function RoomPhotosPage() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once for the page
   }, [api, roomId]);
-
-  // The scan copies are only needed until they are kept: they go when the owner leaves this page.
-  useEffect(() => () => {
-    const id = keeper.scans?.peek();
-    if (api && id) void api.deletePhotos(id).catch(() => {});
-  }, [api, keeper.scans]);
 
   const back = <button className="btn ghost imp-back" onClick={() => navigate('/plan')}><ArrowLeft size={18} /> Plan</button>;
   const frame = (body: React.ReactNode) => (
@@ -95,13 +99,7 @@ export function RoomPhotosPage() {
   const readAgain = async () => {
     if (!state.can) { fail(state.why ?? 'Try again.'); return; }
     setBusy(true);
-    try {
-      const body = roomReadBody(store.get().layout, room.id, null);
-      if (!body) throw new Error("Lumen can't find that room in your plan. Pick it again in the Plan.");
-      const job = await api.readRoom(room.id, body);
-      playSound('success');
-      navigate(`/plan/import?room=${encodeURIComponent(room.id)}&job=${encodeURIComponent(job.id)}`);
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    try { await readRoomAgain(api, store.get().layout, room.id); } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
   const doDelete = async () => {
