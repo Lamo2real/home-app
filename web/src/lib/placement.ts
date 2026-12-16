@@ -1,3 +1,4 @@
+/** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
 import { polygonCentroid } from './layout-edit';

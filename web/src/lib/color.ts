@@ -1,8 +1,8 @@
+/** Kelvin, mirek and xy to RGB for drawing the lamps (CONTRACT.md §1 units). */
 import type { Light, XY } from '../../../shared/contract';
+import { clamp } from './math';
 
 export type RGB = [number, number, number]; // linear-ish 0..1, sRGB encoded
-
-const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 /** Colour of a black body at `kelvin`, as sRGB 0..1 (Tanner Helland's fit). */
 export function kelvinToRgb(kelvin: number): RGB {

@@ -1,3 +1,4 @@
+/** Boot: runtime config (CONTRACT.md §8), sign-in or demo, install-prompt capture (docs/INSTALL-AND-SETTINGS.md "How it installs"), mounting. */
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RuntimeConfig } from '../../shared/contract';
@@ -21,10 +22,19 @@ startInstallCapture();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 
+/** Set by `?demo=1` for the tab's session: the demo home, with no backend. */
+const DEMO_KEY = 'lumen.demo';
+
+/** Leaving the demo: back to the real app's sign-in. */
+function leaveDemo() {
+  sessionStorage.removeItem(DEMO_KEY);
+  location.assign('/');
+}
+
 async function loadConfig(): Promise<RuntimeConfig | null> {
   const params = new URLSearchParams(location.search);
-  if (params.has('demo')) sessionStorage.setItem('lumen.demo', '1');
-  if (sessionStorage.getItem('lumen.demo')) return null;
+  if (params.has('demo')) sessionStorage.setItem(DEMO_KEY, '1');
+  if (sessionStorage.getItem(DEMO_KEY)) return null;
   try {
     const res = await fetch('/config.json', { cache: 'no-store' });
     if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
@@ -106,7 +116,7 @@ function Gate({ auth }: { auth: Auth | null }) {
   // Back from Philips: My lights. Signed in with no bridge yet: Settings is the first stop.
   const to = landing(location.pathname, location.search, status === 'unlinked');
   if (to) history.replaceState(null, '', to);
-  return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : () => { sessionStorage.removeItem('lumen.demo'); location.assign('/'); }} />;
+  return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : leaveDemo} />;
 }
 
 function Splash({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {

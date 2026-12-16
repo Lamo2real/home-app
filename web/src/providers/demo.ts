@@ -1,3 +1,4 @@
+/** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
   AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
   LightCommand, MeResponse, Site, SkyResponse,

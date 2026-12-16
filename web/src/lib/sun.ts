@@ -7,6 +7,7 @@
  * apparent altitude an observer sees (the sun is "up" when altitudeDeg > -0.833° at its upper rim).
  */
 import type { SkyCondition, SkyResponse } from '../../../shared/contract';
+import { clamp } from './math';
 
 export type SunPosition = {
   /** Compass bearing of the sun: 0 = north, 90 = east, 180 = south, 270 = west (clockwise from above). 0..360. */
@@ -67,7 +68,6 @@ const DAY_MS = 86_400_000;
 /** Sunrise/sunset: centre of the sun 0.833° below the horizon (refraction + half the disc). */
 const HORIZON_ZENITH = 90.833;
 
-const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const mod360 = (d: number) => ((d % 360) + 360) % 360;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smoothstep = (e0: number, e1: number, x: number) => {

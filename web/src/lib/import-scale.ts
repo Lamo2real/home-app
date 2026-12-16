@@ -3,6 +3,7 @@
  * (docs/LAYOUT-IMPORT.md, step 1). Pure: pixels of the uploaded JPEG in, centimetres out.
  */
 import type { PageMm, PlanResult, PlanScale } from './layoutImport';
+import { clamp } from './math';
 
 export type Px = [number, number];
 export type ScaleLine = { a: Px; b: Px };
@@ -70,7 +71,6 @@ export const imageSizeM = (widthPx: number, heightPx: number, cmPerPixel: number
 
 // ---------- the scale read from the plan (docs/LAYOUT-IMPORT.md "Scale from the plan") ----------
 
-
 /** The page sizes the API uses, in mm (over 10, at most 5000). */
 export const PAGE_MM_RANGE = [10, 5000] as const;
 const pageSideOk = (mm: number) => Number.isFinite(mm) && mm > PAGE_MM_RANGE[0] && mm <= PAGE_MM_RANGE[1];
@@ -115,7 +115,6 @@ const WALL_THICKNESS_CM = [5, 60] as const;
 const OPENING_WIDTH_CM = [30, 600] as const;
 const MIN_WALL_CM = 10;
 const r1 = (v: number) => Math.round(v * 10) / 10 + 0; // + 0 turns -0 into 0
-const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
  * The same proposal at another scale (the owner's scale line), without asking the AI again. Every length is
@@ -135,13 +134,13 @@ export function rescalePlan(plan: PlanResult, cmPerPx: number): PlanResult {
     const openings = (w.openings ?? []).flatMap((o) => {
       const width = o.widthCm * k;
       if (width > len || width < OPENING_WIDTH_CM[0] / 2) return []; // as the API: it no longer fits, or is too small to be real
-      const wCm = clampTo(width, OPENING_WIDTH_CM[0], Math.min(OPENING_WIDTH_CM[1], len));
-      return [{ ...o, widthCm: r1(wCm), atCm: r1(clampTo(o.atCm * k, 0, len - wCm)) }];
+      const wCm = clamp(width, OPENING_WIDTH_CM[0], Math.min(OPENING_WIDTH_CM[1], len));
+      return [{ ...o, widthCm: r1(wCm), atCm: r1(clamp(o.atCm * k, 0, len - wCm)) }];
     });
     return [{
       ...w, a, b, openings,
       ...(w.thicknessCm !== undefined
-        ? { thicknessCm: r1(clampTo(w.thicknessDefault ? w.thicknessCm : w.thicknessCm * k, ...WALL_THICKNESS_CM)) }
+        ? { thicknessCm: r1(clamp(w.thicknessDefault ? w.thicknessCm : w.thicknessCm * k, ...WALL_THICKNESS_CM)) }
         : {}),
     }];
   });

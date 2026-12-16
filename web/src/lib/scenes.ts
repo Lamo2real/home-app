@@ -1,9 +1,7 @@
+/** Built-in scenes (CONTRACT.md §4). Values follow the contract: brightness 0..100, mirek 153..500. */
 import type { AppScene, HomeState, Light, LightCommand, LightTarget, Room } from '../../../shared/contract';
 
-/**
- * Built-in scenes. Values follow the contract: brightness 0..100, mirek 153..500.
- * Warm white shared by Evening and Dinner, so the two read as one family (mirek 400 ≈ 2500 K).
- */
+/** Warm white shared by Evening and Dinner, so the two read as one family (mirek 400 ≈ 2500 K). */
 export const WARM_WHITE = 400;
 
 export const BUILT_IN_SCENES: AppScene[] = [
