@@ -82,6 +82,8 @@ export function roomPhotoStore(bucket: string) {
   const rooms = new Map<string, { photos: KeptPhoto[]; lastRead: StubLastRead | null; readsToday: number; reading: { jobId: string } | null }>();
   const calls: KeepCall[] = [];
   let n = 0;
+  /** How long the photo links last (the API's 900 s); `gets` counts the photo list loads. */
+  const links = { seconds: 900, gets: 0 };
   let clock = Date.parse('2026-12-13T09:00:00.000Z');
   const now = () => new Date((clock += 60_000)).toISOString();
   const get = (id: string) => {
@@ -92,7 +94,7 @@ export function roomPhotoStore(bucket: string) {
   const view = (roomId: string) => {
     const r = get(roomId);
     return {
-      roomId, expiresAt: '2026-12-13T12:15:00.000Z', lastRead: r.lastRead, reading: r.reading, readsToday: r.readsToday,
+      roomId, expiresAt: new Date(Date.now() + links.seconds * 1000).toISOString(), lastRead: r.lastRead, reading: r.reading, readsToday: r.readsToday,
       limits: { photosPerRoom: 150, photosPerRead: 150, readsPerRoomPerDay: 6 },
       photos: r.photos.map((p) => ({
         id: p.id, url: `${bucket}/rooms/${roomId}/${p.photoId}.jpg?X-Amz-Signature=test`, thumbUrl: `${bucket}/rooms/${roomId}/${p.photoId}.t.jpg?X-Amz-Signature=test`,
@@ -110,7 +112,7 @@ export function roomPhotoStore(bucket: string) {
     const roomId = decodeURIComponent(m[1]!), slotId = m[2] ? decodeURIComponent(m[2]) : null;
     const r = get(roomId);
     const b = (body ?? {}) as { scanId?: string; photos?: KeepCall['photos']; photoId?: string };
-    if (!slotId && method === 'GET') return { status: 200, json: view(roomId) };
+    if (!slotId && method === 'GET') { links.gets++; return { status: 200, json: view(roomId) }; }
     if (!slotId && (method === 'PUT' || method === 'POST')) {
       calls.push({ method, roomId, scanId: b.scanId!, photos: b.photos!, photoIds: b.photos!.map((p) => p.photoId) });
       const fresh = (b.photos ?? []).filter((p) => method === 'PUT' || !r.photos.some((x) => x.photoId === p.photoId)).map(slot);
@@ -140,7 +142,7 @@ export function roomPhotoStore(bucket: string) {
   }
 
   return {
-    rooms, calls, view, handle, now,
+    rooms, calls, view, handle, now, links,
     /** The photo ids a room keeps, in order. */
     photoIds: (roomId: string) => get(roomId).photos.map((p) => p.photoId),
     /** Seeds a room with photos and a last read. */

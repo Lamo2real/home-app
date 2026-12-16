@@ -70,7 +70,7 @@ measurements → **Use this layout**. The scale line is only asked for when the 
      L-shaped 27 m² room 14 (+ ceiling). `planShots` in `web/src/lib/shot-planner.ts`.
    - **Add another photo of this room** (on the computer and on `/snap`, at any time in a room) adds one more
      step at the end of the room ("Take a photo of something the other photos missed, like a cupboard, a mirror
-     or a shelf."), up to 20 photos a room in all (`limits.photosPerRoomRead`). An added photo gets the next shot
+     or a shelf."), up to 150 photos a room in all (`limits.photosPerRoom`; planned shots stay at most 20). An added photo gets the next shot
      number after the planned ones, so it goes to the room read with the rest; added from the middle of a room,
      **Next** goes back to where the owner was.
    - Every shot can be skipped or retaken. Progress shows as "Bedroom 2 of 4 · photo 3 of 11".
@@ -244,13 +244,15 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
     page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
-    global ones on Claude 4.5 and later models; Fable 5.2 has only the global profile, which Lumen uses (above). There
+    global ones on Claude 4.5 and later models. Lumen's default is the global profile (see above), so requests
+    may be processed outside the EU; an `eu.` profile keeps them in EU regions for that 10 percent. There
     is no monthly fee and nothing is charged when no one scans. The recorded token usage per scan is what
     to compare with the bill.
 - **Privacy:**
   - Photos are never put in the repo, tests or logs. Tests use generated images.
-  - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock (the
-    global profile, so a read may be processed outside the EU; owner decision 2026-12-13).
+  - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock. With
+    the default global profile Bedrock may process them outside the EU; an `eu.` profile keeps them in EU
+    regions.
 
 ## Phone camera
 
@@ -527,7 +529,8 @@ docs/ROOM-PHOTOS.md and CONTRACT.md v1.8.
 Poll every 2 s until `status` is `done` or `failed`. `404 no_job`. A job still `queued` or `running` 11
 minutes after its last update has lost its worker (the worker stops at 10): this call marks it `failed` with
 `worker_timeout`. A job that was still `queued` (never picked up) gives its daily read back; a `running` one
-keeps it counted, as it may already have called the model.
+keeps it counted, as it may already have called the model. The web waits up to 12 minutes (`JOB_WAIT_MS`), longer than
+this, so it never gives up on a read the worker may still finish.
 
 ```json
 { "job": {
@@ -554,7 +557,7 @@ daily AI read back.
 | `ai_busy` | Bedrock throttled the call (429) after the SDK's retries | The AI is busy right now. Try again in a minute. |
 | `ai_unavailable` | Any other Bedrock or connection error | Lumen could not reach the AI. Try again in a minute. |
 | `ai_unreadable` | Three answers failed validation (a refusal counts) | Lumen could not read that. Try a clearer picture. |
-| `no_photo` | An uploaded picture is not in S3 | A picture did not finish uploading. Add it again. |
+| `no_photo` | An uploaded picture is not in S3 | The API's own sentence, "A picture is missing. Take it again." (with none: "A picture did not finish uploading. Add it again.") |
 | `bad_photo` | An uploaded picture is not a JPEG | A picture could not be opened. Add it again. |
 | `worker_unavailable` | The worker Lambda could not be started | Lumen could not start reading. Try again. |
 | `worker_timeout` | The worker stopped without finishing (see above) | Reading stopped before it finished. Try again. |
@@ -673,14 +676,14 @@ over). `{ "stopped": true|false }` (`false` when there was no code, or it was al
 ### `POST /api/snap/session|uploads|photos|progress` (the phone: no sign-in)
 
 Every body carries `"code"`. An unknown, malformed or stopped code: `404 no_pairing`; one older than 30
-minutes: `410 pairing_expired`; over 800 calls: `429 pairing_busy`. API Gateway's own throttle answers `429`
+minutes: `410 pairing_expired`; over 1500 calls: `429 pairing_busy`. API Gateway's own throttle answers `429`
 with `{ "message": "Too Many Requests" }` and no `error`: the phone waits and tries again.
 
 | Route | Body (besides `code`) | Answer |
 |---|---|---|
 | `session` | | `{ tour, plan, at, done, taken: [{ room, shot }], expiresAt, limits: { maxUploadBytes, maxSide: 2048 } }` |
 | `uploads` | `{ bytes }` | `{ upload: { photoId, method: "PUT", url, headers: { "Content-Type": "image/jpeg" }, expiresAt } }`; `413 too_large`, `429 photo_limit` |
-| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour: the room must be on it, the shot one of its planned ones or an added one, below 20) |
+| `photos` | `{ photoId, room, shot }` | `{ ok: true }`; `404 no_photo` (not uploaded), `400 not_jpeg` (not a clean JPEG of at most 2048 px: deleted), `400 invalid_request` (not on the tour: the room must be on it, the shot one of its planned ones or an added one, below 60) |
 | `progress` | `{ room, shot, done? }` | `{ ok: true }`; `400 invalid_request` (not on the tour, as for `photos`) |
 
 ### Notes for the web

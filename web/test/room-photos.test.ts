@@ -152,6 +152,8 @@ describe('room photos (docs/ROOM-PHOTOS.md)', () => {
     expect(importErrorText({ code: 'room_daily_limit' })).toBe('Lumen has read this room 6 times today. Try again tomorrow.');
     expect(importErrorText({ code: 'room_photo_limit' })).toBe('This room has 150 photos. Delete some first.');
     expect(importErrorText({ code: 'room_busy' })).toBe('Lumen is reading this room now. Wait for it to finish.');
+    expect(importErrorText({ code: 'room_busy', message: 'Someone else is changing these photos. Try again.' }))
+      .toBe('Someone else is changing these photos. Try again.');
     expect(importErrorText({ code: 'no_photos' })).toBe('This room has no photos yet. Take some first.');
     expect(importErrorText({ code: 'not_jpeg' })).toBe('That photo could not be used. Take it again.');
   });
