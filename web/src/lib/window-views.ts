@@ -9,6 +9,7 @@ import type {
   AllWindowViews, HomeLayout, Opening, TimeOfDay, WindowView, WindowViewAngle, WindowViews, WindowViewTime,
 } from '../../../shared/contract';
 import { pointOnWall, polygonCentroid, roomAt, wallLength, type Point } from './layout-edit';
+import type { ImportApi } from './layoutImport';
 import type { Shot } from './shot-planner';
 
 export const TIMES: readonly WindowViewTime[] = ['day', 'night'];
@@ -213,10 +214,17 @@ export function rememberWindowViews(wv: WindowViews) {
 export const cachedWindowViews = () => list?.windows ?? null;
 /** True when the list was never read, or its links may have run out. */
 export const windowViewsStale = (now: number = Date.now()) => !list || now - list.at > LIST_FRESH_MS;
+let reading: Promise<void> | null = null;
+/** Reads the list from the API when it is stale (or always, `force`), one read at a time; rejects when it failed. */
+export function refreshWindowViews(api: Pick<ImportApi, 'windowViews'>, force = false): Promise<void> {
+  if (!force && !windowViewsStale()) return Promise.resolve();
+  reading ??= api.windowViews().then((all) => rememberAllWindowViews(all)).finally(() => { reading = null; });
+  return reading;
+}
 export function subscribeWindowViews(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
 /** One window's views, kept up to date (empty when none, or not read yet). */
 export function useWindowViews(windowId: string | null): readonly WindowView[] {
   return useSyncExternalStore(subscribeWindowViews, () => (windowId && list?.windows.find((w) => w.windowId === windowId)?.views) || NONE, () => NONE);
 }
 const NONE: readonly WindowView[] = [];
-export function resetWindowViewsForTests() { list = null; subs.clear(); }
+export function resetWindowViewsForTests() { list = null; reading = null; subs.clear(); }

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, WindowView, WindowViews } from '../../shared/contract';
-import { WindowViewLayer, backdropGeometry } from '../src/engine/window-views';
+import { buildWalls, M } from '../src/engine/build';
+import { WindowViewLayer, backdropGeometry, windowStencil } from '../src/engine/window-views';
 import { withWindowIds } from '../src/lib/layout-edit';
 import { createImportApi, importErrorText } from '../src/lib/layoutImport';
 import { ProviderError } from '../src/providers/types';
 import {
-  ANGLE_DEG, BACKDROP, DAY_AT_NIGHT, LIST_FRESH_MS, cachedWindowViews, findWindow, missingViews, nightAt, nightOf, rememberAllWindowViews,
+  ANGLE_DEG, BACKDROP, DAY_AT_NIGHT, FADE_MS, LIST_FRESH_MS, cachedWindowViews, findWindow, missingViews, nightAt, nightOf, refreshWindowViews, rememberAllWindowViews,
   rememberWindowViews, resetWindowViewsForTests, stepText, turn, viewKey, viewSlots, viewWeights, viewsLine, windowFrame, windowShots,
   windowViewsId, windowViewsStale, windowViewsUrl, type ViewSlot,
 } from '../src/lib/window-views';
@@ -174,6 +175,7 @@ describe('the backdrop layer (engine)', () => {
     const load = vi.fn((slot: ViewSlot, _maxSide: number) => new Promise<THREE.Texture>((done, fail) => { loads.push({ slot, done, fail }); }));
     const changed = vi.fn();
     const l = new WindowViewLayer(home(), load, 1024, changed);
+    l.setRoom('a'); // standing in the living room
     return { l, load, loads, changed };
   }
   const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -248,6 +250,21 @@ describe('the backdrop layer (engine)', () => {
     warn.mockRestore();
   });
 
+  it('only the windows of the room you stand in load and draw; leaving the room frees them', async () => {
+    const { l, load, loads } = layer();
+    l.setViews([all()]);
+    l.setRoom('b');
+    l.setShown(true);
+    expect(load).not.toHaveBeenCalled();
+    l.setRoom('a');
+    loads.splice(0).forEach((x) => x.done(new THREE.Texture()));
+    await settle();
+    expect(l.stats).toMatchObject({ drawn: 1, loaded: 3 });
+    l.setRoom(null);
+    expect(l.stats).toMatchObject({ drawn: 0, loaded: 0 });
+    l.dispose();
+  });
+
   it('a photo that arrives after the walk ended is freed at once', async () => {
     const { l, loads } = layer();
     l.setViews([all()]);
@@ -275,6 +292,44 @@ describe('the backdrop layer (engine)', () => {
     expect(mesh.rotation.y).toBeCloseTo(0);
     expect(mesh.position.z).toBeCloseTo(3);
   });
+
+  it('each window has its own stencil number: its glass writes it and only its own view draws there', () => {
+    const l2 = home();
+    l2.walls[0] = { ...l2.walls[0]!, openings: [{ id: 'w2', at: 2, width: 1, kind: 'window' }] };
+    const l = new WindowViewLayer(l2, vi.fn(), 1024, vi.fn());
+    l.setViews([all(), { ...all(), windowId: 'w2' }]);
+    const refs = l.root.children.map((m) => ((m as THREE.Mesh).material as THREE.Material).stencilRef);
+    expect(refs).toEqual([windowStencil('w1'), windowStencil('w2')]);
+    expect(refs[0]).not.toBe(refs[1]);
+    expect(refs.every((r) => r >= 1 && r <= 255)).toBe(true);
+    const panes: THREE.Mesh[] = [];
+    buildWalls(l2.walls).traverse((o) => { if ((o as THREE.Mesh).material === M.glass) panes.push(o as THREE.Mesh); });
+    const written = panes.map((p) => {
+      p.onBeforeRender(null!, null!, null!, null!, null!, null!);
+      return [p.userData.id, M.glass.stencilRef];
+    });
+    expect(written).toEqual([['w2', windowStencil('w2')], ['w1', windowStencil('w1')]]);
+    l.dispose();
+  });
+
+  it('a night photo that does not load lets the fade finish, and that window looks as before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { l, loads, changed } = layer();
+    l.setViews([all()]);
+    l.setShown(true);
+    loads.splice(0).forEach((x) => x.done(new THREE.Texture()));
+    await settle();
+    l.setNight(1);
+    loads[0]!.fail(new Error('403'));
+    loads.slice(1).forEach((x) => x.done(new THREE.Texture()));
+    await settle();
+    expect(changed).toHaveBeenCalled();
+    expect(l.tick(0)).toBe(true);
+    expect(l.tick(FADE_MS)).toBe(false);
+    expect(l.stats).toMatchObject({ night: 1, drawn: 0 });
+    l.dispose();
+    warn.mockRestore();
+  });
 });
 
 describe('the list cache and API', () => {
@@ -288,6 +343,21 @@ describe('the list cache and API', () => {
     expect(cachedWindowViews()!.map((w) => w.windowId)).toEqual(['w1', 'w2']);
     rememberWindowViews({ windowId: 'w1', views: [] });
     expect(cachedWindowViews()!.map((w) => w.windowId)).toEqual(['w2']);
+  });
+
+  it('reads the list only when it is stale, one read at a time; a failed read is not remembered', async () => {
+    const windowViews = vi.fn(async () => ({ windows: [{ windowId: 'w1', views: [view('day', 'front')] }], expiresAt: '' }));
+    await Promise.all([refreshWindowViews({ windowViews }), refreshWindowViews({ windowViews })]);
+    expect(windowViews).toHaveBeenCalledTimes(1);
+    await refreshWindowViews({ windowViews });
+    expect(windowViews).toHaveBeenCalledTimes(1);
+    await refreshWindowViews({ windowViews }, true);
+    expect(windowViews).toHaveBeenCalledTimes(2);
+    resetWindowViewsForTests();
+    await expect(refreshWindowViews({ windowViews: () => Promise.reject(new Error('offline')) })).rejects.toThrow('offline');
+    expect(cachedWindowViews()).toBeNull();
+    await refreshWindowViews({ windowViews });
+    expect(cachedWindowViews()).toHaveLength(1);
   });
 
   it('calls the window routes', async () => {

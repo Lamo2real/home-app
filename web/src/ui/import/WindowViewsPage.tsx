@@ -12,7 +12,7 @@ import { importApiFor, importErrorText } from '../../lib/layoutImport';
 import { browserWantsPhone, pairingApiFor, phoneTourBody, type PairingApi } from '../../lib/phone-pairing';
 import { playSound } from '../../lib/sound';
 import {
-  ANGLE_WORDS, ANGLES, findView, findWindow, missingViews, rememberAllWindowViews, rememberWindowViews, stepText, TIME_HINT, TIME_WORDS, TIMES,
+  ANGLE_WORDS, ANGLES, findView, findWindow, missingViews, refreshWindowViews, rememberWindowViews, stepText, TIME_HINT, TIME_WORDS, TIMES,
   useWindowViews, viewsLine, windowFrame, windowShots, windowViewsId, type WindowFrame,
 } from '../../lib/window-views';
 import { navigate, useApp, useAppStore } from '../context';
@@ -46,14 +46,14 @@ export function WindowViewsPage() {
   useEffect(() => {
     if (!api) return;
     let live = true;
-    api.windowViews().then((all) => { if (live) { rememberAllWindowViews(all); setLoaded(true); } }).catch((e) => { if (live) fail(e); });
+    refreshWindowViews(api, true).then(() => { if (live) setLoaded(true); }, (e: unknown) => { if (live) fail(e); });
     return () => { live = false; };
   }, [api, fail]);
 
   // Uploads that never became a view (a skipped step on the phone) go when the owner leaves this page.
   useEffect(() => () => {
     const scanId = keeper.scans?.peek();
-    if (api && scanId) void api.deletePhotos(scanId).catch(() => {});
+    if (api && scanId) api.deletePhotos(scanId).catch((e) => console.warn('The unused uploads were not deleted.', e));
   }, [api, keeper.scans]);
 
   const title = `Views · ${room ? `${room.name} window` : 'this window'}`;

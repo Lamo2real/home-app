@@ -5,9 +5,10 @@
  * crossfade as the time of day changes.
  *
  * Drawn only while walking (from the dollhouse the walls would stand in the way of the home), and only where window
- * glass was drawn (the stencil, set by the glass in build.ts), so a backdrop never shows inside another room.
- * Photos load when a walk starts, the current time's first, and are freed when it ends; nothing draws while
- * nothing changes.
+ * glass of that window was drawn (the stencil, set by the glass in build.ts), so a backdrop never shows inside
+ * another room or through another window.
+ * Photos load when a walk starts, only for the windows of the room you stand in, the current time's first; they
+ * are freed when you leave that room or the walk ends. Nothing draws while nothing changes.
  */
 import * as THREE from 'three';
 import type { HomeLayout, WindowViews, WindowViewTime } from '../../../shared/contract';
@@ -21,8 +22,16 @@ export type LoadTexture = (slot: ViewSlot, maxSide: number) => Promise<THREE.Tex
 
 /** Drawn after the glass (renderOrder 0), so the stencil is set when the backdrops test it. */
 const AFTER_GLASS = 10;
-/** The stencil value window glass writes. */
-export const GLASS_STENCIL = 1;
+const stencils = new Map<string, number>();
+/**
+ * The stencil number a window's glass writes and only its own view tests (1..255), so the view of one window never
+ * shows through another's glass. The same for an id for as long as the page is open.
+ */
+export function windowStencil(id: string): number {
+  let n = stencils.get(id);
+  if (n === undefined) { n = (stencils.size % 255) + 1; stencils.set(id, n); }
+  return n;
+}
 /** Columns of the curved wall: one every 2.5 degrees, fine enough for the blend weights to be smooth. */
 const COLUMNS = 76;
 /** How far up and down the photos reach from eye height, degrees. */
@@ -92,7 +101,7 @@ export function backdropGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-type Backdrop = { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; slots: ViewSlots };
+type Backdrop = { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; slots: ViewSlots; roomId: string | null };
 type Loaded = { texture: THREE.Texture | null; url: string; failed: boolean };
 
 export class WindowViewLayer {
@@ -105,6 +114,8 @@ export class WindowViewLayer {
   private layout: HomeLayout;
   private views: WindowViews[] = [];
   private shown = false;
+  /** The room you stand in: only its windows' photos are loaded and drawn. */
+  private room: string | null = null;
   private night = 0;
   private target = 0;
   private fade: { from: number; t0: number | null } | null = null;
@@ -126,6 +137,13 @@ export class WindowViewLayer {
     this.shown = on;
     if (!on) { for (const key of [...this.textures.keys()]) this.free(key); this.fade = null; this.night = this.target; this.apply(); }
     this.request();
+  }
+
+  /** The room you stand in now; the photos of the windows of the room you left are freed. */
+  setRoom(roomId: string | null) {
+    if (roomId === this.room) return;
+    this.room = roomId;
+    this.rebuild();
   }
 
   /** 0 day .. 1 night. Fades while walking (once the photos it fades to are in), else at once. */
@@ -186,12 +204,13 @@ export class WindowViewLayer {
       if (!frame) continue;
       let b = this.backdrops.get(id);
       if (!b) {
-        b = { mesh: this.makeMesh(), slots };
+        b = { mesh: this.makeMesh(windowStencil(id)), slots, roomId: frame.roomId };
         b.mesh.name = `window-view:${id}`;
         this.backdrops.set(id, b);
         this.root.add(b.mesh);
       }
       b.slots = slots;
+      b.roomId = frame.roomId;
       b.mesh.position.set(frame.center[0], 0, frame.center[1]);
       b.mesh.rotation.y = Math.atan2(frame.out[0], frame.out[1]);
     }
@@ -201,12 +220,12 @@ export class WindowViewLayer {
     this.request();
   }
 
-  private makeMesh() {
+  private makeMesh(stencil: number) {
     const uniforms: Record<string, THREE.IUniform> = { uAspect: { value: new Array(6).fill(1) }, uDim: { value: new Array(6).fill(1) }, uNight: { value: 0 } };
     for (let i = 0; i < 6; i++) uniforms[`t${i}`] = { value: null };
     const m = new THREE.ShaderMaterial({
       uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
-      stencilWrite: true, stencilRef: GLASS_STENCIL, stencilFunc: THREE.EqualStencilFunc,
+      stencilWrite: true, stencilRef: stencil, stencilFunc: THREE.EqualStencilFunc,
       stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
     });
     const mesh = new THREE.Mesh(this.geometry, m);
@@ -219,9 +238,16 @@ export class WindowViewLayer {
   /** The photos the backdrops show at the current mix: one time, or both while fading. */
   private usedKeys(times: readonly WindowViewTime[] = TIMES): Set<string> {
     const out = new Set<string>();
-    for (const b of this.backdrops.values()) for (const t of times) for (const a of ANGLES) out.add(b.slots[t][a].key);
+    for (const b of this.here()) for (const t of times) for (const a of ANGLES) out.add(b.slots[t][a].key);
     return out;
   }
+
+  /** The backdrops of the windows of the room you stand in. */
+  private here(): Backdrop[] {
+    return [...this.backdrops.values()].filter((b) => this.isHere(b));
+  }
+
+  private isHere(b: Backdrop) { return b.roomId !== null && b.roomId === this.room; }
 
   private neededTimes(): WindowViewTime[] {
     const out: WindowViewTime[] = [];
@@ -231,8 +257,14 @@ export class WindowViewLayer {
     return this.target >= 0.5 ? out.reverse() : out;
   }
 
+  /** Every photo of this time loaded, or failed (that backdrop then hides: the window looks as before). */
   private ready(time: WindowViewTime): boolean {
-    for (const b of this.backdrops.values()) for (const a of ANGLES) if (!this.textures.get(b.slots[time][a].key)?.texture) return false;
+    for (const b of this.here()) {
+      for (const a of ANGLES) {
+        const t = this.textures.get(b.slots[time][a].key);
+        if (!t?.texture && !t?.failed) return false;
+      }
+    }
     return true;
   }
 
@@ -240,7 +272,7 @@ export class WindowViewLayer {
   private request() {
     if (!this.shown || this.disposed) return;
     for (const time of this.neededTimes()) {
-      for (const b of this.backdrops.values()) for (const a of ANGLES) this.fetch(b.slots[time][a]);
+      for (const b of this.here()) for (const a of ANGLES) this.fetch(b.slots[time][a]);
     }
   }
 
@@ -256,8 +288,10 @@ export class WindowViewLayer {
       this.apply();
       this.changed();
     }, (e: unknown) => {
+      if (this.textures.get(slot.key) !== entry) return;
       entry.failed = true;
       console.warn('A window view did not load.', e);
+      this.changed(); // a fade waiting for it goes on
     });
   }
 
@@ -271,7 +305,7 @@ export class WindowViewLayer {
     const times = TIMES.filter((t) => (t === 'day' ? this.night < 1 - 1e-3 : this.night > 1e-3));
     for (const b of this.backdrops.values()) {
       const u = b.mesh.material.uniforms;
-      let complete = this.shown;
+      let complete = this.shown && this.isHere(b);
       TIMES.forEach((t, ti) => ANGLES.forEach((a, ai) => {
         const i = ti * 3 + ai;
         const slot = b.slots[t][a];

@@ -252,8 +252,10 @@ export async function createHouse(
       updateCutaway();
     }
 
-    // The views out of the windows show once you stand in the room, not while the camera glides there.
+    // The views out of the windows show once you stand in the room, not while the camera glides there; only the
+    // windows of the room you stand in.
     windowViews.root.visible = !!walkState && !poseTween;
+    windowViews.setRoom(walkState?.roomId ?? null);
     if (windowViews.tick(now)) more = true;
 
     for (const [id, tw] of tweens) {

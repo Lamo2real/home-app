@@ -6,7 +6,7 @@ import { spreadSpots } from '../lib/hotspots';
 import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
-import { cachedWindowViews, rememberAllWindowViews, subscribeWindowViews, windowViewsStale } from '../lib/window-views';
+import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
@@ -176,10 +176,7 @@ export function Stage({ visible }: { visible: boolean }) {
   const isWalking = !!walking;
   useEffect(() => {
     if (!isWalking || !api) return;
-    const read = () => {
-      if (!windowViewsStale()) return;
-      api.windowViews().then((all) => rememberAllWindowViews(all)).catch((e) => console.warn('The window views did not load.', e));
-    };
+    const read = () => { refreshWindowViews(api).catch((e) => console.warn('The window views did not load.', e)); };
     read();
     const t = setInterval(read, 60_000);
     return () => clearInterval(t);

@@ -31,7 +31,8 @@ and are never shown.
 
 ## Where to find it
 
-- **Plan → a window → View out of the window → Photos of the view (n of 6).** Opens the page below.
+- **Plan → a window → View out of the window → Photos of the view (n of 6).** Opens the page below. Choosing a
+  window reads the list when it is older than 10 minutes (one read at a time), so the count is right.
 - **Walking inside a room, tap or click the window glass.** A small card says how many photos there are and
   what is still missing, with **Take photos of the view** (or **See the photos of the view**). From the dollhouse
   a tap still goes through the glass to the room behind it, as before.
@@ -65,16 +66,20 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 - Round each window with photos stands a curved wall of them, **6 m** out from the window, from 95° to the left to
   95° to the right, at eye height (1.6 m). Straight out shows the front photo over 35° either side; past that the
   left and right photos, blended over 10° where they meet. Each photo keeps its own shape (it is not stretched).
-- The wall is drawn **only through window glass**: the glass marks the stencil, and the photos draw only where it
-  did. So a view never shows inside another room, and walls in front of the glass still hide it.
+- The wall is drawn **only through its own window's glass**: each window's glass marks the stencil with that
+  window's number (1 to 255), and its photos draw only where that number is. So a view never shows inside another
+  room or through the other window of the same room, and walls in front of the glass still hide it.
 - Drawn only **while walking**, once the camera has reached your eyes. From the dollhouse the windows look as
   before.
 - **Day or night:** the day photos show at sunrise, afternoon and sunset; the night photos at blue hour and night.
   With Live (docs/LIVE-SUN.md) they follow the real sun: night once it is below the horizon, fading over the 3°
   round it. A change crossfades in 0.9 s (docs/MOTION.md: light takes a moment), at once with Reduce Motion. The
-  fade waits until the photos it fades to have loaded; nothing jumps in half-loaded.
-- **Cost:** photos load when a walk starts (the current time's first, the other time only when it is needed),
-  at most 2048 px on the long side (1024 px on quality "low"), and are freed when the walk ends. The view is still
+  fade waits until the photos it fades to have loaded (or failed to: that window then looks as before); nothing
+  jumps in half-loaded.
+- **Cost:** photos load when a walk starts, only for the windows of the room you stand in (the current time's
+  first, the other time only when it is needed), at most 2048 px on the long side (1024 px on quality "low"),
+  and are freed when you walk into another room or the walk ends. A view seen through a door, in the next room's
+  window, is not drawn: that window looks as before until you walk in. The view is still
   drawn only while something moves: standing still costs nothing (0 frames). A window with no photos costs
   nothing.
 - The photos come from the private bucket with presigned links (15 minutes). While walking the app reads the
@@ -87,7 +92,7 @@ Like room photos (docs/ROOM-PHOTOS.md "Storage"), in the private import bucket a
 | What | Where |
 |---|---|
 | A view | `windows/<windowId>/<fileId>.jpg`, its thumbnail `windows/<windowId>/<fileId>.t.jpg` |
-| A removed window's views | `gone/windows/<windowId>/…` (the bucket deletes `gone/` after a day) |
+| A removed window's views | `gone/.windows/<windowId>/…` (the bucket deletes `gone/` after a day; the dot keeps them apart from a room's `gone/<roomId>/`, as room ids have no dot) |
 | The record | `HOME#default` / `WINDOWVIEWS#<windowId>`: `{ views: [{ time, angle, file, widthPx, heightPx, bytes, takenAt }] }`, `rev`, `state` kept or gone (gone: deleted by TTL 3 days later) |
 
 - Keeping a view: the upload is checked like a room photo (a real JPEG, no EXIF/GPS, at most 2048 px; the same

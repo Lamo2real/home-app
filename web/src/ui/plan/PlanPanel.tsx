@@ -14,7 +14,8 @@ import {
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type WallKeep,
 } from '../../lib/layout-edit';
 import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/room-photos';
-import { useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
+import { importApiFor } from '../../lib/layoutImport';
+import { refreshWindowViews, useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -346,7 +347,7 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
         <CmField label="Gap to the start corner" value={edge} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningStartGap(l, wi, oi, v))} />
         <CmField label="Gap to the end corner" value={gapEnd} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningEndGap(l, wi, oi, v))} />
       </Group>
-      {o.kind === 'window' && o.id && <WindowViewsGroup id={o.id} />}
+      {o.kind === 'window' && o.id && <WindowViewsGroup store={p.store} id={o.id} />}
       <div className="plan-inline-actions">
         <button className="btn small" onClick={() => p.onSelect({ type: 'wall', index: wi })}>Select its wall</button>
       </div>
@@ -356,8 +357,12 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
 }
 
 /** The way to a window's views out (docs/WINDOW-VIEWS.md "Where to find it"). */
-function WindowViewsGroup({ id }: { id: string }) {
+function WindowViewsGroup({ store, id }: { store: Store; id: string }) {
   const count = useWindowViews(id).length;
+  useEffect(() => {
+    const api = importApiFor(store.provider);
+    if (api) refreshWindowViews(api).catch((e) => console.warn('The window views did not load.', e));
+  }, [store, id]);
   return (
     <section className="plan-group" data-testid="window-views">
       <h3 className="plan-group-title">View out of the window</h3>

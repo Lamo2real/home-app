@@ -653,7 +653,8 @@ readonly windowViews: { windows: number; drawn: number; loaded: number; night: n
 house.on('select', { kind: 'window', id })            // a tap on window glass, only while walking
 ```
 
-Rules: photos load only while walking (the current time's first) and are freed when the walk ends. 'day' photos
+Rules: photos load only while walking, for the windows of the room you stand in (the current time's first), and
+are freed when you leave that room or the walk ends. Each window's view draws only through its own glass. 'day' photos
 show at sunrise, afternoon and sunset, 'night' ones at blue hour and night; with Live, by the real sun. A change
 crossfades in 900 ms (at once with reduced motion). No photos: the window looks as before. Still 0 frames when
 nothing moves.
