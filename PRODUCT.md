@@ -56,6 +56,17 @@ Not a list of switches. The home is drawn where the lights really are, the light
 4. Idle costs nothing: no frames drawn, no polling, when nothing changes or the app is hidden.
 5. Contract first: the engine, the app and the backend only share CONTRACT.md.
 
+## The mark
+
+An L drawn as a wall and a floor meeting in a corner, with a warm lamp resting in that corner. It is the letter and what Lumen does in one picture: a room, lit. No bulb, no rays, no glow.
+
+- **Drawing:** `web/public/icons/icon.svg` (64 unit grid) is the only source. `web/src/ui/BrandMark.tsx` and `desktop/src/icon.svg` are copies of it; every PNG, `.ico` and `.icns` is rendered from it (`web/scripts/icons.mjs`, `desktop/scripts/icons.sh`).
+- **Geometry:** 8 unit strokes, a 6 unit outer corner and 2 unit end corners that echo the rounded tile, a 16 unit lamp with an even 4 unit gap to the wall and the floor. The figure sits 2 units up and right of centre so it looks centred.
+- **Colours:** tile `#1e1813`, L `#f4ede3` (cream, `--text`), lamp a solid vertical blend from `#ffe2b0` to `#f2b35c` (`--accent`). In one colour the lamp takes the L's colour; the gap keeps them apart.
+- **Clear space:** at least a quarter of the tile's width on every side, free of other marks and text.
+- **Minimum size:** 16 px. Below 24 px drop the tile's edge line and any shadow.
+- **Don't:** recolour the lamp to anything but warm light, add a glow or outline, rotate it, or set the L in a typeface.
+
 ## Accessibility & Inclusion
 
 Everything reachable in the 3D model is also reachable as a plain list (rooms and lights), with keyboard and screen reader support, 44pt touch targets, and reduced-motion respected.

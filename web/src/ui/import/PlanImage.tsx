@@ -6,19 +6,26 @@ import type { PlanResult } from '../../lib/layoutImport';
 /** `pageMm`: the page's size on paper (a PDF page, or an SVG in real units), sent with the read for a printed 1:100. */
 export type Picture = { blob: Blob; width: number; height: number; url: string; pageMm?: [number, number] };
 
-/** Image pixels per screen pixel of an SVG drawn at the picture's own size (to keep handles 48 px). */
-function usePxPerScreen(w: number) {
+/**
+ * Image pixels per screen pixel of an SVG drawn at the picture's own size (to keep handles 48 px).
+ * The picture is fitted inside the SVG's box ('meet'), so the side that runs out of room first sets
+ * the scale: on a wide screen with a tall picture that is the height, not the width.
+ */
+function usePxPerScreen(w: number, h: number) {
   const ref = useRef<SVGSVGElement>(null);
   const [k, setK] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => { const r = el.getBoundingClientRect(); if (r.width > 0) setK(w / r.width); };
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setK(Math.max(w / r.width, h / r.height));
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [w]);
+  }, [w, h]);
   return { ref, k };
 }
 
@@ -31,7 +38,7 @@ function toImage(svg: SVGSVGElement, x: number, y: number): Px {
 
 /** The plan picture with the scale line: drag either end onto something you know the length of. */
 export function ScaleCanvas({ pic, line, onLine }: { pic: Picture; line: ScaleLine; onLine: (l: ScaleLine) => void }) {
-  const { ref, k } = usePxPerScreen(pic.width);
+  const { ref, k } = usePxPerScreen(pic.width, pic.height);
   const drag = useRef<{ end: 'a' | 'b'; id: number } | null>(null);
   const move = useCallback((end: 'a' | 'b', p: Px) => onLine({ ...line, [end]: clampPx([Math.round(p[0]), Math.round(p[1])], pic.width, pic.height) }), [line, onLine, pic]);
 
@@ -87,7 +94,7 @@ export function ProposalCanvas(p: {
   pick: ProposalPick; onPick: (p: ProposalPick) => void;
 }) {
   const { pic, plan } = p;
-  const { ref, k } = usePxPerScreen(pic.width);
+  const { ref, k } = usePxPerScreen(pic.width, pic.height);
   const px = (cm: number) => cm / plan.cmPerPx;
   const pt = (c: readonly number[]) => `${px(c[0]!)},${px(c[1]!)}`;
   return (

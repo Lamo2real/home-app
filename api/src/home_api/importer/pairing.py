@@ -28,8 +28,9 @@ from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
-from home_api.clock import Clock, iso
+from home_api.clock import DAY_SECONDS, Clock, iso
 from home_api.errors import ApiError
+from home_api.store import failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -51,10 +52,6 @@ def new_code() -> str:
 
 def hash_code(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
-
-
-def _failed_condition(exc: ClientError) -> bool:
-    return exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
 def _photos(item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -144,7 +141,7 @@ class PairingStore:
             "scanId": {"S": scan_id},
             "createdAt": {"S": iso(now)},
             "expiresAt": {"N": str(int(now) + PAIRING_SECONDS)},
-            "ttl": {"N": str(int(now) + PAIRING_SECONDS + 86400)},
+            "ttl": {"N": str(int(now) + PAIRING_SECONDS + DAY_SECONDS)},
             "tourz": {"B": tourz},
             "photos": old["photos"] if old and "photos" in old else {"M": {}},
             "room": old["room"] if old and "room" in old else {"N": "0"},
@@ -183,7 +180,7 @@ class PairingStore:
                 ExpressionAttributeValues={":at": {"S": iso(now)}, ":ends": {"N": str(ends)}},
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 return False
             raise
         return True
@@ -210,7 +207,7 @@ class PairingStore:
                 ReturnValues="ALL_NEW",
             )["Attributes"]
         except ClientError as exc:
-            if not _failed_condition(exc):
+            if not failed_condition(exc):
                 raise
             old = self._item(code_hash)
             if old is None or "stoppedAt" in old:
@@ -249,7 +246,7 @@ class PairingStore:
                 ExpressionAttributeValues={**values, ":now": {"N": str(int(self._clock.now()))}},
             )
         except ClientError as exc:
-            if _failed_condition(exc):
+            if failed_condition(exc):
                 raise _no_pairing() from None
             raise
 

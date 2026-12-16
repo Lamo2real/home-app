@@ -94,7 +94,7 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
 - Phone: plan canvas full screen, tool bar at the top, inspector as a bottom sheet. One finger drags
   the selected item or pans empty space; two fingers pinch-zoom and pan.
 - The 3D home shows the same layout. Its Arrange mode drags lamps and furniture (floor plane, keeps
-  height) and tapping a piece of furniture in Arrange opens a sheet with its exact sizes and **Open in Plan**.
+  height; a wall light lands on the nearest wall face, facing into the room, as in the Plan) and tapping a piece of furniture in Arrange opens a sheet with its exact sizes and **Open in Plan**.
 
 ## Saving
 

@@ -106,11 +106,30 @@ class Sky:
         }
 
 
+LINKED = {"accessToken": "x", "refreshToken": "y", "appKey": "z"}  # made-up tokens: the link exists
+
+
 def setup(svc: Services, **settings: Any) -> None:
     layout = {"version": 0, "name": "Flat", "placeholder": False, "rooms": [], "walls": [], "fixtures": [],
               "furniture": [], "site": SITE}  # fmt: skip
     svc.store.put_layout(layout)
     svc.daylight.put_settings(DaylightSettings.model_validate({"enabled": True, **settings}))
+    svc.secrets.put_json(svc.settings.hue_tokens_secret_id, LINKED)
+
+
+def unlink(svc: Services) -> None:
+    svc.secrets.put_json(svc.settings.hue_tokens_secret_id, {})
+
+
+def test_hue_not_linked_means_no_weather_and_no_hue(svc: Services, clock: FakeClock) -> None:
+    setup(svc)
+    unlink(svc)
+    port = FakeLamps([lamp("a")])
+    sky = Sky(clock)
+    outs = evening(svc, clock, port, "2026-12-13T12:00:00", "2026-12-13T17:00:00", sky)
+    assert {o.phase for o in outs} == {"no_hue"}
+    assert sky.calls == 0 and port.calls == 0
+    assert svc.daylight.get_state().last_run_at is None  # no lease taken, nothing written
 
 
 def evening(
@@ -315,6 +334,7 @@ def test_get_answers_the_defaults_first(svc: Services) -> None:
 def test_put_saves_and_reports_when_the_lamps_start(svc: Services, clock: FakeClock, meteo: respx.MockRouter) -> None:
     meteo_ok(meteo)
     setup(svc, enabled=False)
+    unlink(svc)
     clock.t = at("2026-12-13T10:00:00")
     status, body, _ = call(
         event("PUT", "/api/daylight", claims=USER, body={"enabled": True, "roomIds": ["r1"], "brightness": 40})
@@ -352,8 +372,6 @@ def test_status_while_following_and_done(svc: Services, clock: FakeClock, meteo:
     setup(svc)
     port = FakeLamps([lamp("a")])
     evening(svc, clock, port, "2026-12-13T12:00:00", "2026-12-13T14:45:00")
-    linked = {"accessToken": "x", "refreshToken": "y", "appKey": "z"}
-    svc.secrets.put_json(svc.settings.hue_tokens_secret_id, linked)
     st = call(event("GET", "/api/daylight", claims=USER))[1]["status"]
     assert st["phase"] == "following" and 0 < st["level"] < 1
     assert st["startsAt"] < iso(clock.now())

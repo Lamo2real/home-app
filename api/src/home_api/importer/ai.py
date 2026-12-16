@@ -16,24 +16,57 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 import anthropic
+from anthropic.types import (
+    ContentBlockParam,
+    ImageBlockParam,
+    Message,
+    MessageParam,
+    OutputConfigParam,
+    ToolChoiceParam,
+    ToolParam,
+    ToolUseBlock,
+)
+from anthropic.types import Usage as ApiUsage
 from pydantic import BaseModel, ValidationError
 
 from home_api.importer import limits, outline
 from home_api.log import logger
 
+
+class Messages(Protocol):
+    """The one SDK call a read makes (`anthropic.AnthropicBedrock().messages`)."""
+
+    def create(
+        self,
+        *,
+        model: str,
+        max_tokens: int,
+        system: str,
+        messages: Iterable[MessageParam],
+        tools: Iterable[ToolParam],
+        tool_choice: ToolChoiceParam,
+        output_config: OutputConfigParam,
+    ) -> Message: ...
+
+
+class Client(Protocol):
+    @property
+    def messages(self) -> Messages: ...
+
+
 # Builds an SDK client for one call's timeout. Tests pass a stub with the same `messages.create`.
-ClientFactory = Callable[[float], Any]
+ClientFactory = Callable[[float], Client]
 
 NOT_ENABLED = "The AI isn't switched on in AWS yet."
 TOO_SLOW = "The AI took too long. Try again."
 
 
-def default_client_factory(timeout: float) -> Any:
+def default_client_factory(timeout: float) -> Client:
     # Region and credentials come from the Lambda environment (AWS_REGION and the function's role).
     return anthropic.AnthropicBedrock(timeout=timeout, max_retries=limits.SDK_MAX_RETRIES)
 
@@ -44,15 +77,12 @@ class Usage:
     output_tokens: int = 0
     calls: int = 0
 
-    def add(self, usage: Any) -> None:
+    def add(self, usage: ApiUsage) -> None:
         self.calls += 1
-        if usage is None:
-            return
-        self.input_tokens += sum(
-            int(getattr(usage, name, 0) or 0)
-            for name in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        self.input_tokens += (
+            usage.input_tokens + (usage.cache_creation_input_tokens or 0) + (usage.cache_read_input_tokens or 0)
         )
-        self.output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
+        self.output_tokens += usage.output_tokens
 
     def as_dict(self) -> dict[str, int]:
         return {"inputTokens": self.input_tokens, "outputTokens": self.output_tokens, "calls": self.calls}
@@ -76,7 +106,7 @@ SYSTEM = (
 )
 
 
-def image_block(jpeg: bytes) -> dict[str, Any]:
+def image_block(jpeg: bytes) -> ImageBlockParam:
     return {
         "type": "image",
         "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(jpeg).decode()},
@@ -196,18 +226,31 @@ def room_prompt(
     )
 
 
-def _tool_input(message: Any, tool_name: str) -> Any:
-    for block in getattr(message, "content", None) or []:
-        if getattr(block, "type", None) == "tool_use" and getattr(block, "name", None) == tool_name:
+def _tool_input(message: Message, tool_name: str) -> object | None:
+    for block in message.content:
+        if isinstance(block, ToolUseBlock) and block.name == tool_name:
             return block.input
     return None
+
+
+def _failure(exc: anthropic.APIError) -> tuple[str, str]:
+    """The job error for an SDK error that is left after the SDK's own retries."""
+    if isinstance(exc, anthropic.AuthenticationError | anthropic.PermissionDeniedError | anthropic.NotFoundError):
+        # Bedrock's AccessDeniedException (403): the role may not use the model, or the model is not switched on
+        # for the account yet (the admin's first call starts it; this role can't). 404: not offered there.
+        return "ai_not_connected", NOT_ENABLED
+    if isinstance(exc, anthropic.RateLimitError):
+        return "ai_busy", "The AI is busy. Try again in a minute."
+    if isinstance(exc, anthropic.APITimeoutError):
+        return "ai_timeout", TOO_SLOW
+    return "ai_unavailable", "The AI could not be reached. Try again soon."
 
 
 def read(
     *,
     client_factory: ClientFactory,
-    models: Sequence[str] = limits.model_plan(),
-    tool: dict[str, Any],
+    models: Sequence[str],
+    tool: ToolParam,
     raw_model: type[BaseModel],
     prompt: str,
     images: Sequence[bytes],
@@ -217,7 +260,7 @@ def read(
     """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem.
     `captions[i]` goes as a text block just before image i (an empty one adds no block)."""
     usage = Usage()
-    content: list[dict[str, Any]] = []
+    content: list[ContentBlockParam] = []
     for i, img in enumerate(images):
         text = captions[i] if captions is not None and i < len(captions) else ""
         if text:
@@ -228,12 +271,11 @@ def read(
     model: str | None = None
     for attempt, model in enumerate(models, start=1):
         remaining = time_left() - limits.WORKER_RESERVE_SECONDS
-        if remaining < 20:
+        if remaining < limits.MIN_CALL_SECONDS:
             return ReadOutcome(None, model, attempt - 1, usage, "ai_timeout", TOO_SLOW)
         timeout = min(limits.CALL_TIMEOUT_SECONDS, remaining / (limits.SDK_MAX_RETRIES + 1))
-        messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
-        if retry_note:
-            messages = [{"role": "user", "content": [*content, {"type": "text", "text": retry_note}]}]
+        note: list[ContentBlockParam] = [{"type": "text", "text": retry_note}] if retry_note else []
+        messages: list[MessageParam] = [{"role": "user", "content": [*content, *note]}]
         try:
             client = client_factory(timeout)
             message = client.messages.create(
@@ -245,31 +287,18 @@ def read(
                 tool_choice={"type": "auto"},  # forced tool use is refused on these models; the prompt asks for it
                 output_config={"effort": limits.EFFORT},
             )
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as exc:
-            # Bedrock's AccessDeniedException (403): the role may not use the model, or the model is not switched
-            # on for the account yet (the admin's first call starts it; this role can't). 404: not offered there.
-            status = getattr(exc, "status_code", None)
-            logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
-            return ReadOutcome(None, model, attempt, usage, "ai_not_connected", NOT_ENABLED)
-        except (anthropic.APITimeoutError, anthropic.RateLimitError) as exc:
-            # Timed out or throttled after the SDK's own retries: worth trying again a little later.
-            status = getattr(exc, "status_code", None)
-            logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
-            if isinstance(exc, anthropic.RateLimitError):
-                return ReadOutcome(None, model, attempt, usage, "ai_busy", "The AI is busy. Try again in a minute.")
-            return ReadOutcome(None, model, attempt, usage, "ai_timeout", TOO_SLOW)
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
-            # After the SDK's own retries. Log the type and status only: never the message or the request.
-            status = getattr(exc, "status_code", None)
+            # After the SDK's own retries (APITimeoutError is an APIConnectionError). Log the type and status only:
+            # never the message or the request.
+            status = exc.status_code if isinstance(exc, anthropic.APIStatusError) else None
             logger.warning("ai call failed", extra={"errorType": type(exc).__name__, "status": status, "model": model})
-            message_text = "The AI could not be reached. Try again soon."
-            return ReadOutcome(None, model, attempt, usage, "ai_unavailable", message_text)
-        usage.add(getattr(message, "usage", None))
-        stop = getattr(message, "stop_reason", None)
+            code, text = _failure(exc)
+            return ReadOutcome(None, model, attempt, usage, code, text)
+        usage.add(message.usage)
         problem: str
-        if stop == "refusal":
+        if message.stop_reason == "refusal":
             problem = "refused"
-        elif stop == "max_tokens":
+        elif message.stop_reason == "max_tokens":
             problem = "too long"
         else:
             data = _tool_input(message, tool["name"])
