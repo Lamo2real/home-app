@@ -7,7 +7,7 @@ import {
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
   removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
   slideOpening, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
-  WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
+  wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
@@ -15,7 +15,7 @@ import { navigate } from '../context';
 import { CmField } from './fields';
 import { isTouchNow } from './input';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
-import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE, wallMount } from './lamps';
+import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
 

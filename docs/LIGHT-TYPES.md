@@ -59,7 +59,8 @@ aim across its rail. The Plan (`ui/plan/lamps.tsx`) and the 3D view (`engine/bui
 - **Lamp tool:** a picker with all 11 types, grouped as Ceiling (ceiling light, pendant, chandelier,
   recessed, spotlight, track), Wall (wall light), Standing (floor lamp, table lamp), Accent (LED strip,
   bulb). Each has its own small icon. Click to place. A wall light snaps to the nearest wall face and turns
-  to face into the room. A strip or track is placed by click-drag from start to end, which sets
+  to face into the room: on an outside wall that is always the inside face, whichever side of the wall's
+  middle the tap landed; on a wall between two rooms, the face on the side that was tapped. A strip or track is placed by click-drag from start to end, which sets
   `rotation` and `length`; a plain click places the default length.
 - **Plan symbols are drawn to scale:** a strip and a track are lines of their real length, a wall light
   is a half-disc against its wall, and a chandelier shows its arms. Shade diameter shows as the circle

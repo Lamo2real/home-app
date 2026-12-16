@@ -3,6 +3,10 @@ docs/ROOM-PHOTOS.md "Limits and cost guards" for the kept room photos)."""
 
 from __future__ import annotations
 
+from typing import Final, Literal, get_args
+
+from home_api.models import FixtureKind, RoomArchetype
+
 # AI reads (plan reads + room reads) a UTC day may start; Terraform sets IMPORT_AI_READS_PER_DAY. Creating a scan
 # is free. A read that fails before any model call gives its slot back; once a model may have been called it stays
 # counted, so this is a hard daily ceiling on paid reads. The per-scan caps below are the cost guard for one scan.
@@ -44,7 +48,6 @@ FILES_PER_UPLOAD_CALL = 10
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 UPLOAD_URL_SECONDS = 600
 VIEW_URL_SECONDS = 900  # presigned GET links: the underlay, kept photos and their thumbnails
-UNDERLAY_URL_SECONDS = VIEW_URL_SECONDS
 SCAN_TTL_SECONDS = 30 * 24 * 3600
 # Claude Fable 5.2 ($8 per million input tokens, $40 per million output). A photo as uploaded is at most ~4,800
 # tokens, one made smaller for a big request (1280 x 960 to 1600 x 1200) ~1,600-2,500: a room read of 10-20 photos
@@ -56,10 +59,10 @@ SCAN_TTL_SECONDS = 30 * 24 * 3600
 COST_HINT = "About $2\u20138 per home scan"  # en dash, as the UI shows it
 
 # The AI: Claude on Amazon Bedrock, through a cross-region inference profile. Fable 5.2 has only a global profile,
-# so requests may be processed outside the EU (owner decision 2026-12-13). Claude Fable 5.2, Anthropic's most
-# capable model, for every read (owner decision 2026-12-13): the
-# primary model twice, then the escalation model once after two failed validations. Terraform sets
-# BEDROCK_PRIMARY_MODEL / BEDROCK_ESCALATION_MODEL; these are the defaults.
+# so requests may be processed outside the EU (owner decision 2026-12-13). A read tries the primary model twice,
+# then the escalation model once after two failed validations. Both default to Claude Fable 5.2, Anthropic's most
+# capable model (owner decision 2026-12-13); Terraform sets BEDROCK_PRIMARY_MODEL / BEDROCK_ESCALATION_MODEL, so the
+# third try can use a different model.
 PRIMARY_MODEL = "global.anthropic.claude-fable-5-2"
 ESCALATION_MODEL = "global.anthropic.claude-fable-5-2"
 
@@ -74,7 +77,7 @@ AI_OFF_RECHECK_SECONDS = 600
 # The room answer also checks every wall and corner and lists the photos it still needs.
 MAX_OUTPUT_TOKENS = 24_000
 # High effort: the room reads must be accurate (built-ins, mirrors, shower screens, true sizes).
-EFFORT = "high"
+EFFORT: Final = "high"
 # Per-call HTTP timeout ceiling (seconds): one high-effort answer on 100 photos can take minutes. ai.read gives
 # each call at most (time left - WORKER_RESERVE_SECONDS) / (SDK_MAX_RETRIES + 1); a read in passes first splits the
 # time left evenly over its passes (importer/jobs.py). With a fresh 900 s worker a one-pass call gets 300 s and its
@@ -86,9 +89,11 @@ SDK_MAX_RETRIES = 1
 JOB_STALE_SECONDS = 960
 # Leave this much of the worker's time for writing the result and deleting photos.
 WORKER_RESERVE_SECONDS = 20.0
+# A model call is not started with less time than this left after the reserve: it could not finish.
+MIN_CALL_SECONDS = 20.0
 
 # Furniture kinds the engine draws (web/src/lib/catalog.ts FURNITURE_CATALOG). Keep in step with it.
-FURNITURE_KINDS: tuple[str, ...] = (
+FurnitureKind = Literal[
     "sofa", "armchair", "coffee_table", "tv_console", "tv", "bookshelf",
     "dining_table", "chair", "bench",
     "counter", "island", "fridge",
@@ -97,17 +102,13 @@ FURNITURE_KINDS: tuple[str, ...] = (
     "bathtub", "sink", "toilet",
     "mirror", "shower", "cabinet", "shelf", "washing_machine",
     "rug", "plant",
-)  # fmt: skip
+]  # fmt: skip
+FURNITURE_KINDS: tuple[str, ...] = get_args(FurnitureKind)
 
-# The 11 light types (docs/LIGHT-TYPES.md); same order as models.FixtureKind.
-LAMP_KINDS: tuple[str, ...] = (
-    "ceiling", "pendant", "wall", "chandelier", "floor_lamp", "table_lamp",
-    "spot", "track", "recessed", "strip", "bulb",
-)  # fmt: skip
+# The 11 light types (docs/LIGHT-TYPES.md).
+LAMP_KINDS: tuple[str, ...] = get_args(FixtureKind)
 
-MATERIALS: tuple[str, ...] = ("wood", "fabric", "leather", "metal", "glass", "stone", "plastic", "ceramic")
+Material = Literal["wood", "fabric", "leather", "metal", "glass", "stone", "plastic", "ceramic"]
+MATERIALS: tuple[str, ...] = get_args(Material)
 
-ROOM_ARCHETYPES: tuple[str, ...] = (
-    "living_room", "kitchen", "dining", "bedroom", "kids_bedroom", "bathroom",
-    "office", "hallway", "toilet", "balcony", "closet", "storage", "other",
-)  # fmt: skip
+ROOM_ARCHETYPES: tuple[str, ...] = get_args(RoomArchetype)

@@ -14,9 +14,8 @@ import pytest
 from home_api.importer import limits, photos, rooms
 from home_api.importer.jpeg import jpeg_size
 from home_api.services import Services
-from tests.conftest import IMPORT_BUCKET, USER, call, event
-from tests.test_images import photo
-from tests.test_import import Stub, make_jpeg, new_scan, room_data, run, tool_answer, upload
+from tests.conftest import IMPORT_BUCKET, USER, FakeClock, FakeLambda, call, event
+from tests.helpers import Stub, denied, header_jpeg, new_scan, photo, room_data, run, stored_room, tool_answer, upload
 
 ROOM_ID = "r1"
 BASE = f"/api/import/rooms/{ROOM_ID}"
@@ -31,16 +30,12 @@ READ = {
 SHOT = {"kind": "corner", "stand": [0.5, 0.5], "look": [4.2, 3.5], "text": "Stand in the corner. Point at the far one."}
 
 
-def pic(seed: int = 0, w: int = 640, h: int = 480) -> bytes:
-    return photo(w, h, seed=seed)
-
-
 def keep_body(scan_id: str, ids: list[str], **extra: Any) -> dict[str, Any]:
     return {"scanId": scan_id, "photos": [{"photoId": p, "shot": SHOT, "source": "tour", **extra} for p in ids]}
 
 
 def uploads(svc: Services, scan_id: str, count: int, start: int = 0) -> list[str]:
-    return [upload(svc, scan_id, "photo", pic(start + i)) for i in range(count)]
+    return [upload(svc, scan_id, "photo", photo(640, 480, seed=start + i)) for i in range(count)]
 
 
 def kept(svc: Services, count: int = 3) -> tuple[str, list[str], dict[str, Any]]:
@@ -118,7 +113,7 @@ def test_a_room_with_no_photos(svc: Services) -> None:
 
 
 # ---- keeping ---------------------------------------------------------------------------------------------------
-def test_put_keeps_copies_thumbnails_and_order(svc: Services, clock: Any) -> None:
+def test_put_keeps_copies_thumbnails_and_order(svc: Services, clock: FakeClock) -> None:
     scan_id, ids, body = kept(svc, 3)
     assert [p["source"] for p in body["photos"]] == ["tour"] * 3
     files = [f"rooms/{ROOM_ID}/{p}.jpg" for p in ids]
@@ -175,7 +170,7 @@ def test_a_bad_source_refuses_the_whole_call_and_copies_nothing(svc: Services) -
 def test_a_picture_pillow_cannot_open_is_refused_and_its_copies_removed(svc: Services) -> None:
     scan_id = new_scan()
     good = uploads(svc, scan_id, 3)
-    broken = upload(svc, scan_id, "photo", make_jpeg(800, 600))  # a JPEG header and nothing to decode
+    broken = upload(svc, scan_id, "photo", header_jpeg(800, 600))  # a JPEG header and nothing to decode
     status, out, _ = call(event("PUT", f"{BASE}/photos", claims=USER, body=keep_body(scan_id, [*good, broken])))
     assert (status, out["error"]["code"]) == (400, "not_jpeg")
     assert objects(svc, "rooms/") == []
@@ -230,7 +225,7 @@ def test_add_skips_a_photo_already_kept_and_stops_at_150(svc: Services) -> None:
 
 
 # ---- replace and delete -----------------------------------------------------------------------------------------
-def test_replace_keeps_the_slot_and_deletes_the_old_file(svc: Services, clock: Any) -> None:
+def test_replace_keeps_the_slot_and_deletes_the_old_file(svc: Services, clock: FakeClock) -> None:
     scan_id, ids, body = kept(svc, 3)
     slot = body["photos"][1]
     clock.advance(3 * 86400)  # Monday the wall was empty, Thursday a TV is on it
@@ -370,7 +365,7 @@ def test_slot_ids_pick_photos_in_order(svc: Services) -> None:
     ]
 
 
-def test_six_reads_of_a_room_a_day(svc: Services, clock: Any) -> None:
+def test_six_reads_of_a_room_a_day(svc: Services, clock: FakeClock) -> None:
     kept(svc, 1)
     for _ in range(limits.ROOM_READS_PER_ROOM_PER_DAY):
         status, out = start_read()
@@ -388,18 +383,17 @@ def test_six_reads_of_a_room_a_day(svc: Services, clock: Any) -> None:
     assert start_read()[0] == 202
 
 
-def test_a_read_that_was_free_gives_the_rooms_count_back(svc: Services) -> None:
+def test_a_read_that_was_free_gives_the_rooms_count_back(svc: Services, lambdas: FakeLambda) -> None:
     kept(svc, 1)
-    svc.lambdas.fail = True  # type: ignore[attr-defined]
+    lambdas.fail = True
     status, out = start_read()
     assert (status, out["error"]["code"]) == (503, "worker_unavailable")
     view = get()
     assert view["readsToday"] == 0 and view["reading"] is None
-    svc.lambdas.fail = False  # type: ignore[attr-defined]
+    lambdas.fail = False
     status, out = start_read()
     assert status == 202
     # The AI is not switched on: nothing billed, so the day's counts go back too.
-    from tests.test_import import denied
 
     job = run(svc, out["job"]["id"], Stub([denied()]))
     assert job["error"]["code"] == "ai_not_connected"
@@ -414,11 +408,11 @@ def test_daily_ai_budget_still_counts(svc: Services, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(svc, "settings", replace(svc.settings, import_ai_reads_per_day=1))
     kept(svc, 1)
     assert start_read()[0] == 202
-    run(svc, svc.imports.get_room(ROOM_ID)["job"], Stub([tool_answer("submit_room", check_answer())]))  # type: ignore[index]
+    run(svc, stored_room(svc, ROOM_ID)["job"], Stub([tool_answer("submit_room", check_answer())]))
     status, out = start_read()
     assert (status, out["error"]["code"]) == (429, "daily_limit")
     assert get()["readsToday"] == 1  # the room's count for the refused read was given back
-    assert svc.imports.get_room(ROOM_ID)["job"] is None  # type: ignore[index]
+    assert stored_room(svc, ROOM_ID)["job"] is None
 
 
 def test_a_read_inside_an_import_flow_counts_on_its_scan(svc: Services) -> None:
@@ -432,7 +426,7 @@ def test_a_read_inside_an_import_flow_counts_on_its_scan(svc: Services) -> None:
     assert scan["scan"]["usage"] == {"inputTokens": 100, "outputTokens": 10, "calls": 1}
     status, out = start_read({**READ, "scanId": "s_0000000000000000"})
     assert (status, out["error"]["code"]) == (404, "no_scan")
-    assert svc.imports.get_room(ROOM_ID)["job"] is None  # type: ignore[index]
+    assert stored_room(svc, ROOM_ID)["job"] is None
 
 
 def test_a_photo_deleted_while_the_read_waits_is_left_out(svc: Services) -> None:
@@ -546,7 +540,7 @@ def test_a_failed_read_keeps_the_last_finished_one(svc: Services) -> None:
     assert view["lastRead"] == first and view["reading"] is None  # "take these photos" are still there
 
 
-def test_a_read_that_lost_its_worker_frees_the_room(svc: Services, clock: Any) -> None:
+def test_a_read_that_lost_its_worker_frees_the_room(svc: Services, clock: FakeClock) -> None:
     kept(svc, 1)
     start_read()
     clock.advance(limits.JOB_STALE_SECONDS + 1)
@@ -587,7 +581,7 @@ def save(version: int, room_ids: list[str]) -> int:
     return int(body["version"])
 
 
-def test_a_deleted_room_s_photos_go_and_undo_brings_them_back(svc: Services, clock: Any) -> None:
+def test_a_deleted_room_s_photos_go_and_undo_brings_them_back(svc: Services, clock: FakeClock) -> None:
     v = save(0, [ROOM_ID, "r2"])
     _, ids, _ = kept(svc, 2)
     v = save(v, [ROOM_ID, "r2"])  # still there: nothing moves
@@ -628,7 +622,7 @@ def test_a_failed_move_is_tried_again_on_the_next_save(svc: Services, monkeypatc
     assert objects(svc, f"rooms/{ROOM_ID}/") != []
     save(v, [])
     assert objects(svc, f"rooms/{ROOM_ID}/") == [] and len(objects(svc, f"gone/{ROOM_ID}/")) == 4
-    assert svc.imports.get_room(ROOM_ID)["moved"] is True  # type: ignore[index]
+    assert stored_room(svc, ROOM_ID)["moved"] is True
 
 
 def test_a_layout_save_never_fails_because_of_the_photos(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:

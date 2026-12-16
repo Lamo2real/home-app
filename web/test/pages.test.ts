@@ -193,7 +193,7 @@ describe('Settings page (findings 9, 27, 30)', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { reload, search: '', pathname: '/settings/lights' });
     const p = new FakeHue();
-    p.onUnlink = () => Promise.reject(new ProviderError('hue_unavailable', 'Hue answered 502.', 502));
+    p.onUnlink = () => Promise.reject(new ProviderError('hue_unavailable', 'Your Hue Bridge isn’t answering.', 502));
     await render(await store(p), () => createElement(SettingsPage, { screen: 'lights' }));
     // Disconnecting asks first: nothing happens until the red button is pressed.
     await act(async () => buttons(/Disconnect my lights/)[0]!.click());
@@ -201,7 +201,7 @@ describe('Settings page (findings 9, 27, 30)', () => {
     expect(p.calls.unlinkHue ?? 0).toBe(0);
     const yes = anyButton(/Yes, disconnect my lights/)! as HTMLButtonElement;
     await act(async () => yes.click());
-    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Hue answered 502.');
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Your Hue Bridge isn’t answering.');
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('try again');
     expect(yes.disabled).toBe(false);
     expect(reload).not.toHaveBeenCalled();

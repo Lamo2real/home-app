@@ -1,3 +1,5 @@
+"""`/api/layout` and `/api/scenes` (CONTRACT.md sections 4, 5 and 7, docs/MODES.md): save, conflict, validation."""
+
 from __future__ import annotations
 
 from typing import Any

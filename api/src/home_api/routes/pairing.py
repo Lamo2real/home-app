@@ -11,12 +11,12 @@ from typing import Annotated, Any
 
 from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import Field, model_validator
 
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import limits, pairing, photos
-from home_api.importer.jobs import scan_or_404
+from home_api.importer.jobs import check_scan_id, scan_or_404
 from home_api.models import (
     MAX_COORD,
     MAX_ROOM_CORNERS,
@@ -28,8 +28,7 @@ from home_api.models import (
     RoomArchetype,
     RoomShotKind,
 )
-from home_api.routes.common import claims, json_body, json_response
-from home_api.routes.hue import _first_error
+from home_api.routes.common import RequestBody, claims, json_response, parse_body
 from home_api.services import get_services
 
 router = APIGatewayHttpRouter()
@@ -42,43 +41,39 @@ PLANNED_SHOTS_PER_ROOM = 20
 MAX_SHOTS_PER_ROOM = limits.PHOTOS_PER_ROOM
 
 
-class _Body(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-
-class Shot(_Body):
+class Shot(RequestBody):
     kind: RoomShotKind  # "extra": an ask from the room photos page (a missing photo, or "take this one again")
     stand: Point
     look: Point
     text: Annotated[str, Field(min_length=1, max_length=200)]
 
 
-class TourRoom(_Body):
-    room_id: Annotated[LayoutId, Field(alias="roomId")]
+class TourRoom(RequestBody):
+    room_id: LayoutId
     shots: Annotated[list[Shot], Field(min_length=1, max_length=PLANNED_SHOTS_PER_ROOM)]
 
 
-class PlanRoom(_Body):
+class PlanRoom(RequestBody):
     id: LayoutId
     name: LayoutName
     archetype: RoomArchetype
     polygon: Annotated[list[Point], Field(min_length=3, max_length=MAX_ROOM_CORNERS)]
 
 
-class PlanWall(_Body):
+class PlanWall(RequestBody):
     a: Point
     b: Point
     thickness: Annotated[float, Field(gt=0, le=MAX_SIZE, allow_inf_nan=False)] | None = None
 
 
-class SmallPlan(_Body):
+class SmallPlan(RequestBody):
     """Only what the phone needs to draw the small plan: room outlines and names, and wall lines."""
 
     rooms: Annotated[list[PlanRoom], Field(min_length=1, max_length=MAX_ROOMS)]
-    walls: Annotated[list[PlanWall], Field(max_length=MAX_WALLS)] = []
+    walls: Annotated[list[PlanWall], Field(max_length=MAX_WALLS, default_factory=list)]
 
 
-class PairingRequest(_Body):
+class PairingRequest(RequestBody):
     tour: Annotated[list[TourRoom], Field(min_length=1, max_length=limits.PHOTOS_PER_SCAN)]
     plan: SmallPlan
 
@@ -140,10 +135,7 @@ def create_pairing(scan_id: str) -> Response[str]:
     claims(router)
     svc = get_services()
     scan_or_404(svc, scan_id)
-    try:
-        req = PairingRequest.model_validate(json_body(router))
-    except ValidationError as exc:
-        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
+    req = parse_body(router, PairingRequest)
     if not svc.imports.take(scan_id, "pairings", 1, pairing.PAIRINGS_PER_SCAN):
         raise ApiError(429, "pairing_limit", "That is a lot of codes for one scan. Use this computer's camera.")
     code, p = svc.pairings.create(scan_id, stored_tour(req))
@@ -165,6 +157,5 @@ def get_pairing(scan_id: str) -> dict[str, Any]:
 def delete_pairing(scan_id: str) -> dict[str, Any]:
     claims(router)
     svc = get_services()
-    if not photos.ID_PATTERN.match(scan_id) or not scan_id.startswith("s_"):
-        raise ApiError(404, "no_scan", "That scan was not found.")
+    check_scan_id(scan_id)  # no look-up: stopping is safe to repeat, also after the scan has expired
     return {"stopped": svc.pairings.revoke(scan_id)}

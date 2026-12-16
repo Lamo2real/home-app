@@ -1,3 +1,5 @@
+"""The Lambda router (CONTRACT.md section 7): the error shape, sign-in, bad JSON, and the network guard."""
+
 from __future__ import annotations
 
 import httpx

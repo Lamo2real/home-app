@@ -99,8 +99,12 @@ describe('searching', () => {
     await expect(searchAddress('x', { fetch: junk as unknown as typeof fetch, throttle: quick() })).rejects.toBeInstanceOf(SearchError);
     const down = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
     await expect(searchAddress('x', { fetch: down as unknown as typeof fetch, throttle: quick() })).rejects.toBeInstanceOf(SearchError);
-    expect(searchErrorText(new SearchError('failed'))).toMatch(/isn’t answering right now/);
-    expect(searchErrorText(new SearchError('offline'))).toMatch(/offline/);
+    expect(searchErrorText(new SearchError('failed'), true)).toBe(
+      'The map search isn’t answering right now. Wait a moment and try again, or drag the pin on the map.');
+    // No home saved yet, so no map: point at the two numbers instead of a pin that is not there.
+    expect(searchErrorText(new SearchError('failed'), false)).toBe(
+      'The map search isn’t answering right now. Wait a moment and try again, or type the two numbers below.');
+    expect(searchErrorText(new SearchError('offline'), false)).toMatch(/offline/);
   });
   it('never keeps the address: nothing is written to storage', async () => {
     const writes: string[] = [];

@@ -172,3 +172,21 @@ test('the desktop download shows the version and the file SHA-256 from the relea
   const box = await check.locator('summary').boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(48);
 });
+
+test('the Linux download shows a SHA-256 for the .deb too', async ({ page }) => {
+  const image = 'e'.repeat(64), deb = 'f'.repeat(64);
+  const body = [
+    '| Computer | File | SHA-256 |', '|---|---|---|',
+    `| Linux | [Lumen-linux.AppImage](https://example.invalid/Lumen-linux.AppImage) | \`${image}\` |`,
+    `| Linux (.deb) | [Lumen-linux.deb](https://example.invalid/Lumen-linux.deb) | \`${deb}\` |`,
+  ].join('\n');
+  await page.unroute('https://api.github.com/**');
+  await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'desktop-latest', name: 'Lumen desktop 1.2.3', body }) }));
+  await openGetApp(page);
+  await page.locator('.getapp-tile[data-device="linux"]').click();
+  const check = page.getByTestId('getapp-steps-linux').getByTestId('getapp-check');
+  await expect(check).toContainText(`Version 1.2.3 · SHA-256: ${'e'.repeat(12)}…`);
+  await check.getByText('Check the files').click();
+  await expect(check.locator('.getapp-hash')).toHaveText([image, deb]);
+  await expect(check).toContainText('Lumen-linux.deb');
+});

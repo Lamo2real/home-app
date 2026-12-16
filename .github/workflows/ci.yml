@@ -1,7 +1,7 @@
 name: Check
 
-# Runs on every pull request and branch push, and is called by Deploy (deploy.yml) before every
-# deploy, so the same checks gate production. Make the "check" job required in branch protection for main.
+# Runs on every pull request, and is called by Deploy (deploy.yml) before every deploy, so the same
+# checks gate production. Make the "check" job required in branch protection for main.
 # Pull requests only (a push to a PR branch already triggers pull_request, so a push trigger ran every
 # check twice). Deploy calls it with browser-tests off: main is protected with this check required and
 # strict, so the exact code being deployed already passed the browser tests on its pull request.
@@ -140,16 +140,10 @@ jobs:
           key: check
       - name: cargo check and unit tests
         working-directory: desktop/src-tauri
+        # --locked: the crate versions in the committed Cargo.lock, the same ones desktop.yml ships.
         run: |
-          cargo check --all-targets
-          cargo test
-      # Until desktop/src-tauri/Cargo.lock is committed, keep the one this run resolved so it can be.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-cargo-lock
-          path: desktop/src-tauri/Cargo.lock
-          if-no-files-found: ignore
-          retention-days: 7
+          cargo check --all-targets --locked
+          cargo test --locked
 
   # The one required status check for main: green only when every job above is green.
   check:

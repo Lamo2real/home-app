@@ -33,7 +33,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from home_api.clock import Clock
 from home_api.log import logger
-from home_api.store import HOME_PK
+from home_api.store import HOME_PK, failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -139,18 +139,12 @@ class HueCache:
         self.mem.synced = self._clock.now()
 
     def _query(self) -> list[dict[str, Any]]:
-        items: list[dict[str, Any]] = []
-        kwargs: dict[str, Any] = {
-            "TableName": self._table,
-            "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
-            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": SK_PREFIX}},
-        }
-        while True:
-            page = self._db.query(**kwargs)
-            items.extend(page.get("Items", []))
-            if "LastEvaluatedKey" not in page:
-                return items
-            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        pages = self._db.get_paginator("query").paginate(
+            TableName=self._table,
+            KeyConditionExpression="pk = :pk AND begins_with(sk, :prefix)",
+            ExpressionAttributeValues={":pk": {"S": HOME_PK}, ":prefix": {"S": SK_PREFIX}},
+        )
+        return [item for page in pages for item in page.get("Items", [])]
 
     # ---- updates -------------------------------------------------------------------------------------
     def save(self, rtype: str, data: list[dict[str, Any]], fetched: float) -> None:
@@ -209,7 +203,7 @@ class HueCache:
                 ExpressionAttributeValues={":u": {"N": repr(ended.until)}},
             )
         except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            if not failed_condition(exc):
                 logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})
         except BotoCoreError as exc:
             logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})

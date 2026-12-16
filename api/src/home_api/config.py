@@ -1,3 +1,5 @@
+"""Settings from the Lambda environment (Terraform sets them: infra/api.tf, infra/import.tf, infra/daylight.tf)."""
+
 from __future__ import annotations
 
 import os

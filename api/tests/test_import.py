@@ -6,174 +6,43 @@ from __future__ import annotations
 
 import json
 import logging
-import struct
-from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import anthropic
 import httpx2
 import pytest
+from anthropic.types import Usage as ApiUsage
 
 from home_api.config import Settings
 from home_api.importer import ai, limits, photos, proposals, worker
 from home_api.importer.ai import Usage
-from home_api.importer.jobs import run_job
 from home_api.importer.jpeg import jpeg_size
 from home_api.services import Services
-from tests.conftest import IMPORT_BUCKET, TABLE, USER, Ctx, call, event
+from tests.conftest import IMPORT_BUCKET, TABLE, USER, Ctx, FakeClock, FakeLambda, call, event
+from tests.helpers import (
+    BEDROCK,
+    Stub,
+    denied,
+    header_jpeg,
+    new_scan,
+    plan_data,
+    room_data,
+    run,
+    start_plan,
+    stored_job,
+    text_answer,
+    tool_answer,
+    upload,
+)
 
 # Stands in for request details an SDK error message could echo (AWS ids, signed headers): never logged.
 SECRET = "X-Amz-Security-Token=SYNTHETIC-never-log-me-7f3a"
 FABLE = "global.anthropic.claude-fable-5-2"  # the default model for every try (owner decision 2026-12-13)
-BEDROCK = "https://bedrock-runtime.eu-north-1.amazonaws.com/model/global.anthropic.claude-fable-5-2/invoke"
 
 
 # ---- helpers ------------------------------------------------------------------------------------------
-def make_jpeg(width: int, height: int, filler: int = 64) -> bytes:
-    """A tiny synthetic JPEG: SOI, an APP0 segment, a baseline frame header with the size, padding, EOI."""
-    app0 = b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-    sof = struct.pack(">BHHB", 8, height, width, 3) + b"\x01\x22\x00\x02\x11\x01\x03\x11\x01"
-    return (
-        b"\xff\xd8"
-        + b"\xff\xe0"
-        + struct.pack(">H", len(app0) + 2)
-        + app0
-        + b"\xff\xc0"
-        + struct.pack(">H", len(sof) + 2)
-        + sof
-        + b"\x00" * filler
-        + b"\xff\xd9"
-    )
-
-
-def new_scan() -> str:
-    status, body, _ = call(event("POST", "/api/import/scans", claims=USER, body={}))
-    assert status == 201, body
-    return str(body["scan"]["id"])
-
-
-def upload(svc: Services, scan_id: str, kind: str, data: bytes) -> str:
-    status, body, _ = call(
-        event(
-            "POST",
-            f"/api/import/scans/{scan_id}/uploads",
-            claims=USER,
-            body={"files": [{"kind": kind, "bytes": len(data)}]},
-        )
-    )
-    assert status == 200, body
-    photo_id = str(body["uploads"][0]["photoId"])
-    # Stand-in for the browser's PUT to the presigned URL.
-    svc.photos._s3.put_object(
-        Bucket=IMPORT_BUCKET, Key=photos.key(scan_id, kind, photo_id), Body=data, ContentType="image/jpeg"
-    )
-    return photo_id
-
-
-class Stub:
-    """Stands in for anthropic.AnthropicBedrock: `messages.create` returns queued answers and records calls."""
-
-    def __init__(self, answers: list[Any]) -> None:
-        self.answers = list(answers)
-        self.calls: list[dict[str, Any]] = []
-        self.timeouts: list[float] = []
-        self.messages = SimpleNamespace(create=self._create)
-
-    def factory(self, timeout: float) -> Stub:
-        self.timeouts.append(timeout)
-        return self
-
-    def _create(self, **kwargs: Any) -> Any:
-        self.calls.append(kwargs)
-        answer = self.answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-
-def tool_answer(name: str, data: Any, stop: str = "tool_use", tokens: tuple[int, int] = (1000, 200)) -> Any:
-    return SimpleNamespace(
-        content=[SimpleNamespace(type="text", text="ok"), SimpleNamespace(type="tool_use", name=name, input=data)],
-        stop_reason=stop,
-        usage=SimpleNamespace(
-            input_tokens=tokens[0], output_tokens=tokens[1], cache_creation_input_tokens=0, cache_read_input_tokens=0
-        ),
-        model="x",
-    )
-
-
-def plan_data() -> dict[str, Any]:
-    # The image is 1000 x 800 px; Claude sees it unscaled. 1 px = 1 cm with the scale used below.
-    return {
-        "walls": [
-            {
-                "ax": 0, "ay": 0, "bx": 1000, "by": 0, "outer": True, "thickness_px": 25,
-                "openings": [
-                    {"kind": "door", "at_px": 100, "width_px": 90},
-                    {"kind": "window", "at_px": 980, "width_px": 150},  # runs past the end: moved back
-                    {"kind": "window", "at_px": 0, "width_px": 5000},  # wider than the wall: dropped
-                ],
-            },
-            {"ax": 1000, "ay": 0, "bx": 1200, "by": 900, "outer": True, "thickness_px": None, "openings": []},
-            {"ax": 10, "ay": 10, "bx": 12, "by": 10, "outer": False, "thickness_px": 2, "openings": []},  # too short
-        ],
-        "rooms": [
-            {"name": "  Living   room ", "archetype": "living_room",
-             "polygon": [{"x": 0, "y": 0}, {"x": 600, "y": 0}, {"x": 600, "y": 450}, {"x": 0, "y": 450}]},
-            {"name": "", "archetype": "bedroom", "polygon": [{"x": 0, "y": 0}, {"x": 1, "y": 1}]},  # unreadable
-        ],
-        "notes": "Clear plan.",
-    }  # fmt: skip
-
-
-def room_data() -> dict[str, Any]:
-    lamp = {"rotation_deg": None, "tilt_deg": None, "length_cm": None, "arms": None, "heads": None}
-    return {
-        "furniture": [
-            {"kind": "bed", "label": "bed", "width_cm": 180, "height_cm": 55, "depth_cm": 210, "x_cm": 210,
-             "z_cm": 175, "elevation_cm": 0, "rotation_deg": 450, "color": "#D9D4CC", "material": "fabric",
-             "confidence": 0.8},
-            {"kind": "wardrobe", "label": "wardrobe", "width_cm": 5000, "height_cm": 210, "depth_cm": 60,
-             "x_cm": 900, "z_cm": 100, "elevation_cm": -5, "rotation_deg": 0, "color": "white",
-             "material": None, "confidence": 3},
-            {"kind": "other", "label": "piano", "width_cm": 150, "height_cm": 100, "depth_cm": 60, "x_cm": 50,
-             "z_cm": 50, "elevation_cm": 0, "rotation_deg": 0, "color": None, "material": "wood",
-             "confidence": 0.5},
-        ],
-        "lamps": [
-            {**lamp, "kind": "pendant", "x_cm": 210, "y_cm": 170, "z_cm": 175, "rotation_deg": 45, "confidence": 0.7},
-            {**lamp, "kind": "track", "x_cm": 100, "y_cm": 900, "z_cm": 50, "rotation_deg": 10, "tilt_deg": 120,
-             "length_cm": 5, "heads": 12, "confidence": 0.5},
-            {**lamp, "kind": "chandelier", "x_cm": 200, "y_cm": 200, "z_cm": 200, "arms": 2, "confidence": 0.4},
-        ],
-        "notes": "",
-    }  # fmt: skip
-
-
 ROOM = {"id": "r1", "name": "Bedroom", "archetype": "bedroom", "polygon": [[0, 0], [420, 0], [420, 350], [0, 350]]}
-
-
-def start_plan(svc: Services, scan_id: str) -> str:
-    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
-    status, body, _ = call(
-        event(
-            "POST",
-            f"/api/import/scans/{scan_id}/plan-read",
-            claims=USER,
-            body={"photoId": plan, "scale": {"pxLength": 500, "cm": 500}},
-        )
-    )
-    assert status == 202, body
-    return str(body["job"]["id"])
-
-
-def run(svc: Services, job_id: str, stub: Stub, seconds: float = 300.0) -> dict[str, Any]:
-    run_job(svc, job_id, lambda: seconds, stub.factory)
-    status, body, _ = call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
-    assert status == 200
-    job: dict[str, Any] = body["job"]
-    return job
 
 
 # ---- overview, scans, limits ------------------------------------------------------------------------------
@@ -194,12 +63,6 @@ def test_every_route_needs_sign_in(svc: Services) -> None:
         assert (status, body["error"]["code"]) == (401, "unauthorized"), path
 
 
-def denied(message: str = "You don't have access to the model with the specified model ID.") -> Exception:
-    """Bedrock's AccessDeniedException, as the SDK raises it (HTTP 403)."""
-    req = httpx2.Request("POST", BEDROCK)
-    return anthropic.PermissionDeniedError(message, response=httpx2.Response(403, request=req), body=None)
-
-
 def test_overview(svc: Services) -> None:
     status, body, _ = call(event("GET", "/api/import", claims=USER))
     assert status == 200
@@ -217,7 +80,7 @@ def test_overview(svc: Services) -> None:
     assert body["costHint"] == "About $2\u20138 per home scan"
 
 
-def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
+def test_ai_not_switched_on_in_aws(svc: Services, clock: FakeClock) -> None:
     """Bedrock refuses (models not switched on yet): the job says so, the overview shows it and plan reads wait;
     after the recheck time the owner can try again, and a call that reaches a model clears it."""
     scan_id = new_scan()
@@ -228,7 +91,7 @@ def test_ai_not_switched_on_in_aws(svc: Services, clock: Any) -> None:
     )
     _, over, _ = call(event("GET", "/api/import", claims=USER))
     assert over["aiConnected"] is False
-    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    plan = upload(svc, scan_id, "plan", header_jpeg(1000, 800))
     path = f"/api/import/scans/{scan_id}/plan-read"
     body = {"photoId": plan, "scale": {"pxLength": 500, "cm": 500}}
     status, out, _ = call(event("POST", path, claims=USER, body=body))
@@ -272,7 +135,7 @@ def test_a_read_holds_a_daily_slot_and_keeps_it_when_done(svc: Services) -> None
     assert reads_today() == 2
 
 
-def test_the_daily_budget(svc: Services, clock: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_daily_budget(svc: Services, clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
     from dataclasses import replace
 
     monkeypatch.setattr(svc, "settings", replace(svc.settings, import_ai_reads_per_day=2))
@@ -280,13 +143,13 @@ def test_the_daily_budget(svc: Services, clock: Any, monkeypatch: pytest.MonkeyP
     for _ in range(2):
         run(svc, start_plan(svc, scan_id), Stub([tool_answer("submit_plan", plan_data())]))
     other = new_scan()  # a new scan does not get around it
-    plan = upload(svc, other, "plan", make_jpeg(1000, 800))
+    plan = upload(svc, other, "plan", header_jpeg(1000, 800))
     path = f"/api/import/scans/{other}/plan-read"
     status, out, _ = call(event("POST", path, claims=USER, body={"photoId": plan}))
     assert (status, out["error"]["code"]) == (429, "daily_limit")
     _, scan, _ = call(event("GET", f"/api/import/scans/{other}", claims=USER))
     assert scan["scan"]["planReads"] == 0  # the scan's own read was given back
-    photo = upload(svc, other, "photo", make_jpeg(100, 80))
+    photo = upload(svc, other, "photo", header_jpeg(100, 80))
     status, out, _ = call(
         event("POST", f"/api/import/scans/{other}/room-read", claims=USER, body={"room": ROOM, "photoIds": [photo]})
     )
@@ -349,7 +212,7 @@ def test_a_read_that_keeps_failing_cannot_call_the_model_past_the_daily_budget(
         run(svc, start_plan(svc, new_scan()), stub)
         calls += len(stub.calls)
     scan_id = new_scan()
-    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    plan = upload(svc, scan_id, "plan", header_jpeg(1000, 800))
     status, out, _ = call(event("POST", f"/api/import/scans/{scan_id}/plan-read", claims=USER, body={"photoId": plan}))
     assert (status, out["error"]["code"], calls, reads_today()) == (429, "daily_limit", 9, 3)
 
@@ -369,16 +232,16 @@ def test_missing_or_broken_upload_gives_the_slot_back(svc: Services) -> None:
     assert (run(svc, job_id, Stub([]))["error"]["code"], reads_today()) == ("bad_photo", 0)
 
 
-def test_worker_start_failure_gives_the_slot_back(svc: Services) -> None:
+def test_worker_start_failure_gives_the_slot_back(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
-    plan = upload(svc, scan_id, "plan", make_jpeg(100, 80))
-    svc.lambdas.fail = True  # type: ignore[attr-defined]
+    plan = upload(svc, scan_id, "plan", header_jpeg(100, 80))
+    lambdas.fail = True
     status, out, _ = call(event("POST", f"/api/import/scans/{scan_id}/plan-read", claims=USER, body={"photoId": plan}))
     assert (status, out["error"]["code"]) == (503, "worker_unavailable")
     assert reads_today() == 0
     # The job is stored failed with its reason, not left queued.
     job_id = next(iter(_job_ids(svc)))
-    assert svc.imports.get_job(job_id)["error"]["code"] == "worker_unavailable"  # type: ignore[index]
+    assert stored_job(svc, job_id)["error"]["code"] == "worker_unavailable"
 
 
 def _job_ids(svc: Services) -> list[str]:
@@ -386,7 +249,7 @@ def _job_ids(svc: Services) -> list[str]:
     return [i["pk"]["S"].removeprefix("JOB#") for i in items if i["pk"]["S"].startswith("JOB#")]
 
 
-def test_a_job_that_lost_its_worker_fails_and_gives_the_slot_back(svc: Services, clock: Any) -> None:
+def test_a_job_that_lost_its_worker_fails_and_gives_the_slot_back(svc: Services, clock: FakeClock) -> None:
     job_id = start_plan(svc, new_scan())
     clock.advance(limits.JOB_STALE_SECONDS - 1)
     _, body, _ = call(event("GET", f"/api/import/jobs/{job_id}", claims=USER))
@@ -402,7 +265,7 @@ def test_a_job_that_lost_its_worker_fails_and_gives_the_slot_back(svc: Services,
     assert run(svc, job_id, stub)["status"] == "failed" and stub.calls == []
 
 
-def test_a_running_job_that_lost_its_worker_keeps_its_slot(svc: Services, clock: Any) -> None:
+def test_a_running_job_that_lost_its_worker_keeps_its_slot(svc: Services, clock: FakeClock) -> None:
     """Lambda stopped the worker mid-read: it may already have called the model, so the read stays counted."""
     job_id = start_plan(svc, new_scan())
     job = svc.imports.get_job(job_id)
@@ -415,7 +278,7 @@ def test_a_running_job_that_lost_its_worker_keeps_its_slot(svc: Services, clock:
     assert reads_today() == 1
 
 
-def test_a_slot_given_back_on_a_new_day_stays_on_its_own_day(svc: Services, clock: Any) -> None:
+def test_a_slot_given_back_on_a_new_day_stays_on_its_own_day(svc: Services, clock: FakeClock) -> None:
     """A read started just before midnight that fails after it gives back yesterday's slot, not today's."""
     clock.advance(86400 - (clock.now() % 86400) - 10)
     job_id = start_plan(svc, new_scan())
@@ -487,9 +350,9 @@ def test_plan_and_photo_limits_do_not_leak_when_one_fails(svc: Services) -> None
 
 
 # ---- plan read --------------------------------------------------------------------------------------------
-def test_plan_read_needs_the_upload(svc: Services) -> None:
+def test_plan_read_needs_the_upload(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
-    plan = upload(svc, scan_id, "plan", make_jpeg(1000, 800))
+    plan = upload(svc, scan_id, "plan", header_jpeg(1000, 800))
     body = {"photoId": plan, "scale": {"pxLength": 500, "cm": 500}}
     path = f"/api/import/scans/{scan_id}/plan-read"
     status, out, _ = call(event("POST", path, claims=USER, body={**body, "photoId": "p_0123456789abcdef"}))
@@ -500,7 +363,7 @@ def test_plan_read_needs_the_upload(svc: Services) -> None:
     assert status == 202
     job = out["job"]
     assert (job["status"], job["type"], job["result"]) == ("queued", "plan", None)
-    inv = svc.lambdas.invocations  # type: ignore[attr-defined]
+    inv = lambdas.invocations
     assert inv == [
         {"FunctionName": "home-app-import", "InvocationType": "Event", "Payload": {"importJobId": job["id"]}}
     ]
@@ -510,7 +373,7 @@ def test_three_plan_reads_per_scan(svc: Services) -> None:
     scan_id = new_scan()
     for _ in range(3):
         start_plan(svc, scan_id)
-    plan = upload(svc, scan_id, "photo", make_jpeg(10, 10))  # any uploaded key; the limit is checked first
+    plan = upload(svc, scan_id, "photo", header_jpeg(10, 10))  # any uploaded key; the limit is checked first
     path = f"/api/import/scans/{scan_id}/plan-read"
     status, out, _ = call(event("POST", path, claims=USER, body={"photoId": plan, "scale": {"pxLength": 5, "cm": 5}}))
     assert status in (404, 429)
@@ -522,10 +385,10 @@ def test_three_plan_reads_per_scan(svc: Services) -> None:
     assert (status, out["error"]["code"]) == (429, "plan_read_limit")
 
 
-def test_worker_unavailable_gives_the_plan_read_back(svc: Services) -> None:
+def test_worker_unavailable_gives_the_plan_read_back(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
-    plan = upload(svc, scan_id, "plan", make_jpeg(100, 80))
-    svc.lambdas.fail = True  # type: ignore[attr-defined]
+    plan = upload(svc, scan_id, "plan", header_jpeg(100, 80))
+    lambdas.fail = True
     path = f"/api/import/scans/{scan_id}/plan-read"
     status, out, _ = call(event("POST", path, claims=USER, body={"photoId": plan, "scale": {"pxLength": 5, "cm": 5}}))
     assert (status, out["error"]["code"]) == (503, "worker_unavailable")
@@ -585,7 +448,7 @@ def test_two_validation_failures_get_a_third_try(svc: Services) -> None:
     stub = Stub(
         [
             tool_answer("submit_plan", {"walls": "nope"}),
-            SimpleNamespace(content=[SimpleNamespace(type="text", text="hi")], stop_reason="end_turn", usage=None),
+            text_answer("hi"),
             tool_answer("submit_plan", plan_data(), tokens=(3000, 900)),
         ]
     )
@@ -608,7 +471,7 @@ def test_three_failures_fail_the_job_and_still_record_usage(svc: Services) -> No
     assert job["usage"]["calls"] == 3
 
 
-def test_api_errors_fail_without_escalating(svc: Services, clock: Any) -> None:
+def test_api_errors_fail_without_escalating(svc: Services, clock: FakeClock) -> None:
     req = httpx2.Request("POST", BEDROCK)
 
     def res(status: int) -> httpx2.Response:
@@ -711,7 +574,7 @@ def test_worker_handler(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
 
 # ---- room read ------------------------------------------------------------------------------------------
 def start_room(svc: Services, scan_id: str, count: int = 2) -> tuple[str, list[str]]:
-    ids = [upload(svc, scan_id, "photo", make_jpeg(800, 600, filler=i)) for i in range(count)]
+    ids = [upload(svc, scan_id, "photo", header_jpeg(800, 600, filler=i)) for i in range(count)]
     status, body, _ = call(
         event(
             "POST",
@@ -796,10 +659,10 @@ def test_room_reads_per_scan_are_capped_even_for_the_same_photos(svc: Services) 
     assert scan["scan"]["roomReads"] == limits.ROOM_READS_PER_SCAN
 
 
-def test_worker_unavailable_gives_the_room_read_back(svc: Services) -> None:
+def test_worker_unavailable_gives_the_room_read_back(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
-    photo = upload(svc, scan_id, "photo", make_jpeg(100, 80))
-    svc.lambdas.fail = True  # type: ignore[attr-defined]
+    photo = upload(svc, scan_id, "photo", header_jpeg(100, 80))
+    lambdas.fail = True
     path = f"/api/import/scans/{scan_id}/room-read"
     status, out, _ = call(event("POST", path, claims=USER, body={"room": ROOM, "photoIds": [photo]}))
     assert (status, out["error"]["code"]) == (503, "worker_unavailable")
@@ -847,9 +710,9 @@ def test_missing_photo_at_run_time(svc: Services) -> None:
 # ---- deleting, underlay ------------------------------------------------------------------------------------
 def test_delete_photos_and_plan(svc: Services) -> None:
     scan_id = new_scan()
-    upload(svc, scan_id, "photo", make_jpeg(10, 10))
-    upload(svc, scan_id, "photo", make_jpeg(10, 10))
-    upload(svc, scan_id, "plan", make_jpeg(10, 10))
+    upload(svc, scan_id, "photo", header_jpeg(10, 10))
+    upload(svc, scan_id, "photo", header_jpeg(10, 10))
+    upload(svc, scan_id, "plan", header_jpeg(10, 10))
     status, body, _ = call(event("DELETE", f"/api/import/scans/{scan_id}/photos", claims=USER))
     assert (status, body) == (200, {"deleted": 2})
     assert len(svc.photos.list_keys(f"scans/{scan_id}/")) == 1
@@ -862,7 +725,7 @@ def test_delete_photos_and_plan(svc: Services) -> None:
 
 def test_underlay_keep_show_delete(svc: Services) -> None:
     scan_id = new_scan()
-    plan = upload(svc, scan_id, "plan", make_jpeg(2048, 1448))
+    plan = upload(svc, scan_id, "plan", header_jpeg(2048, 1448))
     status, body, _ = call(
         event("PUT", "/api/import/underlay", claims=USER, body={"scanId": scan_id, "photoId": plan, "cmPerPx": 0.66})
     )
@@ -896,7 +759,7 @@ def test_underlay_refuses_a_non_jpeg(svc: Services) -> None:
 def test_error_text_never_logged_stored_or_returned(
     svc: Services,
     aws: dict[str, Any],
-    clock: Any,
+    clock: FakeClock,
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -934,10 +797,10 @@ def test_error_text_never_logged_stored_or_returned(
 
 # ---- units ----------------------------------------------------------------------------------------------
 def test_jpeg_size() -> None:
-    assert jpeg_size(make_jpeg(2048, 1448)) == (2048, 1448)
+    assert jpeg_size(header_jpeg(2048, 1448)) == (2048, 1448)
     assert jpeg_size(b"\x89PNG\r\n") is None
     assert jpeg_size(b"\xff\xd8\xff\xda\x00\x02") is None
-    assert jpeg_size(make_jpeg(1, 1)[:24]) is None
+    assert jpeg_size(header_jpeg(1, 1)[:24]) is None
 
 
 def test_resized_size_matches_the_api() -> None:
@@ -998,9 +861,9 @@ def test_catalog_matches_the_web() -> None:
 
 def test_usage_counts_cache_tokens() -> None:
     u = Usage()
-    u.add(SimpleNamespace(input_tokens=10, cache_creation_input_tokens=5, cache_read_input_tokens=7, output_tokens=3))
-    u.add(None)
-    assert u.as_dict() == {"inputTokens": 22, "outputTokens": 3, "calls": 2}
+    u.add(ApiUsage(input_tokens=10, cache_creation_input_tokens=5, cache_read_input_tokens=7, output_tokens=3))
+    u.add(ApiUsage(input_tokens=1, cache_creation_input_tokens=None, cache_read_input_tokens=None, output_tokens=2))
+    assert u.as_dict() == {"inputTokens": 23, "outputTokens": 5, "calls": 2}
 
 
 # ---- Claude Fable 5.2, its limits, the room prompt and wall snapping ---------------------------------------

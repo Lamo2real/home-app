@@ -6,29 +6,11 @@ from __future__ import annotations
 import io
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from home_api.importer import images, limits
 from home_api.importer.jpeg import has_metadata, jpeg_size
-
-
-def photo(width: int = 2048, height: int = 1536, seed: int = 0, quality: int = 92, exif: bool = False) -> bytes:
-    """A made-up "photo": a gradient with noise and coloured boxes, so it compresses about like a real one."""
-    base = Image.linear_gradient("L").resize((width, height)).convert("RGB")
-    noise = Image.effect_noise((width, height), 40 + seed % 7).convert("RGB")
-    img = Image.blend(base, noise, 0.35)
-    draw = ImageDraw.Draw(img)
-    for k in range(12):
-        x, y = (k * 137 + seed * 31) % width, (k * 89 + seed * 7) % height
-        draw.rectangle([x, y, x + width // 16, y + height // 18], fill=((k * 20) % 255, 90, 200 - k * 10))
-    out = io.BytesIO()
-    if exif:
-        tags = Image.Exif()
-        tags[0x0110] = "Made-up camera"  # Model
-        img.save(out, format="JPEG", quality=quality, exif=tags.tobytes())
-    else:
-        img.save(out, format="JPEG", quality=quality)
-    return out.getvalue()
+from tests.helpers import photo
 
 
 def dims(data: bytes) -> tuple[int, int]:
