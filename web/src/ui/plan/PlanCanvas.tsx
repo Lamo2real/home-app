@@ -15,7 +15,7 @@ import { navigate } from '../context';
 import { CmField } from './fields';
 import { isTouchNow } from './input';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop } from './look';
-import { gridShown, hasDrawing } from '../../lib/plan-look';
+import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
@@ -792,6 +792,9 @@ export function PlanCanvas(p: Props) {
     return [A[0] - pad, A[1] - pad, B[0] + pad, B[1] + pad] as const;
   }, [sel, layout, view]);
 
+  // Phones show a room's area only in the panel (app.css hides it there too), and the lengths of the
+  // walls inside the home only for the selected wall, so the small picture is not covered in numbers.
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
   // Screen boxes of the standing furniture: names and lengths keep off them where they can.
   const furnBoxes = furnitureBoxes(layout.furniture, view, furnitureSize);
@@ -813,7 +816,8 @@ export function PlanCanvas(p: Props) {
     const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
     let best = side(1);
     if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) best = other; }
-    return { i, at: best.at, ang, text, selected, box: best.box };
+    const inner = innerWall(layout, w);
+    return { i, at: best.at, ang, text, selected, inner, box: best.box };
   });
 
   // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
@@ -823,11 +827,10 @@ export function PlanCanvas(p: Props) {
     return { x: q[0], y: q[1], r: Math.max(14, symbolRadius(f, s) + 6) + 1 }; // the symbol and its glow
   });
   const placedLabels: Rect[] = [];
-  const dimBoxes = dims.flatMap((d) => (d ? [d.box] : []));
+  const dimBoxes = dims.flatMap((d) => (d && (d.selected || !(phone && d.inner)) ? [d.box] : []));
   const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
   const rugBoxes = furnitureBoxes(layout.furniture.filter((f) => f.kind === 'rug'), view, furnitureSize, true);
-  // Phones show the area only in the panel (app.css hides it there too).
-  const labelLines: 1 | 2 = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches ? 1 : 2;
+  const labelLines: 1 | 2 = phone ? 1 : 2;
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
@@ -839,7 +842,7 @@ export function PlanCanvas(p: Props) {
   }
   // A wall length shows unless a room name or a selection says otherwise (the same rules as drawn below).
   const dimShown = (d: NonNullable<(typeof dims)[number]>) =>
-    (d.selected || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && !(sel?.type === 'opening' && sel.wall === d.i);
+    (d.selected || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && (d.selected || !(phone && d.inner)) && !(sel?.type === 'opening' && sel.wall === d.i);
   const shownDimBoxes = dims.flatMap((d) => (d && dimShown(d) ? [d.box] : []));
 
   // A selected door or window: its width, and the gap to each corner, on the side of its wall where they

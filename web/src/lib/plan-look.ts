@@ -467,6 +467,12 @@ export function outsideSide(l: HomeLayout, w: Wall, o: Pick<Opening, 'at'>): -1 
   return left ? -1 : 1;
 }
 
+/** A wall inside the home: a room on both sides at its middle. */
+export function innerWall(l: HomeLayout, w: Wall): boolean {
+  const [left, right] = sides(l, w, wallLength(w) / 2);
+  return left && right;
+}
+
 /** Front doors: doors with a room on one side only. */
 export function frontDoors(l: HomeLayout): { wall: number; index: number; out: -1 | 1 }[] {
   const out: { wall: number; index: number; out: -1 | 1 }[] = [];

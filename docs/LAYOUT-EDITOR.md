@@ -106,7 +106,8 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   Tiles each have their own tone and grout about 10 % darker. Each texture is made once per floor and
   zoom step and then reused, so moving and zooming stay smooth.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
-  **Windows** are pale panes inside the wall between two hairline frames, quieter than the wall. **Doors** are gaps with the door and its swing; a
+  **Windows** are a pale glass pane inside the wall, the wall's two faces as hairline frames and a
+  mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
   door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
 - **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
   Each outside window that faces it throws a sunlit patch 2.6 m along the light, fading as it goes, with
@@ -120,12 +121,14 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   and to the right, longer for taller pieces; a rug only a faint edge. The demo's table has four chairs. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
 - **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
-  where the room has some, with the area under them. Phones show smaller names and no area line.
-  A wall length that would sit on furniture moves to the other side of its wall.
+  where the room has some (clear of furniture and rugs, then of the standing furniture), with the
+  area under them. Phones show smaller names and no area line, and the length of a wall inside the
+  home only while that wall is selected; outside lengths always show. A wall length that would sit
+  on furniture moves to the other side of its wall.
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
-- **Lamps** keep their symbols, each with a crisp soft edge; a linked lamp has a warm pool of light
-  round it. Selection,
-  handles and lengths get a dark edge or a light halo for the same reason.
+- **Lamps** keep their symbols, each with a soft dark edge so they read on a light floor; a linked
+  lamp has a warm pool of light round it. Selection, handles and lengths get a dark edge or a light
+  halo for the same reason.
 - **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image
   is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.
 

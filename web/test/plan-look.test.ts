@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import { FURNITURE_CATALOG } from '../src/lib/catalog';
 import {
-  DRAWN_KINDS, floorAngle, homePlankAngle, frontDoors, furnitureSymbol, gridShown, hasDrawing, outsideSide, pickBackdrop,
+  DRAWN_KINDS, floorAngle, homePlankAngle, frontDoors, furnitureSymbol, gridShown, hasDrawing, innerWall, outsideSide, pickBackdrop,
   PLANK, plankAngle, plankLayout, seeded, SYMBOL_DETAIL_PX, TEXTURE_MAX_PX, textureKey, texturePpm, TILE_M, zoomBucket,
   type SymbolShape,
 } from '../src/lib/plan-look';
@@ -157,6 +157,12 @@ describe('doors', () => {
   });
   it('marks only doors in outside walls as front doors', () => {
     expect(frontDoors(twoRooms())).toEqual([{ wall: 2, index: 0, out: -1 }]);
+  });
+  it('knows a wall inside the home from an outside wall or a wall with no rooms yet', () => {
+    const l = twoRooms();
+    expect(innerWall(l, l.walls[1]!)).toBe(true);
+    expect(innerWall(l, l.walls[0]!)).toBe(false);
+    expect(innerWall({ ...l, rooms: [] }, l.walls[1]!)).toBe(false);
   });
 });
 
