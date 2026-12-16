@@ -127,10 +127,13 @@ service role, so a change merged to `main` could use whatever the boundary allow
 
 Every push to `main` (or a manual run of the **Deploy** workflow) does, in order:
 
-1. **check**: the same Check workflow pull requests run (`ci.yml`, called as a reusable workflow): web
-   typecheck and unit tests, the Playwright browser tests at iPhone 17, MacBook Pro 14"/16" and 32",
-   API `ruff check`, `ruff format --check`, mypy and pytest, the script tests, and offline Terraform
-   checks. If anything fails, nothing deploys.
+1. **check**: the Check workflow pull requests run (`ci.yml`, called as a reusable workflow): web
+   typecheck and unit tests, API `ruff check`, `ruff format --check`, mypy and pytest, the script tests,
+   offline Terraform checks, and `cargo check` and `cargo test` for the desktop app. If anything fails,
+   nothing deploys. The Playwright browser tests (iPhone 17, MacBook Pro 14"/16" and 32") run on the
+   pull request, not here: `main` is protected with `check` required and strict, so the exact code being
+   deployed already passed them. A manual run of **Deploy** does not run them either, so only start one
+   on a `main` that came through a pull request.
 2. **build**: packages the API (`api/build.sh`) and builds `web/`, with no AWS access.
 3. **deploy**: in the `production` environment, assumes `home-app-github-deploy` through GitHub OIDC,
    runs `terraform apply` in `infra/`, uploads the app to S3, writes `/config.json` and invalidates

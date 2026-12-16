@@ -102,6 +102,8 @@ def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReade
     site = site_of(svc)
     if site is None:
         return Outcome("no_site")
+    if svc.tokens.load() is None:
+        return Outcome("no_hue")  # not linked: no lease, no weather, no Hue (docs/DAYLIGHT.md)
     if not store.take_lease():
         return Outcome("busy")
     state = store.get_state()

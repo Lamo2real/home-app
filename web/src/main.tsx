@@ -98,7 +98,7 @@ function Gate({ auth }: { auth: Auth | null }) {
   }
   if (status === 'error') {
     return (
-      <Splash title="Can't reach your home right now" text={message ?? 'Something went wrong.'}>
+      <Splash title="Can't reach your home right now" text={message ?? 'Something went wrong. Try again.'}>
         <button className="btn primary large" onClick={() => { void store.retry(); }}>Try again</button>
       </Splash>
     );
