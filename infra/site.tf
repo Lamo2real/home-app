@@ -123,13 +123,15 @@ locals {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'", # inline style attributes from the UI framework
-    # The home's map (Settings → Sun and weather) and the kept floor-plan underlay (presigned GET, plain <img>).
-    "img-src 'self' data: blob: https://tile.openstreetmap.org ${local.import_endpoint}",
+    # The home's map (Settings → Sun and weather), the photo from above under the building (Esri World Imagery,
+    # docs/BUILDING.md) and the kept floor-plan underlay (presigned GET, plain <img>).
+    "img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com ${local.import_endpoint}",
     "font-src 'self' data:",
     # In-app sign-in, the home's address search (Nominatim, only when the owner searches), and Get the
     # app asking GitHub whether the desktop download exists yet (docs/DESKTOP-APP.md), and the layout
-    # import's presigned uploads to its own bucket (docs/LAYOUT-IMPORT.md).
-    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com ${local.import_endpoint}",
+    # import's presigned uploads to its own bucket (docs/LAYOUT-IMPORT.md), and the building outlines around the
+    # home (Overpass, only when the owner presses Find my building; docs/BUILDING.md).
+    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://overpass-api.de ${local.import_endpoint}",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",
