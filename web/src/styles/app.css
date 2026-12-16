@@ -1510,8 +1510,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .daylight-room:hover { border-color: var(--line-strong); }
 .daylight-room[aria-checked='true'] .switch { background: var(--accent); }
 .daylight-room[aria-checked='true'] .switch::after { transform: translateX(20px); }
-.daylight-seg { height: auto; width: 100%; max-width: 420px; background: var(--bg-raised); border: 1px solid var(--line); }
-.daylight-seg .seg { flex: 1; min-height: var(--tap); }
+.choice-seg { height: auto; width: 100%; max-width: 420px; background: var(--bg-raised); border: 1px solid var(--line); }
+.choice-seg .seg { flex: 1; min-height: var(--tap); }
 .sound-toggle:disabled { opacity: 0.6; }
 
 .sound-more { display: grid; gap: 10px; transition: opacity 0.15s; }
@@ -2089,3 +2089,31 @@ input, textarea { caret-color: var(--accent); }
 }
 .walk-stick:not([data-held='true']) .walk-knob { transition: transform 0.22s var(--ease-glide, ease); }
 .walk-stick[data-held='true'] .walk-knob { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* ---------- Your building (docs/BUILDING.md, docs/drawings/building.html UI-BD-001) ---------- */
+/* B1: the Your home button over the glowing floor: a 48 px target, the accent pill inside it. */
+.building-home .room-tag-pill { font-size: var(--fs-s); color: var(--accent-ink); background: var(--accent); border-color: transparent; padding: 6px 14px; }
+.building-home:hover .room-tag-pill { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
+.chip.go-inside { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+/* B2: the credits the photo and the outline ask for, small and quiet, above the scene bar. */
+.building-credit {
+  position: absolute; left: var(--gutter); bottom: calc(var(--above-scenes) + 4px); z-index: 5; margin: 0;
+  font-size: 11px; color: var(--text-3); pointer-events: none; max-width: calc(100% - 2 * var(--gutter));
+}
+@media (max-width: 479px) { .building-credit { left: var(--gutter-p); } }
+/* B3: Settings → Your building. Steppers and the move pad use 48 px square buttons (rule 5). */
+.bset { margin-top: 16px; }
+.bset .section-title + * { margin-top: 10px; }
+.bset .section-title:not(:first-child) { margin-top: 20px; }
+.bset .btn.icon { width: 48px; min-width: 48px; padding: 0; }
+.bset-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.bset-list .loc-result[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bset-stepper { display: grid; gap: 6px; margin-top: 14px; }
+.bset-stepper-row { display: flex; align-items: center; gap: 12px; }
+.bset-value { min-width: 11ch; text-align: center; font-size: var(--fs-m); font-weight: 600; }
+.bset-pad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 6px; margin-top: 12px; }
+.bset-pad > :nth-child(1) { grid-area: 1 / 2; }
+.bset-pad > :nth-child(2) { grid-area: 2 / 1; }
+.bset-pad > :nth-child(3) { grid-area: 2 / 3; }
+.bset-pad > :nth-child(4) { grid-area: 3 / 2; }
+.bmap .bmap-home { touch-action: none; }

@@ -127,7 +127,7 @@ export function DaylightSettingsCard() {
           </ul>
 
           <H2 className="set-label" id={`${id}-bright`}>How bright when it is dark?</H2>
-          <div className="segmented daylight-seg" role="group" aria-labelledby={`${id}-bright`}>
+          <div className="segmented choice-seg" role="group" aria-labelledby={`${id}-bright`}>
             {BRIGHTNESS_CHOICES.map((c) => (
               <button
                 key={c.value} type="button" className="seg" aria-pressed={brightnessChoice(settings.brightness) === c.value}

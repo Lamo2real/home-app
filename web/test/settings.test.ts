@@ -17,10 +17,10 @@ import { FakeHue } from './fake-provider';
 const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
-  it('has the six rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Get the app', 'Me', 'Help']);
+  it('has the seven rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
-      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/app', '/settings/me', '/settings/help'],
+      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/me', '/settings/help'],
     );
   });
 
@@ -45,8 +45,8 @@ describe('Settings routes', () => {
   });
 
   it('hides Get the app once Lumen is installed', () => {
-    expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'app', 'me', 'help']);
-    expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'me', 'help']);
+    expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'building', 'app', 'me', 'help']);
+    expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'building', 'me', 'help']);
   });
 
   it('lands a return from Philips on My lights, keeping the query', () => {
@@ -215,14 +215,16 @@ describe('Settings list and screens', () => {
     await render(() => createElement(SettingsPage, { screen: null, email: 'me@example.com', onSignOut: () => {} }), await hueStore());
     expect(el.querySelector('h1')!.textContent).toBe('Settings');
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
-    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['My lights', 'My home', 'Sun and weather', 'Get the app', 'Me', 'Help']);
+    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
     expect(rows[0]!.textContent).toContain('Connected · 2 lights');
     expect(rows[0]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
     expect(rows[2]!.textContent).toContain('Not set up yet');
-    expect(rows[3]!.textContent).toMatch(/^Get the appPut Lumen on this/);
-    expect(rows[4]!.textContent).toContain('me@example.com');
-    expect(rows[5]!.textContent).toContain('Something not working?');
+    expect(rows[3]!.textContent).toBe('Your buildingNot chosen yet');
+    expect(rows[3]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
+    expect(rows[4]!.textContent).toMatch(/^Get the appPut Lumen on this/);
+    expect(rows[5]!.textContent).toContain('me@example.com');
+    expect(rows[6]!.textContent).toContain('Something not working?');
     await act(async () => rows[2]!.click());
     expect(location.pathname).toBe('/settings/sun');
   });
