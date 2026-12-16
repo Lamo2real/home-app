@@ -71,6 +71,8 @@ const DEMO_POLL_MS = 3000;
 const PENDING_POLL_MS = 1500;
 /** While Hue is busy, polls slow down: doubling from POLL_MS up to this. */
 const BUSY_POLL_MAX_MS = 60_000;
+/** The longest wait the API's `retryInSeconds` can ask for: its back-off ceiling, so a bad value can't stop polling. */
+const BUSY_HINT_MAX_MS = 5 * 60_000;
 /** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
 const BUSY_RETRY_FIRST_MS = 3000;
 const BUSY_RETRY_MAX_MS = 60_000;
@@ -79,6 +81,22 @@ const BUSY_RETRY_MAX_MS = 60_000;
 function isRateLimited(e: unknown): boolean {
   return e instanceof ProviderError && (e.code === 'hue_rate_limited' || e.status === 429);
 }
+
+/**
+ * What the boot screen and the toast say when loading the home failed: plain words, never a status
+ * number. The API's own messages are already plain sentences (CONTRACT.md §7); a gateway error with no
+ * body (`http_<status>`, hue-api.ts) and anything that is not a ProviderError get a sentence of ours.
+ */
+export function errorText(e: unknown): string {
+  if (!(e instanceof ProviderError)) return 'Something went wrong. Try again.';
+  if (e.code === 'hue_unavailable') return 'Your Hue Bridge isn’t answering. Check it has power and internet, then try again.';
+  if (e.code === 'internal_error' || (e.code.startsWith('http_') && e.status >= 500)) {
+    return 'Lumen isn’t answering right now. Try again in a moment.';
+  }
+  if (e.code.startsWith('http_')) return 'Something went wrong. Try again.';
+  return e.message || 'Something went wrong. Try again.';
+}
+
 /** localStorage key of the owner's sky choice: 'live', or the fixed mood picked (a TimeOfDay). */
 export const SKY_PREF_KEY = 'lumen.sky';
 /** After a failed weather fetch, try again this much later (ms). */
@@ -567,7 +585,7 @@ export class Store {
       else this.waitForHue();
       return;
     }
-    const message = e instanceof Error ? e.message : 'Something went wrong.';
+    const message = errorText(e);
     if (this.state.status === 'ready') this.set({ message });
     else this.set({ status: 'error', message });
   }
@@ -612,11 +630,14 @@ export class Store {
     }
   }
 
-  /** Hue is busy: poll half as often as last time (from POLL_MS, up to a minute), or when the API says. */
+  /**
+   * Hue is busy: poll half as often as last time (from POLL_MS, up to a minute), or when the API says
+   * it will next ask Hue, if that is later (CONTRACT.md v1.6), up to its 5-minute back-off.
+   */
   private slowDown(retryInSeconds?: number) {
     const doubled = this.busyPollMs ? this.busyPollMs * 2 : POLL_MS * 2;
-    const hint = retryInSeconds && retryInSeconds > 0 ? retryInSeconds * 1000 : 0;
-    this.busyPollMs = Math.min(Math.max(doubled, hint), BUSY_POLL_MAX_MS);
+    const hint = retryInSeconds && retryInSeconds > 0 ? Math.min(retryInSeconds * 1000, BUSY_HINT_MAX_MS) : 0;
+    this.busyPollMs = Math.max(Math.min(doubled, BUSY_POLL_MAX_MS), hint);
   }
 
   private reconcile(home: HomeState) {
