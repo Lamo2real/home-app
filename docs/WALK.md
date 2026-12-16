@@ -31,7 +31,10 @@ that room. Walking is not offered while arranging (Move), and not on a home with
   a TV on the wall, a shelf or a mirror is not in the way). You may walk into the next room through a door; the
   top bar then names the room you are in.
 - Looking up or down stops 80° from level.
-- The scene bar stays, so you can try every scene from where you stand.
+- The scene bar stays, so you can try every scene from where you stand. In a room no Hue room is linked to, it
+  stays too, with a short note that its scenes change the whole home.
+- The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
+  lamp is not switched (the error sound plays), the same as in the light panel.
 - The view is wider when you walk in (70° instead of 32°), the walls are full height (no dollhouse cut), and the
   rooms get a ceiling that the lamps light.
 

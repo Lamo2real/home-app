@@ -1,6 +1,6 @@
 """Views out of the windows (docs/WINDOW-VIEWS.md): keep, replace and delete the six views of a window, the JPEG
 checks, the list the 3D view reads, and what happens to the views of a window taken out of the layout. AWS is moto
-and every picture is generated (tests/test_images.py)."""
+and every picture is generated (tests/helpers.py)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ import pytest
 
 from home_api.services import Services
 from tests.conftest import USER, call, event
-from tests.test_images import photo
-from tests.test_import import make_jpeg, new_scan, upload
+from tests.helpers import header_jpeg, new_scan, photo, upload
 
 WINDOW = "win-1"
 BASE = f"/api/import/windows/{WINDOW}/views"
@@ -82,7 +81,7 @@ def test_a_bad_picture_is_refused_and_nothing_is_kept(svc: Services) -> None:
         ("p_00000000000000aa", 404, "no_photo"),
         (upload(svc, scan_id, "photo", photo(640, 480, exif=True)), 400, "not_jpeg"),
         (upload(svc, scan_id, "photo", photo(2100, 1000)), 400, "not_jpeg"),
-        (upload(svc, scan_id, "photo", make_jpeg(800, 600)), 400, "not_jpeg"),  # a header and nothing to decode
+        (upload(svc, scan_id, "photo", header_jpeg(800, 600)), 400, "not_jpeg"),  # a header and nothing to decode
     ]
     for photo_id, code, err in cases:
         status, out, _ = call(

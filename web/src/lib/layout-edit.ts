@@ -1123,7 +1123,45 @@ function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
   return next;
 }
 
-/** Where a wall light near a plan point mounts, and the rotation that faces it into the room (ui/plan/lamps.tsx `wallMount`). */
+/** Where a wall light mounts: a point on a wall face, the rotation that faces it away from the wall, and the wall's index. */
+export type WallMount = { at: Point; rotation: number; wall: number };
+
+/**
+ * Where a wall light near `p` mounts (docs/LIGHT-TYPES.md "In the Plan"): on a face of the nearest
+ * wall, facing into the room. The face is the one with a room in front of it; on an inner wall,
+ * with rooms on both sides, it is the face on `p`'s side, and so it is when neither face has a
+ * room. So a tap on an outside wall never puts the lamp outdoors, whichever side of the wall's
+ * centre line it landed. `snapAlong` rounds the distance along the wall. Null when there are no walls.
+ *
+ * The rotation is the one whose facing direction on the plan, (sin θ, cos θ), points away from the
+ * wall (ui/plan/lamps.tsx `facing`), to a tenth of a degree.
+ */
+export function wallMount(l: HomeLayout, p: Point, snapAlong: (m: number) => number = (m) => m): WallMount | null {
+  let best: { wall: number; along: number; d: number } | null = null;
+  l.walls.forEach((w, i) => {
+    const len = wallLength(w);
+    if (len < 0.1) return;
+    const t = Math.min(len, Math.max(0, projectOnWall(w, p)));
+    const d = distance(p, pointOnWall(w, t));
+    if (!best || d < best.d) best = { wall: i, along: t, d };
+  });
+  if (!best) return null;
+  const { wall, along: t0 } = best as { wall: number; along: number; d: number };
+  const w = l.walls[wall]!;
+  const len = wallLength(w);
+  const foot = pointOnWall(w, Math.min(len, Math.max(0, snapAlong(t0))));
+  const n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
+  const half = (w.thickness ?? WALL_DEFAULTS.thickness) / 2;
+  // A centimetre past the face, so a room drawn to the face itself still counts as in front of it.
+  const hasRoom = (s: number) => roomAt(l, [foot[0] + n[0] * s * (half + 0.01), foot[1] + n[1] * s * (half + 0.01)]) !== null;
+  const clicked = (p[0] - foot[0]) * n[0] + (p[1] - foot[1]) * n[1] < 0 ? -1 : 1;
+  const side = hasRoom(clicked) || !hasRoom(-clicked) ? clicked : -clicked;
+  const out: Point = [n[0] * side, n[1] * side];
+  const rotation = normalizeDegrees(Math.round((Math.atan2(out[0], out[1]) * 1800) / Math.PI) / 10);
+  return { at: [r6(foot[0] + out[0] * half), r6(foot[1] + out[1] * half)], rotation, wall };
+}
+
+/** How a lamp turned into a wall light finds its place: `wallMount`, or a stand-in for it. */
 type WallMounter = (l: HomeLayout, p: Point) => { at: Point; rotation: number } | null;
 
 /**

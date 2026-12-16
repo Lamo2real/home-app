@@ -140,7 +140,7 @@ export function Stage({ visible }: { visible: boolean }) {
           else if (room) store.setFocusRoom(room);
         });
         h.on('move', (e) => {
-          if (e.kind === 'fixture') store.moveFixture(e.id, e.position, e.roomId ?? undefined);
+          if (e.kind === 'fixture') store.moveFixture(e.id, e.position);
           else store.editLayout((l) => moveFurniture(l, e.id, [e.position[0], e.position[2]]));
         });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
@@ -282,13 +282,15 @@ export function Stage({ visible }: { visible: boolean }) {
   const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
+  // Walking keeps the scene bar (docs/WALK.md); in an unlinked room its scenes change the whole home.
+  const scenesHere = !unlinkedFocus || !!walking;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
-  const barShown = !selectedLight && !editMode && !notLinked && !noLamps && !unlinkedFocus;
+  const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
   const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
-  const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on && aimView.light.reachable } : null;
+  const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
@@ -430,7 +432,9 @@ export function Stage({ visible }: { visible: boolean }) {
                 <button className="btn small primary" onClick={() => store.setEditMode(false)} aria-label="Stop arranging">Done</button>
               </p>
             )
-          ) : notLinked || walking ? null : unlinkedFocus ? (
+          ) : notLinked ? null : walking ? (
+            unlinkedFocus && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
+          ) : unlinkedFocus ? (
             <p className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
               <button className="scope-link" onClick={() => store.setFocusRoom(null)}>use the whole home</button>
@@ -475,7 +479,7 @@ export function Stage({ visible }: { visible: boolean }) {
               </div>
             </div>
           )}
-          {!editMode && !notLinked && !noLamps && !unlinkedFocus && (
+          {!editMode && !notLinked && !noLamps && scenesHere && (
             <nav className="scenebar glass" aria-label="Scenes" ref={sceneRef}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} style={{ ['--sw' as string]: scenes.find((s) => s.id === active)?.swatch }} />
               {scenes.map((s) => (

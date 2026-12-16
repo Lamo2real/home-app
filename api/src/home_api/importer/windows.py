@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING, Any
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import images, limits, photos
-from home_api.importer.rooms import ROOM_ID, check_source
+from home_api.importer.rooms import check_source
 from home_api.log import logger
-from home_api.models import AllWindowViewsOut, WindowViewAngle, WindowViewOut, WindowViewsOut, WindowViewTime
+from home_api.models import ID_RE, AllWindowViewsOut, WindowViewAngle, WindowViewOut, WindowViewsOut, WindowViewTime
 
 if TYPE_CHECKING:
     from home_api.services import Services
@@ -32,7 +32,7 @@ NOT_THERE = "That photo is not there any more."
 
 
 def check_window_id(window_id: str) -> None:
-    if not ROOM_ID.match(window_id):
+    if not ID_RE.match(window_id):
         raise ApiError(400, "invalid_request", "That window id cannot keep photos.")
 
 

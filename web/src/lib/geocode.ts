@@ -137,8 +137,9 @@ export function uiLang(): string {
   return 'en';
 }
 
-/** What to tell the owner when the search failed. */
-export function searchErrorText(e: unknown): string {
+/** What to tell the owner when the search failed. `hasMap`: a map with a pin is on screen to drag instead. */
+export function searchErrorText(e: unknown, hasMap: boolean): string {
   if (e instanceof SearchError && e.kind === 'offline') return 'You seem to be offline. Connect to the internet and search again.';
-  return 'The map search isn’t answering right now. Wait a moment and try again, or drag the pin on the map.';
+  const instead = hasMap ? 'drag the pin on the map' : 'type the two numbers below';
+  return `The map search isn’t answering right now. Wait a moment and try again, or ${instead}.`;
 }

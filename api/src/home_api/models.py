@@ -8,6 +8,7 @@ Outputs built by the backend (HomeState) are TypedDicts so `null` and missing st
 from __future__ import annotations
 
 import math
+import re
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -25,6 +26,13 @@ Mirek = Annotated[int, Field(ge=153, le=500)]
 Unit = Annotated[float, Field(ge=0, le=1)]
 
 
+# Ids that become part of a Hue URL, a DynamoDB key or an S3 key (a scene, a Hue light or room, a room that keeps
+# photos: docs/ROOM-PHOTOS.md): 1 to 64 letters, digits, `_` and `-`.
+ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+ID_RE = re.compile(ID_PATTERN)
+Id = Annotated[str, Field(pattern=ID_PATTERN)]
+
+
 class _In(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="allow")
 
@@ -38,7 +46,7 @@ class XY(_In):
 class Target(_In):
     model_config = ConfigDict(extra="ignore")
     type: Literal["light", "grouped_light"]
-    id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+    id: Id
 
 
 class LightCommand(_In):
@@ -91,7 +99,7 @@ def _never_built_in(built_in: bool) -> bool:
 
 
 class AppScene(_In):
-    id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+    id: Id
     name: Annotated[str, AfterValidator(_mode_name)]
     built_in: Annotated[bool, AfterValidator(_never_built_in)]
     swatch: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{3,8}$")]
@@ -125,15 +133,13 @@ LayoutName = Annotated[str, Field(max_length=80)]
 Point2 = tuple[Coord, Coord]
 Point3 = tuple[Coord, Coord, Coord]
 
-# v1.9 (docs/ROOM-PHOTOS.md): only a room whose id matches this can keep photos (its id is part of an S3 key).
-ROOM_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 RoomShotKind = Literal["doorway", "corner", "closeup", "wall", "ceiling", "extra"]
 RoomPhotoSource = Literal["tour", "added", "missing"]
 RoomMissingKind = Literal["wall", "corner", "closeup", "ceiling", "floor", "window", "door", "object"]
 CheckStatus = Literal["matches", "different", "not_seen"]
 
 # v1.12 (docs/WINDOW-VIEWS.md): a window's id is part of an S3 key, like a room's.
-WindowId = Annotated[str, Field(pattern=ROOM_ID_PATTERN)]
+WindowId = Id
 WindowViewTime = Literal["day", "night"]
 WindowViewAngle = Literal["left", "front", "right"]
 
@@ -407,7 +413,6 @@ class CommandResult(TypedDict):
 
 
 # ---- /api/daylight (CONTRACT.md v1.7, docs/DAYLIGHT.md) -----------------------------------------------
-RoomId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 DaylightPhase = Literal["off", "no_site", "no_hue", "waiting", "following", "done", "too_light"]
 
 
@@ -415,7 +420,7 @@ class DaylightSettings(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     enabled: Annotated[bool, Field(strict=True)] = False
-    room_ids: Annotated[list[RoomId], Field(max_length=100)] | None = None
+    room_ids: Annotated[list[Id], Field(max_length=100)] | None = None
     brightness: Annotated[int, Field(ge=20, le=100, strict=True)] = 70
 
     def out(self) -> dict[str, Any]:

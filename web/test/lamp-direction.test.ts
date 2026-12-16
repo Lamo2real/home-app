@@ -6,8 +6,8 @@ import {
 } from '../src/engine/build';
 import { LayoutView } from '../src/engine/layout-view';
 import { lampKind } from '../src/lib/catalog';
-import { addFixture, changeFixtureKind } from '../src/lib/layout-edit';
-import { along, chandelierReach, facing, fixtureBounds, wallMount } from '../src/ui/plan/lamps';
+import { addFixture, changeFixtureKind, roomAt, validate, wallMount } from '../src/lib/layout-edit';
+import { along, chandelierReach, facing, fixtureBounds } from '../src/ui/plan/lamps';
 
 /*
  * The Plan and the 3D view must agree on which way `rotation` points (docs/LIGHT-TYPES.md): a
@@ -80,7 +80,7 @@ describe('Plan and 3D agree on rotation', () => {
   const walls: [string, Wall, [number, number], [number, number]][] = [
     // wall, a click on one side, the way into the room from it
     ['along x, clicked below', { a: [0, 0], b: [4, 0] }, [2, 1], [0, 1]],
-    ['along x, clicked above', { a: [0, 0], b: [4, 0] }, [2, -1], [0, -1]],
+    ['across the room, clicked above', { a: [0, 1.5], b: [4, 1.5] }, [2, 0.5], [0, -1]],
     ['along z, clicked left', { a: [4, 0], b: [4, 3] }, [3, 1.5], [-1, 0]],
     ['diagonal', { a: [0, 0], b: [3, 3] }, [2, 1], [Math.SQRT1_2, -Math.SQRT1_2]],
   ];
@@ -120,6 +120,24 @@ describe('Plan and 3D agree on rotation', () => {
     close([f.position[0], f.position[2]], [2, 0.06]);
     expect(f.position[1]).toBe(lampKind('wall').height);
     close(horizontal(sourceOffset(f)), [0, 1]);
+  });
+
+  it('a tap just outside an outside wall\'s centre line still mounts the light on the room side', () => {
+    const l = home([{ a: [0, 0], b: [4, 0], thickness: 0.2 }]);
+    for (const y of [-0.01, 0.01, -0.09]) {
+      const m = wallMount(l, [2, y])!;
+      close(m.at, [2, 0.1]);
+      close(facing(m.rotation), [0, 1], 3);
+      expect(roomAt(l, m.at)?.id).toBe('a');
+      const placed = addFixture(l, 'wall', m.at, { id: 'w', rotation: m.rotation });
+      expect(validate(placed).filter((w) => w.ref.type === 'fixture')).toEqual([]);
+    }
+  });
+
+  it('with no room on either side, the light goes on the face that was tapped', () => {
+    const l = home([{ a: [0, 10], b: [4, 10], thickness: 0.2 }]);
+    close(wallMount(l, [2, 9.99])!.at, [2, 9.9]);
+    close(wallMount(l, [2, 10.01])!.at, [2, 10.1]);
   });
 });
 

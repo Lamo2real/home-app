@@ -10,7 +10,7 @@ import {
   addOpeningFitted, addShade, changeFixtureKind, distance, DOOR_DEFAULTS, insertVertex, isRectRoom, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
   removeShade, removeVertex, renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureArms, setFixtureHeads,
   setFixtureHeight, setFixtureLength, setFixtureRotation, setFixtureTilt, setFurnitureElevation, updateShade,
-  setFurnitureKind, setOpeningEndGap, setOpeningStartGap, setOpeningWidthFit, setRoomEdgeLength, setWallAngle, setWallLengthKeep, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, WALL_DEFAULTS,
+  setFurnitureKind, setOpeningEndGap, setOpeningStartGap, setOpeningWidthFit, setRoomEdgeLength, setWallAngle, setWallLengthKeep, updateOpening, updateRoom, updateWall, wallAngle, wallJoints, wallLength, wallMount, WALL_DEFAULTS,
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type WallKeep,
 } from '../../lib/layout-edit';
 import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/room-photos';
@@ -22,7 +22,7 @@ import { navigate } from '../context';
 import { OwnPlanControls } from '../import/OwnPlanControls';
 import { CmField, DegField, IntField, NorthField, SelectField, TextField, type CommitOpts } from './fields';
 import { toolHelpText, useTouch } from './input';
-import { LampIcon, wallMount } from './lamps';
+import { LampIcon } from './lamps';
 import type { Tool, ToolOptions } from './types';
 import { cm, fmtArea } from './viewport';
 
