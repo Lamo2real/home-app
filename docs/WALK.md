@@ -42,7 +42,10 @@ that room. Walking is not offered while arranging (Move), and not on a home with
   window) stops it at once. While a sheet or menu has the keyboard (the wall sheet, the time of day menu), moving
   the mouse turns nothing, so you can reach for it; a click on the view gives the mouse back. A press starts a drag
   as before; a click without moving still switches the lamp, or opens the wall, under the arrow.
-- The scene bar stays, so you can try every scene from where you stand.
+- The scene bar stays, so you can try every scene from where you stand. In a room no Hue room is linked to, it
+  stays too, with a short note that its scenes change the whole home.
+- The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
+  lamp is not switched (the error sound plays), the same as in the light panel.
 - The view is wider when you walk in (70° instead of 32°), the walls are full height (no dollhouse cut), and the
   rooms get a ceiling that the lamps light.
 

@@ -667,6 +667,20 @@ test('no scale on the plan: one line from the owner, and the same proposal is re
   expect(errors).toEqual([]);
 });
 
+test('the measuring line\'s ends are 48 px to the finger, also on a square plan that fills the height', async ({ page }) => {
+  await deployed(page, { planScale: false });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page, { w: 1400, h: 1400 }) });
+  await expect(page.getByRole('group', { name: 'Your floor plan with the measuring line' })).toBeVisible({ timeout: 20_000 });
+  const ends = page.locator('.imp-scale-hit');
+  await expect(ends).toHaveCount(2);
+  for (const end of await ends.all()) {
+    const box = (await end.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(47.5);
+    expect(box.height).toBeGreaterThanOrEqual(47.5);
+  }
+});
+
 test('a second plan with no scale on it starts fresh: nothing renamed or left out on the first carries over', async ({ page }) => {
   const errors = watchErrors(page);
   const api = await deployed(page, { planScale: [true, false] });

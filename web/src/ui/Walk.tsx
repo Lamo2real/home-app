@@ -25,8 +25,8 @@ const HINT_MS = 6000;
 
 export function WalkHud({ house, aim, coarse, stick }: {
   house: House | null;
-  /** The lamp under the dot: its name and whether it is on; null when none. */
-  aim: { name: string; on: boolean } | null;
+  /** The lamp under the dot: its name, whether it is (or is being turned) on, and whether Hue can reach it; null when none. */
+  aim: { name: string; on: boolean; reachable: boolean; pending: boolean } | null;
   coarse: boolean;
   /** The phone's stick shows (not while a wall's sheet covers its place). */
   stick: boolean;
@@ -50,7 +50,9 @@ export function WalkHud({ house, aim, coarse, stick }: {
         {aim && (
           <p className="walk-aim glass">
             <span className="walk-aim-name">{aim.name}</span>
-            <span className="walk-aim-state">{aim.on ? 'On' : 'Off'} · {coarse ? 'tap' : 'click'} to switch</span>
+            <span className="walk-aim-state">
+              {!aim.reachable ? 'Can’t reach this lamp' : aim.pending ? (aim.on ? 'Turning on…' : 'Turning off…') : `${aim.on ? 'On' : 'Off'} · ${coarse ? 'tap' : 'click'} to switch`}
+            </span>
           </p>
         )}
       </div>

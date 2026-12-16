@@ -343,7 +343,8 @@ p { margin: 0; text-wrap: pretty; }
 .empty-note-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .empty-note-actions .btn { margin-top: 6px; }
 .scope-note.wrap { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--radius-s); padding: 7px 12px; }
-.scope-note .scope-link { width: auto; height: auto; border-radius: 6px; padding: 2px 6px 2px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.scope-note .scope-link { position: relative; width: auto; height: auto; border-radius: 6px; padding: 2px 6px 2px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.scope-note .scope-link::before { content: ''; position: absolute; inset: -14px -4px; } /* 21 + 2·14 ≥ 48 touch area */
 .scope-note .scope-link:hover { background: none; color: var(--text); }
 .scenebar {
   display: flex; gap: 4px; padding: 5px; border-radius: 999px; max-width: 100%;
@@ -656,10 +657,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .auth-glow {
   position: absolute; left: 50%; top: -18vh; width: min(900px, 160vw); aspect-ratio: 1; transform: translateX(-50%);
   background: radial-gradient(closest-side, rgba(242, 179, 92, 0.22), rgba(242, 179, 92, 0.07) 45%, transparent 72%);
-  pointer-events: none; animation: auth-breathe 9s ease-in-out infinite alternate;
+  pointer-events: none; animation: fade 0.9s var(--ease-out); /* lit once, then still: nothing loops but the pending ring */
 }
-@keyframes auth-breathe { from { opacity: 0.82; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .auth-glow { animation: none; } }
 .auth-card { position: relative; width: min(380px, 100%); gap: 12px; }
 .auth-card .brand-mark { box-shadow: 0 0 0 1px var(--line-strong), 0 10px 40px -6px rgba(242, 179, 92, 0.45); }
 .auth-card .splash-text { margin-bottom: 14px; text-wrap: balance; }
@@ -887,8 +886,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .plan-drawing > span { flex: 1 1 auto; min-width: 0; line-height: 1.3; }
 .plan-drawing .btn { flex: none; }
 .plan-hint {
-  position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 4; max-width: min(440px, calc(100% - 32px));
-  padding: 9px 14px; border-radius: 14px; font-size: var(--fs-s); color: var(--text); text-align: center; animation: rise 0.2s var(--ease-out);
+  /* Centred by left/right + auto margins and faded in, so nothing moves under the pointer as it appears. */
+  position: absolute; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: 52px; z-index: 4; max-width: 440px;
+  padding: 9px 14px; border-radius: 14px; font-size: var(--fs-s); color: var(--text); text-align: center; animation: fade 0.2s var(--ease-out);
 }
 .plan-scale {
   position: absolute; left: calc(var(--plan-inset) + var(--safe-l)); bottom: var(--plan-inset); z-index: 3; display: flex; align-items: center; gap: 8px;
@@ -981,12 +981,13 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 
 .plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .plan-list-btn {
-  width: 100%; min-height: var(--tap); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+  /* The name is never cut: it takes what it needs (wrapping past 60 %), and the detail wraps in what is left. */
+  width: 100%; min-height: var(--tap); display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); align-items: center; gap: 4px 10px;
   padding: 8px 10px; border-radius: 10px; text-align: left; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s;
 }
-.plan-list-btn:has(> svg) { grid-template-columns: auto minmax(0, 1fr) auto; }
-.plan-list-btn > span:first-of-type { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plan-list-btn > span:last-of-type:not(:first-of-type) { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.plan-list-btn:has(> svg) { grid-template-columns: auto fit-content(60%) minmax(0, 1fr); }
+.plan-list-btn > span:first-of-type { font-weight: 500; overflow-wrap: anywhere; }
+.plan-list-btn > span:last-of-type:not(:first-of-type) { font-size: var(--fs-xs); color: var(--text-3); text-align: right; }
 .plan-list-btn > svg { color: var(--text-3); }
 .plan-list-btn[aria-pressed='true'] { background: var(--accent-soft); border-color: rgba(242, 179, 92, 0.45); }
 .plan-list-btn[aria-pressed='true'] > svg { color: var(--accent); }
