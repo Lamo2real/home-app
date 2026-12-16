@@ -55,13 +55,15 @@ resource "aws_iam_role_policy" "api" {
       {
         # Presigned PUT URLs are signed with this role, so it needs PutObject on scan files; reading checks
         # uploads and copies the plan to the underlay; deleting is the owner's "delete photos". Kept room photos
-        # (rooms/) are copied in from scans, get thumbnails, and move to gone/ when their room is deleted.
+        # (rooms/) are copied in from scans, get thumbnails, and move to gone/ when their room is deleted; window
+        # views (windows/, docs/WINDOW-VIEWS.md) the same.
         Sid    = "ImportFiles"
         Effect = "Allow"
         Action = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
         Resource = [
           "${aws_s3_bucket.import.arn}/scans/*", "${aws_s3_bucket.import.arn}/underlay/*",
           "${aws_s3_bucket.import.arn}/rooms/*", "${aws_s3_bucket.import.arn}/gone/*",
+          "${aws_s3_bucket.import.arn}/windows/*",
         ]
       },
       {
@@ -69,7 +71,7 @@ resource "aws_iam_role_policy" "api" {
         Effect    = "Allow"
         Action    = ["s3:ListBucket"]
         Resource  = aws_s3_bucket.import.arn
-        Condition = { StringLike = { "s3:prefix" = ["scans/*", "rooms/*", "gone/*"] } }
+        Condition = { StringLike = { "s3:prefix" = ["scans/*", "rooms/*", "gone/*", "windows/*"] } }
       },
       {
         Sid      = "StartImportJob"

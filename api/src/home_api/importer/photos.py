@@ -8,6 +8,9 @@ Keys:
 - `rooms/<roomId>/<fileId>.jpg`         a kept room photo, the bytes as uploaded; never expires
 - `rooms/<roomId>/<fileId>.t.jpg`       its 384 px thumbnail
 - `gone/<roomId>/...`                   the photos of a room taken out of the layout (1-day rule, `gone-1-day`)
+- `windows/<windowId>/<fileId>.jpg`     a window view (docs/WINDOW-VIEWS.md "Storage"), the bytes as uploaded;
+                                        never expires; `<fileId>.t.jpg` its thumbnail
+- `gone/windows/<windowId>/...`         the views of a window taken out of the layout (the same 1-day rule)
 
 The browser never gets AWS credentials: it gets presigned URLs, each for one key, one content type and one
 exact size, valid for a few minutes.
@@ -44,6 +47,10 @@ def room_key(room_id: str, file_id: str, place: Place = "rooms") -> str:
 
 def thumb_key(room_id: str, file_id: str, place: Place = "rooms") -> str:
     return f"{place}/{room_id}/{file_id}.t.jpg"
+
+
+def window_key(window_id: str, file_id: str, gone: bool = False, thumb: bool = False) -> str:
+    return f"{'gone/' if gone else ''}windows/{window_id}/{file_id}{'.t' if thumb else ''}.jpg"
 
 
 class PhotoBucket:
