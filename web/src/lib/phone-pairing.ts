@@ -8,12 +8,11 @@
  */
 import qrcode from 'qrcode-generator';
 import type { LayoutRoom, RoomArchetype, Wall } from '../../../shared/contract';
-import { ProviderError, type Provider } from '../providers/types';
-import { blobBytes } from './import-image';
-import type { ApiCaller, UploadTicket } from './layoutImport';
+import { errorCode, NETWORK_TEXT, networkError, ProviderError, shortMessage, type Provider } from '../providers/types';
+import { putTicket, type ApiCaller, type UploadTicket } from './layoutImport';
 import { detectPlatform, type UAData } from './install';
 import type { RoomShots, Shot } from './shot-planner';
-import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
+import { API_TIMEOUT_MS, timed } from './timeout';
 
 // ---------- what goes to the phone ----------
 
@@ -201,7 +200,7 @@ export function createSnapApi(
         referrerPolicy: 'no-referrer',
       });
     } catch {
-      throw new ProviderError('network', 'No connection. Check your internet and try again.');
+      throw networkError();
     }
     const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
     if (!res.ok && res.status === 429 && !data?.error?.code) throw new ProviderError('busy', BUSY_TEXT, 429);
@@ -212,16 +211,7 @@ export function createSnapApi(
     session: () => post<SnapSession>('session'),
     async sendPhoto(blob, at) {
       const { upload } = await post<{ upload: UploadTicket }>('uploads', { bytes: blob.size });
-      const bytes = await blobBytes(blob);
-      const res = await timed(PUT_TIMEOUT_MS, async (signal) => {
-        try {
-          // Bytes, not a Blob: the exact size is part of the signature.
-          return await f(upload.url, { method: 'PUT', headers: upload.headers, body: bytes as BodyInit, signal });
-        } catch {
-          throw new ProviderError('network', 'No connection. Check your internet and try again.');
-        }
-      });
-      if (!res.ok) throw new ProviderError('upload_failed', 'The photo did not upload. Try again.', res.status);
+      await putTicket(f, upload, blob, 'The photo did not upload. Try again.');
       await post('photos', { photoId: upload.photoId, room: at.room, shot: at.shot });
       return upload.photoId;
     },
@@ -255,22 +245,21 @@ const BUSY_TEXT = 'Too many people are sending right now. Wait a moment and try 
 
 /** One plain sentence for a phone-camera error. */
 export function snapErrorText(e: unknown): string {
-  switch ((e as { code?: string } | null)?.code) {
+  switch (errorCode(e)) {
     case 'no_pairing':
     case 'pairing_expired': return CODE_GONE_TEXT;
     case 'timeout': return 'That took too long. Check your internet and try again.';
     case 'pairing_busy': return 'That is a lot of tries. Scan the new code on your computer.';
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'not_jpeg': return 'That photo could not be used. Take it again.';
-    case 'network': return 'No connection. Check your internet and try again.';
+    case 'network': return NETWORK_TEXT;
     case 'busy': return BUSY_TEXT;
     default: {
       if ((e as { status?: number } | null)?.status === 429) return BUSY_TEXT;
-      const msg = (e as { message?: string } | null)?.message;
-      return msg && msg.length < 160 ? msg : 'Something went wrong. Try again.';
+      return shortMessage(e);
     }
   }
 }
 
 /** True when the phone cannot go on with this code at all (a new code from the computer is needed). */
-export const codeIsGone = (e: unknown) => ['no_pairing', 'pairing_expired', 'pairing_busy'].includes((e as { code?: string } | null)?.code ?? '');
+export const codeIsGone = (e: unknown) => ['no_pairing', 'pairing_expired', 'pairing_busy'].includes(errorCode(e) ?? '');

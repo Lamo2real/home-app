@@ -9,10 +9,11 @@ import { cmPerPx, defaultLine, lineFromPlan, pageForRead, parseCm, rescalePlan, 
 import { CmField } from '../plan/fields';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
-  hasCode, importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
+  importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
   type ImportInfo, type Job, type KeepPhoto, type PlanResult, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
 import { openingRefs, roomReadBody, type OpeningRef } from '../../lib/room-check';
+import { errorCode, hasCode } from '../../providers/types';
 import { keepFromTour } from '../../lib/room-photos';
 import { MAX_SHOTS_PER_ROOM, PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
@@ -305,7 +306,7 @@ export function ImportPage() {
         toScale(pic, job.result, started.id);
       }
     } catch (e) {
-      const code = (e as { code?: string } | null)?.code;
+      const code = errorCode(e);
       if (code === 'cancelled') return;
       // This scan has had all its plan reads or plan pictures: the next try starts a fresh scan.
       if (code === 'plan_read_limit' || code === 'plan_limit') scans?.forget(scans.peek());
@@ -400,7 +401,7 @@ export function ImportPage() {
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
       setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result!, jobId: job.id } }));
     })().catch((e) => {
-      const code = (e as { code?: string } | null)?.code;
+      const code = errorCode(e);
       // Gone (its photos went with it) or out of room reads: the next photos and rooms go on a new scan.
       if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId());
       if (code === 'daily_limit') usedUpReads();

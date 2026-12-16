@@ -10,10 +10,11 @@ import { createPortal } from 'react-dom';
 import type { HomeLayout, LayoutRoom } from '../../../../shared/contract';
 import { reencodeImage } from '../../lib/import-image';
 import {
-  hasCode, importErrorText, isNoScan, scanKeeper, type ImportApi, type KeepPhoto, type RoomMissingPhoto, type RoomPhoto, type RoomPhotos,
+  importErrorText, isNoScan, scanKeeper, type ImportApi, type KeepPhoto, type RoomMissingPhoto, type RoomPhoto, type RoomPhotos,
 } from '../../lib/layoutImport';
 import { browserWantsPhone, pairingApiFor, phoneTourBody, snapUrl, type PairingApi, type PairingView } from '../../lib/phone-pairing';
 import { keepForAsk, rememberRoomPhotos, shotInfo } from '../../lib/room-photos';
+import { hasCode } from '../../providers/types';
 import { againShot, extraShot, missingShot, type Shot } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { useAppStore } from '../context';

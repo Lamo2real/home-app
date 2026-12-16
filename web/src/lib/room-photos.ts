@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ImportInfo, KeepPhoto, RoomLastRead, RoomPhoto, RoomPhotos, RoomShotInfo } from './layoutImport';
-import { outOfReadsText } from './layoutImport';
+import { NO_PHOTOS_TEXT, outOfReadsText, PHOTOS_PER_ROOM, READS_PER_ROOM_PER_DAY, ROOM_BUSY_TEXT } from './layoutImport';
 import type { Wall } from '../../../shared/contract';
 import { distanceToWall, WALL_DEFAULTS, type Point } from './layout-edit';
 import { cutText, type Shot } from './shot-planner';
@@ -21,10 +21,6 @@ export function photosRoomId(search: string): string | null {
   return new URLSearchParams(search).get('room')?.trim() || null;
 }
 
-/** The most kept photos of one room, and in one read, when the API has not said. */
-export const PHOTOS_PER_ROOM = 150;
-/** The most reads of one room a day, when the API has not said. */
-export const READS_PER_ROOM_PER_DAY = 6;
 /** The longest "take this photo" text the API keeps with a photo. */
 export const ASK_CHARS = 160;
 /** At or above this Lumen is sure (the review's "sure" line, docs/ROOM-PHOTOS.md). */
@@ -105,8 +101,8 @@ export const readsLeft = (info: ImportInfo | null) => (info ? Math.max(0, info.l
 export function readState(rp: Pick<RoomPhotos, 'photos' | 'reading' | 'readsToday' | 'limits'> | null, info: ImportInfo | null): { can: boolean; why: string | null; left: number } {
   const left = readsLeft(info);
   const no = (why: string) => ({ can: false, why, left });
-  if (!rp || !rp.photos.length) return no('This room has no photos yet. Take some first.');
-  if (rp.reading) return no('Lumen is reading this room now. Wait for it to finish.');
+  if (!rp || !rp.photos.length) return no(NO_PHOTOS_TEXT);
+  if (rp.reading) return no(ROOM_BUSY_TEXT);
   if (!info) return no('Checking…');
   if (!info.aiConnected) return no("The AI isn't switched on in AWS yet.");
   if (left <= 0) return no(outOfReadsText(info.aiReadsResetAt));

@@ -39,3 +39,21 @@ export class ProviderError extends Error {
     super(message);
   }
 }
+
+/** The sentence for a call that could not reach the network at all. */
+export const NETWORK_TEXT = 'No connection. Check your internet and try again.';
+export const networkError = () => new ProviderError('network', NETWORK_TEXT);
+
+/** The error's `code`, from a ProviderError or anything shaped like one. */
+export const errorCode = (e: unknown): string | undefined => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+};
+/** True when `e` is an API error with this code. */
+export const hasCode = (e: unknown, code: string) => errorCode(e) === code;
+
+/** The error's own sentence when it is short enough to show, else `fallback`. */
+export function shortMessage(e: unknown, fallback = 'Something went wrong. Try again.'): string {
+  const msg = (e as { message?: unknown } | null)?.message;
+  return typeof msg === 'string' && msg && msg.length < 160 ? msg : fallback;
+}

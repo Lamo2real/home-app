@@ -1,4 +1,5 @@
 import type { RuntimeConfig } from '../../../shared/contract';
+import { NETWORK_TEXT } from '../providers/types';
 
 /**
  * Sign-in inside the app, talking to the Cognito user pool API directly (no hosted page).
@@ -36,7 +37,7 @@ const MESSAGES: Record<string, string> = {
   UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
   SessionExpired: 'That took too long. Sign in again.',
   InvalidParameterException: 'Check the details and try again.',
-  network: 'No connection. Check your internet and try again.',
+  network: NETWORK_TEXT,
 };
 
 /** Refresh failures that mean the session is really over (revoked, expired, user gone). */

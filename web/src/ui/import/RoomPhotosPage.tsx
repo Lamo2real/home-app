@@ -7,10 +7,10 @@ import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CircleAlert, Info,
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { HomeLayout } from '../../../../shared/contract';
-import { importApiFor, importErrorText, type ImportApi, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
+import { importApiFor, importErrorText, PHOTOS_PER_ROOM, type ImportApi, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
 import { roomReadBody } from '../../lib/room-check';
 import {
-  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, partialReadWords, PHOTOS_PER_ROOM, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
+  askAnswered, confidenceWords, forgetRoomPhotos, newSinceRead, partialReadWords, photosLine, photosRoomId, photoWords, readState, rememberRoomPhotos, roomPhotosSupported, timeAgo,
 } from '../../lib/room-photos';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';

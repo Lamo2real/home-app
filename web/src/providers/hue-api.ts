@@ -3,7 +3,7 @@ import type {
   MeResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
-import { ProviderError, type Provider } from './types';
+import { errorCode, networkError, ProviderError, type Provider } from './types';
 
 /** Talks to our backend (CONTRACT.md §7), which talks to the Hue Remote API. */
 export class HueApiProvider implements Provider {
@@ -15,9 +15,7 @@ export class HueApiProvider implements Provider {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
-      if ((e as { code?: unknown } | null)?.code === 'network') {
-        throw new ProviderError('network', 'No connection. Check your internet and try again.');
-      }
+      if (errorCode(e) === 'network') throw networkError();
       throw new ProviderError('auth_unavailable', "Couldn't check your sign-in just now. Trying again shortly.");
     }
     if (!token) throw new ProviderError('signed_out', 'Your session ended. Sign in again.', 401);
@@ -33,7 +31,7 @@ export class HueApiProvider implements Provider {
         ...(signal ? { signal } : {}),
       });
     } catch {
-      throw new ProviderError('network', 'No connection. Check your internet and try again.');
+      throw networkError();
     }
     if (res.status === 204) return undefined as T;
     const json = (await res.json().catch(() => null)) as T | ApiError | null;
