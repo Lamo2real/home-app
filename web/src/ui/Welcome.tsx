@@ -5,23 +5,17 @@ import { DOWNLOADS, buttonText, desktopOf, useRelease, type DesktopOS } from '..
 import { OS_THING, clearJustInstalled, markDownloaded, useInstall } from '../lib/install';
 import { NUDGE_KEY, dismissNudge, mayInterrupt, nudgesDisabled, offerWanted, readNudge, welcomeWanted } from '../lib/nudge';
 import { playSound } from '../lib/sound';
+import { readItem, sessionStore, writeItem } from '../lib/storage';
 import { useUpdate } from '../lib/update';
 import { navigate, useApp } from './context';
 import { firstOpenSteps, menuSteps, Steps, stepsFor } from './GetApp';
 
-function local(): Storage | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
-function session(): Storage | null {
-  try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; }
-}
-
 /** Nudges off with ?nonudge=1, and under test automation unless the test asks with ?nudge=1. */
 export function useNudgesDisabled(): boolean {
   const [off] = useState(() => nudgesDisabled(
-    typeof location === 'undefined' ? '' : location.search,
-    typeof navigator !== 'undefined' && !!navigator.webdriver,
-    session(),
+    location.search,
+    !!navigator.webdriver,
+    sessionStore(),
   ));
   return off;
 }
@@ -38,7 +32,7 @@ export function WelcomeCard({ visible }: { visible: boolean }) {
   const status = useApp((s) => s.status);
   const update = useUpdate();
   const disabled = useNudgesDisabled();
-  const [nudge, setNudge] = useState(() => readNudge(local()?.getItem(NUDGE_KEY) ?? null));
+  const [nudge, setNudge] = useState(() => readNudge(readItem(NUDGE_KEY)));
   const [opened] = useState(() => Date.now());
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -61,7 +55,7 @@ export function WelcomeCard({ visible }: { visible: boolean }) {
 
   const notNow = () => {
     const next = dismissNudge(nudge, Date.now());
-    try { local()?.setItem(NUDGE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    writeItem(NUDGE_KEY, JSON.stringify(next));
     setNudge(next);
     setClosed(true);
   };

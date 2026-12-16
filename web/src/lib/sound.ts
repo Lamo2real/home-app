@@ -5,6 +5,7 @@
  * swallowed. The owner's choice (on/off, volume 0..100) is kept per device in `lumen.sound`.
  */
 import { useSyncExternalStore } from 'react';
+import { readItem, writeItem } from './storage';
 
 export type SoundName = 'success' | 'error';
 
@@ -44,7 +45,7 @@ export const gainFor = (volume: number) => (clampVolume(volume) / 100) ** 2;
 /** The stored setting, or the default for anything missing or broken. */
 export function readSoundSettings(): SoundSettings {
   try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(SOUND_KEY);
+    const raw = readItem(SOUND_KEY);
     if (!raw) return { ...DEFAULT_SOUND };
     const o = JSON.parse(raw) as Record<string, unknown>;
     if (!o || typeof o !== 'object') return { ...DEFAULT_SOUND };
@@ -73,7 +74,7 @@ export function setSoundSettings(patch: Partial<SoundSettings>): SoundSettings {
   };
   if (next.on === cur.on && next.volume === cur.volume) return cur;
   settings = next;
-  try { if (typeof localStorage !== 'undefined') localStorage.setItem(SOUND_KEY, JSON.stringify(next)); } catch { /* private mode: kept for this visit */ }
+  writeItem(SOUND_KEY, JSON.stringify(next));
   listeners.forEach((l) => l());
   return next;
 }
@@ -114,7 +115,7 @@ function context(): AudioContext | null {
   }
 }
 
-const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const now = () => performance.now();
 
 function throttled(key: string, gap: number): boolean {
   const t = now();
@@ -184,7 +185,7 @@ function gestureJustHappened(): boolean {
  * listening. Call once at app start.
  */
 export function startSoundUnlock(): void {
-  if (unlockStarted || typeof window === 'undefined') return;
+  if (unlockStarted) return;
   unlockStarted = true;
   const events = ['pointerdown', 'touchend', 'keydown'] as const;
   const unlock = () => {

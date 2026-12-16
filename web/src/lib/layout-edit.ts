@@ -92,7 +92,8 @@ let idCounter = 0;
 /** A new id, unique on this device and very unlikely to collide with another's. */
 export function newId(prefix: string): string {
   idCounter = (idCounter + 1) % 1296;
-  const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+  // randomUUID exists only in secure contexts: the dev server opened over plain http on the LAN lacks it.
+  const rand = 'randomUUID' in crypto
     ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
     : Math.random().toString(36).slice(2, 10);
   const clean = prefix.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'el';

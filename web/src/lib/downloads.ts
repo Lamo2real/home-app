@@ -5,6 +5,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { sessionStore } from './storage';
 
 export const RELEASE_TAG = 'desktop-latest';
 export const RELEASE_BASE = `https://github.com/Lamo2real/home-app/releases/download/${RELEASE_TAG}`;
@@ -105,28 +106,24 @@ function cachedEntry(store: Store | null, now: number): { state: 'ready' | 'miss
 
 /** Ask GitHub whether the `desktop-latest` release exists. Never throws. */
 export async function checkRelease(
-  fetchFn: typeof fetch = fetch, store: Store | null = session(), now = Date.now(), timeout = RELEASE_CHECK_TIMEOUT,
+  fetchFn: typeof fetch = fetch, store: Store | null = sessionStore(), now = Date.now(), timeout = RELEASE_CHECK_TIMEOUT,
 ): Promise<Exclude<Release, 'checking'>> {
   const cached = cachedRelease(store, now);
   if (cached) return cached;
-  const ctl = typeof AbortController === 'undefined' ? null : new AbortController();
-  const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
   let state: Exclude<Release, 'checking'> = 'unknown';
   let info: ReleaseInfo | null = null;
   try {
-    const res = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl?.signal, credentials: 'omit' });
+    const res = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal, credentials: 'omit' });
     state = res.ok ? 'ready' : res.status === 404 ? 'missing' : 'unknown';
     if (res.ok) { try { info = parseReleaseInfo(await res.json()); } catch { /* not JSON: no version to show */ } }
   } catch { state = 'unknown'; }
-  finally { if (timer) clearTimeout(timer); }
+  finally { clearTimeout(timer); }
   if (state !== 'unknown') {
     try { store?.setItem(RELEASE_CHECK_KEY, JSON.stringify(info ? { state, at: now, info } : { state, at: now })); } catch { /* private mode */ }
   }
   return state;
-}
-
-function session(): Store | null {
-  try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; }
 }
 
 // One check per page load, shared by every button on it.
@@ -138,10 +135,10 @@ let releaseInfo: ReleaseInfo | null = null;
 
 function startCheck(): void {
   if (pending || release !== 'checking') return;
-  const cached = cachedRelease(session());
-  if (cached) { release = cached; releaseInfo = cachedReleaseInfo(session()); return; }
+  const cached = cachedRelease(sessionStore());
+  if (cached) { release = cached; releaseInfo = cachedReleaseInfo(sessionStore()); return; }
   pending = checkRelease().then((s) => {
-    release = s; releaseInfo = cachedReleaseInfo(session()); pending = null; listeners.forEach((l) => l());
+    release = s; releaseInfo = cachedReleaseInfo(sessionStore()); pending = null; listeners.forEach((l) => l());
   });
 }
 

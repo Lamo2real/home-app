@@ -148,6 +148,18 @@ describe('install store', () => {
     delete (navigator as { standalone?: boolean }).standalone;
   });
 
+  it('a full or private-mode storage does not stop an install from counting', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => { throw new DOMException('full', 'QuotaExceededError'); },
+      removeItem: () => {},
+    });
+    startInstallCapture();
+    window.dispatchEvent(new Event('appinstalled'));
+    expect(getInstallSnapshot()).toMatchObject({ installed: true, justInstalled: true });
+    expect(() => noteInstalledSeen()).not.toThrow();
+  });
+
   it('starts not installed in a plain browser tab', () => {
     startInstallCapture();
     const s = getInstallSnapshot();

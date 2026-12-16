@@ -17,6 +17,7 @@ import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 import { playSound } from '../lib/sound';
+import { readItem, writeItem } from '../lib/storage';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
 type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
@@ -170,31 +171,18 @@ const TIMES_OF_DAY: readonly TimeOfDay[] = ['sunrise', 'afternoon', 'sunset', 'b
 
 /** The sky choice kept on this device: Live, a fixed mood, or nothing chosen yet. */
 export function readSkyPref(): { pref: SkyPref; timeOfDay: TimeOfDay | null } {
-  try {
-    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(SKY_PREF_KEY);
-    if (v === 'live') return { pref: 'live', timeOfDay: null };
-    if (TIMES_OF_DAY.includes(v as TimeOfDay)) return { pref: 'preset', timeOfDay: v as TimeOfDay };
-  } catch { /* unreadable: nothing chosen */ }
+  const v = readItem(SKY_PREF_KEY);
+  if (v === 'live') return { pref: 'live', timeOfDay: null };
+  if (TIMES_OF_DAY.includes(v as TimeOfDay)) return { pref: 'preset', timeOfDay: v as TimeOfDay };
   return { pref: null, timeOfDay: null };
 }
 
-function writeSkyPref(v: 'live' | TimeOfDay) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(SKY_PREF_KEY, v);
-  } catch { /* private mode: kept for this session only */ }
-}
+const writeSkyPref = (v: 'live' | TimeOfDay) => writeItem(SKY_PREF_KEY, v);
 /** localStorage prefix of "north was confirmed", per home (the signed-in account, or the demo). */
 export const NORTH_SET_KEY = 'lumen.northSet';
 
-function readFlag(key: string): boolean {
-  try { return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1'; } catch { return false; }
-}
-function writeFlag(key: string, on: boolean) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key);
-  } catch { /* private mode: kept for this session only */ }
-}
+const readFlag = (key: string) => readItem(key) === '1';
+const writeFlag = (key: string, on: boolean) => writeItem(key, on ? '1' : null);
 
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 const OFFERED_KEY = 'lumen.hue.offered';
@@ -445,7 +433,7 @@ export class Store {
   private savedLayout: HomeLayout | null = null;
   /** Undo history of layout edits; anything else that changes the layout is carried into it. */
   private history: History;
-  private visible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+  private visible = document.visibilityState === 'visible';
   /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
   private offered = new Map<string, Set<string>>();
   /** Live: the 30 s sun step and the weather refresh, running only while visible and in use. */
@@ -486,7 +474,7 @@ export class Store {
       planSelection: null,
       layoutHistory: { canUndo: false, canRedo: false },
       lastSync: null,
-      online: typeof navigator === 'undefined' ? true : navigator.onLine,
+      online: navigator.onLine,
       northConfirmed: false,
       hueBusy: false,
     };
@@ -707,7 +695,7 @@ export class Store {
     let seen: Set<string> | null = this.offered.get(key) ?? null;
     if (!seen) {
       try {
-        const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+        const raw = readItem(key);
         const ids: unknown = raw ? JSON.parse(raw) : null;
         if (Array.isArray(ids)) seen = new Set(ids.filter((x): x is string => typeof x === 'string'));
       } catch { /* unreadable: treated as never seen */ }
@@ -716,7 +704,7 @@ export class Store {
     const all = new Set([...(seen ?? []), ...ids]);
     if (!seen || all.size !== seen.size) {
       this.offered.set(key, all);
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify([...all])); } catch { /* private mode: kept in memory */ }
+      writeItem(key, JSON.stringify([...all]));
     }
     if (layout.placeholder) return null;
     // First sight of this bridge on an edited layout: nothing is new, nothing is placed.

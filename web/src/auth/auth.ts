@@ -1,4 +1,5 @@
 import type { RuntimeConfig } from '../../../shared/contract';
+import { writeItem } from '../lib/storage';
 import { NETWORK_TEXT } from '../providers/types';
 
 /**
@@ -48,7 +49,7 @@ function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
 }
 
 function store(t: Pick<Tokens, 'refreshToken' | 'email'>) {
-  try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode: session only */ }
+  writeItem(KEY, JSON.stringify(t));
 }
 
 function decodeEmail(idToken?: string): string | undefined {
@@ -192,10 +193,7 @@ export class Auth {
   clear(opts: { keepEmail?: boolean } = {}) {
     const email = this.email;
     this.tokens = null;
-    try {
-      if (opts.keepEmail && email) localStorage.setItem(KEY, JSON.stringify({ email }));
-      else localStorage.removeItem(KEY);
-    } catch { /* ignore */ }
+    writeItem(KEY, opts.keepEmail && email ? JSON.stringify({ email }) : null);
   }
 
   /** Revokes the refresh token at Cognito (keepalive, so it survives the reload) and starts over. */

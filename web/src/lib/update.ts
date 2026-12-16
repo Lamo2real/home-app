@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { playSound } from './sound';
+import { readItem, writeItem } from './storage';
 
 export const SNOOZE_KEY = 'lumen.update.snooze';
 export const SNOOZE_MS = 6 * 60 * 60 * 1000;
@@ -67,15 +68,12 @@ const listeners = new Set<() => void>();
 let timers: ReturnType<typeof setInterval>[] = [];
 let offs: (() => void)[] = [];
 
-const local = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
-const session = (): Storage | null => { try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; } };
-
 function publish() {
   const waiting = !!waitingWorker;
   // Not until the worker has said which build it is (askVersion answers within 1.5 s), so Later always
   // snoozes the real version and the pop-up doesn't come straight back.
   const known = version !== null;
-  const snoozed = version !== null && isSnoozed(readSnooze(local()?.getItem(SNOOZE_KEY) ?? null), version, Date.now(), LAUNCH);
+  const snoozed = version !== null && isSnoozed(readSnooze(readItem(SNOOZE_KEY)), version, Date.now(), LAUNCH);
   const next: UpdateSnapshot = { available: waiting && known && !snoozed, waiting, version, supported: !!reg };
   if (next.available === snap.available && next.waiting === snap.waiting && next.version === snap.version && next.supported === snap.supported) return;
   snap = next;
@@ -123,11 +121,10 @@ function watch(r: ServiceWorkerRegistration) {
 }
 
 function reloadOnce() {
-  const s = session();
-  const last = s?.getItem(RELOAD_KEY);
+  const last = readItem(RELOAD_KEY, 'session');
   const now = Date.now();
   if (!mayReload(last ? Number(last) : null, now)) return;
-  try { s?.setItem(RELOAD_KEY, String(now)); } catch { /* ignore */ }
+  writeItem(RELOAD_KEY, String(now), 'session');
   location.reload(); // the same URL: the current route is kept
 }
 
@@ -143,7 +140,7 @@ async function check(): Promise<void> {
  * Registers sw.js and starts looking for updates: on launch, when Lumen comes back to the foreground,
  * and every 30 minutes. Call once, in production only.
  */
-export function startUpdates(sw: ServiceWorkerContainer | undefined = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker): void {
+export function startUpdates(sw: ServiceWorkerContainer | undefined = navigator.serviceWorker): void {
   if (started || !sw) return;
   started = true;
   container = sw;
@@ -181,7 +178,7 @@ export function applyUpdate(): boolean {
 /** Later: hide the pop-up for this version until the next launch or 6 hours, whichever is first. */
 export function snoozeUpdate(now = Date.now()): void {
   if (version === null) return; // the pop-up isn't up before the version is known
-  try { local()?.setItem(SNOOZE_KEY, JSON.stringify(makeSnooze(version, now, LAUNCH))); } catch { /* ignore */ }
+  writeItem(SNOOZE_KEY, JSON.stringify(makeSnooze(version, now, LAUNCH)));
   publish();
 }
 
@@ -204,7 +201,7 @@ export async function checkForUpdates(): Promise<CheckResult> {
   }
   adopt(reg);
   if (!waitingWorker) { publish(); return failed ? 'failed' : 'latest'; }
-  try { local()?.removeItem(SNOOZE_KEY); } catch { /* ignore */ }
+  writeItem(SNOOZE_KEY, null);
   publish();
   return 'available';
 }
