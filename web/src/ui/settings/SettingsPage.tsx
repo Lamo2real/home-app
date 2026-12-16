@@ -1,10 +1,11 @@
 import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
 import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
+import { useMediaQuery, WIDE_QUERY } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
 import { SubHeadingLevel } from './headings';
@@ -15,20 +16,7 @@ const ICON: Record<ScreenId, LucideIcon> = {
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
-const WIDE = '(min-width: 768px)';
-function useWide(): boolean {
-  const query = () => (typeof matchMedia === 'function' ? !!matchMedia(WIDE)?.matches : false);
-  const [wide, setWide] = useState(query);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const mq = matchMedia(WIDE);
-    if (!mq?.addEventListener) return;
-    const on = () => setWide(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return wide;
-}
+const useWide = () => useMediaQuery(WIDE_QUERY);
 
 /**
  * "Stockholm area · north set" (§2 list). North 0 is also the starting value, so it is only "set" once

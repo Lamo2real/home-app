@@ -1,27 +1,13 @@
-import { useEffect, useState } from 'react';
+import { COARSE_QUERY, matchesNow, PHONE_QUERY, useMediaQuery } from '../media';
 
 /**
  * Touch screens (a phone-sized window, or a finger as the main pointer) get touch words: "Tap", never
  * Esc, Shift or double-click advice, which a phone can't do.
  */
-export const TOUCH_QUERY = '(max-width: 767px), (pointer: coarse)';
+export const TOUCH_QUERY = `${PHONE_QUERY}, ${COARSE_QUERY}`;
 
-export function isTouchNow(): boolean {
-  return typeof matchMedia === 'function' && !!matchMedia(TOUCH_QUERY)?.matches;
-}
-
-export function useTouch(): boolean {
-  const [touch, setTouch] = useState(isTouchNow);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const mq = matchMedia(TOUCH_QUERY);
-    if (!mq?.addEventListener) return;
-    const on = () => setTouch(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return touch;
-}
+export const isTouchNow = () => matchesNow(TOUCH_QUERY);
+export const useTouch = () => useMediaQuery(TOUCH_QUERY);
 
 /** The plan's tool help, worded for the input in use. Pure, for tests. */
 export function toolHelpText(tool: string, touch: boolean): string | undefined {

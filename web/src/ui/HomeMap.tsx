@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HOME_ZOOM, roundCoord } from '../lib/geocode';
+import { COARSE_QUERY, matchesNow } from './media';
 
 /** OpenStreetMap's own tiles (allowed by the site's img-src). */
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -13,7 +14,7 @@ const NUDGE_PX = 6;
  * (pinch), and a tap or a drag of the pin still places the home. A mouse drags the map as usual.
  */
 export function touchFirst(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return matchesNow(COARSE_QUERY);
 }
 
 type LeafletNS = typeof import('leaflet');

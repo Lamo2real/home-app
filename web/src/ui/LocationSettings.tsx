@@ -6,6 +6,7 @@ import { roundCoord, searchAddress, searchErrorText, type Place } from '../lib/g
 import { areaName, northWords } from '../lib/places';
 import { playSound } from '../lib/sound';
 import { navigate, useApp, useAppStore } from './context';
+import { COARSE_QUERY, matchesNow } from './media';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 import { HomeMap, type Pin } from './HomeMap';
 import { useHeading } from './settings/headings';
@@ -43,7 +44,7 @@ type Search = { busy: boolean; error: string | null; results: Place[] | null };
 
 /** What this device is called in the device-location button: a phone, a tablet or a computer. */
 export function deviceWord(): 'phone' | 'tablet' | 'computer' {
-  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return 'computer';
+  if (!matchesNow(COARSE_QUERY)) return 'computer';
   return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'phone';
 }
 

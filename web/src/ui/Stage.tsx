@@ -19,6 +19,7 @@ import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
+import { matchesNow, PHONE_QUERY } from './media';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 
@@ -36,7 +37,7 @@ declare global {
 }
 
 /** A small phone with few cores: the engine's low quality path, and a smaller ground photo. */
-const lowEnd = () => matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
+const lowEnd = () => matchesNow(PHONE_QUERY) && (navigator.hardwareConcurrency ?? 8) < 6;
 
 /** A room name's pill size on screen, measured once per size of the window (read every frame). */
 const pillSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
@@ -253,7 +254,7 @@ export function Stage({ visible }: { visible: boolean }) {
     }
     // On a phone, lamps first, then room names: a name steps aside off a lamp dot or another name,
     // and hides when it can't, so two names never sit on top of each other. Wider screens have room.
-    const crowdCheck = window.innerWidth < 768;
+    const crowdCheck = matchesNow(PHONE_QUERY);
     const entries = [...hotspotRefs.current].sort(([a], [b]) => Number(a.startsWith('room:')) - Number(b.startsWith('room:')));
     const dots: { x: number; y: number }[] = [];
     const tags: { l: number; t: number; r: number; b: number }[] = [];
