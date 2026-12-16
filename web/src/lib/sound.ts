@@ -23,9 +23,9 @@ export const RECIPES: Record<SoundName, readonly Layer[]> = {
 };
 
 /** The same sound plays at most once in this many ms, so a slider drag doesn't machine-gun. */
-export const THROTTLE_MS = 60;
+const THROTTLE_MS = 60;
 /** The volume slider's preview plays at most once in this many ms while dragging. */
-export const PREVIEW_THROTTLE_MS = 150;
+const PREVIEW_THROTTLE_MS = 150;
 const FLOOR = 0.0001;
 /** A layer's oscillator stops this long (s) after its envelope ends. */
 const TAIL = 0.02;
@@ -37,7 +37,7 @@ export type SoundSettings = { on: boolean; volume: number };
 export const DEFAULT_SOUND: SoundSettings = { on: true, volume: 70 };
 
 /** A whole volume in 0..100. */
-export const clampVolume = (v: number) => (Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : DEFAULT_SOUND.volume);
+const clampVolume = (v: number) => (Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : DEFAULT_SOUND.volume);
 
 /** Overall gain for a volume of 0..100: (volume/100)², so 70 % is 0.49. */
 export const gainFor = (volume: number) => (clampVolume(volume) / 100) ** 2;

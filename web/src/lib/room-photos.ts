@@ -11,7 +11,7 @@ import { distanceToWall, WALL_DEFAULTS, type Point } from './layout-edit';
 import { cutText, type Shot } from './shot-planner';
 
 /** Room ids that can keep photos (the API's rule): every id `newId` makes, and the demo's. */
-export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const roomPhotosSupported = (id: string | null | undefined): id is string => !!id && ROOM_ID.test(id);
 
 /** The room photos page. */
@@ -22,9 +22,9 @@ export function photosRoomId(search: string): string | null {
 }
 
 /** The longest "take this photo" text the API keeps with a photo. */
-export const ASK_CHARS = 160;
+const ASK_CHARS = 160;
 /** At or above this Lumen is sure (the review's "sure" line, docs/ROOM-PHOTOS.md). */
-export const EXACT_CONFIDENCE = 0.85;
+const EXACT_CONFIDENCE = 0.85;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const pt = (p: readonly number[]): [number, number] => [r3(p[0]!), r3(p[1]!)];
@@ -58,7 +58,7 @@ const time = (iso: string | null | undefined) => {
   return Number.isFinite(t) ? t : 0;
 };
 /** When the photo in a slot last changed. */
-export const changedAt = (p: Pick<RoomPhoto, 'takenAt' | 'replacedAt'>) => Math.max(time(p.takenAt), time(p.replacedAt));
+const changedAt = (p: Pick<RoomPhoto, 'takenAt' | 'replacedAt'>) => Math.max(time(p.takenAt), time(p.replacedAt));
 
 /** The asks of the last read that have a photo taken for them since (by its text): "You took this one". */
 export function askAnswered(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[], asks = lastRead?.missing ?? []): Set<string> {
@@ -190,7 +190,7 @@ export function forgetRoomPhotos(roomId: string) {
 export const cachedRoomPhotos = (roomId: string) => cache.get(roomId) ?? null;
 /** How many photos a room keeps, 0 when not known yet. */
 export const roomPhotoCount = (roomId: string) => cache.get(roomId)?.photos.length ?? 0;
-export function subscribeRoomPhotos(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
+function subscribeRoomPhotos(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
 /** The cached photo count of a room, kept up to date (0 when not known). */
 export function useRoomPhotoCount(roomId: string): number {
   return useSyncExternalStore(subscribeRoomPhotos, () => roomPhotoCount(roomId), () => 0);

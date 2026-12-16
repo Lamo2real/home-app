@@ -19,7 +19,7 @@ export const DESKTOP_FILES = {
 } as const;
 
 export type DesktopOS = 'mac' | 'windows' | 'linux';
-export const DESKTOP_OSES: readonly DesktopOS[] = ['mac', 'windows', 'linux'];
+const DESKTOP_OSES: readonly DesktopOS[] = ['mac', 'windows', 'linux'];
 
 export const downloadUrl = (file: string) => `${RELEASE_BASE}/${file}`;
 
@@ -54,7 +54,7 @@ export const RELEASE_CHECK_KEY = 'lumen.release.check';
 export const RELEASE_CHECK_TTL = 10 * 60 * 1000;
 /** A "not yet" is remembered for a minute only, so the button shows soon after the first release is up. */
 export const RELEASE_MISSING_TTL = 60 * 1000;
-export const RELEASE_CHECK_TIMEOUT = 5000;
+const RELEASE_CHECK_TIMEOUT = 5000;
 
 /** 'checking' only until the first answer; then the release is there, not there yet, or unknown. */
 export type Release = 'checking' | 'ready' | 'missing' | 'unknown';

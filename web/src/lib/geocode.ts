@@ -131,7 +131,7 @@ export async function searchAddress(
 }
 
 /** The language the app is shown in, for the names Nominatim returns. */
-export function uiLang(): string {
+function uiLang(): string {
   if (document.documentElement.lang) return document.documentElement.lang;
   if (navigator.language) return navigator.language;
   return 'en';

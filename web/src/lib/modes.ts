@@ -32,10 +32,10 @@ export type ModeDraft = {
   loose: RoomDraft;
 };
 
-export const DEFAULT_TARGET: DraftTarget = { on: true, brightness: 60, kelvin: 2700 };
+const DEFAULT_TARGET: DraftTarget = { on: true, brightness: 60, kelvin: 2700 };
 const OFF_SWATCH = '#2a2420';
 
-export function newModeId(now = Date.now(), rand = Math.random()): string {
+function newModeId(now = Date.now(), rand = Math.random()): string {
   return `mode-${now.toString(36)}${Math.floor(rand * 36 ** 4).toString(36).padStart(4, '0')}`;
 }
 
@@ -47,13 +47,13 @@ export function cleanTarget(t: DraftTarget): DraftTarget {
   return out;
 }
 
-export function toLightTarget(t: DraftTarget): LightTarget {
+function toLightTarget(t: DraftTarget): LightTarget {
   if (!t.on) return { on: false };
   const c = cleanTarget(t);
   return c.xy ? { on: true, brightness: c.brightness, xy: c.xy } : { on: true, brightness: c.brightness, mirek: kelvinToContractMirek(c.kelvin) };
 }
 
-export function fromLightTarget(t: LightTarget, fallback: DraftTarget = DEFAULT_TARGET): DraftTarget {
+function fromLightTarget(t: LightTarget, fallback: DraftTarget = DEFAULT_TARGET): DraftTarget {
   const out: DraftTarget = {
     on: t.on,
     brightness: t.brightness ?? fallback.brightness,
@@ -64,13 +64,13 @@ export function fromLightTarget(t: LightTarget, fallback: DraftTarget = DEFAULT_
 }
 
 /** The lamp as it is right now, as an editor setting. */
-export function fromLight(l: Light): DraftTarget {
+function fromLight(l: Light): DraftTarget {
   const out: DraftTarget = { on: l.on, brightness: Math.round(l.brightness), kelvin: l.mirek ? mirekToShownKelvin(l.mirek) : DEFAULT_TARGET.kelvin };
   if (l.colorMode === 'xy' && l.xy) out.xy = l.xy;
   return cleanTarget(out);
 }
 
-export const sameDraft = (a: DraftTarget, b: DraftTarget) =>
+const sameDraft = (a: DraftTarget, b: DraftTarget) =>
   a.on === b.on && (!a.on || (a.brightness === b.brightness && a.kelvin === b.kelvin && a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y));
 
 const lampsOf = (room: Room, home: HomeState) =>
@@ -157,7 +157,7 @@ export function draftHasTargets(d: ModeDraft): boolean {
 }
 
 /** The colour of the card: the warmth of the brightest lit setting, or dark when everything is off. */
-export function swatchFor(targets: DraftTarget[]): string {
+function swatchFor(targets: DraftTarget[]): string {
   const lit = targets.filter((t) => t.on).sort((a, b) => b.brightness - a.brightness)[0];
   if (!lit) return OFF_SWATCH;
   return rgbToHex(kelvinToRgb(lit.kelvin));
@@ -227,7 +227,7 @@ export const SUGGESTIONS: Suggestion[] = [
 ];
 
 /** Lamps within this distance (metres, on the plan) of a TV count as "by the TV". */
-export const TV_SIDE_METRES = 2;
+const TV_SIDE_METRES = 2;
 
 /** Hue light ids of the lamps standing near a TV in the layout. */
 export function tvSideLights(layout: HomeLayout | null): string[] {

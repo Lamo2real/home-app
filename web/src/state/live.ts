@@ -19,7 +19,7 @@ export const DIRECT_SUN_MIN = 20;
  * Apparent altitude (degrees) of the sun's centre at sunrise and sunset as sunTimes defines them
  * (upper rim on the horizon, geometric -0.833° plus NOAA refraction): from here on its disc shows.
  */
-export const RIM_ALTITUDE = -0.44;
+const RIM_ALTITUDE = -0.44;
 /** Below this the sun's centre is "on the horizon" in the readout rather than "0° high". */
 const ON_HORIZON = 0.5;
 
