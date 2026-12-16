@@ -1,10 +1,14 @@
-import { Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { createHouse, type Anchor, type House } from '../engine';
+import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
+import { createHouse, type Anchor, type House, type View } from '../engine';
+import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
+import { readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
 import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
+import { importApiFor } from '../lib/layoutImport';
+import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
@@ -14,7 +18,7 @@ import { Inspector } from './Inspector';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
-import { useCoarsePointer, WalkHud } from './Walk';
+import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 
@@ -30,6 +34,9 @@ const DRAG_THRESHOLD = 4;
 declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
 }
+
+/** A small phone with few cores: the engine's low quality path, and a smaller ground photo. */
+const lowEnd = () => matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
 
 /** A room name's pill size on screen, measured once per size of the window (read every frame). */
 const pillSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
@@ -60,9 +67,17 @@ export function Stage({ visible }: { visible: boolean }) {
   const walkInRef = useRef<HTMLButtonElement>(null);
   const walkingRef = useRef(false);
   const [aimId, setAimId] = useState<string | null>(null);
+  /** Walking: the window last tapped, for its views (docs/WINDOW-VIEWS.md). */
+  const [windowTap, setWindowTap] = useState<string | null>(null);
   /** The wall tapped while walking: its sheet shows (docs/WALK.md "Fix a wall from inside"). */
   const [wallPick, setWallPick] = useState<WallPick | null>(null);
   const coarse = useCoarsePointer();
+  /** The whole building or the home inside it (docs/BUILDING.md). */
+  const [view, setView] = useState<View>('home');
+  const [photoShown, setPhotoShown] = useState(false);
+  const homeButtonRef = useRef<HTMLButtonElement>(null);
+  const api = useMemo(() => importApiFor(store.provider), [store]);
+  const windowViews = useSyncExternalStore(subscribeWindowViews, cachedWindowViews, () => null);
 
   const layout = useApp((s) => s.layout);
   const home = useApp((s) => s.home);
@@ -92,18 +107,22 @@ export function Stage({ visible }: { visible: boolean }) {
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    const lowEnd = matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality: lowEnd ? 'low' : 'high' })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality: lowEnd() ? 'low' : 'high', startView: readStartView() })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
+        setView(h.view);
+        h.on('view', (e) => {
+          setView(e.view);
+          if (e.view === 'building' && store.get().selection) store.select(null);
+        });
         h.on('walk', (e) => {
           walkingRef.current = e.on;
           setWalking(e.on ? { roomId: e.roomId } : null);
-          if (!e.on) { setAimId(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
+          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
           // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
           // Scenes follow you: they change the room you are standing in.
@@ -113,12 +132,13 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('aim', (e) => setAimId(e.fixtureId));
         h.on('wall', (e) => {
           const spot = h.walkSpot;
-          if (spot) setWallPick({ ...e, from: spot.pos });
+          if (spot) { setWindowTap(null); setWallPick({ ...e, from: spot.pos }); }
         });
         h.on('select', (e) => {
           const s = store.get();
           if (walkingRef.current) {
-            // Walking: a tap or click on a lamp turns it on or off, right there.
+            // Walking: a tap on a window shows the way to its views; a tap or click on a lamp turns it on or off.
+            if (e.kind === 'window') { setWallPick(null); setWindowTap(e.id); return; }
             const f = e.kind === 'fixture' ? s.layout.fixtures.find((x) => x.id === e.id) : null;
             if (f?.hueLightId && !hueNotLinked(s)) store.toggleLight(f.hueLightId);
             return;
@@ -162,6 +182,22 @@ export function Stage({ visible }: { visible: boolean }) {
     if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
   }, [sunView, timeOfDay, ready]);
   useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
+  // The photo from above, once the first frame is up (never in the demo: its building is made up). Its size
+  // follows the building; a photo that can't load leaves the plain ground (docs/BUILDING.md "How it is drawn").
+  const building = layout.building;
+  const photoSpan = building ? Math.round(Math.max(...building.footprint.map(([x, z]) => Math.hypot(x - building.origin[0], z - building.origin[1])))) : 0;
+  const photoKey = ready && building && site && mode !== 'demo' ? `${site.lat},${site.lon},${photoSpan}` : null;
+  useEffect(() => {
+    const h = houseRef.current;
+    if (!h || !photoKey || !site) return;
+    let cancelled = false;
+    loadGroundPhoto(site, Math.min(250, Math.max(80, photoSpan * 2)), lowEnd() ? 17 : 18)
+      .then((photo) => { if (!cancelled) { h.setGround(photo); setPhotoShown(true); } })
+      .catch((e: unknown) => { console.warn('The ground photo did not load; the ground stays plain.', e); });
+    return () => { cancelled = true; h.setGround(null); setPhotoShown(false); };
+    // `site` is in the key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoKey]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); if (!editMode) setPiece(null); }, [editMode, ready]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
   const highlightRef = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture')
@@ -171,6 +207,16 @@ export function Stage({ visible }: { visible: boolean }) {
     const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
     houseRef.current?.highlight({ kind, id });
   }, [highlightRef, ready]);
+  useEffect(() => { if (windowViews) houseRef.current?.setWindowViews(windowViews); }, [windowViews, ready]);
+  // While walking, the views out of the windows are read again once their links may have run out.
+  const isWalking = !!walking;
+  useEffect(() => {
+    if (!isWalking || !api) return;
+    const read = () => { refreshWindowViews(api).catch((e) => console.warn('The window views did not load.', e)); };
+    read();
+    const t = setInterval(read, 60_000);
+    return () => clearInterval(t);
+  }, [isWalking, api]);
   // Pop-ups wait while walking (lib/activity); the flag is cleared if the 3D view goes away mid-walk.
   useEffect(() => { setWalkActive(!!walking); }, [walking]);
   useEffect(() => () => setWalkActive(false), []);
@@ -186,7 +232,16 @@ export function Stage({ visible }: { visible: boolean }) {
   // Position hotspots straight from the engine's anchors, without a React render per frame. Lamp
   // buttons that would overlap are nudged apart so each stays a whole 48 px target. While arranging,
   // each button keeps the nudge it had when Arrange began, so a dragged lamp stays under the finger.
+  function placeHomeButton() {
+    const home = homeButtonRef.current;
+    const at = anchorsRef.current['building:home'];
+    if (!home || !at) return;
+    home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    home.style.visibility = at.visible ? '' : 'hidden';
+  }
+
   function placeHotspots() {
+    placeHomeButton();
     const arranging = editModeRef.current;
     let spread: Map<string, { x: number; y: number }> | null = null;
     if (!arranging) {
@@ -281,6 +336,12 @@ export function Stage({ visible }: { visible: boolean }) {
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
   const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(state, aimFixture.hueLightId) : null;
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
+  const inBuilding = view === 'building';
+  // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
+  useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding]);
+  const credit = !layout.building ? ''
+    : mode === 'demo' ? 'A made-up building (demo)'
+    : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT].filter(Boolean).join(' · ');
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
@@ -310,7 +371,7 @@ export function Stage({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -318,7 +379,15 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      <div className="overlay" hidden={!!walking}>
+      {inBuilding && (
+        <div className="overlay">
+          <button ref={homeButtonRef} className="room-tag building-home" onClick={() => houseRef.current?.goInside()}>
+            <span className="room-tag-pill">Your home</span>
+          </button>
+        </div>
+      )}
+
+      <div className="overlay" hidden={!!walking || inBuilding}>
         {!editMode && layout.rooms.map((r) => (
           <button
             key={r.id} className="room-tag" data-hidden={!!focusRoom}
@@ -381,6 +450,15 @@ export function Stage({ visible }: { visible: boolean }) {
               <LogOut size={16} strokeWidth={1.8} /><span className="chip-text">Leave</span>
             </button>
           </>
+        ) : inBuilding ? (
+          <>
+            <GetAppChip />
+            <span className="spacer" />
+            <TimeOfDayMenu view={sunView} />
+            <button className="chip glass labelled go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
+              <DoorOpen size={16} strokeWidth={1.8} /><span className="chip-text">Go inside</span>
+            </button>
+          </>
         ) : <>
         <GetAppChip />
         {focusName && (
@@ -405,6 +483,11 @@ export function Stage({ visible }: { visible: boolean }) {
         <button className="chip glass labelled" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
           <Maximize2 size={16} strokeWidth={1.8} /><span className="chip-text">Whole home</span>
         </button>
+        {layout.building && !editMode && (
+          <button className="chip glass labelled whole-building" onClick={() => { store.setFocusRoom(null); houseRef.current?.showBuilding(); }} aria-label="Show the whole building">
+            <Building2 size={16} strokeWidth={1.8} /><span className="chip-text">Whole building</span>
+          </button>
+        )}
         </>}
       </div>
 
@@ -412,6 +495,9 @@ export function Stage({ visible }: { visible: boolean }) {
       {walking && wallPick && (
         <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
       )}
+      {walking && windowTap && !wallPick && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
+
+      {inBuilding && credit && <p className="building-credit">{credit}</p>}
 
       {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 

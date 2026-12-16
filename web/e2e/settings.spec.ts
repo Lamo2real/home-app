@@ -12,6 +12,7 @@ const ROWS = [
   { id: 'lights', name: 'My lights' },
   { id: 'home', name: 'My home' },
   { id: 'sun', name: 'Sun and weather' },
+  { id: 'building', name: 'Your building' },
   { id: 'app', name: 'Get the app' },
   { id: 'me', name: 'Me' },
   { id: 'help', name: 'Help' },
@@ -84,7 +85,7 @@ test('every row opens its screen, and the back button returns to the list', asyn
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/settings?demo=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(list(page).getByRole('button')).toHaveCount(6);
+  await expect(list(page).getByRole('button')).toHaveCount(7);
   expect(await smallTargets(page)).toEqual([]);
 
   for (const { id, name } of ROWS) {

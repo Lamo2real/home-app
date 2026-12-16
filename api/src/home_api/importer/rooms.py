@@ -144,7 +144,7 @@ def view(svc: Services, room_id: str) -> dict[str, Any]:
 
 
 # ---- keeping new photos ------------------------------------------------------------------------------------------
-def _check_source(svc: Services, scan_id: str, photo_id: str) -> tuple[int, int, int]:
+def check_source(svc: Services, scan_id: str, photo_id: str) -> tuple[int, int, int]:
     """(width, height, bytes) of an uploaded scan photo that may be kept; else the error for it."""
     source = photos.key(scan_id, "photo", photo_id)
     size = svc.photos.size(source)
@@ -262,7 +262,7 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
     _ensure_kept(svc, room_id)
     # All pass before any copy; checked 8 at a time (60 photos one by one is too slow for the API's time limit).
     with ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
-        checked = list(pool.map(lambda it: _check_source(svc, scan_id, it.photo_id), items))
+        checked = list(pool.map(lambda it: check_source(svc, scan_id, it.photo_id), items))
     dims = {it.photo_id: d for it, d in zip(items, checked, strict=True)}
     current = {rec["file"] for rec in _live(svc.imports.get_room(room_id))}
     to_copy = [it.photo_id for it in items if whole or it.photo_id not in current]
@@ -303,7 +303,7 @@ def replace(
         return view(svc, room_id)
     if any(r["file"] == photo_id for r in old_set):
         raise ApiError(400, "invalid_request", "That picture is already one of this room's photos.")
-    w, h, size = _check_source(svc, scan_id, photo_id)
+    w, h, size = check_source(svc, scan_id, photo_id)
     _copy_all(svc, room_id, scan_id, [photo_id])
     replaced: dict[str, Any] = {}
 

@@ -1,7 +1,8 @@
 import type {
   ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand,
-  MeResponse, SkyResponse,
+  MeResponse, Site, SkyResponse,
 } from '../../../shared/contract';
+import { findBuildings } from '../lib/building';
 import { ProviderError, type Provider } from './types';
 
 /** Talks to our backend (CONTRACT.md §7), which talks to the Hue Remote API. */
@@ -81,4 +82,5 @@ export class HueApiProvider implements Provider {
 
   getDaylight() { return this.call<DaylightResponse>('GET', '/daylight'); }
   saveDaylight(settings: DaylightSettings) { return this.call<DaylightResponse>('PUT', '/daylight', settings); }
+  findBuildings(site: Site) { return findBuildings(site); }
 }

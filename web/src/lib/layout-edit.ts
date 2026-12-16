@@ -10,8 +10,9 @@
  * Units: metres. Plan x = layout x, plan y = layout z; heights are the layout y.
  */
 import type {
-  Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Shade, Site, Wall,
+  Building, Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Shade, Site, Wall,
 } from '../../../shared/contract';
+import { followSite, homeMiddle } from './building';
 import {
   archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, isFixtureKind, lampKind,
   lengthRange, resolveFixture, SHADE_STYLES, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
@@ -347,7 +348,24 @@ export function setSite(l: HomeLayout, patch: Partial<Site> | null): HomeLayout 
   if (!validLatitude(lat) || !validLongitude(lon) || !Number.isFinite(north)) return l;
   const site: Site = { lat: roundTo(lat, SITE_DECIMALS), lon: roundTo(lon, SITE_DECIMALS), northDeg: normalizeNorth(north) };
   if (cur && cur.lat === site.lat && cur.lon === site.lon && cur.northDeg === site.northDeg) return l;
+  // The building stays put in the world (docs/BUILDING.md "Keeping things in step").
+  if (cur && l.building) return touch(l, { site, building: followSite(l.building, cur, site, homeMiddle(l.rooms)) });
   return touch(l, { site });
+}
+
+/**
+ * Sets the building the home is in (CONTRACT v1.13), with the north it was placed by: both change together, and
+ * the building is not turned again by the new north. `null` removes it. Needs a site to set one.
+ */
+export function setBuilding(l: HomeLayout, building: Building | null, northDeg?: number): HomeLayout {
+  if (building === null) {
+    if (!l.building) return l;
+    const { building: _gone, ...rest } = l;
+    return touch(rest as HomeLayout, {});
+  }
+  if (!l.site) return l;
+  const site = northDeg === undefined ? l.site : { ...l.site, northDeg: normalizeNorth(northDeg) };
+  return touch(l, { site, building: structuredClone(building) });
 }
 
 /** Which way is north on the plan (clockwise from plan up). Needs a site: without one, nothing changes. */
@@ -612,6 +630,33 @@ export function deleteOpening(l: HomeLayout, wall: number, index: number): HomeL
   const w = l.walls[wall];
   if (!w?.openings?.[index]) return l;
   return setOpenings(l, wall, w.openings.filter((_, i) => i !== index));
+}
+
+/**
+ * Every window with an id, unique in the layout (CONTRACT v1.12, docs/WINDOW-VIEWS.md "Window ids"): its views are
+ * kept under it. A window without one, or with one another opening already uses, gets a new one. The same layout
+ * when every window has its own; unlike the edits, this never touches `placeholder`.
+ */
+export function withWindowIds(l: HomeLayout, makeId: () => string = () => newId('win')): HomeLayout {
+  const seen = new Set<string>();
+  let changed = false;
+  const walls = l.walls.map((w) => {
+    let mine = false;
+    const openings = w.openings?.map((o) => {
+      if (o.kind !== 'window' && !o.id) return o;
+      if (o.id && !seen.has(o.id)) { seen.add(o.id); return o; }
+      if (o.kind !== 'window') { mine = true; const { id: _dup, ...door } = o; return door; }
+      let id = makeId();
+      while (seen.has(id)) id = makeId();
+      seen.add(id);
+      mine = true;
+      return { ...o, id };
+    });
+    if (!mine) return w;
+    changed = true;
+    return { ...w, openings };
+  });
+  return changed ? { ...l, walls } : l;
 }
 
 // ---------- rooms ----------

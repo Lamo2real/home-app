@@ -94,6 +94,8 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
   await page.route('**/api/import**', async (r: Route) => {
     const req = r.request();
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
+    // Walking loads the views out of the windows (docs/WINDOW-VIEWS.md): this home has none.
+    if (path === '/import/windows') return r.fulfill({ json: { windows: [], expiresAt: '2026-12-13T12:15:00.000Z' } });
     if (path === '/import') {
       return r.fulfill({ json: {
         aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–5 a room read', underlay: null,

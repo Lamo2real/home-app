@@ -138,6 +138,11 @@ RoomPhotoSource = Literal["tour", "added", "missing"]
 RoomMissingKind = Literal["wall", "corner", "closeup", "ceiling", "floor", "window", "door", "object"]
 CheckStatus = Literal["matches", "different", "not_seen"]
 
+# v1.12 (docs/WINDOW-VIEWS.md): a window's id is part of an S3 key, like a room's.
+WindowId = Id
+WindowViewTime = Literal["day", "night"]
+WindowViewAngle = Literal["left", "front", "right"]
+
 
 class LayoutRoom(_In):
     id: LayoutId
@@ -149,6 +154,7 @@ class LayoutRoom(_In):
 
 
 class Opening(_In):
+    id: WindowId | None = None  # v1.12: every window has one (its views are kept under it)
     at: AlongWall
     width: Size
     kind: Literal["door", "window"]
@@ -269,6 +275,38 @@ class Site(BaseModel):
         return self
 
 
+# docs/BUILDING.md "The data" (CONTRACT v1.13): the building the home is in, in plan metres. Like Site, only
+# the contract's keys are kept: a name or an address from the map must never be stored.
+BUILDING_COORD = 1000.0
+BUILDING_MAX_POINTS = 500
+BUILDING_MAX_HOLES = 20
+BuildingCoord = Annotated[float, Field(ge=-BUILDING_COORD, le=BUILDING_COORD, allow_inf_nan=False)]
+BuildingPoint = tuple[BuildingCoord, BuildingCoord]
+Ring = Annotated[list[BuildingPoint], Field(min_length=3, max_length=BUILDING_MAX_POINTS)]
+
+
+class Building(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+
+    footprint: Ring
+    holes: Annotated[list[Ring], Field(max_length=BUILDING_MAX_HOLES)] | None = None
+    levels: Annotated[int, Field(ge=1, le=200, strict=True)]
+    level_height: Annotated[float, Field(ge=2, le=10, allow_inf_nan=False)]
+    floor: Annotated[int, Field(ge=0, le=199, strict=True)]
+    roof: Literal["flat", "pitched"]
+    roof_height: Annotated[float, Field(ge=0.5, le=30, allow_inf_nan=False)] | None = None
+    origin: BuildingPoint
+    osm_id: Annotated[str, Field(pattern=r"^(way|relation)/\d{1,15}$")] | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Building:
+        if self.floor >= self.levels:
+            raise ValueError("floor must be below levels")
+        if self.roof == "flat" and self.roof_height is not None:
+            raise ValueError("roofHeight is only for a pitched roof")
+        return self
+
+
 class HomeLayout(_In):
     version: Annotated[int, Field(ge=0)]
     name: LayoutName
@@ -278,6 +316,7 @@ class HomeLayout(_In):
     fixtures: Annotated[list[Fixture], Field(max_length=MAX_FIXTURES)]
     furniture: Annotated[list[Furniture], Field(max_length=MAX_FURNITURE)]
     site: Site | None = None
+    building: Building | None = None
 
     @model_validator(mode="after")
     def _unique_ids(self) -> HomeLayout:
@@ -292,11 +331,40 @@ class HomeLayout(_In):
                 if item.id in seen:
                     raise ValueError(f"duplicate id {item.id!r} in {field}")
                 seen.add(item.id)
+        opening_ids = [o.id for w in self.walls for o in w.openings or [] if o.id]
+        if len(set(opening_ids)) != len(opening_ids):
+            raise ValueError("duplicate id in walls.openings")
         return self
+
+    def window_ids(self) -> set[str]:
+        """The ids of every window (v1.12): the windows whose views are kept."""
+        return {o.id for w in self.walls for o in w.openings or [] if o.kind == "window" and o.id}
 
 
 def dump(model: BaseModel) -> dict[str, Any]:
     return model.model_dump(by_alias=True, exclude_unset=True, mode="json")
+
+
+# ---- v1.12: window views (docs/WINDOW-VIEWS.md "HTTP API"), output -----------------------------------
+class WindowViewOut(TypedDict):
+    time: WindowViewTime
+    angle: WindowViewAngle
+    url: str  # presigned GETs (15 minutes): the photo and its 384 px thumbnail
+    thumbUrl: str
+    widthPx: int
+    heightPx: int
+    bytes: int
+    takenAt: str
+
+
+class WindowViewsOut(TypedDict):
+    windowId: str
+    views: list[WindowViewOut]  # day before night; left, front, right
+
+
+class AllWindowViewsOut(TypedDict):
+    windows: list[WindowViewsOut]  # every window with at least one view
+    expiresAt: str
 
 
 # ---- section 2: HomeState (output) ------------------------------------------------------------------

@@ -57,6 +57,11 @@ locals {
     "PUT /api/import/rooms/{id}/photos/{slotId}"    = true
     "DELETE /api/import/rooms/{id}/photos/{slotId}" = true
     "POST /api/import/rooms/{id}/read"              = true
+    # Window views (docs/WINDOW-VIEWS.md): owner only.
+    "GET /api/import/windows"                              = true
+    "PUT /api/import/windows/{id}/views/{time}/{angle}"    = true
+    "DELETE /api/import/windows/{id}/views/{time}/{angle}" = true
+    "DELETE /api/import/windows/{id}/views"                = true
   }
 
   # The phone camera (docs/LAYOUT-IMPORT.md "Phone camera"): the phone has no sign-in. The pairing code in the

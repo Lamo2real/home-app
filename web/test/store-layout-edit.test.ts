@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { Building, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
@@ -40,6 +40,32 @@ describe('editLayout, undo and redo', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(sofa(p.stored!).position).toEqual([-2, 0, -1]);
     expect(p.stored!.placeholder).toBe(false);
+  });
+
+  it('a new window gets its id in the same step, so undo takes both away (docs/WINDOW-VIEWS.md)', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    const wall = s.get().layout.walls.findIndex((w) => !w.openings?.length);
+    expect(s.editLayout((l) => addOpening(l, wall, 'window', 0.8, { width: 0.6 }))).toBe(true);
+    const made = s.get().layout.walls[wall]!.openings!.at(-1)!;
+    expect(made.id).toMatch(/^win-/);
+    s.undoLayout();
+    expect(s.get().layout.walls[wall]!.openings ?? []).toHaveLength(0);
+  });
+
+  it('a saved layout from before window ids gets them at boot, and they are saved', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const old = structuredClone(demoLayout) as HomeLayout;
+    for (const w of old.walls) for (const o of w.openings ?? []) delete o.id;
+    p.stored = { ...old, version: 3, placeholder: false };
+    const { s } = await booted(p);
+    const ids = s.get().layout.walls.flatMap((w) => (w.openings ?? []).filter((o) => o.kind === 'window').map((o) => o.id));
+    expect(ids.every((id) => !!id)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(p.stored!.walls.flatMap((w) => (w.openings ?? []).filter((o) => o.kind === 'window').map((o) => o.id))).toEqual(ids);
+    expect(s.get().layoutHistory.canUndo).toBe(false);
   });
 
   it('an edit that changes nothing is not recorded or saved', async () => {
@@ -235,6 +261,18 @@ describe('history and changes made outside it', () => {
     s.undoLayout();
     expect(sofa(s.get().layout).position).not.toEqual([-2, 0, -1]);
     expect(s.get().layout.furniture.some((f) => f.id === 'living-rug')).toBe(false);
+  });
+
+  it('a broken building in the other device\'s copy is dropped, never drawn or saved again', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    p.commitLayout({ ...structuredClone(p.stored!), building: { broken: true } as unknown as Building });
+    s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2, -1]));
+    await vi.advanceTimersByTimeAsync(800); // conflict: merged and saved
+    expect(s.get().message).toBeNull();
+    expect(s.get().layout).not.toHaveProperty('building');
+    expect(p.stored).not.toHaveProperty('building');
   });
 
   it('when the merge fails, the latest copy is shown and undo cannot reach past it', async () => {

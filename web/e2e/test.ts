@@ -14,7 +14,18 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
-export const test = base.extend<{ noRealHue: void }>({
+export const test = base.extend<{ noRealHue: void; startInside: void }>({
+  /**
+   * Lumen opens on the whole building when the home has one (docs/BUILDING.md), and the demo home does. Specs open
+   * inside the home, as they always have; a spec that sets `lumen.startView` itself (building.spec.ts) keeps it.
+   */
+  startInside: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => { if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home'); });
+      await use();
+    },
+    { auto: true },
+  ],
   noRealHue: [
     async ({ context }, use) => {
       await context.route(
