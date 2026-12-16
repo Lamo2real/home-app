@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import type { Light, LightTarget, Room } from '../../../shared/contract';
 import { lightRgb, mirekToKelvin, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
 import { useStore, type AppState, type Store } from '../state/store';
@@ -13,6 +13,17 @@ export function useAppStore(): Store {
 
 export function useApp<T>(select: (s: AppState) => T): T {
   return useStore(useAppStore(), select);
+}
+
+/** Escape anywhere calls `onClose`. Bound once: the latest `onClose` is kept in a ref, so an inline arrow is fine. */
+export function useEscape(onClose: () => void): void {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 }
 
 export type LightView = {

@@ -13,7 +13,7 @@ import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
-import { navigate, useApp, useAppStore, viewLight } from './context';
+import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
@@ -585,11 +585,7 @@ export function Stage({ visible }: { visible: boolean }) {
 function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const store = useAppStore();
   const f = useApp((s) => s.layout.furniture.find((x) => x.id === id));
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useEscape(onClose);
   if (!f) return null;
   const size = furnitureSize(f);
   const max = LIMITS.size * 100;
