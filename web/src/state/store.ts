@@ -78,6 +78,7 @@ const BUSY_POLL_MAX_MS = 60_000;
 const BUSY_HINT_MAX_MS = 5 * 60_000;
 /** Hue busy before the first load: try again after 3 s, 6 s, 12 s … up to 60 s. */
 const BUSY_RETRY_FIRST_MS = 3000;
+const BUSY_RETRY_MAX_MS = 60_000;
 /** A lamp or room switched on comes on at least this bright (0..100), so "on" is never dark. */
 const MIN_ON_BRIGHTNESS = 30;
 /** Fades, ms: one lamp switched, a slider move, a whole room switched. */
@@ -88,7 +89,6 @@ const ROOM_TRANSITION_MS = 400;
 const SLIDER_THROTTLE_MS = 150;
 /** Layout edits are saved this long after the last one. */
 const SAVE_DEBOUNCE_MS = 800;
-const BUSY_RETRY_MAX_MS = 60_000;
 
 /** Hue (or the API on its behalf) said "too many requests". */
 function isRateLimited(e: unknown): boolean {

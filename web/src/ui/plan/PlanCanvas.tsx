@@ -115,7 +115,6 @@ export function commitPolygon(store: Store, points: Point[], walls = true): Elem
   return ok ? { type: 'room', id } : null;
 }
 
-
 /** Half extents on plan x and y of a rotated footprint (for wall-distance guides). */
 function halfExtents(w: number, d: number, deg: number): Point {
   const t = (deg * Math.PI) / 180;
