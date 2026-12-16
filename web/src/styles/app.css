@@ -714,7 +714,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 
 .plan {
   position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--plan-panel, 320px);
-  --plan-bg: #17120f; --plan-wall: #ddcfbb;
+  --plan-bg: #17120f;
   /* The picture look (docs/drawings/plan-picture.html, COLOUR TOKENS) */
   --plan-ink: #1d1a17; --plan-window: #f7f5f1; --plan-glass: #9fb4c4;
   --plan-oak-1: #cda26d; --plan-tile: #e9e5de; --plan-carpet: #cbbba8; --plan-stone: #dcd5c9;
@@ -752,9 +752,6 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-floor[data-floor='tile']:not([fill]) { fill: var(--plan-tile); }
 .pl-floor[data-floor='carpet']:not([fill]) { fill: var(--plan-carpet); }
 .pl-floor[data-floor='stone']:not([fill]) { fill: var(--plan-stone); }
-.pl-pool-0 { stop-color: #fffaf0; stop-opacity: 0.16; }
-.pl-pool-1 { stop-color: #fffaf0; stop-opacity: 0.07; }
-.pl-pool-2 { stop-color: #fffaf0; stop-opacity: 0; }
 .pl-origin { stroke: rgba(29, 26, 23, 0.3); stroke-width: 1; pointer-events: none; }
 
 .pl-room { stroke: none; transition: fill 0.15s; fill: transparent; }
@@ -822,9 +819,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 /* Shadows from the one sun (plan-light.ts): a soft cast shadow and a tight dark edge at the floor. */
 .pl-shadow-cast { fill: rgba(43, 26, 12, 0.42); }
 .pl-shadow-contact { fill: rgba(30, 18, 8, 0.4); }
-.pl-light { image-rendering: auto; }
-/* Lamps keep their symbols, with a thin dark ring so they show on a light floor. */
-/* Lamps keep a crisp edge of their own (no shared halo, which smudged the glows). */
+/* Lamps keep their symbols, each with its own soft dark edge so it shows on a light floor. */
 .pl-lamps .pl-lamp { filter: drop-shadow(0 1px 1.2px rgba(29, 26, 23, 0.4)); }
 .plan-canvas[data-low] .pl-lamps .pl-lamp { filter: none; }
 @media (prefers-reduced-motion: reduce) { .pl-room, .pl-room-label, .pl-furn { transition: none; } }

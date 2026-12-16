@@ -5,7 +5,7 @@
  * windows or rooms change (not while panning or zooming), and lies on the plan as one image.
  * Also the small textures furniture drawings use (wood grain, stone, weave). Nothing is fetched.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { HomeLayout } from '../../../../shared/contract';
 import { homeLight, lightKey, roomBounds, type Quad } from '../../lib/plan-light';
 import { seeded } from '../../lib/plan-look';
@@ -143,7 +143,8 @@ const maps = new Map<string, Promise<LightMap | null>>();
  * it every frame). Until then the last one stays. Null where there is no canvas.
  */
 export function useLightMap(l: HomeLayout, low: boolean, off = false): LightMap | null {
-  const key = off ? '' : `${low ? 'low:' : ''}${lightKey(l)}`;
+  // Worked out once per layout, not on every pan or zoom frame.
+  const key = useMemo(() => (off ? '' : `${low ? 'low:' : ''}${lightKey(l)}`), [l, low, off]);
   const [map, setMap] = useState<{ key: string; map: LightMap | null }>({ key: '', map: null });
   useEffect(() => {
     if (!key || key === map.key) return;
