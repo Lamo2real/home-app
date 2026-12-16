@@ -1,3 +1,6 @@
+"""What every router shares (CONTRACT.md section 7): JSON responses, the signed-in user's claims, and reading a
+request body into a model, with the `invalid_request` error for a body that does not fit."""
+
 from __future__ import annotations
 
 import json
@@ -5,8 +8,17 @@ from typing import Any
 
 from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
+from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic.alias_generators import to_camel
+from pydantic_core import ErrorDetails
 
 from home_api.errors import ApiError
+
+
+class RequestBody(BaseModel):
+    """A request body: camelCase on the wire (snake_case names also accepted), unknown fields ignored."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
 
 
 def json_response(status: int, body: Any, headers: dict[str, str] | None = None) -> Response[str]:
@@ -34,3 +46,22 @@ def json_body(router: APIGatewayHttpRouter) -> Any:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ApiError(400, "invalid_json", "The body is not valid JSON.") from exc
+
+
+def error_text(err: ErrorDetails) -> str:
+    """One validation error as `where: what`, e.g. `rooms.0.polygon: List should have at least 3 items`."""
+    loc = ".".join(str(p) for p in err.get("loc", ()))
+    msg = str(err.get("msg", "invalid"))
+    return f"{loc}: {msg}" if loc else msg
+
+
+def first_error(exc: ValidationError) -> str:
+    return error_text(exc.errors(include_input=False, include_url=False)[0])
+
+
+def parse_body[M: BaseModel](router: APIGatewayHttpRouter, model: type[M], body: Any = None) -> M:
+    """The request body (or `body`, when the caller has read it already) as `model`; else 400 invalid_request."""
+    try:
+        return model.model_validate(json_body(router) if body is None else body)
+    except ValidationError as exc:
+        raise ApiError(400, "invalid_request", first_error(exc)) from exc

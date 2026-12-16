@@ -10,12 +10,12 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from pydantic import ValidationError
 
+from home_api.clock import utc_day
 from home_api.daylight import model
 from home_api.daylight.plan import Command, Lamp, decide, selected, step_due
 from home_api.daylight.store import State
@@ -90,10 +90,6 @@ def sky_reader(svc: Services) -> SkyReader:
     return read
 
 
-def _utc_day(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
-
-
 def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None) -> Outcome:
     store = svc.daylight
     settings = store.get_settings()
@@ -127,7 +123,7 @@ def _step(
 ) -> Outcome:
     now = svc.clock.now()
     lat, lon = site.lat, site.lon
-    today = _utc_day(now)
+    today = utc_day(now)
     if state.calls_day != today:
         state.calls_day, state.calls = today, 0
 

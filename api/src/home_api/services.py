@@ -26,6 +26,8 @@ from home_api.users import UserDirectory
 if TYPE_CHECKING:
     from mypy_boto3_lambda import LambdaClient
 
+USER_AGENT = "home-app/1 (+aws-lambda)"
+
 
 @dataclass
 class Services:
@@ -57,13 +59,13 @@ def build_services(
     http = http or httpx.Client(
         base_url=settings.hue_api_base,
         timeout=HUE_TIMEOUT,
-        headers={"User-Agent": "home-app/1 (+aws-lambda)"},
+        headers={"User-Agent": USER_AGENT},
         follow_redirects=False,
     )
     # Open-Meteo gets its own client: no Hue base URL, and nothing Hue-related can ever ride along.
     sky_http = sky_http or httpx.Client(
         timeout=SKY_TIMEOUT,
-        headers={"User-Agent": "home-app/1 (+aws-lambda)"},
+        headers={"User-Agent": USER_AGENT},
         follow_redirects=False,
     )
     ddb = boto3.client("dynamodb", region_name=region)

@@ -1,3 +1,5 @@
+"""The API's one error type (CONTRACT.md section 7): every non-2xx answer is `{"error": {"code", "message"}}`."""
+
 from __future__ import annotations
 
 
