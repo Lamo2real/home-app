@@ -46,6 +46,11 @@ run "creates_provider_and_scoped_role" {
     condition     = output.state_bucket == "home-app-tfstate-123456789012"
     error_message = "State bucket name"
   }
+  assert {
+    # deploy.yml's Terraform init uses this key.
+    condition     = output.state_key == "home-app/terraform.tfstate"
+    error_message = "State key must match the key in .github/workflows/deploy.yml"
+  }
 }
 
 run "trusts_immutable_subject" {

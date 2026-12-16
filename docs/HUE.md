@@ -84,9 +84,9 @@ behind."
 
 `home-app/hue-client` (`{clientId, clientSecret, appId}`, set by the owner) and `home-app/hue-tokens`
 (`{accessToken, refreshToken, accessExpiresAt, refreshExpiresAt: null, appKey, bridgeId, linkedAt}`,
-written only by the Lambda). Neither value is in Terraform state. Tokens, the OAuth code and the app
-key are never logged; the Lambda does not log events. Unlinking (`DELETE /api/hue/link`) only forgets
-them on our side. To also revoke access, remove the app at account.meethue.com.
+written by the API Lambda, and by the daylight Lambda when it refreshes the token). Neither value is in
+Terraform state. Tokens, the OAuth code and the app key are never logged; the Lambda does not log events.
+Unlinking (`DELETE /api/hue/link`) only forgets them on our side. To also revoke access, remove the app at account.meethue.com.
 
 ## Hardware checklist (run once, with the owner's bridge)
 

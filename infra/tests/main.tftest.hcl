@@ -102,15 +102,9 @@ run "plan" {
   }
   assert {
     condition = alltrue([
-      aws_apigatewayv2_route.routes["GET /api/health"].authorization_type == "NONE",
-      aws_apigatewayv2_route.routes["GET /api/hue/callback"].authorization_type == "NONE",
-      aws_apigatewayv2_route.routes["GET /api/home"].authorization_type == "JWT",
-      aws_apigatewayv2_route.routes["PUT /api/layout"].authorization_type == "JWT",
-      aws_apigatewayv2_route.routes["GET /api/sky"].authorization_type == "JWT",
-      aws_apigatewayv2_route.routes["GET /api/daylight"].authorization_type == "JWT",
-      aws_apigatewayv2_route.routes["PUT /api/daylight"].authorization_type == "JWT",
+      for k, r in aws_apigatewayv2_route.routes : r.authorization_type == "JWT" if r.authorization_type != "NONE"
     ])
-    error_message = "Only health, the Hue callback and the phone camera may be unauthenticated"
+    error_message = "Every route that is not public must use the Cognito JWT authorizer"
   }
   assert {
     condition = toset([for k, r in aws_apigatewayv2_route.routes : k if r.authorization_type == "NONE"]) == toset([

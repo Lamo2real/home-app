@@ -52,6 +52,7 @@ terraform -chdir="$TF_DIR" apply -input=false ${ASSUME_YES:+-auto-approve} "${TF
 
 ROLE_ARN="$(terraform -chdir="$TF_DIR" output -raw deploy_role_arn)"
 STATE_BUCKET="$(terraform -chdir="$TF_DIR" output -raw state_bucket)"
+STATE_KEY="$(terraform -chdir="$TF_DIR" output -raw state_key)"
 
 step "Setting GitHub repo variables on $REPO"
 gh variable set AWS_DEPLOY_ROLE_ARN --repo "$REPO" --body "$ROLE_ARN"
@@ -70,7 +71,7 @@ echo "Environment 'production' accepts deployments from main only."
 step "Writing infra/backend.hcl for local terraform runs"
 cat > "$ROOT/infra/backend.hcl" <<HCL
 bucket       = "$STATE_BUCKET"
-key          = "home-app/terraform.tfstate"
+key          = "$STATE_KEY"
 region       = "$REGION"
 use_lockfile = true
 encrypt      = true
