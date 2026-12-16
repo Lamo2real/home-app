@@ -8,17 +8,23 @@ The owner chose:
 - **Every room keeps its photos**, for weeks and months, in the private import bucket. The owner can open a
   room, see all its photos, replace any one of them (Monday the wall was empty, Thursday a TV is on it), delete
   one, add more, and then have Lumen read the room again.
-- **More photos per room read**: up to 60. The worker makes the pictures smaller before the read when there
-  are many, so the request stays inside what Bedrock and Claude accept.
+- **More photos per room read**: up to 150 (2026-12-16, was 60). The worker makes the pictures smaller before
+  the read when there are many, and reads more than 100 in two passes, so every request stays inside what
+  Bedrock and Claude accept ("Reads in passes").
 - **Lumen says what is missing**: every room read also returns a short list of exact extra photos it needs
   and how sure it is. The review shows them first: "To make this exact, take these photos:".
 - **Walls and corners are checked against the photos**: the read says, for every wall and corner of the room,
   whether the photos agree with the plan, and suggests a corrected length or angle when they clearly do not.
   Nothing is changed by itself: the owner taps "Use 3.42 m" or "Keep 3.30 m".
 
+From the owner (2026-12-16): "if I need more images, I will give you more than 20, than 30, than 40, as long
+as it's more realistic and exactly as my layout is and exactly as my rooms look." So a room now keeps up to 150
+photos and one read takes all of them; the reads stay on Claude Fable 5.2 on Amazon Bedrock (docs/LAYOUT-IMPORT.md
+"Which model reads the photos").
+
 This spec extends docs/LAYOUT-IMPORT.md (the scan, the photo tour, the phone camera, room reads, the
 review and "Retake one room"). Everything there still holds unless this file says otherwise. The HTTP API is
-CONTRACT.md v1.9.
+CONTRACT.md v1.9, with the limits of v1.14.
 
 ## Words used here
 
@@ -83,7 +89,8 @@ CONTRACT.md v1.9.
 - `source`: `tour` (a planned shot of a photo tour), `added` ("Add photos", "Add another photo of this room"),
   `missing` (taken for one of Lumen's "take these photos" asks; `ask` holds that ask's text).
 - `shot.stand` / `shot.look` are metres on the plan (layout units), or null when not known (a picked file).
-- At most 60 records (`PHOTOS_PER_ROOM`). With 200-character shot texts and asks an item stays under 60 KB.
+- At most 150 records (`PHOTOS_PER_ROOM`). With 200-character shot texts and asks an item stays under 150 KB,
+  well inside DynamoDB's 400 KB.
 - Every change of `doc` is read-modify-write with `ConditionExpression: rev = :seen`, retried up to 3 times on a
   conflict, then `409 room_busy` ("Someone else is changing these photos. Try again.").
 - The worker writes only `lastRead`, `inTok`, `outTok`, `calls` and removes `job` (UpdateItem, which is all
@@ -101,24 +108,28 @@ time its photos are kept (a tour or "Add photos"). Old job results have no `chec
 
 | Name | Value | What |
 |---|---|---|
-| `PHOTOS_PER_ROOM` | 60 | kept photos of one room; `429 room_photo_limit` when an add would pass it |
-| `PHOTOS_PER_ROOM_READ` | 60 (was 20) | photos in one room read (also the old scan route's cap) |
+| `PHOTOS_PER_ROOM` | 150 (was 60) | kept photos of one room; `429 room_photo_limit` when an add would pass it |
+| `PHOTOS_PER_ROOM_READ` | 150 (was 60, at first 20) | photos in one room read (also the old scan route's cap) |
+| `IMAGES_PER_CALL` | 100 | Claude's most images in one request; a read of more goes in passes ("Reads in passes") |
 | `PLANNED_SHOTS_PER_ROOM` | 20 | planned shots of one room on a tour (`routes/pairing.py` `TourRoom.shots`, was `MAX_SHOTS_PER_ROOM`) |
-| `MAX_SHOTS_PER_ROOM` (`routes/pairing.py`) | 60 (was 20) | photos the phone may send of one room, added ones included (`snap._check_place`) |
-| `PHOTOS_PER_SCAN` | 400 (was 200) | upload URLs one scan may issue (tours with many added photos, replacements) |
-| `KEEP_PER_CALL` | 60 | photos in one keep call (`PUT`/`POST .../photos`) |
+| `MAX_SHOTS_PER_ROOM` (`routes/pairing.py`) | 150 (was 60) | photos the phone may send of one room, added ones included (`snap._check_place`); it is `PHOTOS_PER_ROOM` |
+| `PHOTOS_PER_SCAN` | 1000 (was 400) | upload URLs one scan may issue (tours with many added photos, replacements) |
+| `CALLS_PER_PAIRING` (`importer/pairing.py`) | 3500 (was 1500) | calls one phone code may make: a full scan of 1000 photos needs about 3,200 |
+| `KEEP_PER_CALL` | 150 (was 60) | photos in one keep call (`PUT`/`POST .../photos`), so a whole set is still one `PUT` |
 | `ROOM_READS_PER_ROOM_PER_DAY` | 6 | reads of one room a UTC day; `429 room_daily_limit` |
 | `ROOM_READS_PER_SCAN` | 30 (unchanged) | still counted when a room read names its `scanId` (inside an import flow) |
-| `READ_BYTES_BUDGET` | 15,000,000 | raw JPEG bytes of all images in one room read after resizing (about 20 MB base64, under the ~25 MB to stay inside) |
+| `READ_BYTES_BUDGET` | 15,000,000 | raw JPEG bytes of all images in one request (one pass) after resizing (about 20 MB base64, under the ~25 MB to stay inside) |
 | `READ_BIG_COUNT` | 20 | more images than this in one request: every image at most 2000 × 2000 px (a Claude rule) |
 | `READ_STEPS` | `[(1600, 80), (1400, 78), (1280, 75), (1120, 72), (1000, 70)]` | (long side px, JPEG quality) tried in order |
 | `THUMB_EDGE`, `THUMB_QUALITY` | 384, 70 | thumbnails |
 | `VIEW_URL_SECONDS` | 900 | photo, thumbnail and underlay GET links (15 minutes) |
 | `MAX_OUTPUT_TOKENS` | 24,000 (was 16,000) | the room answer is longer now (walls, corners, missing photos) |
-| `ROOM_READ_COST_HINT` | "About $1–2 a room read" | shown under "Read the room again" |
+| `ROOM_READ_COST_HINT` | "About $1–5 a room read" (was $1–2) | shown under "Read the room again" |
+| `JOB_STALE_SECONDS` | 960 (was 660) | a job queued or running this long has lost its worker (the worker now runs up to 900 s) |
 
 Cost guards for a read:
-- **Every room read takes one of today's AI reads** (`take_daily_read`, unchanged), with the same give-back
+- **Every room read takes one of today's AI reads** (`take_daily_read`, unchanged), also a read in two passes
+  (the photo cap per read and the per-room daily cap bound what one read and one room cost), with the same give-back
   rules (docs/LAYOUT-IMPORT.md "Cost guards"): given back only when no model call can have been paid for.
 - **Per room per day:** at most 6 reads of one room a UTC day, counted on the `ROOMPHOTOS#` item: first try
   `SET readDay = :today, reads = :one` with `attribute_not_exists(readDay) OR readDay <> :today`; if that
@@ -133,7 +144,12 @@ Cost guards for a read:
   finish."). Set with `ConditionExpression: attribute_not_exists(job) OR job = :seen`.
 - **Money:** Fable 5.2 at $8 / $40 per million tokens. A 1600 × 1200 photo is about 2,500 tokens, so 60 photos
   are about 150k tokens in ($1.20) plus up to 24k out ($0.96): $1–2.20 a read, about $1.50 typical. 20 photos
-  at 2048 px are about 80k in, as before. Token usage is added to the scan (when there is one, unchanged) and
+  at 2048 px are about 80k in, as before. 100 photos in one request are made about 1000–1120 px (1,000–1,300
+  tokens each): 100–130k in, still about $1–2.20. 101–150 photos go in two passes of 51–75 photos (each made
+  1280–1600 px, about 130–190k tokens in a pass, the second also carrying the first answer, a few thousand
+  tokens): about $2.10–3.00 in plus up to 2 × 24k out ($1.92), so **about $3–5 a read**. Worst case for a day:
+  the 40 daily reads at $5 is $200, the same ceiling the daily budget already set for reads, now at a higher
+  price per read; the owner can lower `import_ai_reads_per_day`. Token usage is added to the scan (when there is one, unchanged) and
   always to the room's item (`inTok`, `outTok`, `calls`).
 
 ## Images for the read (worker)
@@ -154,8 +170,8 @@ def thumbnail(jpeg: bytes) -> bytes: ...
    `edge` (never made bigger), `img.draft("RGB", ...)` first for a fast JPEG decode, `ImageOps.exif_transpose`
    not needed (uploads have no EXIF), `convert("RGB")`, `resize` with `Image.LANCZOS`, saved as JPEG at
    `quality`, `optimize=True`, no EXIF, no ICC. Stop at the first step whose total is within
-   `READ_BYTES_BUDGET`. If even the last step is over (cannot happen with 60 photos: about 120 KB each at
-   1000 px), use the last step anyway and log `{"photos": n, "bytes": total}` (never contents).
+   `READ_BYTES_BUDGET`. If even the last step is over (cannot happen with 100 photos, the most in one
+   request: about 120 KB each at 1000 px, 12 MB), use the last step anyway and log `{"photos": n, "bytes": total}` (never contents).
 4. With more than 20 images every image ends at most 1600 px, inside the 2000 × 2000 rule.
 5. A picture Pillow cannot open fails the job with `bad_photo`, refunded, as today (`jpeg_size` stays the
    first, cheap check).
@@ -166,7 +182,48 @@ Packaging: Pillow ships `manylinux_2_28_aarch64` wheels (no `manylinux2014` whee
 changes `--python-platform aarch64-manylinux2014` to `--python-platform aarch64-manylinux_2_28` (the python3.13
 Lambda runtime is Amazon Linux 2023, glibc 2.34); every other locked wheel is older-glibc compatible. `mypy
 --strict` passes with Pillow's own type hints; `ruff` unchanged. The worker's memory goes from 1024 to 1536 MB
-(Lambda CPU grows with memory: 60 decodes and encodes in a few seconds).
+(Lambda CPU grows with memory: 60 decodes and encodes in a few seconds), and to 2048 MB with 150 photos a read
+(2026-12-16).
+
+`fit_for_read` works on the pictures of one request: a read in passes calls it once per pass, all of them before
+the first model call, so a broken picture still fails the job as free (`bad_photo`, refunded).
+
+## Reads in passes (worker, 2026-12-16)
+
+Claude takes at most 100 images in one request. A room read of more photos (up to `PHOTOS_PER_ROOM_READ`, 150)
+goes in passes, all inside one job, one worker run and one daily AI read:
+
+1. **Split** (`importer/ai.py` `passes(count)`): one pass up to `IMAGES_PER_CALL` (100) photos, so every read
+   that worked before is sent exactly as before. Above that, as few passes as fit (two for 101–150), the photos
+   dealt out in turn: photo 1 to pass 1, photo 2 to pass 2, photo 3 to pass 1, and so on (150 → 75 + 75, 101 →
+   51 + 50). The tour's order is doorway, corners, wall close-ups, across the room, ceiling, then added photos,
+   so each pass sees the whole room, not one half of it. Captions keep the numbers of the whole read ("Photo 3
+   of 150. …").
+2. **Fit**: `fit_for_read` per pass, each pass within `READ_BYTES_BUDGET` and the 2000 px rule on its own.
+3. **Time**: the time left (less `WORKER_RESERVE_SECONDS`) is split evenly over the passes; a pass sees only its
+   share plus what earlier passes did not use, so the last pass always has time. The worker Lambda runs up to
+   900 s (was 600): a call of a two-pass read gets about 220 s, its SDK retry the same.
+4. **Pass 1** is a normal room read of its photos (`room_prompt`, the strict `submit_room` tool, primary,
+   primary, escalation).
+5. **Each later pass** gets the same room prompt for its photos, then `refine_prompt`: the answer so far as JSON
+   (the `submit_room` fields), and the rule: keep what these photos agree with or do not show, correct what they
+   clearly show differently, add what only they show, remove a piece only when these photos clearly show it is
+   not there (one object seen in both sets is one object), give every field in full, and in `missing` keep only
+   what neither set shows. Its answer replaces the earlier one.
+6. **Result**: the last answer that validated goes through `room_proposal` as before. Usage and attempts are
+   added up over the passes (one `Usage` shared by every `ai.read`). `lastRead.photosRead` is the number of
+   photos that answer has seen.
+7. **A later pass that fails** (unreadable after its three tries, timed out, busy) leaves the answer so far: the
+   read is `done` with the photos of the passes that answered (`photosRead` says how many, and the room photos
+   page tells the owner, "Room photos page"), and the log says
+   `room read pass failed, kept the answer so far` with the pass and error code only. Those photos were read and
+   paid for, so throwing the answer away would only cost the owner another read. A failed first pass fails the
+   job exactly as a one-pass read fails.
+
+Decisions (2026-12-16): passes rather than separate reads merged in code, because merging two furniture lists
+by position is guesswork while Claude can match objects it sees against an answer it is given; dealt-out photos
+rather than "the first 100, then the rest", because the first answer then already covers every wall; one daily
+AI read per read whatever the passes, because the daily budget counts what the owner starts.
 
 ## HTTP API (CONTRACT.md v1.9)
 
@@ -277,7 +334,7 @@ a broken picture.
 
 ### `PUT /api/import/rooms/{roomId}/photos` → 200 `RoomPhotos` (the whole set, from a tour)
 
-Body `{ "scanId": "s_…", "photos": KeepPhoto[] }` (1..60). The room's kept set becomes exactly these photos, in
+Body `{ "scanId": "s_…", "photos": KeepPhoto[] }` (1..150). The room's kept set becomes exactly these photos, in
 this order, as new slots. Used when a photo tour of the room finishes (the whole import, "Take all photos again").
 
 Steps (all of them for `POST` too):
@@ -289,7 +346,7 @@ Steps (all of them for `POST` too):
    metadata (`importer/jpeg.py` `jpeg_size` + `has_metadata`, moved from `routes/snap.py` `jpeg_metadata`;
    `400 not_jpeg`, "A picture could not be used. Take it again."). Nothing is copied until all pass.
 3. Copy each to `rooms/<roomId>/<photoId>.jpg` and write its thumbnail (`images.thumbnail`), 8 at a time
-   (`ThreadPoolExecutor(max_workers=8)`; 60 photos take about 1–2 s, inside the API's 15 s).
+   (`ThreadPoolExecutor(max_workers=8)`; 60 photos take about 1–2 s, so 150 about 3–5 s, inside the API's 15 s).
 4. Write the item (`rev` condition, create with `attribute_not_exists(pk)` when new; `state = kept`, remove
    `goneAt`/`ttl`), `ADD ids :room` on the index.
 5. Only then delete the files of the slots that are no longer in the set (`PUT`) and their thumbnails.
@@ -298,8 +355,8 @@ Steps (all of them for `POST` too):
 ### `POST /api/import/rooms/{roomId}/photos` → 200 `RoomPhotos` (add)
 
 Body as `PUT`. The photos are added at the end as new slots. A `photoId` that is already a file of this room is
-skipped (so a retry or a phone photo seen twice adds it once). More than 60 in all after the add:
-`429 room_photo_limit` ("This room has 60 photos. Delete some first."), nothing added.
+skipped (so a retry or a phone photo seen twice adds it once). More than 150 in all after the add:
+`429 room_photo_limit` ("This room has 150 photos. Delete some first."), nothing added.
 
 ### `PUT /api/import/rooms/{roomId}/photos/{slotId}` → 200 `RoomPhotos` (replace one)
 
@@ -324,7 +381,7 @@ the index entry. `lastRead` goes with the item. The furniture in the layout stay
 Body `RoomReadBody`. Checks, in this order:
 1. `room.id == roomId`, polygon 3..`MAX_ROOM_CORNERS` points with area (`400 invalid_request`, as the scan
    route), `openings[].wall` within the polygon's walls, `centerCm` and `widthCm` finite and ≥ 0.
-2. The kept set (or `slotIds` from it, every id must be in it, `404 no_photo`) has 1..60 photos
+2. The kept set (or `slotIds` from it, every id must be in it, `404 no_photo`) has 1..150 photos
    (`400 no_photos`, "This room has no photos yet. Take some first.").
 3. `require_ai` (`409 ai_not_connected`), one read per room (`409 room_busy`).
 4. When `scanId` is given: `scan_or_404`, then `take(scanId, "roomReads", 1, ROOM_READS_PER_SCAN)`
@@ -345,8 +402,8 @@ and puts each caption before its image in the request (below). The scan route
 No new phone routes. The owner's computer makes a pairing for a scan as today, with a tour of one room:
 - `routes/pairing.py` `Shot.kind` gains `"extra"` (the planned-shot list may now hold the gallery's asks).
 - `TourRoom.shots` stays at most 20 (`PLANNED_SHOTS_PER_ROOM`); `MAX_SHOTS_PER_ROOM` (photos the phone may send of
-  one room) becomes 60.
-- `POST /api/snap/session` `limits` gains `maxPhotosPerRoom: 60`, so the phone's "Add another photo of this
+  one room) becomes 60, and 150 in v1.14.
+- `POST /api/snap/session` `limits` gains `maxPhotosPerRoom: 60` (150 in v1.14), so the phone's "Add another photo of this
   room" stops at the right place.
 - The phone uploads to the scan exactly as today. The **computer** turns arrived photos into kept ones: it polls
   `GET .../pairing` and calls `POST /api/import/rooms/{roomId}/photos` (add) or
@@ -565,15 +622,15 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   deleteAllRoomPhotos(roomId: string): Promise<number>;
   readRoom(roomId: string, body: RoomReadBody): Promise<Job<RoomResult>>;
   ```
-- `importErrorText` gains: `room_photo_limit` "This room has 60 photos. Delete some first.", `room_busy`
+- `importErrorText` gains: `room_photo_limit` "This room has 150 photos. Delete some first.", `room_busy`
   (the API's own sentence, which says whether a read is running or someone else is changing the photos; with none,
   "Lumen is reading this room now. Wait for it to finish."), `no_photo` (the API's sentence too, "That photo is not
   there any more." for a gone slot), `no_photos` "This room has no photos yet. Take some
   first.", `room_daily_limit` "Lumen has read this room 6 times today. Try again tomorrow.", `not_jpeg` "That
   photo could not be used. Take it again.".
 - `ImportInfo.limits` gains `photosPerRoom`, `readsPerRoomPerDay` (`GET /api/import` returns them;
-  `photosPerRoomRead` is now 60, `photosPerScan` 400). `ImportInfo` gains `roomReadCostHint`
-  ("About $1–2 a room read") for the gallery's Read button.
+  `photosPerRoomRead` is now 150, `photosPerScan` 1000). `ImportInfo` gains `roomReadCostHint`
+  ("About $1–5 a room read") for the gallery's Read button (`RoomPhotosPage` `COST_TEXT` shows the same words).
 
 ### Pure logic (tested in `web/test`)
 
@@ -585,6 +642,9 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   `lastRead.at` ("You took this one").
 - `newSinceRead(lastRead, photos)`: photos taken or replaced after the last read (the "Read the room again"
   button is the main button when > 0).
+- `unreadByLastRead(lastRead, photos)` (2026-12-16): photos older than the last finished read, less
+  `lastRead.photosRead` (never below 0; the page always reads the whole set, so these are the ones a failed later
+  pass left out). `partialReadWords(lastRead, photos)`: the sentence the page shows when it is above 0, else null.
 - `readState(photos, info)`: `{ can: boolean; why: string | null; left: number }` (no photos, reading now, AI off,
   no reads left today, 6 reads of this room today).
 - `roomPhotoCount(roomId)` and a tiny cache of the last `RoomPhotos` per room (module-local; `reset*ForTests()`).
@@ -631,9 +691,9 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   not sure yet.", null "".
 
 `web/src/lib/shot-planner.ts`:
-- `MAX_SHOTS_PER_ROOM = 60` (photos of one room on the phone or this device, added ones included),
+- `MAX_SHOTS_PER_ROOM = 150` (photos of one room on the phone or this device, added ones included),
   `PLANNED_SHOTS_PER_ROOM = 20` (what `planShots`, `shotCount` and `planRoomTour` cap at; they use it where
-  they used `MAX_SHOTS_PER_ROOM`), `PHOTOS_PER_ROOM_READ = 60`.
+  they used `MAX_SHOTS_PER_ROOM`), `PHOTOS_PER_ROOM_READ = 150`, `MAX_PHOTOS = 1000` (a scan's photos).
 - `missingShot(room, item: RoomMissingPhoto): Shot` — `kind: 'extra'`, `text: item.text`; with a wall: stand 1 m
   in from the wall's middle (`CLOSE_UP`), look at the middle; with a corner: stand 1 m from the corner along its
   bisector, look at the corner; `ceiling`/`floor`/neither: the room's middle, as `extraShot`.
@@ -649,7 +709,10 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
 to the Plan.
 - Demo (`importApiFor` null): "In the demo Lumen can't keep photos. Sign in to see this room's photos." and Back.
 - Room not in the layout: "Lumen can't find that room in your plan. Pick it again in the Plan."
-- Top line: "24 photos of 60. Last read 3 days ago." (or "Not read yet.") and `confidenceWords(lastRead)`.
+- Top line: "24 photos of 150. Last read 3 days ago." (or "Not read yet.") and `confidenceWords(lastRead)`.
+- When the last finished read could not look at every photo (a later pass failed, "Reads in passes"), under it:
+  "Last time Lumen could only look at 51 of these photos. Read the room again so it sees them all."
+  (`partialReadWords`), and **Read the room again** is the primary button.
 - **"To make this exact, take these photos:"** card when `lastRead.missing` is not empty: one row per item, the
   text, a mini plan with the wall or corner marked, and **Take this photo** (48 px). A row already answered
   shows a check and "You took this one".
@@ -723,7 +786,7 @@ to the Plan.
 4. The furniture list as now.
 
 **Phone (`ui/snap/SnapPage.tsx`, `PhoneTour.tsx`, `TourStep.tsx`)**: the "Add another photo of this room" cap
-comes from `limits.maxPhotosPerRoom` (session) / `info.limits.photosPerRoom`, 60, instead of 20. Planned shots
+comes from `limits.maxPhotosPerRoom` (session) / `info.limits.photosPerRoom`, 150 (60 before v1.14), instead of 20. Planned shots
 stay at most 20.
 
 All words above are the exact UI strings. Touch targets ≥ 48 px, the default arrow cursor everywhere, Droplet
@@ -748,26 +811,33 @@ and Read the room again. It uses the same keeper, routes and limits as the photo
 
 API (`api/tests`, moto S3 + DynamoDB, the stubbed Bedrock client; no real AWS):
 - `test_room_photos.py` (new): keep (PUT) copies, thumbnails and order; a missing, too big, metadata-carrying or
-  over-2048 source refuses the whole call and copies nothing; add skips a repeated photo; add past 60 → 429;
+  over-2048 source refuses the whole call and copies nothing; add skips a repeated photo; add past 150 → 429;
   replace keeps slot id, order, shot, `takenAt` and deletes the old file; delete one / all; GET links and
   `reading`; the per-room daily cap and its give-back; `room_busy`; a read with `scanId` takes the scan's
   `roomReads`; the read never deletes kept photos; a photo deleted while queued is skipped; `lastRead` written;
   reconcile: removed room → gone (objects under `gone/`, ttl set), back in the layout → restored, a failed move
   retried; layout save never fails because of reconcile.
 - `test_images.py` (new): ≤ 20 small photos pass untouched; 21+ end ≤ 1600 px; 60 large photos fit
-  `READ_BYTES_BUDGET` by stepping down; no EXIF in the output; a broken JPEG fails as `bad_photo`.
+  `READ_BYTES_BUDGET` by stepping down, and so do 100 (one full pass); no EXIF in the output; a broken JPEG
+  fails as `bad_photo`.
+- Reads in passes (`test_room_photos.py`, `test_import.py`): `passes` splits 1–100 into one pass and 101–150
+  into two dealt-out passes; a read of 150 kept photos makes two calls of 75 images each, each within the
+  budget, the second carrying the first answer, captions numbered of 150; usage added up; `photosRead` 150; a
+  failed second pass keeps the first answer (`photosRead` 75); a failed first pass fails the read; the time is
+  split between the passes.
 - `test_import.py`: the strict-schema test covers the new keys; `room_check` cases: matches, a clear 12 cm
   difference suggested, a 3 m difference not suggested and flagged, low confidence not suggested, rectangle
   pairs averaged or one dropped, wall numbers out of range and duplicates dropped, missing deduped and cut to 8
   and 160 chars, features clamped and `plan_opening` mapped; the prompt lists walls, angles and openings and has
   the "missing" paragraph; captions go before each image.
-- `test_pairing.py` (pairing and snap routes): `extra` shots accepted, 60 photos per room, `maxPhotosPerRoom` in the session.
+- `test_pairing.py` (pairing and snap routes): `extra` shots accepted, 150 photos per room, `maxPhotosPerRoom` in the session.
 - Terraform: lifecycle rules, IAM resources, routes (`infra/tests/main.tftest.hcl`).
 
 Web (`web/test`, vitest): `room-check.test.ts` (wallAlongEdge, roomOpenings, checkItems, applyWallLength on a
 rectangle with a neighbour room and on an L shape, applyCornerAngle, applyFeature, shiftReviewItems, refused
-ops), `room-photos.test.ts` (keepFromTour, askAnswered, newSinceRead, readState, the cache),
-`shot-planner.test.ts` (missingShot, againShot, the 20/60 caps), `import-merge.test.ts` (roomHasFill), the
+ops), `room-photos.test.ts` (keepFromTour, askAnswered, newSinceRead, unreadByLastRead and partialReadWords, readState,
+the cache),
+`shot-planner.test.ts` (missingShot, againShot, the 20/150 caps), `import-merge.test.ts` (roomHasFill), the
 client methods in the existing import client test file.
 
 e2e (`web/e2e/room-photos.spec.ts`, new; `import { test } from './test'`, helpers from `e2e/helpers.ts`, every

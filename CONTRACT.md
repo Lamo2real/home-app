@@ -622,3 +622,23 @@ drag's turn per pixel), and the mouse resting in a band along an edge keeps turn
 never a pointer lock. Leaving the view stops it, and so does focus in a dialog or menu (the wall sheet) until a
 click on the view. The engine still draws only while something moves. Touch is
 unchanged. The `select` of a lamp is unchanged; a tap on a wall is never a `select`.
+
+## v1.14 (2026-12-16) — more photos per room, read in passes
+
+Spec: `docs/ROOM-PHOTOS.md` ("Limits and cost guards", "Reads in passes") and `docs/LAYOUT-IMPORT.md` ("Which
+model reads the photos"). No type or shape change (`shared/contract.ts` and `api/src/home_api/models.py` are
+unchanged); only limit values the API already reports:
+
+| Where | Was | Now |
+|---|---|---|
+| Kept photos per room (`RoomPhotos.limits.photosPerRoom`, `GET /api/import` `limits.photosPerRoom`, `429 room_photo_limit`) | 60 | 150 |
+| Photos in one room read (`limits.photosPerRoomRead`, `RoomPhotos.limits.photosPerRead`, `photoIds` and `slotIds`) | 1..60 | 1..150 |
+| Photos in one keep call (`PUT`/`POST /api/import/rooms/{roomId}/photos`) | 1..60 | 1..150 |
+| Photos the phone may send of one room (`POST /api/snap/session` `limits.maxPhotosPerRoom`) | 60 | 150 |
+| Photos per scan (`limits.photosPerScan`, `429 photo_limit`) | 400 | 1000 |
+| `roomReadCostHint` | "About $1–2 a room read" | "About $1–5 a room read" |
+
+A room read of more than 100 photos (Claude's most images in one request) is read in passes inside the one job;
+the `Job` it returns, its `usage` (added up over the passes) and its result are as before. It takes one daily AI
+read. `lastRead.photosRead` is the number of photos the answer has seen, which can be fewer than were sent when a
+later pass failed (the room photos page then says how many it looked at). A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.

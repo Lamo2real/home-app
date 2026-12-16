@@ -4,7 +4,8 @@ with Claude, validates and clamps the answer, and stores the proposal and the to
 Room reads come two ways. `source: "room"` (docs/ROOM-PHOTOS.md, `POST /api/import/rooms/{id}/read`) reads the
 room's kept photos, never deletes them, and writes the room's `lastRead` when it ends (importer/rooms.py). The old
 scan route reads scan photos and deletes them once the read is done. With many photos the worker makes the
-pictures smaller first (importer/images.py).
+pictures smaller first (importer/images.py); with more than Claude takes in one request it reads them in passes
+(`_read_room`, docs/ROOM-PHOTOS.md "Reads in passes").
 
 Every way a job can fail stores a specific error code (docs/LAYOUT-IMPORT.md "Job errors"). A failure gives the job's
 daily AI read back only when no model call can have been paid for (the worker never started, a picture was missing or
@@ -179,16 +180,20 @@ def _run(
     if not pictures:
         _fail(svc, job, job_input, missing, expect="running", refund=True)
         return
+    # Kept photos are numbered as sent ("Photo 3 of 24"): some may have been deleted while the read waited.
+    captions = [rooms.caption(note, i, len(pictures)) for i, note in enumerate(notes)] if kept_photos else None
+    passes: list[list[bytes]] = [pictures]
+    pass_captions: list[list[str]] | None = None
     if job["type"] == "room":
+        groups = ai.passes(len(pictures))
         try:
-            pictures = images.fit_for_read(pictures)
+            passes = [images.fit_for_read([pictures[i] for i in group]) for group in groups]
         except images.BadImage:
             _fail(svc, job, job_input, broken, expect="running", refund=True)
             return
         if kept_photos:
+            pass_captions = [[captions[i] for i in group] for group in groups] if captions else None
             job_input["photosRead"] = len(pictures)
-    # Kept photos are numbered as sent ("Photo 3 of 24"): some may have been deleted while the read waited.
-    captions = [rooms.caption(note, i, len(pictures)) for i, note in enumerate(notes)] if kept_photos else None
 
     progress["ai"] = True
     if job["type"] == "plan":
@@ -224,29 +229,12 @@ def _run(
     else:
         room = job_input["room"]
         openings = list(job_input.get("openings") or [])
-        outcome = ai.read(
-            client_factory=client_factory,
-            models=models,
-            tool=proposals.ROOM_TOOL,
-            raw_model=proposals.RawRoom,
-            prompt=ai.room_prompt(
-                room["name"],
-                room["archetype"],
-                room["polygon"],
-                job_input["ceilingCm"],
-                len(pictures),
-                openings,
-                captioned=kept_photos,
-            ),
-            images=pictures,
-            captions=captions,
-            time_left=time_left,
-        )
-        result = (
-            proposals.room_proposal(outcome.raw, room["id"], room["polygon"], job_input["ceilingCm"], openings)
-            if isinstance(outcome.raw, proposals.RawRoom)
-            else None
-        )
+        outcome, seen = _read_room(job_input, openings, passes, pass_captions, models, time_left, client_factory)
+        result = None
+        if isinstance(outcome.raw, proposals.RawRoom):
+            result = proposals.room_proposal(outcome.raw, room["id"], room["polygon"], job_input["ceilingCm"], openings)
+            if kept_photos:
+                job_input["photosRead"] = seen
 
     job["model"] = outcome.model
     job["attempts"] = outcome.attempts
@@ -279,6 +267,68 @@ def _run(
         # Scan photos read through the old scan route have done their job: delete them now rather than waiting for
         # the 30-day rule. Only keys under scans/ ever get here.
         bucket.delete([k for k in job_input["keys"] if k.startswith("scans/")])
+
+
+def _read_room(
+    job_input: dict[str, Any],
+    openings: list[dict[str, Any]],
+    passes: list[list[bytes]],
+    captions: list[list[str]] | None,
+    models: tuple[str, str, str],
+    time_left: Callable[[], float],
+    client_factory: ai.ClientFactory,
+) -> tuple[ai.ReadOutcome, int]:
+    """A room read in one pass or several (`ai.passes`), the time left split evenly over them. The outcome of the
+    last pass that answered, with the usage and attempts of every pass, and how many photos its answer has seen. A
+    later pass that fails leaves the answer so far: its photos were read and paid for."""
+    room = job_input["room"]
+    usage = ai.Usage()
+    share = (time_left() - limits.WORKER_RESERVE_SECONDS) / len(passes)
+    answer: ai.ReadOutcome | None = None
+    seen = attempts = 0
+    for k, pictures in enumerate(passes):
+        prompt = ai.room_prompt(
+            room["name"],
+            room["archetype"],
+            room["polygon"],
+            job_input["ceilingCm"],
+            len(pictures),
+            openings,
+            captioned=captions is not None,
+        )
+        if answer is not None:
+            assert answer.raw is not None  # only an answer that validated is kept
+            prompt += "\n\n" + ai.refine_prompt(answer.raw, seen, len(pictures))
+        reserve = (len(passes) - 1 - k) * share  # kept for the passes after this one
+
+        def left(reserve: float = reserve) -> float:
+            return time_left() - reserve
+
+        outcome = ai.read(
+            client_factory=client_factory,
+            models=models,
+            tool=proposals.ROOM_TOOL,
+            raw_model=proposals.RawRoom,
+            prompt=prompt,
+            images=pictures,
+            captions=captions[k] if captions is not None else None,
+            time_left=left,
+            usage=usage,
+        )
+        attempts += outcome.attempts
+        if not isinstance(outcome.raw, proposals.RawRoom):
+            if answer is None:
+                return outcome, 0
+            logger.warning(
+                "room read pass failed, kept the answer so far",
+                extra={"pass": k + 1, "passes": len(passes), "errorCode": outcome.error_code},
+            )
+            break
+        answer = outcome
+        seen += len(pictures)
+    assert answer is not None
+    answer.attempts = attempts
+    return answer, seen
 
 
 def _no_scan() -> ApiError:

@@ -71,10 +71,10 @@ def test_overview(svc: Services) -> None:
     assert body["limits"]["aiReadsPerDay"] == limits.AI_READS_PER_DAY == 40
     assert body["aiReadsToday"] == 0
     assert body["aiReadsResetAt"] == "2026-12-11T00:00:00.000Z"
-    assert body["limits"]["photosPerScan"] == 400
-    assert (body["limits"]["photosPerRoomRead"], body["limits"]["photosPerRoom"]) == (60, 60)
+    assert body["limits"]["photosPerScan"] == 1000
+    assert (body["limits"]["photosPerRoomRead"], body["limits"]["photosPerRoom"]) == (150, 150)
     assert body["limits"]["readsPerRoomPerDay"] == 6
-    assert body["roomReadCostHint"] == "About $1\u20132 a room read"
+    assert body["roomReadCostHint"] == "About $1\u20135 a room read"
     assert body["limits"]["planReadsPerScan"] == 3
     assert body["limits"]["roomReadsPerScan"] == limits.ROOM_READS_PER_SCAN
     assert body["costHint"] == "About $2\u20138 per home scan"
@@ -873,14 +873,18 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert limits.EFFORT == "high"
     assert limits.CALL_TIMEOUT_SECONDS == 300.0
     assert limits.SDK_MAX_RETRIES == 1
-    assert limits.PHOTOS_PER_ROOM_READ == 60 <= limits.PHOTOS_PER_SCAN == 400
+    assert limits.PHOTOS_PER_ROOM_READ == 150 <= limits.PHOTOS_PER_SCAN == 1000
+    assert limits.IMAGES_PER_CALL == 100  # Claude's most images in one request: more go in passes
     assert limits.MAX_OUTPUT_TOKENS == 24_000
     assert limits.ROOM_READS_PER_SCAN == 30
-    # A fresh worker: one call and its SDK retry, at the longest, still end before the worker's 600 s.
-    per_call = min(limits.CALL_TIMEOUT_SECONDS, (600 - limits.WORKER_RESERVE_SECONDS) / (limits.SDK_MAX_RETRIES + 1))
-    assert per_call == 290 and per_call * (limits.SDK_MAX_RETRIES + 1) <= 600 - limits.WORKER_RESERVE_SECONDS
-    # The worker Lambda stops at 600 s (infra/import.tf); a job is only called stale after that.
-    assert limits.JOB_STALE_SECONDS == 660 > 600
+    # A fresh worker: one call and its SDK retry, at the longest, still end before the worker's 900 s.
+    tries = limits.SDK_MAX_RETRIES + 1
+    per_call = min(limits.CALL_TIMEOUT_SECONDS, (900 - limits.WORKER_RESERVE_SECONDS) / tries)
+    assert per_call == 300 and per_call * tries <= 900 - limits.WORKER_RESERVE_SECONDS
+    # A read in two passes: each pass gets half the time, a call of it about 220 s.
+    assert (900 - limits.WORKER_RESERVE_SECONDS) / 2 / tries == 220
+    # The worker Lambda stops at 900 s (infra/import.tf); a job is only called stale after that.
+    assert limits.JOB_STALE_SECONDS == 960 > 900
     for kind in ("mirror", "shower", "cabinet", "shelf", "washing_machine"):
         assert kind in limits.FURNITURE_KINDS
     kinds = limits.FURNITURE_KINDS
@@ -891,13 +895,36 @@ def test_fable_at_high_effort_with_room_for_it() -> None:
     assert enum == [*kinds, "other"]
 
 
-def test_room_read_takes_up_to_sixty_photos(svc: Services) -> None:
+def test_room_read_takes_up_to_150_photos(svc: Services) -> None:
     scan_id = new_scan()
     _, photo_ids = start_room(svc, scan_id, count=limits.PHOTOS_PER_ROOM_READ)
-    assert len(photo_ids) == 60
+    assert len(photo_ids) == 150
     body = {"room": ROOM, "ceilingCm": 250, "photoIds": [*photo_ids, "p_00000000000000ff"]}
     status, _, _ = call(event("POST", f"/api/import/scans/{scan_id}/room-read", claims=USER, body=body))
-    assert status == 400  # 61 photos
+    assert status == 400  # 151 photos
+
+
+def test_reads_above_a_hundred_photos_are_dealt_out_into_passes() -> None:
+    assert ai.passes(0) == [[]]
+    assert ai.passes(1) == [[0]]
+    assert ai.passes(limits.IMAGES_PER_CALL) == [list(range(100))]  # as one request, exactly as before
+    two = ai.passes(limits.IMAGES_PER_CALL + 1)
+    assert [len(p) for p in two] == [51, 50] and two[0][:3] == [0, 2, 4] and two[1][:3] == [1, 3, 5]
+    full = ai.passes(limits.PHOTOS_PER_ROOM_READ)
+    assert [len(p) for p in full] == [75, 75]
+    assert sorted(i for p in full for i in p) == list(range(150))  # every photo once
+    assert all(len(p) <= limits.IMAGES_PER_CALL for n in range(1, 401) for p in ai.passes(n))
+
+
+def test_a_later_pass_gets_the_answer_so_far() -> None:
+    raw = proposals.RawRoom.model_validate({**room_data(), "confidence": 0.6})
+    text = ai.refine_prompt(raw, 75, 74)
+    assert "You already looked at 75 other photos" in text and "these 74 photos" in text
+    sent = json.loads(text.split("\n")[1])  # the earlier answer, as the submit_room fields
+    assert proposals.RawRoom.model_validate(sent) == raw
+    for rule in ("Keep what they agree with", "Correct what they clearly show differently", "Add what only they show",
+                 "Remove a piece only when", "one object", "give every field in full", "neither set"):  # fmt: skip
+        assert rule in text, rule
 
 
 def test_room_prompt_asks_for_the_built_ins_and_how_to_measure() -> None:

@@ -156,7 +156,7 @@ export type SnapSession = {
   done: boolean;
   taken: TourAt[];
   expiresAt: string;
-  /** `maxPhotosPerRoom` (v1.8): photos of one room the phone may send, added ones included (60). */
+  /** `maxPhotosPerRoom` (v1.8): photos of one room the phone may send, added ones included (150). */
   limits: { maxUploadBytes: number; maxSide: number; maxPhotosPerRoom?: number };
 };
 

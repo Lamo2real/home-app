@@ -332,13 +332,13 @@ run "import" {
   assert {
     condition = (
       aws_lambda_function.import.handler == "home_api.importer.worker.handler" &&
-      aws_lambda_function.import.timeout == 600 &&
-      aws_lambda_function.import.memory_size == 1536 &&
+      aws_lambda_function.import.timeout == 900 &&
+      aws_lambda_function.import.memory_size == 2048 &&
       aws_lambda_function.import.runtime == "python3.13" &&
       aws_lambda_function.import.environment[0].variables.BEDROCK_PRIMARY_MODEL == "global.anthropic.claude-fable-5-2" &&
       aws_lambda_function.import.environment[0].variables.BEDROCK_ESCALATION_MODEL == "global.anthropic.claude-fable-5-2"
     )
-    error_message = "Worker: python3.13, 10 minutes, its own handler, the Bedrock model ids from Terraform"
+    error_message = "Worker: python3.13, 15 minutes, its own handler, the Bedrock model ids from Terraform"
   }
   assert {
     condition = alltrue([

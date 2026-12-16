@@ -182,11 +182,11 @@ def test_photos_added_after_the_planned_shots_are_kept_with_their_room(svc: Serv
     _, out = snap("session", code)
     assert {"room": 0, "shot": 3} in out["taken"]
     assert out["limits"]["maxPhotosPerRoom"] == MAX_SHOTS_PER_ROOM
-    # docs/ROOM-PHOTOS.md: 60 photos of one room (planned shots stay at most 20), as many as one room read takes.
-    assert MAX_SHOTS_PER_ROOM == 60 == limits.PHOTOS_PER_ROOM_READ == limits.PHOTOS_PER_ROOM
+    # docs/ROOM-PHOTOS.md: 150 photos of one room (planned shots stay at most 20), as many as one room read takes.
+    assert MAX_SHOTS_PER_ROOM == 150 == limits.PHOTOS_PER_ROOM_READ == limits.PHOTOS_PER_ROOM
     assert PLANNED_SHOTS_PER_ROOM == 20
     status, _ = snap("progress", code, room=0, shot=MAX_SHOTS_PER_ROOM)
-    assert status == 400  # the 61st photo of a room is not on the tour
+    assert status == 400  # the 151st photo of a room is not on the tour
 
 
 def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: FakeClock) -> None:
@@ -349,8 +349,9 @@ def test_tour_validation(svc: Services) -> None:
     bad_room = tour_body()
     bad_room["tour"][0]["roomId"] = "nope"
     assert post(bad_room)[0] == 400
-    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(21)]}
-    assert post(too_many)[0] == 400  # 420 photos > 400
+    per_scan = limits.PHOTOS_PER_SCAN // PLANNED_SHOTS_PER_ROOM
+    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(per_scan + 1)]}
+    assert post(too_many)[0] == 400  # 1020 photos > 1000
     one_room = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * (PLANNED_SHOTS_PER_ROOM + 1)}]}
     assert post(one_room)[0] == 400  # 21 planned shots in one room
     kinds = {**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": k} for k in ("closeup", "wall")]}]}
