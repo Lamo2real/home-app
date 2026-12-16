@@ -2119,3 +2119,16 @@ input, textarea { caret-color: var(--accent); }
 .wv-step[data-done] .wv-state { color: var(--ok); font-weight: 600; }
 .wv-time > .btn { justify-self: start; }
 @media (max-width: 719px) { .wv-steps { grid-template-columns: 1fr; } .wv-step { grid-template-columns: minmax(96px, 128px) 1fr; align-items: start; } .wv-step .wv-pic { grid-row: span 3; } }
+/* Fix a wall from inside (docs/WALK.md "Fix a wall from inside"): the light inspector's place and size. */
+.wall-sheet { max-height: calc(100% - var(--below-bar, 72px) - 16px); overflow: auto; }
+.wall-sheet:focus { outline: none; }
+.wall-head { grid-template-columns: 1fr auto; }
+.wall-close { min-width: var(--tap); min-height: var(--tap); padding: 0; }
+.wall-undo { margin-top: 8px; }
+.wall-photos { display: grid; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wall-photos .btn, .wall-photos .imp-file { min-height: var(--tap); }
+.wall-near { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; }
+.wall-near img { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-s); background: #17120f; }
+.wall-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wall-photo-actions > * { flex: 1 1 140px; }
+.wall-note { margin: 12px 0 0; }

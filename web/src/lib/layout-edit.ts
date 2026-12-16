@@ -1825,3 +1825,144 @@ export function addWallsAlong(l: HomeLayout, polygon: Point[]): HomeLayout {
   }
   return out;
 }
+
+// ---------- the inside length of a wall (docs/WALK.md "Fix a wall from inside") ----------
+
+/**
+ * One end of a wall's inside run: `t` metres along the wall from its start (`a`). `wall` is the wall whose face
+ * stops the run there, moved to change the length; null at a free end, where `end` names the wall end that moves.
+ */
+export type InsideEnd = { t: number; wall: number | null; end: WallEndRef | null };
+
+/**
+ * The stretch of one face of a wall you can measure with a tape, corner to corner: on the side of `side` (where you
+ * stand), from the face of the wall that stops it before `at` (the point you looked at) to the one after it. Walls
+ * that carry straight on in another piece count as one wall.
+ */
+export type InsideRun = { wall: number; length: number; start: InsideEnd; end: InsideEnd };
+
+/** How far off a wall's line another wall's end may stop and still meet it (beyond the wall's half thickness), m. */
+const MEET_TOLERANCE = 0.02;
+const halfThick = (w: Wall) => (w.thickness ?? WALL_DEFAULTS.thickness) / 2;
+
+/**
+ * Walls are stored as centre lines with a thickness, joined at their centre lines. The inside length of wall `index`
+ * as seen from `side`: where its face on that side meets the face of each wall standing against it (a corner, or a
+ * wall meeting it partway along, a T), the face at an outside corner running on to the far face of the other wall,
+ * and at a free end the wall's drawn end (half its thickness past the centre line). Null when there is no such face.
+ */
+export function insideRun(l: HomeLayout, index: number, at: Point, side: Point): InsideRun | null {
+  const w = l.walls[index];
+  if (!w || !finitePoint(at) || !finitePoint(side) || wallLength(w) < MIN_SIZE) return null;
+  const o = w.a, u = unit(w.a, w.b);
+  const tOf = (p: Point) => (p[0] - o[0]) * u[0] + (p[1] - o[1]) * u[1];
+  const offOf = (p: Point) => cross2(u, [p[0] - o[0], p[1] - o[1]]);
+  // n: the normal towards you.
+  const n: Point = offOf(side) >= 0 ? [-u[1], u[0]] : [u[1], -u[0]];
+  const h = halfThick(w);
+
+  // The line: this wall and the walls carrying straight on from it, end to end.
+  const line = new Set([index]);
+  let lo = 0, hi = wallLength(w);
+  for (let grew = true; grew;) {
+    grew = false;
+    l.walls.forEach((x, k) => {
+      if (line.has(k) || wallLength(x) < MIN_SIZE || Math.abs(cross2(u, unit(x.a, x.b))) > 0.02) return;
+      if (Math.abs(offOf(x.a)) > MEET_TOLERANCE || Math.abs(offOf(x.b)) > MEET_TOLERANCE) return;
+      const t0 = Math.min(tOf(x.a), tOf(x.b)), t1 = Math.max(tOf(x.a), tOf(x.b));
+      if (t0 > hi + MEET_TOLERANCE || t1 < lo - MEET_TOLERANCE) return;
+      line.add(k); lo = Math.min(lo, t0); hi = Math.max(hi, t1); grew = true;
+    });
+  }
+  const tHit = clamp(tOf(at), lo, hi);
+
+  let start: InsideEnd | null = null, end: InsideEnd | null = null;
+  for (const [k, x] of l.walls.entries()) {
+    if (line.has(k) || wallLength(x) < MIN_SIZE) continue;
+    const hx = halfThick(x);
+    // Where x meets the line, and the ways x leaves that point.
+    const meets: { t: number; dirs: Point[] }[] = [];
+    for (const e of ['a', 'b'] as const) {
+      const p = x[e];
+      const t = tOf(p);
+      if (Math.abs(offOf(p)) <= h + MEET_TOLERANCE && t >= lo - MEET_TOLERANCE && t <= hi + MEET_TOLERANCE) {
+        meets.push({ t, dirs: [unit(p, e === 'a' ? x.b : x.a)] });
+      }
+    }
+    for (const t of [lo, hi]) {
+      const q: Point = [o[0] + u[0] * t, o[1] + u[1] * t];
+      if (meets.some((m) => Math.abs(m.t - t) <= MEET_TOLERANCE) || distanceToWall(x, q) > hx + MEET_TOLERANCE) continue;
+      const along = projectOnWall(x, q), xl = wallLength(x), xu = unit(x.a, x.b);
+      const dirs: Point[] = [];
+      if (along < xl - MEET_TOLERANCE) dirs.push(xu);
+      if (along > MEET_TOLERANCE) dirs.push([-xu[0], -xu[1]]);
+      meets.push({ t, dirs });
+    }
+    for (const { t, dirs } of meets) {
+      const after = t >= tHit;
+      const back: Point = after ? [-u[0], -u[1]] : u; // from the meeting point back towards where you looked
+      const atLineEnd = Math.abs(t - (after ? hi : lo)) <= MEET_TOLERANCE;
+      for (const v of dirs) {
+        const vn = v[0] * n[0] + v[1] * n[1];
+        // Along the line: no face to stop at. Off to the far side partway along: your face runs on past it.
+        if (Math.abs(vn) < 0.02 || (vn < 0 && !atLineEnd)) continue;
+        // The face of x that your face meets: towards you when x stands on your side, its far face at an outside corner.
+        let m: Point = [-v[1], v[0]];
+        if (Math.sign(m[0] * back[0] + m[1] * back[1]) !== Math.sign(vn)) m = [-m[0], -m[1]];
+        const um = m[0] * back[0] + m[1] * back[1];
+        if (Math.abs(um) < 1e-6) continue;
+        const s = (hx - h * (n[0] * m[0] + n[1] * m[1])) / um;
+        const tb = after ? t - s : t + s;
+        if (after && tb > tHit && (!end || tb < end.t)) end = { t: tb, wall: k, end: null };
+        if (!after && tb < tHit && (!start || tb > start.t)) start = { t: tb, wall: k, end: null };
+      }
+    }
+  }
+  const freeEnd = (t: number): WallEndRef | null => {
+    for (const k of line) {
+      const x = l.walls[k]!;
+      for (const e of ['a', 'b'] as const) if (Math.abs(tOf(x[e]) - t) <= MEET_TOLERANCE) return { wall: k, end: e };
+    }
+    return null;
+  };
+  const s0: InsideEnd = start ?? { t: lo - h, wall: null, end: freeEnd(lo) };
+  const s1: InsideEnd = end ?? { t: hi + h, wall: null, end: freeEnd(hi) };
+  const length = s1.t - s0.t;
+  return length >= MIN_SIZE ? { wall: index, length: r6(length), start: s0, end: s1 } : null;
+}
+
+/**
+ * Makes the inside run of wall `index` (see insideRun) `metres` long. The end named by `keep` stays; at the other the
+ * wall that stops the run moves along this wall, as dragging it in the Plan does (moveWallCarry: what is joined to it
+ * stretches, the floors and walls against it come along), or, at a free end, the wall's end moves. The angles stay.
+ */
+export function setInsideLength(l: HomeLayout, index: number, at: Point, side: Point, metres: number, keep: 'start' | 'end'): HomeLayout {
+  const run = insideRun(l, index, at, side);
+  if (!run || !Number.isFinite(metres)) return l;
+  const delta = clamp(metres, 0.05, LIMITS.size) - run.length;
+  if (Math.abs(delta) < 1e-6) return l;
+  const w = l.walls[index]!;
+  const u = unit(w.a, w.b);
+  const moving = keep === 'start' ? run.end : run.start;
+  const k = keep === 'start' ? delta : -delta;
+  const d: Point = [u[0] * k, u[1] * k];
+  if (moving.wall !== null) return moveWallCarry(l, moving.wall, d[0], d[1]);
+  if (!moving.end) return l;
+  const p = l.walls[moving.end.wall]![moving.end.end];
+  return moveWallEnd(l, moving.end.wall, moving.end.end, [p[0] + d[0], p[1] + d[1]]);
+}
+
+/**
+ * Typing the inside length from `side`: the corner nearer to you stays (the far one moves), and a point just inside
+ * that corner on the wall finds the same run again after any change. Null when there is no run.
+ */
+export function insideHold(l: HomeLayout, index: number, at: Point, side: Point): { keep: 'start' | 'end'; at: Point } | null {
+  const run = insideRun(l, index, at, side);
+  if (!run) return null;
+  const w = l.walls[index]!;
+  const u = unit(w.a, w.b);
+  const point = (t: number): Point => [w.a[0] + u[0] * t, w.a[1] + u[1] * t];
+  const keep = distance(side, point(run.start.t)) <= distance(side, point(run.end.t)) ? 'start' : 'end';
+  const inset = Math.min(0.02, run.length / 2);
+  return { keep, at: point(keep === 'start' ? run.start.t + inset : run.end.t - inset) };
+}

@@ -36,8 +36,10 @@ jobs:
       matrix:
         project: [iphone-17, macbook-14, macbook-16, monitor-32]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -56,12 +58,12 @@ jobs:
         working-directory: web
       - name: Upload browser test traces
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-traces-${{ matrix.project }}
           path: web/test-results/
           retention-days: 7
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screenshots-${{ matrix.project }}
@@ -73,10 +75,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # ---- Web: types and unit tests ----
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -85,7 +89,7 @@ jobs:
       - run: npm test
 
       # ---- API: lint, types, tests ----
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -104,7 +108,7 @@ jobs:
         run: scripts/tests/run.sh
 
       # ---- Infrastructure: offline checks, no AWS credentials ----
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "~1.15"
           terraform_wrapper: false
@@ -142,7 +146,7 @@ jobs:
         working-directory: desktop/src-tauri
         # --locked: the crate versions in the committed Cargo.lock, the same ones desktop.yml ships.
         run: |
-          cargo check --all-targets --locked
+          cargo check --locked --all-targets
           cargo test --locked
 
   # The one required status check for main: green only when every job above is green.

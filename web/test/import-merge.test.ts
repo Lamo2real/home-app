@@ -106,6 +106,13 @@ describe('room proposal into the layout', () => {
     // A left-out item has no row of its own: its flag is for the whole room.
     expect(roomFlags(ROOM).map((f) => f.message)).toEqual(['"harp" is not in Lumen\'s furniture list.', 'One photo was too dark.']);
     expect(items.flatMap((i) => i.flags).some((f) => f.message.includes('harp'))).toBe(false);
+    // A wall or corner of the check has its own card that names it, so its flag is not shown again here.
+    const checked = { ...ROOM, flags: [...ROOM.flags,
+      { path: 'walls[1]', code: 'dropped', message: 'Lumen sees this wall differently but is not sure enough. Measure it.' },
+      { path: 'corners[2]', code: 'dropped', message: 'Lumen sees this corner differently but is not sure enough. Measure it.' },
+      { path: 'features[0]', code: 'clamped', message: 'A width was out of range and was changed.' },
+    ] };
+    expect(roomFlags(checked)).toEqual(roomFlags(ROOM));
     expect(itemSummary(items[0]!)).toBe('180 × 210 cm · fabric');
   });
 

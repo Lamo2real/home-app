@@ -37,4 +37,4 @@ aws secretsmanager put-secret-value \
   --secret-string "file://$TMP" \
   --query 'VersionId' --output text >/dev/null
 
-echo "Saved to $SECRET_ID. The API picks it up within 5 minutes (warm containers cache it)."
+echo "Saved to $SECRET_ID. The API uses it within a minute."

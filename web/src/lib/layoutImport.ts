@@ -40,6 +40,8 @@ export type ImportInfo = {
   /** When today's AI reads start again: the next UTC midnight. */
   aiReadsResetAt?: string;
   costHint: string;
+  /** "About $1–2 a room read", for the room photos page's Read button (docs/ROOM-PHOTOS.md "Types and client"). */
+  roomReadCostHint?: string;
   underlay: Underlay | null;
 };
 
@@ -344,12 +346,19 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
 
 // ---------- helpers the screens share ----------
 
+/**
+ * How long the page waits for a read: past the API's `JOB_STALE_SECONDS` (660 s, after which it fails the job as
+ * `worker_timeout` itself), so a slow read that the 600 s worker still finishes is never given up on
+ * (docs/LAYOUT-IMPORT.md "Cost guards").
+ */
+export const JOB_WAIT_MS = 12 * 60_000;
+
 /** Polls a job every `everyMs` until it is done or failed. Stops early (throws `cancelled`) when `signal` aborts. */
 export async function waitForJob<R extends PlanResult | RoomResult>(
   api: ImportApi, job: Job<R>, opts: { everyMs?: number; signal?: AbortSignal; onUpdate?: (j: Job<R>) => void; timeoutMs?: number } = {},
 ): Promise<Job<R>> {
   const every = opts.everyMs ?? 2000;
-  const deadline = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
+  const deadline = Date.now() + (opts.timeoutMs ?? JOB_WAIT_MS);
   let cur = job;
   while (cur.status !== 'done' && cur.status !== 'failed') {
     await new Promise<void>((resolve, reject) => {
@@ -389,6 +398,9 @@ export const outOfReads = (info: ImportInfo | null) => !!info && info.aiReadsTod
  */
 export function importErrorText(e: unknown, opts: { resetAt?: string | null } = {}): string {
   const code = (e as { code?: string } | null)?.code;
+  const raw = (e as { message?: string } | null)?.message;
+  // The API's sentence, when it sent a usable one (one code can mean more than one thing, like room_busy).
+  const said = (fallback: string) => (raw && raw.length < 160 ? raw : fallback);
   switch (code) {
     case 'ai_not_connected': return "The AI isn't switched on in AWS yet. You can still trace your plan by hand.";
     case 'daily_limit': return outOfReadsText(opts.resetAt);
@@ -399,7 +411,7 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'too_large': return 'That picture is too big. Try a smaller one.';
     // Room photos (docs/ROOM-PHOTOS.md).
     case 'room_photo_limit': return 'This room has 60 photos. Delete some first.';
-    case 'room_busy': return 'Lumen is reading this room now. Wait for it to finish.';
+    case 'room_busy': return said('Lumen is reading this room now. Wait for it to finish.');
     case 'no_photos': return 'This room has no photos yet. Take some first.';
     case 'room_daily_limit': return 'Lumen has read this room 6 times today. Try again tomorrow.';
     case 'not_jpeg': return 'That photo could not be used. Take it again.';
@@ -409,17 +421,14 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'ai_timeout': return 'The AI took too long to answer. Try again.';
     case 'ai_busy': return 'The AI is busy right now. Try again in a minute.';
     case 'ai_unavailable': return 'Lumen could not reach the AI. Try again in a minute.';
-    case 'no_photo': return 'A picture did not finish uploading. Add it again.';
+    case 'no_photo': return said('A picture did not finish uploading. Add it again.');
     case 'bad_photo': return 'A picture could not be opened. Add it again.';
     case 'worker_unavailable': return 'Lumen could not start reading. Try again.';
     case 'worker_timeout': return 'Reading stopped before it finished. Try again.';
     case 'internal_error': return 'Something went wrong while reading. Try again.';
     case 'timeout': return 'This is taking too long. Try again.';
     case 'network': return 'No connection. Check your internet and try again.';
-    default: {
-      const msg = (e as { message?: string } | null)?.message;
-      return msg && msg.length < 160 ? msg : 'Something went wrong. Try again.';
-    }
+    default: return said('Something went wrong. Try again.');
   }
 }
 

@@ -33,7 +33,7 @@ resource "aws_dynamodb_table" "main" {
 # ---- Secrets Manager -------------------------------------------------------------------------------
 # Both secrets are created WITHOUT a value (no aws_secretsmanager_secret_version):
 # - home-app/hue-client is set by the owner with scripts/set-hue-client.sh.
-# - home-app/hue-tokens is written only by the Lambda.
+# - home-app/hue-tokens is written by the API and daylight Lambdas (token refresh).
 # The Lambda reads a secret with no value as `{}` (Hue not configured / not linked).
 # Why no version resource with `ignore_changes = [secret_string]`: Terraform would still read the
 # current value on every refresh and keep it in the state file, so the Hue client secret, the OAuth
@@ -47,6 +47,6 @@ resource "aws_secretsmanager_secret" "hue_client" {
 
 resource "aws_secretsmanager_secret" "hue_tokens" {
   name                    = "${var.name}/hue-tokens"
-  description             = "Hue OAuth tokens and bridge application key. Written only by the API Lambda."
+  description             = "Hue OAuth tokens and bridge application key. Written by the API and daylight Lambdas (token refresh)."
   recovery_window_in_days = 7
 }

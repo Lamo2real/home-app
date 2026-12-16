@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Offline tests for scripts/: fake `aws` and `terraform` on PATH record their calls; no AWS access.
+# Offline tests for scripts/: fake `aws`, `terraform` and `gh` on PATH record their calls; no AWS or
+# GitHub access.
 # Run: scripts/tests/run.sh
 set -euo pipefail
 
@@ -22,11 +23,11 @@ case "$1 $2" in
   "cognito-idp admin-create-user") echo "created" ;;
   "cloudfront list-distributions") echo "d111.cloudfront.net" ;;
   "secretsmanager put-secret-value")
-    # Keep what would be stored, and the temp file's path and mode (set-hue-client.sh writes this way).
+    # Keep what would be stored, and the temp file's path and mode (GNU stat, else BSD stat).
     for arg in "$@"; do
       if [[ "$arg" == file://* ]]; then
         f="${arg#file://}"; cp "$f" "$WORK/stored.json"; echo "$f" > "$WORK/stored.path"
-        stat -f '%Lp' "$f" 2>/dev/null > "$WORK/stored.mode" || stat -c '%a' "$f" > "$WORK/stored.mode"
+        stat -c '%a' "$f" 2>/dev/null > "$WORK/stored.mode" || stat -f '%Lp' "$f" > "$WORK/stored.mode"
       fi
     done
     echo "v1" ;;
@@ -39,8 +40,21 @@ echo "terraform $* | profile=${AWS_PROFILE:-} key=${AWS_ACCESS_KEY_ID:+set}" >> 
 if [[ -n "${AWS_PROFILE:-}" && -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   echo "assume role with MFA enabled, but AssumeRoleTokenProvider session option not set" >&2; exit 1
 fi
+case "$*" in
+  *"output -raw deploy_role_arn") echo "arn:aws:iam::123456789012:role/home-app-github-deploy" ;;
+  *"output -raw state_bucket") echo "home-app-tfstate-123456789012" ;;
+  *"output -raw state_key") echo "home-app/terraform.tfstate" ;;
+esac
 SH
-chmod +x "$WORK/bin/aws" "$WORK/bin/terraform"
+# Fake GitHub CLI: logged in, no OIDC subject customisation, main already allowed to deploy.
+cat > "$WORK/bin/gh" <<'SH'
+#!/usr/bin/env bash
+echo "gh $*" >> "$LOG"
+case "$*" in
+  *deployment-branch-policies*--jq*) echo "main" ;;
+esac
+SH
+chmod +x "$WORK/bin/aws" "$WORK/bin/terraform" "$WORK/bin/gh"
 export PATH="$WORK/bin:$PATH"
 
 fails=0
@@ -91,15 +105,37 @@ if env -u AWS_PROFILE bash -c 'source "$1/scripts/lib/aws-session.sh"; use_plain
   pass "use_plain_aws_credentials is a no-op without AWS_PROFILE"
 else fail "use_plain_aws_credentials is a no-op without AWS_PROFILE"; fi
 
-# 6. bootstrap-aws.sh switches to plain credentials before its first AWS or Terraform call.
-first_tf="$(grep -n 'terraform -chdir' "$ROOT/scripts/bootstrap-aws.sh" | head -1 | cut -d: -f1)"
-helper="$(grep -n '^use_plain_aws_credentials' "$ROOT/scripts/bootstrap-aws.sh" | head -1 | cut -d: -f1)"
-sts="$(grep -n 'aws sts get-caller-identity' "$ROOT/scripts/bootstrap-aws.sh" | head -1 | cut -d: -f1)"
-if [[ -n "$helper" && "$helper" -lt "$sts" && "$helper" -lt "$first_tf" ]]; then
-  pass "bootstrap-aws.sh uses plain credentials before Terraform"
-else fail "bootstrap-aws.sh uses plain credentials before Terraform"; fi
+# 6. bootstrap-aws.sh runs every AWS and Terraform call with plain credentials, not the MFA profile, and
+#    writes backend.hcl from the bootstrap's outputs. It runs from a copy, so the repo's infra/ is untouched.
+: > "$LOG"
+COPY="$WORK/repo"
+mkdir -p "$COPY/scripts/lib" "$COPY/infra/bootstrap"
+cp "$ROOT/scripts/bootstrap-aws.sh" "$COPY/scripts/"
+cp "$ROOT/scripts/lib/aws-session.sh" "$COPY/scripts/lib/"
+if AWS_PROFILE=awslab ASSUME_YES=1 "$COPY/scripts/bootstrap-aws.sh" > "$WORK/out" 2>&1 \
+  && grep -q '^terraform .*apply' "$LOG" \
+  && ! grep -E '^(aws sts|aws iam|terraform) ' "$LOG" | grep -qv 'profile= key=set' \
+  && grep -q 'key *= "home-app/terraform.tfstate"' "$COPY/infra/backend.hcl" \
+  && grep -q 'bucket *= "home-app-tfstate-123456789012"' "$COPY/infra/backend.hcl"; then
+  pass "bootstrap-aws.sh uses plain credentials for AWS and Terraform"
+else fail "bootstrap-aws.sh uses plain credentials for AWS and Terraform"; sed 's/^/     /' "$WORK/out"; fi
 
-# 7. Every script parses.
+# 7. set-hue-client.sh stores valid JSON through a private temp file it deletes, never in arguments.
+: > "$LOG"
+rm -f "$WORK/stored.json" "$WORK/stored.path" "$WORK/stored.mode"
+if printf 'client-1\ns3cr\"et\nLumen app\n' | AWS_PROFILE=awslab "$ROOT/scripts/set-hue-client.sh" > "$WORK/out" 2>&1 \
+  && python3 -c '
+import json, sys
+assert json.load(open(sys.argv[1])) == {"clientId": "client-1", "clientSecret": "s3cr\"et", "appId": "Lumen app"}
+' "$WORK/stored.json" \
+  && [[ "$(cat "$WORK/stored.mode")" == "600" ]] \
+  && [[ ! -e "$(cat "$WORK/stored.path")" ]] \
+  && ! grep -q 's3cr' "$LOG" \
+  && grep -q 'within a minute' "$WORK/out"; then
+  pass "set-hue-client.sh keeps the secret out of arguments and leaves no file behind"
+else fail "set-hue-client.sh keeps the secret out of arguments and leaves no file behind"; sed 's/^/     /' "$WORK/out"; fi
+
+# 8. Every script parses.
 for f in "$ROOT"/scripts/*.sh "$ROOT"/scripts/lib/*.sh; do
   bash -n "$f" || { echo "FAIL bash -n $f"; fails=$((fails + 1)); }
 done

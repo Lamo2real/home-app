@@ -184,7 +184,7 @@ Base path `/api`, same origin as the app (CloudFront routes `/api/*` to API Gate
 
 Backend rules:
 - One household: every signed-in user shares home `default`. Users are created by the owner (no self sign-up).
-- Hue OAuth client id/secret live in Secrets Manager (`home-app/hue-client`, JSON `{ clientId, clientSecret, appId }`), set by the owner. Tokens and the application key live in `home-app/hue-tokens`, written only by the Lambda. Refresh the access token when it expires in under 1 hour.
+- Hue OAuth client id/secret live in Secrets Manager (`home-app/hue-client`, JSON `{ clientId, clientSecret, appId }`), set by the owner. Tokens and the application key live in `home-app/hue-tokens`, written by the API and daylight Lambdas. Refresh the access token when it expires in under 1 hour.
 - Be gentle with Hue: send commands one at a time, at most 10 per second, `grouped_light` counted the same. Retry a 429/503 once after 1 s.
 - Never log tokens, keys or the OAuth code.
 
@@ -605,9 +605,27 @@ Rules: a double tap (or double click) on a room, outside edit mode, walks into i
 while a text field has focus. A tap or click on a lamp while walking, or Enter with a lamp under the centre dot, is a `select` of that
 fixture; the app decides what it does (it turns the lamp on or off).
 
+## v1.11 (2026-12-16) — look with the mouse, fix a wall from inside
+
+Spec: `docs/WALK.md` ("Moving", "Fix a wall from inside"). No data or HTTP change: the wall sheet's photos use the
+v1.9 room photo routes, and a photo added there is a `KeepPhoto` with `source: 'added'` and a `shot` of kind `wall`.
+Engine (§6), added and changed:
+
+```ts
+house.on('wall', ({ roomId: string | null, wallIndex: number, at: [x, z] }) => {});
+// while walking, a tap or click on a wall (a window's frame counts as its wall; its glass is the window's `select`, v1.12), not on a lamp: wallIndex into layout.walls,
+// at the plan point (metres) tapped on its face, roomId the room you stand in (null in a doorway)
+```
+
+Rules: on a computer (`pointerType` mouse), moving the mouse over the view with no button held turns it (half a
+drag's turn per pixel), and the mouse resting in a band along an edge keeps turning (docs/WALK.md "Moving"); there is
+never a pointer lock. Leaving the view stops it, and so does focus in a dialog or menu (the wall sheet) until a
+click on the view. The engine still draws only while something moves. Touch is
+unchanged. The `select` of a lamp is unchanged; a tap on a wall is never a `select`.
+
 ## v1.12 (2026-12-16) — views out of the windows
 
-Spec: `docs/WINDOW-VIEWS.md`. (No v1.11 on `main` when this was written; the number was given with the task.)
+Spec: `docs/WINDOW-VIEWS.md`.
 
 **Layout (§5).** An opening may have an id. Every window has one, unique among the layout's openings; the app
 gives it (`win-…`) to a window that has none, in the same step as the edit that made it, and once at load to a
@@ -650,7 +668,7 @@ are gone. A door is not a window.
 ```ts
 house.setWindowViews(windows: WindowViews[]): void;  // drawn outside the glass while walking
 readonly windowViews: { windows: number; drawn: number; loaded: number; night: number }; // tests
-house.on('select', { kind: 'window', id })            // a tap on window glass, only while walking
+house.on('select', { kind: 'window', id })            // a tap on window glass, only while walking (never a `wall`)
 ```
 
 Rules: photos load only while walking, for the windows of the room you stand in (the current time's first), and

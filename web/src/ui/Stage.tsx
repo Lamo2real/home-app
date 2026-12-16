@@ -17,6 +17,7 @@ import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
+import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
@@ -63,6 +64,8 @@ export function Stage({ visible }: { visible: boolean }) {
   const [aimId, setAimId] = useState<string | null>(null);
   /** Walking: the window last tapped, for its views (docs/WINDOW-VIEWS.md). */
   const [windowTap, setWindowTap] = useState<string | null>(null);
+  /** The wall tapped while walking: its sheet shows (docs/WALK.md "Fix a wall from inside"). */
+  const [wallPick, setWallPick] = useState<WallPick | null>(null);
   const coarse = useCoarsePointer();
   const api = useMemo(() => importApiFor(store.provider), [store]);
   const windowViews = useSyncExternalStore(subscribeWindowViews, cachedWindowViews, () => null);
@@ -106,7 +109,7 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('walk', (e) => {
           walkingRef.current = e.on;
           setWalking(e.on ? { roomId: e.roomId } : null);
-          if (!e.on) { setAimId(null); setWindowTap(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
+          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
           // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
           // Scenes follow you: they change the room you are standing in.
@@ -114,11 +117,15 @@ export function Stage({ visible }: { visible: boolean }) {
           if (store.get().selection) store.select(null);
         });
         h.on('aim', (e) => setAimId(e.fixtureId));
+        h.on('wall', (e) => {
+          const spot = h.walkSpot;
+          if (spot) { setWindowTap(null); setWallPick({ ...e, from: spot.pos }); }
+        });
         h.on('select', (e) => {
           const s = store.get();
           if (walkingRef.current) {
             // Walking: a tap on a window shows the way to its views; a tap or click on a lamp turns it on or off.
-            if (e.kind === 'window') { setWindowTap(e.id); return; }
+            if (e.kind === 'window') { setWallPick(null); setWindowTap(e.id); return; }
             const f = e.kind === 'fixture' ? s.layout.fixtures.find((x) => x.id === e.id) : null;
             if (f?.hueLightId && !hueNotLinked(s)) store.toggleLight(f.hueLightId);
             return;
@@ -418,12 +425,16 @@ export function Stage({ visible }: { visible: boolean }) {
         </>}
       </div>
 
-      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} />}
-      {walking && windowTap && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
+      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} />}
+      {walking && wallPick && (
+        <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
+      )}
+      {walking && windowTap && !wallPick && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
 
       {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
-      {!selectedLight && (
+      {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. */}
+      {!selectedLight && !(walking && wallPick) && (
         <div className="scenebar-wrap">
           {editMode ? (
             !piece && (

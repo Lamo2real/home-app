@@ -21,9 +21,9 @@ import { QrCode } from './QrCode';
 
 export type Keeper = ReturnType<typeof useRoomKeeper>;
 
-/** What the photos are for. */
+/** What the photos are for. `shot`: where an added photo was taken from and aimed at, when that is known. */
 export type PhotoGoal =
-  | { kind: 'add' }
+  | { kind: 'add'; shot?: Shot }
   | { kind: 'replace'; photo: RoomPhoto; number: number }
   | { kind: 'asks'; asks: RoomMissingPhoto[] };
 
@@ -32,11 +32,16 @@ type KeepRoom = Pick<LayoutRoom, 'id' | 'polygon'>;
 
 /**
  * Uploads pictures to this tab's scan and keeps them with a room. A gone or full scan is made new, once. `shared`:
- * the import page's own scan keeper, so both use one scan.
+ * the import page's own scan keeper, so both use one scan; without it the scan is deleted when the screen goes.
  */
 export function useRoomKeeper(api: ImportApi | null, shared?: Scans | null) {
   const own = useMemo(() => (api && !shared ? scanKeeper(api) : null), [api, shared]);
   const scans = shared ?? own;
+  // Its own scan's copies are only needed until they are kept: they go with the screen that made them.
+  useEffect(() => () => {
+    const id = own?.peek();
+    if (api && id) void api.deletePhotos(id).catch(() => {});
+  }, [api, own]);
   const onScan = useCallback(async <T,>(fn: (scanId: string) => Promise<T>): Promise<T> => {
     if (!scans) throw new Error('no api');
     const scanId = await scans.get();
@@ -59,7 +64,7 @@ export function useRoomKeeper(api: ImportApi | null, shared?: Scans | null) {
   /** The KeepPhoto for picture `i` of a goal (asks: the i-th ask; past them, an added photo). */
   const keepFor = useCallback((room: KeepRoom, goal: PhotoGoal, photoId: string, i: number): KeepPhoto => {
     if (goal.kind === 'asks' && goal.asks[i]) return keepForAsk(photoId, goal.asks[i]!.text, missingShot(room, goal.asks[i]!));
-    return { photoId, shot: null, source: 'added', ask: null };
+    return { photoId, shot: goal.kind === 'add' && goal.shot ? shotInfo(goal.shot) : null, source: 'added', ask: null };
   }, []);
 
   /** Files from this device: re-encoded, uploaded and kept. Replace takes the first file only. */
@@ -171,7 +176,7 @@ const goalTitle = (g: PhotoGoal) => (g.kind === 'replace' ? `Replace photo ${g.n
 export function phoneShots(goal: PhotoGoal, room: Pick<LayoutRoom, 'polygon'>): Shot[] {
   if (goal.kind === 'replace') return [againShot(goal.photo, room)];
   if (goal.kind === 'asks') return goal.asks.slice(0, 20).map((a) => missingShot(room, a));
-  return [extraShot(room)];
+  return [goal.shot ?? extraShot(room)];
 }
 
 /** How often the computer asks the API what the phone sent. */

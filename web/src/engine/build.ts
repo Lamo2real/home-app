@@ -193,10 +193,10 @@ export function buildWalls(walls: Wall[]) {
   group.name = 'walls';
   let cx = 0, cz = 0;
   // A wall being drawn can have both ends on one point: it has no direction and nothing to draw.
-  const valid = walls.filter((w) => finitePoint(w.a) && finitePoint(w.b) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 1e-3);
-  for (const w of valid) { cx += (w.a[0] + w.b[0]) / 2; cz += (w.a[1] + w.b[1]) / 2; }
+  const valid = walls.map((w, index) => ({ w, index })).filter(({ w }) => finitePoint(w.a) && finitePoint(w.b) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 1e-3);
+  for (const { w } of valid) { cx += (w.a[0] + w.b[0]) / 2; cz += (w.a[1] + w.b[1]) / 2; }
   cx /= Math.max(1, valid.length); cz /= Math.max(1, valid.length);
-  for (const w of valid) {
+  for (const { w, index } of valid) {
     const [ax, az] = w.a;
     const [bx, bz] = w.b;
     const len = Math.hypot(bx - ax, bz - az);
@@ -207,11 +207,12 @@ export function buildWalls(walls: Wall[]) {
     const wall = new THREE.Group();
     wall.position.set(ax, 0, az);
     wall.rotation.y = angle;
-    // Outward normal, so the engine can cut away walls that face the camera.
+    // Outward normal, so the engine can cut away walls that face the camera; `index` in the layout's walls, so a
+    // click while walking can name the wall.
     let nx = (bz - az) / len, nz = -(bx - ax) / len;
     const mx = (ax + bx) / 2 - cx, mz = (az + bz) / 2 - cz;
     if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
-    wall.userData = { wall: true, exterior, nx, nz };
+    wall.userData = { wall: true, index, exterior, nx, nz };
 
     const openings = (w.openings ?? [])
       .filter((o) => finite(o.at) && finite(o.width) && o.width > 0)
