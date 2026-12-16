@@ -837,6 +837,7 @@ def room_check(
     n = len(polygon)
     plan_cm = [round(v, 1) for v in outline.wall_lengths(polygon)]
     plan_deg = [round(v, 1) for v in outline.corner_angles(polygon)]
+    missing = _missing(raw.missing, n, flags)  # first: its flags come before the walls' and corners'
     walls = _checks(
         _WALLS,
         [_Seen(w.wall_number, w.status, w.seen_length_cm, w.confidence, w.reason) for w in raw.walls],
@@ -853,7 +854,7 @@ def room_check(
         _rectangle_rules(walls, corners, flags)
     return {
         "confidence": None if raw.confidence is None else _unit(raw.confidence),
-        "missing": _missing(raw.missing, n, flags),
+        "missing": missing,
         "walls": walls,
         "corners": corners,
         "features": _features(raw.features, plan_cm, ceiling_cm, openings, flags),
