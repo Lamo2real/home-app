@@ -2089,3 +2089,32 @@ input, textarea { caret-color: var(--accent); }
 }
 .walk-stick:not([data-held='true']) .walk-knob { transition: transform 0.22s var(--ease-glide, ease); }
 .walk-stick[data-held='true'] .walk-knob { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* ---------- views out of the windows (docs/WINDOW-VIEWS.md, docs/drawings/window-views.html) ---------- */
+
+/* Walking, a tapped window: a 320 px card, bottom right, above the scene bar. */
+.walk-window {
+  position: absolute; right: var(--gutter); z-index: 12; bottom: calc(12px + 60px + 20px + var(--safe-b));
+  width: min(320px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 12px 12px 14px 16px; border-radius: var(--radius-m);
+  animation: walk-aim-in 0.24s var(--ease-glide, ease) backwards;
+}
+.walk-window-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.walk-window-title { margin: 0; font: 700 var(--fs-m)/1.3 var(--font-display); }
+.walk-window-line { margin: 0; font-size: var(--fs-s); color: var(--text-2); line-height: 1.45; }
+@media (max-width: 479px) {
+  /* On a phone the stick is bottom left: the card goes above it, full width. */
+  .walk-window { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + 60px + 20px + 120px + 12px + var(--safe-b)); }
+}
+/* The page: one section per time, three steps each. */
+.wv-time { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.wv-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wv-pic { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-s); background: #17120f; }
+.wv-empty {
+  display: grid; place-items: center; border: 1.5px dashed var(--line-strong); background: none;
+  font: 700 var(--fs-xl)/1 var(--font-display); color: var(--text-3);
+}
+.wv-say { margin: 0; font-size: var(--fs-s); line-height: 1.45; }
+.wv-state { margin: 0; display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-xs); color: var(--text-2); }
+.wv-step[data-done] .wv-state { color: var(--ok); font-weight: 600; }
+.wv-time > .btn { justify-self: start; }
+@media (max-width: 719px) { .wv-steps { grid-template-columns: 1fr; } .wv-step { grid-template-columns: minmax(96px, 128px) 1fr; align-items: start; } .wv-step .wv-pic { grid-row: span 3; } }

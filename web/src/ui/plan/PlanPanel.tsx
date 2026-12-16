@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Mountain, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
@@ -14,6 +14,7 @@ import {
   WINDOW_DEFAULTS, type ElementRef, type LayoutWarning, type WallKeep,
 } from '../../lib/layout-edit';
 import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/room-photos';
+import { useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -345,11 +346,26 @@ function OpeningInspector(p: Props & { wall: number; index: number }) {
         <CmField label="Gap to the start corner" value={edge} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningStartGap(l, wi, oi, v))} />
         <CmField label="Gap to the end corner" value={gapEnd} min={0} max={whole(len)} onCommit={commit((l, v: number) => setOpeningEndGap(l, wi, oi, v))} />
       </Group>
+      {o.kind === 'window' && o.id && <WindowViewsGroup id={o.id} />}
       <div className="plan-inline-actions">
         <button className="btn small" onClick={() => p.onSelect({ type: 'wall', index: wi })}>Select its wall</button>
       </div>
       <Actions onDelete={p.onDelete} what={o.kind} />
     </>
+  );
+}
+
+/** The way to a window's views out (docs/WINDOW-VIEWS.md "Where to find it"). */
+function WindowViewsGroup({ id }: { id: string }) {
+  const count = useWindowViews(id).length;
+  return (
+    <section className="plan-group" data-testid="window-views">
+      <h3 className="plan-group-title">View out of the window</h3>
+      <p className="plan-note">Take photos out of this window, by day and by night. Inside the room in 3D, you see them through the glass.</p>
+      <button className="btn large plan-retake" onClick={() => navigate(windowViewsUrl(id))}>
+        <Mountain size={18} aria-hidden="true" /> Photos of the view{count ? ` (${count} of ${VIEWS_PER_WINDOW})` : ''}
+      </button>
+    </section>
   );
 }
 

@@ -76,7 +76,7 @@ export function useRoomKeeper(api: ImportApi | null, shared?: Scans | null) {
     return rp;
   }, [api, onScan, upload, keepFor]);
 
-  return { api, scans, keepFiles, keepFor, onScan };
+  return { api, scans, keepFiles, keepFor, onScan, upload };
 }
 
 /**
@@ -178,6 +178,74 @@ export function phoneShots(goal: PhotoGoal, room: Pick<LayoutRoom, 'polygon'>): 
 const POLL_MS = 2000;
 
 /**
+ * A phone tour on this tab's scan for as long as the caller is open: a code for the QR, then where the phone is and
+ * what it sent (polled). The code stops working when the caller closes. Shared by room photos and window views.
+ */
+export function usePhoneTour(pairing: PairingApi, keeper: Keeper, body: Parameters<PairingApi['create']>[1]) {
+  const [code, setCode] = useState<string | null>(null);
+  const [view, setView] = useState<PairingView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const scan = useRef<string | null>(null);
+  const closed = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const made = await keeper.onScan(async (scanId) => { const m = await pairing.create(scanId, body); scan.current = scanId; return m; });
+        if (!live) { if (scan.current) void pairing.stop(scan.current).catch(() => {}); return; }
+        setCode(made.code);
+        setView(made);
+      } catch (e) {
+        if (live) { setError(importErrorText(e)); playSound('error'); }
+      }
+    })();
+    return () => { live = false; closed.current = true; if (scan.current) void pairing.stop(scan.current).catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one pairing for the caller's life
+  }, []);
+
+  useEffect(() => {
+    if (!code) return;
+    let live = true;
+    const t = setInterval(() => {
+      if (!scan.current) return;
+      pairing.get(scan.current).then((v) => { if (live) setView(v); }).catch((e) => {
+        if (live && hasCode(e, 'no_pairing')) { setCode(null); setError('The code is off. Close this and try again.'); }
+      });
+    }, POLL_MS);
+    return () => { live = false; clearInterval(t); };
+  }, [code, pairing]);
+
+  return { code, view, error, setError, scan, closed };
+}
+
+/** The phone dialog: the QR code until the phone is connected, how many photos were kept, Done. */
+export function PhoneTourSheet({ code, view, kept, error, onClose }: { code: string | null; view: PairingView | null; kept: number; error: string | null; onClose: () => void }) {
+  const url = code ? snapUrl(location.origin, code) : null;
+  const connected = view?.status === 'connected' || view?.status === 'done';
+  return (
+    <Sheet title="Take it with your phone" onClose={onClose} wide>
+      {connected
+        ? <p className="imp-lead" role="status">Your phone is connected. Follow the steps on it. Each photo is kept here as it arrives.</p>
+        : (
+          <div className="imp-qr-row">
+            {url ? <QrCode text={url} label="QR code. Scan it with your phone's camera." /> : <div className="imp-qr imp-qr-wait" aria-hidden="true" />}
+            <div className="imp-qr-say">
+              <p className="imp-lead">Open the camera on your phone and point it at this code.</p>
+              <p className="imp-help">The code works for 30 minutes.</p>
+            </div>
+          </div>
+        )}
+      <p className="imp-help" role="status" data-testid="phone-kept">{kept ? `${kept} ${kept === 1 ? 'photo' : 'photos'} kept` : 'No photos yet.'}</p>
+      {error && <p className="notice warn" role="alert">{error}</p>}
+      <div className="imp-actions">
+        <button className="btn primary large" onClick={onClose}>Done</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/**
  * "Use my phone": a QR code for a one-room tour on this tab's scan. Each photo that arrives is kept once (added,
  * or put in the photo's place for Replace); a shot taken again on the phone replaces what was kept for it.
  */
@@ -192,46 +260,14 @@ export function RoomPhoneDialog(p: {
 }) {
   const { pairing, keeper, goal, room } = p;
   const [shots] = useState(() => phoneShots(goal, room));
-  const [code, setCode] = useState<string | null>(null);
-  const [view, setView] = useState<PairingView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [body] = useState(() => phoneTourBody(p.layout, [{ roomId: room.id, shots }]));
+  const { code, view, error, setError, scan, closed } = usePhoneTour(pairing, keeper, body);
   const [kept, setKept] = useState(0);
-  const scan = useRef<string | null>(null);
-  const closed = useRef(false);
   // Shot index → what was kept for it: the photo id that arrived, and the slot it went into.
   const done = useRef(new Map<number, { photoId: string; slotId: string | null }>());
   const queue = useRef(Promise.resolve());
   const onKept = useRef(p.onKept);
   onKept.current = p.onKept;
-
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        const body = phoneTourBody(p.layout, [{ roomId: room.id, shots }]);
-        const made = await keeper.onScan(async (scanId) => { const m = await pairing.create(scanId, body); scan.current = scanId; return m; });
-        if (!live) { if (scan.current) void pairing.stop(scan.current).catch(() => {}); return; }
-        setCode(made.code);
-        setView(made);
-      } catch (e) {
-        if (live) { setError(importErrorText(e)); playSound('error'); }
-      }
-    })();
-    return () => { live = false; closed.current = true; if (scan.current) void pairing.stop(scan.current).catch(() => {}); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one pairing for the dialog's life
-  }, []);
-
-  useEffect(() => {
-    if (!code) return;
-    let live = true;
-    const t = setInterval(() => {
-      if (!scan.current) return;
-      pairing.get(scan.current).then((v) => { if (live) setView(v); }).catch((e) => {
-        if (live && hasCode(e, 'no_pairing')) { setCode(null); setError('The code is off. Close this and try again.'); }
-      });
-    }, POLL_MS);
-    return () => { live = false; clearInterval(t); };
-  }, [code, pairing]);
 
   // Each new arrival is kept, one at a time, in the order they came.
   useEffect(() => {
@@ -268,30 +304,9 @@ export function RoomPhoneDialog(p: {
         }
       });
     }
-  }, [view, keeper, goal, room, shots]);
+  }, [view, keeper, goal, room, shots, scan, closed, setError]);
 
-  const url = code ? snapUrl(location.origin, code) : null;
-  const connected = view?.status === 'connected' || view?.status === 'done';
-  return (
-    <Sheet title="Take it with your phone" onClose={p.onClose} wide>
-      {connected
-        ? <p className="imp-lead" role="status">Your phone is connected. Follow the steps on it. Each photo is kept here as it arrives.</p>
-        : (
-          <div className="imp-qr-row">
-            {url ? <QrCode text={url} label="QR code. Scan it with your phone's camera." /> : <div className="imp-qr imp-qr-wait" aria-hidden="true" />}
-            <div className="imp-qr-say">
-              <p className="imp-lead">Open the camera on your phone and point it at this code.</p>
-              <p className="imp-help">The code works for 30 minutes.</p>
-            </div>
-          </div>
-        )}
-      <p className="imp-help" role="status" data-testid="phone-kept">{kept ? `${kept} ${kept === 1 ? 'photo' : 'photos'} kept` : 'No photos yet.'}</p>
-      {error && <p className="notice warn" role="alert">{error}</p>}
-      <div className="imp-actions">
-        <button className="btn primary large" onClick={p.onClose}>Done</button>
-      </div>
-    </Sheet>
-  );
+  return <PhoneTourSheet code={code} view={view} kept={kept} error={error} onClose={p.onClose} />;
 }
 
 /** A small dialog over the page: a title, a Close button, Escape closes it. */

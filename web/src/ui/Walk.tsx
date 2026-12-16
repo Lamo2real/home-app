@@ -1,10 +1,13 @@
 /**
  * Walking inside a room (docs/WALK.md): the dot in the middle that names the lamp you look at,
- * the hint, and the phone's stick. The engine does the walking; this only shows and forwards.
+ * the hint, and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
+ * The engine does the walking; this only shows and forwards.
  */
-import { HelpCircle } from 'lucide-react';
+import { HelpCircle, Mountain, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { House } from '../engine';
+import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
+import { navigate } from './context';
 
 /** A finger or a pen, not a mouse: the stick shows and the words say "drag". */
 export function useCoarsePointer(): boolean {
@@ -109,5 +112,22 @@ function Stick({ house }: { house: House | null }) {
     >
       <span className="walk-knob" style={{ transform: `translate(${(knob[0] * 34).toFixed(1)}px, ${(knob[1] * 34).toFixed(1)}px)` }} />
     </div>
+  );
+}
+
+/** A window tapped while walking: how many photos of its view there are, and the way to take them. */
+export function WalkWindowCard({ id, onClose }: { id: string; onClose: () => void }) {
+  const views = useWindowViews(id);
+  return (
+    <section className="walk-window glass" role="dialog" aria-label="This window">
+      <div className="walk-window-head">
+        <h2 className="walk-window-title">This window</h2>
+        <button className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
+      </div>
+      <p className="walk-window-line">{viewsLine(views)}</p>
+      <button className="btn primary large" onClick={() => navigate(windowViewsUrl(id))}>
+        <Mountain size={18} aria-hidden="true" /> {views.length ? 'See the photos of the view' : 'Take photos of the view'}
+      </button>
+    </section>
   );
 }
