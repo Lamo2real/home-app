@@ -129,7 +129,15 @@ describe('furnitureSymbol', () => {
     expect(furnitureSymbol('sofa', 2.3, 0.95, SYMBOL_DETAIL_PX - 1)).toHaveLength(1);
   });
   it('caps the rug pattern on huge rugs', () => {
-    expect(furnitureSymbol('rug', 40, 40).length).toBeLessThan(5);
+    // The woven field is one pattern fill at any size; tassels are left off a huge rug.
+    expect(furnitureSymbol('rug', 40, 40).length).toBeLessThan(8);
+    expect(furnitureSymbol('rug', 2.8, 2).filter((x) => x.c === 'fringe').length).toBeGreaterThan(20);
+    expect(furnitureSymbol('rug', 2.8, 2).some((x) => x.c === 'rug-field')).toBe(true);
+  });
+  it('gives wardrobes handles, a bench a cushion, and worktops a front edge', () => {
+    expect(furnitureSymbol('wardrobe', 1.4, 0.6).filter((x) => x.c === 'ink').length).toBeGreaterThanOrEqual(2);
+    expect(furnitureSymbol('bench', 1.2, 0.38).some((x) => x.c === 'fabric')).toBe(true);
+    for (const k of ['island', 'counter']) expect(furnitureSymbol(k, 1.3, 0.75).some((x) => x.c === 'edge'), k).toBe(true);
   });
 });
 

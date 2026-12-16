@@ -103,7 +103,7 @@
   <div class="tb-row keys">
     <div class="tb-cell"><b>WT · wall-px</b><br>max(4, thickness · s)</div>
     <div class="tb-cell"><b>SH · shadow</b><br>dy 2 · σ 2.5 · α 0.32</div>
-    <div class="tb-cell"><b>PW · plank-w</b><br>0.14 m · length 1.20 m</div>
+    <div class="tb-cell"><b>PW · plank-w</b><br>0.14 m · length 1.00–2.30 m</div>
     <div class="tb-cell"><b>PD · plank-dir</b><br>along the longest room wall</div>
     <div class="tb-cell"><b>RL · room-label</b><br>italic 500 · 13 / 12 px</div>
     <div class="tb-cell"><b>ZB · zoom-bucket</b><br>2^round(log2 s)</div>
@@ -439,7 +439,7 @@ function symbol(k, kind, x, y, w, h, g) {
   mk('text', { x: r2[0] + 75, y: r2[1] + 155, class: 'it', 'text-anchor': 'middle' }).textContent = 'Room B';
   dimV(r1[1], r1[1] + 8, r1[0] - 18, r1[0], r1[0], 'PW 0.14 M', { side: 'l' });
   dimH(r1[0], r1[0] + 40, r1[1] - 16, r1[1], r1[1], 'STAGGER PL ÷ 3', { anchor: 'start', dx: -20 });
-  dimH(r1[0] + 40, r1[0] + 136, r1[1] - 40, r1[1], r1[1], 'PL 1.20 M · [TBD 1.0–1.4]', { anchor: 'start', dx: -40 });
+  dimH(r1[0] + 40, r1[0] + 136, r1[1] - 40, r1[1], r1[1], 'PL 1.00–2.30 M', { anchor: 'start', dx: -40 });
   notes(ex, ey + 380, 520, [
     [8, 'Direction = the longest edge of the room outline, at its real angle (not only 0° or 90°). Equal edges: the one nearer plan x. The pattern is anchored at the plan origin, so two rooms with the same direction line up across a door.'],
   ]);
@@ -508,8 +508,11 @@ function symbol(k, kind, x, y, w, h, g) {
     ['SH', 'shadow dy · σ · α', '2 · 2.5 · .32'],
     ['SH-r', 'rug shadow', '0 · 1 · .15'],
     ['SH-w', 'tv · mirror · shelf', '1 · 1.5 · .25'],
-    ['PW · PL', 'plank w · l (m)', '0.14 · 1.20'],
+    ['PW · PL', 'plank w · l (m)', '0.14 · 1.00–2.30'],
     ['TL · SL', 'tile · stone slab (m)', '0.30 · 0.60'],
+    ['BS', 'board-to-board tone', '≤ 5 %'],
+    ['GR', 'grout · darker', '≥ 2 px · 25 %'],
+    ['DLN', 'inner wall length', 'on select / hover · 1 px line'],
     ['RL', 'room name D / P', '13 / 12 it.'],
     ['RA', 'area text', '11 upright'],
     ['ZB', 'zoom bucket', '2^round(log₂s)'],

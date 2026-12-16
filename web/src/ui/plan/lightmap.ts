@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { HomeLayout } from '../../../../shared/contract';
 import { homeLight, lightKey, roomBounds, type Quad } from '../../lib/plan-light';
+import { rugPixels } from '../../lib/plan-floors';
 import { seeded } from '../../lib/plan-look';
 
 export type LightMap = { url: string; x0: number; y0: number; x1: number; y1: number };
@@ -172,15 +173,15 @@ export function useLightMap(l: HomeLayout, low: boolean, off = false): LightMap 
 
 // ---------- small textures for the furniture drawings ----------
 
-export type LookPatterns = { grain: string; speck: string; weave: string };
+export type LookPatterns = { grain: string; speck: string; weave: string; rug: string };
 /** Their size in metres (the drawings are in metres). */
-export const PATTERN_M = { grain: [0.9, 0.3], speck: [0.25, 0.25], weave: [0.06, 0.06] } as const;
+export const PATTERN_M = { grain: [0.9, 0.3], speck: [0.5, 0.5], weave: [0.06, 0.06], rug: [0.8, 0.8] } as const;
 
 let patterns: Promise<LookPatterns | null> | null = null;
 
 async function paintPatterns(): Promise<LookPatterns | null> {
-  const grain = canvas(540, 180), speck = canvas(200, 200), weave = canvas(48, 48);
-  if (!grain || !speck || !weave) return null;
+  const grain = canvas(540, 180), speck = canvas(200, 200), weave = canvas(48, 48), rug = canvas(320, 320);
+  if (!grain || !speck || !weave || !rug) return null;
   {
     // Wood grain: long wavy lines and a few darker streaks, transparent between.
     const [, g] = grain, rnd = seeded(21);
@@ -194,10 +195,11 @@ async function paintPatterns(): Promise<LookPatterns | null> {
     }
   }
   {
+    // Stone: many fine grey flecks, a few warm and a few white ones, as in a quartz worktop.
     const [, g] = speck, rnd = seeded(33);
-    for (let i = 0; i < 2600; i++) {
-      const r = rnd() < 0.9 ? 0.7 : 1.4;
-      g.fillStyle = rnd() < 0.6 ? `rgba(110, 100, 90, ${0.12 + rnd() * 0.2})` : `rgba(255, 255, 255, ${0.3 + rnd() * 0.3})`;
+    for (let i = 0; i < 4200; i++) {
+      const r = rnd() < 0.85 ? 0.6 + rnd() * 0.4 : 1.1 + rnd() * 0.8, k = rnd();
+      g.fillStyle = k < 0.55 ? `rgba(105, 98, 90, ${0.16 + rnd() * 0.24})` : k < 0.7 ? `rgba(150, 120, 92, ${0.14 + rnd() * 0.18})` : `rgba(255, 255, 255, ${0.35 + rnd() * 0.35})`;
       g.beginPath(); g.arc(rnd() * 200, rnd() * 200, r, 0, 6.29); g.fill();
     }
   }
@@ -211,8 +213,16 @@ async function paintPatterns(): Promise<LookPatterns | null> {
       g.fillRect(x, y + 3, 6, 3);
     }
   }
-  const [a, s, w] = await Promise.all([toUrl(grain[0]), toUrl(speck[0]), toUrl(weave[0])]);
-  return a && s && w ? { grain: a, speck: s, weave: w } : null;
+  {
+    // The rug's woven field (lib/plan-floors.ts), worked out pixel by pixel.
+    const [, g] = rug, px = rugPixels(320);
+    if (typeof g.createImageData !== 'function') return null;
+    const img = g.createImageData(px.w, px.h);
+    img.data.set(px.data);
+    g.putImageData(img, 0, 0);
+  }
+  const [a, s, w, r] = await Promise.all([toUrl(grain[0]), toUrl(speck[0]), toUrl(weave[0]), toUrl(rug[0])]);
+  return a && s && w && r ? { grain: a, speck: s, weave: w, rug: r } : null;
 }
 
 /** The furniture textures, made once for the whole app. */

@@ -196,6 +196,8 @@ export function PlanCanvas(p: Props) {
   }), []);
   const pointers = useRef(new Map<number, Point>());
   const [cursor, setCursor] = useState<Point | null>(null);
+  // The wall under the mouse (selecting): a wall inside the home shows its length only then, or when selected.
+  const [hoverWall, setHoverWall] = useState<number | null>(null);
   const [rect, setRect] = useState<[Point, Point] | null>(null);
   /** A strip or track being dragged out: start and end on the plan. */
   const [line, setLine] = useState<[Point, Point] | null>(null);
@@ -650,6 +652,11 @@ export function PlanCanvas(p: Props) {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, [x, y]);
     const g = gesture.current;
     if (!g) {
+      if (tool === 'select' && e.pointerType === 'mouse') {
+        const h = readHit(e.target);
+        const wi = h?.kind === 'element' && h.ref.type === 'wall' ? h.ref.index : null;
+        setHoverWall((v) => (v === wi ? v : wi));
+      }
       if (tool !== 'select') {
         const q = toPlan(view, x, y);
         const from = draft?.kind === 'wall' ? draftFrom(draft, layout) : null;
@@ -792,8 +799,9 @@ export function PlanCanvas(p: Props) {
     return [A[0] - pad, A[1] - pad, B[0] + pad, B[1] + pad] as const;
   }, [sel, layout, view]);
 
-  // Phones show a room's area only in the panel (app.css hides it there too), and the lengths of the
-  // walls inside the home only for the selected wall, so the small picture is not covered in numbers.
+  // Phones show a room's area only in the panel (app.css hides it there too). The lengths of the walls
+  // inside the home show only for the selected wall or the one under the mouse, as a thin dimension
+  // line, so the picture is not covered in numbers; the outer lengths of the home always show.
   const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
   // Screen boxes of the standing furniture: names and lengths keep off them where they can.
@@ -801,6 +809,7 @@ export function PlanCanvas(p: Props) {
   const dims = layout.walls.map((w, i) => {
     const len = wallLength(w);
     const selected = sel?.type === 'wall' && sel.index === i;
+    const hover = hoverWall === i && !selected;
     if (len * s < 44 && !selected) return null;
     const mid: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
     let n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
@@ -814,20 +823,23 @@ export function PlanCanvas(p: Props) {
     // The other side of the wall when this one would sit on a piece of furniture and that one would not.
     const side = (k: number) => { const at: Point = [m[0] + n[0] * off * k, m[1] + n[1] * off * k]; return { at, box: dimBox(at, text, ang) }; };
     const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
-    let best = side(1);
-    if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) best = other; }
+    let best = side(1), k = 1;
+    if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) { best = other; k = -1; } }
     const inner = innerWall(layout, w);
-    return { i, at: best.at, ang, text, selected, inner, box: best.box };
+    const o = off * k, A = S(w.a), B = S(w.b);
+    const line: [Point, Point, Point] = [[A[0] + n[0] * o, A[1] + n[1] * o], [B[0] + n[0] * o, B[1] + n[1] * o], n];
+    return { i, at: best.at, ang, text, selected, hover, inner, box: best.box, line };
   });
 
   // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
   // spot in its room: never under a lamp, a wall length or another room's name.
   const lampCircles = layout.fixtures.map((f) => {
     const q = S([f.position[0], f.position[2]]);
-    return { x: q[0], y: q[1], r: Math.max(14, symbolRadius(f, s) + 6) + 1 }; // the symbol and its glow
+    // The symbol and its glow; on phones the symbol and a small margin, as the rooms there are small.
+    return { x: q[0], y: q[1], r: phone ? Math.max(10, symbolRadius(f, s) + 4) : Math.max(14, symbolRadius(f, s) + 6) + 1 };
   });
   const placedLabels: Rect[] = [];
-  const dimBoxes = dims.flatMap((d) => (d && (d.selected || !(phone && d.inner)) ? [d.box] : []));
+  const dimBoxes = dims.flatMap((d) => (d && !d.inner ? [d.box] : []));
   const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
   const rugBoxes = furnitureBoxes(layout.furniture.filter((f) => f.kind === 'rug'), view, furnitureSize, true);
   const labelLines: 1 | 2 = phone ? 1 : 2;
@@ -835,14 +847,15 @@ export function PlanCanvas(p: Props) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
-    const half = Math.max(r.name.length * 3.9, 34) + 4;
+    // The name's half width: on phones the name alone in its smaller type, else the wider of name and area.
+    const half = phone ? Math.max(r.name.length * 3.5, 16) + 3 : Math.max(r.name.length * 3.9, 34) + 4;
     const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles, furniture: furnBoxes, rugs: rugBoxes }, labelLines);
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
   // A wall length shows unless a room name or a selection says otherwise (the same rules as drawn below).
   const dimShown = (d: NonNullable<(typeof dims)[number]>) =>
-    (d.selected || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && (d.selected || !(phone && d.inner)) && !(sel?.type === 'opening' && sel.wall === d.i);
+    (d.selected || d.hover || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && (d.selected || d.hover || !d.inner) && !(sel?.type === 'opening' && sel.wall === d.i);
   const shownDimBoxes = dims.flatMap((d) => (d && dimShown(d) ? [d.box] : []));
 
   // A selected door or window: its width, and the gap to each corner, on the side of its wall where they
@@ -903,11 +916,20 @@ export function PlanCanvas(p: Props) {
   const dimNodes = dims.map((d) => {
     if (!d || !dimShown(d)) return null;
     if (!d.selected && wideBox && overlaps(wideBox, d.box)) return null;
-    return (
+    const text = (
       <text key={`d${d.i}`} className="pl-dim" data-selected={d.selected} data-wall-label={d.i} x={d.at[0]} y={d.at[1]}
         textAnchor="middle" dominantBaseline="central" transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`}>
         {d.text}
       </text>
+    );
+    if (!d.inner || !(d.selected || d.hover)) return text;
+    // A wall inside the home: a thin dimension line along it with a short tick at each end, the number on it.
+    const [a, b, n] = d.line, t = 4;
+    return (
+      <g key={`d${d.i}`}>
+        <path className="pl-dim-line" d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] - n[0] * t} ${a[1] - n[1] * t}l${n[0] * t * 2} ${n[1] * t * 2}M${b[0] - n[0] * t} ${b[1] - n[1] * t}l${n[0] * t * 2} ${n[1] * t * 2}`} />
+        {text}
+      </g>
     );
   });
   // Tapping a wall's length selects the wall; on the selected wall it opens a box to type the length.
@@ -1281,7 +1303,7 @@ export function PlanCanvas(p: Props) {
         role="application" aria-roledescription="floor plan" aria-label="Floor plan, drawn to scale. Sizes in centimetres."
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}
-        onPointerLeave={() => { if (!gesture.current) setCursor(null); }}
+        onPointerLeave={() => { setHoverWall(null); if (!gesture.current) setCursor(null); }}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
       >

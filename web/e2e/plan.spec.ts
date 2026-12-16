@@ -514,3 +514,31 @@ test('the toolbar never ends a row with a lone divider', async ({ page }) => {
   });
   expect(dangling).toEqual([]);
 });
+
+test('a wall inside the home shows its length only under the mouse or when selected, as a thin dimension line', async ({ page }, info) => {
+  test.skip(isPhone(info), 'no mouse on a phone');
+  await page.goto('/plan?demo=1');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await expect(page.locator('[data-wall-label="0"]')).toBeVisible(); // the outer lengths always show
+  // An inner wall: one without a length on show, whose middle the mouse can reach.
+  const spot = await page.evaluate(() => {
+    for (const el of document.querySelectorAll<SVGLineElement>('.pl-hit[data-hit="wall"]')) {
+      const i = el.dataset.i!;
+      if (document.querySelector(`[data-wall-label="${i}"]`)) continue;
+      const r = el.getBoundingClientRect();
+      for (const t of [0.5, 0.35, 0.65, 0.25, 0.75]) {
+        const x = el.x1.baseVal.value + (el.x2.baseVal.value - el.x1.baseVal.value) * t, y = el.y1.baseVal.value + (el.y2.baseVal.value - el.y1.baseVal.value) * t;
+        const svg = el.ownerSVGElement!.getBoundingClientRect();
+        if (document.elementFromPoint(svg.x + x, svg.y + y) === el && r.width + r.height > 60) return { i, x: svg.x + x, y: svg.y + y };
+      }
+    }
+    return null;
+  });
+  expect(spot).not.toBeNull();
+  await expect(page.locator('.pl-dim-line')).toHaveCount(0);
+  await page.mouse.move(spot!.x, spot!.y);
+  await expect(page.locator(`[data-wall-label="${spot!.i}"]`)).toBeVisible();
+  await expect(page.locator('.pl-dim-line')).toHaveCount(1);
+  await page.mouse.move(5, 5);
+  await expect(page.locator(`[data-wall-label="${spot!.i}"]`)).toHaveCount(0);
+});

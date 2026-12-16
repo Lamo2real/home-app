@@ -157,6 +157,7 @@ export function LookDefs() {
       {p && pat('pl-p-grain', p.grain, PATTERN_M.grain)}
       {p && pat('pl-p-speck', p.speck, PATTERN_M.speck)}
       {p && pat('pl-p-weave', p.weave, PATTERN_M.weave)}
+      {p && pat('pl-p-rug', p.rug, PATTERN_M.rug)}
     </>
   );
 }

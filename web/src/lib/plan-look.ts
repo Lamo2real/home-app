@@ -12,17 +12,17 @@ export type FloorKind = NonNullable<LayoutRoom['floor']>;
 // ---------- floors ----------
 
 /** Plank width and its shortest and longest length in metres (sheet SIZES, PW · PL). */
-export const PLANK = { w: 0.14, l: 1.2, min: 0.7, max: 1.9 } as const;
+export const PLANK = { w: 0.14, l: 1.6, min: 1.0, max: 2.3 } as const;
 
 /**
  * One repeat of each floor texture, in metres along x (planks run along x) and y. Each repeat
  * holds whole planks, tiles or slabs, so the seams line up across repeats.
  */
 export const TILE_M: Record<FloorKind, { w: number; h: number }> = {
-  wood: { w: 4.8, h: PLANK.w * 16 },
-  tile: { w: 1.2, h: 1.2 },
+  wood: { w: 4.8, h: PLANK.w * 24 },
+  tile: { w: 2.4, h: 2.4 },
   carpet: { w: 1, h: 1 },
-  stone: { w: 1.8, h: 1.8 },
+  stone: { w: 3.6, h: 3.6 },
 };
 
 /** Largest side of a texture canvas in device pixels (sheet REDUCED: low phones ≤ 256). */
@@ -143,12 +143,13 @@ export function plankLayout(seed = 7): Plank[] {
  * Colour roles of a drawing, each one a `--plan-<name>` token in app.css. The last group are
  * overlays laid on the shape under them: `puff` (a soft rounded cushion light), `shade` (light at
  * the back, darker at the front), `grain` (wood grain), `speck` (stone), `weave` (a rug's weave),
- * `rim` (a light edge line), `basin` (a sunk bowl), `hob` (a cooking ring).
+ * `rim` (a light edge line), `edge` (a darker front edge), `basin` (a sunk bowl), `hob` (a cooking
+ * ring). `rug-field` is the rug's woven picture (lib/plan-floors.ts) and `fringe` its tassels.
  */
 export type SymbolTone =
   | 'fabric' | 'cushion' | 'accent' | 'accent-2' | 'wood-d' | 'wood-m' | 'wood-l' | 'stone-top' | 'white' | 'chair'
   | 'ink' | 'leaf-1' | 'leaf-2' | 'leaf-3' | 'rug-1' | 'rug-2' | 'rug-3' | 'glass' | 'pot' | 'soil' | 'line'
-  | 'puff' | 'shade' | 'grain' | 'speck' | 'weave' | 'rim' | 'basin' | 'hob';
+  | 'rug-field' | 'rug-soft' | 'fringe' | 'puff' | 'shade' | 'grain' | 'speck' | 'weave' | 'rim' | 'edge' | 'basin' | 'hob';
 
 /** One shape of a drawing, in metres, in the piece's own box (centre 0,0; back edge at y = -d/2). */
 export type SymbolShape =
@@ -226,13 +227,27 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
         ...withO(R(x0 + W * 0.02, y0, W * 0.96, D * 0.2, 'chair', m * 0.1), 'shade')];
     }
     case 'bench': {
+      // A wooden frame with a long seat cushion on it, piped at the edge and sewn across in two.
+      const k = Math.min(0.04, m * 0.12);
       const out: SymbolShape[] = withO(R(x0, y0, W, D, 'wood-m', m * 0.1), 'grain', 'shade');
-      out.push(Ln(x0 + W * 0.03, 0, x0 + W * 0.97, 0));
+      out.push(R(x0, y0 + D - Math.min(0.025, D * 0.08), W, Math.min(0.025, D * 0.08), 'edge', 0.005));
+      const n = W > 0.9 ? 2 : 1, cw = (W - 2 * k - (n - 1) * 0.01) / n;
+      for (let i = 0; i < n; i++) {
+        const cx = x0 + k + i * (cw + 0.01);
+        out.push(...withO(R(cx, y0 + k, cw, D - 2 * k, 'fabric', m * 0.16), 'puff', 'weave'));
+        out.push(R(cx + 0.015, y0 + k + 0.015, cw - 0.03, D - 2 * k - 0.03, 'line', m * 0.12));
+      }
       return out;
     }
     case 'counter': return counter(W, D);
     case 'island': {
-      return [...withO(R(x0, y0, W, D, 'stone-top', m * 0.04), 'speck', 'shade'), R(x0 + m * 0.03, y0 + m * 0.03, W - m * 0.06, D - m * 0.06, 'rim', m * 0.03)];
+      // A quartz top with fine flecks, its eased edge, a darker front edge on the seating side, and a fruit bowl.
+      const e = Math.min(0.025, D * 0.05), r = Math.min(0.14, m * 0.16);
+      return [...withO(R(x0, y0, W, D, 'stone-top', m * 0.04), 'speck', 'shade'), R(x0 + m * 0.03, y0 + m * 0.03, W - m * 0.06, D - m * 0.06, 'rim', m * 0.03),
+        R(x0, y0 + D - e, W, e, 'edge', 0.004),
+        ...(W > 0.9 ? [...withO(E(x0 + W * 0.72, y0 + D * 0.38, r, r, 'white'), 'puff', 'basin'),
+          E(x0 + W * 0.72 - r * 0.3, y0 + D * 0.38 - r * 0.15, r * 0.3, r * 0.3, 'accent'), E(x0 + W * 0.72 + r * 0.25, y0 + D * 0.38 + r * 0.1, r * 0.28, r * 0.28, 'leaf-3'),
+          E(x0 + W * 0.72 + r * 0.05, y0 + D * 0.38 - r * 0.42, r * 0.24, r * 0.24, 'accent')] : [])];
     }
     case 'fridge': {
       return [...withO(R(x0, y0, W, D, 'white', m * 0.06), 'shade'), Ln(x0 + W * 0.5, y0 + D * 0.06, x0 + W * 0.5, y0 + D * 0.94),
@@ -246,8 +261,15 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
     case 'wardrobe': case 'cabinet': {
       const out: SymbolShape[] = withO(R(x0, y0, W, D, kind === 'wardrobe' ? 'wood-l' : 'wood-m', m * 0.05), 'grain', 'shade');
       const n = Math.max(1, Math.min(6, Math.round(W / 0.5)));
-      for (let i = 1; i < n; i++) out.push(Ln(x0 + (W * i) / n, y0 + D * 0.08, x0 + (W * i) / n, y0 + D * 0.86));
-      out.push(R(x0, y0 + D * 0.88, W, D * 0.12, 'wood-d', 0.01));
+      // The doors meet at thin split lines; each pair of doors has two bar handles by its split, at the front.
+      for (let i = 1; i < n; i++) out.push(Ln(x0 + (W * i) / n, y0 + D * 0.04, x0 + (W * i) / n, y0 + D * 0.88));
+      out.push(R(x0, y0 + D * 0.88, W, D * 0.12, 'wood-d', 0.01), R(x0, y0 + D * 0.88, W, D * 0.03, 'edge', 0.004));
+      const hw = Math.min(0.012, W * 0.02), hl = Math.min(0.16, W / n * 0.3), hy = y0 + D * 0.9;
+      for (let i = 0; i < n; i++) {
+        const sx = n === 1 ? x0 + W * 0.85 : x0 + (W * (i + (i % 2 ? 0 : 1))) / n;
+        const hx = n === 1 ? sx - hl / 2 : i % 2 ? sx + 0.02 : sx - 0.02 - hl;
+        out.push(R(hx, hy, hl, Math.max(hw, D * 0.04), 'ink', 0.004));
+      }
       return out;
     }
     case 'desk': {
@@ -386,7 +408,18 @@ function counter(W: number, D: number): SymbolShape[] {
   const x0 = -W / 2, y0 = -D / 2;
   const out: SymbolShape[] = [...withO(R(x0, y0, W, D, 'stone-top', 0.01), 'speck', 'shade'), R(x0, y0, W, Math.min(0.03, D * 0.06), 'line'),
     R(x0 + 0.005, y0 + D - 0.022, W - 0.01, 0.016, 'rim')];
-  if (W < 1.95 || D < 0.5) return out;
+  out.push(R(x0, y0 + D - Math.min(0.022, D * 0.04), W, Math.min(0.022, D * 0.04), 'edge', 0.004));
+  if (D < 0.5) return out;
+  if (W < 1.95) {
+    // Too short for a sink and a hob: a chopping board and a bowl stand on it instead.
+    if (W < 0.9) return out;
+    const bw = Math.min(0.42, W * 0.24), bd = Math.min(0.28, D * 0.45);
+    out.push(...withO(R(x0 + W * 0.18, y0 + D * 0.2, bw, bd, 'wood-l', 0.03, -4), 'grain', 'shade'));
+    const r = Math.min(0.13, D * 0.2);
+    out.push(...withO(E(x0 + W * 0.72, y0 + D * 0.42, r, r, 'white'), 'puff', 'basin'), E(x0 + W * 0.72 - r * 0.25, y0 + D * 0.42, r * 0.32, r * 0.32, 'accent'),
+      E(x0 + W * 0.72 + r * 0.3, y0 + D * 0.42 + r * 0.15, r * 0.3, r * 0.3, 'leaf-3'));
+    return out;
+  }
   const sw = Math.min(0.5, W * 0.22), sd = D * 0.58, sx = x0 + W * 0.3 - sw / 2, sy = y0 + D * 0.2;
   out.push(R(sx - 0.02, sy - 0.02, sw + 0.04, sd + 0.04, 'white', 0.04), ...withO(R(sx, sy, sw, sd, 'glass', 0.04), 'basin'),
     E(sx + sw * 0.75, sy + sd * 0.7, 0.02, 0.02, 'ink'), R(sx + sw / 2 - 0.012, y0 + D * 0.05, 0.024, D * 0.13, 'ink', 0.01));
@@ -398,24 +431,20 @@ function counter(W: number, D: number): SymbolShape[] {
 }
 
 function rug(W: number, D: number): SymbolShape[] {
-  const x0 = -W / 2, y0 = -D / 2;
-  const band = Math.min(0.14, Math.min(W, D) * 0.08);
-  // The border band, then the woven field inside it.
-  const out: SymbolShape[] = [R(x0, y0, W, D, 'rug-2', 0.02), R(x0 + band, y0 + band, W - 2 * band, D - 2 * band, 'rug-1', 0.01),
-    R(x0 + band * 0.45, y0 + band * 0.45, W - band * 0.9, D - band * 0.9, 'line', 0.01)];
-  const cell = 0.2;
-  const iw = W - band * 3, ih = D - band * 3;
-  const nx = Math.max(1, Math.floor(iw / cell)), ny = Math.max(1, Math.floor(ih / cell));
-  if (nx * ny > 400) return [...out, over(out[0]!, 'weave')];
-  const cx0 = -nx * cell / 2, cy0 = -ny * cell / 2;
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      // A two-tone check: dark and light blocks, every other cell left plain.
-      if ((i + j) % 2) continue;
-      out.push(R(cx0 + i * cell + cell * 0.12, cy0 + j * cell + cell * 0.22, cell * 0.76, cell * 0.56, (i / 2 + j) % 2 < 1 ? 'rug-2' : 'rug-3', 0.008));
-    }
+  const x0 = -W / 2, y0 = -D / 2, m = Math.min(W, D);
+  const band = Math.min(0.12, m * 0.07), f = Math.min(0.05, m * 0.03);
+  // A soft edge first (the border colour, half seen, a little wider), the woven border, a fine cream line, then the woven field.
+  const k = Math.min(0.008, m * 0.01);
+  const out: SymbolShape[] = [R(x0 + f, y0, W - 2 * f, D, 'rug-soft', 0.03),
+    ...withO(R(x0 + f + k, y0 + k, W - 2 * f - 2 * k, D - 2 * k, 'rug-2', 0.02), 'weave'),
+    R(x0 + f + band * 0.55, y0 + band * 0.55, W - 2 * f - band * 1.1, D - band * 1.1, 'rug-1', 0.01),
+    ...withO(R(x0 + f + band, y0 + band, W - 2 * f - band * 2, D - band * 2, 'rug-field', 0.006), 'weave')];
+  // Tassels along the two short ends, unless the rug is so big they would be hundreds of lines.
+  const n = Math.round((D - 0.04) / 0.035);
+  if (n > 0 && n <= 120) for (let i = 0; i <= n; i++) {
+    const y = y0 + 0.02 + ((D - 0.04) * i) / n;
+    out.push(Ln(x0, y, x0 + f, y, 'fringe'), Ln(x0 + W - f, y, x0 + W, y, 'fringe'));
   }
-  out.push(over(out[0]!, 'weave'));
   return out;
 }
 

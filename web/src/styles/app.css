@@ -806,6 +806,11 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-sy-chair { fill: var(--plan-chair); stroke: rgba(43, 28, 16, 0.25); }
 .pl-sy-leaf-3 { fill: var(--plan-leaf-3); stroke: none; }
 .pl-sy-rug-3 { fill: var(--plan-rug-3); stroke: none; }
+/* The rug: its woven field is a picture (plan-floors.ts rugPixels), the edge soft, tassels at the ends. */
+.pl-sy-rug-field { fill: url(#pl-p-rug); stroke: none; }
+.pl-sy-rug-soft { fill: var(--plan-rug-2); fill-opacity: 0.45; stroke: none; }
+.pl-sy-rug-2 { fill-opacity: 0.92; }
+.pl-sy-fringe { stroke: #eee6d8; stroke-opacity: 0.85; stroke-width: 1; }
 .pl-sy-soil { fill: var(--plan-soil); stroke: none; }
 /* Overlays on the shape under them (plan-look.ts SymbolTone): light, texture and edges, never a new outline. */
 .pl-sy-puff { fill: url(#pl-g-puff); stroke: none; }
@@ -815,6 +820,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-sy-speck { fill: url(#pl-p-speck); stroke: none; }
 .pl-sy-weave { fill: url(#pl-p-weave); stroke: none; }
 .pl-sy-rim { fill: none; stroke: rgba(255, 248, 236, 0.5); stroke-width: 1; }
+.pl-sy-edge { fill: rgba(43, 30, 18, 0.2); stroke: none; }
 .pl-sy-hob { fill: none; stroke: rgba(205, 200, 194, 0.7); stroke-width: 1.2; }
 /* Shadows from the one sun (plan-light.ts): a soft cast shadow and a tight dark edge at the floor. */
 .pl-shadow-cast { fill: rgba(43, 26, 12, 0.42); }
@@ -864,6 +870,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 
 .pl-dim { fill: var(--plan-label); font: 600 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--plan-halo); stroke-width: 3.5px; stroke-linejoin: round; }
 .pl-dim[data-selected='true'] { fill: var(--accent); font-size: 12px; stroke: rgba(29, 26, 23, 0.88); }
+/* A wall inside the home, selected or under the mouse: a thin dimension line along it. */
+.pl-dim-line { fill: none; stroke: rgba(29, 26, 23, 0.6); stroke-width: 1; }
 
 .pl-sel-line { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
 /* Selection, guides and drafts get a dark edge so they read on wood and on the photo. */

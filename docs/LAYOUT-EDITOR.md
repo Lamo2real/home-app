@@ -99,12 +99,19 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   (room photos first, a corner or doorway shot, then a day window view), shown from its small
   thumbnail. No photo, an expired link, or the demo: a warm blurry gradient. It stays still while the
   plan moves.
-- **Floors:** each room shows its floor (wood, tile, carpet, stone) as a texture made in code. Wood
-  planks are 14 cm wide, 70 to 190 cm long with staggered ends, and run one way through the whole home
-  (along the longest wall of the biggest wooden room), as one floor laid through open rooms. A plank
-  that crosses the edge of the texture is painted the same on both sides, so there is no repeat seam.
-  Tiles each have their own tone and grout about 10 % darker. Each texture is made once per floor and
-  zoom step and then reused, so moving and zooming stay smooth.
+- **Floors (lib/plan-floors.ts):** each room shows its floor (wood, tile, carpet, stone) as a texture
+  worked out pixel by pixel in code. Wood planks are 14 cm wide, 100 to 230 cm long, each row starting
+  at its own offset with no end joint within 15 cm of the next row's, and run one way through the whole
+  home (along the longest wall of the biggest wooden room), as one floor laid through open rooms. Each
+  board has soft grain streaks and fine fibres inside it (now and then an arch or a small knot), boards
+  differ from each other by at most about 5 %, and the seams are a faint bevel, not a drawn line. One
+  wood repeat is 4.8 × 3.36 m (24 rows), so the pattern does not show; a plank that crosses its edge is
+  painted the same on both sides, so there is no seam. Tiles (30 cm, in a 2.4 m repeat) and limestone
+  slabs (60 cm, in a 3.6 m repeat, with soft bands and small pits) each have their own tone, a soft
+  mottle, a narrow chamfer and a grout about 25 % darker, at least 2 px wide. Carpet has a pile: each
+  tuft a little lighter or darker, with soft shading where it lies. No light is painted into a floor
+  (no glints or sweeps). Each texture is made once per floor and zoom step and then reused, so moving
+  and zooming stay smooth.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
   **Windows** are a pale glass pane inside the wall, the wall's two faces as hairline frames and a
   mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
@@ -116,15 +123,20 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
 - **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
   plant has leaves in three tones, a bed has shaded pillows and a turned-down duvet, a worktop is
-  speckled stone with a sink and hob, a shelf shows its top and the things on it), drawn at its real
-  size and turn. Each piece has a tight dark edge where it meets the floor and a soft shadow cast down
+  flecked quartz with a darker front edge and a sink and hob, or a chopping board and a bowl when it is
+  too short for both, an island has a fruit bowl, a wardrobe or cabinet shows its door splits and bar
+  handles, a bench its seat cushions, a shelf its top and the things on it), drawn at its real size and
+  turn. A rug is a woven picture (a soft two-tone check on cream with ragged knot edges and the weave
+  over it), inside a woven border with a soft outer edge and tassels at the short ends. Each piece has a tight dark edge where it meets the floor and a soft shadow cast down
   and to the right, longer for taller pieces; a rug only a faint edge. The demo's table has four chairs. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
 - **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
   where the room has some (clear of furniture and rugs, then of the standing furniture), with the
-  area under them. Phones show smaller names and no area line, and the length of a wall inside the
-  home only while that wall is selected; outside lengths always show. A wall length that would sit
-  on furniture moves to the other side of its wall.
+  area under them. Phones show smaller names and no area line, and on phones a name keeps clear of
+  the lamp symbol itself rather than its whole glow, so small rooms still have empty floor for it. The
+  length of a wall inside the home shows only while that wall is selected or under the mouse, as a
+  thin dimension line with a tick at each end and the number on it; the outer lengths of the home
+  always show. A wall length that would sit on furniture moves to the other side of its wall.
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
 - **Lamps** keep their symbols, each with a soft dark edge so they read on a light floor; a linked
   lamp has a warm pool of light round it. Selection, handles and lengths get a dark edge or a light
