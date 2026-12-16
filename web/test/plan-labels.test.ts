@@ -44,4 +44,30 @@ describe('room names on the Plan keep clear of lamps and wall lengths', () => {
     expect(findLabelSpot([45, 20], 40, tiny, { rects: [], circles: [{ x: 45, y: 20, r: 30 }] })).toBeNull();
     expect(placeLabel([45, 20], 40, tiny, { dims: [], labels: [], circles: [{ x: 45, y: 20, r: 30 }] })).toEqual({ at: [45, 20], lines: 1 });
   });
+
+  it('sits on empty floor, off furniture and rugs, when the room has some', () => {
+    const sofa = { l: 100, r: 200, t: 70, b: 130 }, rug = { l: 60, r: 240, t: 40, b: 150 };
+    const spot = placeLabel([150, 100], 40, room, { dims: [], labels: [], circles: [], furniture: [sofa], rugs: [rug] });
+    const box = labelBox(spot.at, 40, spot.lines);
+    expect(overlaps(box, sofa) || overlaps(box, rug)).toBe(false);
+  });
+
+  it('gives up the rug before the sofa when only the rug can be left clear of nothing', () => {
+    const narrow: Point[] = [[0, 0], [300, 0], [300, 80], [0, 80]];
+    const sofa = { l: 0, r: 120, t: 0, b: 80 }, rug = { l: 120, r: 300, t: 0, b: 80 };
+    const spot = placeLabel([60, 40], 40, narrow, { dims: [], labels: [], circles: [], furniture: [sofa], rugs: [rug] });
+    expect(overlaps(labelBox(spot.at, 40, spot.lines), sofa)).toBe(false);
+  });
+
+  it('never offers the area line with one line at most (phones)', () => {
+    expect(placeLabel([150, 100], 40, room, { dims: [], labels: [], circles: [] }, 1)).toEqual({ at: [150, 100], lines: 1 });
+  });
+
+  it('in a full room, covers as little furniture as it can', () => {
+    const full: Point[] = [[0, 0], [200, 0], [200, 60], [0, 60]];
+    const big = { l: 0, r: 140, t: 0, b: 60 }, small = { l: 140, r: 200, t: 0, b: 20 };
+    const spot = placeLabel([70, 30], 40, full, { dims: [], labels: [], circles: [], furniture: [big, small] });
+    expect(spot.lines).toBe(1);
+    expect(spot.at[0]).toBeGreaterThan(110);
+  });
 });

@@ -177,22 +177,26 @@ export const photoWords = (p: Pick<RoomPhoto, 'shot' | 'ask'>) => p.ask || p.sho
 
 const cache = new Map<string, RoomPhotos>();
 const subs = new Set<() => void>();
+let all: RoomPhotos[] | null = null;
 
 /** Remembers the last photo list seen for a room. */
 export function rememberRoomPhotos(rp: RoomPhotos) {
   cache.set(rp.roomId, rp);
+  all = null;
   subs.forEach((f) => f());
 }
 /** Forgets a room (all its photos were deleted). */
 export function forgetRoomPhotos(roomId: string) {
-  if (cache.delete(roomId)) subs.forEach((f) => f());
+  if (cache.delete(roomId)) { all = null; subs.forEach((f) => f()); }
 }
 export const cachedRoomPhotos = (roomId: string) => cache.get(roomId) ?? null;
+/** Every room's cached photo list; the same array until one changes (for useSyncExternalStore). */
+export const allCachedRoomPhotos = (): readonly RoomPhotos[] => (all ??= [...cache.values()]);
 /** How many photos a room keeps, 0 when not known yet. */
 export const roomPhotoCount = (roomId: string) => cache.get(roomId)?.photos.length ?? 0;
-function subscribeRoomPhotos(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
+export function subscribeRoomPhotos(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
 /** The cached photo count of a room, kept up to date (0 when not known). */
 export function useRoomPhotoCount(roomId: string): number {
   return useSyncExternalStore(subscribeRoomPhotos, () => roomPhotoCount(roomId), () => 0);
 }
-export function resetRoomPhotosForTests() { cache.clear(); subs.clear(); }
+export function resetRoomPhotosForTests() { cache.clear(); subs.clear(); all = null; }

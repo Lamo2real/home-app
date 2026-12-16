@@ -26,11 +26,16 @@ export function dimBox(at: Point, text: string, angleDeg: number): Rect {
   return { l: at[0] - W / 2, r: at[0] + W / 2, t: at[1] - H / 2, b: at[1] + H / 2 };
 }
 
+/** Things a label may cover when it has to, each with how much covering it costs per px². */
+export type Soft = { rect: Rect; w: number }[];
+const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+
 /**
  * The anchor for a room label: the room's centre when it is free, else the nearest free spot inside the
- * room (searched outwards in 8 px steps), else null (the caller tries a smaller label or fewer rules).
+ * room (searched outwards in 4 px steps), else null (the caller tries a smaller label or fewer rules).
+ * With `soft`, a free spot may still cover those things: the one covering least wins (nearest on a tie).
  */
-export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks: { rects: Rect[]; circles: Circle[] }, lines: 1 | 2 = 2, reach = 160, contain = true): Point | null {
+export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks: { rects: Rect[]; circles: Circle[] }, lines: 1 | 2 = 2, reach = 160, contain = true, soft?: Soft): Point | null {
   const free = (at: Point) => {
     const box = labelBox(at, half, lines);
     const corners: Point[] = [[box.l, box.t], [box.r, box.t], [box.l, box.b], [box.r, box.b]];
@@ -39,34 +44,57 @@ export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks
     if (!contain && poly.length >= 3 && !pointInPolygon(at, poly)) return false;
     return !blocks.rects.some((r) => overlaps(box, r)) && !blocks.circles.some((c) => hitsCircle(box, c));
   };
-  if (free(centre)) return centre;
+  const cost = (at: Point) => { const box = labelBox(at, half, lines); return (soft ?? []).reduce((n, x) => n + area(box, x.rect) * x.w, 0); };
+  let best: Point | null = null, bestCost = Infinity;
+  const consider = (at: Point) => {
+    if (!free(at)) return false;
+    if (!soft) { best = at; return true; }
+    const c = cost(at);
+    if (c < bestCost) { best = at; bestCost = c; }
+    return c === 0;
+  };
+  if (consider(centre)) return best;
   const step = 4;
   for (let ring = 1; ring * step <= reach; ring++) {
     const d = ring * step;
     // Down and up first (names read best on their own row), then sideways and the corners.
     const tries: Point[] = [[0, d], [0, -d], [d, 0], [-d, 0], [d, d], [-d, d], [d, -d], [-d, -d]];
-    for (const [dx, dy] of tries) {
-      const at: Point = [centre[0] + dx, centre[1] + dy];
-      if (free(at)) return at;
-    }
+    for (const [dx, dy] of tries) if (consider([centre[0] + dx, centre[1] + dy])) return best;
   }
-  return null;
+  return best;
 }
 
 export type LabelSpot = { at: Point; lines: 1 | 2 };
 
 /**
- * Where a room's label goes, best first: name and area clear of everything; then clear of lamps and
- * other names (a wall length gives way); then the name alone; then the name alone running over the
+ * Where a room's label goes, best first: on empty floor (clear of furniture and rugs, then of the
+ * standing furniture alone) and of every lamp, wall length and other name, with its area, then the
+ * name alone; then the name alone covering as little furniture as it can (a rug counts a quarter),
+ * first clear of wall lengths, then letting them give way; then the name alone running over the
  * room's walls (a room narrower than its name); last, the centre with the name alone.
+ * `maxLines` 1 never offers the area line (phones show it only in the panel).
  */
-export function placeLabel(centre: Point, half: number, poly: Point[], blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[] }): LabelSpot {
-  const hard = { rects: blocks.labels, circles: blocks.circles };
-  const all = { rects: [...blocks.dims, ...blocks.labels], circles: blocks.circles };
-  const tries: [typeof hard, 1 | 2][] = [[all, 2], [hard, 2], [all, 1], [hard, 1]];
-  for (const [b, lines] of tries) {
-    const at = findLabelSpot(centre, half, poly, b, lines);
-    if (at) return { at, lines };
+export function placeLabel(
+  centre: Point, half: number, poly: Point[],
+  blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[]; furniture?: Rect[]; rugs?: Rect[] },
+  maxLines: 1 | 2 = 2,
+): LabelSpot {
+  type Blocks = { rects: Rect[]; circles: Circle[] };
+  const hard: Blocks = { rects: blocks.labels, circles: blocks.circles };
+  const all: Blocks = { rects: [...blocks.dims, ...blocks.labels], circles: blocks.circles };
+  const standing = blocks.furniture ?? [], rugs = blocks.rugs ?? [];
+  const floors: Blocks[] = [{ rects: [...all.rects, ...standing, ...rugs], circles: blocks.circles }];
+  if (rugs.length) floors.push({ rects: [...all.rects, ...standing], circles: blocks.circles });
+  for (const lines of maxLines === 2 ? [2, 1] as const : [1] as const) {
+    for (const b of floors) {
+      const at = findLabelSpot(centre, half, poly, b, lines);
+      if (at) return { at, lines };
+    }
+  }
+  const soft: Soft = [...standing.map((rect) => ({ rect, w: 1 })), ...rugs.map((rect) => ({ rect, w: 0.25 }))];
+  for (const b of [all, hard]) {
+    const at = findLabelSpot(centre, half, poly, b, 1, 160, true, soft);
+    if (at) return { at, lines: 1 };
   }
   const loose = findLabelSpot(centre, half, poly, hard, 1, 60, false);
   if (loose) return { at: loose, lines: 1 };

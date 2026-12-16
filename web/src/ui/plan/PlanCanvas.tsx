@@ -14,6 +14,8 @@ import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField } from './fields';
 import { isTouchNow } from './input';
+import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop, UnderLayer } from './look';
+import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
@@ -192,6 +194,8 @@ export function PlanCanvas(p: Props) {
   }), []);
   const pointers = useRef(new Map<number, Point>());
   const [cursor, setCursor] = useState<Point | null>(null);
+  // The wall under the mouse (selecting): a wall inside the home shows its length only then, or when selected.
+  const [hoverWall, setHoverWall] = useState<number | null>(null);
   const [rect, setRect] = useState<[Point, Point] | null>(null);
   /** A strip or track being dragged out: start and end on the plan. */
   const [line, setLine] = useState<[Point, Point] | null>(null);
@@ -209,6 +213,7 @@ export function PlanCanvas(p: Props) {
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const low = useMemo(lowEnd, []);
 
   // Latest props for the listeners that are bound once.
   const latest = useRef(p);
@@ -224,6 +229,24 @@ export function PlanCanvas(p: Props) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // ----- what floats over the plan -----
+  // The tool bar, the drawing note, hints, the scale, the compass and the phone's sheet cover the plan:
+  // room names and the home's outer lengths keep out from under them (docs/LAYOUT-EDITOR.md "The picture
+  // look"). Measured when the canvas or the tool changes, never while the plan moves.
+  const [cover, setCover] = useState<Rect[]>([]);
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const w = el.getBoundingClientRect();
+    const boxes: Rect[] = [];
+    const add = (r: DOMRect) => { if (r.width > 0 && r.height > 0) boxes.push({ l: r.left - w.left - 4, t: r.top - w.top - 4, r: r.right - w.left + 4, b: r.bottom - w.top + 4 }); };
+    el.querySelectorAll<HTMLElement>('.plan-toolbar, .plan-drawing, .plan-hint, .plan-scale, .plan-compass').forEach((n) => add(n.getBoundingClientRect()));
+    const panel = el.closest('.plan')?.querySelector<HTMLElement>('.plan-panel')?.getBoundingClientRect();
+    // The phone's sheet along the bottom (not the inspector column beside the plan).
+    if (panel && panel.left <= w.left + 1 && panel.top > w.top + 40) add(panel);
+    setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
+  }, [size.w, size.h, tool, hint, !!draft, !!selection]);
 
   // ----- wheel and trackpad: pinch (ctrl/meta wheel, Safari gestures) zooms, two-finger scroll pans -----
   useEffect(() => {
@@ -645,6 +668,11 @@ export function PlanCanvas(p: Props) {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, [x, y]);
     const g = gesture.current;
     if (!g) {
+      if (tool === 'select' && e.pointerType === 'mouse') {
+        const h = readHit(e.target);
+        const wi = h?.kind === 'element' && h.ref.type === 'wall' ? h.ref.index : null;
+        setHoverWall((v) => (v === wi ? v : wi));
+      }
       if (tool !== 'select') {
         const q = toPlan(view, x, y);
         const from = draft?.kind === 'wall' ? draftFrom(draft, layout) : null;
@@ -787,46 +815,70 @@ export function PlanCanvas(p: Props) {
     return [A[0] - pad, A[1] - pad, B[0] + pad, B[1] + pad] as const;
   }, [sel, layout, view]);
 
+  // Phones show a room's area only in the panel (app.css hides it there too). The lengths of the walls
+  // inside the home show only for the selected wall or the one under the mouse, as a thin dimension
+  // line, so the picture is not covered in numbers; the outer lengths of the home always show.
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
+  // Screen boxes of the standing furniture: names and lengths keep off them where they can.
+  const furnBoxes = furnitureBoxes(layout.furniture, view, furnitureSize);
   const dims = layout.walls.map((w, i) => {
     const len = wallLength(w);
     const selected = sel?.type === 'wall' && sel.index === i;
+    const hover = hoverWall === i && !selected;
     if (len * s < 44 && !selected) return null;
     const mid: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
     let n: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
     if ((mid[0] + n[0] - centre[0]) ** 2 + (mid[1] + n[1] - centre[1]) ** 2 < (mid[0] - n[0] - centre[0]) ** 2 + (mid[1] - n[1] - centre[1]) ** 2) n = [-n[0], -n[1]];
     const off = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) * s + 11;
     const m = S(mid);
-    const at: Point = [m[0] + n[0] * off, m[1] + n[1] * off];
     let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
     if (ang > 90) ang -= 180;
     if (ang <= -90) ang += 180;
     const text = fmtCm(len);
-    return { i, at, ang, text, selected, box: dimBox(at, text, ang) };
+    // The other side of the wall when this one would sit on a piece of furniture and that one would not.
+    const side = (k: number) => { const at: Point = [m[0] + n[0] * off * k, m[1] + n[1] * off * k]; return { at, box: dimBox(at, text, ang) }; };
+    const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
+    let best = side(1), k = 1;
+    if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) { best = other; k = -1; } }
+    // Under the tool bar, the compass or the scale it would be cut off: the other side of the wall, if that is clear.
+    const under = (b: Rect) => cover.some((c) => overlaps(c, b));
+    if (under(best.box)) { const other = side(-k); if (!under(other.box)) { best = other; k = -k; } }
+    const inner = innerWall(layout, w);
+    const o = off * k, A = S(w.a), B = S(w.b);
+    const line: [Point, Point, Point] = [[A[0] + n[0] * o, A[1] + n[1] * o], [B[0] + n[0] * o, B[1] + n[1] * o], n];
+    // Covered on both sides: it stays hidden (still in the page, for screen readers) until the wall is
+    // clear, and nothing else keeps out of its way meanwhile.
+    const covered = !selected && under(best.box);
+    return { i, at: best.at, ang, text, selected, hover, inner, box: best.box, line, covered };
   });
 
   // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
   // spot in its room: never under a lamp, a wall length or another room's name.
   const lampCircles = layout.fixtures.map((f) => {
     const q = S([f.position[0], f.position[2]]);
-    return { x: q[0], y: q[1], r: Math.max(14, symbolRadius(f, s) + 6) + 1 }; // the symbol and its glow
+    // The symbol and its glow; on phones the symbol and a small margin, as the rooms there are small.
+    return { x: q[0], y: q[1], r: phone ? Math.max(10, symbolRadius(f, s) + 4) : Math.max(14, symbolRadius(f, s) + 6) + 1 };
   });
   const placedLabels: Rect[] = [];
-  const dimBoxes = dims.flatMap((d) => (d ? [d.box] : []));
+  const dimBoxes = dims.flatMap((d) => (d && !d.inner && !d.covered ? [d.box] : []));
   const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
+  const rugBoxes = furnitureBoxes(layout.furniture.filter((f) => f.kind === 'rug'), view, furnitureSize, true);
+  const labelLines: 1 | 2 = phone ? 1 : 2;
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
-    const half = Math.max(r.name.length * 3.9, 34) + 4;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles });
+    // The name's half width: on phones the name alone in its smaller type, else the wider of name and area.
+    const half = phone ? Math.max(r.name.length * 3.5, 16) + 3 : Math.max(r.name.length * 3.9, 34) + 4;
+    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: furnBoxes, rugs: rugBoxes }, labelLines);
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
   // A wall length shows unless a room name or a selection says otherwise (the same rules as drawn below).
   const dimShown = (d: NonNullable<(typeof dims)[number]>) =>
-    (d.selected || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && !(sel?.type === 'opening' && sel.wall === d.i);
-  const shownDimBoxes = dims.flatMap((d) => (d && dimShown(d) ? [d.box] : []));
+    (d.selected || d.hover || !placedLabels.some((b) => overlaps(b, d.box))) && (d.selected || sel?.type !== 'room') && (d.selected || d.hover || !d.inner) && !(sel?.type === 'opening' && sel.wall === d.i);
+  const shownDimBoxes = dims.flatMap((d) => (d && dimShown(d) && !d.covered ? [d.box] : []));
 
   // A selected door or window: its width, and the gap to each corner, on the side of its wall where they
   // cover no room name or wall length. The width always shows (what it covers fades or steps aside);
@@ -839,12 +891,12 @@ export function PlanCanvas(p: Props) {
       const m = S(pointOnWall(w, o.at));
       const len = wallLength(w);
       const nrm: Point = [-(w.b[1] - w.a[1]) / len, (w.b[0] - w.a[0]) / len];
-      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      const t = wallPx(w, s);
       // Outside the home first, away from the furniture.
       const wm: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
       const outward = (wm[0] + nrm[0] - centre[0]) ** 2 + (wm[1] + nrm[1] - centre[1]) ** 2 >= (wm[0] - nrm[0] - centre[0]) ** 2 + (wm[1] - nrm[1] - centre[1]) ** 2 ? 1 : -1;
       const gapA = o.at - o.width / 2, gapB = len - o.at - o.width / 2;
-      const blocks = [...placedLabels, ...shownDimBoxes];
+      const blocks = [...cover, ...placedLabels, ...shownDimBoxes];
       const crowds = (b: Rect) => blocks.filter((x) => overlaps(b, x)).length;
       const sideTags = (dir: number) => {
         const off = (t / 2 + 20) * dir;
@@ -886,17 +938,26 @@ export function PlanCanvas(p: Props) {
   const dimNodes = dims.map((d) => {
     if (!d || !dimShown(d)) return null;
     if (!d.selected && wideBox && overlaps(wideBox, d.box)) return null;
-    return (
-      <text key={`d${d.i}`} className="pl-dim" data-selected={d.selected} data-wall-label={d.i} x={d.at[0]} y={d.at[1]}
+    const text = (
+      <text key={`d${d.i}`} className="pl-dim" data-selected={d.selected} data-covered={d.covered || undefined} data-wall-label={d.i} x={d.at[0]} y={d.at[1]}
         textAnchor="middle" dominantBaseline="central" transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`}>
         {d.text}
       </text>
+    );
+    if (!d.inner || !(d.selected || d.hover)) return text;
+    // A wall inside the home: a thin dimension line along it with a short tick at each end, the number on it.
+    const [a, b, n] = d.line, t = 4;
+    return (
+      <g key={`d${d.i}`}>
+        <path className="pl-dim-line" d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] - n[0] * t} ${a[1] - n[1] * t}l${n[0] * t * 2} ${n[1] * t * 2}M${b[0] - n[0] * t} ${b[1] - n[1] * t}l${n[0] * t * 2} ${n[1] * t * 2}`} />
+        {text}
+      </g>
     );
   });
   // Tapping a wall's length selects the wall; on the selected wall it opens a box to type the length.
   // Under the doors, furniture and lamps, so a door or a piece standing on a label still gets the tap.
   const dimHits = dims.map((d) => {
-    if (!d || !dimShown(d)) return null;
+    if (!d || !dimShown(d) || d.covered) return null;
     if (!d.selected && wideBox && overlaps(wideBox, d.box)) return null;
     const hitW = Math.max(48, d.text.length * 7 + 16);
     return (
@@ -909,7 +970,7 @@ export function PlanCanvas(p: Props) {
 
   const wallNodes = layout.walls.map((w, i) => {
     const a = S(w.a), b = S(w.b);
-    const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    const t = wallPx(w, s);
     return (
       <g key={`w${i}`}>
         <line className="pl-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t} />
@@ -942,12 +1003,14 @@ export function PlanCanvas(p: Props) {
     const lw = (label.length * 6.2) / 2 + 3;
     const nameBox: Rect = { l: c[0] - lw, r: c[0] + lw, t: c[1] - 8, b: c[1] + 8 };
     const crowded = placedLabels.some((b) => overlaps(b, nameBox)) || shownDimBoxes.some((b) => overlaps(b, nameBox));
-    const fits = !underLamp && !crowded && along > label.length * 6.2 + 12 && Math.min(W, D) > 16;
+    // A drawn piece says its name only when selected; a kind without a drawing always does, where it fits.
+    const fits = (selected || !hasDrawing(f.kind)) && !underLamp && !crowded && along > label.length * 6.2 + 12 && Math.min(W, D) > 16;
     // The selected piece is drawn again on top of names and lamps (`lifted`, not a hit target).
     const hit = lifted ? {} : { 'data-hit': 'furniture', 'data-id': f.id };
     return (
       <g key={lifted ? `lift-${f.id}` : f.id} pointerEvents={lifted ? 'none' : undefined}>
         <g transform={`translate(${c[0]} ${c[1]}) rotate(${-rot})`}>
+          <FurnitureArt kind={f.kind} w={w} d={d} scale={s} />
           <rect
             className="pl-furn" data-kind={f.kind} data-selected={selected} data-warn={isWarned({ type: 'furniture', id: f.id })}
             data-lifted={lifted || undefined}
@@ -956,14 +1019,14 @@ export function PlanCanvas(p: Props) {
           >
             {!lifted && <title>{`${label}, ${cm(w)} × ${cm(d)} cm`}</title>}
           </rect>
-          {/* The back edge (local -z), so a piece's facing reads at a glance. */}
-          <line className="pl-furn-back" x1={-W / 2 + 2} y1={-D / 2 + 1.5} x2={W / 2 - 2} y2={-D / 2 + 1.5} />
         </g>
         {fits && <text className="pl-furn-label" x={c[0]} y={c[1]} textAnchor="middle" dominantBaseline="central">{label}</text>}
       </g>
     );
   };
-  const furnitureNodes = layout.furniture.map((f) => furnitureNode(f));
+  // Rugs lie flat under everything else, on a lighter shadow of their own.
+  const rugNodes = layout.furniture.filter((f) => f.kind === 'rug').map((f) => furnitureNode(f));
+  const furnitureNodes = layout.furniture.filter((f) => f.kind !== 'rug').map((f) => furnitureNode(f));
 
   const fixtureNodes = layout.fixtures.map((f) => {
     const selected = sel?.type === 'fixture' && sel.id === f.id;
@@ -993,7 +1056,7 @@ export function PlanCanvas(p: Props) {
   if (sel?.type === 'wall' && layout.walls[sel.index]) {
     const w = layout.walls[sel.index]!;
     const a = S(w.a), b = S(w.b);
-    const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+    const t = wallPx(w, s);
     overlay.push(<line key="glow" className="pl-sel-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t + 8} />);
     overlay.push(<line key="sel" className="pl-sel-line" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
     overlay.push(<StartMark key="start" w={w} view={view} />);
@@ -1112,7 +1175,7 @@ export function PlanCanvas(p: Props) {
     const w = layout.walls[sel.wall];
     const o = w?.openings?.[sel.index];
     if (w && o) {
-      const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+      const t = wallPx(w, s);
       const A = S(pointOnWall(w, o.at - o.width / 2)), B = S(pointOnWall(w, o.at + o.width / 2));
       overlay.push(<line key="glow" className="pl-sel-wall" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 8} />);
       overlay.push(<StartMark key="start" w={w} view={view} />);
@@ -1249,18 +1312,20 @@ export function PlanCanvas(p: Props) {
   // ----- grid -----
   const empty = tool === 'select' && !draft && !layout.walls.length && !layout.rooms.length && !layout.furniture.length && !layout.fixtures.length;
   const minor = s >= MINOR_GRID_SCALE;
+  const grid = gridShown(tool, empty || !!draft);
   const M = s; // 1 m in px
   const origin = S([0, 0]);
 
   return (
-    <div className="plan-canvas" ref={wrapRef}>
+    <div className="plan-canvas" ref={wrapRef} data-low={low || undefined}>
+      <PlanBackdrop rooms={layout.rooms} low={low} />
       <svg
         ref={svgRef} width={size.w} height={size.h} className="plan-svg" data-tool={tool} tabIndex={0} data-kbd={kbd}
         onKeyDown={() => setKbd(true)}
         role="application" aria-roledescription="floor plan" aria-label="Floor plan, drawn to scale. Sizes in centimetres."
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}
-        onPointerLeave={() => { if (!gesture.current) setCursor(null); }}
+        onPointerLeave={() => { setHoverWall(null); if (!gesture.current) setCursor(null); }}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -1271,10 +1336,18 @@ export function PlanCanvas(p: Props) {
           <pattern id={`${uid}-major`} width={M} height={M} patternUnits="userSpaceOnUse" x={view.ox} y={view.oy}>
             <path d={`M ${M} 0 L 0 0 0 ${M}`} className="pl-grid-major" />
           </pattern>
+          <LookDefs />
+          {!low && (
+            <>
+              <filter id={`${uid}-rugshadow`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+                <feDropShadow dx="0.6" dy="0.8" stdDeviation="1" floodColor="#2b1c10" floodOpacity="0.22" />
+              </filter>
+            </>
+          )}
         </defs>
         <rect className="pl-bg" width={size.w} height={size.h} />
-        {minor && <rect width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
-        <rect width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />
+        <UnderLayer layout={layout} view={view} low={low} />
+        <FloorLayer rooms={layout.rooms} view={view} uid={uid} low={low} />
         {p.underlay && (
           <image
             className="pl-underlay" href={p.underlay.src} pointerEvents="none" preserveAspectRatio="none"
@@ -1282,14 +1355,20 @@ export function PlanCanvas(p: Props) {
             width={(p.underlay.widthPx * p.underlay.cmPerPx / 100) * s} height={(p.underlay.heightPx * p.underlay.cmPerPx / 100) * s}
           />
         )}
+        {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
+        {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
         <g>{roomNodes}</g>
+        <g filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>
+        <LightLayer layout={layout} view={view} low={low} />
         <g>{wallNodes}</g>
         <g>{dimHits}</g>
         <g>{openingNodes}</g>
-        <g>{furnitureNodes}</g>
+        <FrontDoorMarks layout={layout} view={view} size={size} />
+        {!low && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
+        <g className="pl-furniture">{furnitureNodes}</g>
         <g pointerEvents="none">{roomLabels}</g>
-        <g>{fixtureNodes}</g>
+        <g className="pl-lamps">{fixtureNodes}</g>
         <g pointerEvents="none">{dimNodes}</g>
         <g pointerEvents="none">{guides}</g>
         <g pointerEvents="none">{preview}</g>
@@ -1376,11 +1455,14 @@ function SizeTag({ at: raw, text, quiet, edge, warn, hit, label }: {
   );
 }
 
+/** A wall's thickness on screen: its real thickness, never under 4 px (UI-PLAN-002 WT). */
+const wallPx = (w: Wall, s: number) => Math.max(4, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+
 function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall; o: Opening; view: View; wi: number; oi: number; selected: boolean; warn: boolean }) {
   const len = wallLength(w);
   if (len === 0) return null;
   const s = view.scale;
-  const t = Math.max(2, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
+  const t = wallPx(w, s);
   const A = toScreen(view, pointOnWall(w, o.at - o.width / 2));
   const B = toScreen(view, pointOnWall(w, o.at + o.width / 2));
   const u: Point = [(B[0] - A[0]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1])), (B[1] - A[1]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1]))];
@@ -1388,12 +1470,14 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
   const W = o.width * s;
   let shape: ReactNode;
   if (o.kind === 'window') {
-    const k = t * 0.32;
+    // The wall's two faces as hairline frames, one pale pane between them and a mullion across the middle.
+    const k = t / 2 - 0.4, M: Point = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
     shape = (
       <>
+        <line className="pl-win pl-win-glass" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={Math.max(1.4, t * 0.34)} />
         <line className="pl-win" x1={A[0] + n[0] * k} y1={A[1] + n[1] * k} x2={B[0] + n[0] * k} y2={B[1] + n[1] * k} />
         <line className="pl-win" x1={A[0] - n[0] * k} y1={A[1] - n[1] * k} x2={B[0] - n[0] * k} y2={B[1] - n[1] * k} />
-        <line className="pl-win pl-win-glass" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+        {W > 24 && <line className="pl-win" x1={M[0] + n[0] * k} y1={M[1] + n[1] * k} x2={M[0] - n[0] * k} y2={M[1] - n[1] * k} />}
       </>
     );
   } else {
@@ -1409,7 +1493,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
   }
   return (
     <g data-selected={selected} data-warn={warn} className="pl-opening">
-      <line className="pl-gap" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 1.5} />
+      <line className="pl-gap" data-kind={o.kind} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={t + 1.5} />
       {shape}
       {selected && <line className="pl-sel-line" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />}
       <line className="pl-hit" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} strokeWidth={Math.max(18, t + 8)} data-hit="opening" data-wall={wi} data-i={oi}>
@@ -1444,7 +1528,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
   const core = { className: 'pl-lamp', 'data-linked': linked, 'data-selected': selected, 'data-warn': warn };
   const shadeCircle = (cx: number, cy: number, key = 'shade') => r.shade && (
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
-      style={{ fill: r.shade.color, stroke: r.shade.color }} data-style={r.shade.style} />
+      style={{ fill: r.shade.color }} data-style={r.shade.style} />
   );
   const glow = linked ? <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={Math.max(14, symbolRadius(f, s) + 6)} data-linked /> : null;
   /** A short tick the way a spot or the track's heads aim, longer the further from straight down. */

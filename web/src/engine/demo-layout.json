@@ -715,6 +715,70 @@
    ]
   },
   {
+   "id": "dining-chair-1",
+   "kind": "chair",
+   "roomId": "dining",
+   "position": [
+    1.35,
+    0,
+    -2.83
+   ],
+   "rotation": 0,
+   "size": [
+    0.46,
+    0.85,
+    0.48
+   ]
+  },
+  {
+   "id": "dining-chair-2",
+   "kind": "chair",
+   "roomId": "dining",
+   "position": [
+    2.25,
+    0,
+    -2.83
+   ],
+   "rotation": 0,
+   "size": [
+    0.46,
+    0.85,
+    0.48
+   ]
+  },
+  {
+   "id": "dining-chair-3",
+   "kind": "chair",
+   "roomId": "dining",
+   "position": [
+    1.35,
+    0,
+    -1.57
+   ],
+   "rotation": 180,
+   "size": [
+    0.46,
+    0.85,
+    0.48
+   ]
+  },
+  {
+   "id": "dining-chair-4",
+   "kind": "chair",
+   "roomId": "dining",
+   "position": [
+    2.25,
+    0,
+    -1.57
+   ],
+   "rotation": 180,
+   "size": [
+    0.46,
+    0.85,
+    0.48
+   ]
+  },
+  {
    "id": "kitchen-counter-n",
    "kind": "counter",
    "roomId": "kitchen",

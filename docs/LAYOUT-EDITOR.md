@@ -87,6 +87,73 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   In Arrange ("Move"), tapping furniture opens a small sheet with its exact sizes and **Open in Plan**.
   With every lamp off, the scene bar shows **All off** as the scene that is on.
 
+## The picture look
+
+The Plan looks like a picture of the home seen from above, not a dark drawing: a warm wood floor,
+black walls, white windows, real-looking furniture with soft shadows, and the home floating over a
+soft, blurry photo. It is still a precise editor: every handle, length, snap guide, lamp, selection
+and warning stays and works as before. The drawing sheet is `docs/drawings/plan-picture.html`
+(UI-PLAN-002); its tables hold the exact colours and sizes.
+
+- **Behind the home:** a blurry photo of one of the owner's own rooms, if the app already has one
+  (room photos first, a corner or doorway shot, then a day window view), shown from its small
+  thumbnail. No photo, an expired link, or the demo: a soft out-of-focus room drawn in CSS gradients
+  (bright window light at the top right, a pale wall, a warm wood floor, a few blurred shapes). It
+  stays still while the plan moves. The home throws a wide soft shadow on it, a little downwards, so
+  the plan lifts off it like a board (painted once with the light, below).
+- **Floors (lib/plan-floors.ts):** pale natural oak, not honey. Each room shows its floor (wood, tile, carpet, stone) as a texture
+  worked out pixel by pixel in code. Wood planks are 14 cm wide, 100 to 230 cm long, each row starting
+  at its own offset with no end joint within 15 cm of the next row's, and run one way through the whole
+  home (along the longest wall of the biggest wooden room), as one floor laid through open rooms. Each
+  board has soft grain streaks and fine fibres inside it (now and then an arch or a small knot), boards
+  differ from each other by at most about 5 %, and the seams are a faint bevel, not a drawn line. One
+  wood repeat is 4.8 × 3.36 m (24 rows), so the pattern does not show; a plank that crosses its edge is
+  painted the same on both sides, so there is no seam. Tiles (30 cm, in a 2.4 m repeat) and limestone
+  slabs (60 cm, in a 3.6 m repeat, with soft bands and small pits) each have their own tone, a soft
+  mottle, a narrow chamfer and a grout about 25 % darker, at least 2 px wide. Carpet has a pile: each
+  tuft a little lighter or darker, with soft shading where it lies. No light is painted into a floor
+  (no glints or sweeps). Each texture is made once per floor and zoom step and then reused, so moving
+  and zooming stay smooth.
+- **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
+  **Windows** are a pale glass pane inside the wall, the wall's two faces as hairline frames and a
+  mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
+  door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
+- **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
+  Each outside window that faces it throws one broad sunlit patch about 2.6 m along the light (a little
+  more or less per window, and a little brighter or dimmer), widening and fading as it goes, with wide
+  soft edges: no bars, stripes, glints or streaks. The other outside windows get a soft glow inside. Floors are
+  a little darker along the walls and in the corners. All of it is painted once on a canvas and laid on
+  the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
+- **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
+  plant has leaves in three tones, a bed has shaded pillows and a turned-down duvet, a worktop is
+  flecked quartz with a darker front edge and a sink and hob, or a chopping board and a bowl when it is
+  too short for both, an island has a fruit bowl, a wardrobe or cabinet shows its door splits and bar
+  handles, a bench its seat cushions, a shelf its top and the things on it), drawn at its real size and
+  turn. A rug is a woven picture (a soft two-tone check on cream with ragged knot edges and the weave
+  over it), inside a woven border with a soft outer edge and tassels at the short ends. Each piece has a tight dark edge where it meets the floor and a soft shadow cast down
+  and to the right, longer for taller pieces; a rug only a faint edge. Cushions have a soft roll at
+  their edges and a fine weave; plants are three layers of leaves, each its own length, turn and green.
+  A bed's headboard and pillows and a desk's screen are on the piece's front (local +z), as the 3D
+  view and the importer have them, so a bed with its back to a wall shows its head there. The demo's table has four chairs. A kind
+  the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
+- **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
+  where the room has some (clear of furniture and rugs, then of the standing furniture), with the
+  area under them. Phones show smaller names and no area line, and on phones a name keeps clear of
+  the lamp symbol itself rather than its whole glow, so small rooms still have empty floor for it. The
+  length of a wall inside the home shows only while that wall is selected or under the mouse, as a
+  thin dimension line with a tick at each end and the number on it; the outer lengths of the home
+  always show. A wall length that would sit on furniture moves to the other side of its wall.
+  **Overlays** (the tool bar, the drawing note, hints, the scale, the compass, the phone's sheet) are
+  kept clear: room names find floor outside them, and a wall length that would sit under one hides
+  until the wall is in the clear (a selected wall's always shows).
+- **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
+- **Lamps** keep their symbols and sizes. A lamp with no light linked is a quiet dark ring the floor
+  and furniture show through; a linked one is a small warm core in a soft warm halo. A ceiling light's
+  30 cm disc is see-through, so the piece under it still shows. Selection, handles and lengths get a dark edge or a light
+  halo for the same reason.
+- **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image
+  is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.
+
 ## Where it lives
 
 - A **Plan** tab (route `/plan`) in the sidebar and phone tab bar, between Rooms and Scenes.
