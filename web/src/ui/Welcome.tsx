@@ -1,9 +1,9 @@
 import { CircleCheck, Download } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { dialogOpenNow, planGestureActive, typingNow, useClear, useWalkingNow, walkingNow } from '../lib/activity';
+import { dialogOpenNow, mayInterrupt, planGestureActive, typingNow, useClear, useWalkingNow, walkingNow } from '../lib/activity';
 import { DOWNLOADS, buttonText, desktopOf, useRelease, type DesktopOS } from '../lib/downloads';
 import { OS_THING, clearJustInstalled, markDownloaded, useInstall } from '../lib/install';
-import { NUDGE_KEY, dismissNudge, mayInterrupt, nudgesDisabled, offerWanted, readNudge, welcomeWanted } from '../lib/nudge';
+import { NUDGE_KEY, dismissNudge, nudgesDisabled, offerWanted, readNudge, welcomeWanted } from '../lib/nudge';
 import { playSound } from '../lib/sound';
 import { readItem, sessionStore, writeItem } from '../lib/storage';
 import { useUpdate } from '../lib/update';
