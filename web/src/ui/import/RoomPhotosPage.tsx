@@ -57,7 +57,7 @@ export function RoomPhotosPage() {
     api.roomPhotos(roomId).then((r) => { if (live) got(r); }).catch((e) => { if (live) fail(e); });
     api.info().then((i) => { if (live) setInfo(i); }).catch(() => {});
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once for the page
+    // Loaded once for the page.
   }, [api, roomId]);
 
   // The photo links last 15 minutes (docs/ROOM-PHOTOS.md "Storage"): fresh ones a minute before they stop working,

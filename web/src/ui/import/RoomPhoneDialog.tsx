@@ -206,7 +206,7 @@ export function usePhoneTour(pairing: PairingApi, keeper: Keeper, body: Paramete
       }
     })();
     return () => { live = false; closed.current = true; if (scan.current) void pairing.stop(scan.current).catch(() => {}); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one pairing for the caller's life
+    // One pairing for the caller's life.
   }, []);
 
   useEffect(() => {

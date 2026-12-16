@@ -93,7 +93,6 @@ export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (
       markerRef.current = null;
     };
     // The map is made once; `pin` and `view` are followed below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The pin follows the parent (a picked result, Undo); the map jumps there only when `view` changes.
@@ -107,7 +106,7 @@ export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (
     const map = mapRef.current;
     if (!map || !view) return;
     map.setView([pin.lat, pin.lon], HOME_ZOOM, { animate: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only when asked to centre again (`view`), not on every pin move.
   }, [view, ready]);
 
   return (
