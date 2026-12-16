@@ -16,7 +16,7 @@
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
 import type { RoomMissingPhoto, RoomPhoto } from './layoutImport';
 import { archetypeLabel } from './catalog';
-import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, wallLength, type Point } from './layout-edit';
+import { distance, pointInPolygon, pointOnWall, polygonArea, polygonCentroid, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 
 /** `extra`: one the owner added ("Add another photo of this room"); it never goes to the API's tour. */
 export type ShotKind = 'doorway' | 'corner' | 'closeup' | 'wall' | 'ceiling' | 'extra';
@@ -114,7 +114,7 @@ export function doorwayFor(layout: HomeLayout, room: LayoutRoom): Point | null {
     for (const o of w.openings ?? []) {
       if (o.kind !== 'door') continue;
       const at = pointOnWall(w, o.at);
-      const near = edgeDistance(at, room.polygon) <= (w.thickness ?? 0.12) / 2 + 0.15;
+      const near = edgeDistance(at, room.polygon) <= (w.thickness ?? WALL_DEFAULTS.thickness) / 2 + 0.15;
       if (!near) continue;
       const d = distance(at, c);
       if (!best || d < best.d) best = { p: at, d };

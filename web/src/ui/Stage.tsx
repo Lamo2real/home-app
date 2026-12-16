@@ -5,7 +5,7 @@ import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
 import { readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
-import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
+import { furnitureLabel, furnitureSize } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
@@ -591,12 +591,12 @@ function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   if (!f) return null;
-  const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+  const size = furnitureSize(f);
   const max = LIMITS.size * 100;
   const resize = (i: 0 | 1 | 2) => (v: number, o: { coalesceKey?: string }) => store.editLayout((l) => {
     const cur = l.furniture.find((x) => x.id === id);
     if (!cur) return l;
-    const s = [...(cur.size ?? catalogItem(cur.kind)?.size ?? UNKNOWN_FURNITURE_SIZE)] as [number, number, number];
+    const s = [...furnitureSize(cur)] as [number, number, number];
     s[i] = v;
     return resizeFurniture(l, id, s);
   }, o);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
-import { catalogItem, furnitureLabel, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
+import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
   addFixture, addFurniture, addOpeningFitted, addRoomPolygon, addRoomRect, addWall, addWallsAlong, distance, distanceToWall,
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
@@ -115,7 +115,6 @@ export function commitPolygon(store: Store, points: Point[], walls = true): Elem
   return ok ? { type: 'room', id } : null;
 }
 
-const furnitureSize = (f: Furniture): [number, number, number] => f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
 
 /** Half extents on plan x and y of a rotated footprint (for wall-distance guides). */
 function halfExtents(w: number, d: number, deg: number): Point {

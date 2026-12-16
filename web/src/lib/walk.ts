@@ -6,9 +6,10 @@
  * -z at yaw 0, and yaw turns it to the left (three.js rotation.y).
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
-import { catalogItem, defaultShade, UNKNOWN_FURNITURE_SIZE } from './catalog';
+import { defaultShade, furnitureSize } from './catalog';
+import { pointInPolygon, WALL_DEFAULTS, type Point } from './layout-edit';
 
-export type P = [number, number];
+export type P = Point;
 
 /** Half the width of a floor lamp's foot, m. */
 const FLOOR_LAMP_FOOT = 0.16;
@@ -56,11 +57,11 @@ const DEG = Math.PI / 180;
 /** What is in the way: wall pieces (doors cut out of them; windows block) and furniture that stands on the floor. */
 export function walkWorld(layout: HomeLayout): WalkWorld {
   const segs: Seg[] = [];
-  for (const w of layout.walls ?? []) {
+  for (const w of layout.walls) {
     if (!finiteP(w.a) || !finiteP(w.b)) continue;
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     if (len <= 1e-3) continue;
-    const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : 0.12) / 2;
+    const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : WALL_DEFAULTS.thickness) / 2;
     const ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
     const doors = (w.openings ?? [])
       .filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width) && o.width > 0)
@@ -75,9 +76,8 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
     piece(from, len);
   }
   const boxes: Footprint[] = [];
-  for (const f of layout.furniture ?? []) {
-    const size = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
-    const [w, h, d] = size;
+  for (const f of layout.furniture) {
+    const [w, h, d] = furnitureSize(f);
     const [x, y, z] = f.position ?? [NaN, 0, NaN];
     if (!finite(x) || !finite(z) || !finite(w) || !finite(h) || !finite(d)) continue;
     const base = finite(y) ? y : 0;
@@ -87,7 +87,7 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
   }
   // Floor lamps stand in the way too (a table lamp sits on furniture that already does): the wider of
   // the shade and the foot.
-  for (const f of layout.fixtures ?? []) {
+  for (const f of layout.fixtures) {
     if (f.kind !== 'floor_lamp') continue;
     const [x, , z] = f.position ?? [NaN, 0, NaN];
     if (!finite(x) || !finite(z)) continue;
@@ -95,22 +95,13 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
     const r = Math.max(FLOOR_LAMP_FOOT, finite(shade?.diameter) ? shade!.diameter / 2 : 0);
     boxes.push({ c: [x, z], hw: r, hd: r, cos: 1, sin: 0 });
   }
-  const rooms = (layout.rooms ?? []).filter((r) => (r.polygon ?? []).filter(finiteP).length >= 3);
+  const rooms = layout.rooms.filter((r) => r.polygon.filter(finiteP).length >= 3);
   return { segs, boxes, rooms };
-}
-
-export function inPolygon(p: P, poly: P[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i]!, [xj, zj] = poly[j]!;
-    if ((zi > p[1]) !== (zj > p[1]) && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 /** The room you are standing in, or null between rooms (in a door, outside). */
 export function roomAt(world: WalkWorld, p: P): string | null {
-  for (const r of world.rooms) if (inPolygon(p, r.polygon)) return r.id;
+  for (const r of world.rooms) if (pointInPolygon(p, r.polygon)) return r.id;
   return null;
 }
 
@@ -221,7 +212,7 @@ function nearestFree(world: WalkWorld, poly: P[], want: P): P | null {
       const d = Math.hypot(x - want[0], z - want[1]);
       if (d >= bestD) continue;
       const p: P = [x, z];
-      if (inPolygon(p, poly) && isFree(world, p)) { best = p; bestD = d; }
+      if (pointInPolygon(p, poly) && isFree(world, p)) { best = p; bestD = d; }
     }
   }
   return best;
@@ -248,9 +239,9 @@ export function startSpot(world: WalkWorld, roomId: string, at?: P | null): { po
   const poly = room.polygon.filter(finiteP);
   const b = bbox(poly);
   const mid: P = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
-  const want: P = at && finiteP(at) && inPolygon(at, poly) ? at : mid;
+  const want: P = at && finiteP(at) && pointInPolygon(at, poly) ? at : mid;
   let pos = pushOut(world, want);
-  if (!inPolygon(pos, poly) || !isFree(world, pos)) {
+  if (!pointInPolygon(pos, poly) || !isFree(world, pos)) {
     const found = nearestFree(world, poly, want);
     if (!found) return null;
     pos = found;

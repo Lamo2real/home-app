@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
-import { clampPitch, clearance, edgeLook, inPolygon, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
+import { clampPitch, clearance, edgeLook, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
 
 /** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
 function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
@@ -67,7 +67,6 @@ describe('walk world', () => {
     expect(roomAt(w, [1, 1])).toBe('a');
     expect(roomAt(w, [6, 1])).toBe('b');
     expect(roomAt(w, [9, 1])).toBeNull();
-    expect(inPolygon([2, 2], [[0, 0], [4, 0], [4, 4], [0, 4]])).toBe(true);
   });
 });
 

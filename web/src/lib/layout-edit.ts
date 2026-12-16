@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/contract';
 import { followSite, homeMiddle } from './building';
 import {
-  archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, isFixtureKind, lampKind,
+  archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureSize, isFixtureKind, lampKind,
   lengthRange, resolveFixture, SHADE_STYLES, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
 } from './catalog';
 
@@ -1390,7 +1390,7 @@ export function elementBounds(l: HomeLayout, ref: ElementRef): [number, number, 
     case 'furniture': {
       const f = l.furniture.find((x) => x.id === ref.id);
       if (!f) return null;
-      const [w, , d] = f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
+      const [w, , d] = furnitureSize(f);
       const t = ((f.rotation ?? 0) * Math.PI) / 180;
       const c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t));
       const hx = (c * w + s * d) / 2, hz = (s * w + c * d) / 2;
