@@ -8,7 +8,7 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 from pydantic import ValidationError
 
 from home_api.errors import ApiError
-from home_api.importer import rooms
+from home_api.importer import rooms, windows
 from home_api.log import logger
 from home_api.models import FIELD_NOT_FOR_KIND, ID_RE, MAX_SCENES, AppScene, HomeLayout, dump
 from home_api.routes.common import claims, error_text, first_error, json_body, parse_body
@@ -45,6 +45,11 @@ def put_layout() -> dict[str, Any]:
         rooms.reconcile(svc, {str(r["id"]) for r in saved.get("rooms", [])})
     except Exception as exc:
         logger.warning("room photos reconcile failed", extra={"errorType": type(exc).__name__})
+    # docs/WINDOW-VIEWS.md "Window deleted": the same for the views of windows that left the layout.
+    try:
+        windows.reconcile(svc, layout.window_ids())
+    except Exception as exc:
+        logger.warning("window views reconcile failed", extra={"errorType": type(exc).__name__})
     return saved
 
 

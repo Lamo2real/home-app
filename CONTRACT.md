@@ -613,7 +613,7 @@ Engine (§6), added and changed:
 
 ```ts
 house.on('wall', ({ roomId: string | null, wallIndex: number, at: [x, z] }) => {});
-// while walking, a tap or click on a wall (a window counts as its wall), not on a lamp: wallIndex into layout.walls,
+// while walking, a tap or click on a wall (a window's frame counts as its wall; its glass is the window's `select`, v1.12), not on a lamp: wallIndex into layout.walls,
 // at the plan point (metres) tapped on its face, roomId the room you stand in (null in a doorway)
 ```
 
@@ -622,6 +622,60 @@ drag's turn per pixel), and the mouse resting in a band along an edge keeps turn
 never a pointer lock. Leaving the view stops it, and so does focus in a dialog or menu (the wall sheet) until a
 click on the view. The engine still draws only while something moves. Touch is
 unchanged. The `select` of a lamp is unchanged; a tap on a wall is never a `select`.
+
+## v1.12 (2026-12-16) — views out of the windows
+
+Spec: `docs/WINDOW-VIEWS.md`.
+
+**Layout (§5).** An opening may have an id. Every window has one, unique among the layout's openings; the app
+gives it (`win-…`) to a window that has none, in the same step as the edit that made it, and once at load to a
+saved layout from before. A door may keep its id (it can be made a window again). `PUT /api/layout` answers
+`400 invalid_request` for two openings with one id.
+
+```ts
+interface Opening { id?: string; /* [A-Za-z0-9_-]{1,64} */ at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number }
+
+type WindowViewTime = 'day' | 'night';
+type WindowViewAngle = 'left' | 'front' | 'right';
+interface WindowView {
+  time: WindowViewTime; angle: WindowViewAngle;
+  url: string; thumbUrl: string;        // presigned GET, 15 minutes; thumbnail 384 px on its long side
+  widthPx: number; heightPx: number; bytes: number;
+  takenAt: string;                      // ISO, when it was kept
+}
+interface WindowViews { windowId: string; views: WindowView[] }       // day then night; left, front, right
+interface AllWindowViews { windows: WindowViews[]; expiresAt: string } // windows with at least one view
+```
+
+**HTTP (§7).** Behind the Cognito token, like every import route. The photo is uploaded to a scan first
+(`POST /api/import/scans/{id}/uploads`, kind `photo`, v1.9), from this tab or from the phone (pairing).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/import/windows` | | `AllWindowViews` |
+| `PUT /api/import/windows/{windowId}/views/{time}/{angle}` | `{ scanId, photoId }` | `WindowViews` (puts it in that place; the photo there before is deleted) |
+| `DELETE /api/import/windows/{windowId}/views/{time}/{angle}` | | `WindowViews` |
+| `DELETE /api/import/windows/{windowId}/views` | | `{ deleted: number }` |
+
+Errors: `400 invalid_request` (bad window id, time or angle), `404 no_scan`, `404 no_photo` (no such upload, or no
+view in that place), `400 not_jpeg` and `413 too_large` as for room photos (v1.9: the same JPEG
+check), `409 window_busy` (another save got there first, three times). Keeping a view deletes the scan upload.
+A window taken out of the layout keeps its views for a day (Undo brings them back with the window); then they
+are gone. A door is not a window.
+
+**Engine (§6), added:**
+
+```ts
+house.setWindowViews(windows: WindowViews[]): void;  // drawn outside the glass while walking
+readonly windowViews: { windows: number; drawn: number; loaded: number; night: number }; // tests
+house.on('select', { kind: 'window', id })            // a tap on window glass, only while walking (never a `wall`)
+```
+
+Rules: photos load only while walking, for the windows of the room you stand in (the current time's first), and
+are freed when you leave that room or the walk ends. Each window's view draws only through its own glass. 'day' photos
+show at sunrise, afternoon and sunset, 'night' ones at blue hour and night; with Live, by the real sun. A change
+crossfades in 900 ms (at once with reduced motion). No photos: the window looks as before. Still 0 frames when
+nothing moves.
 
 ## v1.13 (2026-12-16) — your building
 
@@ -668,3 +722,23 @@ Rules: a tap on the home's floor in the building view is `goInside()`; nothing e
 `focusRoom(id)` in the building view goes inside to that room; `focusRoom(null)` there does nothing.
 `setEditMode(true)` goes inside at once. `walk()` is false in the building view. The `anchors` event adds
 `building:home` (the top of the home's floor) while the building view shows.
+
+## v1.14 (2026-12-16) — more photos per room, read in passes
+
+Spec: `docs/ROOM-PHOTOS.md` ("Limits and cost guards", "Reads in passes") and `docs/LAYOUT-IMPORT.md` ("Which
+model reads the photos"). No type or shape change (`shared/contract.ts` and `api/src/home_api/models.py` are
+unchanged); only limit values the API already reports:
+
+| Where | Was | Now |
+|---|---|---|
+| Kept photos per room (`RoomPhotos.limits.photosPerRoom`, `GET /api/import` `limits.photosPerRoom`, `429 room_photo_limit`) | 60 | 150 |
+| Photos in one room read (`limits.photosPerRoomRead`, `RoomPhotos.limits.photosPerRead`, `photoIds` and `slotIds`) | 1..60 | 1..150 |
+| Photos in one keep call (`PUT`/`POST /api/import/rooms/{roomId}/photos`) | 1..60 | 1..150 |
+| Photos the phone may send of one room (`POST /api/snap/session` `limits.maxPhotosPerRoom`) | 60 | 150 |
+| Photos per scan (`limits.photosPerScan`, `429 photo_limit`) | 400 | 1000 |
+| `roomReadCostHint` | "About $1–2 a room read" | "About $1–5 a room read" |
+
+A room read of more than 100 photos (Claude's most images in one request) is read in passes inside the one job;
+the `Job` it returns, its `usage` (added up over the passes) and its result are as before. It takes one daily AI
+read. `lastRead.photosRead` is the number of photos the answer has seen, which can be fewer than were sent when a
+later pass failed (the room photos page then says how many it looked at). A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.

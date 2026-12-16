@@ -92,7 +92,8 @@ export type LayoutRoom = {
   floor?: 'wood' | 'tile' | 'carpet' | 'stone';
 };
 
-export type Opening = { at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number };
+/** `id` (v1.12): every window has one, unique in the layout; its views are kept under it (docs/WINDOW-VIEWS.md). */
+export type Opening = { id?: string; at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number };
 export type Wall = { a: [number, number]; b: [number, number]; height?: number; thickness?: number; openings?: Opening[] };
 
 export type FixtureKind =
@@ -317,4 +318,24 @@ export type RoomCheck = {
   walls: RoomWallCheck[];           // exactly one per outline wall, in order
   corners: RoomCornerCheck[];       // exactly one per outline corner, in order
   features: RoomFeature[];
+};
+
+// ---------- v1.12: views out of the windows (docs/WINDOW-VIEWS.md) ----------
+
+export type WindowViewTime = 'day' | 'night';
+export type WindowViewAngle = 'left' | 'front' | 'right';
+export type WindowView = {
+  time: WindowViewTime;
+  angle: WindowViewAngle;
+  url: string; thumbUrl: string;    // presigned GETs (15 minutes): the photo, its 384 px thumbnail
+  widthPx: number; heightPx: number; bytes: number;
+  takenAt: string;                  // ISO 8601 UTC
+};
+export type WindowViews = {
+  windowId: string;                 // the window's Opening.id
+  views: WindowView[];              // day before night; left, front, right; at most one per time and angle
+};
+export type AllWindowViews = {
+  windows: WindowViews[];           // every window with at least one view
+  expiresAt: string;                // when the links stop working
 };

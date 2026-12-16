@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { HomeLayout, HomeState, Light, TimeOfDay } from '../../../shared/contract';
+import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
 import { clampPitch, edgeLook, keysInput, roomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type P, type WalkInput, type WalkWorld } from '../lib/walk';
 import type { GroundPhoto } from '../lib/aerial';
+import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
 import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import { BuildingView } from './building';
 import { LayoutView, type EngineRef } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
+import { WindowViewLayer } from './window-views';
 
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
@@ -18,8 +20,11 @@ export type Quality = 'high' | 'low';
 export type View = 'building' | 'home';
 export type Anchor = { x: number; y: number; visible: boolean };
 export type EngineEvents = {
-  /** A tap. Furniture is reported as itself only in edit mode; otherwise a tap on it is a tap on its room. */
-  select: { kind: 'fixture' | 'furniture' | 'room' | 'none'; id: string | null };
+  /**
+   * A tap. Furniture is reported as itself only in edit mode; otherwise a tap on it is a tap on its room. A window
+   * (its id) only while walking (docs/WINDOW-VIEWS.md).
+   */
+  select: { kind: 'fixture' | 'furniture' | 'room' | 'window' | 'none'; id: string | null };
   /** A lamp or piece of furniture dragged to a new place (edit mode, on release). Height is kept. */
   move: { kind: EngineRef['kind']; id: string; position: [number, number, number]; roomId: string | null };
   anchors: Record<string, Anchor>;
@@ -82,6 +87,13 @@ export type House = {
   /** Turn the view by screen pixels, as a drag moves. (A mouse moved with no button held turns it too, by half.) */
   look(dx: number, dy: number): void;
   readonly walking: boolean;
+  /**
+   * The photos out of the windows (docs/WINDOW-VIEWS.md), drawn outside the glass while walking. Links may change on
+   * every call: a photo already loaded is kept. Windows not in the layout are left out.
+   */
+  setWindowViews(windows: WindowViews[]): void;
+  /** Tests: windows with views, those drawn now, photos loaded, and how far from day (0) to night (1). */
+  readonly windowViews: { windows: number; drawn: number; loaded: number; night: number };
   /** Where you stand while walking (plan metres), which way you face, and the room; null when not walking. */
   readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null } | null;
   /** The photo from above under the building (docs/BUILDING.md); null takes it away. */
@@ -151,7 +163,8 @@ export async function createHouse(
   opts: { layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View },
 ): Promise<House> {
   const quality: Quality = opts.quality ?? 'high';
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  // The stencil: window glass marks where the views out of the windows may draw (window-views.ts).
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -201,6 +214,8 @@ export async function createHouse(
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.34;
   ground.receiveShadow = true;
+  // No depth: the views out of the windows reach below it.
+  (ground.material as THREE.ShadowMaterial).depthWrite = false;
   scene.add(ground);
 
   const world = new THREE.Group();
@@ -210,6 +225,8 @@ export async function createHouse(
   const model = new LayoutView(opts.layout, maxLights);
   world.add(model.root);
   const views = model.fixtures;
+  const windowViews = new WindowViewLayer(opts.layout, loadViewTexture, quality === 'high' ? 2048 : 1024, () => requestRender());
+  scene.add(windowViews.root);
 
   // ---------- render on demand ----------
 
@@ -270,6 +287,11 @@ export async function createHouse(
     }
 
     if (fadeTween && stepFade(now)) more = true;
+    // The views out of the windows show once you stand in the room, not while the camera glides there; only the
+    // windows of the room you stand in.
+    windowViews.root.visible = !!walkState && !poseTween;
+    windowViews.setRoom(walkState?.roomId ?? null);
+    if (windowViews.tick(now)) more = true;
 
     for (const [id, tw] of tweens) {
       const k = Math.min(1, (now - tw.t0) / tw.dur);
@@ -321,7 +343,7 @@ export async function createHouse(
     const rebuilt = syncBuilding(next);
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
-    if (r.structure) { fitShadow(); rebuildCeiling(); }
+    if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); }
     if (walkState && r.changed) {
       // The plan changed under your feet (another device, undo; a floor lamp moved): stay put, out of anything new.
       walkState.world = walkWorld(model.layout);
@@ -413,10 +435,13 @@ export async function createHouse(
 
   function setTimeOfDay(t: TimeOfDay) {
     applySky(presetSky(t), 'preset');
+    windowViews.setNight(nightOf(t), reducedMotion());
   }
 
   function setLiveSky(p: LiveSky) {
-    applySky(resolveLiveSky(p), 'live');
+    const s = resolveLiveSky(p);
+    applySky(s, 'live');
+    windowViews.setNight(nightAt((Math.asin(Math.max(-1, Math.min(1, s.direction.y))) * 180) / Math.PI), reducedMotion());
   }
 
   function setState(home: HomeState | null, nextPending: Set<string>, instant = false, only?: Set<string>) {
@@ -771,6 +796,7 @@ export async function createHouse(
     walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: roomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
     fullWalls();
+    windowViews.setShown(true);
     if (ceiling) ceiling.visible = true;
     model.shadowRoof = true;
     renderer.shadowMap.needsUpdate = true;
@@ -784,6 +810,7 @@ export async function createHouse(
     const ws = walkState;
     if (!ws) return;
     walkState = null;
+    windowViews.setShown(false);
     if (ceiling) ceiling.visible = false;
     model.shadowRoof = skyMode === 'live';
     renderer.shadowMap.needsUpdate = true;
@@ -832,7 +859,7 @@ export async function createHouse(
     return moving;
   }
 
-  type WalkHit = { kind: 'fixture'; id: string } | { kind: 'wall'; index: number; at: P };
+  type WalkHit = { kind: 'fixture' | 'window'; id: string } | { kind: 'wall'; index: number; at: P };
 
   /**
    * While walking, the first thing under a screen point (the centre dot when none), within 12 m: a lamp, or a
@@ -850,6 +877,7 @@ export async function createHouse(
       let o: THREE.Object3D | null = h.object;
       while (o && !o.userData?.kind && !o.userData?.wall) o = o.parent;
       if (o?.userData.kind === 'fixture') return { kind: 'fixture', id: o.userData.id as string };
+      if (o?.userData.kind === 'window') return { kind: 'window', id: o.userData.id as string };
       if (o?.userData.wall) return { kind: 'wall', index: o.userData.index as number, at: [h.point.x, h.point.z] };
       return null;
     }
@@ -960,7 +988,8 @@ export async function createHouse(
       if (!h.object.visible) continue; // raycasting ignores `visible`; hidden things must not be picked
       let o: THREE.Object3D | null = h.object;
       while (o && !o.userData?.kind) o = o.parent;
-      if (o) return o;
+      // From the dollhouse a tap goes through the glass to the room behind it.
+      if (o && o.userData.kind !== 'window') return o;
     }
     return null;
   }
@@ -1124,7 +1153,7 @@ export async function createHouse(
       try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       if (wd.moved || eventTime(e) - wd.t > 600 || !walkState) return;
       const hit = walkHit(e.clientX, e.clientY);
-      if (hit?.kind === 'fixture') emit('select', { kind: 'fixture', id: hit.id });
+      if (hit?.kind === 'fixture' || hit?.kind === 'window') emit('select', { kind: hit.kind, id: hit.id });
       else if (hit?.kind === 'wall') emit('wall', { roomId: walkState.roomId, wallIndex: hit.index, at: hit.at });
       return;
     }
@@ -1287,6 +1316,8 @@ export async function createHouse(
       requestRender();
     },
     get walking() { return !!walkState; },
+    setWindowViews(list) { windowViews.setViews(list); requestRender(); },
+    get windowViews() { return windowViews.stats; },
     placeForTests(pos, yaw, pitch) {
       if (!walkState) return;
       poseTween = null;
@@ -1323,10 +1354,32 @@ export async function createHouse(
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       model.dispose();
       building?.dispose();
+      windowViews.dispose();
       disposeObject(scene);
       renderer.dispose();
       renderer.domElement.remove();
     },
   };
   return house;
+}
+
+/**
+ * One photo out of a window as a texture (docs/WINDOW-VIEWS.md "In 3D"): fetched with CORS (WebGL needs it; the
+ * bucket allows GET from Lumen's origin), made at most `maxSide` px on its long side, never flipped (the shader
+ * reads it top down). Its bitmap is freed with the texture.
+ */
+async function loadViewTexture(slot: ViewSlot, maxSide: number): Promise<THREE.Texture> {
+  const res = await fetch(slot.url, { mode: 'cors', credentials: 'omit' });
+  if (!res.ok) throw new Error(`The photo did not load (${res.status}).`);
+  const blob = await res.blob();
+  const [w, h] = slot.size;
+  const k = Math.min(1, maxSide / Math.max(w, h, 1));
+  const bitmap = await createImageBitmap(blob, k < 1 ? { resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' } : {});
+  const texture = new THREE.Texture(bitmap);
+  texture.flipY = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.needsUpdate = true;
+  texture.addEventListener('dispose', () => bitmap.close());
+  return texture;
 }

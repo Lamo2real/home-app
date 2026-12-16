@@ -3,10 +3,10 @@
 Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one member, `web/`. The Python API, Terraform, the Tauri desktop app and the scripts each have their own tooling. Node 22 or newer, Python 3.13 (uv), Terraform ~1.15, Rust stable.
 
 ## Top level
-- `CONTRACT.md` — **the contract** (v1 to v1.6). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
+- `CONTRACT.md` — **the contract** (v1 to v1.14). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
 - `shared/contract.ts` — TS types for the contract, imported by web (`../../../shared/contract`). The Python mirror is `api/src/home_api/models.py` (pydantic).
 - `PRODUCT.md` — product purpose, users, principles, accessibility. `README.md` — overview and dev quickstart.
-- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room, first person), BUILDING (the building around the home and the fly-in), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
+- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room, first person), WINDOW-VIEWS (photos out of the windows, seen while walking), BUILDING (the building around the home and the fly-in), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
 - `.github/workflows/` — `ci.yml` (checks: e2e matrix, static, desktop), `deploy.yml` (calls ci, then deploys), `desktop.yml` (builds the installers).
 - `.claude/launch.json` — dev server preview config `web` (port 5173).
 - `review/`, `web/review/`, `web/test-results/`, `*/dist`, `api/build` — gitignored output (e2e screenshots, traces, builds). Ignore them.
@@ -21,7 +21,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - `index.ts` (763) — Engine class: public API (CONTRACT §6), sky modes, quality.
   - `build.ts` (1158) — meshes for walls, floors, furniture, fixtures and shadow stand-ins.
   - `layout-view.ts` (402) — diffs the layout so only changed parts are rebuilt.
-  - `sun.ts` — engine-side Live sun lighting.
+  - `sun.ts` — engine-side Live sun lighting. `window-views.ts` — the photo backdrops outside the windows.
   - `building.ts` — the building around the home: floors, windows, roof, the photo from above (docs/BUILDING.md).
   - `demo-layout.json` — the demo home.
 - `src/lib/` — pure logic, mostly tested in `web/test`.
@@ -33,14 +33,14 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.
   - Photo tour: `shot-planner.ts`, `phone-pairing.ts`, `photo-attempt.ts`, `timeout.ts`.
   - Install and updates: `install.ts` (411), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
-  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `building.ts` — the building from OpenStreetMap (Overpass), metres ↔ plan, placing the home in it. `aerial.ts` — the Esri photo from above (tiles, credits). `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
+  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `window-views.ts` — views out of the windows: guide, blend, cache (docs/WINDOW-VIEWS.md). `building.ts` — the building from OpenStreetMap (Overpass), metres ↔ plan, placing the home in it. `aerial.ts` — the Esri photo from above (tiles, credits). `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
 - `src/ui/` — React components.
   - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (456) — engine lifecycle and the 3D view. `Pages.tsx` — Rooms and Scenes pages.
   - `Plan.tsx` (504) — the Plan tab container. `Inspector.tsx` — light panel. `GetApp.tsx` (557) — download page.
   - `ModeEditor.tsx` — the light mode editor (docs/MODES.md). `Walk.tsx` — the walk view's dot, hint and phone stick (docs/WALK.md). `BuildingMap.tsx` — the Leaflet map in Settings → Your building.
   - Also: `SignIn`, `Welcome`, `UpdatePrompt`, `TimeOfDayMenu`, `SkyReadout`, `LocationSettings`, `HomeMap` (leaflet), `context.tsx`.
   - `ui/plan/PlanCanvas.tsx` (1618) — 2D editor canvas: pointer gestures, drawing, dragging, snapping. `ui/plan/PlanPanel.tsx` (848) — side panel and phone sheet for editing the selected element. `ui/plan/fields.tsx` — length and degree inputs. Smaller files: labels, lamps, viewport, input, NorthCompass, types.
-  - `ui/import/ImportPage.tsx` (683) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls.
+  - `ui/import/ImportPage.tsx` (683) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls. Also RoomPhotosPage and WindowViewsPage (`/plan/window`).
   - `ui/settings/` — `routes.ts` (the screen list), `SettingsPage.tsx`, `Screens.tsx` (435, every settings screen and the plain-words error text), `BuildingScreen.tsx` (Your building), `ConfirmDialog.tsx`, `Sounds.tsx`, `headings.tsx`.
   - `ui/snap/SnapPage.tsx` — the phone page at `/snap#code`, with no sign-in.
 - `src/styles/app.css` (1822) — all CSS in one file.
@@ -51,7 +51,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 ## api/ (Python 3.13 Lambda, aws-lambda-powertools, pydantic, httpx, uv)
 - `src/home_api/app.py` — Lambda `handler`. Mounts the routers and maps errors to `{"error":{"code","message"}}`.
 - `errors.py` — `ApiError(status, code, message)`. Raise it from routes for every non-2xx response.
-- `routes/` — one router per area: `hue.py`, `layout.py`, `sky.py`, `importer.py`, `pairing.py`, `snap.py`, `system.py`. `common.py` has `json_response` and the auth user.
+- `routes/` — one router per area: `hue.py`, `layout.py`, `sky.py`, `importer.py`, `pairing.py`, `snap.py`, `system.py`, `rooms.py`, `windows.py`. `common.py` has `json_response` and the auth user.
 - `services.py` — DI container built once per warm container. Tests swap it via `set_services`.
 - `config.py` (Settings from env), `store.py` (DynamoDB single table, pk/sk, ttl), `secrets.py` (Secrets Manager plus cache), `sky.py` (Open-Meteo), `users.py`, `clock.py`, `log.py`.
 - `models.py` (344) — pydantic contract models, mirroring `shared/contract.ts`.

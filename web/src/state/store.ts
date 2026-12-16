@@ -10,7 +10,8 @@ import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '..
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
-  setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, type ElementRef, type Point,
+  setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
+  type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
@@ -558,9 +559,10 @@ export class Store {
       const [loaded, scenes] = await Promise.all([this.provider.getLayout(), this.provider.listScenes()]);
       const layout = loaded && withCleanBuilding(withCleanSite(loaded));
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
-      // keeps the lamps already placed this session instead of stripping them again.
-      const initial = layout
-        ?? (this.provider.kind === 'demo' || this.ownLayout ? this.state.layout : unlinkedCopy(this.state.layout));
+      // keeps the lamps already placed this session instead of stripping them again. Every window
+      // gets its id (docs/WINDOW-VIEWS.md "Window ids"), saved below when it is new.
+      const initial = withWindowIds(layout
+        ?? (this.provider.kind === 'demo' || this.ownLayout ? this.state.layout : unlinkedCopy(this.state.layout)));
       if (this.provider.kind === 'hue') this.ownLayout = true;
       // Nothing on the server yet: the starting copy is the base a conflict is rebased from, so
       // only what this device changed on top of it wins over another device's first save.
@@ -568,7 +570,7 @@ export class Store {
       this.set({ layout: initial, customScenes: scenes });
       this.resetHistory();
       // Store the starting layout so later loads find one (debounced: a first placement joins it).
-      if (!layout && this.provider.kind === 'hue') this.queueLayoutSave();
+      if (initial !== layout && this.provider.kind === 'hue') this.queueLayoutSave();
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
       this.stopBusyRetry();
@@ -1118,7 +1120,8 @@ export class Store {
    */
   editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string } = {}): boolean {
     const current = this.state.layout;
-    const result = op(current);
+    // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
+    const result = withWindowIds(op(current));
     if (result === current) return false;
     this.anchorHistory();
     const next = result.version === current.version ? result : { ...result, version: current.version };

@@ -94,10 +94,12 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
   await page.route('**/api/import**', async (r: Route) => {
     const req = r.request();
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
+    // Walking loads the views out of the windows (docs/WINDOW-VIEWS.md): this home has none.
+    if (path === '/import/windows') return r.fulfill({ json: { windows: [], expiresAt: '2026-12-13T12:15:00.000Z' } });
     if (path === '/import') {
       return r.fulfill({ json: {
-        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–3 a room read', underlay: null,
-        limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
+        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–5 a room read', underlay: null,
+        limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 1000, plansPerScan: 3, photosPerRoomRead: 150, maxUploadBytes: 5242880, photosPerRoom: 150, readsPerRoomPerDay: 6 },
       } });
     }
     if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_room', createdAt: '2026-12-13T10:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
@@ -215,7 +217,7 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   await see.click();
   await expect(page).toHaveURL(/\/plan\/photos\?room=bedroom$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Photos · Bedroom' })).toBeVisible();
-  await expect(page.getByTestId('photos-line')).toHaveText(/^3 photos of 60\. Last read .+\.$/);
+  await expect(page.getByTestId('photos-line')).toHaveText(/^3 photos of 150\. Last read .+\.$/);
   await expect(page.getByTestId('room-sure')).toHaveText('Lumen is fairly sure.');
   const tiles = page.getByTestId('room-photo');
   await expect(tiles).toHaveCount(3);
@@ -258,12 +260,47 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(tiles).toHaveCount(2);
   expect(w.kept.calls.filter((c) => c.method === 'DELETE').map((c) => c.slotId)).toEqual([before[0]]);
-  await expect(page.getByTestId('photos-line')).toHaveText(/^2 photos of 60\./);
+  await expect(page.getByTestId('photos-line')).toHaveText(/^2 photos of 150\./);
 
   // Back in the Plan, the button knows the count now.
   await page.getByRole('button', { name: 'Plan', exact: true }).first().click();
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'bedroom' }));
   await expect(page.getByRole('button', { name: "See this room's photos (2)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a room keeps up to 150 photos, and one read takes every one of them', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const errors = watchErrors(page);
+  const w = await deployed(page);
+  const many = (count: number) => Array.from({ length: count }, (_, i) => ({ photoId: `p_${String(5000 + i).padStart(16, '0')}` }));
+  w.kept.seed('bedroom', many(120), LAST_READ);
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('photos-line')).toHaveText(/^120 photos of 150\. Last read .+\.$/, { timeout: 30_000 });
+  await expect(page.getByTestId('room-photo')).toHaveCount(120);
+  await expect(page.getByText('Delete some to add more.')).toHaveCount(0);
+  await expect(page.getByTestId('read-partial')).toHaveCount(0);
+  const read = page.getByRole('button', { name: 'Read the room again' });
+  await big(read);
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
+  await shot(page, info, '1b-many');
+  await read.click();
+  await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
+  // No subset: the API reads all 120 (in two passes, docs/ROOM-PHOTOS.md "Reads in passes").
+  expect(w.reads).toHaveLength(1);
+  expect(w.reads[0]!.slotIds).toBeNull();
+
+  // A read whose second pass failed kept the answer of the first: the page says so and asks for a new read.
+  w.kept.seed('bedroom', many(101), { ...LAST_READ, at: '2026-12-14T09:00:00.000Z', photosRead: 51 });
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('read-partial')).toHaveText('Last time Lumen could only look at 51 of these photos. Read the room again so it sees them all.', { timeout: 30_000 });
+  await expect(read).toHaveClass(/primary/);
+
+  // At 150 the room is full: it says so in plain words.
+  w.kept.seed('bedroom', many(150), LAST_READ);
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('photos-line')).toHaveText(/^150 photos of 150\./, { timeout: 30_000 });
+  await expect(page.getByText('This room has 150 photos. Delete some to add more.')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -282,7 +319,7 @@ test('photo links that are about to stop working are loaded again, so no picture
   await page.waitForTimeout(500);
   expect(w.kept.links.gets).toBe(2);
   // The cost words are the API's own (`roomReadCostHint`), not a copy in the page.
-  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
   expect(errors).toEqual([]);
 });
 
@@ -310,7 +347,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   const read = page.getByRole('button', { name: 'Read the room again' });
   await big(read);
   await expect(read).toHaveClass(/primary/);
-  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
   await clearSounds(page);
   await read.click();
   await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
@@ -475,7 +512,7 @@ test('walking: tap a wall, replace the photo nearest to your view, add one of th
   // Photo 2 (from the far corner, aimed at the corner of this wall) is the nearest to where you look.
   const replace = sheet.locator('[aria-label="Replace photo 2"]');
   await expect(replace).toBeVisible();
-  await expect(sheet.getByTestId('wall-read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
+  await expect(sheet.getByTestId('wall-read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
   await shot(page, info, 'walk-wall');
   const before = w.kept.rooms.get('bedroom')!.photos.map((x) => x.id);
   await takeWith(page, info, replace);

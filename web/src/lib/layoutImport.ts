@@ -4,9 +4,10 @@
  *
  * All AI lengths are centimetres; plan coordinates are `[x, z]` from the top-left of the plan image.
  * The merge into the layout (metres) lives in ./import-merge.ts. Room photos (kept per room, read again, Lumen's
- * "take these photos" asks and its wall checks) are docs/ROOM-PHOTOS.md, CONTRACT.md v1.9.
+ * "take these photos" asks and its wall checks) are docs/ROOM-PHOTOS.md, CONTRACT.md v1.9; the views out of the
+ * windows are docs/WINDOW-VIEWS.md, CONTRACT.md v1.12.
  */
-import type { FixtureKind, RoomArchetype } from '../../../shared/contract';
+import type { AllWindowViews, FixtureKind, RoomArchetype, WindowViewAngle, WindowViews, WindowViewTime } from '../../../shared/contract';
 import { ProviderError, type Provider } from '../providers/types';
 import { blobBytes } from './import-image';
 import { API_TIMEOUT_MS, PUT_TIMEOUT_MS, timed } from './timeout';
@@ -22,7 +23,7 @@ type ImportLimits = {
   plansPerScan: number;
   photosPerRoomRead: number;
   maxUploadBytes: number;
-  /** v1.9: kept photos of one room (60). Absent from an older API. */
+  /** v1.9: kept photos of one room (150 since v1.14). Absent from an older API. */
   photosPerRoom?: number;
   /** v1.9: reads of one room a UTC day (6). */
   readsPerRoomPerDay?: number;
@@ -39,7 +40,7 @@ export type ImportInfo = {
   /** When today's AI reads start again: the next UTC midnight. */
   aiReadsResetAt?: string;
   costHint: string;
-  /** "About $1–2 a room read", for the room photos page's Read button (docs/ROOM-PHOTOS.md "Types and client"). */
+  /** "About $1–5 a room read", for the room photos page's Read button (docs/ROOM-PHOTOS.md "Types and client"). */
   roomReadCostHint?: string;
   underlay: Underlay | null;
 };
@@ -272,6 +273,12 @@ export interface ImportApi {
   deleteRoomPhoto(roomId: string, slotId: string): Promise<RoomPhotos>;
   deleteAllRoomPhotos(roomId: string): Promise<number>;
   readRoom(roomId: string, body: RoomReadBody): Promise<Job<RoomResult>>;
+  // v1.12: the views out of the windows (docs/WINDOW-VIEWS.md).
+  windowViews(): Promise<AllWindowViews>;
+  /** An uploaded scan photo becomes the window's view for this time and angle (in place of the one there). */
+  keepWindowView(windowId: string, time: WindowViewTime, angle: WindowViewAngle, scanId: string, photoId: string): Promise<WindowViews>;
+  deleteWindowView(windowId: string, time: WindowViewTime, angle: WindowViewAngle): Promise<WindowViews>;
+  deleteWindowViews(windowId: string): Promise<number>;
 }
 
 /** What a provider must offer for the import client: an authenticated JSON call to `/api/*`. */
@@ -329,6 +336,11 @@ export function createImportApi(api: ApiCaller, put: typeof fetch = (...a) => fe
     deleteRoomPhoto: (roomId, slotId) => api.request<RoomPhotos>('DELETE', `/import/rooms/${enc(roomId)}/photos/${enc(slotId)}`),
     deleteAllRoomPhotos: async (roomId) => (await api.request<{ deleted: number }>('DELETE', `/import/rooms/${enc(roomId)}/photos`)).deleted,
     readRoom: async (roomId, body) => (await api.request<{ job: Job<RoomResult> }>('POST', `/import/rooms/${enc(roomId)}/read`, body)).job,
+    windowViews: () => api.request<AllWindowViews>('GET', '/import/windows'),
+    keepWindowView: (windowId, time, angle, scanId, photoId) =>
+      api.request<WindowViews>('PUT', `/import/windows/${enc(windowId)}/views/${time}/${angle}`, { scanId, photoId }),
+    deleteWindowView: (windowId, time, angle) => api.request<WindowViews>('DELETE', `/import/windows/${enc(windowId)}/views/${time}/${angle}`),
+    deleteWindowViews: async (windowId) => (await api.request<{ deleted: number }>('DELETE', `/import/windows/${enc(windowId)}/views`)).deleted,
   };
 }
 
@@ -398,11 +410,12 @@ export function importErrorText(e: unknown, opts: { resetAt?: string | null } = 
     case 'photo_limit': return 'That is all the photos one scan can take.';
     case 'too_large': return 'That picture is too big. Try a smaller one.';
     // Room photos (docs/ROOM-PHOTOS.md).
-    case 'room_photo_limit': return 'This room has 60 photos. Delete some first.';
+    case 'room_photo_limit': return 'This room has 150 photos. Delete some first.';
     case 'room_busy': return said('Lumen is reading this room now. Wait for it to finish.');
     case 'no_photos': return 'This room has no photos yet. Take some first.';
     case 'room_daily_limit': return 'Lumen has read this room 6 times today. Try again tomorrow.';
     case 'not_jpeg': return 'That photo could not be used. Take it again.';
+    case 'window_busy': return 'Someone else is changing these photos. Try again.';
     // Why a read failed (the job's error code).
     case 'ai_unreadable': return 'Lumen could not read that. Try a clearer picture.';
     case 'ai_timeout': return 'The AI took too long to answer. Try again.';
