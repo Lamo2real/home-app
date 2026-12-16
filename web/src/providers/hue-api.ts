@@ -1,3 +1,4 @@
+/** The real backend client (CONTRACT.md §7; docs/HUE.md "Being gentle"). */
 import type {
   ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand,
   MeResponse, Site, SkyResponse,
@@ -5,13 +6,17 @@ import type {
 import { findBuildings } from '../lib/building';
 import { ProviderError, type Provider } from './types';
 
+/** The backend takes at most this many commands per request (CONTRACT.md §7). */
+const MAX_COMMANDS_PER_REQUEST = 50;
+
 /** Talks to our backend (CONTRACT.md §7), which talks to the Hue Remote API. */
 export class HueApiProvider implements Provider {
   readonly kind = 'hue' as const;
 
   constructor(private base: string, private token: () => Promise<string | null>) {}
 
-  private async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  /** An authenticated call to any `/api/*` route (also used by the layout-import client, src/lib/layoutImport.ts). */
+  async request<T>(method: string, path: string, body?: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
@@ -44,43 +49,38 @@ export class HueApiProvider implements Provider {
     return json as T;
   }
 
-  /** An authenticated call to any `/api/*` route (the layout-import client, src/lib/layoutImport.ts). */
-  request<T>(method: string, path: string, body?: unknown, opts: { signal?: AbortSignal } = {}): Promise<T> {
-    return this.call<T>(method, path, body, opts.signal);
-  }
-
-  me() { return this.call<MeResponse>('GET', '/me'); }
-  fetchHome() { return this.call<HomeState>('GET', '/home'); }
+  me() { return this.request<MeResponse>('GET', '/me'); }
+  fetchHome() { return this.request<HomeState>('GET', '/home'); }
 
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
     const out: CommandResult[] = [];
-    for (let i = 0; i < commands.length; i += 50) {
-      const r = await this.call<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + 50) });
+    for (let i = 0; i < commands.length; i += MAX_COMMANDS_PER_REQUEST) {
+      const r = await this.request<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + MAX_COMMANDS_PER_REQUEST) });
       out.push(...r.results);
     }
     return out;
   }
 
-  async recallHueScene(id: string) { await this.call('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`); }
+  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`); }
 
   async getLayout(): Promise<HomeLayout | null> {
-    try { return await this.call<HomeLayout>('GET', '/layout'); }
+    try { return await this.request<HomeLayout>('GET', '/layout'); }
     catch (e) { if (e instanceof ProviderError && e.status === 404) return null; throw e; }
   }
 
-  saveLayout(layout: HomeLayout) { return this.call<HomeLayout>('PUT', '/layout', layout); }
-  async listScenes() { return (await this.call<{ scenes: AppScene[] }>('GET', '/scenes')).scenes; }
-  saveScene(s: AppScene) { return this.call<AppScene>('PUT', `/scenes/${encodeURIComponent(s.id)}`, s); }
-  async deleteScene(id: string) { await this.call('DELETE', `/scenes/${encodeURIComponent(id)}`); }
-  async hueAuthorizeUrl() { return (await this.call<{ url: string }>('GET', '/hue/authorize')).url; }
-  async unlinkHue() { await this.call('DELETE', '/hue/link'); }
+  saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout); }
+  async listScenes() { return (await this.request<{ scenes: AppScene[] }>('GET', '/scenes')).scenes; }
+  saveScene(s: AppScene) { return this.request<AppScene>('PUT', `/scenes/${encodeURIComponent(s.id)}`, s); }
+  async deleteScene(id: string) { await this.request('DELETE', `/scenes/${encodeURIComponent(id)}`); }
+  async hueAuthorizeUrl() { return (await this.request<{ url: string }>('GET', '/hue/authorize')).url; }
+  async unlinkHue() { await this.request('DELETE', '/hue/link'); }
 
   async getSky(): Promise<SkyResponse | null> {
-    try { return await this.call<SkyResponse>('GET', '/sky'); }
+    try { return await this.request<SkyResponse>('GET', '/sky'); }
     catch (e) { if (e instanceof ProviderError && e.code === 'no_site') return null; throw e; }
   }
 
-  getDaylight() { return this.call<DaylightResponse>('GET', '/daylight'); }
-  saveDaylight(settings: DaylightSettings) { return this.call<DaylightResponse>('PUT', '/daylight', settings); }
+  getDaylight() { return this.request<DaylightResponse>('GET', '/daylight'); }
+  saveDaylight(settings: DaylightSettings) { return this.request<DaylightResponse>('PUT', '/daylight', settings); }
   findBuildings(site: Site) { return findBuildings(site); }
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
  * Touch screens (a phone-sized window, or a finger as the main pointer) get touch words: "Tap", never
  * Esc, Shift or double-click advice, which a phone can't do.
  */
-export const TOUCH_QUERY = '(max-width: 767px), (pointer: coarse)';
+const TOUCH_QUERY = '(max-width: 767px), (pointer: coarse)';
 
 export function isTouchNow(): boolean {
   return typeof matchMedia === 'function' && !!matchMedia(TOUCH_QUERY)?.matches;

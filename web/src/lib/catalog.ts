@@ -1,3 +1,4 @@
+/** The light types and furniture catalogue (docs/LIGHT-TYPES.md "The types", docs/LAYOUT-EDITOR.md). */
 import type { Fixture, FixtureKind, LayoutRoom, RoomArchetype, Shade, ShadeStyle } from '../../../shared/contract';
 
 /** Groups the catalogue is shown in. */

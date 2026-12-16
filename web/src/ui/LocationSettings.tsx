@@ -92,7 +92,7 @@ export function LocationSettings() {
     if (site) { setPin({ lat: site.lat, lon: site.lon }); setView((v) => v + 1); } else setPin(null);
     // A location that comes back (undo, another device) ends the removal flow.
     if (site) setRemoval(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only when the saved place itself changes, not on every new site object.
   }, [savedKey]);
   // A search still running when the screen closes is dropped.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -178,7 +178,7 @@ export function LocationSettings() {
   return (
     <section className="panel set-card" aria-labelledby="loc-h">
       <H className="section-title" id="loc-h">Where is your home?</H>
-      <p className="set-help" style={{ marginTop: 6 }}>
+      <p className="set-help loc-lead">
         Lumen uses this to show the real sun and weather on your home, even when you are away.
       </p>
 

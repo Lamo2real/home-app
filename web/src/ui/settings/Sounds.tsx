@@ -22,15 +22,15 @@ export function SoundSettings() {
   };
 
   return (
-    <section className="panel set-card sound-card" aria-labelledby={`${id}-h`}>
+    <section className="panel set-card set-toggle-card" aria-labelledby={`${id}-h`}>
       <H className="section-title" id={`${id}-h`}>Sounds</H>
       <p className="set-help">A soft click when something works, and a low beep when it doesn’t.</p>
 
-      <button type="button" className="sound-toggle" role="switch" aria-checked={on} onClick={toggle}>
+      <button type="button" className="toggle-row" role="switch" aria-checked={on} onClick={toggle}>
         {on ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
-        <span className="sound-toggle-text">
-          <span className="sound-toggle-name">Play sounds</span>
-          <span className="sound-toggle-state">{on ? 'On' : 'Off'}</span>
+        <span className="toggle-row-text">
+          <span className="toggle-row-name">Play sounds</span>
+          <span className="toggle-row-state">{on ? 'On' : 'Off'}</span>
         </span>
         <span className="switch" aria-hidden="true" data-on={on} />
       </button>

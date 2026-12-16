@@ -273,7 +273,7 @@ describe('Settings list and screens', () => {
 
     async function me() {
       await render(() => createElement(SettingsPage, { screen: 'me', email: 'me@example.com', onSignOut: () => {} }), await hueStore());
-      const toggle = el.querySelector<HTMLButtonElement>('.sound-toggle')!;
+      const toggle = el.querySelector<HTMLButtonElement>('.toggle-row')!;
       const slider = el.querySelector<HTMLInputElement>('.sound-slider')!;
       return { toggle, slider, value: () => el.querySelector('.sound-volume-value')!.textContent };
     }
@@ -322,7 +322,7 @@ describe('Settings list and screens', () => {
 
     it('is there in the demo too', async () => {
       await render(() => createElement(SettingsPage, { screen: 'me' }), await hueStore());
-      expect(el.querySelector('.sound-toggle')).not.toBeNull();
+      expect(el.querySelector('.toggle-row')).not.toBeNull();
     });
   });
 

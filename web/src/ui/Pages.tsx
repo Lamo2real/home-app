@@ -94,7 +94,7 @@ function RoomPanel({ room }: { room: Room }) {
           <h2 className="room-panel-name" id={`room-${room.id}`}>{room.name}</h2>
           <p className="room-panel-meta num">
             {anyOn ? `${lit.length} on · ${avg}%` : 'All off'}
-            {unreachable > 0 && <span style={{ color: 'var(--danger)' }}> · {unreachable} not responding</span>}
+            {unreachable > 0 && <span className="room-panel-bad"> · {unreachable} not responding</span>}
           </p>
         </div>
         {real && (
@@ -116,8 +116,8 @@ function RoomPanel({ room }: { room: Room }) {
           <div className="light-row" key={v.light.id} style={{ ['--i' as string]: Math.min(i, 8) }}>
             <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
               <span className="mini-orb" data-on={v.shown.on && v.light.reachable} style={{ ['--lamp' as string]: v.color }} />
-              <span style={{ minWidth: 0 }}>
-                <span className="light-row-name" style={{ display: 'block' }}>{v.light.name}</span>
+              <span className="light-row-text">
+                <span className="light-row-name">{v.light.name}</span>
                 <span className="light-row-meta num">
                   {v.state === 'pending' ? 'Waiting for the lamp…' : !v.light.reachable ? 'Not responding' : v.state === 'failed' ? 'Not confirmed' : describeShown(v)}
                 </span>
@@ -180,7 +180,7 @@ export function ScenesPage() {
         disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
         <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
         <span>
-          <span className="scene-card-name" style={{ display: 'block' }}>{s.name}</span>
+          <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? 'Showing now' : meta}</span>
         </span>
       </button>
@@ -264,7 +264,7 @@ export function ScenesPage() {
                     }}>
                     <span className="idea-plus" aria-hidden="true"><Plus size={18} /></span>
                     <span>
-                      <span className="scene-card-name" style={{ display: 'block' }}>{idea.name}</span>
+                      <span className="scene-card-name">{idea.name}</span>
                       <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>
                     </span>
                   </button>
