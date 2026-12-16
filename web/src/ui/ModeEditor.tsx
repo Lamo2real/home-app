@@ -149,6 +149,18 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
                   </li>
                 );
               })}
+              {d.loose.length > 0 && (
+                <li className="mode-group" aria-label="Lamps in no room">
+                  <h4 className="mode-room-name">Lamps in no room</h4>
+                  <button type="button" className="mode-use" role="switch" aria-checked={!!d.elsewhere}
+                    aria-label="Use the lamps in no room" onClick={() => setD((x) => ({ ...x, elsewhere: x.elsewhere ? null : { ...x.all } }))}>
+                    <span className="switch small" aria-hidden="true" data-on={!!d.elsewhere} />
+                    <span className="mode-lamp-name">{d.loose.map((id) => lights.get(id)?.name ?? id).join(', ')}</span>
+                    {!d.elsewhere && <span className="mode-hint">Left alone</span>}
+                  </button>
+                  {d.elsewhere && <TargetFields label="Lamps in no room" value={d.elsewhere} onChange={(elsewhere) => setD((x) => ({ ...x, elsewhere }))} />}
+                </li>
+              )}
               {home.rooms.length === 0 && <li className="section-sub">Your lamps are not in any room yet, so use Whole home.</li>}
             </ul>
           )}

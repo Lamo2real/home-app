@@ -148,6 +148,36 @@ describe('ideas', () => {
     expect(suggestionScene(SUGGESTIONS[0]!, home(), null).lights).toBeUndefined();
   });
 
+  it('Cinema opened and saved again still reaches the lamps in no room', () => {
+    const h = home();
+    h.lights.push(light('hall', null));
+    const s = suggestionScene(SUGGESTIONS[0]!, h, layout, 'm1');
+    const d = draftFromScene(s, h);
+    expect(d.everywhere).toBe(false);
+    expect(d.loose).toEqual(['hall']);
+    expect(d.elsewhere).toEqual({ on: true, brightness: 10, kelvin: 2200 });
+    const again = sceneFromDraft(d);
+    expect(again.default).toEqual({ on: true, brightness: 10, mirek: 455 });
+    const { expected } = planScene(again, h);
+    expect(expected.get('hall')).toEqual({ on: true, brightness: 10, mirek: 455 });
+    expect(expected.get('tv')).toEqual({ on: false });
+    expect(expected.get('c')).toEqual({ on: true, brightness: 10, mirek: 455 });
+  });
+
+  it('with a room left alone, the lamps in no room are named one by one, not by a default', () => {
+    const h = home();
+    h.lights.push(light('hall', null));
+    const d = draftFromScene(suggestionScene(SUGGESTIONS[0]!, h, layout, 'm1'), h);
+    d.rooms.bed!.use = 'skip';
+    const s = sceneFromDraft(d);
+    expect(s.default).toBeUndefined();
+    expect(s.lights?.hall).toEqual({ on: true, brightness: 10, mirek: 455 });
+    expect(planScene(s, h).expected.has('c')).toBe(false);
+    // And turned off, they are left alone too.
+    d.elsewhere = null;
+    expect(sceneFromDraft(d).lights?.hall).toBeUndefined();
+  });
+
   it('an idea goes away once a mode has its name', () => {
     const saved = [{ id: 'm', name: ' cinema ', builtIn: false, swatch: '#fff' }];
     expect(openSuggestions(saved).map((s) => s.name)).not.toContain('Cinema');
