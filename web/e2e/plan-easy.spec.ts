@@ -1,15 +1,10 @@
-import { expect, test, type Page, type TestInfo } from './test';
+import { expect, test, type Page } from './test';
+import { isPhone, layout, openPlan, stopsMoving, tool } from './helpers';
 
 // The owner asked for a Plan that is easy and idiot proof: taps do one thing, sizes fit instead of
 // being refused, and every size can be changed by dragging or by typing (docs/LAYOUT-EDITOR.md).
 
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
-const layout = (page: Page) => page.evaluate(() => window.__lumenStore!.get().layout);
 const selection = (page: Page) => page.evaluate(() => window.__lumenStore!.get().planSelection);
-
-async function tool(page: Page, name: string) {
-  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name, exact: true }).click();
-}
 
 /** Centre of an element on the page. */
 async function centre(page: Page, selector: string) {
@@ -17,20 +12,16 @@ async function centre(page: Page, selector: string) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/plan?demo=1');
-  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
-});
+test.beforeEach(async ({ page }) => { await openPlan(page); });
 
 test('a tap on the plan picks the thing and nothing else: no field gets the focus, the sheet stays open', async ({ page }, info) => {
   for (const id of ['bedroom-bed', 'office-desk', 'bath-tub']) {
     await page.evaluate(() => window.__lumenStore!.setPlanSelection(null));
-    await page.waitForTimeout(400);
+    await stopsMoving(page.locator(`[data-hit="furniture"][data-id="${id}"]`).first());
     const c = await centre(page, `[data-hit="furniture"][data-id="${id}"]`);
     if (isPhone(info)) await page.touchscreen.tap(c.x, c.y); else await page.mouse.click(c.x, c.y);
-    await page.waitForTimeout(500);
-    expect(await selection(page)).not.toBeNull();
+    await expect.poll(() => selection(page)).not.toBeNull();
+    await stopsMoving(page.locator('.plan-panel')); // the sheet has landed: a field would have the focus by now
     const focused = await page.evaluate(() => document.activeElement?.tagName);
     expect(['INPUT', 'SELECT', 'TEXTAREA']).not.toContain(focused);
     await expect(page.locator('.plan-panel')).toHaveAttribute('data-open', 'true');
@@ -43,7 +34,7 @@ test('a table under its lamp: tapping again picks the table, and "Also here" off
   await expect.poll(async () => (await selection(page))?.type).toBe('fixture');
   const also = page.getByRole('group', { name: 'Also here' });
   await expect(also.getByRole('button', { name: 'Coffee table' })).toBeVisible();
-  await page.waitForTimeout(400);
+  await stopsMoving(page.locator('[data-hit="furniture"][data-id="living-coffee"]').first());
   const again = await centre(page, '[data-hit="furniture"][data-id="living-coffee"]');
   await page.mouse.click(again.x, again.y);
   await expect.poll(async () => JSON.stringify(await selection(page))).toBe(JSON.stringify({ type: 'furniture', id: 'living-coffee' }));
@@ -67,7 +58,7 @@ test('the Room tool makes a room with walls, names it Room 1, then goes back to 
   await expect(page.locator('.plan-drawing')).toBeHidden();
 
   // A side's length shown on the plan is a button: tap it and type the size.
-  await page.waitForTimeout(500);
+  await stopsMoving(page.locator('[data-hit="edge"][data-i="0"]').first());
   const tag = await centre(page, '[data-hit="edge"][data-i="0"]');
   await page.mouse.click(tag.x, tag.y);
   const box2 = page.getByRole('dialog', { name: 'Side 1 to 2' });
@@ -110,7 +101,7 @@ test('a longer outer wall keeps the house square: the top wall stays level and t
 
 test('a piece of furniture is stretched by dragging the square on its side', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'furniture', id: 'living-sofa' }));
-  await page.waitForTimeout(500);
+  await stopsMoving(page.locator('[data-hit="fside"][data-sx="1"][data-sy="0"]'));
   const f0 = (await layout(page)).furniture.find((f) => f.id === 'living-sofa')!;
   const handles = page.locator('[data-hit="fside"]');
   expect(await handles.count()).toBeGreaterThanOrEqual(4);
@@ -157,8 +148,7 @@ test('a selection near the top is brought out from under the tool bar, whatever 
   const y0 = (await line.boundingBox())!.y;
   const target = (await page.getByRole('toolbar', { name: 'Plan tools' }).boundingBox())!.y + 20;
   await page.evaluate((dy) => document.querySelector('.plan-svg')!.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaX: 0.5, clientX: 200, clientY: 300, bubbles: true, cancelable: true })), y0 - target);
-  await page.waitForTimeout(200);
-  expect((await line.boundingBox())!.y).toBeLessThan(await barBottom());
+  await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(await barBottom());
   await page.evaluate((index) => window.__lumenStore!.setPlanSelection({ type: 'wall', index }), top);
   await expect.poll(async () => (await page.locator(`line.pl-hit[data-hit="wall"][data-i="${top}"]`).first().boundingBox())!.y, { timeout: 3000 }).toBeGreaterThanOrEqual(await barBottom());
 });

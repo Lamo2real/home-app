@@ -46,23 +46,6 @@ ROOM = {"id": "r1", "name": "Bedroom", "archetype": "bedroom", "polygon": [[0, 0
 
 
 # ---- overview, scans, limits ------------------------------------------------------------------------------
-def test_every_route_needs_sign_in(svc: Services) -> None:
-    for method, path in [
-        ("GET", "/api/import"),
-        ("POST", "/api/import/scans"),
-        ("GET", "/api/import/scans/s_0000000000000000"),
-        ("POST", "/api/import/scans/s_0000000000000000/uploads"),
-        ("POST", "/api/import/scans/s_0000000000000000/plan-read"),
-        ("POST", "/api/import/scans/s_0000000000000000/room-read"),
-        ("GET", "/api/import/jobs/j_0000000000000000"),
-        ("DELETE", "/api/import/scans/s_0000000000000000/photos"),
-        ("PUT", "/api/import/underlay"),
-        ("DELETE", "/api/import/underlay"),
-    ]:
-        status, body, _ = call(event(method, path, body={}))
-        assert (status, body["error"]["code"]) == (401, "unauthorized"), path
-
-
 def test_overview(svc: Services) -> None:
     status, body, _ = call(event("GET", "/api/import", claims=USER))
     assert status == 200

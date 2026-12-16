@@ -1,6 +1,10 @@
+/**
+ * The meshes of the 3D home: floors, walls with their openings, ceilings, furniture, lamps and the shadow-only
+ * stand-ins (CONTRACT.md §5 HomeLayout; docs/LIGHT-TYPES.md, docs/LIVE-SUN.md, docs/WALK.md).
+ */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
+import type { Fixture, Furniture, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
 import { windowStencil } from './window-views';
 import {
   FIXTURE_RANGES, SHADE_COLOR, SHADE_STYLES, chandelierRadius, lampKind, lengthRange, resolveFixture, type ResolvedFixture,
@@ -113,7 +117,7 @@ function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
   return m;
 }
 
-const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finitePoint = (p: unknown): p is [number, number] =>
   Array.isArray(p) && p.length >= 2 && finite(p[0]) && finite(p[1]);
 
@@ -130,6 +134,11 @@ const rbox = (w: number, h: number, d: number, r = 0.03) => {
   return new RoundedBoxGeometry(W, H, D, 3, Math.max(0, Math.min(r, W / 2 - 1e-3, H / 2 - 1e-3, D / 2 - 1e-3)));
 };
 
+/** A seeded random number generator (Lehmer): the same furniture looks the same on every build. */
+function seeded(seed: number) {
+  return () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+}
+
 /** A rounded box whose bottom sits at y. */
 function block(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0.03) {
   const m = mesh(rbox(w, h, d, r), mat);
@@ -139,17 +148,28 @@ function block(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 
 
 // ---------- floors ----------
 
-export function buildFloors(layout: HomeLayout) {
+/** A room's corners; null for a room still being drawn (or a broken one): it has no floor yet. */
+function roomPoints(room: LayoutRoom): [number, number][] | null {
+  const pts = (room.polygon ?? []).filter(finitePoint);
+  return pts.length < 3 ? null : pts;
+}
+
+/** A room's shape as a slab `depth` thick, from y = 0 up. */
+function extrudedRoom(pts: [number, number][], depth: number) {
+  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+export function buildFloors(rooms: LayoutRoom[]) {
   const group = new THREE.Group();
   group.name = 'floors';
-  for (const room of layout.rooms) {
-    // A room still being drawn (or a broken one) has no floor yet; it must not break the rest.
-    const pts = (room.polygon ?? []).filter(finitePoint);
-    if (pts.length < 3) continue;
-    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2);
-    const m = mesh(geo, FLOOR[room.floor ?? 'wood'], false);
+  for (const room of rooms) {
+    // A broken room must not break the rest.
+    const pts = roomPoints(room);
+    if (!pts) continue;
+    const m = mesh(extrudedRoom(pts, 0.04), FLOOR[room.floor ?? 'wood'], false);
     m.position.y = -0.04;
     m.userData = { kind: 'room', id: room.id };
     m.name = `floor:${room.id}`;
@@ -192,8 +212,7 @@ export function buildWalls(walls: Wall[]) {
   const group = new THREE.Group();
   group.name = 'walls';
   let cx = 0, cz = 0;
-  // A wall being drawn can have both ends on one point: it has no direction and nothing to draw.
-  const valid = walls.map((w, index) => ({ w, index })).filter(({ w }) => finitePoint(w.a) && finitePoint(w.b) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 1e-3);
+  const valid = walls.map((w, index) => ({ w, index })).filter(({ w }) => drawableWall(w));
   for (const { w } of valid) { cx += (w.a[0] + w.b[0]) / 2; cz += (w.a[1] + w.b[1]) / 2; }
   cx /= Math.max(1, valid.length); cz /= Math.max(1, valid.length);
   for (const { w, index } of valid) {
@@ -201,7 +220,7 @@ export function buildWalls(walls: Wall[]) {
     const [bx, bz] = w.b;
     const len = Math.hypot(bx - ax, bz - az);
     const t = finite(w.thickness) && w.thickness > 0 ? w.thickness : 0.12;
-    const h = finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT;
+    const h = wallHeight(w);
     const exterior = t >= 0.18;
     const angle = Math.atan2(-(bz - az), bx - ax);
     const wall = new THREE.Group();
@@ -231,7 +250,6 @@ export function buildWalls(walls: Wall[]) {
         if (head - sill > 0.01) {
           const glass = mesh(new THREE.BoxGeometry(o.width, head - sill, 0.02), M.glass, false);
           glass.position.set(o.at, (head + sill) / 2, 0);
-          glass.castShadow = false;
           // Walking, a tap on the glass opens the window's views (docs/WINDOW-VIEWS.md "Where to find it").
           if (o.id) glass.userData = { kind: 'window', id: o.id };
           const stencil = o.id ? windowStencil(o.id) : 0;
@@ -291,13 +309,20 @@ export function buildWallShadows(walls: THREE.Group) {
   return group;
 }
 
+/** A wall being drawn can have both ends on one point: it has no direction and nothing to draw. */
+function drawableWall(w: Wall) {
+  return finitePoint(w.a) && finitePoint(w.b) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 1e-3;
+}
+
+/** A wall's height, metres (the default when it has none). */
+function wallHeight(w: Wall) {
+  return finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT;
+}
+
 /** The tallest wall of a plan (the default height when it has none), metres. */
 export function wallTop(walls: Wall[]): number {
   let top = 0;
-  for (const w of walls) {
-    if (!finitePoint(w.a) || !finitePoint(w.b) || Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) <= 1e-3) continue;
-    top = Math.max(top, finite(w.height) && w.height > 0 ? w.height : WALL_HEIGHT);
-  }
+  for (const w of walls) if (drawableWall(w)) top = Math.max(top, wallHeight(w));
   return top;
 }
 
@@ -316,13 +341,9 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
   const top = wallTop(walls);
   if (top <= 0) return group;
   for (const room of rooms) {
-    if (OPEN_AIR.has(room.archetype)) continue;
-    const pts = (room.polygon ?? []).filter(finitePoint);
-    if (pts.length < 3) continue;
-    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2);
-    const lid = shadowCaster(geo);
+    const pts = OPEN_AIR.has(room.archetype) ? null : roomPoints(room);
+    if (!pts) continue;
+    const lid = shadowCaster(extrudedRoom(pts, 0.06));
     lid.position.y = top;
     lid.name = `roof:${room.id}`;
     group.add(lid);
@@ -341,9 +362,8 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
   const top = wallTop(walls);
   if (top <= 0) return group;
   for (const room of rooms) {
-    if (OPEN_AIR.has(room.archetype)) continue;
-    const pts = (room.polygon ?? []).filter(finitePoint);
-    if (pts.length < 3) continue;
+    const pts = OPEN_AIR.has(room.archetype) ? null : roomPoints(room);
+    if (!pts) continue;
     const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z))));
     geo.rotateX(Math.PI / 2); // (x, z, 0) to (x, 0, z), the face turned down
     const m = new THREE.Mesh(geo, M.ceiling);
@@ -436,9 +456,7 @@ const FURNITURE: Record<string, Builder> = {
   },
   tv: (w, h, d) => {
     const g = new THREE.Group();
-    const m = mesh(new THREE.BoxGeometry(w, h, d), M.screen);
-    m.position.y = 0;
-    g.add(m);
+    g.add(mesh(new THREE.BoxGeometry(w, h, d), M.screen));
     return g;
   },
   bookshelf: (w, h, d) => {
@@ -446,8 +464,7 @@ const FURNITURE: Record<string, Builder> = {
     for (const s of [-1, 1]) g.add(block(0.03, h, d, M.woodDark, s * (w / 2 - 0.015), 0, 0, 0.005));
     const shelves = Math.round(h / 0.38);
     const colors = ['#8b4a36', '#3f5a6b', '#c2a477', '#5b6b4a', '#d9cfbf', '#6e3b3b'];
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = seeded(7);
     for (let i = 0; i <= shelves; i++) {
       const y = (h / shelves) * i;
       g.add(block(w - 0.06, 0.025, d, M.woodDark, 0, Math.min(y, h - 0.025), 0, 0.005));
@@ -469,8 +486,7 @@ const FURNITURE: Record<string, Builder> = {
     const pot = mesh(new THREE.CylinderGeometry(w * 0.32, w * 0.25, h * 0.28, 20), M.pot);
     pot.position.y = h * 0.14;
     g.add(pot);
-    let seed = 3;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = seeded(3);
     for (let i = 0; i < 9; i++) {
       const r = w * (0.18 + rnd() * 0.16);
       const leaf = mesh(new THREE.IcosahedronGeometry(r, 1), rnd() > 0.5 ? M.leaf : M.leafDark);
@@ -978,6 +994,17 @@ export type FixtureView = {
   userColor?: THREE.Color;
 };
 
+/** A round glow lying on the floor at (x, y, z) of the lamp's frame, 1 x 1 m before scaling. */
+function floorGlow(x: number, y: number, z: number) {
+  const p = glowPlane(1, 1, getPoolTexture());
+  p.rotation.x = -Math.PI / 2;
+  p.position.set(x, y, z);
+  return p;
+}
+
+/** How far down an aimed lamp points, degrees: a recessed one always straight down. */
+const aimTilt = (d: DrawnFixture) => (d.kind === 'recessed' ? 90 : d.tilt);
+
 /**
  * A group whose local +x is the lamp's local +z (its facing): the aimed parts (a spot's can, a track
  * head, a sconce) are built along +x inside it.
@@ -1004,8 +1031,9 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
   const glow = emissive(d.kind === 'recessed' ? '#2a2521' : undefined);
   emitters.push(glow);
   const src = sourceLocal(d);
-  const floorY = -(finite(f.position[1]) ? f.position[1] : 0) + 0.012;
-  const ceilingY = (finite(ceiling) && ceiling > 0 ? ceiling : WALL_HEIGHT) - (finite(f.position[1]) ? f.position[1] : 0);
+  const y = finite(f.position[1]) ? f.position[1] : 0;
+  const floorY = -y + 0.012;
+  const ceilingY = ceiling - y;
   const shade = d.shade;
   /** Adds the shade with its underside at (x, y, z); returns its top. */
   const addShade = (s: Shade, x: number, y: number, z = 0, geo?: THREE.BufferGeometry, mat?: THREE.MeshStandardMaterial) => {
@@ -1191,12 +1219,10 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(d.length / 2, -0.006, 0);
   } else {
-    pool = glowPlane(1, 1, getPoolTexture());
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(0, floorY, poolZ);
+    pool = floorGlow(0, floorY, poolZ);
     const cone = CONE[d.kind];
     if (cone !== undefined) {
-      aimed = aimedPool(src[1] - floorY + 0.012, d.kind === 'recessed' ? 90 : d.tilt, cone);
+      aimed = aimedPool(src[1] - floorY + 0.012, aimTilt(d), cone);
       if (aimed) {
         // Out along the aim (local +z): the plane's x is across the aim, its y (world -z) along it.
         pool.position.set(src[0], floorY, src[2] + aimed.reach);
@@ -1215,9 +1241,7 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
     const offsets = trackHeadOffsets(d.length, d.heads);
     pool.position.x = offsets[0]! + src[0];
     for (const x of offsets.slice(1)) {
-      const p = glowPlane(1, 1, getPoolTexture());
-      p.rotation.x = -Math.PI / 2;
-      p.position.set(x + src[0], floorY, src[2] + aimed.reach);
+      const p = floorGlow(x + src[0], floorY, src[2] + aimed.reach);
       p.scale.set(aimed.width, aimed.length, 1);
       glows.push(p);
       group.add(p);
@@ -1230,7 +1254,7 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
     const cone = CONE[d.kind];
     if (cone !== undefined) {
       const spot = new THREE.SpotLight('#ffffff', 0, distance, Math.min(Math.PI / 2, cone * 1.3), 0.55, 2);
-      const t = (d.kind === 'recessed' ? 90 : d.tilt) * DEG;
+      const t = aimTilt(d) * DEG;
       spot.target.position.set(src[0], src[1] - Math.sin(t) * 3, src[2] + Math.cos(t) * 3);
       group.add(spot.target);
       light = spot;
@@ -1238,7 +1262,6 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
       light = new THREE.PointLight('#ffffff', 0, distance, 2);
     }
     light.position.set(...src);
-    light.castShadow = false;
     group.add(light);
   }
 

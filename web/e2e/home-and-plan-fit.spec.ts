@@ -1,20 +1,10 @@
-import { expect, test, type Page, type TestInfo } from './test';
-import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from './test';
+import { isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
 
 /**
  * Things that must fit on every screen: the lamp buttons on the 3D home, the room names on the Plan,
  * the live-sky chip, and the help when there is nothing to show yet. Demo home, no network.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  return errors;
-}
 
 /** Waits until the lamp buttons stop moving (the camera has framed the home). */
 async function hotspotsSettled(page: Page) {
@@ -71,7 +61,7 @@ test('the live-sky readout is never cut off', async ({ page }) => {
 
 test('a new home with no lamps and no plan offers the floor plan first', async ({ page }) => {
   await page.goto('/?demo=1');
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   // The demo bridge keeps refreshing its own lamps back in (the new-home state can't last there), so set
   // the state, wait for the card and press its button in one step inside the page.
   const seen = await page.evaluate(async () => {
@@ -102,7 +92,7 @@ test('a new home with no lamps and no plan offers the floor plan first', async (
 test('an empty plan says what to do on Home, and lamps not on the plan too', async ({ page }, info) => {
   const errors = watchErrors(page);
   await page.goto('/?demo=1');
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+  await storeReady(page);
   await expect(page.getByTestId('home-empty')).toHaveCount(0);
 
   // Lamps not put on the plan: the note, the Plan, and the lamp list.
@@ -136,10 +126,8 @@ test('an empty plan says what to do on Home, and lamps not on the plan too', asy
 });
 
 test('room names on the Plan are not covered by lamps or wall lengths', async ({ page }, info) => {
-  await page.goto('/plan?demo=1');
-  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
-  await page.waitForTimeout(400);
+  await openPlan(page);
+  await stopsMoving(page.locator('.pl-room-label').first());
   const clashes = await page.evaluate(() => {
     const out: string[] = [];
     const labels = [...document.querySelectorAll<SVGTextElement>('.pl-room-label')].map((e) => ({ name: e.textContent ?? '', r: e.getBoundingClientRect() }));
@@ -192,7 +180,7 @@ test('a plan picture to trace starts centred on the home and moves by exact cm',
   await expect(page).toHaveURL(/\/plan/);
   const image = page.locator('image.pl-underlay');
   await expect(image).toHaveCount(1);
-  await page.waitForTimeout(300);
+  await stopsMoving(image);
 
   // Centred on the walls already drawn (the sample home), not with its corner in the middle.
   const centre = async () => page.evaluate(() => {
@@ -208,8 +196,7 @@ test('a plan picture to trace starts centred on the home and moves by exact cm',
 
   // Move it with the exact fields under "Your own floor plan".
   if (isPhone(info)) {
-    const expand = page.getByRole('button', { name: 'Expand the inspector' });
-    if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
+    await openPanel(page);
   }
   const move = page.getByRole('group', { name: 'Move the picture' });
   await move.scrollIntoViewIfNeeded();
