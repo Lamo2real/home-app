@@ -210,6 +210,20 @@ test('a door slides along its wall and keeps its exact width', async ({ page }) 
   await expect(page.locator('.notice.warn')).toHaveCount(0);
 });
 
+test('a wall\'s doors and windows are listed by their whole name, never cut short', async ({ page }) => {
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 0 }));
+  await openPanel(page);
+  const items = page.locator('.plan-group', { has: page.getByRole('heading', { name: 'Doors and windows' }) }).locator('.plan-list-btn');
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) {
+    await item.scrollIntoViewIfNeeded();
+    const name = item.locator('span').first();
+    await expect(name).toHaveText(/^(Door|Window)$/);
+    expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  }
+});
+
 test('a wider door near the wall\'s end moves back along the wall instead of being refused', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
   await page.getByRole('button', { name: 'Add a door', exact: true }).click();

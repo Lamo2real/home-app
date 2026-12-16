@@ -1,3 +1,5 @@
+"""`GET /api/sky` (docs/LIVE-SUN.md "Weather", CONTRACT.md v1.4): the clouds and sunlight over the saved home."""
+
 from __future__ import annotations
 
 from typing import Any

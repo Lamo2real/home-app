@@ -89,11 +89,12 @@ Rust is not needed on your computer: GitHub Actions builds everything.
 - **Every pull request** that changes `desktop/` builds all three and uploads one artifact,
   **`lumen-desktop`**, with the four files and `SHA256SUMS.txt`. Open the run's Summary page and download
   it to try the app before merging.
-- **Every push to `main`** that changes `desktop/` (or Run workflow on `main`) also replaces the
-  `desktop-latest` release with the new files (`.github/workflows/desktop.yml`).
+- **Every push to `main`** that changes `desktop/` (or Run workflow on `main`) also swaps the new files
+  onto the `desktop-latest` release (`.github/workflows/desktop.yml`).
 - **`ci.yml`** runs `cargo check` and `cargo test` for `src-tauri` on Linux on every pull request.
-  `Cargo.lock` is not committed yet (no Rust on the machine that wrote this); that job uploads the one it
-  resolved as the artifact `desktop-cargo-lock`, so it can be committed to pin the Rust crates.
+- `src-tauri/Cargo.lock` is committed, and both workflows build with `--locked`, so the installers use the
+  exact crate versions CI checked. To move to newer crates, run `cargo update` in `src-tauri` and commit
+  the lock file in its own pull request.
 
 To build on your own computer, install Rust (https://rustup.rs) and, on Linux, the WebKitGTK libraries
 listed in `desktop.yml`. Then, in `desktop/`:

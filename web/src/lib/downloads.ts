@@ -51,6 +51,8 @@ export const buttonText = (d: Download) => `${d.label} (${d.kind})`;
 export const RELEASE_API = `https://api.github.com/repos/Lamo2real/home-app/releases/tags/${RELEASE_TAG}`;
 export const RELEASE_CHECK_KEY = 'lumen.release.check';
 export const RELEASE_CHECK_TTL = 10 * 60 * 1000;
+/** A "not yet" is remembered for a minute only, so the button shows soon after the first release is up. */
+export const RELEASE_MISSING_TTL = 60 * 1000;
 export const RELEASE_CHECK_TIMEOUT = 5000;
 
 /** 'checking' only until the first answer; then the release is there, not there yet, or unknown. */
@@ -80,7 +82,7 @@ export function parseReleaseInfo(json: unknown): ReleaseInfo | null {
 /** "a1b2c3d4e5f6…": the start of a hash, enough to compare by eye. */
 export const shortHash = (h: string) => `${h.slice(0, 12)}…`;
 
-/** A remembered answer younger than 10 minutes, or null. */
+/** A remembered answer still fresh (a yes for 10 minutes, a no for 1), or null. */
 export function cachedRelease(store: Store | null, now = Date.now()): 'ready' | 'missing' | null {
   return cachedEntry(store, now)?.state ?? null;
 }
@@ -95,7 +97,7 @@ function cachedEntry(store: Store | null, now: number): { state: 'ready' | 'miss
   try {
     const v = JSON.parse(store?.getItem(RELEASE_CHECK_KEY) ?? 'null') as { state?: unknown; at?: unknown; info?: unknown } | null;
     if (!v || (v.state !== 'ready' && v.state !== 'missing') || typeof v.at !== 'number') return null;
-    if (!(now - v.at >= 0 && now - v.at < RELEASE_CHECK_TTL)) return null;
+    if (!(now - v.at >= 0 && now - v.at < (v.state === 'missing' ? RELEASE_MISSING_TTL : RELEASE_CHECK_TTL))) return null;
     const info = v.info && typeof v.info === 'object' ? v.info as ReleaseInfo : null;
     return { state: v.state, info: info && typeof info.sha256 === 'object' && info.sha256 ? info : null };
   } catch { return null; }

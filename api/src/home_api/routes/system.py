@@ -1,3 +1,6 @@
+"""`GET /api/health` and `GET /api/me` (CONTRACT.md section 7): the version, who is signed in and whether Hue
+is linked (docs/HUE.md)."""
+
 from __future__ import annotations
 
 from typing import Any
