@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { clampPitch, edgeLook, keysInput, roomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type P, type WalkInput, type WalkWorld } from '../lib/walk';
+import { clampPitch, edgeLook, keysInput, walkRoomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type WalkInput, type WalkWorld } from '../lib/walk';
 import type { GroundPhoto } from '../lib/aerial';
+import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
 import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import { BuildingView } from './building';
@@ -727,7 +728,7 @@ export async function createHouse(
   // ---------- walking inside a room (docs/WALK.md) ----------
 
   type WalkState = {
-    world: WalkWorld; pos: P; yaw: number; pitch: number;
+    world: WalkWorld; pos: Point; yaw: number; pitch: number;
     /** The room you are in now (null in a doorway), and the room the camera goes back to. */
     roomId: string | null; back: string | null;
     keys: Set<string>; stick: WalkInput; last: number; aim: string | null;
@@ -779,7 +780,7 @@ export async function createHouse(
   }
 
   /** The floor point under a screen point, if the ray meets the floor. */
-  function floorAt(clientX: number, clientY: number): P | null {
+  function floorAt(clientX: number, clientY: number): Point | null {
     toNdc(clientX, clientY);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const p = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
@@ -793,7 +794,7 @@ export async function createHouse(
     const s = startSpot(w, roomId, at ? floorAt(at.clientX, at.clientY) : null);
     if (!s) return false;
     const back = walkState?.back ?? roomId;
-    walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: roomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
+    walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
     fullWalls();
     windowViews.setShown(true);
@@ -848,7 +849,7 @@ export async function createHouse(
       ws.yaw += (turn * WALK.turn + (edge?.yaw ?? 0)) * t;
       if (pitching) ws.pitch = clampPitch(ws.pitch + edge!.pitch * t);
       ws.pos = step(ws.world, ws.pos, ws.yaw, input, dt);
-      const room = roomAt(ws.world, ws.pos);
+      const room = walkRoomAt(ws.world, ws.pos);
       if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
     } else ws.last = 0;
     const eye = eyePose(ws);
@@ -859,7 +860,7 @@ export async function createHouse(
     return moving;
   }
 
-  type WalkHit = { kind: 'fixture' | 'window'; id: string } | { kind: 'wall'; index: number; at: P };
+  type WalkHit = { kind: 'fixture' | 'window'; id: string } | { kind: 'wall'; index: number; at: Point };
 
   /**
    * While walking, the first thing under a screen point (the centre dot when none), within 12 m: a lamp, or a
@@ -1324,7 +1325,7 @@ export async function createHouse(
       walkState.pos = pushOut(walkState.world, pos);
       walkState.yaw = yaw;
       walkState.pitch = clampPitch(pitch);
-      walkState.roomId = roomAt(walkState.world, walkState.pos) ?? walkState.roomId;
+      walkState.roomId = walkRoomAt(walkState.world, walkState.pos) ?? walkState.roomId;
       setFov(WALK.fov);
       requestRender();
     },

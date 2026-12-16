@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
-import { clampPitch, clearance, edgeLook, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
+import { clampPitch, clearance, edgeLook, isFree, keysInput, pushOut, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
+import type { Point } from '../src/lib/layout-edit';
 
 /** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
 function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
@@ -23,7 +24,7 @@ function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
   };
 }
 
-const walkFor = (world: ReturnType<typeof walkWorld>, from: P, yaw: number, forward: number, seconds: number, right = 0) => {
+const walkFor = (world: ReturnType<typeof walkWorld>, from: Point, yaw: number, forward: number, seconds: number, right = 0) => {
   let p = from;
   for (let t = 0; t < seconds; t += 1 / 60) p = step(world, p, yaw, { forward, right }, 1 / 60);
   return p;
@@ -64,9 +65,9 @@ describe('walk world', () => {
 
   it('finds the room under a point', () => {
     const w = walkWorld(twoRooms());
-    expect(roomAt(w, [1, 1])).toBe('a');
-    expect(roomAt(w, [6, 1])).toBe('b');
-    expect(roomAt(w, [9, 1])).toBeNull();
+    expect(walkRoomAt(w, [1, 1])).toBe('a');
+    expect(walkRoomAt(w, [6, 1])).toBe('b');
+    expect(walkRoomAt(w, [9, 1])).toBeNull();
   });
 });
 
@@ -88,7 +89,7 @@ describe('walking', () => {
 
   it('walks through a door into the next room', () => {
     const p = walkFor(world, [2, 2], yawTowards([2, 2], [6, 2]), 1, 4);
-    expect(roomAt(world, p)).toBe('b');
+    expect(walkRoomAt(world, p)).toBe('b');
   });
 
   it('does not walk through a window', () => {
@@ -111,7 +112,7 @@ describe('walking', () => {
 
   it('walks 1.4 m a second, twice that with Shift, and strafes', () => {
     expect(walkFor(world, [1, 3], 0, 1, 1)[1]).toBeCloseTo(3 - 1.4, 1);
-    let p: P = [1, 3.5];
+    let p: Point = [1, 3.5];
     for (let t = 0; t < 1; t += 1 / 60) p = step(world, p, 0, { forward: 1, right: 0, run: true }, 1 / 60);
     expect(p[1]).toBeCloseTo(3.5 - 2.8, 1);
     expect(walkFor(world, [1, 2], 0, 0, 1, 1)[0]).toBeCloseTo(2.4, 1);
@@ -176,10 +177,10 @@ describe('where you start', () => {
     const w = walkWorld(twoRooms({ furniture: [{ id: 'bed', kind: 'bed', roomId: 'a', position: [2, 0, 2], size: [1.8, 0.55, 2.1] }] }));
     const s = startSpot(w, 'a', [2, 2])!;
     expect(isFree(w, s.pos)).toBe(true);
-    expect(roomAt(w, s.pos)).toBe('a');
+    expect(walkRoomAt(w, s.pos)).toBe('a');
     const t = startSpot(w, 'a', [0.02, 2])!; // on the outer wall
     expect(isFree(w, t.pos)).toBe(true);
-    expect(roomAt(w, t.pos)).toBe('a');
+    expect(walkRoomAt(w, t.pos)).toBe('a');
     expect(pushOut(w, [0.02, 2])[0]).toBeCloseTo(0.1 + WALK.radius);
   });
 
