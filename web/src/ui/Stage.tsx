@@ -1,10 +1,12 @@
 import { Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House } from '../engine';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
 import { catalogItem, furnitureLabel, UNKNOWN_FURNITURE_SIZE } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
+import { importApiFor } from '../lib/layoutImport';
+import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
 import { liveView } from '../state/live';
@@ -14,7 +16,7 @@ import { Inspector } from './Inspector';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
-import { useCoarsePointer, WalkHud } from './Walk';
+import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 
@@ -60,9 +62,13 @@ export function Stage({ visible }: { visible: boolean }) {
   const walkInRef = useRef<HTMLButtonElement>(null);
   const walkingRef = useRef(false);
   const [aimId, setAimId] = useState<string | null>(null);
+  /** Walking: the window last tapped, for its views (docs/WINDOW-VIEWS.md). */
+  const [windowTap, setWindowTap] = useState<string | null>(null);
   /** The wall tapped while walking: its sheet shows (docs/WALK.md "Fix a wall from inside"). */
   const [wallPick, setWallPick] = useState<WallPick | null>(null);
   const coarse = useCoarsePointer();
+  const api = useMemo(() => importApiFor(store.provider), [store]);
+  const windowViews = useSyncExternalStore(subscribeWindowViews, cachedWindowViews, () => null);
 
   const layout = useApp((s) => s.layout);
   const home = useApp((s) => s.home);
@@ -103,7 +109,7 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('walk', (e) => {
           walkingRef.current = e.on;
           setWalking(e.on ? { roomId: e.roomId } : null);
-          if (!e.on) { setAimId(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
+          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
           // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
           // Scenes follow you: they change the room you are standing in.
@@ -113,12 +119,13 @@ export function Stage({ visible }: { visible: boolean }) {
         h.on('aim', (e) => setAimId(e.fixtureId));
         h.on('wall', (e) => {
           const spot = h.walkSpot;
-          if (spot) setWallPick({ ...e, from: spot.pos });
+          if (spot) { setWindowTap(null); setWallPick({ ...e, from: spot.pos }); }
         });
         h.on('select', (e) => {
           const s = store.get();
           if (walkingRef.current) {
-            // Walking: a tap or click on a lamp turns it on or off, right there.
+            // Walking: a tap on a window shows the way to its views; a tap or click on a lamp turns it on or off.
+            if (e.kind === 'window') { setWallPick(null); setWindowTap(e.id); return; }
             const f = e.kind === 'fixture' ? s.layout.fixtures.find((x) => x.id === e.id) : null;
             if (f?.hueLightId && !hueNotLinked(s)) store.toggleLight(f.hueLightId);
             return;
@@ -171,6 +178,16 @@ export function Stage({ visible }: { visible: boolean }) {
     const [kind, id] = highlightRef.split(/:(.*)/s) as ['furniture' | 'fixture', string];
     houseRef.current?.highlight({ kind, id });
   }, [highlightRef, ready]);
+  useEffect(() => { if (windowViews) houseRef.current?.setWindowViews(windowViews); }, [windowViews, ready]);
+  // While walking, the views out of the windows are read again once their links may have run out.
+  const isWalking = !!walking;
+  useEffect(() => {
+    if (!isWalking || !api) return;
+    const read = () => { refreshWindowViews(api).catch((e) => console.warn('The window views did not load.', e)); };
+    read();
+    const t = setInterval(read, 60_000);
+    return () => clearInterval(t);
+  }, [isWalking, api]);
   // Pop-ups wait while walking (lib/activity); the flag is cleared if the 3D view goes away mid-walk.
   useEffect(() => { setWalkActive(!!walking); }, [walking]);
   useEffect(() => () => setWalkActive(false), []);
@@ -412,6 +429,7 @@ export function Stage({ visible }: { visible: boolean }) {
       {walking && wallPick && (
         <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
       )}
+      {walking && windowTap && !wallPick && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
 
       {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 

@@ -19,6 +19,10 @@
 - `HOME#default` / `ROOMPHOTOINDEX`       `ids` (SS): every room id with a `ROOMPHOTOS#` item; `gone` (SS): those
                                           that are gone. An id is added before its item is written and removed
                                           after its item is deleted, so the index never misses an item.
+- `HOME#default` / `WINDOWVIEWS#<windowId>` a window's views (docs/WINDOW-VIEWS.md "Storage"): `doc` (JSON
+                                          `{"views": [...]}`), `rev` (+1 on every change), `state` (`kept` or
+                                          `gone`), `ttl` (only when gone: three days after). Listed with a Query on
+                                          the `WINDOWVIEWS#` prefix.
 
 Counters only go up through conditional updates, so two requests at once can never pass a limit.
 """
@@ -37,6 +41,7 @@ from home_api.store import HOME_PK, failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import QueryInputTypeDef
 
 
 def _n(item: dict[str, Any], name: str) -> int:
@@ -49,6 +54,22 @@ GONE_ITEM_SECONDS = 3 * DAY_SECONDS
 
 def _room_key(room_id: str) -> dict[str, Any]:
     return {"pk": {"S": HOME_PK}, "sk": {"S": f"ROOMPHOTOS#{room_id}"}}
+
+
+WINDOW_SK = "WINDOWVIEWS#"
+
+
+def _window_key(window_id: str) -> dict[str, Any]:
+    return {"pk": {"S": HOME_PK}, "sk": {"S": f"{WINDOW_SK}{window_id}"}}
+
+
+def _window(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": item["sk"]["S"].removeprefix(WINDOW_SK),
+        "views": list(json.loads(item["doc"]["S"]).get("views", [])),
+        "rev": _n(item, "rev"),
+        "state": item["state"]["S"],
+    }
 
 
 class ImportStore:
@@ -548,3 +569,77 @@ class ImportStore:
                 return
             raise
         self.clear_room_job(room_id, job_id)
+
+    # ---- window views (docs/WINDOW-VIEWS.md) -----------------------------------------------------------------
+    def get_window(self, window_id: str) -> dict[str, Any] | None:
+        """`{"id", "views", "rev", "state"}`, or None when the window never had a view."""
+        item = self._db.get_item(TableName=self._table, Key=_window_key(window_id), ConsistentRead=True).get("Item")
+        return _window(item) if item else None
+
+    def windows(self) -> list[dict[str, Any]]:
+        """Every window with an item, kept or gone, as `get_window` gives it."""
+        out: list[dict[str, Any]] = []
+        query: QueryInputTypeDef = {
+            "TableName": self._table,
+            "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
+            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": WINDOW_SK}},
+            "ConsistentRead": True,
+        }
+        while True:
+            page = self._db.query(**query)
+            out.extend(_window(item) for item in page.get("Items", []))
+            if "LastEvaluatedKey" not in page:
+                return out
+            query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def put_window_views(self, window_id: str, views: list[dict[str, Any]], seen_rev: int | None) -> bool:
+        """Write the views (state `kept`). `seen_rev` None: only when there is no item yet. False on a conflict."""
+        values: dict[str, Any] = {
+            ":d": {"S": json.dumps({"views": views}, separators=(",", ":"))},
+            ":kept": {"S": "kept"},
+            ":one": {"N": "1"},
+        }
+        if seen_rev is None:
+            condition = "attribute_not_exists(pk)"
+        else:
+            condition = "attribute_exists(pk) AND #rev = :seen"
+            values[":seen"] = {"N": str(seen_rev)}
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_window_key(window_id),
+                UpdateExpression="SET #doc = :d, #state = :kept ADD #rev :one REMOVE #ttl",
+                ConditionExpression=condition,
+                ExpressionAttributeNames={"#doc": "doc", "#state": "state", "#rev": "rev", "#ttl": "ttl"},
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def set_window_gone(self, window_id: str, seen_rev: int) -> bool:
+        """Mark a window's views gone (the window left the layout); the item goes three days later."""
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key=_window_key(window_id),
+                UpdateExpression="SET #state = :gone, #ttl = :ttl ADD #rev :one",
+                ConditionExpression="attribute_exists(pk) AND #rev = :seen",
+                ExpressionAttributeNames={"#state": "state", "#ttl": "ttl", "#rev": "rev"},
+                ExpressionAttributeValues={
+                    ":gone": {"S": "gone"},
+                    ":ttl": {"N": str(int(self._clock.now()) + GONE_ITEM_SECONDS)},
+                    ":one": {"N": "1"},
+                    ":seen": {"N": str(seen_rev)},
+                },
+            )
+        except ClientError as exc:
+            if failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def delete_window(self, window_id: str) -> None:
+        self._db.delete_item(TableName=self._table, Key=_window_key(window_id))

@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 40
+    condition     = length(aws_apigatewayv2_route.routes) == 44
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -317,9 +317,9 @@ run "import" {
   assert {
     condition = alltrue([
       for r in aws_s3_bucket_cors_configuration.import.cors_rule :
-      toset(r.allowed_methods) == toset(["PUT"]) && toset(r.allowed_origins) == toset(["https://d111111abcdef8.cloudfront.net"])
+      toset(r.allowed_methods) == toset(["PUT", "GET"]) && toset(r.allowed_origins) == toset(["https://d111111abcdef8.cloudfront.net"])
     ]) && length(aws_s3_bucket_cors_configuration.import.cors_rule) == 1
-    error_message = "CORS: PUT only, from the Lumen origin only"
+    error_message = "CORS: PUT (uploads) and GET (window views drawn in 3D), from the Lumen origin only"
   }
 
   # ---- Daily AI-read budget: the API reads it from Terraform (docs/LAYOUT-IMPORT.md "Cost guards")
@@ -417,6 +417,10 @@ run "import" {
     error_message = "Worker never writes or deletes kept room photos"
   }
   assert {
+    condition     = !strcontains(aws_iam_role_policy.import.policy, "/windows/")
+    error_message = "Worker never touches the window views"
+  }
+  assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
       st.Sid == "ImportFiles" && toset(st.Action) == toset(["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]) && toset(st.Resource) == toset([
@@ -424,9 +428,10 @@ run "import" {
         "arn:aws:s3:::home-app-import-123456789012/underlay/*",
         "arn:aws:s3:::home-app-import-123456789012/rooms/*",
         "arn:aws:s3:::home-app-import-123456789012/gone/*",
+        "arn:aws:s3:::home-app-import-123456789012/windows/*",
       ])
     ])
-    error_message = "API keeps room photos (rooms/) and moves a deleted room's to gone/"
+    error_message = "API keeps room photos (rooms/) and window views (windows/), and moves a deleted room's or window's to gone/"
   }
 
   # ---- API: starts the worker, signs uploads
@@ -440,9 +445,9 @@ run "import" {
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
-      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*", "rooms/*", "gone/*"]
+      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*", "rooms/*", "gone/*", "windows/*"]
     ])
-    error_message = "API may list scan files and room photos only"
+    error_message = "API may list scan files, room photos and window views only"
   }
   assert {
     condition = (
@@ -454,8 +459,8 @@ run "import" {
   assert {
     condition = alltrue([
       for k, r in aws_apigatewayv2_route.routes : r.authorization_type == "JWT" if startswith(k, "GET /api/import") || strcontains(k, " /api/import")
-    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 20
-    error_message = "All 20 import routes (the 3 phone-code and 7 room-photo routes too) need the Cognito token"
+    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, " /api/import")]) == 24
+    error_message = "All 24 import routes (the 3 phone-code, 7 room-photo and 4 window-view routes too) need the Cognito token"
   }
   assert {
     condition = alltrue([

@@ -70,7 +70,7 @@ look or a lamp fades: standing still costs nothing (CONTRACT §6).
 
 ## Fix a wall from inside
 
-A tap or click on a wall (a window counts as its wall; a lamp, furniture, the floor or the ceiling does not) opens a
+A tap or click on a wall (a window's frame counts as its wall, its glass opens the window's views; a lamp, furniture, the floor or the ceiling does not) opens a
 small sheet for that wall, where the light panel goes (computer: right, under the top bar; phone: a bottom sheet; the
 stick and the scene bar step aside while it is open). You stay walking; a tap on another wall shows that
 one. The sheet takes the keyboard and the mouse: the walking keys rest and moving the mouse turns nothing, so the
@@ -106,6 +106,11 @@ Escape in it closes it.
     **Pick a file**.
 - In the demo (no server), the photos part says "Photos need you to sign in. Here in the demo you can still measure
   the wall." and the length and height still work.
+
+## Views out of the windows
+
+Windows with photos show the owner's own view through the glass while walking; a tap on the glass (not the wall round it) opens a card
+to add or see them (docs/WINDOW-VIEWS.md).
 
 ## Files
 

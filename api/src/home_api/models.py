@@ -138,6 +138,11 @@ RoomPhotoSource = Literal["tour", "added", "missing"]
 RoomMissingKind = Literal["wall", "corner", "closeup", "ceiling", "floor", "window", "door", "object"]
 CheckStatus = Literal["matches", "different", "not_seen"]
 
+# v1.12 (docs/WINDOW-VIEWS.md): a window's id is part of an S3 key, like a room's.
+WindowId = Id
+WindowViewTime = Literal["day", "night"]
+WindowViewAngle = Literal["left", "front", "right"]
+
 
 class LayoutRoom(_In):
     id: LayoutId
@@ -149,6 +154,7 @@ class LayoutRoom(_In):
 
 
 class Opening(_In):
+    id: WindowId | None = None  # v1.12: every window has one (its views are kept under it)
     at: AlongWall
     width: Size
     kind: Literal["door", "window"]
@@ -292,11 +298,40 @@ class HomeLayout(_In):
                 if item.id in seen:
                     raise ValueError(f"duplicate id {item.id!r} in {field}")
                 seen.add(item.id)
+        opening_ids = [o.id for w in self.walls for o in w.openings or [] if o.id]
+        if len(set(opening_ids)) != len(opening_ids):
+            raise ValueError("duplicate id in walls.openings")
         return self
+
+    def window_ids(self) -> set[str]:
+        """The ids of every window (v1.12): the windows whose views are kept."""
+        return {o.id for w in self.walls for o in w.openings or [] if o.kind == "window" and o.id}
 
 
 def dump(model: BaseModel) -> dict[str, Any]:
     return model.model_dump(by_alias=True, exclude_unset=True, mode="json")
+
+
+# ---- v1.12: window views (docs/WINDOW-VIEWS.md "HTTP API"), output -----------------------------------
+class WindowViewOut(TypedDict):
+    time: WindowViewTime
+    angle: WindowViewAngle
+    url: str  # presigned GETs (15 minutes): the photo and its 384 px thumbnail
+    thumbUrl: str
+    widthPx: int
+    heightPx: int
+    bytes: int
+    takenAt: str
+
+
+class WindowViewsOut(TypedDict):
+    windowId: str
+    views: list[WindowViewOut]  # day before night; left, front, right
+
+
+class AllWindowViewsOut(TypedDict):
+    windows: list[WindowViewsOut]  # every window with at least one view
+    expiresAt: str
 
 
 # ---- section 2: HomeState (output) ------------------------------------------------------------------

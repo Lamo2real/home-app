@@ -69,9 +69,9 @@ resource "aws_s3_bucket_policy" "import" {
 
 # Scan files go after 30 days at the latest (a read through the old scan route deletes its photos at once).
 # Kept room photos live under rooms/ and never expire: they stay until the owner deletes them or their room
-# (docs/ROOM-PHOTOS.md). Photos of a room taken out of the layout wait under gone/ for a day (Undo brings them
-# back), then this rule deletes them. The kept plan underlay lives under underlay/ and stays until the owner
-# deletes it in Settings.
+# (docs/ROOM-PHOTOS.md), and so do window views under windows/ (docs/WINDOW-VIEWS.md). Photos of a room or a
+# window taken out of the layout wait under gone/ for a day (Undo brings them back), then this rule deletes them.
+# The kept plan underlay lives under underlay/ and stays until the owner deletes it in Settings.
 resource "aws_s3_bucket_lifecycle_configuration" "import" {
   bucket = aws_s3_bucket.import.id
 
@@ -107,12 +107,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "import" {
   }
 }
 
-# The browser uploads straight to S3 with presigned PUT URLs, from the Lumen origin only.
+# The browser uploads straight to S3 with presigned PUT URLs, from the Lumen origin only. It also reads the
+# window views with presigned GET URLs: the 3D view draws them as textures, and WebGL needs CORS for that
+# (docs/WINDOW-VIEWS.md "Storage").
 resource "aws_s3_bucket_cors_configuration" "import" {
   bucket = aws_s3_bucket.import.id
 
   cors_rule {
-    allowed_methods = ["PUT"]
+    allowed_methods = ["PUT", "GET"]
     allowed_origins = [local.app_origin]
     allowed_headers = ["content-type"]
     expose_headers  = ["ETag"]
