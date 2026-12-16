@@ -298,7 +298,7 @@ export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: bo
         )}
       </div>
       <p className="getapp-hint">{d.note}</p>
-      {release === 'ready' && <FileCheck file={d.main.file} />}
+      {release === 'ready' && <FileCheck files={d.also ? [d.main.file, d.also.file] : [d.main.file]} />}
       <p className="getapp-started" role="status" data-testid="getapp-started">
         {started ? "Your download has started. Can't find it? Look in your Downloads folder, or click the button again." : ''}
       </p>
@@ -315,25 +315,31 @@ export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: bo
 }
 
 /**
- * The version and the file's SHA-256 (docs/DESKTOP-APP.md), small, under the button: the start of the
- * hash in the line, the whole hash folded away under "Check the file" for whoever wants to compare.
+ * The version and each file's SHA-256 (docs/DESKTOP-APP.md), small, under the button: the start of the
+ * main file's hash in the line, every whole hash (the Linux .deb's too) folded away under "Check the
+ * file" for whoever wants to compare.
  */
-function FileCheck({ file }: { file: string }) {
+function FileCheck({ files }: { files: string[] }) {
   const info = useReleaseInfo();
-  const sum = info?.sha256[file];
-  if (!info || (!info.version && !sum)) return null;
+  const sums = files.flatMap((file) => { const sum = info?.sha256[file]; return sum ? [{ file, sum }] : []; });
+  const main = info?.sha256[files[0]!];
+  if (!info || (!info.version && !sums.length)) return null;
   return (
     <div className="getapp-check" data-testid="getapp-check">
       <p className="getapp-hint">
         {info.version && <>Version {info.version}</>}
-        {info.version && sum && ' · '}
-        {sum && <>SHA-256: <code>{shortHash(sum)}</code></>}
+        {info.version && main && ' · '}
+        {main && <>SHA-256: <code>{shortHash(main)}</code></>}
       </p>
-      {sum && (
+      {sums.length > 0 && (
         <details className="getapp-check-more">
-          <summary>Check the file</summary>
-          <p className="getapp-hint">The SHA-256 of <code>{file}</code> is:</p>
-          <code className="getapp-hash">{sum}</code>
+          <summary>{sums.length > 1 ? 'Check the files' : 'Check the file'}</summary>
+          {sums.map(({ file, sum }) => (
+            <div key={file}>
+              <p className="getapp-hint">The SHA-256 of <code>{file}</code> is:</p>
+              <code className="getapp-hash">{sum}</code>
+            </div>
+          ))}
         </details>
       )}
     </div>

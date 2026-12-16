@@ -118,7 +118,10 @@ def _hue_failure(exc: HueApiError) -> ApiError:
         svc.tokens.clear()
         svc.hue_cache.forget()
         return ApiError(409, "hue_not_linked", "Hue refused the authorisation. Connect Hue again.")
-    return ApiError(502, "hue_unavailable", f"Hue answered {exc.status}.")
+    logger.warning("hue unavailable", extra={"status": exc.status, "resource": exc.path})
+    return ApiError(
+        502, "hue_unavailable", "Your Hue Bridge isn't answering. Check it has power and internet, then try again."
+    )
 
 
 def _fetch(rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:

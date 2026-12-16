@@ -138,6 +138,39 @@ test('the dot names the lamp you look at; Enter or a click switches it; Esc leav
   expect(await page.evaluate(() => window.__lumen!.house!.walking)).toBe(false);
 });
 
+test('a lamp Hue can\'t reach says so under the dot, and Enter leaves it alone', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the phone taps');
+  await page.evaluate(async () => {
+    const s = window.__lumenStore!;
+    (s.provider as unknown as { setReachable(id: string, on: boolean): void }).setReachable('demo-living-reading', false);
+    await s.refresh();
+  });
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  await page.getByRole('button', { name: 'Walk around Living room' }).click();
+  await settled(page);
+  await page.evaluate(() => {
+    const h = window.__lumen!.house!;
+    const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
+    h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
+  });
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  await expect(page.locator('.walk-aim-state')).toHaveText('Can’t reach this lamp');
+  const asked = () => page.evaluate(() => window.__lumenStore!.intended('demo-living-reading')?.on);
+  const before = await asked();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(await asked()).toBe(before);
+  expect(await page.evaluate(() => Object.keys(window.__lumenStore!.get().pending))).toEqual([]);
+});
+
+test('in a room no Hue room is linked to, the scene bar stays and says scenes change the whole home', async ({ page }) => {
+  await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect(page.locator('.walk-room')).toHaveText('Living room');
+  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await expect(page.locator('.scope-note')).toHaveText('Living room isn\'t linked to a Hue room yet, so scenes change the whole home.');
+});
+
 test('keys walk only when they are meant to: not in the time-of-day menu, and Cmd lets go of them', async ({ page }, info) => {
   test.skip(isPhone(info), 'keys are the computer’s');
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
