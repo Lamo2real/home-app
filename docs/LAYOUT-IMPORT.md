@@ -157,10 +157,23 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     `global.anthropic.claude-fable-5-2`: requests (photos and plans) **may be processed outside the EU**.
     An `eu.anthropic.claude-...` profile id still works and keeps requests in EU regions. Fable 5.2 is
     Anthropic's most capable model, used for every read, including the third try after two failed validations.
-    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 60
-    photos per room read (more than 20 are made smaller first, `importer/images.py`; docs/ROOM-PHOTOS.md), so built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
+    Reads run at `high` effort (thinking is always on for Fable; no `thinking` field is sent), with up to 150
+    photos per room read (more than 20 in one request are made smaller first, `importer/images.py`; more than
+    100, Claude's most images in one request, are read in passes; docs/ROOM-PHOTOS.md "Reads in passes"), so
+    built-ins, mirrors and shower screens are read with their true sizes. Both ids are Terraform variables
     (`bedrock_primary_model`, `bedrock_escalation_model`, passed to the worker as `BEDROCK_PRIMARY_MODEL`
     and `BEDROCK_ESCALATION_MODEL`), so a newer model is a variable change, not a code change.
+  - **Which model reads the photos (decided 2026-12-16).** The owner asked whether "GPT 6.3 Astra" would read
+    photos into layouts better than Claude Fable. Lumen stays on **Claude Fable 5.2**, for three reasons:
+    1. The house rule is that every AI call runs through Amazon Bedrock with the worker's IAM role as the only
+       credential (no outside API keys). GPT-family models are not offered to the owner's Bedrock account, so
+       using one would mean a second provider, a stored API key, and the photos leaving AWS.
+    2. Fable 5.2 is Anthropic's most capable model and already the default for every read, the third try
+       included. It reads up to 100 images in one request with a 1M-token context, and the room reads use all
+       of that (passes, below).
+    3. What makes a room exact is more and better photos, and the checks Lumen already runs (walls, corners,
+       "take these photos"), more than a change of model. So the room reader now takes up to 150 photos.
+    A newer Claude model on Bedrock is still a Terraform variable change (`bedrock_primary_model`).
   - Bedrock has no server-side `fallbacks` (Anthropic's refusal fallback): a refusal counts as an unusable
     answer, so it is asked again and then given to the escalation model like a failed validation.
   - The room prompt (`importer/ai.py` `room_prompt`) asks for every object once even when several photos show
@@ -206,8 +219,9 @@ measurements → **Use this layout**. The scale line is only asked for when the 
   2 minutes, longer while the agreement is `PENDING`), on top of the app's own 10-minute wait. Until then
   the app says "The AI isn't switched on in AWS yet".
 - **Cost guards:**
-  - At most 3 plan reads, 30 room reads and 200 photos per scan (the cost guard for one scan), and 20 photos
-    per room read.
+  - At most 3 plan reads, 30 room reads and 1000 photos per scan (the cost guard for one scan), and 150
+    photos per room read (docs/ROOM-PHOTOS.md "Limits and cost guards"). A read of 101–150 photos goes in two
+    passes but still takes one of the day's AI reads.
   - A daily budget of AI reads (plan reads + room reads), 40 by default (Terraform
     `import_ai_reads_per_day`, 1–1000, passed to the API as `IMPORT_AI_READS_PER_DAY`). It resets at
     midnight UTC. Creating a scan is free, so opening the import page or starting over never uses the
@@ -221,19 +235,22 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     ("You've used today's AI reads. More at 01:00."), and "Trace it by hand" still works.
   - The UI shows "About $2–8 per home scan" before starting (Claude Fable 5.2 at high effort, $8 per million
     input and $40 per million output tokens; a photo is at most ~4,800 tokens, so 10–20 photos a room is about
-    $0.50–1.40 a room read; 4–8 rooms plus the plan read).
+    $0.50–1.40 a room read; 4–8 rooms plus the plan read). The tour plans at most 20 photos a room; photos the
+    owner adds cost more: up to 100 photos is about $1–2.20 a room read, 101–150 (two passes) about $3–5. The
+    room photos page says "About $1–5 a room read" (`ROOM_READ_COST_HINT`).
   - Time: one call may take up to 300 s (`CALL_TIMEOUT_SECONDS`) with one SDK retry (`SDK_MAX_RETRIES`); each
-    call gets at most (time left − 20 s) / 2, so a call and its retry always fit inside the 600 s worker.
+    call gets at most (time left − 20 s) / 2, so a call and its retry always fit inside the 900 s worker. A
+    read in two passes first splits the time left between them (about 440 s each).
   - Each job's token usage is recorded in DynamoDB.
   - Cost in AWS terms: Bedrock bills per input and output token on the AWS bill (Amazon Bedrock pricing
     page; Cost Explorer under "Amazon Bedrock"). Regional (EU) inference profiles cost 10 percent more than
-    global ones on Claude 4.5 and later models; Lumen uses EU profiles so the photos stay in the EU. There
+    global ones on Claude 4.5 and later models; Fable 5.2 has only the global profile, which Lumen uses (above). There
     is no monthly fee and nothing is charged when no one scans. The recorded token usage per scan is what
     to compare with the bill.
 - **Privacy:**
   - Photos are never put in the repo, tests or logs. Tests use generated images.
-  - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock in
-    EU regions.
+  - The address and photos are never sent anywhere outside AWS: only S3, and Claude on Amazon Bedrock (the
+    global profile, so a read may be processed outside the EU; owner decision 2026-12-13).
 
 ## Phone camera
 
@@ -300,7 +317,7 @@ started on the computer (the Mac app or a desktop browser).
   (the API checks it is a JPEG of at most 2048 px with no EXIF, XMP, ICC or comment segments, or deletes it),
   and say where the phone is or that it is done. It cannot read or change the layout, lights, scenes,
   settings, plans, jobs or any other scan, and cannot start an AI read: the computer starts the room reads.
-- **Limits:** 1500 calls per code in all (a full tour of 200 photos needs about 800), 20 codes per scan, and API Gateway
+- **Limits:** 3500 calls per code in all (a full scan of 1000 photos needs about 3,200), 20 codes per scan, and API Gateway
   throttles each of the four `/api/snap/*` routes on its own at 5 requests a second (burst 10:
   `snap_rate_limit`, `snap_burst_limit`). The rest of the API keeps its own 20/40. API Gateway's throttle is
   shared by every caller (HTTP APIs have no per-caller limit and cannot take AWS WAF), so a flood of junk
@@ -338,7 +355,7 @@ path, so the query does not change the tab).
   rooms that have them (docs/ROOM-PHOTOS.md): any photo can be replaced, deleted or added to, and the room read
   again with `POST /api/import/rooms/{roomId}/read`, which also says which extra photos Lumen needs.
 - **More photos.** `planRoomTour` (`lib/shot-planner.ts`) plans up to 20 shots (`PLANNED_SHOTS_PER_ROOM`; a room
-  read takes up to 60 photos, and the phone may send up to 60 of one room): the doorway, every corner, close-ups
+  read takes up to 150 photos, and the phone may send up to 150 of one room): the doorway, every corner, close-ups
   and across-the-room photos of the walls, then the ceiling, so the lamps are seen again too (17 or so for a
   4 × 3 m room). **Add another photo of this room** works here too. The page says "More photos from different corners give a better
   result."
@@ -390,10 +407,10 @@ right, `z` down the image (plan y = world z). The web divides by 100 when it mer
 | AI reads (plan + room) per UTC day; reads that fail before any model call give their slot back | 40 (Terraform `import_ai_reads_per_day`) | `429 daily_limit` on plan-read / room-read |
 | Plan reads per scan | 3 | `429 plan_read_limit` |
 | Room reads per scan (retries and repeats of the same photos included) | 30 | `429 room_read_limit` |
-| Photos per scan (upload URLs issued, kind `photo`) | 400 | `429 photo_limit` |
+| Photos per scan (upload URLs issued, kind `photo`) | 1000 | `429 photo_limit` |
 | Plan files per scan (kind `plan`) | 3 | `429 plan_limit` |
-| Photos per room read | 1–60 (more than 20 are each made at most 1600 px, all within 15 MB) | `400 invalid_request` |
-| Kept photos per room | 60 | `429 room_photo_limit` |
+| Photos per room read | 1–150 (more than 20 in one request are each made at most 1600 px, each request within 15 MB; more than 100 go in two passes) | `400 invalid_request` |
+| Kept photos per room | 150 | `429 room_photo_limit` |
 | Reads of one room per UTC day (refused or free reads give theirs back) | 6 | `429 room_daily_limit` |
 | Reads of one room at a time | 1 | `409 room_busy` |
 | Upload size | 1 B – 5 MiB, `image/jpeg` only | `413 too_large` / `400 invalid_request` |
@@ -406,13 +423,13 @@ What the import screen needs before it starts.
 ```json
 {
   "aiConnected": true,
-  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 400,
-              "plansPerScan": 3, "photosPerRoomRead": 60, "photosPerRoom": 60, "readsPerRoomPerDay": 6,
+  "limits": { "aiReadsPerDay": 40, "planReadsPerScan": 3, "roomReadsPerScan": 30, "photosPerScan": 1000,
+              "plansPerScan": 3, "photosPerRoomRead": 150, "photosPerRoom": 150, "readsPerRoomPerDay": 6,
               "maxUploadBytes": 5242880 },
   "aiReadsToday": 3,
   "aiReadsResetAt": "2026-12-12T00:00:00.000Z",
   "costHint": "About $2–8 per home scan",
-  "roomReadCostHint": "About $1–2 a room read",
+  "roomReadCostHint": "About $1–5 a room read",
   "underlay": null
 }
 ```
@@ -500,7 +517,7 @@ accepted plan). The photos are deleted from S3 as soon as the read finishes.
 ```
 
 `ceilingCm` is optional (default 250, 200–500). `202` → `{ "job": Job }`. Errors as for plan-read, with
-`429 room_read_limit` in place of `plan_read_limit` (1–60 `photoIds`). Every room read counts, also a
+`429 room_read_limit` in place of `plan_read_limit` (1–150 `photoIds`). Every room read counts, also a
 second read of the same photos. The result also has `check` (docs/ROOM-PHOTOS.md "Validation and clamping"). The kept-photo
 routes `/api/import/rooms/{roomId}/photos…` and `POST /api/import/rooms/{roomId}/read` are in
 docs/ROOM-PHOTOS.md and CONTRACT.md v1.8.

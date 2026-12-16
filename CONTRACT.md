@@ -604,3 +604,23 @@ Rules: a double tap (or double click) on a room, outside edit mode, walks into i
 `walk`. `focusRoom` while walking only sets the room the camera goes back to on `leaveWalk`. While walking the engine still draws only while something moves. Keys are read only while walking and never
 while a text field has focus. A tap or click on a lamp while walking, or Enter with a lamp under the centre dot, is a `select` of that
 fixture; the app decides what it does (it turns the lamp on or off).
+
+## v1.14 (2026-12-16) — more photos per room, read in passes
+
+Spec: `docs/ROOM-PHOTOS.md` ("Limits and cost guards", "Reads in passes") and `docs/LAYOUT-IMPORT.md` ("Which
+model reads the photos"). No type or shape change (`shared/contract.ts` and `api/src/home_api/models.py` are
+unchanged); only limit values the API already reports:
+
+| Where | Was | Now |
+|---|---|---|
+| Kept photos per room (`RoomPhotos.limits.photosPerRoom`, `GET /api/import` `limits.photosPerRoom`, `429 room_photo_limit`) | 60 | 150 |
+| Photos in one room read (`limits.photosPerRoomRead`, `RoomPhotos.limits.photosPerRead`, `photoIds` and `slotIds`) | 1..60 | 1..150 |
+| Photos in one keep call (`PUT`/`POST /api/import/rooms/{roomId}/photos`) | 1..60 | 1..150 |
+| Photos the phone may send of one room (`POST /api/snap/session` `limits.maxPhotosPerRoom`) | 60 | 150 |
+| Photos per scan (`limits.photosPerScan`, `429 photo_limit`) | 400 | 1000 |
+| `roomReadCostHint` | "About $1–2 a room read" | "About $1–5 a room read" |
+
+A room read of more than 100 photos (Claude's most images in one request) is read in passes inside the one job;
+the `Job` it returns, its `usage` (added up over the passes) and its result are as before. It takes one daily AI
+read. `lastRead.photosRead` is the number of photos the answer has seen, which can be fewer than were sent when a
+later pass failed. A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.
