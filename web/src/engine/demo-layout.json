@@ -193,21 +193,25 @@
    "thickness": 0.2,
    "openings": [
     {
+     "id": "win-1",
      "at": 1.6,
      "width": 1.8,
      "kind": "window"
     },
     {
+     "id": "win-2",
      "at": 3.9,
      "width": 1.6,
      "kind": "window"
     },
     {
+     "id": "win-3",
      "at": 7.0,
      "width": 1.4,
      "kind": "window"
     },
     {
+     "id": "win-4",
      "at": 9.2,
      "width": 1.0,
      "kind": "window",
@@ -227,6 +231,7 @@
    "thickness": 0.2,
    "openings": [
     {
+     "id": "win-5",
      "at": 1.5,
      "width": 0.9,
      "kind": "window",
@@ -251,17 +256,20 @@
    "thickness": 0.2,
    "openings": [
     {
+     "id": "win-6",
      "at": 2.4,
      "width": 0.7,
      "kind": "window",
      "sill": 1.4
     },
     {
+     "id": "win-7",
      "at": 4.9,
      "width": 1.4,
      "kind": "window"
     },
     {
+     "id": "win-8",
      "at": 8.4,
      "width": 1.8,
      "kind": "window"
@@ -280,11 +288,13 @@
    "thickness": 0.2,
    "openings": [
     {
+     "id": "win-9",
      "at": 1.5,
      "width": 1.2,
      "kind": "window"
     },
     {
+     "id": "win-10",
      "at": 5.4,
      "width": 1.6,
      "kind": "window"

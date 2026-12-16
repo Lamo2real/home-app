@@ -614,6 +614,33 @@ export function deleteOpening(l: HomeLayout, wall: number, index: number): HomeL
   return setOpenings(l, wall, w.openings.filter((_, i) => i !== index));
 }
 
+/**
+ * Every window with an id, unique in the layout (CONTRACT v1.12, docs/WINDOW-VIEWS.md "Window ids"): its views are
+ * kept under it. A window without one, or with one another opening already uses, gets a new one. The same layout
+ * when every window has its own; unlike the edits, this never touches `placeholder`.
+ */
+export function withWindowIds(l: HomeLayout, makeId: () => string = () => newId('win')): HomeLayout {
+  const seen = new Set<string>();
+  let changed = false;
+  const walls = l.walls.map((w) => {
+    let mine = false;
+    const openings = w.openings?.map((o) => {
+      if (o.kind !== 'window' && !o.id) return o;
+      if (o.id && !seen.has(o.id)) { seen.add(o.id); return o; }
+      if (o.kind !== 'window') { mine = true; const { id: _dup, ...door } = o; return door; }
+      let id = makeId();
+      while (seen.has(id)) id = makeId();
+      seen.add(id);
+      mine = true;
+      return { ...o, id };
+    });
+    if (!mine) return w;
+    changed = true;
+    return { ...w, openings };
+  });
+  return changed ? { ...l, walls } : l;
+}
+
 // ---------- rooms ----------
 
 type RoomProps = {
