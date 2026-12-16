@@ -33,6 +33,14 @@ fn graphics_workarounds() {
 #[cfg(not(target_os = "linux"))]
 fn graphics_workarounds() {}
 
+/// Hands a link to the default browser (or mail app). The window has nowhere to show a failure, so it
+/// is logged.
+fn open_outside(url: &tauri::Url) {
+    if let Err(e) = open::that_detached(url.as_str()) {
+        eprintln!("Lumen: could not open {url}: {e}");
+    }
+}
+
 fn main() {
     graphics_workarounds();
 
@@ -49,7 +57,7 @@ fn main() {
         )
         .setup(move |app| {
             let version = app.package_info().version.to_string();
-            let os = nav::os_name();
+            let os = nav::Os::current();
             let lumen = nav::origin();
             let extra = nav::extra_hosts();
             let engine = tauri::webview_version().ok();
@@ -76,7 +84,7 @@ fn main() {
                     match nav::decide(place) {
                         nav::Decision::Stay => true,
                         nav::Decision::OpenOutside => {
-                            let _ = open::that_detached(url.as_str());
+                            open_outside(url);
                             false
                         }
                         nav::Decision::Block => false,
@@ -84,7 +92,7 @@ fn main() {
                 })
                 .on_new_window(|url, _features| {
                     if nav::opens_outside(&url) {
-                        let _ = open::that_detached(url.as_str());
+                        open_outside(&url);
                     }
                     NewWindowResponse::Deny
                 })

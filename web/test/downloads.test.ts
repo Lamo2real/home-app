@@ -22,21 +22,17 @@ describe('desktop downloads', () => {
     const lines = yml.split('\n');
     // Each name is what a `take <glob> <name>` step renames a build to...
     const taken = lines.flatMap((l) => [...l.matchAll(/\btake\s+"[^"]+"\s+(\S+)/g)].map((m) => m[1]));
-    // ...and what the release step checks, hashes and uploads.
-    const forLine = lines.find((l) => /^\s*for f in Lumen-/.test(l)) ?? '';
-    const sumLine = lines.find((l) => /^\s*sha256sum\s/.test(l)) ?? '';
-    // The one list both `gh release upload` and `gh release create` attach.
-    const filesLine = lines.find((l) => /^\s*release_files=\(/.test(l)) ?? '';
-    expect(lines.filter((l) => /gh release (upload|create) "\$TAG" "\$\{release_files\[@\]\}"/.test(l))).toHaveLength(2);
-    const uploaded = filesLine.match(/dist\/(Lumen-[^\s)]+)/g)?.map((s) => s.slice('dist/'.length)) ?? [];
-
+    // ...and what the workflow's FILES list holds, which the collect and release jobs check, hash and upload.
+    const files = /^\s*FILES:\s*(.+)$/m.exec(yml)?.[1]?.trim().split(/\s+/) ?? [];
     const names = Object.values(DESKTOP_FILES).sort();
     expect([...taken].sort()).toEqual(names);
-    expect([...uploaded].sort()).toEqual(names);
-    for (const n of names) {
-      expect(forLine.split(/[\s;]+/)).toContain(n);
-      expect(sumLine.split(/[\s;]+/)).toContain(n);
-    }
+    expect([...files].sort()).toEqual(names);
+    expect(yml).toMatch(/^\s*for f in \$FILES; do$/m);
+    expect(yml).toMatch(/^\s*sha256sum \$FILES > SHA256SUMS\.txt$/m);
+    expect(yml).toMatch(/^\s*read -ra files <<< "\$FILES"$/m);
+    expect(yml).toContain('release_files=("${files[@]/#/dist/}" dist/SHA256SUMS.txt)');
+    // The one list both `gh release upload` and `gh release create` attach.
+    expect(lines.filter((l) => /gh release (upload|create) "\$TAG" "\$\{release_files\[@\]\}"/.test(l))).toHaveLength(2);
     expect(yml).toContain(RELEASE_TAG);
   });
 

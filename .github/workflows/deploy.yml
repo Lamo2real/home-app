@@ -20,7 +20,8 @@ env:
 
 jobs:
   # The same Check workflow pull requests run, minus the browser tests that already passed on the
-  # pull request (main requires them, strict): web typecheck and unit tests, API lint/format/types/tests, offline Terraform checks. Nothing deploys unless it passes.
+  # pull request (main requires them, strict): web typecheck and unit tests, API lint/format/types/tests,
+  # script tests, offline Terraform checks and the desktop build. Nothing deploys unless it passes.
   check:
     uses: ./.github/workflows/ci.yml
     with:
@@ -34,9 +35,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -45,14 +48,14 @@ jobs:
       - name: Build Lambda package
         run: api/build.sh
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build -w web # tsc + vite build; the tests ran in check
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: |
@@ -71,24 +74,27 @@ jobs:
       id-token: write # GitHub OIDC -> AWS, no stored AWS keys
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: home-app-deploy-${{ github.run_id }}
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "~1.15"
           terraform_wrapper: false
 
       - name: Terraform init
         working-directory: infra
+        # The key is the bootstrap's state_key output, the only object the deploy role may write.
         run: |
           terraform init \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
@@ -96,13 +102,6 @@ jobs:
             -backend-config="region=${AWS_REGION}" \
             -backend-config="use_lockfile=true" \
             -backend-config="encrypt=true"
-
-      - name: Terraform checks
-        working-directory: infra
-        run: |
-          terraform fmt -check -recursive
-          terraform validate
-          terraform test
 
       - name: Terraform apply
         working-directory: infra
@@ -116,20 +115,16 @@ jobs:
           DIST_ID="$(terraform -chdir=infra output -raw distribution_id)"
 
           # Hashed assets first (immutable); old ones stay for clients still running the previous build.
-          if [ -d web/dist/assets ]; then
-            aws s3 sync web/dist/assets "s3://${BUCKET}/assets" \
-              --cache-control "public, max-age=31536000, immutable"
-          fi
+          aws s3 sync web/dist/assets "s3://${BUCKET}/assets" \
+            --cache-control "public, max-age=31536000, immutable"
 
           # Everything else revalidates (index.html, sw.js, manifest, icons). Remove files no longer built.
           aws s3 sync web/dist "s3://${BUCKET}" --delete \
             --exclude "assets/*" --exclude "config.json" \
             --cache-control "no-cache"
 
-          if [ -f web/dist/manifest.webmanifest ]; then
-            aws s3 cp web/dist/manifest.webmanifest "s3://${BUCKET}/manifest.webmanifest" \
-              --content-type "application/manifest+json" --cache-control "no-cache"
-          fi
+          aws s3 cp web/dist/manifest.webmanifest "s3://${BUCKET}/manifest.webmanifest" \
+            --content-type "application/manifest+json" --cache-control "no-cache"
 
           # CONTRACT.md section 8.
           terraform -chdir=infra output -raw config_json > "${RUNNER_TEMP}/config.json"

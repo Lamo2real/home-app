@@ -41,14 +41,35 @@ fn parse_hosts(raw: &str) -> Vec<String> {
         .collect()
 }
 
-/// The page's word for this computer: "mac", "windows" or "linux" (web/src/lib/downloads.ts).
-pub fn os_name() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "mac"
-    } else if cfg!(target_os = "windows") {
-        "windows"
-    } else {
-        "linux"
+/// The WebView2 version the Windows user agent claims when the real one is unknown.
+const FALLBACK_EDGE: &str = "140.0.0.0";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Os {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl Os {
+    /// The computer this build runs on.
+    pub fn current() -> Os {
+        if cfg!(target_os = "macos") {
+            Os::Mac
+        } else if cfg!(target_os = "windows") {
+            Os::Windows
+        } else {
+            Os::Linux
+        }
+    }
+
+    /// The page's word for this computer (web/src/lib/downloads.ts).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Os::Mac => "mac",
+            Os::Windows => "windows",
+            Os::Linux => "linux",
+        }
     }
 }
 
@@ -99,7 +120,7 @@ pub fn classify(url: &Url, lumen: &Url, extra_hosts: &[String]) -> Place {
     Place::Web
 }
 
-/// Lumen or the bundled offline page: the pages allowed to use location and to send links outside.
+/// Lumen or the bundled offline page: the only pages allowed to use location.
 pub fn is_lumen_page(url: &Url, lumen: &Url) -> bool {
     matches!(classify(url, lumen, &[]), Place::App | Place::Lumen)
 }
@@ -135,24 +156,24 @@ pub fn opens_outside(url: &Url) -> bool {
 /// The web view's own user agent with " LumenDesktop/<version>" on the end. Web views have no
 /// "append" setting, so this rebuilds each engine's default string. `engine`: the WebView2 version on
 /// Windows (Edge and Chromium share the major number).
-pub fn user_agent(os: &str, version: &str, engine: Option<&str>) -> String {
+pub fn user_agent(os: Os, version: &str, engine: Option<&str>) -> String {
     let suffix = format!("LumenDesktop/{version}");
     match os {
-        "mac" => format!(
+        Os::Mac => format!(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {suffix}"
         ),
-        "windows" => {
+        Os::Windows => {
             let edge = engine
                 .map(str::trim)
-                .filter(|v| v.split('.').next().is_some_and(|m| m.parse::<u32>().is_ok()))
-                .unwrap_or("140.0.0.0");
-            let major = edge.split('.').next().unwrap_or("140");
+                .filter(|v| edge_major(v).is_some())
+                .unwrap_or(FALLBACK_EDGE);
+            let major = edge_major(edge).expect("checked above, and FALLBACK_EDGE has one");
             format!(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
                  Chrome/{major}.0.0.0 Safari/537.36 Edg/{edge} {suffix}"
             )
         }
-        _ => {
+        Os::Linux => {
             let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" };
             format!(
                 "Mozilla/5.0 (X11; Linux {arch}) AppleWebKit/605.1.15 (KHTML, like Gecko) \
@@ -160,6 +181,11 @@ pub fn user_agent(os: &str, version: &str, engine: Option<&str>) -> String {
             )
         }
     }
+}
+
+/// The major number of a version like "143.0.3650.80", if it starts with one.
+fn edge_major(version: &str) -> Option<u32> {
+    version.split('.').next()?.parse().ok()
 }
 
 /// A JavaScript string literal.
@@ -183,7 +209,7 @@ fn js_string(s: &str) -> String {
 
 /// Runs before the page's own scripts on every page in the window, and sets
 /// `window.__LUMEN_DESKTOP__ = { version, os, origin }` on Lumen and the offline page only.
-pub fn init_script(version: &str, os: &str, lumen: &Url) -> String {
+pub fn init_script(version: &str, os: Os, lumen: &Url) -> String {
     let origin = lumen.origin().ascii_serialization();
     format!(
         r#"(function () {{
@@ -200,7 +226,7 @@ pub fn init_script(version: &str, os: &str, lumen: &Url) -> String {
 }})();"#,
         origin = js_string(&origin),
         version = js_string(version),
-        os = js_string(os),
+        os = js_string(os.as_str()),
     )
 }
 
@@ -317,21 +343,21 @@ mod tests {
 
     #[test]
     fn user_agents_end_with_the_marker() {
-        for os in ["mac", "windows", "linux"] {
+        for os in [Os::Mac, Os::Windows, Os::Linux] {
             let ua = user_agent(os, "1.0.0", Some("143.0.3650.80"));
             assert!(ua.ends_with(" LumenDesktop/1.0.0"), "{ua}");
             assert!(ua.starts_with("Mozilla/5.0 ("), "{ua}");
         }
-        assert!(user_agent("mac", "1.0.0", None).contains("Macintosh"));
-        let win = user_agent("windows", "1.0.0", Some("143.0.3650.80"));
+        assert!(user_agent(Os::Mac, "1.0.0", None).contains("Macintosh"));
+        let win = user_agent(Os::Windows, "1.0.0", Some("143.0.3650.80"));
         assert!(win.contains("Chrome/143.0.0.0") && win.contains("Edg/143.0.3650.80"), "{win}");
-        assert!(user_agent("windows", "1.0.0", Some("junk")).contains("Chrome/140.0.0.0"));
-        assert!(user_agent("linux", "1.0.0", None).contains("X11; Linux"));
+        assert!(user_agent(Os::Windows, "1.0.0", Some("junk")).contains("Chrome/140.0.0.0"));
+        assert!(user_agent(Os::Linux, "1.0.0", None).contains("X11; Linux"));
     }
 
     #[test]
     fn init_script_sets_the_marker_on_lumen_only() {
-        let s = init_script("1.0.0", "mac", &lumen());
+        let s = init_script("1.0.0", Os::Mac, &lumen());
         assert!(s.contains(r#"var origin = "https://d30bqvn809xoi1.cloudfront.net";"#), "{s}");
         assert!(s.contains(r#"version: "1.0.0", os: "mac""#), "{s}");
         assert!(s.contains("__LUMEN_DESKTOP__"));
@@ -345,6 +371,8 @@ mod tests {
 
     #[test]
     fn os_names_match_the_web_app() {
-        assert!(["mac", "windows", "linux"].contains(&os_name()));
+        assert_eq!(Os::Mac.as_str(), "mac");
+        assert_eq!(Os::Windows.as_str(), "windows");
+        assert_eq!(Os::Linux.as_str(), "linux");
     }
 }
