@@ -469,11 +469,11 @@ function symbol(k, kind, x, y, w, h, g) {
 
   /* tables */
   let ty = table(1420, 30, 'COLOUR TOKENS · NEW', [
-    ['ink', 'walls · frames · leaf', '#1d1a17'],
+    ['ink', 'walls · frames · leaf', '#151311'],
     ['window', 'window gap', '#f7f5f1'],
     ['glass', 'glass line', '#9fb4c4'],
-    ['oak-1', 'plank base', '#c99a64'],
-    ['oak-2', 'light plank', '#d8ad78'],
+    ['oak-1', 'plank base', '#debf98'],
+    ['oak-2', 'late wood', '#aa8864'],
     ['oak-3', 'dark plank', '#b0824f'],
     ['seam', 'plank seam', '#8f6438 · .35'],
     ['grain', 'grain line', '#6e4623 · .14'],
@@ -494,8 +494,8 @@ function symbol(k, kind, x, y, w, h, g) {
     ['shadow', 'contact shadow', '#2b1c10 · .32'],
     ['label', 'room name · lengths', '#2a211b'],
     ['halo', 'text halo', '#fff8ee · .75'],
-    ['back-a · b', 'fallback gradient', '#d9c7b2 · #8a6e55'],
-    ['veil', 'backdrop edge', '#17120f · .45'],
+    ['back', 'fallback room', 'wall #ebe2da · floor #c09468'],
+    ['veil', 'backdrop edge', '#17120f · .32'],
     ['grid', 'grid minor · major', '#1d1a17 · .06 · .11'],
     ['accent', 'selection (kept)', 'var(--accent)'],
     ['danger', 'warnings (kept)', 'var(--danger)'],
@@ -518,6 +518,8 @@ function symbol(k, kind, x, y, w, h, g) {
     ['ZB', 'zoom bucket', '2^round(log₂s)'],
     ['BB', 'backdrop blur', '28 · ×1.12'],
     ['LP', 'daylight pool', '1.2 m · radial · .16'],
+    ['SP', 'sun patch', '≈2.6 m · +0.35 m each side · blur 0.2 m · no bars'],
+    ['UB', 'home shadow', 'blur 0.6 m · dy 0.22 m · .75'],
   ], [56, 130, 84]);
 })();
 
@@ -529,12 +531,12 @@ function symbol(k, kind, x, y, w, h, g) {
 
   T(30, 40, 'NOTES', 'vt');
   notes(30, 62, 335, [
-    [1, 'One symbol per catalogue kind, drawn top-down in the piece’s own box: width × depth at its real size, turned by its rotation. Back edge = the side that was “top” before turning.'],
+    [1, 'One symbol per catalogue kind, drawn top-down in the piece’s own box: width × depth at its real size, turned by its rotation. Back edge = the side that was “top” before turning; a bed’s head and a desk’s screen are at the front (local +z), as in 3D.'],
     [2, 'Symbols are plain SVG shapes (rect, ellipse, path) in plan units: no images, no per-symbol filters. One shadow filter for the whole furniture layer.'],
     [3, 'A kind the app does not know gets the tidy fallback: a rounded block, an inset line and its name.'],
     [4, 'Names on furniture show only while selected, or for the fallback. The inspector still names every piece.'],
     [5, 'Dining table: round when width and depth are within 15 %, else a rounded rectangle. Chairs are their own pieces.'],
-    [6, 'Lamps keep today’s symbols, with a 1 px dark ring (--plan-ink at .5) so they read on oak and on white stone.'],
+    [6, 'Lamps keep today’s symbols and sizes. Off (no light linked): a quiet dark ring, see-through. Linked: a small warm core in a soft halo. No saturated discs over furniture.'],
     [7, 'Selection, handles, lengths and the size tag keep their sizes. Each gets a dark edge or a halo so it reads on a light floor.'],
     [8, 'Warnings: --danger dashed outline drawn above the symbol, never only a colour change.'],
     [9, 'Grid: hidden while selecting; faint while Wall or Room is on, or the plan is empty. Hit areas never change.'],

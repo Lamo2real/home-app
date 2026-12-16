@@ -46,15 +46,17 @@ export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRo
       {rooms.map((r, i) => {
         const f = floorOf(r);
         const pts = r.polygon.map((q) => toScreen(view, q).join(',')).join(' ');
-        return <polygon key={r.id} className="pl-floor" data-floor={f} points={pts} fill={tex[f] ? `url(#${uid}-fl${i})` : undefined} />;
+        const fill = tex[f] ? `url(#${uid}-fl${i})` : undefined;
+        // A hairline of the same floor round the edge closes the faint seam two rooms' edges leave between them.
+        return <polygon key={r.id} className="pl-floor" data-floor={f} points={pts} fill={fill} stroke={fill} strokeWidth={fill ? 1.2 : undefined} />;
       })}
     </g>
   );
 }
 
 /**
- * The still light over the floors (lightmap.ts): soft shade by the walls, sunlit patches with the
- * window bars' shadows, soft light by the other windows. One image, so moving the plan stays quick.
+ * The still light over the floors (lightmap.ts): soft shade by the walls, one broad soft sunlit patch
+ * per sunny window, soft light by the other windows. One image, so moving the plan stays quick.
  */
 export function LightLayer({ layout, view, low }: { layout: HomeLayout; view: View; low: boolean }) {
   const map = useLightMap(layout, low);
@@ -63,6 +65,19 @@ export function LightLayer({ layout, view, low }: { layout: HomeLayout; view: Vi
   const s = view.scale;
   return (
     <image className="pl-light" href={map.url} x={A[0]} y={A[1]} width={(map.x1 - map.x0) * s} height={(map.y1 - map.y0) * s}
+      preserveAspectRatio="none" pointerEvents="none" />
+  );
+}
+
+/** The home's soft shadow on the backdrop (lightmap.ts), under the floors, so the plan lifts like a board. */
+export function UnderLayer({ layout, view, low }: { layout: HomeLayout; view: View; low: boolean }) {
+  const map = useLightMap(layout, low);
+  const u = map?.under;
+  if (!u) return null;
+  const A = toScreen(view, [u.x0, u.y0]);
+  const s = view.scale;
+  return (
+    <image className="pl-under" href={u.url} x={A[0]} y={A[1]} width={(u.x1 - u.x0) * s} height={(u.y1 - u.y0) * s}
       preserveAspectRatio="none" pointerEvents="none" />
   );
 }
@@ -135,9 +150,15 @@ export function LookDefs() {
   return (
     <>
       <radialGradient id="pl-g-puff" cx="0.42" cy="0.4" r="0.7">
-        <stop offset="0" stopColor="#fff" stopOpacity="0.32" />
-        <stop offset="0.6" stopColor="#fff" stopOpacity="0.06" />
-        <stop offset="1" stopColor="#3a2414" stopOpacity="0.16" />
+        <stop offset="0" stopColor="#fff" stopOpacity="0.36" />
+        <stop offset="0.6" stopColor="#fff" stopOpacity="0.04" />
+        <stop offset="1" stopColor="#3a2414" stopOpacity="0.2" />
+      </radialGradient>
+      {/* A cushion's soft roll: even in the middle, darker towards every edge where it rounds over. */}
+      <radialGradient id="pl-g-seat" cx="0.5" cy="0.5" r="0.72">
+        <stop offset="0.45" stopColor="#3a2414" stopOpacity="0" />
+        <stop offset="0.85" stopColor="#3a2414" stopOpacity="0.1" />
+        <stop offset="1" stopColor="#3a2414" stopOpacity="0.22" />
       </radialGradient>
       <linearGradient id="pl-g-shade" x1="0.15" y1="0" x2="0.85" y2="1">
         <stop offset="0" stopColor="#fff" stopOpacity="0.2" />

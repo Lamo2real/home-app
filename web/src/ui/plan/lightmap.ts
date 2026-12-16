@@ -1,8 +1,9 @@
 /**
  * The Plan's still light, painted once (docs/LAYOUT-EDITOR.md "The picture look", UI-PLAN-002): a
- * canvas over the floors with soft shade in the corners and along the walls, the sunlit patches with
- * their window-bar shadows, and soft light by the other windows. It is made again only when the walls,
- * windows or rooms change (not while panning or zooming), and lies on the plan as one image.
+ * canvas over the floors with soft shade in the corners and along the walls, one broad soft sunlit
+ * patch per sunny window, and soft light by the other windows; and a second one, the soft shadow the
+ * whole home throws on what is behind it, so it lifts like a board. Both are made again only when the
+ * walls, windows or rooms change (not while panning or zooming), and each lies on the plan as one image.
  * Also the small textures furniture drawings use (wood grain, stone, weave). Nothing is fetched.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -11,7 +12,12 @@ import { homeLight, lightKey, roomBounds, type Quad } from '../../lib/plan-light
 import { rugPixels } from '../../lib/plan-floors';
 import { seeded } from '../../lib/plan-look';
 
-export type LightMap = { url: string; x0: number; y0: number; x1: number; y1: number };
+export type Bounds = { x0: number; y0: number; x1: number; y1: number };
+/** The light over the floors, and the home's own shadow under it (`under`, larger than the home). */
+export type LightMap = Bounds & { url: string; under: (Bounds & { url: string }) | null };
+
+/** How far round the home its shadow reaches, in metres (sheet SIZES, UB). */
+const UNDER_PAD = 1.4;
 
 const MAX_PX = 1600;
 
@@ -76,8 +82,8 @@ export async function paintLightMap(l: HomeLayout, low: boolean): Promise<LightM
   roomPath(g);
   g.save();
   g.clip();
-  // 1. A soft, even shade over every floor: the light adds to it.
-  g.fillStyle = 'rgba(70, 42, 20, 0.14)';
+  // 1. A soft, even, nearly neutral shade over every floor: the light adds to it.
+  g.fillStyle = 'rgba(58, 46, 36, 0.12)';
   g.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
 
   // 2. Shade along the walls and into the corners, where less light reaches.
@@ -108,7 +114,8 @@ export async function paintLightMap(l: HomeLayout, low: boolean): Promise<LightM
     g.restore();
   }
 
-  // 4. The sunlit patches, fading with distance, with the window bars' shadows cut out, then softened.
+  // 4. The sunlit patches: each one broad shape, fading with distance, its edges blurred wide so they
+  // are soft. No bars or stripes in it.
   for (const p of patches) {
     og.setTransform(1, 0, 0, 1, 0, 0);
     og.clearRect(0, 0, oc.width, oc.height);
@@ -117,24 +124,50 @@ export async function paintLightMap(l: HomeLayout, low: boolean): Promise<LightM
     roomPath(og, p.room);
     og.clip();
     const lg = og.createLinearGradient(p.from[0], p.from[1], p.to[0], p.to[1]);
-    lg.addColorStop(0, 'rgba(0, 0, 0, 1)');
-    lg.addColorStop(0.45, 'rgba(0, 0, 0, 0.75)');
+    lg.addColorStop(0, `rgba(0, 0, 0, ${p.strength})`);
+    lg.addColorStop(0.35, `rgba(0, 0, 0, ${p.strength * 0.72})`);
     lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     og.fillStyle = lg;
     og.beginPath(); quadPath(og, p.quad); og.fill();
-    og.globalCompositeOperation = 'destination-out';
-    og.fillStyle = '#000';
-    og.beginPath();
-    for (const q of p.bars) quadPath(og, q);
-    og.fill();
-    og.globalCompositeOperation = 'source-over';
     og.restore();
-    blurInto(g, oc, Math.max(1.5, 0.04 * ppm), 'rgba(255, 238, 200, 0.62)');
+    blurInto(g, oc, Math.max(3, 0.2 * ppm), 'rgba(255, 242, 214, 0.85)');
   }
   g.restore();
 
   const url = await toUrl(c);
-  return url ? { url, ...b } : null;
+  return url ? { url, ...b, under: await paintUnder(l, low) } : null;
+}
+
+/**
+ * The home's own shadow on the backdrop: every room and wall, filled, blurred wide and pushed a little
+ * down, as a board lifted off a table. Painted once, at a low resolution (it is all soft).
+ */
+async function paintUnder(l: HomeLayout, low: boolean): Promise<(Bounds & { url: string }) | null> {
+  const r = roomBounds(l.rooms, UNDER_PAD);
+  if (!r) return null;
+  const ppm = Math.min(low ? 10 : 18, 900 / Math.max(r.x1 - r.x0, r.y1 - r.y0));
+  const W = (r.x1 - r.x0) * ppm, H = (r.y1 - r.y0) * ppm;
+  const main = canvas(W, H), off = canvas(W, H);
+  if (!main || !off) return null;
+  const [c, g] = main, [oc, og] = off;
+  og.setTransform(ppm, 0, 0, ppm, -r.x0 * ppm, -(r.y0 - 0.22) * ppm);
+  og.fillStyle = '#000';
+  og.beginPath();
+  for (const room of l.rooms) {
+    if (room.polygon.length < 3) continue;
+    og.moveTo(room.polygon[0]![0], room.polygon[0]![1]);
+    for (const p of room.polygon.slice(1)) og.lineTo(p[0], p[1]);
+    og.closePath();
+  }
+  og.fill();
+  og.lineCap = 'square';
+  og.strokeStyle = '#000';
+  for (const w of l.walls) { og.lineWidth = w.thickness ?? 0.12; og.beginPath(); og.moveTo(w.a[0], w.a[1]); og.lineTo(w.b[0], w.b[1]); og.stroke(); }
+  // A wide soft shadow, and a closer, darker one just under the edge.
+  blurInto(g, oc, 0.6 * ppm, 'rgba(28, 18, 10, 0.75)');
+  blurInto(g, oc, 0.16 * ppm, 'rgba(28, 18, 10, 0.5)');
+  const url = await toUrl(c);
+  return url ? { url, ...r } : null;
 }
 
 const maps = new Map<string, Promise<LightMap | null>>();
@@ -160,7 +193,7 @@ export function useLightMap(l: HomeLayout, low: boolean, off = false): LightMap 
           const first = maps.keys().next().value as string;
           const old = maps.get(first);
           maps.delete(first);
-          old?.then((m) => { if (m?.url.startsWith('blob:')) URL.revokeObjectURL(m.url); });
+          old?.then((m) => { for (const u of [m?.url, m?.under?.url]) if (u?.startsWith('blob:')) URL.revokeObjectURL(u); });
         }
       }
       job.then((m) => { if (live) setMap({ key, map: m }); });

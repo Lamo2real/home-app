@@ -97,9 +97,11 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
 
 - **Behind the home:** a blurry photo of one of the owner's own rooms, if the app already has one
   (room photos first, a corner or doorway shot, then a day window view), shown from its small
-  thumbnail. No photo, an expired link, or the demo: a warm blurry gradient. It stays still while the
-  plan moves.
-- **Floors (lib/plan-floors.ts):** each room shows its floor (wood, tile, carpet, stone) as a texture
+  thumbnail. No photo, an expired link, or the demo: a soft out-of-focus room drawn in CSS gradients
+  (bright window light at the top right, a pale wall, a warm wood floor, a few blurred shapes). It
+  stays still while the plan moves. The home throws a wide soft shadow on it, a little downwards, so
+  the plan lifts off it like a board (painted once with the light, below).
+- **Floors (lib/plan-floors.ts):** pale natural oak, not honey. Each room shows its floor (wood, tile, carpet, stone) as a texture
   worked out pixel by pixel in code. Wood planks are 14 cm wide, 100 to 230 cm long, each row starting
   at its own offset with no end joint within 15 cm of the next row's, and run one way through the whole
   home (along the longest wall of the biggest wooden room), as one floor laid through open rooms. Each
@@ -117,8 +119,9 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
   door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
 - **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
-  Each outside window that faces it throws a sunlit patch 2.6 m along the light, fading as it goes, with
-  the shadows of the window bars in it; the other outside windows get a soft glow inside. Floors are
+  Each outside window that faces it throws one broad sunlit patch about 2.6 m along the light (a little
+  more or less per window, and a little brighter or dimmer), widening and fading as it goes, with wide
+  soft edges: no bars, stripes, glints or streaks. The other outside windows get a soft glow inside. Floors are
   a little darker along the walls and in the corners. All of it is painted once on a canvas and laid on
   the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
 - **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
@@ -128,7 +131,10 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   handles, a bench its seat cushions, a shelf its top and the things on it), drawn at its real size and
   turn. A rug is a woven picture (a soft two-tone check on cream with ragged knot edges and the weave
   over it), inside a woven border with a soft outer edge and tassels at the short ends. Each piece has a tight dark edge where it meets the floor and a soft shadow cast down
-  and to the right, longer for taller pieces; a rug only a faint edge. The demo's table has four chairs. A kind
+  and to the right, longer for taller pieces; a rug only a faint edge. Cushions have a soft roll at
+  their edges and a fine weave; plants are three layers of leaves, each its own length, turn and green.
+  A bed's headboard and pillows and a desk's screen are on the piece's front (local +z), as the 3D
+  view and the importer have them, so a bed with its back to a wall shows its head there. The demo's table has four chairs. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
 - **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
   where the room has some (clear of furniture and rugs, then of the standing furniture), with the
@@ -137,9 +143,13 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   length of a wall inside the home shows only while that wall is selected or under the mouse, as a
   thin dimension line with a tick at each end and the number on it; the outer lengths of the home
   always show. A wall length that would sit on furniture moves to the other side of its wall.
+  **Overlays** (the tool bar, the drawing note, hints, the scale, the compass, the phone's sheet) are
+  kept clear: room names find floor outside them, and a wall length that would sit under one hides
+  until the wall is in the clear (a selected wall's always shows).
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
-- **Lamps** keep their symbols, each with a soft dark edge so they read on a light floor; a linked
-  lamp has a warm pool of light round it. Selection, handles and lengths get a dark edge or a light
+- **Lamps** keep their symbols and sizes. A lamp with no light linked is a quiet dark ring the floor
+  and furniture show through; a linked one is a small warm core in a soft warm halo. A ceiling light's
+  30 cm disc is see-through, so the piece under it still shows. Selection, handles and lengths get a dark edge or a light
   halo for the same reason.
 - **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image
   is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.

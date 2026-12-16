@@ -113,6 +113,15 @@ describe('furnitureSymbol', () => {
     expect(pillows(1.8)).toBe(2);
     expect(pillows(0.9)).toBe(1);
   });
+  it('puts a bed\'s headboard and pillows, and a desk\'s screen, on their wall side (+y), as the 3D view does', () => {
+    const bed = furnitureSymbol('bed', 1.8, 2.1);
+    const head = bed.find((x) => x.t === 'rect' && x.c === 'wood-d')!;
+    expect(head.t === 'rect' && head.y + head.h).toBeCloseTo(1.05);
+    for (const p of bed.filter((x) => x.c === 'cushion')) expect(p.t === 'rect' && p.y).toBeGreaterThan(0);
+    const desk = furnitureSymbol('desk', 1.4, 0.7);
+    const screen = desk.find((x) => x.t === 'rect' && x.c === 'ink')!;
+    expect(screen.t === 'rect' && screen.y).toBeGreaterThan(0);
+  });
   it('draws a round dining table round, a long one square-cornered', () => {
     expect(furnitureSymbol('dining_table', 1.1, 1.1)[0]!.t).toBe('ellipse');
     expect(furnitureSymbol('dining_table', 1.7, 0.9)[0]!.t).toBe('rect');

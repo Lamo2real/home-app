@@ -1,7 +1,7 @@
 /**
  * The light of the Plan's picture look (docs/LAYOUT-EDITOR.md "The picture look", UI-PLAN-002):
- * one still sun from the top left of the screen, the sunlit patches its windows throw on the floor
- * (with the shadows of the window bars), soft light inside the other outside windows, and how far
+ * one still sun from the top left of the screen, the broad soft sunlit patch each window facing it
+ * throws on the floor, soft light inside the other outside windows, and how far
  * each piece of furniture throws its shadow. Pure, so vitest covers it. ui/plan/lightmap.ts paints it.
  */
 import type { Furniture, HomeLayout, LayoutRoom } from '../../../shared/contract';
@@ -13,18 +13,18 @@ export const SUN: Point = (() => { const x = 0.62, y = 0.78, l = Math.hypot(x, y
 
 /** How far a sunlit patch reaches into the room, in metres along the light (sheet LIGHT, SL). */
 export const SUN_REACH = 2.6;
-/** One window pane is about this wide; the bars between panes throw thin shadows (sheet LIGHT, MB). */
-export const PANE_W = 0.45;
-export const BAR_W = 0.08;
+/** How much wider a patch grows each side by its far end: its edges soften as they go (sheet SIZES, SP). */
+export const SUN_SPREAD = 0.35;
 
 export type Quad = [Point, Point, Point, Point];
 
 /**
- * A window's sunlit patch: the window's inside edge pushed along the light. `bars` are the shadows of
- * the window bars inside it (thin strips along the light, and one across it). `room` is the room the
- * light falls in: the patch is clipped to it, so it never shines through an inside wall.
+ * A window's sunlit patch: the window's inside edge pushed along the light, widening a little as it
+ * goes. No bars or stripes in it: one broad, soft-edged patch that fades with distance. `strength`
+ * (0..1) and the reach differ a little from window to window, as real light does. `room` is the room
+ * the light falls in: the patch is clipped to it, so it never shines through an inside wall.
  */
-export type SunPatch = { quad: Quad; bars: Quad[]; from: Point; to: Point; room: number };
+export type SunPatch = { quad: Quad; from: Point; to: Point; room: number; strength: number };
 /** A soft glow just inside an outside window the sun does not reach. */
 export type Glow = { c: Point; along: number; across: number; deg: number; room: number };
 
@@ -65,19 +65,13 @@ export function homeLight(l: HomeLayout): { patches: SunPatch[]; glows: Glow[] }
       const facing = SUN[0] * inward[0] + SUN[1] * inward[1];
       if (facing > 0.15) {
         const A = add(inner, u, -o.width / 2), B = add(inner, u, o.width / 2);
-        const reach = SUN_REACH;
-        const quad: Quad = [P(A), P(B), P(add(B, SUN, reach)), P(add(A, SUN, reach))];
-        const bars: Quad[] = [];
-        const panes = Math.max(2, Math.round(o.width / PANE_W));
-        for (let i = 1; i < panes; i++) {
-          const c = add(A, u, (o.width * i) / panes);
-          const a = add(c, u, -BAR_W / 2), b = add(c, u, BAR_W / 2);
-          bars.push([P(a), P(b), P(add(b, SUN, reach)), P(add(a, SUN, reach))]);
-        }
-        // The cross bar, where a real window has one, about a third of the way along.
-        const k0 = reach * 0.36, k1 = k0 + BAR_W / Math.max(0.3, facing);
-        bars.push([P(add(A, SUN, k0)), P(add(B, SUN, k0)), P(add(B, SUN, k1)), P(add(A, SUN, k1))]);
-        patches.push({ quad, bars, from: P(inner), to: P(add(inner, SUN, reach)), room });
+        // A steady, made-up variation per window (from where it is), so patches are not all alike.
+        const v = Math.abs(Math.sin(mid[0] * 12.9898 + mid[1] * 78.233) * 43758.5453) % 1;
+        const reach = SUN_REACH * (0.82 + 0.3 * v) * Math.min(1.15, Math.max(0.75, o.width / 1.2));
+        const far = add(inner, SUN, reach);
+        const fa = add(add(A, SUN, reach), u, -SUN_SPREAD), fb = add(add(B, SUN, reach), u, SUN_SPREAD);
+        const quad: Quad = [P(A), P(B), P(fb), P(fa)];
+        patches.push({ quad, from: P(inner), to: P(far), room, strength: r6(0.78 + 0.22 * (1 - v)) });
       } else {
         const across = 0.75;
         glows.push({ c: P(add(inner, inward, across * 0.55)), along: r6(o.width / 2 + 0.4), across: r6(across), deg: r6((Math.atan2(u[1], u[0]) * 180) / Math.PI), room });

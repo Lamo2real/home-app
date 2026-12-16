@@ -11,9 +11,9 @@ import { plankLayout, seeded, TILE_M } from './plan-look';
 export type RGB = readonly [number, number, number];
 export type Pixels = { w: number; h: number; data: Uint8ClampedArray };
 
-/** Light oak and the darker late wood of its grain. Boards differ from each other by about 5 %. */
-export const OAK: RGB = [206, 164, 112];
-const OAK_LATE: RGB = [158, 110, 66];
+/** Pale natural oak (not honey) and the darker late wood of its grain. Boards differ by about 5 %. */
+export const OAK: RGB = [222, 191, 152];
+const OAK_LATE: RGB = [170, 136, 100];
 /** How far apart, in lightness, two boards can be (sheet FLOORS: ≤ 5 %). */
 export const BOARD_SPREAD = 0.05;
 

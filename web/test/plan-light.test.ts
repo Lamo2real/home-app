@@ -20,7 +20,7 @@ describe('homeLight', () => {
     expect(SUN[0]).toBeGreaterThan(0);
     expect(SUN[1]).toBeGreaterThan(0);
   });
-  it('throws a sunlit patch from a window facing the sun, with bar shadows, into its room', () => {
+  it('throws one broad soft sunlit patch from a window facing the sun into its room, with no bars', () => {
     const { patches, glows } = homeLight(room());
     expect(patches).toHaveLength(1);
     const p = patches[0]!;
@@ -28,7 +28,13 @@ describe('homeLight', () => {
     expect(p.from[1]).toBeCloseTo(0.1); // the wall's inside face
     expect(p.to[0]).toBeGreaterThan(p.from[0]);
     expect(p.to[1]).toBeGreaterThan(p.from[1]);
-    expect(p.bars.length).toBeGreaterThanOrEqual(2); // a bar between panes, and the cross bar
+    expect(p).not.toHaveProperty('bars'); // no stripes: one broad patch
+    expect(p.strength).toBeGreaterThan(0.5);
+    expect(p.strength).toBeLessThanOrEqual(1);
+    // It widens as it goes, so its sides soften.
+    const near = Math.hypot(p.quad[1][0] - p.quad[0][0], p.quad[1][1] - p.quad[0][1]);
+    const far = Math.hypot(p.quad[2][0] - p.quad[3][0], p.quad[2][1] - p.quad[3][1]);
+    expect(far).toBeGreaterThan(near);
     expect(glows).toHaveLength(1);
     expect(glows[0]!.c[1]).toBeLessThan(3);
     expect(glows[0]!.c[1]).toBeGreaterThan(2);
@@ -37,6 +43,11 @@ describe('homeLight', () => {
     const { patches, glows } = homeLight(demoLayout as unknown as HomeLayout);
     expect(patches.length).toBe(6);
     expect(glows.length).toBeGreaterThan(0);
+  });
+  it('makes the demo windows\' patches differ, as real light does', () => {
+    const { patches } = homeLight(demoLayout as unknown as HomeLayout);
+    const reach = patches.map((p) => Math.round(Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]) * 100));
+    expect(new Set(reach).size).toBeGreaterThan(1);
   });
   it('keys the light on walls and rooms only', () => {
     const a = room(), b = room();

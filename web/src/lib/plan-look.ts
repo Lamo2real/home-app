@@ -149,7 +149,7 @@ export function plankLayout(seed = 7): Plank[] {
 export type SymbolTone =
   | 'fabric' | 'cushion' | 'accent' | 'accent-2' | 'wood-d' | 'wood-m' | 'wood-l' | 'stone-top' | 'white' | 'chair'
   | 'ink' | 'leaf-1' | 'leaf-2' | 'leaf-3' | 'rug-1' | 'rug-2' | 'rug-3' | 'glass' | 'pot' | 'soil' | 'line'
-  | 'rug-field' | 'rug-soft' | 'fringe' | 'puff' | 'shade' | 'grain' | 'speck' | 'weave' | 'rim' | 'edge' | 'basin' | 'hob';
+  | 'rug-field' | 'rug-soft' | 'fringe' | 'puff' | 'seat' | 'shade' | 'grain' | 'speck' | 'weave' | 'rim' | 'edge' | 'basin' | 'hob';
 
 /** One shape of a drawing, in metres, in the piece's own box (centre 0,0; back edge at y = -d/2). */
 export type SymbolShape =
@@ -223,7 +223,7 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
     }
     case 'chair': {
       // Seen from above: a seat with its back along the back edge, both a little rounded.
-      return [...withO(R(x0 + W * 0.08, y0 + D * 0.16, W * 0.84, D * 0.8, 'chair', m * 0.22), 'puff'),
+      return [...withO(R(x0 + W * 0.08, y0 + D * 0.16, W * 0.84, D * 0.8, 'chair', m * 0.22), 'puff', 'seat'),
         ...withO(R(x0 + W * 0.02, y0, W * 0.96, D * 0.2, 'chair', m * 0.1), 'shade')];
     }
     case 'bench': {
@@ -253,7 +253,7 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
       return [...withO(R(x0, y0, W, D, 'white', m * 0.06), 'shade'), Ln(x0 + W * 0.5, y0 + D * 0.06, x0 + W * 0.5, y0 + D * 0.94),
         R(x0 + W * 0.1, y0 + D * 0.9, W * 0.8, D * 0.04, 'ink', 0.01)];
     }
-    case 'bed': return bed(W, D);
+    case 'bed': return flipY(bed(W, D));
     case 'nightstand': {
       return [...withO(R(x0, y0, W, D, 'wood-m', m * 0.08), 'grain', 'shade'), R(x0, y0 + D * 0.9, W, D * 0.1, 'wood-d', 0.01),
         ...withO(E(0, -D * 0.08, m * 0.22, m * 0.22, 'cushion'), 'puff')];
@@ -272,15 +272,7 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
       }
       return out;
     }
-    case 'desk': {
-      const mw = Math.min(W * 0.4, 0.6), mh = Math.min(0.05, D * 0.08);
-      return [...withO(R(x0, y0, W, D, 'wood-l', m * 0.04), 'grain', 'shade'), R(x0 + 0.01, y0 + D - 0.025, W - 0.02, 0.02, 'rim'),
-        // The screen seen from above: a thin dark bar on its stand, then the keyboard and mouse.
-        R(-mw / 2, y0 + D * 0.12, mw, mh, 'ink', 0.01), R(-0.06, y0 + D * 0.12 + mh, 0.12, Math.min(0.08, D * 0.14), 'ink', 0.01),
-        R(-Math.min(0.22, W * 0.2), y0 + D * 0.58, Math.min(0.44, W * 0.4), Math.min(0.13, D * 0.2), 'white', 0.01),
-        ...withO(E(Math.min(0.32, W * 0.3), y0 + D * 0.64, 0.03, 0.045, 'white'), 'puff'),
-        ...(W > 1.1 ? withO(E(x0 + W * 0.1, y0 + D * 0.3, m * 0.1, m * 0.1, 'pot'), 'puff').concat([E(x0 + W * 0.1, y0 + D * 0.3, m * 0.07, m * 0.07, 'leaf-2')]) : [])];
-    }
+    case 'desk': return flipY(desk(W, D));
     case 'bathtub': {
       const k = m * 0.1;
       return [...withO(R(x0, y0, W, D, 'white', m * 0.12), 'shade'), ...withO(R(x0 + k, y0 + k, W - 2 * k, D - 2 * k, 'glass', m * 0.3), 'basin'),
@@ -290,7 +282,7 @@ export function furnitureSymbol(kind: string, w: number, d: number, px = Infinit
       return [...withO(R(x0, y0, W, D, 'white', m * 0.1), 'shade'), ...withO(E(0, D * 0.06, W * 0.34, D * 0.3, 'glass'), 'basin'), E(0, y0 + D * 0.12, m * 0.04, m * 0.04, 'ink')];
     }
     case 'toilet': {
-      return [...withO(R(x0, y0, W, D * 0.3, 'white', m * 0.06), 'shade'), ...withO(E(0, D * 0.12, W * 0.42, D * 0.36, 'white'), 'puff'), ...withO(E(0, D * 0.14, W * 0.26, D * 0.24, 'glass'), 'basin')];
+      return [...withO(R(x0, y0, W, D * 0.3, 'white', m * 0.06), 'shade', 'seat'), ...withO(E(0, D * 0.12, W * 0.42, D * 0.36, 'white'), 'puff', 'seat'), ...withO(E(0, D * 0.14, W * 0.26, D * 0.24, 'glass'), 'basin')];
     }
     case 'mirror': return [R(x0, y0, W, Math.max(D, 0.02), 'glass', 0.004), Ln(x0, y0, x0 + W, y0, 'ink')];
     case 'shower': {
@@ -327,14 +319,14 @@ export function toneOf(kind: string): SymbolTone {
 function sofa(W: number, D: number): SymbolShape[] {
   const x0 = -W / 2, y0 = -D / 2, m = Math.min(W, D);
   const arm = Math.min(0.2, W * 0.1), back = Math.min(0.24, D * 0.26);
-  const out: SymbolShape[] = [R(x0, y0, W, D, 'fabric', m * 0.12)];
-  out.push(...withO(R(x0, y0, arm, D, 'fabric', m * 0.1), 'puff'), ...withO(R(x0 + W - arm, y0, arm, D, 'fabric', m * 0.1), 'puff'));
+  const out: SymbolShape[] = withO(R(x0, y0, W, D, 'fabric', m * 0.12), 'weave');
+  out.push(...withO(R(x0, y0, arm, D, 'fabric', m * 0.1), 'puff', 'weave'), ...withO(R(x0 + W - arm, y0, arm, D, 'fabric', m * 0.1), 'puff', 'weave'));
   const inner = W - 2 * arm, n = Math.max(1, Math.min(4, Math.round(inner / 0.7)));
   const gap = Math.min(0.02, inner * 0.01), cw = (inner - gap * (n + 1)) / n;
   for (let i = 0; i < n; i++) {
     const cx = x0 + arm + gap + i * (cw + gap);
-    out.push(...withO(R(cx, y0 + gap, cw, back - gap, 'cushion', m * 0.06), 'shade'));
-    out.push(...withO(R(cx, y0 + back + gap, cw, D - back - 2 * gap, 'cushion', m * 0.07), 'puff'));
+    out.push(...withO(R(cx, y0 + gap, cw, back - gap, 'cushion', m * 0.06), 'shade', 'weave'));
+    out.push(...withO(R(cx, y0 + back + gap, cw, D - back - 2 * gap, 'cushion', m * 0.07), 'puff', 'weave', 'seat'));
   }
   // Two throw pillows leaning on the back cushions: one warm, one patterned grey.
   const p = Math.min(0.4, D * 0.4), ph = p * 0.5;
@@ -348,10 +340,39 @@ function armchair(W: number, D: number): SymbolShape[] {
   const arm = W * 0.15, back = D * 0.24;
   return [
     ...withO(R(x0, y0, W, D, 'wood-l', m * 0.1), 'grain'),
-    ...withO(R(x0 + arm * 0.35, y0 + D * 0.03, W - arm * 0.7, back, 'fabric', m * 0.08), 'shade'),
-    ...withO(R(x0 + arm, y0 + back, W - 2 * arm, D - back - D * 0.05, 'cushion', m * 0.1), 'puff'),
+    ...withO(R(x0 + arm * 0.35, y0 + D * 0.03, W - arm * 0.7, back, 'fabric', m * 0.08), 'shade', 'weave'),
+    ...withO(R(x0 + arm, y0 + back, W - 2 * arm, D - back - D * 0.05, 'cushion', m * 0.1), 'puff', 'weave', 'seat'),
     ...withO(R(-W * 0.2, y0 + back - D * 0.02, W * 0.4, D * 0.18, 'accent-2', 0.04, -10), 'puff'),
   ];
+}
+
+/**
+ * A bed's headboard and a desk's screen are on their wall side, which the engine puts at local +z (the
+ * piece's front, web/src/engine/build.ts `bed`, `desk`; the importer turns them to match,
+ * api importer/proposals.py BACK_AT_FRONT_KINDS). Their drawings are made back-at-top like every
+ * other kind, then turned over here, so the plan shows them the way the 3D view does.
+ */
+function flipY(shapes: SymbolShape[]): SymbolShape[] {
+  return shapes.map((sh) => {
+    switch (sh.t) {
+      case 'rect': return { ...sh, y: r6(-sh.y - sh.h), ...(sh.rot ? { rot: -sh.rot } : {}) };
+      case 'ellipse': return { ...sh, cy: r6(-sh.cy), ...(sh.rot ? { rot: -sh.rot } : {}) };
+      case 'line': return { ...sh, y1: r6(-sh.y1), y2: r6(-sh.y2) };
+      case 'path': return sh;
+    }
+  });
+}
+
+/** A desk: its top, the screen at the wall side, then the keyboard and mouse (drawn back at top). */
+function desk(W: number, D: number): SymbolShape[] {
+  const x0 = -W / 2, y0 = -D / 2, m = Math.min(W, D);
+  const mw = Math.min(W * 0.4, 0.6), mh = Math.min(0.05, D * 0.08);
+  return [...withO(R(x0, y0, W, D, 'wood-l', m * 0.04), 'grain', 'shade'), R(x0 + 0.01, y0 + D - 0.025, W - 0.02, 0.02, 'rim'),
+    // The screen seen from above: a thin dark bar on its stand, then the keyboard and mouse.
+    R(-mw / 2, y0 + D * 0.12, mw, mh, 'ink', 0.01), R(-0.06, y0 + D * 0.12 + mh, 0.12, Math.min(0.08, D * 0.14), 'ink', 0.01),
+    R(-Math.min(0.22, W * 0.2), y0 + D * 0.58, Math.min(0.44, W * 0.4), Math.min(0.13, D * 0.2), 'white', 0.01),
+    ...withO(E(Math.min(0.32, W * 0.3), y0 + D * 0.64, 0.03, 0.045, 'white'), 'puff'),
+    ...(W > 1.1 ? withO(E(x0 + W * 0.1, y0 + D * 0.3, m * 0.1, m * 0.1, 'pot'), 'puff').concat([E(x0 + W * 0.1, y0 + D * 0.3, m * 0.07, m * 0.07, 'leaf-2')]) : [])];
 }
 
 function bed(W: number, D: number): SymbolShape[] {
@@ -450,22 +471,22 @@ function rug(W: number, D: number): SymbolShape[] {
 
 function plant(W: number, D: number): SymbolShape[] {
   const r = Math.min(W, D) / 2;
-  // A pot with its rim and soil, then three layers of leaves: dark inside, light at the tips.
+  // A pot with its rim and soil, then three layers of leaves, each leaf its own length, width, turn and
+  // green (dark ones low down, light ones on top), so it reads as a real plant and not a star.
   const out: SymbolShape[] = [...withO(E(0, 0, r * 0.6, r * 0.6, 'pot'), 'puff'), E(0, 0, r * 0.5, r * 0.5, 'soil')];
-  const ring = (n: number, len: number, wid: number, tone: SymbolTone, turn: number) => {
+  const rnd = seeded(Math.round(W * 1000) * 31 + Math.round(D * 1000));
+  const layer = (n: number, reach: number, wide: number, tones: SymbolTone[], turn: number) => {
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 360 + turn;
-      const t = (a * Math.PI) / 180, l = len * (i % 2 ? 0.86 : 1);
-      out.push(E(Math.cos(t) * l * 0.5, Math.sin(t) * l * 0.5, l * 0.5, wid, tone, Math.round(a)));
+      const a = (i / n) * 360 + turn + (rnd() - 0.5) * (300 / n);
+      const t = (a * Math.PI) / 180, l = reach * (0.68 + rnd() * 0.32);
+      const tone = tones[Math.floor(rnd() * tones.length)]!;
+      out.push(E(Math.cos(t) * l * 0.5, Math.sin(t) * l * 0.5, l * 0.5, wide * (0.75 + rnd() * 0.5), tone, Math.round(a)));
     }
   };
-  ring(9, r * 0.98, r * 0.16, 'leaf-2', 0);
-  ring(7, r * 0.7, r * 0.15, 'leaf-1', 22);
-  for (let i = 0; i < 9; i++) {
-    const a = ((i / 9) * 360 * Math.PI) / 180, l = r * (i % 2 ? 0.86 : 1) * 0.8;
-    out.push(E(Math.cos(a) * l, Math.sin(a) * l, r * 0.12, r * 0.07, 'leaf-3', Math.round((i / 9) * 360)));
-  }
-  out.push(E(0, 0, r * 0.16, r * 0.16, 'leaf-1'));
+  layer(11, r, r * 0.15, ['leaf-1', 'leaf-1', 'leaf-2'], 0);
+  layer(9, r * 0.8, r * 0.15, ['leaf-1', 'leaf-2', 'leaf-2'], 17);
+  layer(7, r * 0.56, r * 0.13, ['leaf-2', 'leaf-3', 'leaf-3'], 41);
+  out.push(...withO(E(0, 0, r * 0.14, r * 0.14, 'leaf-2'), 'puff'));
   return out;
 }
 
