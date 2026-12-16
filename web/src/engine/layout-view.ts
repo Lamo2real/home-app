@@ -1,3 +1,7 @@
+/**
+ * The layout drawn in 3D and kept in step with edits by diffing (CONTRACT.md §5 HomeLayout, §6 Engine API;
+ * docs/LAYOUT-EDITOR.md). Only what an edit touched is rebuilt.
+ */
 import * as THREE from 'three';
 import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
 import {
@@ -22,12 +26,21 @@ export type SyncResult = {
 export type Committed = { position: [number, number, number]; roomId: string | null };
 
 /** The accent of the app (`--accent` in app.css): selection outline. */
-export const HIGHLIGHT_COLOR = '#f2b35c';
+const HIGHLIGHT_COLOR = '#f2b35c';
 
 type FurnitureEntry = { item: Furniture; shape: string; obj: THREE.Object3D };
-type FixtureEntry = { json: string; shape: string; view: FixtureView };
+type FixtureEntry = { key: string; withLight: boolean; ceiling: number; shape: string; view: FixtureView };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** What a drawn lamp depends on: a change to any of it is a change to the lamp. */
+const fixtureKey = (f: Fixture, withLight: boolean, ceiling: number) => `${withLight ? 1 : 0}${ceiling}${JSON.stringify(f)}`;
+
+/** Puts a lamp at a position; its light source follows. */
+function placeFixture(view: FixtureView, x: number, y: number, z: number) {
+  view.group.position.set(x, y, z);
+  view.source.copy(view.group.position).add(view.sourceDelta);
+}
 
 /** The area framed when there is nothing to frame yet: 10 x 10 m around the origin. */
 export function defaultBounds() {
@@ -76,13 +89,12 @@ export class LayoutView {
   sync(next: HomeLayout): SyncResult {
     this.layout = next;
     let structure = false;
-    const rooms = next.rooms ?? [];
-    const walls = next.walls ?? [];
+    const { rooms, walls } = next;
 
     const floorsKey = JSON.stringify(rooms);
     if (floorsKey !== this.floorsKey) {
       this.drop(this.floors);
-      this.floors = buildFloors({ ...next, rooms });
+      this.floors = buildFloors(rooms);
       this.root.add(this.floors);
       this.floorsKey = floorsKey;
       structure = true;
@@ -121,7 +133,7 @@ export class LayoutView {
 
     // Furniture: a piece whose kind and size are unchanged is only moved, never rebuilt.
     const seen = new Set<string>();
-    for (const f of next.furniture ?? []) {
+    for (const f of next.furniture) {
       if (seen.has(f.id)) continue;
       seen.add(f.id);
       const shape = JSON.stringify([f.kind, f.size ?? null]);
@@ -154,28 +166,27 @@ export class LayoutView {
     const changedFixtures = new Set<string>();
     const seenF = new Set<string>();
     let removedFixture = false;
-    (next.fixtures ?? []).forEach((f) => {
+    next.fixtures.forEach((f) => {
       if (seenF.has(f.id)) return;
       const withLight = seenF.size < this.maxLights;
       seenF.add(f.id);
-      const json = `${withLight ? 1 : 0}${ceiling}${JSON.stringify(f)}`;
+      const key = fixtureKey(f, withLight, ceiling);
       const e = this.fixtureEntries.get(f.id);
-      if (e && e.json === json) return;
+      if (e && e.key === key) return;
       changedFixtures.add(f.id);
       // Everything that shapes the lamp (type, height, rotation, tilt, length, arms, heads, shade)
       // is in the key: a change to any of them rebuilds it; a move or a relink does not.
       const shape = fixtureShapeKey(f, withLight, ceiling);
       if (e && e.shape === shape) {
         e.view.fixture = f;
-        e.view.group.position.set(f.position[0], f.position[1], f.position[2]);
-        e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
-        e.json = json;
+        placeFixture(e.view, f.position[0], f.position[1], f.position[2]);
+        e.key = key;
         return;
       }
       if (e) this.drop(e.view.group);
       const view = buildFixture(f, withLight, ceiling);
       this.root.add(view.group);
-      this.fixtureEntries.set(f.id, { json, shape, view });
+      this.fixtureEntries.set(f.id, { key, withLight, ceiling, shape, view });
       this.fixtures.set(f.id, view);
     });
     for (const [id, e] of this.fixtureEntries) {
@@ -213,12 +224,10 @@ export class LayoutView {
     if (!obj || !Number.isFinite(x) || !Number.isFinite(z)) return false;
     const m = ref.kind === 'fixture' ? 0.15 : 0;
     const b = this.bounds;
-    obj.position.x = THREE.MathUtils.clamp(x, b.min.x + m, b.max.x - m);
-    obj.position.z = THREE.MathUtils.clamp(z, b.min.z + m, b.max.z - m);
-    if (ref.kind === 'fixture') {
-      const v = this.fixtureEntries.get(ref.id)!.view;
-      v.source.copy(obj.position).add(v.sourceDelta);
-    }
+    const px = THREE.MathUtils.clamp(x, b.min.x + m, b.max.x - m);
+    const pz = THREE.MathUtils.clamp(z, b.min.z + m, b.max.z - m);
+    if (ref.kind === 'fixture') placeFixture(this.fixtureEntries.get(ref.id)!.view, px, obj.position.y, pz);
+    else { obj.position.x = px; obj.position.z = pz; }
     return true;
   }
 
@@ -239,7 +248,7 @@ export class LayoutView {
     }
     // Plan fields are whole centimetres: keep x/z on that grid, the height exactly as it was.
     const position: [number, number, number] = [round2(p.x), stored[1], round2(p.z)];
-    const room = (this.layout.rooms ?? []).find((r) => r.polygon?.length >= 3 && pointInPolygon([position[0], position[2]], r.polygon));
+    const room = this.layout.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon([position[0], position[2]], r.polygon));
     const roomId = room?.id ?? null;
     if (ref.kind === 'furniture') {
       const e = this.furniture.get(ref.id)!;
@@ -249,11 +258,9 @@ export class LayoutView {
     } else {
       const e = this.fixtureEntries.get(ref.id)!;
       const f: Fixture = { ...e.view.fixture, position, roomId: roomId ?? e.view.fixture.roomId };
-      const withLight = e.json.startsWith('1');
       e.view.fixture = f;
-      e.json = `${withLight ? 1 : 0}${JSON.stringify(f)}`;
-      e.view.group.position.set(...position);
-      e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
+      e.key = fixtureKey(f, e.withLight, e.ceiling);
+      placeFixture(e.view, ...position);
     }
     return { position, roomId };
   }
@@ -267,9 +274,7 @@ export class LayoutView {
     }
     const e = this.fixtureEntries.get(ref.id);
     if (!e) return;
-    const [x, y, z] = e.view.fixture.position;
-    e.view.group.position.set(x, y, z);
-    e.view.source.copy(e.view.group.position).add(e.view.sourceDelta);
+    placeFixture(e.view, ...e.view.fixture.position);
   }
 
   /** Outlines one item in the accent colour (null clears). Survives edits and rebuilds. */
@@ -280,10 +285,6 @@ export class LayoutView {
   }
 
   /** On: the roof blocks the sun (Live mode). Off: the open dollhouse the fixed moods light from above. */
-  get shadowRoof(): boolean {
-    return this.roofOn;
-  }
-
   set shadowRoof(on: boolean) {
     this.roofOn = on;
     if (this.roof) this.roof.visible = on;
@@ -293,7 +294,7 @@ export class LayoutView {
     return this.selected;
   }
 
-  /** The outline currently drawn (tests, and the engine's frame accounting). */
+  /** The outline currently drawn. Tests only. */
   get outlineObject(): THREE.Object3D | null {
     return this.outline;
   }
