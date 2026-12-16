@@ -825,12 +825,15 @@ export function PlanCanvas(p: Props) {
   const placedLabels: Rect[] = [];
   const dimBoxes = dims.flatMap((d) => (d ? [d.box] : []));
   const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
+  const rugBoxes = furnitureBoxes(layout.furniture.filter((f) => f.kind === 'rug'), view, furnitureSize, true);
+  // Phones show the area only in the panel (app.css hides it there too).
+  const labelLines: 1 | 2 = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches ? 1 : 2;
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
     const half = Math.max(r.name.length * 3.9, 34) + 4;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles, furniture: furnitureBoxes(layout.furniture, view, furnitureSize, true) });
+    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles, furniture: furnBoxes, rugs: rugBoxes }, labelLines);
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }

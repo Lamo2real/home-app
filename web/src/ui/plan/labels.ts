@@ -56,16 +56,26 @@ export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks
 export type LabelSpot = { at: Point; lines: 1 | 2 };
 
 /**
- * Where a room's label goes, best first: name and area clear of everything; then clear of lamps and
- * other names (a wall length gives way); then the name alone; then the name alone running over the
- * room's walls (a room narrower than its name); last, the centre with the name alone.
+ * Where a room's label goes, best first: name and area on empty floor (clear of furniture and rugs,
+ * then of the standing furniture alone), clear of everything else; then clear of lamps and other
+ * names (a wall length gives way); then the name alone in the same order; then the name alone
+ * running over the room's walls (a room narrower than its name); last, the centre with the name
+ * alone. `maxLines` 1 never offers the area line (phones show it only in the panel).
  */
-export function placeLabel(centre: Point, half: number, poly: Point[], blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[]; furniture?: Rect[] }): LabelSpot {
-  const hard = { rects: blocks.labels, circles: blocks.circles };
-  const all = { rects: [...blocks.dims, ...blocks.labels], circles: blocks.circles };
-  // Empty floor first: clear of the furniture too, when the room has such a spot.
-  const floor = blocks.furniture?.length ? [{ rects: [...all.rects, ...blocks.furniture], circles: blocks.circles }] : [];
-  const tries: [typeof hard, 1 | 2][] = [...floor.map((f) => [f, 2] as [typeof hard, 2]), [all, 2], ...floor.map((f) => [f, 1] as [typeof hard, 1]), [hard, 2], [all, 1], [hard, 1]];
+export function placeLabel(
+  centre: Point, half: number, poly: Point[],
+  blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[]; furniture?: Rect[]; rugs?: Rect[] },
+  maxLines: 1 | 2 = 2,
+): LabelSpot {
+  type Blocks = { rects: Rect[]; circles: Circle[] };
+  const hard: Blocks = { rects: blocks.labels, circles: blocks.circles };
+  const all: Blocks = { rects: [...blocks.dims, ...blocks.labels], circles: blocks.circles };
+  const standing = blocks.furniture ?? [], rugs = blocks.rugs ?? [];
+  const floor: Blocks[] = [];
+  if (standing.length || rugs.length) floor.push({ rects: [...all.rects, ...standing, ...rugs], circles: blocks.circles });
+  if (standing.length && rugs.length) floor.push({ rects: [...all.rects, ...standing], circles: blocks.circles });
+  const order = (lines: 1 | 2): [Blocks, 1 | 2][] => [...floor.map((f): [Blocks, 1 | 2] => [f, lines]), [all, lines]];
+  const tries: [Blocks, 1 | 2][] = maxLines === 2 ? [...order(2), ...order(1), [hard, 2], [hard, 1]] : [...order(1), [hard, 1]];
   for (const [b, lines] of tries) {
     const at = findLabelSpot(centre, half, poly, b, lines);
     if (at) return { at, lines };
