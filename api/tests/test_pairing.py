@@ -349,8 +349,9 @@ def test_tour_validation(svc: Services) -> None:
     bad_room = tour_body()
     bad_room["tour"][0]["roomId"] = "nope"
     assert post(bad_room)[0] == 400
-    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(21)]}
-    assert post(too_many)[0] == 400  # 420 photos > 400
+    per_scan = limits.PHOTOS_PER_SCAN // PLANNED_SHOTS_PER_ROOM
+    too_many = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * 20} for _ in range(per_scan + 1)]}
+    assert post(too_many)[0] == 400  # 1020 photos > 1000
     one_room = {**tour_body(), "tour": [{"roomId": "r1", "shots": [shot()] * (PLANNED_SHOTS_PER_ROOM + 1)}]}
     assert post(one_room)[0] == 400  # 21 planned shots in one room
     kinds = {**tour_body(), "tour": [{"roomId": "r1", "shots": [{**shot(), "kind": k} for k in ("closeup", "wall")]}]}
