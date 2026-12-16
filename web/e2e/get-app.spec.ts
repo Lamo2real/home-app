@@ -1,15 +1,11 @@
-import { expect, test, type Page } from './test';
-import { mkdirSync } from 'node:fs';
+import { expect, test, type Page, type TestInfo } from './test';
+import { isPhone, SHOTS } from './helpers';
 
 /** Get the app (docs/INSTALL-AND-SETTINGS.md §1). Screenshots for review in web/review. */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
-
-const phone = (name: string) => name.startsWith('iphone');
 
 /** The tile this browser should light up: the phone project is an iPhone; desktops run on the host. */
-function expected(project: string): { device: string; line: RegExp; label: string } {
-  if (phone(project)) return { device: 'ios', line: /Your iPhone · Safari/, label: 'iPhone' };
+function expected(info: TestInfo): { device: string; line: RegExp; label: string } {
+  if (isPhone(info)) return { device: 'ios', line: /Your iPhone · Safari/, label: 'iPhone' };
   if (process.platform === 'win32') return { device: 'windows', line: /Your Windows computer · Chrome/, label: 'Windows' };
   if (process.platform === 'linux') return { device: 'linux', line: /Your Linux computer · Chrome/, label: 'Linux' };
   return { device: 'mac', line: /Your Mac · Chrome/, label: 'Mac' };
@@ -38,7 +34,7 @@ async function offerInstall(page: Page, outcome: 'accepted' | 'dismissed') {
 }
 
 test('This device is highlighted and matches the device; other devices have steps', async ({ page }, info) => {
-  const want = expected(info.project.name);
+  const want = expected(info);
   await openGetApp(page);
   const card = page.getByTestId('getapp-this');
   await expect(card).toContainText(want.line);
@@ -51,7 +47,7 @@ test('This device is highlighted and matches the device; other devices have step
   await expect(page.locator(`.getapp-tile[data-device="${want.device}"]`)).toHaveAttribute('data-current', 'true');
   await expect(page.locator(`.getapp-tile[data-device="${want.device}"]`)).toContainText('This one');
 
-  if (phone(info.project.name)) {
+  if (isPhone(info)) {
     // iPhone: the 3 picture steps, Share → Add to Home Screen → Add. The tab bar keeps its 5 tabs.
     await expect(card.locator('.getapp-step')).toHaveCount(3);
     await expect(card).toContainText('Add to Home Screen');
@@ -67,7 +63,7 @@ test('This device is highlighted and matches the device; other devices have step
   }
 
   // Each tile opens its steps.
-  const other = phone(info.project.name) ? 'windows' : 'ios';
+  const other = isPhone(info) ? 'windows' : 'ios';
   await page.locator(`.getapp-tile[data-device="${other}"]`).click();
   await expect(page.locator(`.getapp-tile[data-device="${other}"]`)).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId(`getapp-steps-${other}`)).toBeVisible();
@@ -82,7 +78,7 @@ test('This device is highlighted and matches the device; other devices have step
 });
 
 test('the browser install dialog (Windows): a quiet second way next to the download', async ({ page }, info) => {
-  test.skip(phone(info.project.name), 'iPhone installs from the Share menu; there is no install dialog');
+  test.skip(isPhone(info), 'iPhone installs from the Share menu; there is no install dialog');
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', configurable: true });
     Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: 'Windows', mobile: false, brands: [{ brand: 'Google Chrome', version: '131' }] }), configurable: true });
@@ -120,7 +116,7 @@ test('appinstalled hides the offer; a quiet note shows once', async ({ page }, i
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   expect(await page.evaluate(() => localStorage.getItem('lumen.installed'))).toBe('1');
-  if (!phone(info.project.name)) {
+  if (!isPhone(info)) {
     await expect(page.locator('.side-getapp')).toHaveCount(0);
     await expect(page.locator('.side-installed')).toHaveText('Lumen is installed. Open it from your desktop.');
     await page.screenshot({ path: `${SHOTS}/getapp-${info.project.name}-installed-note.png` });

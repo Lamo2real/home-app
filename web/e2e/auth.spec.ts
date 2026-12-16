@@ -1,8 +1,5 @@
 import { expect, test, type Page } from './test';
-import { mkdirSync } from 'node:fs';
-
-const SHOTS = '../review';
-mkdirSync(SHOTS, { recursive: true });
+import { SHOTS } from './helpers';
 
 const idToken = `x.${Buffer.from(JSON.stringify({ email: 'me@example.com' })).toString('base64url')}.y`;
 

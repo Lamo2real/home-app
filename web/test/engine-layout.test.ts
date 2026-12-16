@@ -343,6 +343,18 @@ describe('engine drag', () => {
     expect(v.fixtures.get('c1')!.fixture.roomId).toBe('b');
   });
 
+  it('a dropped lamp is not changed again when the layout comes back with it in its new place', () => {
+    const l = base();
+    const v = new LayoutView(l, 16);
+    const ref = { kind: 'fixture', id: 'c1' } as const;
+    v.moveTo(ref, 5, 1);
+    const done = v.commit(ref)!;
+    const saved = { ...l, fixtures: l.fixtures.map((f) => (f.id === 'c1' ? { ...f, position: done.position, roomId: done.roomId! } : f)) };
+    const r = v.sync(saved);
+    expect(r.fixtures.size).toBe(0);
+    expect(r.changed).toBe(false);
+  });
+
   it('dropped outside every room keeps the old room in the model and reports null', () => {
     const l = base();
     l.walls = [{ a: [-5, -5], b: [12, -5] }, { a: [12, -5], b: [12, 8] }];

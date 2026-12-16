@@ -12,7 +12,8 @@ import {
 import {
   cleanSite, cleanSky, liveActive, liveSelected, readSkyPref, rebaseLayout, SKY_PREF_KEY, SKY_RETRY_MS, skyKey, Store, withCleanSite,
 } from '../src/state/store';
-import { FakeHue, deferred } from './fake-provider';
+import { FakeHue, deferred, memoryStorage } from './fake-provider';
+import { storedDemo } from './helpers';
 
 const STOCKHOLM: Site = { lat: 59.3293, lon: 18.0686, northDeg: 180 };
 const sky = (over: Partial<SkyResponse> = {}): SkyResponse => ({
@@ -22,17 +23,6 @@ const sky = (over: Partial<SkyResponse> = {}): SkyResponse => ({
 const MIDDAY = new Date('2026-06-21T11:00:00Z');
 const NIGHT = new Date('2026-12-10T21:00:00Z');
 const opts = { locale: 'en-GB', timeZone: 'Europe/Stockholm' };
-
-function fakeStorage() {
-  const m = new Map<string, string>();
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => { m.set(k, String(v)); },
-    removeItem: (k: string) => { m.delete(k); },
-    clear: () => m.clear(),
-    map: m,
-  };
-}
 
 // ---------------------------------------------------------------------------------------------
 
@@ -336,17 +326,17 @@ describe('providers: GET /api/sky', () => {
 // ---------------------------------------------------------------------------------------------
 
 describe('store: Live clocks', () => {
-  let storage: ReturnType<typeof fakeStorage>;
+  let storage: ReturnType<typeof memoryStorage>;
   beforeEach(() => {
     vi.useFakeTimers({ now: MIDDAY });
-    storage = fakeStorage();
+    storage = memoryStorage();
     vi.stubGlobal('localStorage', storage);
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   async function hue(site: Site | null = STOCKHOLM) {
     const p = new FakeHue();
-    p.stored = { ...(structuredClone(demoLayout) as HomeLayout), version: 1, placeholder: false, ...(site ? { site } : {}) };
+    p.stored = storedDemo(site);
     const s = new Store(p);
     await s.boot();
     await vi.advanceTimersByTimeAsync(0);

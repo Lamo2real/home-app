@@ -1,19 +1,5 @@
-import { expect, test, type Page, type TestInfo } from './test';
-import { mkdirSync } from 'node:fs';
-
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
-
-const isPhone = (info: TestInfo) => info.project.name.startsWith('iphone');
-
-const layout = (page: Page) => page.evaluate(() => window.__lumenStore!.get().layout);
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  return errors;
-}
+import { expect, test, type Page } from './test';
+import { isPhone, layout, openPanel, openPlan, settled, SHOTS, stopsMoving, tabs, tool, watchErrors } from './helpers';
 
 /** The part of the canvas no toolbar or sheet covers, in page pixels. */
 async function freeArea(page: Page) {
@@ -26,15 +12,6 @@ async function freeArea(page: Page) {
   return { left: canvas.x + 30, right: canvas.x + canvas.width - 30, top, bottom, cx: canvas.x + canvas.width / 2, cy: (top + bottom) / 2 };
 }
 
-async function openPanel(page: Page) {
-  const expand = page.getByRole('button', { name: 'Expand the inspector' });
-  if (await expand.isVisible()) await expand.click({ timeout: 5000 }).catch(() => {}); // the sheet may open by itself first
-}
-
-async function tool(page: Page, name: string) {
-  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name, exact: true }).click();
-}
-
 async function emptyPlan(page: Page) {
   await page.keyboard.press('Escape');
   await openPanel(page);
@@ -45,15 +22,11 @@ async function emptyPlan(page: Page) {
   await expect.poll(async () => (await layout(page)).walls.length).toBe(0);
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/plan?demo=1');
-  await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
-});
+test.beforeEach(async ({ page }) => { await openPlan(page); });
 
 test('the Plan tab sits between Rooms and Scenes and shows the sample home', async ({ page }, info) => {
   const errors = watchErrors(page);
-  const nav = isPhone(info) ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav');
+  const nav = tabs(page, isPhone(info));
   const names = await nav.getByRole('button').allInnerTexts();
   expect(names.map((n) => n.trim())).toEqual(['Home', 'Rooms', 'Plan', 'Scenes', 'Settings']);
   await expect(nav.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
@@ -161,7 +134,7 @@ test('add furniture from the catalogue, set exact size and rotation, drag it, un
   await page.getByRole('button', { name: 'Delete this piece' }).click();
   await expect.poll(async () => (await layout(page)).furniture.some((f) => f.id === added.id)).toBe(false);
   await page.locator('.plan-svg').focus();
-  await page.keyboard.press(info.project.name.startsWith('iphone') ? 'Meta+z' : 'ControlOrMeta+z');
+  await page.keyboard.press(isPhone(info) ? 'Meta+z' : 'ControlOrMeta+z');
   await expect.poll(async () => (await layout(page)).furniture.some((f) => f.id === added.id)).toBe(true);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect.poll(async () => (await layout(page)).furniture.some((f) => f.id === added.id)).toBe(false);
@@ -252,7 +225,7 @@ test('phone: the inspector is a bottom sheet inside the screen; desktop: a colum
   const panel = page.locator('.plan-panel');
   await expect(panel.getByLabel('Width', { exact: true })).toBeVisible();
   const vp = page.viewportSize()!;
-  await page.waitForTimeout(450); // the sheet slides up
+  await stopsMoving(panel); // the sheet slides up
   const box = (await panel.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -283,7 +256,7 @@ test('tapping furniture while arranging in 3D opens its sizes there, and Open in
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
-  await page.waitForTimeout(600);
+  await settled(page);
   // Find a spot on the canvas where the engine has a piece of furniture and nothing covers it.
   const spot = await page.evaluate(() => {
     const canvas = document.querySelector('.canvas-host canvas')!;
@@ -352,7 +325,7 @@ test('selecting an element already in view keeps the plan still', async ({ page 
   const before = (await plan())!;
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'wall', index: 1 }));
   await expect(page.getByLabel('Length', { exact: true })).toBeVisible();
-  await page.waitForTimeout(250);
+  await stopsMoving(page.locator('[data-hit="room"]').first());
   const after = (await plan())!;
   // Desktop: nothing moves. Phone: at most what the sheet covers.
   expect(Math.abs(after.x - before.x)).toBeLessThan(1);
@@ -411,7 +384,7 @@ test('a door is made wider by dragging its square end; − and + change it 1 cm 
   await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'opening', wall: 4, index: 0 }));
   const end = page.locator('[data-hit="oend"][data-side="end"]');
   await expect(end).toHaveCount(1);
-  await page.waitForTimeout(500); // the phone's sheet opens and the plan settles above it
+  await stopsMoving(end); // the phone's sheet opens and the plan settles above it
   const before = (await layout(page)).walls[4]!.openings![0]!;
   const startEdge = before.at - before.width / 2;
   const box = (await end.boundingBox())!;

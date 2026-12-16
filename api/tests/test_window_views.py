@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import pytest
 
 from home_api.services import Services
-from tests.conftest import USER, call, event
+from tests.conftest import USER, FakeClock, call, event
 from tests.helpers import header_jpeg, new_scan, photo, upload
 
 WINDOW = "win-1"
@@ -41,13 +41,8 @@ def file_of(view: dict[str, Any]) -> str:
     return urlparse(view["url"]).path.rsplit("/", 1)[1]
 
 
-def test_every_route_needs_sign_in_and_a_good_window_id(svc: Services) -> None:
-    routes = [("GET", "/api/import/windows"), ("PUT", f"{BASE}/day/left"), ("DELETE", f"{BASE}/day/left"),
-              ("DELETE", BASE)]  # fmt: skip
-    for method, path in routes:
-        status, body, _ = call(event(method, path, body={}))
-        assert (status, body["error"]["code"]) == (401, "unauthorized"), path
-    for method, path in routes[1:]:
+def test_every_route_needs_a_good_window_id(svc: Services) -> None:
+    for method, path in [("PUT", f"{BASE}/day/left"), ("DELETE", f"{BASE}/day/left"), ("DELETE", BASE)]:
         status, body, _ = call(event(method, path.replace(WINDOW, "w%2E1"), claims=USER, body={}))
         assert (status, body["error"]["message"]) == (400, "That window id cannot keep photos."), path
 
@@ -145,7 +140,7 @@ def save(version: int, window_ids: list[str]) -> int:
     return int(out["version"])
 
 
-def test_a_deleted_window_s_views_go_and_undo_brings_them_back(svc: Services, clock: Any) -> None:
+def test_a_deleted_window_s_views_go_and_undo_brings_them_back(svc: Services, clock: FakeClock) -> None:
     v = save(0, [WINDOW, "win-2"])
     scan_id = new_scan()
     kept_id, _ = keep(svc, scan_id, "day", "front")

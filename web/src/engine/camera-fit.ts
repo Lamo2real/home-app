@@ -1,0 +1,85 @@
+/**
+ * Framing the dollhouse camera (CONTRACT.md §6 Engine API; docs/BUILDING.md "The fly-in"): how far back it stands so
+ * the home, or the whole building, is on screen and clear of the bars. Pure given a camera and the canvas size.
+ */
+import * as THREE from 'three';
+
+/** The dollhouse camera's vertical field of view, degrees. Walking widens it to WALK.fov. */
+export const BASE_FOV = 32;
+
+/** A camera spot and what it looks at. */
+export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
+
+/**
+ * Where the home has to fit, in canvas pixels: under the top bar and the sky row, above the scene bar,
+ * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable.
+ */
+export function fitInsets(w: number) {
+  const phone = w < 768;
+  const top = 12 + 48 + 8 + 48 + 8; // S1 + top bar + S6 + sky row + S6
+  const bottom = phone ? 12 + 48 + 8 : 12 + 60 + 8; // S9 + scene bar (chips on the phone) + S6
+  const m = 24;
+  return { l: m, r: m, t: top + m, b: bottom + m };
+}
+
+/** The eight corners of a box. */
+export function boxCorners(b: THREE.Box3): THREE.Vector3[] {
+  const pts: THREE.Vector3[] = [];
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(new THREE.Vector3(x, y, z));
+  return pts;
+}
+
+const fitCam = new THREE.PerspectiveCamera();
+const fitV = new THREE.Vector3();
+
+/**
+ * The smallest distance (not less than `base`) at which every point projects inside the free area of a `w` x `h`
+ * canvas, seen by `camera` (at BASE_FOV) from the given angles round `center`.
+ */
+export function fitDistance(
+  camera: THREE.PerspectiveCamera, w: number, h: number,
+  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[],
+): number {
+  if (!w || !h) return base;
+  const ins = fitInsets(w);
+  if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
+  fitCam.copy(camera);
+  fitCam.fov = BASE_FOV;
+  fitCam.updateProjectionMatrix();
+  const fits = (d: number) => {
+    fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
+    fitCam.lookAt(center);
+    fitCam.updateMatrixWorld();
+    for (const p of pts) {
+      fitV.copy(p).project(fitCam);
+      if (fitV.z > 1) return false;
+      const x = (fitV.x * 0.5 + 0.5) * w, y = (-fitV.y * 0.5 + 0.5) * h;
+      if (x < ins.l || x > w - ins.r || y < ins.t || y > h - ins.b) return false;
+    }
+    return true;
+  };
+  if (fits(base)) return base;
+  let lo = base, hi = base * 1.5;
+  for (let i = 0; i < 8 && !fits(hi); i++) { lo = hi; hi *= 1.5; }
+  if (!fits(hi)) return hi;
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+  return hi;
+}
+
+/** A first guess at a view of something `span` metres across round `center`, for a screen of this aspect. */
+export function viewFor(aspect: number, center: THREE.Vector3, span: number, polar: number, azimuth: number): CameraView {
+  const vfov = (BASE_FOV * Math.PI) / 180;
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(0.3, aspect));
+  const fit = Math.min(vfov, hfov);
+  const dist = (span * 0.55) / Math.tan(fit / 2) + 1.2;
+  const pos = new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center);
+  return { pos, target: center.clone() };
+}
+
+/** A room's bounding box in plan: its middle and its longer side, metres. */
+export function roomBox(polygon: readonly (readonly [number, number])[]) {
+  const xs = polygon.map((p) => p[0]);
+  const zs = polygon.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0, z1 - z0) };
+}

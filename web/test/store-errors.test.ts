@@ -1,8 +1,9 @@
 // When loading the home fails or Hue is busy (docs/HUE.md, CONTRACT.md §7 and v1.6): plain words, and polls that wait as long as the API asks.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '../src/providers/types';
-import { errorText, Store } from '../src/state/store';
+import { errorText } from '../src/state/store';
 import { FakeHue } from './fake-provider';
+import { bootStore } from './helpers';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -11,9 +12,7 @@ describe('when the home does not load', () => {
   it('says what is wrong in plain words, never a status number', async () => {
     const p = new FakeHue();
     p.onFetch = () => Promise.reject(new ProviderError('hue_unavailable', 'Hue answered 502.', 502));
-    const s = new Store(p);
-    s.setVisible(false);
-    await s.boot();
+    const s = await bootStore(p);
     expect(s.get().status).toBe('error');
     expect(s.get().message).toBe('Your Hue Bridge isn’t answering. Check it has power and internet, then try again.');
   });
@@ -32,9 +31,7 @@ describe('while Hue is busy', () => {
   async function busyStore(retryInSeconds: number) {
     const p = new FakeHue();
     p.home = { ...p.home, stale: true, retryInSeconds };
-    const s = new Store(p);
-    s.setVisible(false);
-    await s.boot();
+    const s = await bootStore(p);
     await s.refresh(); // a stale answer: the polls slow down
     s.setVisible(true);
     await vi.advanceTimersByTimeAsync(0);
