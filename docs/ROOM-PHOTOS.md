@@ -792,6 +792,12 @@ stay at most 20.
 All words above are the exact UI strings. Touch targets ≥ 48 px, the default arrow cursor everywhere, Droplet
 on success and Step down on error, as docs/SOUNDS-AND-CURSOR.md.
 
+### From inside the room (walking)
+
+While walking (docs/WALK.md "Fix a wall from inside"), a tap on a wall opens a sheet with the kept photo nearest to
+your view (Replace), Add photo (kept with a `wall` shot from where you stood to the spot you tapped), See all photos
+and Read the room again. It uses the same keeper, routes and limits as the photos page; no new endpoint.
+
 ## Privacy
 
 - Kept photos live only in the private import bucket (`rooms/`, `gone/`), are shown only through 15-minute

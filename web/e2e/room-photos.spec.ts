@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from './test';
-import { isPhone, roomPhotoStore, sounds, type StubLastRead } from './helpers';
+import { isPhone, roomPhotoStore, settled, sounds, type StubLastRead } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -171,7 +171,7 @@ async function takeWith(page: Page, info: TestInfo, button: Locator) {
     return;
   }
   await button.click();
-  const sheet = page.getByRole('dialog');
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Use my phone' }) });
   await expect(sheet.getByRole('button', { name: 'Use my phone' })).toBeVisible();
   await sheet.locator('input[type=file]').setInputFiles(file);
 }
@@ -481,5 +481,50 @@ test('the review asks for a photo: take it there, read the room again, and the n
   expect(w.kept.photoIds('bedroom')).toHaveLength(4);
   await expect(page.getByTestId('missing-photos')).toHaveCount(0);
   await expect(page.getByTestId('wall-check')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('walking: tap a wall, replace the photo nearest to your view, add one of this wall, and read the room again', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const w = await deployed(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready' && (window.__lumen?.frames() ?? 0) > 0);
+  expect(await page.evaluate(() => window.__lumen!.house!.walk('bedroom'))).toBe(true);
+  await settled(page);
+  // In the bedroom, facing its east wall (the wardrobe stands against the west one).
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.5, 1.4], -Math.PI / 2, 0));
+  await settled(page);
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  const p = { x: host.x + host.width / 2, y: host.y + host.height / 2 };
+  if (isPhone(info)) {
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('.stage canvas')!;
+      const at = { clientX: x, clientY: y, pointerId: 8, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true };
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at));
+    }, p);
+  } else await page.mouse.click(p.x, p.y);
+  const sheet = page.getByTestId('wall-sheet');
+  await expect(sheet.getByRole('heading', { name: 'This wall · Bedroom' })).toBeVisible();
+  // Photo 2 (from the far corner, aimed at the corner of this wall) is the nearest to where you look.
+  const replace = sheet.locator('[aria-label="Replace photo 2"]');
+  await expect(replace).toBeVisible();
+  await expect(sheet.getByTestId('wall-read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–5 a room read.");
+  await shot(page, info, 'walk-wall');
+  const before = w.kept.rooms.get('bedroom')!.photos.map((x) => x.id);
+  await takeWith(page, info, replace);
+  await expect.poll(() => w.kept.calls.find((c) => c.method === 'PUT' && c.slotId)?.slotId).toBe(before[1]);
+  // Add one of this wall: kept with where you stood and the spot you tapped.
+  await takeWith(page, info, sheet.locator(':is(button, label)', { hasText: /^\s*Add photo$/ }));
+  await expect.poll(() => w.kept.calls.filter((c) => c.method === 'POST').length).toBe(1);
+  const added = w.kept.calls.find((c) => c.method === 'POST')!.photos![0]!;
+  expect(added.source).toBe('added');
+  expect(added.shot).toMatchObject({ kind: 'wall', stand: [-2.5, 1.4] });
+  expect(added.shot!.look![0]).toBeCloseTo(-1.26, 2);
+  expect(w.kept.rooms.get('bedroom')!.photos).toHaveLength(4);
+  await sheet.getByRole('button', { name: 'Read the room again' }).click();
+  await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
+  expect(w.reads).toHaveLength(1);
   expect(errors).toEqual([]);
 });

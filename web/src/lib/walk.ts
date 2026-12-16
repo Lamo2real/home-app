@@ -25,8 +25,15 @@ export const WALK = {
   turn: 1.8,
   /** Looking up or down stops this far from level. */
   pitchMax: (80 * Math.PI) / 180,
-  /** Radians the view turns per screen pixel of mouse or finger. */
+  /** Radians the view turns per screen pixel of a drag (mouse or finger). */
   lookPerPx: 0.0032,
+  /** Radians per pixel when the mouse just moves, no button held: half a drag's, so the lamp you reach for meets the arrow. */
+  hoverPerPx: 0.0016,
+  /** With the mouse near an edge of the view it keeps turning: the band along each edge, a share of the width or height. */
+  edgeBand: 0.12,
+  /** Radians per second with the mouse right at the left or right edge, and at the top or bottom edge. */
+  edgeTurn: 2.2,
+  edgePitch: 1.1,
   /** Vertical field of view while walking, degrees. */
   fov: 70,
   /** Furniture lower than this is walked over (a rug). */
@@ -278,3 +285,18 @@ export function keysInput(keys: ReadonlySet<string>): WalkInput {
 
 /** The keys walking reads (so the page doesn't scroll on the arrows, and nothing else is taken). */
 export const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+
+/**
+ * How fast the view keeps turning with the mouse resting at (x, y) in a w × h view, radians per second: nothing away
+ * from the edges, growing evenly across the band to the full speed at the edge. At the left edge yaw is positive
+ * (turns left), at the top pitch is positive (looks up). Outside the view, nothing.
+ */
+export function edgeLook(x: number, y: number, w: number, h: number): { yaw: number; pitch: number } {
+  if (![x, y, w, h].every(finite) || w <= 0 || h <= 0 || x < 0 || y < 0 || x > w || y > h) return { yaw: 0, pitch: 0 };
+  const ramp = (at: number, size: number) => {
+    const band = Math.min(size / 3, Math.max(48, size * WALK.edgeBand));
+    const k = Math.max(0, (band - Math.min(at, size - at)) / band);
+    return k && (at < size / 2 ? k : -k);
+  };
+  return { yaw: ramp(x, w) * WALK.edgeTurn, pitch: ramp(y, h) * WALK.edgePitch };
+}

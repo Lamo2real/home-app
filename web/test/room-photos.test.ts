@@ -4,10 +4,10 @@ import demo from '../src/engine/demo-layout.json';
 import { roomHasFill } from '../src/lib/import-merge';
 import { createImportApi, importErrorText, type ImportInfo, type RoomLastRead, type RoomPhoto, type RoomPhotos } from '../src/lib/layoutImport';
 import {
-  askAnswered, cachedRoomPhotos, confidenceWords, forgetRoomPhotos, keepForAsk, keepFromTour, newSinceRead, partialReadWords, photosLine, photosRoomId, photosUrl,
+  askAnswered, cachedRoomPhotos, confidenceWords, forgetRoomPhotos, keepForAsk, keepFromTour, nearestPhoto, newSinceRead, partialReadWords, photosLine, photosRoomId, photosUrl,
   readState, rememberRoomPhotos, resetRoomPhotosForTests, roomPhotoCount, roomPhotosSupported, timeAgo, unreadByLastRead,
 } from '../src/lib/room-photos';
-import type { Shot } from '../src/lib/shot-planner';
+import { walkWallShot, WALK_WALL_TEXT, type Shot } from '../src/lib/shot-planner';
 
 const photo = (id: string, over: Partial<RoomPhoto> = {}): RoomPhoto => ({
   id, url: `https://b/${id}.jpg`, thumbUrl: `https://b/${id}.t.jpg`, widthPx: 2048, heightPx: 1536, bytes: 400_000,
@@ -156,5 +156,30 @@ describe('room photos (docs/ROOM-PHOTOS.md)', () => {
       .toBe('Someone else is changing these photos. Try again.');
     expect(importErrorText({ code: 'no_photos' })).toBe('This room has no photos yet. Take some first.');
     expect(importErrorText({ code: 'not_jpeg' })).toBe('That photo could not be used. Take it again.');
+  });
+});
+
+describe('the photo nearest to where you look (docs/WALK.md "Fix a wall from inside")', () => {
+  const wall = { a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.12 }; // the north wall of a 4 × 3 room
+  const aimed = (id: string, stand: [number, number], look: [number, number]) =>
+    photo(id, { shot: { kind: 'wall', stand, look, text: 'A photo.' } });
+  const across = aimed('across', [2, 2.6], [2, 0.05]); // from the far wall, straight at it
+  const corner = aimed('corner', [3.6, 2.6], [0.3, 0.1]); // at the north-west corner, on this wall
+  const south = aimed('south', [2, 0.5], [2, 2.9]); // the other way, at the south wall
+
+  it('picks the photo of this wall that turns least from your view', () => {
+    expect(nearestPhoto([south, corner, across], wall, [2, 1.5], [2, 0])?.id).toBe('across');
+    expect(nearestPhoto([south, corner, across], wall, [3, 2], [0.5, 0])?.id).toBe('corner');
+  });
+  it('takes a photo of another wall only when none shows this one, and never one it cannot place', () => {
+    const added = photo('added', { source: 'added' });
+    const middle = photo('middle', { shot: { kind: 'extra', stand: [2, 1.5], look: [2, 1.5], text: 'A photo.' } });
+    expect(nearestPhoto([added, middle, south], wall, [2, 1.5], [2, 0])?.id).toBe('south');
+    expect(nearestPhoto([added, middle], wall, [2, 1.5], [2, 0])).toBeNull();
+    expect(nearestPhoto([across], wall, [2, 0], [2, 0])).toBeNull();
+  });
+  it('a photo added from the walk is aimed at the spot you tapped, from where you stood', () => {
+    expect(walkWallShot([2, 1.5], [2, 0.06])).toEqual({ kind: 'wall', stand: [2, 1.5], look: [2, 0.06], text: WALK_WALL_TEXT });
+    expect(WALK_WALL_TEXT.length).toBeLessThanOrEqual(200);
   });
 });

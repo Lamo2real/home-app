@@ -57,6 +57,22 @@ async function walkUntil(page: Page, done: (s: Spot) => boolean, code = 'KeyW') 
   }
 }
 
+/** One tap or click at a screen point: on a phone a finger, in one go (WebKit has no touch through CDP). */
+async function tap(page: Page, p: { x: number; y: number }, phone: boolean) {
+  if (!phone) { await page.mouse.click(p.x, p.y); return; }
+  await page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('.stage canvas')!;
+    const at = { clientX: x, clientY: y, pointerId: 8, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+    canvas.dispatchEvent(new PointerEvent('pointerup', at));
+  }, p);
+}
+
+async function middle(page: Page) {
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  return { x: host.x + host.width / 2, y: host.y + host.height / 2, host };
+}
+
 async function hold(page: Page, code: string, ms: number) {
   await page.evaluate(async ([c, t]) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c }));
@@ -238,4 +254,70 @@ test('the welcome card steps aside while you walk, and comes back when you leave
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: 'Leave and see the whole room' }).click();
   await expect(card).toBeVisible();
+});
+
+test('a computer looks round by just moving the mouse; near an edge it keeps turning; off the view it stops', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the mouse is the computer’s');
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  const { x, y, host } = await middle(page);
+  const s0 = (await spot(page))!;
+  await page.mouse.move(x, y); // the first move over the view only says where the mouse is
+  expect((await spot(page))!.yaw).toBe(s0.yaw);
+  await page.mouse.move(x + 100, y - 50); // no button held: right turns right, up looks up
+  const s1 = (await spot(page))!;
+  expect(s1.yaw).toBeCloseTo(s0.yaw - 100 * 0.0016, 5);
+  expect(s1.pitch).toBeCloseTo(s0.pitch + 50 * 0.0016, 5);
+  // Resting by the right edge: it turns on and on, a whole turn if you wait.
+  await page.mouse.move(host.x + host.width - 6, y - 50);
+  const s2 = (await spot(page))!;
+  await expect.poll(async () => (await spot(page))!.yaw, { timeout: 30_000, intervals: [100] }).toBeLessThan(s2.yaw - 0.3);
+  // Out of the view, onto the top bar: it stops, and nothing more is drawn.
+  await page.getByRole('button', { name: 'Leave and see the whole room' }).hover();
+  await settled(page); // quiet: no frame booked, so nothing turns
+  expect(await page.evaluate(() => window.__lumen!.house!.drawing)).toBe(false);
+  // The arrow stays the arrow: no pointer lock, no cursor of its own.
+  expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
+  expect(await page.locator('.stage canvas').evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
+});
+
+test('tap a wall from inside: type the length you measured corner to corner, and undo it; photos say they need sign-in', async ({ page }, info) => {
+  const phone = isPhone(info);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  // Stand in the living room's north-east part, facing the solid stretch of the west wall (no window there).
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-3, -3], Math.PI / 2, 0));
+  await settled(page);
+  await tap(page, await middle(page), phone);
+  const sheet = page.getByTestId('wall-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'This wall · Living room' })).toBeVisible();
+  if (!phone) {
+    // The sheet has the mouse: reaching for it across the view (and its edge) turns nothing.
+    const yaw = (await spot(page))!.yaw;
+    const box = (await sheet.boundingBox())!;
+    const { x, y } = await middle(page);
+    await page.mouse.move(x, y);
+    await page.mouse.move(box.x - 4, y, { steps: 8 });
+    await page.mouse.move(box.x + 20, box.y + 20);
+    expect((await spot(page))!.yaw).toBe(yaw);
+  }
+  // 7.6 m between centre lines, less the 20 cm north wall's half and the 12 cm bedroom wall's half.
+  const length = sheet.getByRole('textbox', { name: 'Inside length' });
+  await expect(length).toHaveValue('444');
+  await expect(sheet.getByTestId('wall-photos-demo')).toHaveText('Photos need you to sign in. Here in the demo you can still measure the wall.');
+  await page.screenshot({ path: `review/walk-wall-${info.project.name}.png` });
+  // 450 cm: the far corner moves (the bedroom wall, 6 cm south); the near corner stays.
+  await length.fill('450');
+  await length.press('Enter');
+  await expect(length).toHaveValue('450');
+  const wall4 = () => page.evaluate(() => window.__lumenStore!.get().layout.walls[4]!.a[1]);
+  expect(await wall4()).toBeCloseTo(0.86, 6);
+  expect(await page.evaluate(() => window.__lumenStore!.get().layout.walls[0]!.a)).toEqual([-5.2, -3.8]);
+  await sheet.getByRole('button', { name: 'Undo' }).click();
+  await expect(length).toHaveValue('444');
+  expect(await wall4()).toBeCloseTo(0.8, 6);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('.walk-room')).toBeVisible(); // still walking
 });

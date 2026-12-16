@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { clampPitch, keysInput, roomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type P, type WalkInput, type WalkWorld } from '../lib/walk';
+import { clampPitch, edgeLook, keysInput, roomAt, startSpot, step, walkWorld, WALK, WALK_KEYS, pushOut, type P, type WalkInput, type WalkWorld } from '../lib/walk';
 import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import { LayoutView, type EngineRef } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
@@ -23,6 +23,11 @@ export type EngineEvents = {
   walk: { on: boolean; roomId: string | null };
   /** While walking: the lamp under the dot in the middle of the view. */
   aim: { fixtureId: string | null };
+  /**
+   * While walking: a tap or click on a wall (not on a lamp). `wallIndex` is its index in the layout's walls, `at`
+   * the plan point (metres) tapped on its face, `roomId` the room you stand in (null in a doorway).
+   */
+  wall: { roomId: string | null; wallIndex: number; at: [number, number] };
 };
 type Handler<K extends keyof EngineEvents> = (e: EngineEvents[K]) => void;
 
@@ -67,7 +72,7 @@ export type House = {
   leaveWalk(): void;
   /** The phone's stick: -1..1 forward and right; run when pushed all the way. */
   walkInput(input: WalkInput): void;
-  /** Turn the view by screen pixels, as a drag moves. */
+  /** Turn the view by screen pixels, as a drag moves. (A mouse moved with no button held turns it too, by half.) */
   look(dx: number, dy: number): void;
   readonly walking: boolean;
   /** Where you stand while walking (plan metres), which way you face, and the room; null when not walking. */
@@ -522,6 +527,8 @@ export async function createHouse(
     /** The room you are in now (null in a doorway), and the room the camera goes back to. */
     roomId: string | null; back: string | null;
     keys: Set<string>; stick: WalkInput; last: number; aim: string | null;
+    /** Where the mouse rests over the view (canvas pixels), no button held; null when it is not over it. */
+    hover: { x: number; y: number } | null;
   };
   let walkState: WalkState | null = null;
   let poseTween: { p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; f0: number; f1: number; t0: number; dur: number; done?: () => void } | null = null;
@@ -582,7 +589,7 @@ export async function createHouse(
     const s = startSpot(w, roomId, at ? floorAt(at.clientX, at.clientY) : null);
     if (!s) return false;
     const back = walkState?.back ?? roomId;
-    walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: roomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null };
+    walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: roomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
     fullWalls();
     if (ceiling) ceiling.visible = true;
@@ -624,11 +631,16 @@ export async function createHouse(
       run: k.run || !!ws.stick.run,
     };
     const turn = k.turn ?? 0;
-    const moving = Math.abs(input.forward) + Math.abs(input.right) > 1e-3 || turn !== 0;
+    // The mouse resting near an edge keeps turning; looking up or down stops at its limit, and so do the frames.
+    const edge = ws.hover ? edgeLook(ws.hover.x, ws.hover.y, canvas.clientWidth, canvas.clientHeight) : null;
+    const pitching = !!edge?.pitch && clampPitch(ws.pitch + Math.sign(edge.pitch) * 1e-3) !== ws.pitch;
+    const moving = Math.abs(input.forward) + Math.abs(input.right) > 1e-3 || turn !== 0 || !!edge?.yaw || pitching;
     if (moving) {
       const dt = ws.last ? (now - ws.last) / 1000 : 0;
       ws.last = now;
-      ws.yaw += turn * WALK.turn * Math.min(dt, 0.1);
+      const t = Math.min(dt, 0.1);
+      ws.yaw += (turn * WALK.turn + (edge?.yaw ?? 0)) * t;
+      if (pitching) ws.pitch = clampPitch(ws.pitch + edge!.pitch * t);
       ws.pos = step(ws.world, ws.pos, ws.yaw, input, dt);
       const room = roomAt(ws.world, ws.pos);
       if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
@@ -641,42 +653,45 @@ export async function createHouse(
     return moving;
   }
 
-  /** The first thing a ray meets, walls included: a lamp behind a wall is not under the dot. */
-  function firstTagged(): THREE.Object3D | null {
-    const hits = raycaster.intersectObjects(world.children, true);
-    for (const h of hits) {
-      if (!h.object.visible) continue;
-      let o: THREE.Object3D | null = h.object;
-      while (o && !o.userData?.kind) o = o.parent;
-      return o && o.userData.kind !== 'room' ? o : null;
-    }
-    return null;
-  }
+  type WalkHit = { kind: 'fixture'; id: string } | { kind: 'wall'; index: number; at: P };
 
-  function fixtureUnder(clientX?: number, clientY?: number): string | null {
+  /**
+   * While walking, the first thing under a screen point (the centre dot when none), within 12 m: a lamp, or a
+   * wall (a window in it too). A lamp behind a wall is not under it; furniture, floors and the ceiling are nothing.
+   */
+  function walkHit(clientX?: number, clientY?: number): WalkHit | null {
     camera.updateMatrixWorld(); // moved this frame and not drawn yet: aim from where it is now
     if (clientX === undefined || clientY === undefined) { ndc.set(0, 0); raycaster.setFromCamera(ndc, camera); }
     else toNdc(clientX, clientY);
     raycaster.far = 12;
-    const o = firstTagged();
+    const hits = raycaster.intersectObjects(world.children, true);
     raycaster.far = Infinity;
-    return o?.userData.kind === 'fixture' ? (o.userData.id as string) : null;
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      let o: THREE.Object3D | null = h.object;
+      while (o && !o.userData?.kind && !o.userData?.wall) o = o.parent;
+      if (o?.userData.kind === 'fixture') return { kind: 'fixture', id: o.userData.id as string };
+      if (o?.userData.wall) return { kind: 'wall', index: o.userData.index as number, at: [h.point.x, h.point.z] };
+      return null;
+    }
+    return null;
   }
 
   function updateAim() {
     const ws = walkState;
     if (!ws) return;
-    const id = fixtureUnder();
+    const hit = walkHit();
+    const id = hit?.kind === 'fixture' ? hit.id : null;
     if (id === ws.aim) return;
     ws.aim = id;
     emit('aim', { fixtureId: id });
   }
 
-  function look(dx: number, dy: number) {
+  function look(dx: number, dy: number, perPx: number = WALK.lookPerPx) {
     const ws = walkState;
     if (!ws || poseTween || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    ws.yaw -= dx * WALK.lookPerPx;
-    ws.pitch = clampPitch(ws.pitch - dy * WALK.lookPerPx);
+    ws.yaw -= dx * perPx;
+    ws.pitch = clampPitch(ws.pitch - dy * perPx);
     requestRender();
   }
 
@@ -710,7 +725,7 @@ export async function createHouse(
     if (e.key === 'Meta') { clearKeys(); return; }
     walkState?.keys.delete(e.code);
   };
-  const clearKeys = () => { if (walkState) { walkState.keys.clear(); walkState.stick = { forward: 0, right: 0 }; } };
+  const clearKeys = () => { if (walkState) { walkState.keys.clear(); walkState.stick = { forward: 0, right: 0 }; walkState.hover = null; } };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', clearKeys);
@@ -877,6 +892,7 @@ export async function createHouse(
       // Walking: a drag looks around, a tap turns a lamp on or off. Any finger: the other thumb may be
       // on the stick (the primary pointer then), and you look with this one.
       if (walkDrag) return;
+      walkState.hover = null; // a drag looks around; the mouse at an edge turns again once it is let go and moved
       walkDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: eventTime(e), moved: false };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       return;
@@ -901,6 +917,19 @@ export async function createHouse(
       wd.lx = e.clientX; wd.ly = e.clientY;
       return;
     }
+    const ws = walkState;
+    if (ws && !wd && e.pointerType === 'mouse' && e.buttons === 0) {
+      // A computer: moving the mouse looks around, no button held (the arrow stays: no pointer lock). The first
+      // move over the view only says where the mouse is. A sheet or menu with the keyboard (the wall sheet, the
+      // time of day) has the mouse too: reaching for it turns nothing, until a click on the view.
+      if (inWidget(document.activeElement)) { ws.hover = null; return; }
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (ws.hover) look(x - ws.hover.x, y - ws.hover.y, WALK.hoverPerPx);
+      ws.hover = { x, y };
+      requestRender();
+      return;
+    }
     const d = canvasDrag;
     if (!d || e.pointerId !== d.pointerId) return;
     // Jitter during a tap is not a drag.
@@ -914,8 +943,9 @@ export async function createHouse(
       walkDrag = null;
       try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       if (wd.moved || eventTime(e) - wd.t > 600 || !walkState) return;
-      const id = fixtureUnder(e.clientX, e.clientY);
-      if (id) emit('select', { kind: 'fixture', id });
+      const hit = walkHit(e.clientX, e.clientY);
+      if (hit?.kind === 'fixture') emit('select', { kind: 'fixture', id: hit.id });
+      else if (hit?.kind === 'wall') emit('wall', { roomId: walkState.roomId, wallIndex: hit.index, at: hit.at });
       return;
     }
     const d = canvasDrag;
@@ -950,6 +980,8 @@ export async function createHouse(
     else if (kind === 'furniture' && o!.userData.roomId) emit('select', { kind: 'room', id: o!.userData.roomId as string });
     else emit('select', { kind: 'none', id: null });
   };
+  /** The mouse left the view (for the top bar, the scenes, another window): it stops turning. */
+  const onLeave = () => { if (walkState) walkState.hover = null; };
   const onCancel = (e: PointerEvent) => {
     if (walkDrag?.pointerId === e.pointerId) walkDrag = null;
     if (down?.id === e.pointerId) down = null;
@@ -961,6 +993,7 @@ export async function createHouse(
   renderer.domElement.addEventListener('pointermove', onMove);
   renderer.domElement.addEventListener('pointerup', onUp);
   renderer.domElement.addEventListener('pointercancel', onCancel);
+  renderer.domElement.addEventListener('pointerleave', onLeave);
 
   // ---------- size ----------
 
@@ -1056,7 +1089,8 @@ export async function createHouse(
       if (walkState) { walkState.back = null; leaveWalk(); return; }
       flyTo(homeView());
     },
-    walk, leaveWalk, look,
+    walk, leaveWalk,
+    look: (dx, dy) => look(dx, dy),
     walkInput(input) {
       if (!walkState) return;
       walkState.stick = { forward: Number(input.forward) || 0, right: Number(input.right) || 0, run: !!input.run };
@@ -1094,6 +1128,7 @@ export async function createHouse(
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
       renderer.domElement.removeEventListener('pointercancel', onCancel);
+      renderer.domElement.removeEventListener('pointerleave', onLeave);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       model.dispose();

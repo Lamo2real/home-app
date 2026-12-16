@@ -39,7 +39,7 @@ export type ImportInfo = {
   /** When today's AI reads start again: the next UTC midnight. */
   aiReadsResetAt?: string;
   costHint: string;
-  /** "About $1–2 a room read", for the room photos page's Read button (docs/ROOM-PHOTOS.md "Types and client"). */
+  /** "About $1–5 a room read", for the room photos page's Read button (docs/ROOM-PHOTOS.md "Types and client"). */
   roomReadCostHint?: string;
   underlay: Underlay | null;
 };

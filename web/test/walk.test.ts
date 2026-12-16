@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
-import { clampPitch, clearance, inPolygon, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
+import { clampPitch, clearance, edgeLook, inPolygon, isFree, keysInput, pushOut, roomAt, startSpot, step, walkWorld, WALK, yawTowards, type P } from '../src/lib/walk';
 
 /** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
 function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
@@ -190,5 +190,28 @@ describe('where you start', () => {
     expect(startSpot(w, 'nope')).toBeNull();
     const tiny = walkWorld({ ...twoRooms(), rooms: [{ id: 't', name: 'T', archetype: 'other', polygon: [[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]] }] });
     expect(startSpot(tiny, 't')).toBeNull();
+  });
+});
+
+describe('the mouse near an edge keeps turning', () => {
+  const W = 1000, H = 600; // bands: 120 px at the sides, 72 px at the top and bottom
+  it('does nothing away from the edges and outside the view', () => {
+    expect(edgeLook(500, 300, W, H)).toEqual({ yaw: 0, pitch: 0 });
+    expect(edgeLook(121, 73, W, H)).toEqual({ yaw: 0, pitch: 0 });
+    expect(edgeLook(-1, 300, W, H)).toEqual({ yaw: 0, pitch: 0 });
+    expect(edgeLook(500, 601, W, H)).toEqual({ yaw: 0, pitch: 0 });
+    expect(edgeLook(NaN, 300, W, H)).toEqual({ yaw: 0, pitch: 0 });
+  });
+  it('grows evenly to the full speed at the edge: left turns left, top looks up', () => {
+    expect(edgeLook(60, 300, W, H).yaw).toBeCloseTo(WALK.edgeTurn / 2);
+    expect(edgeLook(0, 300, W, H).yaw).toBeCloseTo(WALK.edgeTurn);
+    expect(edgeLook(1000, 300, W, H).yaw).toBeCloseTo(-WALK.edgeTurn);
+    expect(edgeLook(500, 0, W, H).pitch).toBeCloseTo(WALK.edgePitch);
+    expect(edgeLook(500, 564, W, H).pitch).toBeCloseTo(-WALK.edgePitch / 2);
+    expect(edgeLook(30, 590, W, H).yaw).toBeGreaterThan(edgeLook(90, 590, W, H).yaw);
+  });
+  it('keeps a band of at least 48 px on a small view, never more than a third of it', () => {
+    expect(edgeLook(24, 100, 300, 200).yaw).toBeCloseTo(WALK.edgeTurn / 2);
+    expect(edgeLook(50, 50, 120, 100).yaw).toBeCloseTo(0);
   });
 });

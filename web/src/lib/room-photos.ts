@@ -6,6 +6,8 @@
 import { useSyncExternalStore } from 'react';
 import type { ImportInfo, KeepPhoto, RoomLastRead, RoomPhoto, RoomPhotos, RoomShotInfo } from './layoutImport';
 import { outOfReadsText } from './layoutImport';
+import type { Wall } from '../../../shared/contract';
+import { distanceToWall, WALL_DEFAULTS, type Point } from './layout-edit';
 import { cutText, type Shot } from './shot-planner';
 
 /** Room ids that can keep photos (the API's rule): every id `newId` makes, and the demo's. */
@@ -145,6 +147,31 @@ export function photosLine(rp: Pick<RoomPhotos, 'photos' | 'lastRead' | 'limits'
   const count = `${n} ${n === 1 ? 'photo' : 'photos'} of ${max}.`;
   const read = rp.lastRead ? `Last read ${timeAgo(rp.lastRead.at, now)}.` : 'Not read yet.';
   return `${count} ${read}`;
+}
+
+/** A photo shows a wall when the point its camera aimed at is this close to the wall's face, m. */
+const ON_WALL = 0.4;
+
+/**
+ * The kept photo nearest to what you see looking from `from` to `to` (plan metres) on `wall` (docs/WALK.md "Fix a
+ * wall from inside"): of the photos aimed at this wall, the one whose view turns least from yours; when none was,
+ * the one turning least of all. A photo with no shot or no direction (most added ones) can't be placed. Null: none.
+ */
+export function nearestPhoto(photos: readonly RoomPhoto[], wall: Pick<Wall, 'a' | 'b' | 'thickness'>, from: Point, to: Point): RoomPhoto | null {
+  const heading = (a: readonly number[], b: readonly number[]) => (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) > 0.05 ? Math.atan2(b[1]! - a[1]!, b[0]! - a[0]!) : null);
+  const mine = heading(from, to);
+  if (mine === null) return null;
+  const reach = (wall.thickness ?? WALL_DEFAULTS.thickness) / 2 + ON_WALL;
+  let best: { photo: RoomPhoto; onWall: boolean; turn: number } | null = null;
+  for (const photo of photos) {
+    const s = photo.shot;
+    const h = s?.stand && s.look ? heading(s.stand, s.look) : null;
+    if (h === null) continue;
+    const onWall = distanceToWall(wall as Wall, s!.look as Point) <= reach;
+    const turn = Math.abs(Math.atan2(Math.sin(h - mine), Math.cos(h - mine)));
+    if (!best || (onWall && !best.onWall) || (onWall === best.onWall && turn < best.turn)) best = { photo, onWall, turn };
+  }
+  return best?.photo ?? null;
 }
 
 /** The words under a photo: what the tour or Lumen asked for, else nothing. */
