@@ -5,6 +5,7 @@ import {
   BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, brightnessChoice, daylightLine, roomOn, withEveryRoom, withRoom,
 } from '../../lib/daylight';
 import { playSound } from '../../lib/sound';
+import { ProviderError } from '../../providers/types';
 import { useApp, useAppStore } from '../context';
 import { useHeading } from './headings';
 
@@ -51,9 +52,12 @@ export function DaylightSettingsCard() {
       setData(await provider.saveDaylight(next));
       setTrouble(null);
       playSound('success');
-    } catch {
+    } catch (e) {
       setData(before);
-      setTrouble("Couldn't save that. Check your internet and try again.");
+      // Only a lost connection is the internet's fault; a refused save is not.
+      setTrouble(e instanceof ProviderError && e.code === 'network'
+        ? "Couldn't save that. Check your internet and try again."
+        : "Couldn't save that. Try again.");
       playSound('error');
     } finally {
       setSaving(false);
@@ -65,20 +69,20 @@ export function DaylightSettingsCard() {
   const line = data ? daylightLine(data.status, settings, { now: new Date() }) : null;
 
   return (
-    <section className="panel set-card sound-card daylight-card" aria-labelledby={`${id}-h`} aria-busy={saving || undefined}>
+    <section className="panel set-card set-toggle-card daylight-card" aria-labelledby={`${id}-h`} aria-busy={saving || undefined}>
       <H className="section-title" id={`${id}-h`}>Lights follow the daylight</H>
       <p className="set-help">
         When it gets dark outside, Lumen turns your lights on, a little at a time. On cloudy days they come on a bit earlier.
       </p>
 
       <button
-        type="button" className="sound-toggle" role="switch" aria-checked={settings.enabled}
+        type="button" className="toggle-row" role="switch" aria-checked={settings.enabled}
         disabled={!data} onClick={() => void save({ ...settings, enabled: !settings.enabled })}
       >
         <Sunset size={22} aria-hidden="true" />
-        <span className="sound-toggle-text">
-          <span className="sound-toggle-name">Turn my lights on when it gets dark</span>
-          <span className="sound-toggle-state">{settings.enabled ? 'On' : 'Off'}</span>
+        <span className="toggle-row-text">
+          <span className="toggle-row-name">Turn my lights on when it gets dark</span>
+          <span className="toggle-row-state">{settings.enabled ? 'On' : 'Off'}</span>
         </span>
         <span className="switch" aria-hidden="true" data-on={settings.enabled} />
       </button>

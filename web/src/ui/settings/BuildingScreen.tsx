@@ -75,7 +75,7 @@ export function BuildingScreen() {
   useEffect(() => {
     if (saved && site) setDraft((d) => ({ building: saved, northDeg: site.northDeg, pickedId: d?.pickedId ?? null, levelsKnown: d?.levelsKnown ?? true }));
     else if (!saved) setDraft(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only when the saved building changes; `site` is read with it.
   }, [saved]);
 
   if (!site) {

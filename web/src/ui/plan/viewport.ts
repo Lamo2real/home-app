@@ -1,5 +1,6 @@
 import type { HomeLayout } from '../../../../shared/contract';
 import type { Point } from '../../lib/layout-edit';
+import { clamp } from '../../lib/math';
 
 /** Screen = plan (metres) × scale + offset. Plan x runs right, plan y (layout z) runs down. */
 export type View = { ox: number; oy: number; scale: number };
@@ -14,8 +15,6 @@ const MAX_SCALE = 1200;
 export const MINOR_GRID_SCALE = 70;
 /** Area framed when the plan is empty (matches the 3D view's 10 x 10 m grid hint). */
 const EMPTY_HALF = 5;
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export const toScreen = (v: View, p: Point): Point => [p[0] * v.scale + v.ox, p[1] * v.scale + v.oy];
 export const toPlan = (v: View, x: number, y: number): Point => [(x - v.ox) / v.scale, (y - v.oy) / v.scale];

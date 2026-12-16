@@ -1,4 +1,4 @@
-// Lumen service worker: the app shell works offline; light state never comes from cache.
+// Lumen service worker (docs/UPDATES.md "Behaviour"): the app shell works offline; light state never comes from cache.
 // The build stamps VERSION (vite.config.ts, swVersion), so every deploy changes this file's bytes: the
 // browser installs the new worker, which caches the new shell, and activate drops the old caches.
 const VERSION = '__LUMEN_BUILD__';

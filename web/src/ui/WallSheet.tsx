@@ -110,7 +110,7 @@ function WallPhotos({ pick, roomId }: { pick: WallPick; roomId: string }) {
     api.roomPhotos(roomId).then((r) => { if (live) got(r); }).catch((e) => { if (live) fail(e); });
     api.info().then((x) => { if (live) setInfo(x); }).catch((e) => { if (live) fail(e); });
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once for the sheet
+    // Loaded once for the sheet.
   }, [api, roomId]);
 
   const room = layout.rooms.find((r) => r.id === roomId);

@@ -255,7 +255,7 @@ function CopyLink() {
  * collapsed link under it, never the main path. Until the release exists, a plain "being prepared" line.
  * `here`: this is the owner's own device, so a click is remembered and the nudges stop.
  */
-export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: boolean }) {
+function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: boolean }) {
   const release = useRelease();
   const [started, setStarted] = useState(false);
   const d = DOWNLOADS[os];
@@ -280,7 +280,7 @@ export function DesktopDownload({ os, here = false }: { os: DesktopOS; here?: bo
 
   return (
     <div className="getapp-desktop" data-os={os}>
-      <p className="getapp-lead">Download Lumen and open it like any other app. It gets its own icon and its own window. It's free.</p>
+      <p className="getapp-lead">Download Lumen and open it. It's free.</p>
       <div className="getapp-download-row">
         {release === 'checking' ? (
           <span className="btn primary large getapp-download-wait" aria-hidden="true">
