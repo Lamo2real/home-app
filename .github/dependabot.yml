@@ -1,0 +1,11 @@
+# Keeps the commit-pinned actions in .github/workflows/ up to date (each `uses:` is a full SHA with its
+# version in a comment). Weekly, one pull request for all of them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
