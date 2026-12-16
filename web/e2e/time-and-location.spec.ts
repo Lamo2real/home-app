@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from './test';
-import { goTo, goToSun, homeFor, openHome, settled, TILE } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { goTo, goToSun, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
+import { readFileSync } from 'node:fs';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
 
 /**
@@ -8,8 +8,6 @@ import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
  * and the home's location found by its address and a pin on a map. Nominatim and the map tiles are
  * stubbed: no request leaves the test. Only made-up places are used (the repo is public).
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const MIDDAY = new Date('2026-06-21T11:00:00Z');
@@ -30,18 +28,9 @@ async function linkedHome(page: Page, opts: { site?: Site | null } = {}): Promis
   const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3 };
   if (opts.site) layout.site = { ...opts.site };
   const api: Api = { layout, puts: [], apiBodies: [], nominatim: [], tiles: 0 };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
+  await signedIn(page);
   // Every call to Lumen's own API is recorded: the address must never be in one.
   await page.route('**/api/**', (r) => { api.apiBodies.push(`${r.request().url()} ${r.request().postData() ?? ''}`); return r.fallback(); });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/layout', async (r) => {
@@ -64,7 +53,6 @@ async function linkedHome(page: Page, opts: { site?: Site | null } = {}): Promis
   return api;
 }
 
-const isPhone = (name: string) => name.startsWith('iphone');
 const pill = (page: Page) => page.getByRole('button', { name: /^Time of day:/ });
 const menu = (page: Page) => page.getByRole('listbox', { name: 'Time of day in the model' });
 
@@ -152,7 +140,7 @@ test('the time of day is one pill and a menu: Now first, a check on the choice, 
 });
 
 test('where is your home: search the address, pick, drag the pin, save; Live uses it', async ({ page, context }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   await page.clock.setFixedTime(MIDDAY);
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 10.5, longitude: 20.5, accuracy: 20 });
@@ -274,7 +262,7 @@ test('where is your home: search the address, pick, drag the pin, save; Live use
 });
 
 test('this device’s location asks first when a home is saved, and never runs by itself', async ({ page, context }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 10.5, longitude: 20.5, accuracy: 20 });
   const api = await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 90 } });

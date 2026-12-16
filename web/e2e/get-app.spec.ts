@@ -1,9 +1,7 @@
 import { expect, test, type Page } from './test';
-import { mkdirSync } from 'node:fs';
+import { SHOTS } from './helpers';
 
 /** Get the app (docs/INSTALL-AND-SETTINGS.md §1). Screenshots for review in web/review. */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 const phone = (name: string) => name.startsWith('iphone');
 

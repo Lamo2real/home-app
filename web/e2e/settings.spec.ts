@@ -1,11 +1,9 @@
 import { expect, test, type Page } from './test';
-import { homeFor } from './helpers';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { homeFor, isPhone, SHOTS, signedIn } from './helpers';
+import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 
 /** Settings for everyone (docs/INSTALL-AND-SETTINGS.md §2). Screenshots for review in web/review. */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const ROWS = [
@@ -18,28 +16,16 @@ const ROWS = [
   { id: 'help', name: 'Help' },
 ] as const;
 
-const isPhone = (name: string) => name.startsWith('iphone');
-
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
 
 type Api = { cognito: string[] };
 
 /** A signed-in home, Cognito and the API stubbed at the network; linked to a bridge unless told otherwise. */
-async function signedIn(page: Page, opts: { linked?: boolean } = {}): Promise<Api> {
+async function signedInHome(page: Page, opts: { linked?: boolean } = {}): Promise<Api> {
   const linked = opts.linked ?? true;
   const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { lat: 59.3293, lon: 18.0686, northDeg: 180 } };
   const api: Api = { cognito: [] };
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('lumen.auth')) localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'ref', email: 'me@example.com' }));
-  });
-  await page.route('**/config.json', (r) => r.fulfill({ json: { apiBase: '/api', region: 'eu-north-1', auth: { clientId: 'testclient' } } }));
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-amz-target,x-amz-user-agent', 'access-control-allow-methods': 'POST' };
-  await page.route('https://cognito-idp.eu-north-1.amazonaws.com/', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    api.cognito.push(route.request().headers()['x-amz-target']!.split('.').pop()!);
-    return route.fulfill({ headers: cors, json: { AuthenticationResult: { AccessToken: 'acc', ExpiresIn: 3600, IdToken: 'x.e30.y', RefreshToken: 'ref' } } });
-  });
-  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked, clientConfigured: true, ...(linked ? { bridgeId: 'b', linkedAt: '2026-11-02T10:00:00Z' } : {}) } } }));
+  await signedIn(page, { cognito: api.cognito, hue: { linked, clientConfigured: true, ...(linked ? { bridgeId: 'b', linkedAt: '2026-11-02T10:00:00Z' } : {}) } });
   await page.route('**/api/home', (r) => (linked
     ? r.fulfill({ json: homeFor(layout) })
     : r.fulfill({ status: 409, json: { error: { code: 'hue_not_linked', message: 'Connect your Hue Bridge first.' } } })));
@@ -80,7 +66,7 @@ async function noOverflow(page: Page, what: string) {
 }
 
 test('every row opens its screen, and the back button returns to the list', async ({ page }, info) => {
-  const phone = isPhone(info.project.name);
+  const phone = isPhone(info);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/settings?demo=1');
@@ -117,7 +103,7 @@ test('every row opens its screen, and the back button returns to the list', asyn
 });
 
 test('screenshots and target sizes with a connected home', async ({ page }, info) => {
-  await signedIn(page);
+  await signedInHome(page);
   await page.goto('/settings');
   await expect(row(page, 'My lights')).toContainText('Connected · ');
   await expect(row(page, 'Sun and weather')).toContainText('Stockholm area · north set');
@@ -143,7 +129,7 @@ test('screenshots and target sizes with a connected home', async ({ page }, info
 });
 
 test('signing out asks first, and Cancel is the default', async ({ page }) => {
-  const api = await signedIn(page);
+  const api = await signedInHome(page);
   await page.goto('/settings/me');
   await expect(page.locator('.set-screen')).toContainText('me@example.com');
   await page.getByRole('button', { name: 'Sign out…' }).click();
@@ -169,7 +155,7 @@ test('deep links open the right screen, with the Settings tab lit', async ({ pag
   for (const { id, name } of ROWS) {
     await page.goto(`/settings/${id}?demo=1`);
     await expect(title(page, name)).toBeVisible();
-    const tab = isPhone(info.project.name) ? page.locator('nav.tabbar .tab[aria-current="page"]') : page.locator('aside.sidebar .nav-item[aria-current="page"]');
+    const tab = isPhone(info) ? page.locator('nav.tabbar .tab[aria-current="page"]') : page.locator('aside.sidebar .nav-item[aria-current="page"]');
     await expect(tab).toHaveText(/Settings/);
   }
   // A mistyped screen shows the list rather than nothing.
@@ -185,7 +171,7 @@ test('the browser’s back and forward move between the list and a screen', asyn
   await expect(page).toHaveURL(/\/settings\?demo=1$|\/settings$/);
   await expect(list(page)).toBeVisible();
   // The phone shows the list alone; a computer opens the first row (My lights) beside it.
-  if (isPhone(info.project.name)) await expect(page.locator('#set-screen-h')).toHaveCount(0);
+  if (isPhone(info)) await expect(page.locator('#set-screen-h')).toHaveCount(0);
   else await expect(page.locator('#set-screen-h')).toHaveText('My lights');
   await page.goForward();
   await expect(page).toHaveURL(/\/settings\/sun$/);

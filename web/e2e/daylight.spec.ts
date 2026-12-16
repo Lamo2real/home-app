@@ -1,25 +1,17 @@
 import { expect, test } from './test';
-import { goToSun, isPhone, sounds } from './helpers';
-import { mkdirSync } from 'node:fs';
+import { goToSun, isPhone, recordSounds, SHOTS, sounds } from './helpers';
 
 /**
  * docs/DAYLIGHT.md "What the owner sees": Settings → Sun and weather → Lights follow the daylight, in the demo
  * (no sign-in, no API, no Hue). The demo home stands at a rounded city location, so the times are real.
  */
-const SHOTS = 'review';
-mkdirSync(SHOTS, { recursive: true });
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
 
 test('turn the daylight lights on, pick rooms and brightness', async ({ page }, info) => {
   const phone = isPhone(info);
   await page.clock.setFixedTime(new Date('2026-12-13T10:00:00Z'));
-  await page.addInitScript(() => {
-    const w = window as unknown as { __sounds: number[] };
-    w.__sounds = [];
-    const set = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function (v: number, t: number) { w.__sounds.push(v); return set.call(this, v, t); };
-  });
+  await recordSounds(page);
   await page.goto('/');
   await goToSun(page, phone);
 
