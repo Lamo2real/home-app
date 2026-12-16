@@ -102,7 +102,7 @@ def test_a_room_with_no_photos(svc: Services) -> None:
     body = get()
     assert body["photos"] == [] and body["lastRead"] is None and body["reading"] is None
     assert body["readsToday"] == 0
-    assert body["limits"] == {"photosPerRoom": 60, "photosPerRead": 60, "readsPerRoomPerDay": 6}
+    assert body["limits"] == {"photosPerRoom": 150, "photosPerRead": 150, "readsPerRoomPerDay": 6}
     status, out = start_read()
     assert (status, out["error"]) == (
         400,
@@ -199,7 +199,7 @@ def test_keep_body_is_checked(svc: Services) -> None:
     assert (status, out["error"]["code"]) == (404, "no_scan")
 
 
-def test_add_skips_a_photo_already_kept_and_stops_at_sixty(svc: Services) -> None:
+def test_add_skips_a_photo_already_kept_and_stops_at_150(svc: Services) -> None:
     scan_id, ids, _ = kept(svc, 2)
     more = uploads(svc, scan_id, 1, start=5)
     ask = "Take a photo of the top of the wardrobe."
@@ -210,13 +210,13 @@ def test_add_skips_a_photo_already_kept_and_stops_at_sixty(svc: Services) -> Non
     assert status == 200, out
     assert [p["source"] for p in out["photos"]] == ["tour", "tour", "added", "missing"]
     assert out["photos"][3]["ask"] == ask
-    # Up to 60 in all: 56 more fit, 57 do not.
+    # Up to 150 in all: 146 more fit, 147 do not.
     many = uploads(svc, scan_id, limits.PHOTOS_PER_ROOM - 4 + 1, start=20)
     over = {"scanId": scan_id, "photos": [{"photoId": p, "shot": None, "source": "added"} for p in many]}
     status, out, _ = call(event("POST", f"{BASE}/photos", claims=USER, body=over))
     assert (status, out["error"]) == (
         429,
-        {"code": "room_photo_limit", "message": "This room has 60 photos. Delete some first."},
+        {"code": "room_photo_limit", "message": "This room has 150 photos. Delete some first."},
     )
     assert len(get()["photos"]) == 4 and len(objects(svc, f"rooms/{ROOM_ID}/")) == 8  # nothing added
     over["photos"].pop()
@@ -462,6 +462,69 @@ def test_many_kept_photos_are_made_smaller_for_the_read(svc: Services) -> None:
     assert len(sent) == 22
     assert all(max(jpeg_size(s) or (9999, 9999)) <= 1600 for s in sent)
     assert sum(len(s) for s in sent) <= limits.READ_BYTES_BUDGET
+
+
+def images_of(request: dict[str, Any]) -> list[dict[str, Any]]:
+    return [c for c in request["messages"][0]["content"] if c["type"] == "image"]
+
+
+def texts_of(request: dict[str, Any]) -> list[str]:
+    return [c["text"] for c in request["messages"][0]["content"] if c["type"] == "text"]
+
+
+def test_a_read_of_150_photos_goes_in_two_passes(svc: Services) -> None:
+    kept(svc, limits.PHOTOS_PER_ROOM_READ)
+    status, out = start_read()
+    assert status == 202
+    stub = Stub([tool_answer("submit_room", check_answer()), tool_answer("submit_room", check_answer(confidence=0.9))])
+    job = run(svc, out["job"]["id"], stub, seconds=900.0)
+    assert job["status"] == "done"
+    first, second = stub.calls
+    # Claude takes at most 100 images a request: 75 + 75, dealt out in turn, each pass within the byte budget.
+    assert [len(images_of(c)) for c in stub.calls] == [75, 75]
+    for request in stub.calls:
+        assert sum(len(base64.b64decode(i["source"]["data"])) for i in images_of(request)) <= limits.READ_BYTES_BUDGET
+    # Captions keep the numbers of the whole read: pass 1 has photos 1, 3, 5 …, pass 2 has 2, 4, 6 …
+    assert texts_of(first)[0].startswith("Photo 1 of 150.") and texts_of(first)[1].startswith("Photo 3 of 150.")
+    assert texts_of(second)[0].startswith("Photo 2 of 150.")
+    # Pass 1 is a plain room read; pass 2 checks and completes its answer.
+    assert "You already looked at" not in texts_of(first)[-1]
+    prompt = texts_of(second)[-1]
+    assert prompt.startswith("These 75 photos all show one room")
+    assert "You already looked at 75 other photos of this same room" in prompt
+    assert '"confidence":0.7' in prompt and '"label":"bed"' in prompt
+    assert "Your answer replaces the earlier one" in prompt
+    # The time is split over the passes: pass 1 keeps half for pass 2 (880 s / 2 = 440 s, a call 220 s).
+    assert stub.timeouts == [220.0, limits.CALL_TIMEOUT_SECONDS]
+    # The usage of both passes, and the last answer is the read.
+    assert job["usage"] == {"inputTokens": 2000, "outputTokens": 400, "calls": 2}
+    assert job["attempts"] == 2
+    assert job["result"]["check"]["confidence"] == 0.9
+    last = get()["lastRead"]
+    assert (last["status"], last["photosRead"], last["confidence"]) == ("done", 150, 0.9)
+
+
+def test_a_failed_later_pass_keeps_the_answer_so_far(svc: Services) -> None:
+    kept(svc, limits.IMAGES_PER_CALL + 1)
+    _, out = start_read()
+    bad = tool_answer("submit_room", {"furniture": 1})
+    stub = Stub([tool_answer("submit_room", check_answer()), bad, bad, bad])
+    job = run(svc, out["job"]["id"], stub, seconds=900.0)
+    assert [len(images_of(c)) for c in stub.calls] == [51, 50, 50, 50]  # 101: 51 + 50, the second tried 3 times
+    assert job["status"] == "done" and job["result"]["check"]["confidence"] == 0.7
+    assert job["usage"]["calls"] == 4 and job["attempts"] == 4
+    assert get()["lastRead"]["photosRead"] == 51  # what the answer has seen
+
+
+def test_a_failed_first_pass_fails_the_read(svc: Services) -> None:
+    kept(svc, limits.IMAGES_PER_CALL + 1)
+    _, out = start_read()
+    bad = tool_answer("submit_room", {"furniture": 1})
+    stub = Stub([bad, bad, bad])
+    job = run(svc, out["job"]["id"], stub, seconds=900.0)
+    assert (job["status"], job["error"]["code"]) == ("failed", "ai_unreadable")
+    assert len(stub.calls) == 3 and job["usage"]["calls"] == 3  # pass 2 never starts
+    assert get()["lastRead"]["status"] == "failed"
 
 
 def test_a_failed_read_keeps_the_last_finished_one(svc: Services) -> None:

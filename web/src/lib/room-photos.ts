@@ -22,7 +22,7 @@ export function photosRoomId(search: string): string | null {
 }
 
 /** The most kept photos of one room, and in one read, when the API has not said. */
-export const PHOTOS_PER_ROOM = 60;
+export const PHOTOS_PER_ROOM = 150;
 /** The most reads of one room a day, when the API has not said. */
 export const READS_PER_ROOM_PER_DAY = 6;
 /** The longest "take this photo" text the API keeps with a photo. */
@@ -82,6 +82,22 @@ export function newSinceRead(lastRead: RoomLastRead | null, photos: readonly Roo
   return photos.filter((p) => changedAt(p) > since).length;
 }
 
+/**
+ * Photos that were here at the last finished read but its answer has not seen: a read in passes whose later pass
+ * failed keeps the answer so far (docs/ROOM-PHOTOS.md "Reads in passes"). The page always reads the whole set, so
+ * the photos older than the read, less what the answer saw, are the ones it missed.
+ */
+export function unreadByLastRead(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[]): number {
+  if (!lastRead || lastRead.status !== 'done') return 0;
+  return Math.max(0, photos.length - newSinceRead(lastRead, photos) - lastRead.photosRead);
+}
+
+/** "Last time Lumen could only look at 75 of these photos. …", or null when it saw them all. */
+export function partialReadWords(lastRead: RoomLastRead | null, photos: readonly RoomPhoto[]): string | null {
+  if (!lastRead || unreadByLastRead(lastRead, photos) === 0) return null;
+  return `Last time Lumen could only look at ${lastRead.photosRead} of these photos. Read the room again so it sees them all.`;
+}
+
 /** Today's AI reads left (from the overview), 0 when unknown. */
 export const readsLeft = (info: ImportInfo | null) => (info ? Math.max(0, info.limits.aiReadsPerDay - info.aiReadsToday) : 0);
 
@@ -124,7 +140,7 @@ export function timeAgo(iso: string | null | undefined, now: number = Date.now()
   return `${mo} months ago`;
 }
 
-/** "24 photos of 60. Last read 3 days ago." */
+/** "24 photos of 150. Last read 3 days ago." */
 export function photosLine(rp: Pick<RoomPhotos, 'photos' | 'lastRead' | 'limits'>, now?: number): string {
   const n = rp.photos.length;
   const max = rp.limits?.photosPerRoom ?? PHOTOS_PER_ROOM;

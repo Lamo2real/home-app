@@ -124,12 +124,12 @@ describe('shot planner', () => {
     expect(doorwayFor(w, w.rooms[0]!)).toBeNull();
   });
 
-  it('plans a tour for every room, never more than 400 photos, and points the arrow', () => {
-    expect(MAX_PHOTOS).toBe(400);
-    const rooms = Array.from({ length: 40 }, (_, i) => room(`r${i}`, rect(6, 5, i * 7)));
+  it('plans a tour for every room, never more than 1000 photos, and points the arrow', () => {
+    expect(MAX_PHOTOS).toBe(1000);
+    const rooms = Array.from({ length: 100 }, (_, i) => room(`r${i}`, rect(6, 5, i * 7)));
     const tour = planTour({ ...emptyLayout(), rooms });
     const total = tour.reduce((n, r) => n + r.shots.length, 0);
-    expect(total).toBe(400);
+    expect(total).toBe(1000);
     expect(tour.every((r) => r.shots.length <= PLANNED_SHOTS_PER_ROOM)).toBe(true);
     // A room with a lamp gets no ceiling photo.
     const one = planTour({ ...emptyLayout(), rooms: [rooms[0]!], fixtures: [{ id: 'f', kind: 'ceiling', roomId: 'r0', position: [1, 2.5, 1] }] });
@@ -156,10 +156,10 @@ describe('shot planner', () => {
     expect(planRoomTour(l, 'a', 6)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'corner', 'corner', 'corner', 'ceiling']);
     // Fewer allowed: the first ones, the ceiling last.
     expect(planRoomTour(l, 'a', 3)[0]!.shots.map((s) => s.kind)).toEqual(['doorway', 'corner', 'ceiling']);
-    // The plan asks for 20 at most (more can be added, up to 60), and nothing for a room that is not there.
+    // The plan asks for 20 at most (more can be added, up to 150), and nothing for a room that is not there.
     expect(PLANNED_SHOTS_PER_ROOM).toBe(20);
-    expect(MAX_SHOTS_PER_ROOM).toBe(60);
-    expect(PHOTOS_PER_ROOM_READ).toBe(60);
+    expect(MAX_SHOTS_PER_ROOM).toBe(150);
+    expect(PHOTOS_PER_ROOM_READ).toBe(150);
     const big: HomeLayout = { ...l, rooms: [room('big', [[0, 0], [12, 0], [12, 4], [8, 4], [8, 9], [4, 9], [4, 4], [0, 4]])] };
     expect(planRoomTour(big, 'big', 60)[0]!.shots.length).toBe(PLANNED_SHOTS_PER_ROOM);
     expect(planRoomTour(l, 'b', 60)[0]!.shots.length).toBeLessThanOrEqual(PLANNED_SHOTS_PER_ROOM);
@@ -174,11 +174,11 @@ describe('shot planner', () => {
       expect(two.length).toBe(12);
       expect(two.slice(0, 10)).toEqual(planned);
       expect(two[10]).toEqual({ kind: 'extra', stand: [2, 1.5], look: [2, 1.5], text: EXTRA_TEXT });
-      expect(withExtras(planned, 50, room('r', rect(4, 3))).length).toBe(MAX_SHOTS_PER_ROOM);
+      expect(withExtras(planned, 200, room('r', rect(4, 3))).length).toBe(MAX_SHOTS_PER_ROOM);
       expect(withExtras(planned, 5, room('r', rect(4, 3)), 12).length).toBe(12);
       expect(withExtras(planned, 0, room('r', rect(4, 3)))).toBe(planned);
-      expect(canAddPhoto(59)).toBe(true);
-      expect(canAddPhoto(60)).toBe(false);
+      expect(canAddPhoto(149)).toBe(true);
+      expect(canAddPhoto(150)).toBe(false);
       expect(canAddPhoto(6, 6)).toBe(false);
     });
 

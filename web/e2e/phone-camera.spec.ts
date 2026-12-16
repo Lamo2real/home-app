@@ -128,7 +128,7 @@ async function computer(page: Page, w: World) {
     if (path === '/import') {
       return r.fulfill({ json: {
         aiConnected: true, scansToday: 0, costHint: 'About $2–8 per home scan', underlay: null,
-        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
+        limits: { scansPerDay: 5, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 1000, plansPerScan: 3, photosPerRoomRead: 150, maxUploadBytes: 5242880, photosPerRoom: 150, readsPerRoomPerDay: 6 },
       } });
     }
     if (path === '/import/scans') return r.fulfill({ status: 201, json: { scan: { id: 's_test', createdAt: '2026-12-11T12:00:00.000Z', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } } } });
@@ -199,7 +199,7 @@ async function phone(page: Page, w: World) {
     const pb = w.pairingBodies.at(-1)!;
     if (route === 'session') {
       w.connected = true;
-      return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048, maxPhotosPerRoom: 60 } } });
+      return r.fulfill({ json: { tour: pb.tour, plan: pb.plan, at: w.at, done: w.done, taken: w.photos.map(({ room, shot: s }) => ({ room, shot: s })), expiresAt: '2026-12-11T12:30:00.000Z', limits: { maxUploadBytes: 5242880, maxSide: 2048, maxPhotosPerRoom: 150 } } });
     }
     if (route === 'uploads') return r.fulfill({ json: { upload: upload('s_test', 'photo', body.bytes as number) } });
     // As the API: a room on the tour, and one of its planned shots or one added after them (20 a room in all).

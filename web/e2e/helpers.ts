@@ -95,7 +95,7 @@ export function roomPhotoStore(bucket: string) {
     const r = get(roomId);
     return {
       roomId, expiresAt: new Date(Date.now() + links.seconds * 1000).toISOString(), lastRead: r.lastRead, reading: r.reading, readsToday: r.readsToday,
-      limits: { photosPerRoom: 60, photosPerRead: 60, readsPerRoomPerDay: 6 },
+      limits: { photosPerRoom: 150, photosPerRead: 150, readsPerRoomPerDay: 6 },
       photos: r.photos.map((p) => ({
         id: p.id, url: `${bucket}/rooms/${roomId}/${p.photoId}.jpg?X-Amz-Signature=test`, thumbUrl: `${bucket}/rooms/${roomId}/${p.photoId}.t.jpg?X-Amz-Signature=test`,
         widthPx: 1600, heightPx: 1200, bytes: 100_000, takenAt: p.takenAt, replacedAt: p.replacedAt, source: p.source, shot: p.shot, ask: p.ask,
@@ -116,7 +116,7 @@ export function roomPhotoStore(bucket: string) {
     if (!slotId && (method === 'PUT' || method === 'POST')) {
       calls.push({ method, roomId, scanId: b.scanId!, photos: b.photos!, photoIds: b.photos!.map((p) => p.photoId) });
       const fresh = (b.photos ?? []).filter((p) => method === 'PUT' || !r.photos.some((x) => x.photoId === p.photoId)).map(slot);
-      if (method === 'POST' && r.photos.length + fresh.length > 60) return missing(429, 'room_photo_limit', 'This room has 60 photos. Delete some first.');
+      if (method === 'POST' && r.photos.length + fresh.length > 150) return missing(429, 'room_photo_limit', 'This room has 150 photos. Delete some first.');
       r.photos = method === 'PUT' ? fresh : [...r.photos, ...fresh];
       return { status: 200, json: view(roomId) };
     }

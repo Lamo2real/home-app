@@ -1,9 +1,10 @@
 """Pictures for a room read, and thumbnails of kept photos (docs/ROOM-PHOTOS.md "Images for the read").
 
-- `fit_for_read`: up to READ_BIG_COUNT photos within READ_BYTES_BUDGET go to Claude exactly as uploaded (at most
-  2048 px, no metadata). Otherwise every photo is re-encoded smaller, stepping down READ_STEPS until all of them
-  together fit the budget. With more than READ_BIG_COUNT images in one request Claude refuses any image over
-  2000 x 2000 px; every step is at most 1600 px, so a big read is always inside that rule.
+- `fit_for_read`: the pictures of one request (one pass of a read, at most IMAGES_PER_CALL). Up to READ_BIG_COUNT
+  photos within READ_BYTES_BUDGET go to Claude exactly as uploaded (at most 2048 px, no metadata). Otherwise every
+  photo is re-encoded smaller, stepping down READ_STEPS until all of them together fit the budget. With more than
+  READ_BIG_COUNT images in one request Claude refuses any image over 2000 x 2000 px; every step is at most 1600 px,
+  so a big read is always inside that rule.
 - `thumbnail`: the 384 px picture the room photos page shows.
 
 Output never carries EXIF, ICC or any other metadata (Pillow writes only what it is given). Only sizes and counts
@@ -70,7 +71,7 @@ def shrink(data: bytes, edge: int, quality: int) -> bytes:
 
 
 def fit_for_read(images: Sequence[bytes]) -> list[bytes]:
-    """The pictures to send to Claude for one read. BadImage when one of them cannot be opened."""
+    """The pictures to send to Claude in one request. BadImage when one of them cannot be opened."""
     if len(images) <= limits.READ_BIG_COUNT and sum(len(i) for i in images) <= limits.READ_BYTES_BUDGET:
         return list(images)  # as uploaded (the worker's jpeg_size check already ran on each)
     out: list[bytes] = []
@@ -78,7 +79,7 @@ def fit_for_read(images: Sequence[bytes]) -> list[bytes]:
         out = [shrink(data, edge, quality) for data in images]
         if sum(len(o) for o in out) <= limits.READ_BYTES_BUDGET:
             return out
-    # Cannot happen with 60 photos (about 120 KB each at 1000 px); send the smallest step anyway.
+    # Cannot happen with IMAGES_PER_CALL photos (about 120 KB each at 1000 px: 12 MB); send the smallest step anyway.
     logger.warning("room read over its byte budget", extra={"photos": len(out), "bytes": sum(len(o) for o in out)})
     return out
 
