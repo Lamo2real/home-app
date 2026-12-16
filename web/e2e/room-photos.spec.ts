@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from './test';
-import { isPhone, roomPhotoStore, sounds, type StubLastRead } from './helpers';
+import { isPhone, roomPhotoStore, settled, sounds, type StubLastRead } from './helpers';
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 
@@ -96,7 +96,7 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
     if (path === '/import') {
       return r.fulfill({ json: {
-        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', underlay: null,
+        aiConnected: true, aiReadsToday: 2, aiReadsResetAt: '2026-12-14T00:00:00.000Z', costHint: 'About $2–8 per home scan', roomReadCostHint: 'About $1–3 a room read', underlay: null,
         limits: { aiReadsPerDay: 40, planReadsPerScan: 3, roomReadsPerScan: 30, photosPerScan: 400, plansPerScan: 3, photosPerRoomRead: 60, maxUploadBytes: 5242880, photosPerRoom: 60, readsPerRoomPerDay: 6 },
       } });
     }
@@ -171,7 +171,7 @@ async function takeWith(page: Page, info: TestInfo, button: Locator) {
     return;
   }
   await button.click();
-  const sheet = page.getByRole('dialog');
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Use my phone' }) });
   await expect(sheet.getByRole('button', { name: 'Use my phone' })).toBeVisible();
   await sheet.locator('input[type=file]').setInputFiles(file);
 }
@@ -267,6 +267,25 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   expect(errors).toEqual([]);
 });
 
+test('photo links that are about to stop working are loaded again, so no picture breaks', async ({ page }) => {
+  const errors = watchErrors(page);
+  const w = await deployed(page);
+  w.kept.links.seconds = 30; // less than the minute's notice: the page asks for fresh links at once
+  await page.goto('/plan/photos?room=bedroom');
+  await expect(page.getByTestId('room-photo')).toHaveCount(3);
+  await expect.poll(() => w.kept.links.gets).toBe(2);
+  // Fresh links still this short: the page waits a minute before it asks again, it does not ask over and over.
+  await page.waitForTimeout(1500);
+  expect(w.kept.links.gets).toBe(2);
+  // Coming back to the page after the links stopped working asks only when it is due.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
+  expect(w.kept.links.gets).toBe(2);
+  // The cost words are the API's own (`roomReadCostHint`), not a copy in the page.
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
+  expect(errors).toEqual([]);
+});
+
 test('Lumen asks for a photo: take it, read the room again, use its wall length, and undo it', async ({ page }, info) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
@@ -291,7 +310,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   const read = page.getByRole('button', { name: 'Read the room again' });
   await big(read);
   await expect(read).toHaveClass(/primary/);
-  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–2 a room read.");
+  await expect(page.getByTestId('read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
   await clearSounds(page);
   await read.click();
   await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
@@ -427,5 +446,50 @@ test('the review asks for a photo: take it there, read the room again, and the n
   expect(w.kept.photoIds('bedroom')).toHaveLength(4);
   await expect(page.getByTestId('missing-photos')).toHaveCount(0);
   await expect(page.getByTestId('wall-check')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('walking: tap a wall, replace the photo nearest to your view, add one of this wall, and read the room again', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const w = await deployed(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready' && (window.__lumen?.frames() ?? 0) > 0);
+  expect(await page.evaluate(() => window.__lumen!.house!.walk('bedroom'))).toBe(true);
+  await settled(page);
+  // In the bedroom, facing its east wall (the wardrobe stands against the west one).
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.5, 1.4], -Math.PI / 2, 0));
+  await settled(page);
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  const p = { x: host.x + host.width / 2, y: host.y + host.height / 2 };
+  if (isPhone(info)) {
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('.stage canvas')!;
+      const at = { clientX: x, clientY: y, pointerId: 8, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true };
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at));
+    }, p);
+  } else await page.mouse.click(p.x, p.y);
+  const sheet = page.getByTestId('wall-sheet');
+  await expect(sheet.getByRole('heading', { name: 'This wall · Bedroom' })).toBeVisible();
+  // Photo 2 (from the far corner, aimed at the corner of this wall) is the nearest to where you look.
+  const replace = sheet.locator('[aria-label="Replace photo 2"]');
+  await expect(replace).toBeVisible();
+  await expect(sheet.getByTestId('wall-read-cost')).toHaveText("Uses 1 of today's AI reads (38 left). About $1–3 a room read.");
+  await shot(page, info, 'walk-wall');
+  const before = w.kept.rooms.get('bedroom')!.photos.map((x) => x.id);
+  await takeWith(page, info, replace);
+  await expect.poll(() => w.kept.calls.find((c) => c.method === 'PUT' && c.slotId)?.slotId).toBe(before[1]);
+  // Add one of this wall: kept with where you stood and the spot you tapped.
+  await takeWith(page, info, sheet.locator(':is(button, label)', { hasText: /^\s*Add photo$/ }));
+  await expect.poll(() => w.kept.calls.filter((c) => c.method === 'POST').length).toBe(1);
+  const added = w.kept.calls.find((c) => c.method === 'POST')!.photos![0]!;
+  expect(added.source).toBe('added');
+  expect(added.shot).toMatchObject({ kind: 'wall', stand: [-2.5, 1.4] });
+  expect(added.shot!.look![0]).toBeCloseTo(-1.26, 2);
+  expect(w.kept.rooms.get('bedroom')!.photos).toHaveLength(4);
+  await sheet.getByRole('button', { name: 'Read the room again' }).click();
+  await expect(page).toHaveURL(/\/plan\/import\?room=bedroom&job=j_read_1$/);
+  expect(w.reads).toHaveLength(1);
   expect(errors).toEqual([]);
 });

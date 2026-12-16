@@ -11,6 +11,7 @@
  * - The owner can add more photos of a room on top (`extraShot`), up to MAX_SHOTS_PER_ROOM in all; the plan itself
  *   asks for at most PLANNED_SHOTS_PER_ROOM.
  * - Lumen's own "take these photos" asks (`missingShot`) and "Replace" (`againShot`), docs/ROOM-PHOTOS.md "Pure logic".
+ * - A photo of the wall tapped while walking (`walkWallShot`), docs/WALK.md "Fix a wall from inside".
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
 import type { RoomMissingPhoto, RoomPhoto } from './layoutImport';
@@ -267,6 +268,13 @@ export function planShots(room: Pick<LayoutRoom, 'name' | 'archetype' | 'polygon
 export function extraShot(room: Pick<LayoutRoom, 'polygon'>): Shot {
   const c = polygonCentroid(room.polygon as Point[]);
   return { kind: 'extra', stand: c, look: c, text: EXTRA_TEXT };
+}
+
+export const WALK_WALL_TEXT = 'Stand where you stood in Lumen and take a photo of this wall, from one corner to the other.';
+
+/** A photo of the wall you tapped while walking (docs/WALK.md "Fix a wall from inside"): from where you stood, at that spot. */
+export function walkWallShot(stand: Point, look: Point): Shot {
+  return { kind: 'wall', stand: [stand[0], stand[1]], look: [look[0], look[1]], text: WALK_WALL_TEXT };
 }
 
 /** A room's shots with `extras` added photos on the end, never more than `cap` in all (the planned ones kept). */

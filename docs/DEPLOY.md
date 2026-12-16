@@ -167,7 +167,7 @@ AWS_PROFILE=awslab scripts/set-hue-client.sh
 
 Prompts for the Client ID, the Client Secret (hidden) and the App ID (the app name), and writes
 `home-app/hue-client`. Values never reach shell history, process arguments or Terraform state. The API
-picks them up within 5 minutes.
+uses them within a minute.
 
 ## 5b. Switch on the AI for "Use my own floor plan" (optional)
 
@@ -175,11 +175,11 @@ The floor-plan AI is Claude on **Amazon Bedrock**, called with the import worker
 account, no API key, no secret, and it is billed on the AWS bill (docs/LAYOUT-IMPORT.md).
 
 1. **Bootstrap, once** (admin + MFA): re-run `scripts/bootstrap-aws.sh` (section 2) after the Bedrock
-   change is deployed from `main`, so the boundary allows `bedrock:InvokeModel` on Anthropic Claude in EU
-   regions. It can run before or after that deploy: the deploy no longer deletes the old `lumen/anthropic-api-key`
-   slot, it only forgets it (a `removed` block in `infra/import.tf`). The slot never held a key; an admin
-   can delete it once with `aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1`.
-   (Done on 2026-12-11: the boundary already allows Bedrock.)
+   change is deployed from `main`, so the boundary allows `bedrock:InvokeModel` on Anthropic Claude (EU or
+   global inference profiles). (Done on 2026-12-11: the boundary already allows Bedrock.) The old
+   `lumen/anthropic-api-key` slot is no longer used and Terraform no longer tracks it; it never held a key.
+   An admin can delete it once with
+   `aws secretsmanager delete-secret --secret-id lumen/anthropic-api-key --region eu-north-1`.
 2. **Switch the model on, once** (AWS console, signed in as the admin): in commercial regions Bedrock
    has no access request to submit any more (the old **Model access** page is for GovCloud only). A
    model is switched on the first time someone invokes it: Bedrock then starts its AWS Marketplace

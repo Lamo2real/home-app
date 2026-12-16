@@ -396,9 +396,17 @@ test('the whole flow: plan, proposal, photo tour, furniture review', async ({ pa
   // Adjust: rename the bedroom, leave out the speck of a wall.
   await page.getByLabel('Name of Bedroom').fill("Emma's room");
   await page.getByLabel("Type of Emma's room").selectOption('kids_bedroom');
+  // A chosen wall shows its real length (w1 is 1000 cm), and a typed length is what the wall becomes.
+  await page.locator('[data-wall="w1"]').dispatchEvent('click');
+  const length = page.getByRole('region', { name: 'Selected wall' }).getByLabel('Length', { exact: true });
+  await expect(length).toHaveValue('1000');
+  await length.fill('1200');
+  await length.press('Enter');
+  await expect(length).toHaveValue('1200');
+  await length.fill('1000'); // back to 10 m, which the layout checks below
+  await length.press('Enter');
+  await expect(length).toHaveValue('1000');
   await page.locator('[data-wall="w6"]').dispatchEvent('click');
-  // A chosen wall shows its length, which can be typed (it is left out here).
-  await expect(page.getByRole('region', { name: 'Selected wall' }).getByLabel('Length', { exact: true })).toHaveValue(/^\d+$/);
   await page.getByRole('button', { name: 'Leave this wall out' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'walls' })).toHaveText('5 walls · 2 rooms');
   await shot(page, info, '2-proposal');
@@ -916,6 +924,20 @@ test('one scan for the whole visit and the next: retries and coming back do not 
   expect(api.planReads).toHaveLength(3);
   expect(scansCreated(api)).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem('lumen.import.scan'))).toBe('s_test');
+  expect(errors).toEqual([]);
+});
+
+test('a read the AI turns away because it is not switched on leaves only tracing by hand', async ({ page }) => {
+  const errors = watchErrors(page);
+  const api = await deployed(page, { failPlanReads: ['ai_not_connected'] });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles(await planFile(page));
+  await expect(page.getByText("The AI isn't switched on in AWS yet.")).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => sounds(page)).toContain(440);
+  // No second read to offer: it could only fail the same way.
+  await expect(page.getByRole('button', { name: 'Read my plan' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Trace it by hand' })).toBeVisible();
+  expect(api.planReads).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 

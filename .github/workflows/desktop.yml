@@ -27,6 +27,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # The four installers, by their fixed names. "build" makes them, "collect" checks them and "release"
+  # publishes them.
+  FILES: Lumen-mac.dmg Lumen-windows-setup.exe Lumen-linux.AppImage Lumen-linux.deb
   # The site the app opens. Set the repository variable LUMEN_ORIGIN to change it; empty means the
   # production CloudFront URL built into the app (desktop/src-tauri/src/nav.rs).
   LUMEN_ORIGIN: ${{ vars.LUMEN_ORIGIN }}
@@ -92,7 +95,7 @@ jobs:
         working-directory: desktop
 
       - name: Build
-        # --locked: the installers are built from the crate versions in desktop/src-tauri/Cargo.lock.
+        # --locked: build exactly the reviewed desktop/src-tauri/Cargo.lock.
         run: npx tauri build --ci ${{ matrix.build-args }} -- --locked
         working-directory: desktop
 
@@ -175,10 +178,11 @@ jobs:
       - name: Check the files and compute SHA-256
         working-directory: dist
         run: |
-          for f in Lumen-mac.dmg Lumen-windows-setup.exe Lumen-linux.AppImage Lumen-linux.deb; do
+          for f in $FILES; do
             test -s "$f" || { echo "::error::missing $f"; exit 1; }
           done
-          sha256sum Lumen-mac.dmg Lumen-windows-setup.exe Lumen-linux.AppImage Lumen-linux.deb > SHA256SUMS.txt
+          # shellcheck disable=SC2086 # FILES is a space-separated list, split on purpose
+          sha256sum $FILES > SHA256SUMS.txt
           cat SHA256SUMS.txt
           {
             echo "### Lumen desktop ${{ steps.version.outputs.version }}"
@@ -256,7 +260,8 @@ jobs:
         # in the web app (web/src/lib/downloads.ts) never sees it gone. --clobber removes each old file
         # just before its new copy uploads, so a link misses its file only for those seconds.
         run: |
-          release_files=(dist/Lumen-mac.dmg dist/Lumen-windows-setup.exe dist/Lumen-linux.AppImage dist/Lumen-linux.deb dist/SHA256SUMS.txt)
+          read -ra files <<< "$FILES"
+          release_files=("${files[@]/#/dist/}" dist/SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${release_files[@]}" --clobber
             gh release edit "$TAG" --title "Lumen desktop $VERSION" --notes-file notes.md --latest

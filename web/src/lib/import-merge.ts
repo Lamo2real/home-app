@@ -96,8 +96,9 @@ export function reviewItems(result: RoomResult): ReviewItem[] {
 }
 
 /** The flags that are about the whole room (not one item). An item the API left out is flagged on its
- * list (`furniture`, `lamps`, no index), so it shows here too. */
-export const roomFlags = (result: RoomResult) => (result.flags ?? []).filter((f) => !/^(furniture|lamps)\[/.test(f.path));
+ * list (`furniture`, `lamps`, no index), so it shows here too. A flag on one wall, corner or door of the check
+ * (`walls[2]`) is left out: its "Check the walls" card says which one (docs/ROOM-PHOTOS.md "Review additions"). */
+export const roomFlags = (result: RoomResult) => (result.flags ?? []).filter((f) => !/^(furniture|lamps|walls|corners|features)\[/.test(f.path));
 
 /** Name of a review item: "Bed", "Pendant light". */
 export const itemLabel = (it: ReviewItem) => (it.type === 'furniture' ? furnitureLabel(it.item.kind) : lampKind(it.item.kind).label);
