@@ -189,8 +189,8 @@ resource "aws_lambda_function" "import" {
   handler          = "home_api.importer.worker.handler"
   filename         = var.lambda_zip
   source_code_hash = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
-  memory_size      = 1536 # more CPU too: up to 60 photos are made smaller before a read (importer/images.py)
-  timeout          = 600  # high-effort reads of up to 60 photos; the API marks a job stale after 660 s
+  memory_size      = 2048 # more CPU too: up to 150 photos are made smaller before a read (importer/images.py)
+  timeout          = 900  # high-effort reads of up to 150 photos in two passes; the API marks a job stale after 960 s
 
   environment {
     variables = {

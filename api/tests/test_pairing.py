@@ -182,11 +182,11 @@ def test_photos_added_after_the_planned_shots_are_kept_with_their_room(svc: Serv
     _, out = snap("session", code)
     assert {"room": 0, "shot": 3} in out["taken"]
     assert out["limits"]["maxPhotosPerRoom"] == MAX_SHOTS_PER_ROOM
-    # docs/ROOM-PHOTOS.md: 60 photos of one room (planned shots stay at most 20), as many as one room read takes.
-    assert MAX_SHOTS_PER_ROOM == 60 == limits.PHOTOS_PER_ROOM_READ == limits.PHOTOS_PER_ROOM
+    # docs/ROOM-PHOTOS.md: 150 photos of one room (planned shots stay at most 20), as many as one room read takes.
+    assert MAX_SHOTS_PER_ROOM == 150 == limits.PHOTOS_PER_ROOM_READ == limits.PHOTOS_PER_ROOM
     assert PLANNED_SHOTS_PER_ROOM == 20
     status, _ = snap("progress", code, room=0, shot=MAX_SHOTS_PER_ROOM)
-    assert status == 400  # the 61st photo of a room is not on the tour
+    assert status == 400  # the 151st photo of a room is not on the tour
 
 
 def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: Any) -> None:

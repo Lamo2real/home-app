@@ -54,11 +54,13 @@ def test_more_than_twenty_photos_end_at_1600_px_or_less() -> None:
     assert sum(len(d) for d in out) <= limits.READ_BYTES_BUDGET
 
 
-def test_sixty_large_photos_step_down_until_they_fit_the_budget() -> None:
-    distinct = [photo(seed=i) for i in range(12)]
-    pictures = distinct * 5
-    assert len(pictures) == limits.PHOTOS_PER_ROOM_READ == 60
-    first_step = sum(len(images.shrink(p, *limits.READ_STEPS[0])) for p in distinct) * 5
+@pytest.mark.parametrize("copies", [6, 10])
+def test_many_large_photos_step_down_until_they_fit_the_budget(copies: int) -> None:
+    """60 photos, and 100: one full pass (IMAGES_PER_CALL)."""
+    distinct = [photo(seed=i) for i in range(10)]
+    pictures = distinct * copies
+    assert len(pictures) <= limits.IMAGES_PER_CALL
+    first_step = sum(len(images.shrink(p, *limits.READ_STEPS[0])) for p in distinct) * copies
     assert first_step > limits.READ_BYTES_BUDGET  # so it really had to step down
     out = images.fit_for_read(pictures)
     total = sum(len(d) for d in out)

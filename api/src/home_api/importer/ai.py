@@ -9,6 +9,9 @@
 - Claude Fable 5.2 at high effort (thinking is always on for it; no `thinking` field is sent). When the
   primary model's answer fails validation twice (a refusal counts), one more try on the escalation model.
   Bedrock has no server-side `fallbacks`, so this retry is the fallback.
+- Claude takes at most 100 images in one request. A room read of more photos goes in passes (`passes`): the
+  first reads its share of the photos, each later one gets the next share and the answer so far to check and
+  complete (`refine_prompt`), so the last answer has seen every photo (docs/ROOM-PHOTOS.md "Reads in passes").
 - Every call's token usage is added up and returned, also when the read fails, so the job can record it.
 - Error messages from the SDK are never logged (only their type and status): they can echo request details.
 """
@@ -16,6 +19,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -196,6 +200,29 @@ def room_prompt(
     )
 
 
+def passes(count: int) -> list[list[int]]:
+    """The photo indexes of each pass of a read of `count` photos: one pass up to IMAGES_PER_CALL, else as few
+    passes as fit, the photos dealt out in turn (photo 1 to the first pass, photo 2 to the second, ...), so every
+    pass sees the whole room: corners, walls, across the room and the added photos."""
+    n = max(1, -(-count // limits.IMAGES_PER_CALL))
+    return [list(range(k, count, n)) for k in range(n)]
+
+
+def refine_prompt(previous: BaseModel, photos_before: int, photos_now: int) -> str:
+    """Goes after the room prompt in a later pass: the answer so far, from photos this pass does not carry."""
+    answer = json.dumps(previous.model_dump(mode="json"), separators=(",", ":"))
+    return (
+        f"You already looked at {photos_before} other photos of this same room, and answered with this (the "
+        f"submit_room fields):\n{answer}\n\n"
+        f"Now check that answer against these {photos_now} photos, which you have not seen before. Keep what they "
+        "agree with or do not show. Correct what they clearly show differently: sizes, places, colours, walls and "
+        "corners. Add what only they show. Remove a piece only when these photos clearly show it is not there; "
+        "the same object seen in both sets is one object. Your answer replaces the earlier one, so give every "
+        "field in full, the earlier items you keep included. In missing, keep only what neither set of photos "
+        "shows. Use submit_room."
+    )
+
+
 def _tool_input(message: Any, tool_name: str) -> Any:
     for block in getattr(message, "content", None) or []:
         if getattr(block, "type", None) == "tool_use" and getattr(block, "name", None) == tool_name:
@@ -213,10 +240,12 @@ def read(
     images: Sequence[bytes],
     time_left: Callable[[], float],
     captions: Sequence[str] | None = None,
+    usage: Usage | None = None,
 ) -> ReadOutcome:
     """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem.
-    `captions[i]` goes as a text block just before image i (an empty one adds no block)."""
-    usage = Usage()
+    `captions[i]` goes as a text block just before image i (an empty one adds no block). `usage`: add this read's
+    tokens to it (the passes of one room read share one)."""
+    usage = Usage() if usage is None else usage
     content: list[dict[str, Any]] = []
     for i, img in enumerate(images):
         text = captions[i] if captions is not None and i < len(captions) else ""
