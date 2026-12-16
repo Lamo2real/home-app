@@ -62,4 +62,12 @@ describe('room names on the Plan keep clear of lamps and wall lengths', () => {
   it('never offers the area line with one line at most (phones)', () => {
     expect(placeLabel([150, 100], 40, room, { dims: [], labels: [], circles: [] }, 1)).toEqual({ at: [150, 100], lines: 1 });
   });
+
+  it('in a full room, covers as little furniture as it can', () => {
+    const full: Point[] = [[0, 0], [200, 0], [200, 60], [0, 60]];
+    const big = { l: 0, r: 140, t: 0, b: 60 }, small = { l: 140, r: 200, t: 0, b: 20 };
+    const spot = placeLabel([70, 30], 40, full, { dims: [], labels: [], circles: [], furniture: [big, small] });
+    expect(spot.lines).toBe(1);
+    expect(spot.at[0]).toBeGreaterThan(110);
+  });
 });
