@@ -7,6 +7,7 @@ import pytest
 
 from home_api.services import Services
 from tests.conftest import USER, call, event
+from tests.helpers import owner_routes, with_ids
 
 
 def test_health_needs_no_auth(svc: Services) -> None:
@@ -22,10 +23,10 @@ def test_unknown_route_uses_error_shape(svc: Services) -> None:
     assert body == {"error": {"code": "not_found", "message": "No such route."}}
 
 
-def test_authed_route_without_claims_is_401(svc: Services) -> None:
-    status, body, _ = call(event("GET", "/api/me"))
-    assert status == 401
-    assert body["error"]["code"] == "unauthorized"
+@pytest.mark.parametrize(("method", "path"), owner_routes())
+def test_every_owner_route_needs_sign_in(svc: Services, method: str, path: str) -> None:
+    status, body, _ = call(event(method, with_ids(path), body={}))
+    assert (status, body["error"]["code"]) == (401, "unauthorized")
 
 
 def test_invalid_json_is_400(svc: Services) -> None:

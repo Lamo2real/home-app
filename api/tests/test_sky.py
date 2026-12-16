@@ -25,15 +25,11 @@ from home_api.sky import (
     to_doc,
 )
 from tests.conftest import TABLE, USER, FakeClock, call, event
+from tests.helpers import bare_layout
 
 # Precise enough to identify a building; only the 2-decimal form may ever leave the API or reach the logs.
 LAT, LON = 59.334591, 18.063240
 SITE = {"lat": LAT, "lon": LON, "northDeg": 12.5}
-
-
-def layout(**extra: Any) -> dict[str, Any]:
-    return {"version": 0, "name": "Flat", "placeholder": False, "rooms": [], "walls": [], "fixtures": [],
-            "furniture": [], **extra}  # fmt: skip
 
 
 def forecast(**current: Any) -> dict[str, Any]:
@@ -56,7 +52,7 @@ def forecast(**current: Any) -> dict[str, Any]:
 
 
 def save_site(site: Any = SITE) -> dict[str, Any]:
-    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=layout(site=site)))
+    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=bare_layout(site=site)))
     assert status == 200, body
     return body
 
@@ -82,9 +78,9 @@ def test_site_is_saved_rounded_to_4_decimals(svc: Services) -> None:
 def test_site_north_is_optional_and_site_may_be_null(svc: Services) -> None:
     # A missing north is 0, and it is always stored: the contract makes northDeg required.
     assert save_site({"lat": -33.9, "lon": 151})["site"] == {"lat": -33.9, "lon": 151.0, "northDeg": 0.0}
-    layout_doc = HomeLayout.model_validate(layout(site=None))
+    layout_doc = HomeLayout.model_validate(bare_layout(site=None))
     assert layout_doc.site is None
-    assert "site" not in HomeLayout.model_validate(layout()).model_dump(exclude_unset=True)
+    assert "site" not in HomeLayout.model_validate(bare_layout()).model_dump(exclude_unset=True)
 
 
 def test_site_negative_zero_is_normalised(svc: Services) -> None:
@@ -114,7 +110,7 @@ def test_site_negative_zero_is_normalised(svc: Services) -> None:
     ],
 )
 def test_site_validation(svc: Services, site: Any) -> None:
-    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=layout(site=site)))
+    status, body, _ = call(event("PUT", "/api/layout", claims=USER, body=bare_layout(site=site)))
     assert status == 400
     assert body["error"]["code"] == "invalid_request"
     assert body["error"]["message"].startswith("site")
@@ -124,7 +120,8 @@ def test_site_validation(svc: Services, site: Any) -> None:
 @pytest.mark.parametrize("field", ["lat", "lon", "northDeg"])
 def test_site_must_be_finite(svc: Services, field: str, bad: str) -> None:
     site = {"lat": "0", "lon": "0", "northDeg": "0", field: bad}
-    raw = json.dumps(layout(site="SITE")).replace('"SITE"', "{" + ",".join(f'"{k}":{v}' for k, v in site.items()) + "}")
+    bare = "{" + ",".join(f'"{k}":{v}' for k, v in site.items()) + "}"
+    raw = json.dumps(bare_layout(site="SITE")).replace('"SITE"', bare)
     status, body, _ = call(event("PUT", "/api/layout", claims=USER, raw_body=raw))
     assert status == 400, body
     assert body["error"]["message"].startswith(f"site.{field}")
@@ -161,11 +158,6 @@ def test_site_keeps_only_coordinates_and_north(svc: Services) -> None:
 
 
 # ---- GET /api/sky ---------------------------------------------------------------------------------------
-def test_sky_needs_sign_in(svc: Services) -> None:
-    status, body, _ = call(event("GET", "/api/sky"))
-    assert (status, body["error"]["code"]) == (401, "unauthorized")
-
-
 def test_sky_without_layout_or_site_is_409(svc: Services, upstream: respx.Route) -> None:
     status, body = sky()
     assert (status, body["error"]["code"]) == (409, "no_site")
@@ -176,7 +168,7 @@ def test_sky_without_layout_or_site_is_409(svc: Services, upstream: respx.Route)
 
 
 def test_sky_with_unreadable_stored_site_is_409(svc: Services, aws: dict[str, Any], upstream: respx.Route) -> None:
-    svc.store.put_layout(layout(site={"lat": "north"}))
+    svc.store.put_layout(bare_layout(site={"lat": "north"}))
     status, body = sky()
     assert (status, body["error"]["code"]) == (409, "no_site")
 

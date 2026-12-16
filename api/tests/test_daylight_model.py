@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
 
 import pytest
 
 from home_api.clock import iso
 from home_api.daylight import model
+from tests.helpers import ts
 
 NORTH = (59.0, 10.0)  # a made-up place at Nordic latitude
 SOUTH = (40.0, 0.0)
-
-
-def ts(text: str) -> float:
-    return datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()
 
 
 def day(text: str) -> float:
