@@ -92,8 +92,8 @@ Rust is not needed on your computer: GitHub Actions builds everything.
 - **Every push to `main`** that changes `desktop/` (or Run workflow on `main`) also replaces the
   `desktop-latest` release with the new files (`.github/workflows/desktop.yml`).
 - **`ci.yml`** runs `cargo check` and `cargo test` for `src-tauri` on Linux on every pull request.
-  `Cargo.lock` is not committed yet (no Rust on the machine that wrote this); that job uploads the one it
-  resolved as the artifact `desktop-cargo-lock`, so it can be committed to pin the Rust crates.
+  Both, and the installer builds, use `--locked`: the crates are exactly the ones in the committed
+  `src-tauri/Cargo.lock`. After changing `Cargo.toml`, run `cargo check` once and commit the new lock file.
 
 To build on your own computer, install Rust (https://rustup.rs) and, on Linux, the WebKitGTK libraries
 listed in `desktop.yml`. Then, in `desktop/`:
