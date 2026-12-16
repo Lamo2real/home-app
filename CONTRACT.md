@@ -604,3 +604,56 @@ Rules: a double tap (or double click) on a room, outside edit mode, walks into i
 `walk`. `focusRoom` while walking only sets the room the camera goes back to on `leaveWalk`. While walking the engine still draws only while something moves. Keys are read only while walking and never
 while a text field has focus. A tap or click on a lamp while walking, or Enter with a lamp under the centre dot, is a `select` of that
 fixture; the app decides what it does (it turns the lamp on or off).
+
+## v1.12 (2026-12-16) — views out of the windows
+
+Spec: `docs/WINDOW-VIEWS.md`. (No v1.11 on `main` when this was written; the number was given with the task.)
+
+**Layout (§5).** An opening may have an id. Every window has one, unique among the layout's openings; the app
+gives it (`win-…`) to a window that has none, in the same step as the edit that made it, and once at load to a
+saved layout from before. A door may keep its id (it can be made a window again). `PUT /api/layout` answers
+`400 invalid_request` for two openings with one id.
+
+```ts
+interface Opening { id?: string; /* [A-Za-z0-9_-]{1,64} */ at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number }
+
+type WindowViewTime = 'day' | 'night';
+type WindowViewAngle = 'left' | 'front' | 'right';
+interface WindowView {
+  time: WindowViewTime; angle: WindowViewAngle;
+  url: string; thumbUrl: string;        // presigned GET, 15 minutes; thumbnail 384 px on its long side
+  widthPx: number; heightPx: number; bytes: number;
+  takenAt: string;                      // ISO, when it was kept
+}
+interface WindowViews { windowId: string; views: WindowView[] }       // day then night; left, front, right
+interface AllWindowViews { windows: WindowViews[]; expiresAt: string } // windows with at least one view
+```
+
+**HTTP (§7).** Behind the Cognito token, like every import route. The photo is uploaded to a scan first
+(`POST /api/import/scans/{id}/uploads`, kind `photo`, v1.9), from this tab or from the phone (pairing).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/import/windows` | | `AllWindowViews` |
+| `PUT /api/import/windows/{windowId}/views/{time}/{angle}` | `{ scanId, photoId }` | `WindowViews` (puts it in that place; the photo there before is deleted) |
+| `DELETE /api/import/windows/{windowId}/views/{time}/{angle}` | | `WindowViews` |
+| `DELETE /api/import/windows/{windowId}/views` | | `{ deleted: number }` |
+
+Errors: `400 invalid_request` (bad window id, time or angle), `404 no_scan`, `404 no_photo` (no such upload, or no
+view in that place), `400 not_jpeg` and `413 too_large` as for room photos (v1.9: the same JPEG
+check), `409 window_busy` (another save got there first, three times). Keeping a view deletes the scan upload.
+A window taken out of the layout keeps its views for a day (Undo brings them back with the window); then they
+are gone. A door is not a window.
+
+**Engine (§6), added:**
+
+```ts
+house.setWindowViews(windows: WindowViews[]): void;  // drawn outside the glass while walking
+readonly windowViews: { windows: number; drawn: number; loaded: number; night: number }; // tests
+house.on('select', { kind: 'window', id })            // a tap on window glass, only while walking
+```
+
+Rules: photos load only while walking (the current time's first) and are freed when the walk ends. 'day' photos
+show at sunrise, afternoon and sunset, 'night' ones at blue hour and night; with Live, by the real sun. A change
+crossfades in 900 ms (at once with reduced motion). No photos: the window looks as before. Still 0 frames when
+nothing moves.

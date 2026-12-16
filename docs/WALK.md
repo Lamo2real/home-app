@@ -53,6 +53,11 @@ look or a lamp fades: standing still costs nothing (CONTRACT §6).
   stick to walk. Tap a lamp to turn it on or off."
 - Top bar: the room's name and **Leave**.
 
+## Views out of the windows
+
+Windows with photos show the owner's own view through the glass while walking; a tap on the glass opens a card
+to add or see them (docs/WINDOW-VIEWS.md).
+
 ## Files
 
 - `web/src/lib/walk.ts`: pure walking rules (where you start, how far a step goes, what is in the way). Tested in

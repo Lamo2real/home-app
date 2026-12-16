@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-WV-001 · Views out of the windows · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Views out of the windows</div><div class="scope">Window panel group · views page (computer and phone) · walk window card · the backdrop in 3D</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WV-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · metres · degrees</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">app.css · lib/window-views.ts</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>CSS px at 1×, read from the "views out of the windows" section of app.css and the shared .rp / .imp rules it builds on. Not yet measured on a running build: values marked [TBD] are drawn as proportional schematics.</li>
+      <li>The backdrop plan is in metres and degrees, from BACKDROP, ANGLE_DEG and WALK.eye in the code.</li>
+      <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
+      <li>Every dimension is a code; derived values are written as formulas with the result.</li>
+      <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+      <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
+      <li>Behaviour and words: docs/WINDOW-VIEWS.md "Screens" and "In 3D". Every touch target ≥ T1 48.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>WC</b> · walk card = min(320, 100vw − 32)</div>
+    <div class="tb-cell"><b>BC</b> · card bottom = 12 + 60 + 20 + safe-b = 92</div>
+    <div class="tb-cell"><b>G3</b> · steps = 3 columns ≥ 720 vw</div>
+    <div class="tb-cell"><b>R</b> · backdrop radius 6 m</div>
+    <div class="tb-cell"><b>A</b> · span ±95°, photo ±35°</div>
+    <div class="tb-cell"><b>TF</b> · day ↔ night fade 0.9 s</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-16 | UI component reference</span><span>Views out of the windows, architecture | 1</span></div>
+
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+/* ===================================================== SHEET 1 · VIEWS OUT OF THE WINDOWS */
+begin('s1');
+title(30, 40, 'Notes', 'Where it is · the page · the walk card · the backdrop');
+notes(30, 72, 392, [
+  [1, 'Plan panel, a window chosen: group VIEW OUT OF THE WINDOW under its fields. Note, then one large button PHOTOS OF THE VIEW (n of 6), FILL, H ≥ T1.'],
+  [2, 'Views page /plan/window?id=…: back button, title, card. Line of what is missing, then DAY and NIGHT, each a hint and three numbered steps.'],
+  [3, 'A step: picture 4:3 (the photo, or a dashed box with its number), the words, TAKEN or STILL MISSING, then its buttons (each ≥ T1): TAKE PHOTO / PICK A FILE / TAKE AGAIN, DELETE.'],
+  [4, 'Computer: three steps in a row (G3, gap S1 12). Under each time USE MY PHONE FOR THE … PHOTOS opens the QR dialog (the room photos one).'],
+  [5, 'Phone (< 720 vw): one step per row, the picture P1 96–128 wide on the left spanning the words and buttons. The camera opens from TAKE PHOTO.'],
+  [6, 'Walk card: a tap on the glass while walking. Bottom right, WC wide, BC up from the bottom. Phone (< 480 vw): full width between gutters, above the stick.'],
+  [7, 'Backdrop: a curved wall R out from the window centre, ±A about straight out, horizon at eye height 1.6 m. Drawn only where the glass was (stencil).'],
+  [8, 'Front photo over ±35° about 0°; left at −60°, right at +60°, each over its own ±35°. They blend over 10° at ±(25…35)°.'],
+]);
+
+table(30, 474, 'Behaviour · timing', [
+  ['TF', 'day ↔ night', '0.9 s · reduce motion: 0'],
+  ['TW', 'walk card in', '0.24 s ease-glide'],
+  ['TL', 'photos load', 'on walk in · freed on leave'],
+  ['TR', 'list read again', 'every 10 min while walking'],
+  ['TD', 'Live: night', 'sun −1.5° … +1.5°'],
+  ['TN', 'idle frames', '0'],
+], [40, 110, 170]);
+
+// ---- VIEWS PAGE · computer (schematic)
+const PX = 470, PY = 80;
+title(PX, 48, 'Views page · computer', 'Schematic · card FILL · 3 steps per time');
+{
+  rect(PX, PY, 560, 470, 16, 'obj');
+  slot(PX + 20, PY + 18, 90, 48, 'BACK · H ≥ T1', 24);
+  slot(PX + 20, PY + 80, 300, 26, 'TITLE · VIEWS · ROOM WINDOW');
+  slot(PX + 20, PY + 116, 420, 18, 'MISSING LINE');
+  for (let t = 0; t < 2; t++) {
+    const y0 = PY + 150 + t * 152;
+    line(PX + 20, y0, PX + 540, y0, 'thin');
+    slot(PX + 20, y0 + 10, 160, 18, t ? 'NIGHT · n STILL MISSING' : 'DAY · n STILL MISSING');
+    slot(PX + 20, y0 + 32, 360, 14, 'HINT');
+    for (let i = 0; i < 3; i++) {
+      const x = PX + 20 + i * 172;
+      rect(x, y0 + 54, 160, 92, 10, 'hug');
+      rect(x + 8, y0 + 62, 64, 48, 6, i === 2 && t ? 'slot' : 'inset');
+      txt(x + 40, y0 + 90, i === 2 && t ? String(i + 1) : 'PHOTO', 'sl', { 'text-anchor': 'middle' });
+      slot(x + 80, y0 + 62, 72, 30, 'WORDS');
+      rect(x + 8, y0 + 116, 70, 24, 8, 'objf'); txt(x + 43, y0 + 131, 'TAKE', 'sl', { 'text-anchor': 'middle' });
+      rect(x + 82, y0 + 116, 70, 24, 8, 'objf'); txt(x + 117, y0 + 131, 'DELETE', 'sl', { 'text-anchor': 'middle' });
+    }
+    nb(PX + 10, y0 + 100, 3);
+  }
+  dimH(PX + 180, PX + 192, PY + 225, PY + 208, PY + 208, 'S1 12');
+  slot(PX + 20, PY + 440, 250, 22, 'DELETE ALL · H ≥ T1', 8);
+  nb(PX + 10, PY + 30, 2);
+}
+
+// ---- VIEWS PAGE · phone (schematic)
+const QX = 1060, QY = 80;
+title(QX, 48, 'Views page · phone', 'Schematic · < 720 vw · one step per row');
+{
+  rect(QX, QY, 200, 470, 22, 'obj');
+  slot(QX + 12, QY + 16, 176, 16, 'MISSING LINE');
+  for (let i = 0; i < 3; i++) {
+    const y = QY + 46 + i * 128;
+    rect(QX + 10, y, 180, 118, 10, 'hug');
+    rect(QX + 18, y + 8, 64, 48, 6, 'inset'); txt(QX + 50, y + 36, 'PHOTO', 'sl', { 'text-anchor': 'middle' });
+    slot(QX + 90, y + 8, 92, 40, 'WORDS');
+    rect(QX + 90, y + 54, 92, 26, 8, 'objf'); txt(QX + 136, y + 71, 'TAKE PHOTO', 'sl', { 'text-anchor': 'middle' });
+    rect(QX + 90, y + 84, 92, 26, 8, 'objf'); txt(QX + 136, y + 101, 'DELETE', 'sl', { 'text-anchor': 'middle' });
+  }
+  dimH(QX + 18, QX + 82, QY + 40, QY + 54, QY + 54, 'P1 96–128');
+  dimV(QY + 46 + 54, QY + 46 + 80, QX + 196, QX + 182, QX + 182, 'T1 48', { side: 'r' });
+  nb(QX - 4, QY + 100, 5);
+}
+
+// ---- WALK CARD + PANEL GROUP
+const WX = 1300, WY = 80;
+title(WX, 48, 'Walk card · panel group', 'Schematic · bottom right of the 3D view');
+{
+  rect(WX, WY, 320, 150, 16, 'inset');
+  slot(WX + 16, WY + 12, 160, 22, 'THIS WINDOW');
+  rect(WX + 260, WY + 8, 48, 48, 24, 'objf'); txt(WX + 284, WY + 36, 'X', 'sl', { 'text-anchor': 'middle' });
+  slot(WX + 16, WY + 66, 290, 18, 'MISSING LINE');
+  rect(WX + 16, WY + 94, 292, 48, 24, 'objf'); txt(WX + 162, WY + 122, 'TAKE PHOTOS OF THE VIEW', 'sl', { 'text-anchor': 'middle' });
+  dimH(WX, WX + 320, WY - 8, WY, WY, 'WC 320');
+  dimV(WY + 94, WY + 142, WX + 330, WX + 308, WX + 308, 'T1 48', { side: 'r' });
+  dimH(WX, WX + 16, WY + 160, WY + 150, WY + 150, 'S2 16', { below: true });
+  nb(WX - 10, WY + 75, 6);
+
+  const GY = WY + 210;
+  rect(WX, GY, 320, 130, 12, 'obj');
+  slot(WX + 14, GY + 12, 200, 18, 'VIEW OUT OF THE WINDOW');
+  slot(WX + 14, GY + 38, 292, 30, 'NOTE');
+  rect(WX + 14, GY + 76, 292, 48, 12, 'objf'); txt(WX + 160, GY + 104, 'PHOTOS OF THE VIEW (n OF 6)', 'sl', { 'text-anchor': 'middle' });
+  nb(WX - 10, GY + 60, 1);
+}
+
+// ---- BACKDROP PLAN (metres)
+const BX = 900, BY = 1000, m = 28; // 30 px per metre
+title(470, 760, 'Backdrop · plan', 'Scale 28 px = 1 m · top down · out is up');
+{
+  // the room and its wall with the window
+  rect(BX - 80, BY + 10, 160, 36, 0, 'thin');
+  hatch(BX - 120, BY, 240, 10);
+  rect(BX - 18, BY, 36, 10, 0, 'objf');
+  txt(BX + 40, BY + 40, 'ROOM', 'sl');
+  circ(BX, BY + 18, 3, '', { fill: '#000' }); txt(BX - 8, BY + 30, 'STAND 0.6 M IN', 'sl', { 'text-anchor': 'end' });
+  const R = 6 * m, deg = d => (d * Math.PI) / 180;
+  const at = d => [BX + Math.sin(deg(d)) * R, BY - Math.cos(deg(d)) * R];
+  const arc = (a, b, cls) => { const [x1, y1] = at(a), [x2, y2] = at(b); el('path', { d: `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2}`, class: cls }); };
+  arc(-95, 95, 'obj');
+  for (const d of [-95, -35, -25, 25, 35, 95]) { const [x, y] = at(d); line(BX, BY, x, y, d === -95 || d === 95 ? 'thin' : 'ghost'); }
+  for (const [d, lab] of [[-60, 'LEFT'], [0, 'FRONT'], [60, 'RIGHT']]) { const [x, y] = at(d); line(BX, BY, x, y, 'cl'); txt(x, y - 8, lab, 'vt', { 'text-anchor': 'middle', style: 'font-size:10px' }); }
+  dimV(BY - R, BY, BX - 4, null, null, 'R 6 m', { side: 'l', dy: 40 });
+  const [lx, ly] = at(-95); txt(lx - 6, ly - 6, '−95°', 'dt', { 'text-anchor': 'end' });
+  const [rx, ry] = at(95); txt(rx + 6, ry - 6, '+95°', 'dt');
+  const [ax, ay] = at(30); txt(ax + 8, ay + 14, 'blend 25–35°', 'dt');
+  const [fx, fy] = at(-60); txt(fx - 10, fy + 20, '−60° ± 35°', 'dt', { 'text-anchor': 'end' });
+  const [gx, gy] = at(60); txt(gx + 10, gy + 20, '+60° ± 35°', 'dt');
+  nb(BX - R - 40, BY - 40, 7); nb(BX + R + 40, BY - 40, 8);
+}
+
+// ---- tables
+{
+  let x = 30, y = 640;
+  y = table(x, y, 'Backdrop · 3D', [
+    ['R', 'radius', '6 m'],
+    ['A', 'span', '±95°'],
+    ['AH', 'one photo', '±35° about its angle'],
+    ['AL', 'left · right', '−60° · +60°'],
+    ['AB', 'blend', '10° (25°…35°)'],
+    ['E', 'horizon', 'eye 1.6 m'],
+    ['Q', 'photo long side', '2048 · low 1024'],
+    ['N', 'day at night', '× 0.3'],
+  ], [40, 110, 170]);
+  x = 1300; y = 640;
+  y = table(x, y, 'Size · space', [
+    ['T1', 'touch-min', '48'],
+    ['WC', 'walk card', 'min(320, 100vw − 32)'],
+    ['BC', 'card bottom', '12+60+20+safe-b = 92'],
+    ['S1', 'step gap', '12'],
+    ['S2', 'card pad', '12 · 12 · 14 · 16'],
+    ['S3', 'time section top', '16 + 1 rule'],
+    ['P1', 'phone picture', '96–128 (minmax)'],
+    ['RT', 'picture', '4 : 3 · radius-s'],
+    ['RC', 'card radius', 'radius-m'],
+    ['WP', 'phone card bottom', 'BC + 120 + 12 (stick)'],
+  ], [40, 110, 170]);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+# Views out of the windows
+
+Stand inside a room in 3D (docs/WALK.md) and see your own view through the glass: the trees, the street, the
+lights across the road at night. The owner takes the photos once, at the window, with a phone.
+Code comments cite this file as `docs/WINDOW-VIEWS.md`. The HTTP API and data are CONTRACT.md v1.12.
+
+**Drawing:** `docs/drawings/window-views.html` (UI-WV-001: the window's panel group, the page with its six
+steps on a computer and a phone, the walk card, the backdrop plan and its codes and tables).
+
+## The photos
+
+Each window keeps up to **six photos**: two times and three angles.
+
+| | To the left | Straight out | To the right |
+|---|---|---|---|
+| **Day** (it is light outside) | day · left | day · front | day · right |
+| **Night** (it is dark; the room's lights off, so the glass does not shine) | night · left | night · front | night · right |
+
+- Straight out is the photo taken with the phone pointing out through the middle of the glass. Left and right
+  are taken from the same spot, the phone turned about 60° each way, as you look out.
+- Any of them may be missing. A missing photo is stood in for by the same time's straight-out photo, then any of
+  the same time, then the other time's; a day photo shown at night is dimmed to 30 %.
+- A door is not a window: doors never have views. A window made a door keeps its photos for a day (see Removing).
+
+## Window ids
+
+A window's photos are kept under its id (`Opening.id`). The app gives every window an id the moment it is drawn,
+pasted or made from a door, in the same step as that edit (so Undo takes both away), and once at load to a saved
+layout from before ids (then it saves the layout). A copy of a window gets its own id. Ids look like `win-…`
+and are never shown.
+
+## Where to find it
+
+- **Plan → a window → View out of the window → Photos of the view (n of 6).** Opens the page below.
+- **Walking inside a room, tap or click the window glass.** A small card says how many photos there are and
+  what is still missing, with **Take photos of the view** (or **See the photos of the view**). From the dollhouse
+  a tap still goes through the glass to the room behind it, as before.
+
+## Screens
+
+The page is `/plan/window?id=<windowId>`, part of the Plan tab. Title: "Views · Living room window".
+
+1. One line of what is missing: "4 of 6 photos. Still missing: night, to the left and to the right.", "No photos
+   yet.", or "All 6 photos are in."
+2. **Day**, then **Night**, each with a hint ("Take these when it is light outside." / "Take these when it is dark
+   outside. Turn the lights in the room off first, so the glass does not shine.") and three numbered steps:
+   "1. To the left. Stand at the window. Point the phone to the left and take a photo." Each step shows the photo
+   taken, or a dashed box with its number and "Still missing".
+3. Each step's button:
+   - **On a phone or tablet:** **Take photo** opens the camera (the back one). After a photo: **Take again**.
+   - **On a computer:** **Pick a file**, and under each time **Use my phone for the day photos**: a QR code; the
+     phone (`/snap`, no sign-in, docs/LAYOUT-IMPORT.md "Phone camera") shows the same steps one after another, for
+     the photos of that time still missing (all three when none is). Each photo is kept as it arrives.
+   - **Delete** (asks first: "Delete this photo? It is gone for good.").
+4. **Delete all photos of this window** (asks first).
+
+In the demo the page says "In the demo Lumen can't keep photos. Sign in to add the views out of your windows."
+A window that is not in the plan any more: "Lumen can't find that window in your plan. Pick it again in the
+Plan." Errors use the import's plain words (`importErrorText`); a clash says "Someone else is changing these
+photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-CURSOR.md). Every button is at least
+48 px tall; the cursor is the one arrow.
+
+## In 3D
+
+- Round each window with photos stands a curved wall of them, **6 m** out from the window, from 95° to the left to
+  95° to the right, at eye height (1.6 m). Straight out shows the front photo over 35° either side; past that the
+  left and right photos, blended over 10° where they meet. Each photo keeps its own shape (it is not stretched).
+- The wall is drawn **only through window glass**: the glass marks the stencil, and the photos draw only where it
+  did. So a view never shows inside another room, and walls in front of the glass still hide it.
+- Drawn only **while walking**, once the camera has reached your eyes. From the dollhouse the windows look as
+  before.
+- **Day or night:** the day photos show at sunrise, afternoon and sunset; the night photos at blue hour and night.
+  With Live (docs/LIVE-SUN.md) they follow the real sun: night once it is below the horizon, fading over the 3°
+  round it. A change crossfades in 0.9 s (docs/MOTION.md: light takes a moment), at once with Reduce Motion. The
+  fade waits until the photos it fades to have loaded; nothing jumps in half-loaded.
+- **Cost:** photos load when a walk starts (the current time's first, the other time only when it is needed),
+  at most 2048 px on the long side (1024 px on quality "low"), and are freed when the walk ends. The view is still
+  drawn only while something moves: standing still costs nothing (0 frames). A window with no photos costs
+  nothing.
+- The photos come from the private bucket with presigned links (15 minutes). While walking the app reads the
+  list again once the links may have run out (every 10 minutes); a photo already loaded is kept.
+
+## Storage
+
+Like room photos (docs/ROOM-PHOTOS.md "Storage"), in the private import bucket and the one DynamoDB table.
+
+| What | Where |
+|---|---|
+| A view | `windows/<windowId>/<fileId>.jpg`, its thumbnail `windows/<windowId>/<fileId>.t.jpg` |
+| A removed window's views | `gone/windows/<windowId>/…` (the bucket deletes `gone/` after a day) |
+| The record | `HOME#default` / `WINDOWVIEWS#<windowId>`: `{ views: [{ time, angle, file, widthPx, heightPx, bytes, takenAt }] }`, `rev`, `state` kept or gone (gone: deleted by TTL 3 days later) |
+
+- Keeping a view: the upload is checked like a room photo (a real JPEG, no EXIF/GPS, at most 2048 px; the same
+  `check_source`), copied to the window with a 384 px thumbnail, and the record written on `rev` (three tries, then
+  `409 window_busy`). Only then are the photo it replaced and the scan upload deleted.
+- The bucket allows `GET` from Lumen's own origin (CORS), since WebGL can only use a photo it may read.
+- Only the API's Lambda role may read or write `windows/`; the import worker never needs it.
+- Logs carry only ids and counts, never a link or a picture.
+
+## Removing
+
+- **Delete** on the page deletes at once (after the question).
+- A **window taken out of the layout** (deleted, its wall deleted, or made a door): when the layout is saved its
+  photos move to `gone/` and its record is marked gone. A later save with the window again (Undo) brings them
+  back. After a day they are gone for good.
+- A layout save never fails because of this; a problem is logged and tried again on the next save.
+
+## Decisions
+
+- Six fixed places (time × angle) instead of a free list: the guide can say exactly what is missing, and the
+  engine knows where each photo goes without measuring anything.
+- Ids are given in the store's `editLayout` and at boot (`withWindowIds`), not as their own undo step, so Undo
+  and the save rebase stay as they were.
+- The views reuse the scan upload and the phone pairing of the import, and the room photos' JPEG check and
+  "gone" rule: no new upload path, no new bucket.
+- A curved wall with a stencil, not a skybox: each window has its own view, and the photo sits outside the glass
+  so it moves the right way as you walk past.
+- Day and night only (not five moods): two photos per angle are all an owner will take; the mood picks one.
+
+## Files
+
+- `web/src/lib/window-views.ts`: the words of the guide, what is missing, where a window is and which way is out,
+  the phone's shots, the blend weights, day or night, which photo stands in, and the list cache. Tested in
+  `web/test/window-views.test.ts`.
+- `web/src/lib/layout-edit.ts` `withWindowIds`; `web/src/state/store.ts` (`editLayout`, boot).
+- `web/src/engine/window-views.ts`: the curved walls, their shader, loading and freeing the photos, the crossfade.
+  `web/src/engine/build.ts`: the glass marks the stencil and is tagged `window`. `web/src/engine/index.ts`:
+  `setWindowViews`, `windowViews`, the `window` select.
+- `web/src/ui/import/WindowViewsPage.tsx` (the page and its phone dialog), `web/src/ui/plan/PlanPanel.tsx`
+  (the group), `web/src/ui/Walk.tsx` (`WalkWindowCard`), `web/src/ui/Stage.tsx` (reading the list while walking).
+- `api/src/home_api/importer/windows.py`, `api/src/home_api/routes/windows.py`, the store's `WINDOWVIEWS#` items;
+  tests `api/tests/test_window_views.py`.
+- `infra/locals.tf` (the four routes), `infra/api.tf` (the API role may use `windows/*`), `infra/import.tf` (CORS
+  GET).
+- e2e: `web/e2e/window-views.spec.ts` (all network stubbed, made-up pictures).
