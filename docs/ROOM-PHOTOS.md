@@ -113,7 +113,7 @@ time its photos are kept (a tour or "Add photos"). Old job results have no `chec
 | `READ_BIG_COUNT` | 20 | more images than this in one request: every image at most 2000 × 2000 px (a Claude rule) |
 | `READ_STEPS` | `[(1600, 80), (1400, 78), (1280, 75), (1120, 72), (1000, 70)]` | (long side px, JPEG quality) tried in order |
 | `THUMB_EDGE`, `THUMB_QUALITY` | 384, 70 | thumbnails |
-| `VIEW_URL_SECONDS` | 900 | photo and thumbnail GET links (the underlay's 15 minutes; `UNDERLAY_URL_SECONDS` becomes an alias) |
+| `VIEW_URL_SECONDS` | 900 | photo, thumbnail and underlay GET links (15 minutes) |
 | `MAX_OUTPUT_TOKENS` | 24,000 (was 16,000) | the room answer is longer now (walls, corners, missing photos) |
 | `ROOM_READ_COST_HINT` | "About $1–2 a room read" | shown under "Read the room again" |
 
@@ -271,7 +271,9 @@ The job document (`GET /api/import/jobs/{id}`) changes: `scanId` is `string | nu
 
 A room with no item (or a gone one) answers 200 with `photos: []`, `lastRead: null`. `reading` is the room's
 `job` when that job (after `expire_if_stale`) is still queued or running; otherwise null (and `job` is removed).
-Links: two presigned GETs per photo, `expiresAt = now + 900 s`. Never 404.
+Links: two presigned GETs per photo, `expiresAt = now + 900 s`. Never 404. The gallery loads the photos again a
+minute before `expiresAt`, and at once when the page comes back into view after it, so a page left open never shows
+a broken picture.
 
 ### `PUT /api/import/rooms/{roomId}/photos` → 200 `RoomPhotos` (the whole set, from a tour)
 
@@ -324,16 +326,17 @@ Body `RoomReadBody`. Checks, in this order:
    route), `openings[].wall` within the polygon's walls, `centerCm` and `widthCm` finite and ≥ 0.
 2. The kept set (or `slotIds` from it, every id must be in it, `404 no_photo`) has 1..60 photos
    (`400 no_photos`, "This room has no photos yet. Take some first.").
-3. `_require_ai` (`409 ai_not_connected`), one read per room (`409 room_busy`).
+3. `require_ai` (`409 ai_not_connected`), one read per room (`409 room_busy`).
 4. When `scanId` is given: `scan_or_404`, then `take(scanId, "roomReads", 1, ROOM_READS_PER_SCAN)`
    (`429 room_read_limit`).
 5. Per room per day (`429 room_daily_limit`), then the daily AI read (`429 daily_limit`). Each later failure
    gives back what the earlier steps took, as `_start_read` does now.
 6. `start_job(svc, scanId or None, "room", job_input)` with
-   `job_input = { "source": "room", "roomId", "keys": [rooms/<roomId>/<file>.jpg …], "captions": [str …],
+   `job_input = { "source": "room", "roomId", "keys": [rooms/<roomId>/<file>.jpg …], "photoNotes": [str …],
    "room": {id, name, archetype, polygon (cm)}, "ceilingCm", "openings", "day" }`, and the item's `job` set.
 
-`captions[i]` is the text put before image _i_ in the request (below). The scan route
+`photoNotes[i]` is what is known about photo _i_ (`rooms.note`); the worker numbers the photos it actually sends
+and puts each caption before its image in the request (below). The scan route
 `POST /api/import/scans/{scanId}/room-read` stays as it is (the web no longer calls it); its reads also go through
 `fit_for_read` and also return `check`.
 
@@ -390,8 +393,8 @@ saved layout's room ids. Best effort: any error is logged by type only and never
 ### Prompt (`importer/ai.py` `room_prompt`)
 
 The request content is, per photo, a text block then its image block, then the prompt:
-- Caption for photo _i_ (built by the API in `rooms.captions`, from the record):
-  `Photo {i+1} of {n}. {shot words}` where shot words are, when `shot` has stand and look:
+- Caption for photo _i_ of the _n_ sent (`rooms.caption`, in the worker, from the note the API stored with the
+  job): `Photo {i+1} of {n}. {shot words}` where shot words are, when `shot` has stand and look:
   `Taken standing at ({x} cm, {y} cm), looking towards ({x} cm, {y} cm): "{shot.text}"`; with only text:
   `"{shot.text}"`; for source `missing`: `This photo answers your request: "{ask}"`; nothing known: empty.
   Coordinates are the plan's, centimetres, whole numbers.
@@ -496,7 +499,7 @@ enum is `anyOf [ {type: string, enum}, {type: null} ]`, never an enum with a typ
 | `RECT_PAIR_CM` | 5 |
 | `MAX_FEATURES` | 12 |
 | `FEATURE_MIN_CONFIDENCE` | 0.5 |
-| `EXACT_CONFIDENCE` | 0.85 (the web's "sure" line; not used by the API) |
+| `EXACT_CONFIDENCE` | 0.85 (the web's "sure" line, `web/src/lib/room-photos.ts`; not in the API) |
 
 - **confidence:** `None` stays `None`; otherwise clamped to 0..1, 2 decimals.
 - **missing:** empty texts dropped; duplicates (case and spaces ignored) dropped; at most 8 (`dropped` flag on
@@ -529,8 +532,9 @@ enum is `anyOf [ {type: string, enum}, {type: null} ]`, never an enum with a typ
 ### Worker (`importer/jobs.py`)
 
 - `source == "room"` jobs: read every key; a key that is gone (the owner deleted that photo while the job was
-  queued) is skipped together with its caption; none left → `no_photo` (refunded). Then `fit_for_read`.
-- `ai.read(..., images=fit, captions=captions)`: `content` becomes `[text(caption_i)?, image_i …, text(prompt)]`
+  queued) is skipped together with its note; none left → `no_photo` (refunded). Then `fit_for_read`, and each
+  photo left gets its caption, numbered among the photos sent ("Photo 2 of 23").
+- `ai.read(..., images=fit, captions=captions)`: `content` becomes `[text(caption_i), image_i …, text(prompt)]`
   (an empty caption adds no block).
 - After a done or failed room-source read: `rooms.finish_read(svc, roomId, job)` writes `lastRead`
   (`{jobId, at, status, confidence, missing, photosRead}`; `confidence`/`missing` from `result.check`, or
@@ -562,7 +566,9 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
   readRoom(roomId: string, body: RoomReadBody): Promise<Job<RoomResult>>;
   ```
 - `importErrorText` gains: `room_photo_limit` "This room has 60 photos. Delete some first.", `room_busy`
-  "Lumen is reading this room now. Wait for it to finish.", `no_photos` "This room has no photos yet. Take some
+  (the API's own sentence, which says whether a read is running or someone else is changing the photos; with none,
+  "Lumen is reading this room now. Wait for it to finish."), `no_photo` (the API's sentence too, "That photo is not
+  there any more." for a gone slot), `no_photos` "This room has no photos yet. Take some
   first.", `room_daily_limit` "Lumen has read this room 6 times today. Try again tomorrow.", `not_jpeg` "That
   photo could not be used. Take it again.".
 - `ImportInfo.limits` gains `photosPerRoom`, `readsPerRoomPerDay` (`GET /api/import` returns them;
@@ -705,7 +711,12 @@ to the Plan.
    - feature: "Lumen sees a window on the wall between corner 1 and corner 2 that your plan does not have." —
      **Add it** / **No**; a moved one: "…the door on wall 2 is 20 cm further along." — **Move it** / **No**;
      a niche: the sentence only, "Lumen can't draw niches yet.";
-   - a wall flagged "not sure enough": the sentence and "Measure it in the Plan." (no Use button).
+   - a wall Lumen sees 3 cm or more off with no suggestion (flagged "not sure enough"): "Lumen sees the wall
+     between corner 2 and corner 3 differently, but is not sure enough. Measure it in the Plan." (no Use button);
+   - a corner flagged "not sure enough": "Lumen sees corner 3 differently, but is not sure enough. Measure it in
+     the Plan." (no Use button).
+   The check's own flags on one wall, corner or door (`walls[i]`, `corners[i]`, `features[i]`) are not shown
+   again as notices beside the furniture: the card names which one.
    Use → one `store.editLayout((l) => applyWallLength(...).layout)` (one undo step each), then
    `shiftReviewItems` on this room's review items, Droplet; refused → the message above, Step down. Keep / No
    just hides the card. Lengths are shown in metres with 2 decimals, like the Plan's fields.
@@ -777,7 +788,7 @@ exactly the ones above; the web set only imports them.
 - `CONTRACT.md` (v1.9 addendum, dated 2026-12-13, first), `shared/contract.ts` (the v1.9 types above),
   `docs/LAYOUT-IMPORT.md` (Bucket, Cost guards, Limits table, "Retake one room": photos kept, the new routes)
 - `api/pyproject.toml`, `api/uv.lock` (pillow), `api/build.sh` (`aarch64-manylinux_2_28`)
-- `api/src/home_api/models.py` (`ROOM_ID_PATTERN`, `RoomShotKind`, mirroring the contract)
+- `api/src/home_api/models.py` (`ID_PATTERN`, `RoomShotKind`, mirroring the contract)
 - `api/src/home_api/importer/limits.py`, `photos.py` (room and gone keys, `view_url` lifetime, `copy` of photos
   with their content type, `move`), `images.py` (new), `rooms.py` (new: the kept set, keep, replace, delete,
   captions, reconcile, `finish_read`), `store.py` (`ROOMPHOTOS#`, `ROOMPHOTOINDEX`, the per-room day count,

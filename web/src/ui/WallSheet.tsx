@@ -11,7 +11,7 @@ import { cachedRoomPhotos, nearestPhoto, photosUrl, readState, rememberRoomPhoto
 import { walkWallShot } from '../lib/shot-planner';
 import { playSound } from '../lib/sound';
 import { navigate, useApp, useAppStore } from './context';
-import { COST_TEXT, readRoomAgain } from './import/RoomPhotosPage';
+import { costText, readRoomAgain } from './import/RoomPhotosPage';
 import { TakePhotoButton, useRoomKeeper } from './import/RoomPhoneDialog';
 import { CmField } from './plan/fields';
 
@@ -155,7 +155,7 @@ function WallPhotos({ pick, roomId }: { pick: WallPick; roomId: string }) {
           <button className="btn primary wall-read" onClick={() => void readAgain()} disabled={busy || !state.can}>
             <RotateCcw size={16} aria-hidden="true" /> Read the room again
           </button>
-          <p className="imp-cost" data-testid="wall-read-cost">{state.can ? `Uses 1 of today's AI reads (${state.left} left). ${COST_TEXT}` : state.why}</p>
+          <p className="imp-cost" data-testid="wall-read-cost">{state.can ? `Uses 1 of today's AI reads (${state.left} left). ${costText(info)}` : state.why}</p>
         </>
       )}
       {error && <p className="notice warn" role="alert">{error}</p>}

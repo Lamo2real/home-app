@@ -14,8 +14,8 @@ from home_api.importer import limits, pairing, photos
 from home_api.importer.jpeg import has_metadata
 from home_api.routes.pairing import MAX_SHOTS_PER_ROOM, PLANNED_SHOTS_PER_ROOM
 from home_api.services import Services
-from tests.conftest import IMPORT_BUCKET, TABLE, USER, call, event
-from tests.test_import import make_jpeg, new_scan
+from tests.conftest import IMPORT_BUCKET, TABLE, USER, FakeClock, FakeLambda, call, event
+from tests.helpers import header_jpeg, new_scan, stored_scan
 
 ROOMS = [
     {"id": "r1", "name": "Living room", "archetype": "living_room", "polygon": [[0, 0], [6, 0], [6, 4.5], [0, 4.5]]},
@@ -62,7 +62,7 @@ def put_photo(svc: Services, scan_id: str, photo_id: str, data: bytes) -> None:
 
 
 def phone_photo(svc: Services, scan_id: str, code: str, room: int, shot_no: int, data: bytes | None = None) -> str:
-    data = data or make_jpeg(1536, 2048)
+    data = data or header_jpeg(1536, 2048)
     status, out = snap("uploads", code, bytes=len(data))
     assert status == 200, out
     photo_id = str(out["upload"]["photoId"])
@@ -77,7 +77,7 @@ def table_items(svc: Services) -> list[dict[str, Any]]:
 
 
 # ---- issue, hash, expiry, revoke ----------------------------------------------------------------------
-def test_a_code_is_128_random_bits_and_only_its_hash_is_stored(svc: Services, clock: Any) -> None:
+def test_a_code_is_128_random_bits_and_only_its_hash_is_stored(svc: Services, clock: FakeClock) -> None:
     scan_id = new_scan()
     p = pair(scan_id)
     code = p["code"]
@@ -120,7 +120,7 @@ def test_unknown_or_malformed_codes_open_nothing(svc: Services, code: Any) -> No
         assert (status, out["error"]["code"]) == (404, "no_pairing"), (route, code)
 
 
-def test_a_code_stops_working_after_30_minutes(svc: Services, clock: Any) -> None:
+def test_a_code_stops_working_after_30_minutes(svc: Services, clock: FakeClock) -> None:
     scan_id = new_scan()
     code = pair(scan_id)["code"]
     clock.advance(29 * 60)
@@ -189,7 +189,7 @@ def test_photos_added_after_the_planned_shots_are_kept_with_their_room(svc: Serv
     assert status == 400  # the 61st photo of a room is not on the tour
 
 
-def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: Any) -> None:
+def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: FakeClock) -> None:
     scan_id = new_scan()
     pair(scan_id)
     clock.advance(40 * 60)
@@ -199,7 +199,7 @@ def test_stop_after_expiry_keeps_the_end_time(svc: Services, clock: Any) -> None
     assert view["status"] == "stopped" and view["expiresAt"] == before
 
 
-def test_a_new_code_replaces_the_old_one_and_keeps_the_photos(svc: Services, clock: Any) -> None:
+def test_a_new_code_replaces_the_old_one_and_keeps_the_photos(svc: Services, clock: FakeClock) -> None:
     scan_id = new_scan()
     old = pair(scan_id)["code"]
     first = phone_photo(svc, scan_id, old, 0, 0)
@@ -221,7 +221,7 @@ def test_codes_belong_to_one_scan(svc: Services) -> None:
     assert [p["photoId"] for p in owner_view(a)[1]["pairing"]["photos"]] == [photo]
     assert owner_view(b)[1]["pairing"]["photos"] == []
     # A photo of the other scan, even one that exists, cannot be claimed with this code.
-    put_photo(svc, b, "p_00000000000000bb", make_jpeg(800, 600))
+    put_photo(svc, b, "p_00000000000000bb", header_jpeg(800, 600))
     status, out = snap("photos", code_a, photoId="p_00000000000000bb", room=0, shot=1)
     assert (status, out["error"]["code"]) == (404, "no_photo")
 
@@ -256,7 +256,7 @@ OWNER_ROUTES = [
 ]
 
 
-def test_a_code_opens_none_of_the_owner_routes(svc: Services) -> None:
+def test_a_code_opens_none_of_the_owner_routes(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
     code = pair(scan_id)["code"]
     before = svc.imports.get_scan(scan_id)
@@ -267,7 +267,7 @@ def test_a_code_opens_none_of_the_owner_routes(svc: Services) -> None:
         status, out, _ = call(ev)
         assert (status, out["error"]["code"]) == (401, "unauthorized"), (method, path)
     assert svc.imports.get_scan(scan_id) == before
-    assert svc.lambdas.invocations == []  # type: ignore[attr-defined]
+    assert lambdas.invocations == []
 
 
 def test_the_phone_only_gets_room_photo_uploads(svc: Services) -> None:
@@ -278,11 +278,11 @@ def test_the_phone_only_gets_room_photo_uploads(svc: Services) -> None:
     url = urlparse(out["upload"]["url"])
     assert url.path == f"/scans/{scan_id}/photo/{out['upload']['photoId']}.jpg"
     assert out["upload"]["headers"] == {"Content-Type": "image/jpeg"}
-    assert svc.imports.get_scan(scan_id)["photos"] == 1  # type: ignore[index]
-    assert svc.imports.get_scan(scan_id)["plans"] == 0  # type: ignore[index]
+    assert stored_scan(svc, scan_id)["photos"] == 1
+    assert stored_scan(svc, scan_id)["plans"] == 0
 
 
-def test_a_whole_phone_tour_starts_no_ai_read(svc: Services) -> None:
+def test_a_whole_phone_tour_starts_no_ai_read(svc: Services, lambdas: FakeLambda) -> None:
     scan_id = new_scan()
     code = pair(scan_id)["code"]
     a = phone_photo(svc, scan_id, code, 0, 0)
@@ -298,20 +298,20 @@ def test_a_whole_phone_tour_starts_no_ai_read(svc: Services) -> None:
     assert c != c2
     for x in p["photos"]:
         assert urlparse(x["url"]).path == f"/scans/{scan_id}/photo/{x['photoId']}.jpg"
-    assert svc.lambdas.invocations == []  # type: ignore[attr-defined]
-    assert svc.imports.get_scan(scan_id)["roomReads"] == 0  # type: ignore[index]
+    assert lambdas.invocations == []
+    assert stored_scan(svc, scan_id)["roomReads"] == 0
 
 
 # ---- what the phone sends is checked -------------------------------------------------------------------------
 def exif_jpeg() -> bytes:
-    plain = make_jpeg(1600, 1200)
+    plain = header_jpeg(1600, 1200)
     exif = b"Exif\x00\x00MM\x00*GPSLatitude 59.3293N"
     return plain[:2] + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + plain[2:]
 
 
 @pytest.mark.parametrize(
     ("data", "why"),
-    [(exif_jpeg(), "exif"), (make_jpeg(3024, 4032), "too big"), (b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "not a jpeg")],
+    [(exif_jpeg(), "exif"), (header_jpeg(3024, 4032), "too big"), (b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "not a jpeg")],
 )
 def test_photos_that_are_not_clean_small_jpegs_are_refused_and_deleted(svc: Services, data: bytes, why: str) -> None:
     scan_id = new_scan()
@@ -402,7 +402,7 @@ def test_codes_per_scan_are_capped(svc: Services) -> None:
 
 
 def test_has_metadata() -> None:
-    assert has_metadata(make_jpeg(10, 10)) is False
+    assert has_metadata(header_jpeg(10, 10)) is False
     assert has_metadata(exif_jpeg()) is True
-    comment = make_jpeg(10, 10)
+    comment = header_jpeg(10, 10)
     assert has_metadata(comment[:2] + b"\xff\xfe\x00\x05hi!" + comment[2:]) is True

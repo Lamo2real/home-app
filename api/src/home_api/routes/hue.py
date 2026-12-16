@@ -1,14 +1,15 @@
+"""Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7): link and unlink, the HomeState, light commands and
+Hue scene recall. Every Hue call goes through the shared cache and back-off (home_api/hue/cache.py)."""
+
 from __future__ import annotations
 
 import math
-import re
 import secrets
 from typing import Any
 from urllib.parse import urlencode
 
 from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
-from pydantic import ValidationError
 
 from home_api.clock import iso
 from home_api.errors import ApiError
@@ -17,8 +18,8 @@ from home_api.hue.client import HueApiError, retry_after
 from home_api.hue.commands import CommandSender
 from home_api.hue.normalise import RESOURCE_TYPES, normalise
 from home_api.log import logger
-from home_api.models import CommandsRequest, HomeState
-from home_api.routes.common import claims, json_body, json_response
+from home_api.models import ID_RE, CommandsRequest, HomeState
+from home_api.routes.common import claims, json_body, json_response, parse_body
 from home_api.services import get_services
 
 router = APIGatewayHttpRouter()
@@ -28,7 +29,6 @@ router = APIGatewayHttpRouter()
 STALE_MAX_SECONDS = 600.0
 
 MAX_COMMANDS = 50
-_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _redirect(query: dict[str, str]) -> Response[str]:
@@ -82,7 +82,7 @@ def callback() -> Response[str]:
     except oauth.HueAuthError as exc:
         logger.warning("hue link failed", extra={"reason": exc.reason, "status": exc.status, "sub": sub})
         return _redirect({"hue": "error", "reason": exc.reason})
-    svc.tokens.save_link(tokens, app_key, None)
+    svc.tokens.save_link(tokens, app_key)
     svc.hue_cache.forget()  # a new link may be another bridge: nothing cached belongs to it
     bridge_id: str | None = None
     try:
@@ -91,8 +91,7 @@ def callback() -> Response[str]:
     except Exception as exc:  # best effort; the link itself worked
         logger.warning("bridge id lookup failed", extra={"errorType": type(exc).__name__})
     if bridge_id:
-        current = svc.tokens.load() or {}
-        svc.secrets.put_json(svc.settings.hue_tokens_secret_id, {**current, "bridgeId": bridge_id})
+        svc.tokens.set_bridge_id(bridge_id)
     logger.info("hue linked", extra={"sub": sub, "bridgeId": bridge_id})
     return _redirect({"hue": "linked"})
 
@@ -217,10 +216,7 @@ def commands() -> dict[str, Any]:
     body = json_body(router)
     if isinstance(body, dict) and isinstance(body.get("commands"), list) and len(body["commands"]) > MAX_COMMANDS:
         raise ApiError(400, "too_many_commands", f"At most {MAX_COMMANDS} commands per request.")
-    try:
-        req = CommandsRequest.model_validate(body)
-    except ValidationError as exc:
-        raise ApiError(400, "invalid_request", _first_error(exc)) from exc
+    req = parse_body(router, CommandsRequest, body)
     if not req.commands:
         return {"results": []}
     sender = CommandSender(svc.hue, svc.clock)
@@ -236,7 +232,7 @@ def commands() -> dict[str, Any]:
 def recall(scene_id: str) -> Response[str]:
     svc = get_services()
     claims(router)
-    if not _ID.match(scene_id):
+    if not ID_RE.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
     try:
         resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
@@ -251,9 +247,3 @@ def recall(scene_id: str) -> Response[str]:
         raise _hue_failure(HueApiError(resp.status_code, "scene"))
     svc.hue_cache.mark_lights_dirty()  # a scene changes lights: the next poll fetches them again
     return json_response(200, {"ok": True})
-
-
-def _first_error(exc: ValidationError) -> str:
-    err = exc.errors(include_input=False, include_url=False)[0]
-    loc = ".".join(str(p) for p in err.get("loc", ()))
-    return f"{loc}: {err.get('msg', 'invalid')}" if loc else str(err.get("msg", "invalid"))

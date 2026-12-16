@@ -15,7 +15,6 @@ read stays counted, so the daily budget is a hard ceiling on paid reads however 
 from __future__ import annotations
 
 import json
-import secrets
 import traceback
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
@@ -35,8 +34,12 @@ STOPPED = ("worker_timeout", "Reading stopped before it finished. Try again.")
 BROKE = ("internal_error", "Something went wrong while reading. Try again.")
 
 
-def new_id(prefix: str) -> str:
-    return f"{prefix}_{secrets.token_hex(8)}"
+def daily_limit() -> ApiError:
+    return ApiError(429, "daily_limit", "That is all the AI reads for today. More after midnight (UTC).")
+
+
+def room_read_limit() -> ApiError:
+    return ApiError(429, "room_read_limit", "That is enough room reads for this scan. Start a new scan.")
 
 
 def ai_ready(svc: Services) -> bool:
@@ -57,7 +60,7 @@ def start_job(
     now = iso(svc.clock.now())
     room = job_input.get("room")
     job: dict[str, Any] = {
-        "id": job_id or new_id("j"),
+        "id": job_id or photos.new_id("j"),
         "scanId": scan_id,
         "roomId": room["id"] if job_type == "room" and isinstance(room, dict) else None,
         "type": job_type,
@@ -159,8 +162,8 @@ def _run(
     missing = ("no_photo", "A picture is missing. Take it again.")
     broken = ("bad_photo", "A picture could not be opened. Add it again.")
     pictures: list[bytes] = []
-    captions: list[str] = []
-    all_captions: list[str] = list(job_input.get("captions") or [])
+    notes: list[str] = []
+    all_notes: list[str] = list(job_input.get("photoNotes") or [])
     for i, object_key in enumerate(job_input["keys"]):
         data = bucket.read(object_key)
         if data is None:
@@ -172,7 +175,7 @@ def _run(
             _fail(svc, job, job_input, broken, expect="running", refund=True)
             return
         pictures.append(data)
-        captions.append(all_captions[i] if i < len(all_captions) else "")
+        notes.append(all_notes[i] if i < len(all_notes) else "")
     if not pictures:
         _fail(svc, job, job_input, missing, expect="running", refund=True)
         return
@@ -183,9 +186,9 @@ def _run(
             _fail(svc, job, job_input, broken, expect="running", refund=True)
             return
         if kept_photos:
-            # Captions count the photos actually sent ("Photo 3 of 24"); the API built them for the whole set.
-            captions = [_renumber(c, i, len(pictures)) for i, c in enumerate(captions)]
             job_input["photosRead"] = len(pictures)
+    # Kept photos are numbered as sent ("Photo 3 of 24"): some may have been deleted while the read waited.
+    captions = [rooms.caption(note, i, len(pictures)) for i, note in enumerate(notes)] if kept_photos else None
 
     progress["ai"] = True
     if job["type"] == "plan":
@@ -236,7 +239,7 @@ def _run(
                 captioned=kept_photos,
             ),
             images=pictures,
-            captions=captions if kept_photos else None,
+            captions=captions,
             time_left=time_left,
         )
         result = (
@@ -278,19 +281,19 @@ def _run(
         bucket.delete([k for k in job_input["keys"] if k.startswith("scans/")])
 
 
-def _renumber(text: str, index: int, count: int) -> str:
-    """'Photo 3 of 24. …' with the numbers of the photos actually sent (some may have been deleted meanwhile)."""
-    if text.startswith("Photo ") and ". " in text:
-        return f"Photo {index + 1} of {count}." + text[text.index(". ") + 1 :]
-    if text.startswith("Photo ") and text.endswith("."):
-        return f"Photo {index + 1} of {count}."
-    return text
+def _no_scan() -> ApiError:
+    return ApiError(404, "no_scan", "That scan was not found. Start again.")
+
+
+def check_scan_id(scan_id: str) -> None:
+    """404 no_scan for anything that cannot be a scan id (it becomes part of an S3 key and a DynamoDB key)."""
+    if not photos.ID_PATTERN.match(scan_id) or not scan_id.startswith("s_"):
+        raise _no_scan()
 
 
 def scan_or_404(svc: Services, scan_id: str) -> dict[str, Any]:
-    if not photos.ID_PATTERN.match(scan_id) or not scan_id.startswith("s_"):
-        raise ApiError(404, "no_scan", "That scan was not found. Start again.")
+    check_scan_id(scan_id)
     scan = svc.imports.get_scan(scan_id)
     if scan is None:
-        raise ApiError(404, "no_scan", "That scan was not found. Start again.")
+        raise _no_scan()
     return scan

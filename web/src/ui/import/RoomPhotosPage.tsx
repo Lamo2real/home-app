@@ -4,7 +4,7 @@
  * room again, which opens the review (/plan/import?room=<id>&job=<jobId>).
  */
 import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CircleAlert, Info, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { HomeLayout } from '../../../../shared/contract';
 import { importApiFor, importErrorText, type ImportApi, type ImportInfo, type RoomPhoto, type RoomPhotos } from '../../lib/layoutImport';
@@ -18,7 +18,11 @@ import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { MiniPlan } from './MiniPlan';
 import { TakePhotoButton, useRoomKeeper } from './RoomPhoneDialog';
 
-export const COST_TEXT = 'About $1–2 a room read.';
+/** What a room read costs: the API's `roomReadCostHint`, or this when it did not say. */
+const COST_HINT = 'About $1–2 a room read';
+export const costText = (info: ImportInfo | null | undefined): string => `${info?.roomReadCostHint ?? COST_HINT}.`;
+/** The photo links stop working at `expiresAt`: load them again this long before. */
+const RENEW_EARLY_MS = 60_000;
 
 /** "Read the room again": reads every kept photo of the room and opens the review. Throws, in plain words. */
 export async function readRoomAgain(api: ImportApi, layout: HomeLayout, roomId: string): Promise<void> {
@@ -55,6 +59,28 @@ export function RoomPhotosPage() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once for the page
   }, [api, roomId]);
+
+  // The photo links last 15 minutes (docs/ROOM-PHOTOS.md "Storage"): fresh ones a minute before they stop working,
+  // and at once when the page comes back into view after they have.
+  // At most once a minute, so a device clock that runs ahead of the API's cannot make it ask over and over.
+  const expiresAt = rp?.expiresAt;
+  const renewedAt = useRef(0);
+  useEffect(() => {
+    if (!api || !roomId || !expiresAt) return;
+    const end = Date.parse(expiresAt);
+    if (!Number.isFinite(end)) return;
+    let live = true;
+    const due = () => Math.max(end - RENEW_EARLY_MS, renewedAt.current + RENEW_EARLY_MS);
+    const renew = () => {
+      renewedAt.current = Date.now();
+      // Quietly: a failed renewal leaves the page as it is, and the next action says what went wrong.
+      api.roomPhotos(roomId).then((r) => { if (live) { rememberRoomPhotos(r); setRp(r); } }).catch(() => {});
+    };
+    const timer = setTimeout(renew, Math.max(0, due() - Date.now()));
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() >= due()) renew(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); };
+  }, [api, roomId, expiresAt]);
 
   const back = <button className="btn ghost imp-back" onClick={() => navigate('/plan')}><ArrowLeft size={18} /> Plan</button>;
   const frame = (body: React.ReactNode) => (
@@ -190,7 +216,7 @@ export function RoomPhotosPage() {
     {full && <p className="imp-help">This room has {max} photos. Delete some to add more.</p>}
     {photos.length > 0 && (
       <p className="imp-cost" data-testid="read-cost">
-        {state.can ? `Uses 1 of today's AI reads (${state.left} left). ${COST_TEXT}` : state.why}
+        {state.can ? `Uses 1 of today's AI reads (${state.left} left). ${costText(info)}` : state.why}
       </p>
     )}
     {photos.length > 0 && (

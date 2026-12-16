@@ -139,7 +139,7 @@ export function ReviewStep(p: {
   const tookHere = asks.filter((m) => took.has(`${readKey}:${m.id}`));
   if (!refsSeen.current.has(readKey)) refsSeen.current.set(readKey, p.openingRefs?.(roomId) ?? openingRefs(p.layout, roomId));
   const refs = refsSeen.current.get(readKey);
-  const cards = checkItems(p.layout, roomId, check, refs).filter((it) => !hidden.has(`${readKey}:${it.key}`));
+  const cards = checkItems(p.layout, roomId, check, refs, result.flags).filter((it) => !hidden.has(`${readKey}:${it.key}`));
   const usedHere = used.filter((u) => u.roomId === roomId);
   const corners = room.polygon.length;
 
@@ -174,7 +174,7 @@ export function ReviewStep(p: {
     setHidden((h) => { const n = new Set(h); n.delete(key); return n; });
   };
   const keep = (it: CheckItem) => setHidden((h) => new Set(h).add(`${readKey}:${it.key}`));
-  const markOf = (it: CheckItem) => (it.type === 'corner' ? { corner: it.corner } : { wall: it.type === 'feature' ? it.feature.wall : it.wall });
+  const markOf = (it: CheckItem) => (it.type === 'corner' || it.type === 'corner_unsure' ? { corner: it.corner } : { wall: it.type === 'feature' ? it.feature.wall : it.wall });
   const buttons = (it: CheckItem) => {
     switch (it.type) {
       case 'wall': return [`Use ${metresText(it.suggestM)}`, `Keep ${metresText(it.planM)}`];

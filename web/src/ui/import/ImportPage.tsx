@@ -110,6 +110,8 @@ export function ImportPage() {
   const errorText = useCallback((e: unknown) => importErrorText(e, { resetAt }), [resetAt]);
   const fail = useCallback((e: unknown) => { setError(errorText(e)); playSound('error'); }, [errorText]);
   const usedUpReads = useCallback(() => setInfo((i) => (i ? { ...i, aiReadsToday: Math.max(i.aiReadsToday, i.limits.aiReadsPerDay) } : i)), []);
+  // A read turned away because the AI is not switched on in AWS: from now on the page offers tracing only.
+  const aiOff = useCallback(() => setInfo((i) => (i ? { ...i, aiConnected: false } : i)), []);
   // Retake one room: straight to its photos once the AI is known to be on (no plan steps).
   const perRead = info?.limits.photosPerRoomRead ?? PHOTOS_PER_ROOM_READ;
   // Photos of one room, added ones included: what the room keeps (the API's photosPerRoom).
@@ -309,6 +311,7 @@ export function ImportPage() {
       if (code === 'plan_read_limit' || code === 'plan_limit') scans?.forget(scans.peek());
       toScale(pic, undefined, photoId);
       if (code === 'daily_limit') { usedUpReads(); playSound('error'); return; } // the notice on the next screen says when
+      if (code === 'ai_not_connected') { aiOff(); playSound('error'); return; } // the notice on the next screen says so
       fail(e);
     }
   };
@@ -401,10 +404,11 @@ export function ImportPage() {
       // Gone (its photos went with it) or out of room reads: the next photos and rooms go on a new scan.
       if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId());
       if (code === 'daily_limit') usedUpReads();
-      const final = code === 'room_read_limit' || code === 'daily_limit' || code === 'room_daily_limit' || isNoScan(e);
+      if (code === 'ai_not_connected') aiOff();
+      const final = code === 'room_read_limit' || code === 'daily_limit' || code === 'room_daily_limit' || code === 'ai_not_connected' || isNoScan(e);
       setJobs((j) => ({ ...j, [roomId]: { status: 'failed', error: errorText(e), photoIds, canRetry: !final } }));
     });
-  }, [api, scans, errorText, usedUpReads]);
+  }, [api, scans, errorText, usedUpReads, aiOff]);
 
   /**
    * A room's photos are final: they become the room's kept set (taking the place of the old ones), then Lumen reads
@@ -630,7 +634,7 @@ export function ImportPage() {
               <strong>This wall</strong>
               {!removedWalls.has(selWall.id) && (
                 <CmField label="Length" min={10} max={5000}
-                  value={(Math.hypot(selWall.b[0] - selWall.a[0], selWall.b[1] - selWall.a[1]) * plan.cmPerPx) / 100}
+                  value={Math.hypot(selWall.b[0] - selWall.a[0], selWall.b[1] - selWall.a[1]) / 100}
                   help="Its start stays put; the end moves, and the walls joined to it follow."
                   onCommit={(m) => setStep({ ...step, plan: setProposedWallLength(plan, selWall.id, m * 100) })} />
               )}

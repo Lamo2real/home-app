@@ -19,30 +19,51 @@ import re
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.importer import images, limits, photos
 from home_api.importer.jpeg import has_metadata, jpeg_size
 from home_api.log import logger
-from home_api.models import ROOM_ID_PATTERN
+from home_api.models import ID_RE
 
 if TYPE_CHECKING:
     from home_api.services import Services
 
-ROOM_ID = re.compile(ROOM_ID_PATTERN)
 SLOT_ID = re.compile(r"^k_[0-9a-f]{16}$")
 FILE_ID = re.compile(r"^p_[0-9a-f]{16}$")
 RETRIES = 3
 COPY_THREADS = 8
 
-BUSY = "Someone else is changing these photos. Try again."
-NOT_THERE = "That photo is not there any more."
+
+# The errors raised in more than one place, each worded once.
+def not_there() -> ApiError:
+    return ApiError(404, "no_photo", "That photo is not there any more.")
+
+
+def no_upload() -> ApiError:
+    return ApiError(404, "no_photo", "A picture has not finished uploading. Try again.")
+
+
+def too_big() -> ApiError:
+    return ApiError(413, "too_large", "A picture is too big.")
+
+
+def not_jpeg() -> ApiError:
+    return ApiError(400, "not_jpeg", "A picture could not be used. Take it again.")
+
+
+def photo_limit() -> ApiError:
+    return ApiError(429, "room_photo_limit", f"This room has {limits.PHOTOS_PER_ROOM} photos. Delete some first.")
+
+
+def reading_now() -> ApiError:
+    return ApiError(409, "room_busy", "Lumen is reading this room now. Wait for it to finish.")
 
 
 def check_room_id(room_id: str) -> None:
-    if not ROOM_ID.match(room_id):
+    if not ID_RE.match(room_id):
         raise ApiError(400, "invalid_request", "That room id cannot keep photos.")
 
 
@@ -51,6 +72,13 @@ class KeepItem:
     photo_id: str  # p_<16 hex>, uploaded to the scan as kind "photo"
     shot: dict[str, Any] | None  # {"kind", "stand", "look", "text"}, metres on the plan
     source: str  # tour | added | missing
+    ask: str | None
+
+
+class SlotChanges(TypedDict, total=False):
+    """What a replace changes besides the file; a key left out keeps the slot's value, None clears it."""
+
+    shot: dict[str, Any] | None
     ask: str | None
 
 
@@ -121,13 +149,13 @@ def _check_source(svc: Services, scan_id: str, photo_id: str) -> tuple[int, int,
     source = photos.key(scan_id, "photo", photo_id)
     size = svc.photos.size(source)
     if size is None:
-        raise ApiError(404, "no_photo", "A picture has not finished uploading. Try again.")
+        raise no_upload()
     if size > limits.MAX_UPLOAD_BYTES:
-        raise ApiError(413, "too_large", "A picture is too big.")
+        raise too_big()
     head = svc.photos.head_bytes(source) or b""
     dims = jpeg_size(head)
     if dims is None or max(dims) > limits.MAX_PHOTO_SIDE or has_metadata(head):
-        raise ApiError(400, "not_jpeg", "A picture could not be used. Take it again.")
+        raise not_jpeg()
     return dims[0], dims[1], size
 
 
@@ -136,11 +164,11 @@ def _copy_in(svc: Services, room_id: str, scan_id: str, photo_id: str) -> None:
     source = photos.key(scan_id, "photo", photo_id)
     data = svc.photos.read(source)
     if data is None:
-        raise ApiError(404, "no_photo", "A picture has not finished uploading. Try again.")
+        raise no_upload()
     try:
         thumb = images.thumbnail(data)
     except images.BadImage as exc:
-        raise ApiError(400, "not_jpeg", "A picture could not be used. Take it again.") from exc
+        raise not_jpeg() from exc
     svc.photos.copy(source, photos.room_key(room_id, photo_id))
     svc.photos.put(photos.thumb_key(room_id, photo_id), thumb)
 
@@ -187,10 +215,8 @@ def _drop_sources(svc: Services, room_id: str, recs: Sequence[dict[str, Any]]) -
 
 
 def _record(svc: Services, item: KeepItem, dims: tuple[int, int, int], scan_id: str) -> dict[str, Any]:
-    from home_api.importer.jobs import new_id
-
     return {
-        "id": new_id("k"),
+        "id": photos.new_id("k"),
         "file": item.photo_id,
         "scan": scan_id,
         "widthPx": dims[0],
@@ -218,7 +244,7 @@ def _write(
             svc.imports.room_index_update(room_id, ids=True)  # before the item, so the index never misses one
         if svc.imports.put_room_photos(room_id, new, None if item is None else item["rev"]):
             return old, new
-    raise ApiError(409, "room_busy", BUSY)
+    raise ApiError(409, "room_busy", "Someone else is changing these photos. Try again.")
 
 
 def _ensure_kept(svc: Services, room_id: str) -> dict[str, Any] | None:
@@ -241,7 +267,7 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
     current = {rec["file"] for rec in _live(svc.imports.get_room(room_id))}
     to_copy = [it.photo_id for it in items if whole or it.photo_id not in current]
     if not whole and len(current) + len(to_copy) > limits.PHOTOS_PER_ROOM:
-        raise ApiError(429, "room_photo_limit", f"This room has {limits.PHOTOS_PER_ROOM} photos. Delete some first.")
+        raise photo_limit()
     _copy_all(svc, room_id, scan_id, to_copy)
 
     def change(old: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -250,9 +276,7 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
         files = {rec["file"] for rec in old}
         added = [_record(svc, it, dims[it.photo_id], scan_id) for it in items if it.photo_id not in files]
         if len(old) + len(added) > limits.PHOTOS_PER_ROOM:
-            raise ApiError(
-                429, "room_photo_limit", f"This room has {limits.PHOTOS_PER_ROOM} photos. Delete some first."
-            )
+            raise photo_limit()
         return [*old, *added]
 
     try:
@@ -267,23 +291,14 @@ def keep(svc: Services, room_id: str, scan_id: str, items: Sequence[KeepItem], *
     return view(svc, room_id)
 
 
-_UNSET: Any = object()
-
-
 def replace(
-    svc: Services,
-    room_id: str,
-    slot_id: str,
-    scan_id: str,
-    photo_id: str,
-    shot: Any = _UNSET,
-    ask: Any = _UNSET,
+    svc: Services, room_id: str, slot_id: str, scan_id: str, photo_id: str, changes: SlotChanges
 ) -> dict[str, Any]:
-    """Put a new photo in one slot: same id, place, takenAt and source; shot and ask unless given."""
+    """Put a new photo in one slot: same id, place, takenAt and source; shot and ask too, unless in `changes`."""
     old_set = _live(_ensure_kept(svc, room_id))
     slot = next((r for r in old_set if r["id"] == slot_id), None)
     if slot is None:
-        raise ApiError(404, "no_photo", NOT_THERE)
+        raise not_there()
     if slot["file"] == photo_id:
         return view(svc, room_id)
     if any(r["file"] == photo_id for r in old_set):
@@ -306,12 +321,11 @@ def replace(
                     "heightPx": h,
                     "bytes": size,
                     "replacedAt": iso(svc.clock.now()),
-                    **({"shot": shot} if shot is not _UNSET else {}),
-                    **({"ask": ask} if ask is not _UNSET else {}),
+                    **changes,
                 }
             out.append(rec)
         if "file" not in replaced:
-            raise ApiError(404, "no_photo", NOT_THERE)
+            raise not_there()
         return out
 
     try:
@@ -330,13 +344,13 @@ def delete_one(svc: Services, room_id: str, slot_id: str) -> dict[str, Any]:
     def change(old: list[dict[str, Any]]) -> list[dict[str, Any]]:
         keep_ = [r for r in old if r["id"] != slot_id]
         if len(keep_) == len(old):
-            raise ApiError(404, "no_photo", NOT_THERE)
+            raise not_there()
         gone["rec"] = next(r for r in old if r["id"] == slot_id)
         gone["file"] = gone["rec"]["file"]
         return keep_
 
     if _ensure_kept(svc, room_id) is None:
-        raise ApiError(404, "no_photo", NOT_THERE)
+        raise not_there()
     _write(svc, room_id, change)
     _drop_files(svc, room_id, [gone["file"]])
     _drop_sources(svc, room_id, [gone["rec"]])
@@ -363,7 +377,7 @@ def records_for_read(svc: Services, room_id: str, slot_ids: Sequence[str] | None
     else:
         by_id = {r["id"]: r for r in kept}
         if any(s not in by_id for s in slot_ids):
-            raise ApiError(404, "no_photo", NOT_THERE)
+            raise not_there()
         chosen = [by_id[s] for s in slot_ids]
     if not chosen:
         raise ApiError(400, "no_photos", "This room has no photos yet. Take some first.")
@@ -376,22 +390,23 @@ def _cm(point: Any) -> str:
     return f"({round(float(point[0]) * 100)} cm, {round(float(point[1]) * 100)} cm)"
 
 
-def caption(rec: dict[str, Any], index: int, count: int) -> str:
-    """The words put before photo `index` (0-based) of `count` in a room read: where it was taken, and why."""
-    head = f"Photo {index + 1} of {count}."
+def note(rec: dict[str, Any]) -> str:
+    """What is known about a kept photo for a room read: where it was taken, and why. Empty when nothing is."""
     if rec.get("source") == "missing" and rec.get("ask"):
-        return f'{head} This photo answers your request: "{rec["ask"]}"'
+        return f'This photo answers your request: "{rec["ask"]}"'
     shot = rec.get("shot") or None
     if not shot:
-        return head
+        return ""
     text = shot.get("text") or ""
     if shot.get("stand") is not None and shot.get("look") is not None:
-        return f'{head} Taken standing at {_cm(shot["stand"])}, looking towards {_cm(shot["look"])}: "{text}"'
-    return f'{head} "{text}"' if text else head
+        return f'Taken standing at {_cm(shot["stand"])}, looking towards {_cm(shot["look"])}: "{text}"'
+    return f'"{text}"' if text else ""
 
 
-def captions(recs: Sequence[dict[str, Any]]) -> list[str]:
-    return [caption(r, i, len(recs)) for i, r in enumerate(recs)]
+def caption(words: str, index: int, count: int) -> str:
+    """The words put before photo `index` (0-based) of the `count` a room read sends."""
+    head = f"Photo {index + 1} of {count}."
+    return f"{head} {words}" if words else head
 
 
 def _finite(value: Any) -> float | None:

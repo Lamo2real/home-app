@@ -69,10 +69,10 @@ describe('changing a wall of a read plan', () => {
       rooms: [{ id: 'r1', name: 'Room', archetype: 'other', polygon: [[0, 0], [100, 0], [100, 100], [0, 100]] }],
     } as unknown as Parameters<typeof setProposedWallLength>[0];
     const out = setProposedWallLength(plan, 'w1', 300);
-    expect(out.walls[0]!.b).toEqual([150, 0]);
-    expect(out.walls[1]!.a).toEqual([150, 0]);
+    expect(out.walls[0]!.b).toEqual([300, 0]);
+    expect(out.walls[1]!.a).toEqual([300, 0]);
     expect(out.walls[1]!.b).toEqual([100, 100]);
-    expect(out.rooms[0]!.polygon[1]).toEqual([150, 0]);
+    expect(out.rooms[0]!.polygon[1]).toEqual([300, 0]);
     expect(setProposedWallLength(plan, 'nope', 300)).toBe(plan);
   });
 });

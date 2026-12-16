@@ -171,6 +171,33 @@ describe('room check (docs/ROOM-PHOTOS.md)', () => {
     expect(checkItems(l, 'bedroom', undefined)).toEqual([]);
   });
 
+  it('asks to measure only a wall or corner the API was not sure about', () => {
+    const l = home();
+    const plan = (i: number) => edgeLength(room(l, 'bedroom'), i) * 100;
+    const c = check({
+      walls: [
+        // Seen 2 cm off and sure: the API makes no suggestion and no flag, so nothing to ask.
+        { wall: 0, planCm: plan(0), status: 'different', seenCm: plan(0) + 2, suggestCm: null, confidence: 0.9, reason: '' },
+        // Seen 50 cm off but not sure: measure it.
+        { wall: 1, planCm: plan(1), status: 'different', seenCm: plan(1) + 50, suggestCm: null, confidence: 0.4, reason: '' },
+      ],
+      corners: [
+        { corner: 0, planDeg: 90, status: 'different', seenDeg: 105, suggestDeg: null, confidence: 0.3 },
+        // A rectangle's lone corner is dropped without a flag: no card.
+        { corner: 2, planDeg: 90, status: 'different', seenDeg: 93, suggestDeg: null, confidence: 0.9 },
+      ],
+    });
+    const flags = [
+      { path: 'walls[1]', code: 'dropped', message: 'Lumen sees this wall differently but is not sure enough. Measure it.' },
+      { path: 'corners[0]', code: 'dropped', message: 'Lumen sees this corner differently but is not sure enough. Measure it.' },
+    ];
+    const items = checkItems(l, 'bedroom', c, undefined, flags);
+    expect(items.map((i) => `${i.type}:${i.key}`)).toEqual(['wall_unsure:w1', 'corner_unsure:c0']);
+    expect(checkText(items[1]!, 4)).toBe('Lumen sees corner 1 differently, but is not sure enough. Measure it in the Plan.');
+    // Without the flag the corner is not asked about.
+    expect(checkItems(l, 'bedroom', c).map((i) => i.type)).toEqual(['wall_unsure']);
+  });
+
   it('moves the review furniture standing against a side that moved, and nothing else', () => {
     const l = home();
     const before = room(l, 'bedroom');
