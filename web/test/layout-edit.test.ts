@@ -16,7 +16,7 @@ import {
   updateRoom, updateWall, validate, wallAngle, wallEndsAt, wallJoints, wallLength, elementBounds, type Point,
   normalizeNorth, setNorth, setSite, validLatitude, validLongitude,
   addShade, changeFixtureKind, cleanFixture, fixtureProblems, removeShade, setFixtureArms, setFixtureHeads, setFixtureLength,
-  setFixtureRotation, setFixtureTilt, updateFixture, updateShade,
+  setFixtureRotation, setFixtureTilt, updateFixture, updateShade, insideHold, insideRun, setInsideLength,
 } from '../src/lib/layout-edit';
 
 const demo = () => structuredClone(demoLayout) as HomeLayout;
@@ -967,5 +967,76 @@ describe('light types (docs/LIGHT-TYPES.md)', () => {
     l = updateShade(l, 't', {}); // no shade on a track: unchanged
     l = duplicateFixture(l, 't', 't2');
     expect(fx(l, 't2')).toMatchObject({ kind: 'track', length: 2, heads: 5 });
+  });
+});
+
+describe('the inside length of a wall (docs/WALK.md "Fix a wall from inside")', () => {
+  it('runs from face to face inside, and round the outside corners outside', () => {
+    const l = box(); // 12 cm walls joined at their centre lines
+    expect(insideRun(l, 0, [2, 0], [2, 1.5])!.length).toBeCloseTo(3.88, 6);
+    expect(insideRun(l, 1, [4, 1], [2, 1.5])!.length).toBeCloseTo(2.88, 6);
+    expect(insideRun(l, 0, [2, 0], [2, -1])!.length).toBeCloseTo(4.12, 6);
+    expect(insideRun(l, 9, [2, 0], [2, 1])).toBeNull();
+  });
+
+  it('stops at a wall meeting it partway along, on your side only, and counts a wall carried on in a second piece as one', () => {
+    const l = demo();
+    // The bedroom's north wall, from inside the bedroom: the 20 cm west wall to the 12 cm wall at x = -1.2.
+    const bed = insideRun(l, 4, [-3, 0.8], [-3, 2])!;
+    expect(bed.length).toBeCloseTo(3.84, 6);
+    expect(bed.start).toMatchObject({ wall: 3 });
+    expect(bed.end).toMatchObject({ wall: 6 });
+    // The same wall from the living room: that wall is on the far side; the face runs on into wall 5 up to the hall wall.
+    const living = insideRun(l, 4, [-3, 0.8], [-3, -1])!;
+    expect(living.length).toBeCloseTo(5.64, 6);
+    expect(living.end).toMatchObject({ wall: 9 });
+  });
+
+  it('meets an angled wall where the two faces meet', () => {
+    let l = emptyLayout();
+    l = addWall(l, [0, 0], [0, 2]);
+    l = addWall(l, [0, 0], [4, 0]);
+    l = addWall(l, [4, 0], [5, 1]); // 135° inside
+    const run = insideRun(l, 1, [2, 0], [2, 0.5])!;
+    expect(run.length).toBeCloseTo(4 - 0.06 - 0.06 * Math.tan(Math.PI / 8), 6);
+    const next = setInsideLength(l, 1, [2, 0], [2, 0.5], 3.5, 'start');
+    expect(insideRun(next, 1, [1, 0], [1, 0.5])!.length).toBeCloseTo(3.5, 6);
+    expect(wallAngle(next.walls[2]!)).toBeCloseTo(wallAngle(l.walls[2]!), 6); // the angle stays
+    // 45° inside: the faces meet further along.
+    const sharp = addWall(addWall(addWall(emptyLayout(), [0, 0], [0, 2]), [0, 0], [4, 0]), [4, 0], [3, 1]);
+    expect(insideRun(sharp, 1, [2, 0], [2, 0.5])!.length).toBeCloseTo(4 - 0.06 - 0.06 / Math.tan(Math.PI / 8), 6);
+  });
+
+  it('moves the wall at the end that is not kept, and what is joined to it follows', () => {
+    const l = deepFreeze(demo());
+    const next = setInsideLength(l, 4, [-3, 0.8], [-3, 2], 4, 'start');
+    expect(insideRun(next, 4, [-3, 0.8], [-3, 2])!.length).toBeCloseTo(4, 6);
+    expect(next.walls[6]).toMatchObject({ a: [-1.04, 0.8], b: [-1.04, 3.8] });
+    expect(next.walls[3]).toEqual(l.walls[3]); // the kept end stays
+    expect(next.rooms.find((r) => r.id === 'bedroom')!.polygon).toContainEqual([-1.04, 3.8]);
+    // Keep the end instead: the west wall of the house moves.
+    const west = setInsideLength(l, 4, [-3, 0.8], [-3, 2], 3.64, 'end');
+    expect(west.walls[3]!.a[0]).toBeCloseTo(-5, 6);
+    expect(west.walls[6]).toEqual(l.walls[6]);
+  });
+
+  it('keeps the corner nearer to you, and finds the same run again after the change', () => {
+    const l = demo();
+    const hold = insideHold(l, 4, [-3, 0.8], [-4.5, 2])!; // standing near the west wall
+    expect(hold.keep).toBe('start');
+    expect(hold.at[0]).toBeCloseTo(-5.08, 6);
+    const longer = setInsideLength(l, 4, hold.at, [-4.5, 2], 4.5, hold.keep);
+    expect(insideRun(longer, 4, hold.at, [-4.5, 2])!.length).toBeCloseTo(4.5, 6);
+    expect(insideHold(l, 4, [-3, 0.8], [-1.5, 2])!.keep).toBe('end');
+    expect(insideHold(l, 99, [0, 0], [0, 1])).toBeNull();
+  });
+
+  it('at a free end moves the wall end; nothing changes for the same length or nonsense', () => {
+    const l = addWall(emptyLayout(), [0, 0], [3, 0], { thickness: 0.1 });
+    expect(insideRun(l, 0, [1, 0], [1, 1])!.length).toBeCloseTo(3.1, 6);
+    expect(setInsideLength(l, 0, [1, 0], [1, 1], 3.5, 'start').walls[0]!.b).toEqual([3.4, 0]);
+    expect(setInsideLength(l, 0, [1, 0], [1, 1], 3.1, 'start')).toBe(l);
+    expect(setInsideLength(l, 0, [1, 0], [1, 1], NaN, 'start')).toBe(l);
+    expect(setInsideLength(l, 3, [1, 0], [1, 1], 2, 'start')).toBe(l);
   });
 });

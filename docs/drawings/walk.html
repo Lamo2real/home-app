@@ -58,10 +58,10 @@
 
 <div class="tb">
   <div class="tb-row tb-id">
-    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick</div></div>
+    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look edge bands, the wall sheet</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WK-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
-    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · 2026-12-16</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
     <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered build · 402 &amp; 1512 vw</div></div>
@@ -76,7 +76,8 @@
       <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
       <li>[TBD] = not defined in the source; drawn as a proportional schematic.</li>
       <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
-      <li>Behaviour and words: docs/WALK.md "Moving", "Motion" and "Words". Every touch target ≥ T1 48.</li>
+      <li>Behaviour and words: docs/WALK.md "Moving", "Motion", "Words" and "Fix a wall from inside". Every touch target ≥ T1 48.</li>
+      <li>Rev B: mouse look with no button held, edge bands (sheet 2, view A); the wall sheet (sheet 2, views B and C).</li>
     </ol>
   </div></div>
   <div class="tb-row tb-vars">
@@ -92,6 +93,8 @@
 
 <div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div class="foot"><span>2026-12-14 | UI component reference</span><span>Walk inside a room, architecture | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-16 | UI component reference</span><span>Walk inside a room, mouse look and the wall sheet | 2</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -488,6 +491,101 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
     ['SP', 'glass spread', '−8'],
     ['YK', 'knob · offset / blur', '4 / 14'],
   ], [40, 116, 124]);
+}
+
+/* ===================================================== SHEET 2 · MOUSE LOOK AND THE WALL SHEET */
+begin('s2');
+// ---- A: the computer view, edge bands
+{
+  title(30, 44, 'A · Mouse look (computer)', 'Fine pointer · no button held · the arrow stays: no pointer lock');
+  const x = 60, y = 100, W = 560, H = 340, eb = 0.12 * W, ebh = Math.max(48 * 0.6, 0.12 * H);
+  rect(x, y, W, H, 0, 'objf');
+  hatch(x, y, eb, H); hatch(x + W - eb, y, eb, H);
+  rect(x + eb, y, W - 2 * eb, ebh, 0, 'inset'); rect(x + eb, y + H - ebh, W - 2 * eb, ebh, 0, 'inset');
+  rect(x + eb, y + ebh, W - 2 * eb, H - 2 * ebh, 0, 'slot');
+  txt(x + W / 2, y + H / 2 - 8, 'MOVE: TURN BY DX·LH, PITCH BY DY·LH', 'sl', { 'text-anchor': 'middle' });
+  txt(x + W / 2, y + H / 2 + 8, 'STILL: NOTHING TURNS, NO FRAMES', 'sl', { 'text-anchor': 'middle' });
+  circ(x + W / 2, y + H / 2 + 40, 5, 'obj');
+  dimH(x, x + eb, y - 14, y, y, 'EB');
+  dimH(x + W - eb, x + W, y - 14, y, y, 'EB');
+  dimV(y, y + ebh, x + W + 18, x + W, x + W, 'EBᵥ', { side: 'r' });
+  dimH(x, x + W, y + H + 22, y + H, y + H, 'W · CANVAS', { below: true });
+  callout(x + eb / 2, y + H / 2, x + 20, y + H + 60, 'SIDE BAND: KEEPS TURNING · RATE = K·ET, K 0 → 1 TO THE EDGE', 'r');
+  callout(x + W / 2, y + H - ebh / 2, x + 40, y + H + 90, 'TOP / BOTTOM BAND: KEEPS LOOKING UP / DOWN · RATE = K·EP · STOPS AT ±80°', 'r');
+  callout(x + W - 4, y + H - 4, x + 60, y + H + 120, 'POINTER LEAVES THE CANVAS (TOP BAR, SCENES, SHEET): STOPS', 'r');
+  callout(x + W - eb / 2, y + ebh + 20, x + 80, y + H + 150, 'WALL SHEET OR MENU HAS THE KEYS: MOUSE TURNS NOTHING · CLICK THE VIEW TO GIVE IT BACK', 'r');
+  // ramp
+  const gx = 120, gy = 820, gw = 300, gh = 110;
+  title(30, 670, 'A1 · Turning speed across a side band', 'Linear ramp · K = (EB − d) ÷ EB, d = distance to the edge');
+  line(gx, gy, gx + gw, gy, 'obj'); line(gx, gy, gx, gy - gh - 10, 'obj');
+  el('polyline', { points: `${gx},${gy - gh} ${gx + gw * 0.4},${gy} ${gx + gw},${gy}`, class: 'obj' });
+  txt(gx - 6, gy - gh + 4, 'ET', 'dt', { 'text-anchor': 'end' }); txt(gx - 6, gy + 4, '0', 'dt', { 'text-anchor': 'end' });
+  dimH(gx, gx + gw * 0.4, gy + 18, gy, gy, 'EB', { below: true });
+  txt(gx, gy + 48, 'EDGE', 'sl'); txt(gx + gw, gy + 48, 'MIDDLE', 'sl', { 'text-anchor': 'end' });
+}
+// ---- B: the wall sheet, computer
+{
+  const x = 820, y = 80, w = 360;
+  title(x, 44, 'B · Wall sheet (computer)', 'Right of the view, below the top bar · z 20 · scroll inside');
+  rect(x, y, w, 520, 22, 'objf');
+  const px = x + 16;
+  slot(px, y + 16, w - 32 - 56, 28, 'TITLE · THIS WALL · ROOM');
+  rect(x + w - 16 - 48, y + 14, 48, 48, 24, 'hug'); txt(x + w - 40, y + 42, '×', 'dt', { 'text-anchor': 'middle' });
+  const fy = y + 80;
+  ['INSIDE LENGTH', 'HEIGHT'].forEach((lab, i) => {
+    const ry = fy + i * 110;
+    slot(px, ry + 10, 80, 20, lab);
+    rect(x + w - 16 - 48 * 2 - 90 - 16, ry, 48, 48, 10, 'hug'); txt(x + w - 16 - 48 * 2 - 90 - 16 + 24, ry + 29, '−', 'dt', { 'text-anchor': 'middle' });
+    rect(x + w - 16 - 48 - 90 - 8, ry, 90, 48, 10, 'inset'); txt(x + w - 16 - 48 - 45 - 8, ry + 29, 'CM', 'sl', { 'text-anchor': 'middle' });
+    rect(x + w - 16 - 48, ry, 48, 48, 10, 'hug'); txt(x + w - 16 - 24, ry + 29, '+', 'dt', { 'text-anchor': 'middle' });
+    slot(px, ry + 58, w - 32, 30, 'HELP · PLAIN WORDS');
+  });
+  dimV(fy, fy + 48, x - 14, x, x, 'H3 48', { side: 'l' });
+  slot(px, fy + 222, 100, 48, 'UNDO · AFTER AN EDIT', 12);
+  line(px, fy + 286, x + w - 16, fy + 286, 'thin');
+  slot(px, fy + 296, 80, 16, 'PHOTOS');
+  rect(px, fy + 320, 96, 72, 8, 'inset'); txt(px + 48, fy + 360, 'NEAREST', 'sl', { 'text-anchor': 'middle' });
+  slot(px + 106, fy + 332, w - 32 - 106, 48, 'REPLACE PHOTO', 24);
+  slot(px, fy + 400, (w - 40) / 2, 48, 'ADD PHOTO', 24); slot(px + (w - 40) / 2 + 8, fy + 400, (w - 40) / 2, 48, 'SEE ALL PHOTOS', 24);
+  dimH(px, px + 96, fy + 400 - 4, fy + 392, fy + 392, 'TW 96', { below: false, dy: 0 });
+  dimH(x, x + w, y + 540, y + 520, y + 520, 'W · PANEL-W', { below: true });
+  rad(x, y, 22, 'tl', 'R · RADIUS-L');
+  txt(x, y + 590, 'BELOW THE PHOTOS: READ THE ROOM AGAIN (H3) · COST LINE · ERRORS', 'sl');
+  txt(x, y + 604, 'DEMO: ONE NOTE IN PLACE OF THE PHOTOS · "PHOTOS NEED YOU TO SIGN IN"', 'sl');
+}
+// ---- C: the wall sheet, phone
+{
+  const x = 1250, y = 80, w = 200, h = 430;
+  title(x, 44, 'C · Wall sheet (phone)', 'Bottom sheet · max 78% · the stick and the scene bar step aside');
+  rect(x, y, w, h, 18, 'objf');
+  rect(x, y + h - 230, w, 230, 14, 'inset');
+  rect(x + w / 2 - 18, y + h - 222, 36, 5, 2.5, 'hug');
+  slot(x + 12, y + h - 200, w - 24, 40, 'TITLE · FIELDS');
+  slot(x + 12, y + h - 150, w - 24, 120, 'SCROLLS');
+  dimV(y + h - 230, y + h, x + w + 16, x + w, x + w, '≤ 78%', { side: 'r' });
+  slot(x + 12, y + 60, w - 24, 60, 'HINT');
+  circ(x + w / 2, y + 150, 5, 'obj');
+}
+// ---- Tables
+{
+  let y = 700; const x = 820;
+  y = table(x, y, 'Mouse look', [
+    ['LH', 'hover turn / px', '0.0016 rad'],
+    ['LD', 'drag turn / px', '0.0032 rad'],
+    ['EB', 'side band', 'min(W÷3, max(48, 0.12·W))'],
+    ['EBᵥ', 'top / bottom band', 'min(H÷3, max(48, 0.12·H))'],
+    ['ET', 'turn at the edge', '2.2 rad/s'],
+    ['EP', 'look up/down at the edge', '1.1 rad/s'],
+  ], [40, 140, 180]);
+  y = 700;
+  table(1250, y, 'Wall sheet', [
+    ['W', 'panel-w', 'as the lamp panel'],
+    ['H3', 'field, button', '48'],
+    ['T1', 'close, steppers', '48 × 48'],
+    ['TW', 'nearest photo', '96 × 72 (4:3)'],
+    ['S', 'pad', '16'],
+    ['G', 'gaps', '8 · photos top 14'],
+  ], [40, 110, 140]);
 }
 </script>
 </body>

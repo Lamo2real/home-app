@@ -604,3 +604,21 @@ Rules: a double tap (or double click) on a room, outside edit mode, walks into i
 `walk`. `focusRoom` while walking only sets the room the camera goes back to on `leaveWalk`. While walking the engine still draws only while something moves. Keys are read only while walking and never
 while a text field has focus. A tap or click on a lamp while walking, or Enter with a lamp under the centre dot, is a `select` of that
 fixture; the app decides what it does (it turns the lamp on or off).
+
+## v1.11 (2026-12-16) — look with the mouse, fix a wall from inside
+
+Spec: `docs/WALK.md` ("Moving", "Fix a wall from inside"). No data or HTTP change: the wall sheet's photos use the
+v1.9 room photo routes, and a photo added there is a `KeepPhoto` with `source: 'added'` and a `shot` of kind `wall`.
+Engine (§6), added and changed:
+
+```ts
+house.on('wall', ({ roomId: string | null, wallIndex: number, at: [x, z] }) => {});
+// while walking, a tap or click on a wall (a window counts as its wall), not on a lamp: wallIndex into layout.walls,
+// at the plan point (metres) tapped on its face, roomId the room you stand in (null in a doorway)
+```
+
+Rules: on a computer (`pointerType` mouse), moving the mouse over the view with no button held turns it (half a
+drag's turn per pixel), and the mouse resting in a band along an edge keeps turning (docs/WALK.md "Moving"); there is
+never a pointer lock. Leaving the view stops it, and so does focus in a dialog or menu (the wall sheet) until a
+click on the view. The engine still draws only while something moves. Touch is
+unchanged. The `select` of a lamp is unchanged; a tap on a wall is never a `select`.
