@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { focusIsFree, planGestureActive, setPlanDraft, setPlanGesture, setWalkActive, subscribeActivity, typingNow, walkingNow } from '../src/lib/activity';
+import { focusIsFree, mayInterrupt, planGestureActive, setPlanDraft, setPlanGesture, setWalkActive, subscribeActivity, typingNow, walkingNow, type Activity } from '../src/lib/activity';
 
 describe('what the owner is in the middle of', () => {
   afterEach(() => { setPlanGesture(false); setPlanDraft(false); setWalkActive(false); document.body.innerHTML = ''; });
@@ -45,5 +45,23 @@ describe('what the owner is in the middle of', () => {
     (document.getElementById('b') as HTMLButtonElement).focus();
     expect(typingNow()).toBe(false);
     expect(focusIsFree()).toBe(false);
+  });
+});
+
+describe('never interrupt', () => {
+  const calm: Activity = { signingIn: false, homeLoaded: true, planGesture: false, savePending: false, dialogOpen: false };
+  it('waits for sign-in, a Plan gesture, a dialog', () => {
+    expect(mayInterrupt(calm)).toBe(true);
+    expect(mayInterrupt({ ...calm, signingIn: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, planGesture: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, dialogOpen: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, typing: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, walking: true })).toBe(false);
+  });
+  it('waits for the home to load and a save when asked', () => {
+    expect(mayInterrupt({ ...calm, homeLoaded: false })).toBe(true);
+    expect(mayInterrupt({ ...calm, homeLoaded: false }, { needsHome: true })).toBe(false);
+    expect(mayInterrupt({ ...calm, savePending: true })).toBe(true);
+    expect(mayInterrupt({ ...calm, savePending: true }, { waitForSave: true })).toBe(false);
   });
 });

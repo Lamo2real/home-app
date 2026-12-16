@@ -122,7 +122,7 @@ export async function searchAddress(
     });
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw e;
-    throw new SearchError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed');
+    throw new SearchError(navigator.onLine === false ? 'offline' : 'failed');
   }
   if (!res.ok) throw new SearchError('failed');
   let body: unknown;
@@ -131,9 +131,9 @@ export async function searchAddress(
 }
 
 /** The language the app is shown in, for the names Nominatim returns. */
-export function uiLang(): string {
-  if (typeof document !== 'undefined' && document.documentElement.lang) return document.documentElement.lang;
-  if (typeof navigator !== 'undefined' && navigator.language) return navigator.language;
+function uiLang(): string {
+  if (document.documentElement.lang) return document.documentElement.lang;
+  if (navigator.language) return navigator.language;
   return 'en';
 }
 

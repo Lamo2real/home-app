@@ -3,7 +3,7 @@
  * another app can leave a fetch hanging for ever (iOS stops the page in the background); with a limit the
  * call fails, the button comes back and the owner can take the photo again.
  */
-import { ProviderError } from '../providers/types';
+import { hasCode, ProviderError } from '../providers/types';
 
 /** One call to our API. */
 export const API_TIMEOUT_MS = 15_000;
@@ -34,4 +34,4 @@ export function timed<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, t
 }
 
 /** True for an error from `timed` (or a fetch it stopped). */
-export const isTimeout = (e: unknown) => (e as { code?: string } | null)?.code === 'timeout';
+export const isTimeout = (e: unknown) => hasCode(e, 'timeout');

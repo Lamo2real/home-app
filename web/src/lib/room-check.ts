@@ -374,7 +374,7 @@ export const metresText = (m: number) => `${(Math.round(m * 100) / 100).toFixed(
 /** Whole degrees unless a tenth matters: "92°", "92.5°". */
 export const degText = (d: number) => `${Math.round(d * 10) % 10 === 0 ? Math.round(d) : (Math.round(d * 10) / 10).toFixed(1)}°`;
 /** "the wall between corner 2 and corner 3" (0-based wall in). */
-export function wallWords(wall: number, corners: number): string {
+function wallWords(wall: number, corners: number): string {
   return `the wall between corner ${wall + 1} and corner ${((wall + 1) % corners) + 1}`;
 }
 

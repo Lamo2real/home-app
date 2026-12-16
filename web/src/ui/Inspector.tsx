@@ -1,8 +1,8 @@
 import { AlertTriangle, Lightbulb, MapPin, Move, X } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToHex, rgbToXy, xyToRgb, kelvinToRgb } from '../lib/color';
 import { doneOnce, useIgnite } from './motion';
-import { REASONS, describeShown, navigate, useApp, useAppStore, viewLight } from './context';
+import { REASONS, describeShown, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 
 const COLORS = ['#ff6a3d', '#ff9f43', '#ffd166', '#7bd389', '#4cc9f0', '#5a5bd8', '#b072e6', '#ff5d8f'];
 
@@ -37,13 +37,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const onUp = () => { swipe.current = null; };
   // Slider positions follow the hand while dragging; the bulb's state is still the truth shown elsewhere.
   const [drag, setDrag] = useState<{ brightness?: number; kelvin?: number }>({});
-  useEffect(() => setDrag({}), [lightId]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useEscape(onClose);
 
   const lit = !!view && view.shown.on && view.light.reachable;
   const ignited = useIgnite(lit);

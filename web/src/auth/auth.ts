@@ -5,6 +5,8 @@
  * access and ID tokens live in memory only. (CONTRACT.md "v1.2", sign-in inside the app.)
  */
 import type { RuntimeConfig } from '../../../shared/contract';
+import { writeItem } from '../lib/storage';
+import { NETWORK_TEXT } from '../providers/types';
 
 type Tokens = { accessToken: string; expiresAt: number; refreshToken?: string; email?: string };
 type AuthResult = { AccessToken: string; ExpiresIn: number; IdToken?: string; RefreshToken?: string };
@@ -35,7 +37,7 @@ const MESSAGES: Record<string, string> = {
   UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
   SessionExpired: 'That took too long. Sign in again.',
   InvalidParameterException: 'Check the details and try again.',
-  network: 'No connection. Check your internet and try again.',
+  network: NETWORK_TEXT,
 };
 
 /** Refresh failures that mean the session is really over (revoked, expired, user gone). */
@@ -46,11 +48,7 @@ function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
 }
 
 function store(t: Pick<Tokens, 'refreshToken' | 'email'>) {
-  try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode: session only */ }
-}
-
-function forget() {
-  try { localStorage.removeItem(KEY); } catch { /* private mode: nothing was kept */ }
+  writeItem(KEY, JSON.stringify(t));
 }
 
 /** Cognito usernames are the lower-case address; codes are typed or pasted with spaces. */
@@ -198,8 +196,7 @@ export class Auth {
   clear(opts: { keepEmail?: boolean } = {}) {
     const email = this.email;
     this.tokens = null;
-    if (opts.keepEmail && email) store({ email });
-    else forget();
+    writeItem(KEY, opts.keepEmail && email ? JSON.stringify({ email }) : null);
   }
 
   /** Revokes the refresh token at Cognito (keepalive, so it survives the reload) and starts over. */

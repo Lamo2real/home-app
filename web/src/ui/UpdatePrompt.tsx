@@ -1,7 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dialogOpenNow, focusIsFree, planGestureActive, typingNow, useClear, walkingNow } from '../lib/activity';
-import { mayInterrupt } from '../lib/nudge';
+import { dialogOpenNow, focusIsFree, mayInterrupt, planGestureActive, typingNow, useClear, walkingNow } from '../lib/activity';
 import { applyUpdate, snoozeUpdate, useUpdate } from '../lib/update';
 import { useAppStore } from './context';
 

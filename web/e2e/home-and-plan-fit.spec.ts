@@ -6,16 +6,21 @@ import { isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErro
  * the live-sky chip, and the help when there is nothing to show yet. Demo home, no network.
  */
 
-/** Waits until the lamp buttons stop moving (the camera has framed the home). */
+/**
+ * Waits until the lamp buttons show and stop moving (the camera has framed the home). On a slow machine the
+ * first frames can hold still before the framing starts, with every button still hidden: those don't count.
+ */
 async function hotspotsSettled(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   let last = '';
   await expect.poll(async () => {
-    const now = await page.locator('.hotspot').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.transform).join('|'));
+    const now = await page.locator('.hotspot').evaluateAll((els) => els
+      .filter((e) => (e as HTMLElement).style.visibility !== 'hidden')
+      .map((e) => (e as HTMLElement).style.transform).join('|'));
     const same = now === last && now !== '';
     last = now;
     return same;
-  }, { intervals: [300, 300, 500, 500, 1000] }).toBe(true);
+  }, { intervals: [300, 300, 500, 500, 1000], timeout: 30_000 }).toBe(true);
 }
 
 async function hotspotCentres(page: Page) {

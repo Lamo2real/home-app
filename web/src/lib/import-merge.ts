@@ -170,7 +170,7 @@ export type ReplaceMerge = FillMerge & {
 };
 
 /** A proposed lamp this close (plan metres) to a lamp that stays is the same lamp, seen again. */
-export const SAME_LAMP_M = 0.5;
+const SAME_LAMP_M = 0.5;
 
 /**
  * "Retake photos of this room" (docs/LAYOUT-IMPORT.md "Retake one room"): the room's furniture and its lamps

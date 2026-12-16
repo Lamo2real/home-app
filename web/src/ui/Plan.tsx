@@ -16,6 +16,7 @@ import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
 import { useTouch } from './plan/input';
+import { PHONE_QUERY, useMediaQuery } from './media';
 import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
@@ -38,7 +39,6 @@ const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
 const SNAP_KEY = 'lumen.plan.snap';
-const PHONE = '(max-width: 767px)';
 
 function readSnap(): number {
   try {
@@ -84,7 +84,7 @@ export function PlanPage() {
   const viewRef = useRef<View | null>(null);
   viewRef.current = view;
   const [confirm, setConfirm] = useState<'empty' | 'sample' | null>(null);
-  const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
+  const phone = useMediaQuery(PHONE_QUERY);
   const [sheetOpen, setSheetOpen] = useState(false);
   const touch = useTouch();
   // Whether the tool bar shows its last button (on the phone it scrolls, and fades while it can).
@@ -111,13 +111,6 @@ export function PlanPage() {
 
   const warnings = useMemo(() => validate(layout), [layout]);
   const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);
-
-  useEffect(() => {
-    const mq = matchMedia(PHONE);
-    const on = () => setPhone(mq.matches);
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
 
   // Free screen area of the canvas: the tool bar floats over its top, the phone's sheet over its bottom.
   // The bar's real height counts: on the phone its labelled tools make it taller than one row of icons.

@@ -1,6 +1,6 @@
 /**
- * Encouraging the install (docs/INSTALL-AND-SETTINGS.md §3): when the welcome card may show, and the
- * gate that keeps it (and the update pop-up) away from edits, dialogs and sign-in.
+ * Encouraging the install (docs/INSTALL-AND-SETTINGS.md §3): when the welcome card may show. The gate that keeps
+ * it (and the update pop-up) away from edits, dialogs and sign-in is mayInterrupt in ./activity.ts.
  */
 import type { InstallSnapshot } from './install';
 
@@ -58,21 +58,4 @@ export function welcomeWanted(
   state: NudgeState | null, now: number, disabled: boolean,
 ): boolean {
   return !disabled && offerWanted(s) && !s.downloaded && nudgeDue(state, now);
-}
-
-/** What may be going on that a pop-up must not interrupt. */
-export type Activity = {
-  signingIn: boolean; homeLoaded: boolean; planGesture: boolean; savePending: boolean; dialogOpen: boolean;
-  /** Typing in a field: a pop-up that takes focus could turn the next Enter into its button. */
-  typing?: boolean;
-  /** Walking inside a room (docs/WALK.md): the card waits until the owner leaves. */
-  walking?: boolean;
-};
-
-/** A card or pop-up may appear only over a loaded home with no edit, save or dialog in progress. */
-export function mayInterrupt(a: Activity, opts: { needsHome?: boolean; waitForSave?: boolean } = {}): boolean {
-  if (a.signingIn || a.planGesture || a.dialogOpen || a.typing || a.walking) return false;
-  if (opts.needsHome && !a.homeLoaded) return false;
-  if (opts.waitForSave && a.savePending) return false;
-  return true;
 }

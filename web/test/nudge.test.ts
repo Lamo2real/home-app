@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NUDGE_GAP_MS, NUDGE_MAX, dismissNudge, mayInterrupt, nudgeDue, nudgesDisabled, offerWanted, readNudge, welcomeWanted,
-  type Activity,
+  NUDGE_GAP_MS, NUDGE_MAX, dismissNudge, nudgeDue, nudgesDisabled, offerWanted, readNudge, welcomeWanted,
 } from '../src/lib/nudge';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,23 +69,5 @@ describe('turning the nudges off', () => {
     expect(nudgesDisabled('', true, s)).toBe(false);
     expect(nudgesDisabled('', false, fakeSession())).toBe(false);
     expect(nudgesDisabled('?demo=1', false, null)).toBe(false);
-  });
-});
-
-describe('never interrupt', () => {
-  const calm: Activity = { signingIn: false, homeLoaded: true, planGesture: false, savePending: false, dialogOpen: false };
-  it('waits for sign-in, a Plan gesture, a dialog', () => {
-    expect(mayInterrupt(calm)).toBe(true);
-    expect(mayInterrupt({ ...calm, signingIn: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, planGesture: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, dialogOpen: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, typing: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, walking: true })).toBe(false);
-  });
-  it('waits for the home to load and a save when asked', () => {
-    expect(mayInterrupt({ ...calm, homeLoaded: false })).toBe(true);
-    expect(mayInterrupt({ ...calm, homeLoaded: false }, { needsHome: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, savePending: true })).toBe(true);
-    expect(mayInterrupt({ ...calm, savePending: true }, { waitForSave: true })).toBe(false);
   });
 });

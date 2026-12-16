@@ -49,7 +49,6 @@ export function planGestureActive(): boolean {
 
 /** Focus is in a text field, number field, list box or editable text: the owner is typing. */
 export function typingNow(): boolean {
-  if (typeof document === 'undefined') return false;
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body) return false;
   if (el.isContentEditable) return true;
@@ -62,7 +61,6 @@ export function typingNow(): boolean {
 
 /** Nothing has focus (the page itself): moving focus to a pop-up takes nothing away from the owner. */
 export function focusIsFree(): boolean {
-  if (typeof document === 'undefined') return true;
   const el = document.activeElement;
   return !el || el === document.body || el === document.documentElement;
 }
@@ -74,7 +72,6 @@ export function subscribeActivity(l: () => void): () => void {
 
 /** A modal dialog is open anywhere on the page (confirm dialogs, the Plan's alert dialog). */
 export function dialogOpenNow(): boolean {
-  if (typeof document === 'undefined') return false;
   return !!document.querySelector('[aria-modal="true"], [role="alertdialog"], dialog[open]');
 }
 
@@ -93,4 +90,21 @@ export function useClear(check: () => boolean, active = true): boolean {
     return () => { off(); clearInterval(t); };
   }, [check, active]);
   return clear;
+}
+
+/** What may be going on that a pop-up must not interrupt. */
+export type Activity = {
+  signingIn: boolean; homeLoaded: boolean; planGesture: boolean; savePending: boolean; dialogOpen: boolean;
+  /** Typing in a field: a pop-up that takes focus could turn the next Enter into its button. */
+  typing?: boolean;
+  /** Walking inside a room (docs/WALK.md): the card waits until the owner leaves. */
+  walking?: boolean;
+};
+
+/** A card or pop-up may appear only over a loaded home with no edit, save or dialog in progress. */
+export function mayInterrupt(a: Activity, opts: { needsHome?: boolean; waitForSave?: boolean } = {}): boolean {
+  if (a.signingIn || a.planGesture || a.dialogOpen || a.typing || a.walking) return false;
+  if (opts.needsHome && !a.homeLoaded) return false;
+  if (opts.waitForSave && a.savePending) return false;
+  return true;
 }
