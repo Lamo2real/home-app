@@ -65,8 +65,9 @@ rarely changes.
 - `ubuntu-22.04`: `.AppImage` and `.deb`
 
 **Publishing:**
-- The files are attached to a GitHub Release with the fixed tag `desktop-latest` (replaced each run), on
-  the public repo. There is no AWS cost.
+- The files are attached to a GitHub Release with the fixed tag `desktop-latest`, on the public repo. Each
+  run swaps the files, the notes and the tag in place (the release is only created when there is none), so
+  the release never disappears and the links never 404 while a new build goes up. There is no AWS cost.
 - The files have stable names, so the links never change:
   - `Lumen-mac.dmg`
   - `Lumen-windows-setup.exe`
@@ -78,7 +79,9 @@ rarely changes.
 **Permissions:** `contents: write` for the release only. Use `GITHUB_TOKEN` and no secrets.
 
 **`ci.yml`** gains a cheap job: `cargo check` for `desktop/` on Linux, and a unit test that the
-download URLs in the web app match the file names the workflow produces.
+download URLs in the web app match the file names the workflow produces. `desktop/src-tauri/Cargo.lock`
+is committed and both workflows run cargo with `--locked`, so the published installers are built from
+the same crate versions CI checked.
 
 ## Install steps shown to the owner (unsigned builds, in plain words, with pictures)
 
@@ -144,7 +147,7 @@ the browser's File menu, which they don't want. The rules are now strict:
 - **The page checks too.** Before it shows a download button, Get the app asks
   `https://api.github.com/repos/Lamo2real/home-app/releases/tags/desktop-latest` (in `downloads.ts`; the CSP
   `connect-src` allows `https://api.github.com`). The answer is kept in `sessionStorage`
-  (`lumen.release.check`) for 10 minutes.
+  (`lumen.release.check`): a yes for 10 minutes, a 404 for 1 minute.
   - 404: "The download for Mac is being prepared. Try again in a few minutes.", with the browser install
     as the small fallback link.
   - Any other failure (offline, rate limit, no answer in 5 s): the button shows anyway.
