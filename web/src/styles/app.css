@@ -717,11 +717,11 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   --plan-bg: #17120f; --plan-wall: #ddcfbb;
   /* The picture look (docs/drawings/plan-picture.html, COLOUR TOKENS) */
   --plan-ink: #1d1a17; --plan-window: #f7f5f1; --plan-glass: #9fb4c4;
-  --plan-oak-1: #c99a64; --plan-tile: #e7e3dc; --plan-carpet: #b9a89a; --plan-stone: #d6d0c5;
-  --plan-fabric: #ece6dc; --plan-cushion: #f6f2ea; --plan-accent-fab: #b98a5a;
+  --plan-oak-1: #cda26d; --plan-tile: #e9e5de; --plan-carpet: #cbbba8; --plan-stone: #dcd5c9;
+  --plan-fabric: #e6dfd3; --plan-cushion: #f4efe6; --plan-accent-fab: #c08a52; --plan-accent-2: #7d7f78; --plan-chair: #f1efea;
   --plan-wood-d: #5a3b2a; --plan-wood-m: #a8774a; --plan-wood-l: #c9a37a;
   --plan-stone-top: #ece9e4; --plan-white: #f3f2ef; --plan-line: rgba(43, 28, 16, 0.35);
-  --plan-leaf-1: #4f6b3c; --plan-leaf-2: #6d8a4f; --plan-rug-1: #e9e0d2; --plan-rug-2: #6e7d63; --plan-pot: #b9a48c;
+  --plan-leaf-1: #3f5a30; --plan-leaf-2: #5f7f44; --plan-leaf-3: #8fae6a; --plan-rug-1: #ede5d7; --plan-rug-2: #5f6e57; --plan-rug-3: #a9b29a; --plan-pot: #c9b8a2; --plan-soil: #4a3426;
   --plan-label: #2a211b; --plan-halo: rgba(255, 248, 238, 0.75);
   --plan-back-a: #d9c7b2; --plan-back-b: #8a6e55; --plan-veil: rgba(23, 18, 15, 0.45);
   --plan-inset: 14px;     /* one inset for every overlay over the canvas */
@@ -760,21 +760,26 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-room { stroke: none; transition: fill 0.15s; fill: transparent; }
 .pl-room[data-selected='true'] { fill: rgba(242, 179, 92, 0.16); }
 .pl-room[data-warn='true'] { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.pl-room-label { transition: opacity 0.15s; fill: var(--plan-label); font: italic 500 13px var(--font); letter-spacing: 0.01em; pointer-events: none; paint-order: stroke; stroke: var(--plan-halo); stroke-width: 3.5px; stroke-linejoin: round; }
+/* One quiet italic weight, on a soft light glow (no outline), as names sit on a rendered plan. */
+.pl-room-label { transition: opacity 0.15s; fill: var(--plan-label); font: italic 500 13px var(--font); letter-spacing: 0.01em; pointer-events: none; filter: drop-shadow(0 0 2.5px rgba(255, 248, 238, 0.7)) drop-shadow(0 0 1px rgba(255, 248, 238, 0.5)); }
+.plan-canvas[data-low] .pl-room-label { paint-order: stroke; stroke: var(--plan-halo); stroke-width: 2.5px; stroke-linejoin: round; filter: none; }
 .pl-room-label[data-under='true'] { opacity: 0.25; }
 .pl-room-area { fill: rgba(42, 33, 27, 0.72); font-style: normal; font-weight: 500; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* Phones: smaller names, and the area only in the panel, so names never crowd the drawing. */
+@media (max-width: 767px) { .pl-room-label { font-size: 11.5px; } .pl-room-area { display: none; } }
 
 .pl-wall { stroke: var(--plan-ink); stroke-linecap: square; pointer-events: none; }
 .pl-hit { stroke: transparent; fill: none; pointer-events: stroke; }
 .pl-hit-area { fill: transparent; pointer-events: all; }
 .pl-gap { stroke: var(--plan-oak-1); stroke-linecap: butt; pointer-events: none; }
-.pl-gap[data-kind='window'] { stroke: var(--plan-window); }
-.pl-win { stroke: var(--plan-ink); stroke-width: 1; pointer-events: none; }
-.pl-win-glass { stroke: var(--plan-glass); stroke-width: 0.8; }
+/* A window: a pale pane inside the wall's thickness between two hairline frames, quieter than the wall. */
+.pl-gap[data-kind='window'] { stroke: #e4e1db; }
+.pl-win { stroke: rgba(29, 26, 23, 0.5); stroke-width: 0.75; pointer-events: none; }
+.pl-win-glass { stroke: #b8c5ce; stroke-width: 1.4; }
 .pl-door-leaf { stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .pl-door-swing { fill: none; stroke: rgba(29, 26, 23, 0.5); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .pl-front-arrow { fill: none; stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pl-front-label { fill: var(--plan-ink); font: italic 500 12px var(--font); paint-order: stroke; stroke: var(--plan-halo); stroke-width: 3px; stroke-linejoin: round; }
+.pl-front-label { fill: var(--plan-ink); font: italic 500 12px var(--font); filter: drop-shadow(0 0 2px rgba(255, 248, 238, 0.6)); }
 .pl-opening[data-warn='true'] .pl-win, .pl-opening[data-warn='true'] .pl-door-leaf { stroke: var(--danger); }
 
 .pl-furn { fill: transparent; stroke: none; stroke-width: 1.5; transition: stroke 0.15s, fill 0.15s; }
@@ -800,16 +805,36 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-sy-glass { fill: #e4ebef; }
 .pl-sy-pot { fill: var(--plan-pot); }
 .pl-sy-line { fill: none; }
+.pl-sy-accent-2 { fill: var(--plan-accent-2); }
+.pl-sy-chair { fill: var(--plan-chair); stroke: rgba(43, 28, 16, 0.25); }
+.pl-sy-leaf-3 { fill: var(--plan-leaf-3); stroke: none; }
+.pl-sy-rug-3 { fill: var(--plan-rug-3); stroke: none; }
+.pl-sy-soil { fill: var(--plan-soil); stroke: none; }
+/* Overlays on the shape under them (plan-look.ts SymbolTone): light, texture and edges, never a new outline. */
+.pl-sy-puff { fill: url(#pl-g-puff); stroke: none; }
+.pl-sy-shade { fill: url(#pl-g-shade); stroke: none; }
+.pl-sy-basin { fill: url(#pl-g-basin); stroke: none; }
+.pl-sy-grain { fill: url(#pl-p-grain); stroke: none; }
+.pl-sy-speck { fill: url(#pl-p-speck); stroke: none; }
+.pl-sy-weave { fill: url(#pl-p-weave); stroke: none; }
+.pl-sy-rim { fill: none; stroke: rgba(255, 248, 236, 0.5); stroke-width: 1; }
+.pl-sy-hob { fill: none; stroke: rgba(205, 200, 194, 0.7); stroke-width: 1.2; }
+/* Shadows from the one sun (plan-light.ts): a soft cast shadow and a tight dark edge at the floor. */
+.pl-shadow-cast { fill: rgba(43, 26, 12, 0.42); }
+.pl-shadow-contact { fill: rgba(30, 18, 8, 0.4); }
+.pl-light { image-rendering: auto; }
 /* Lamps keep their symbols, with a thin dark ring so they show on a light floor. */
-.pl-lamps { filter: drop-shadow(0 0 0.6px rgba(29, 26, 23, 0.9)) drop-shadow(0 1px 1.5px rgba(29, 26, 23, 0.35)); }
-.plan-canvas[data-low] .pl-lamps { filter: none; }
+/* Lamps keep a crisp edge of their own (no shared halo, which smudged the glows). */
+.pl-lamps .pl-lamp { filter: drop-shadow(0 1px 1.2px rgba(29, 26, 23, 0.4)); }
+.plan-canvas[data-low] .pl-lamps .pl-lamp { filter: none; }
 @media (prefers-reduced-motion: reduce) { .pl-room, .pl-room-label, .pl-furn { transition: none; } }
 
 .pl-lamp { fill: #3a322b; stroke: rgba(255, 236, 214, 0.6); stroke-width: 1.5; pointer-events: none; }
 .pl-lamp[data-linked='true'] { fill: var(--accent); stroke: var(--accent-ink); }
 .pl-lamp[data-warn='true'] { stroke: var(--danger); }
 .pl-lamp-glow { fill: none; pointer-events: none; }
-.pl-lamp-glow[data-linked='true'] { fill: rgba(242, 179, 92, 0.16); }
+/* A warm pool of light on the floor round a linked lamp. */
+.pl-lamp-glow[data-linked='true'] { fill: url(#pl-g-lampglow); transform-box: fill-box; transform-origin: center; transform: scale(2.4); }
 .pl-lamp-dot { fill: rgba(255, 236, 214, 0.75); pointer-events: none; }
 .pl-lamp-dot[data-linked='true'] { fill: var(--accent-ink); }
 .pl-fixture * { pointer-events: none; }

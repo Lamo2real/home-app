@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import { FURNITURE_CATALOG } from '../src/lib/catalog';
 import {
-  daylightPools, DRAWN_KINDS, floorAngle, frontDoors, furnitureSymbol, gridShown, hasDrawing, outsideSide, pickBackdrop,
+  DRAWN_KINDS, floorAngle, homePlankAngle, frontDoors, furnitureSymbol, gridShown, hasDrawing, outsideSide, pickBackdrop,
   PLANK, plankAngle, plankLayout, seeded, SYMBOL_DETAIL_PX, TEXTURE_MAX_PX, textureKey, texturePpm, TILE_M, zoomBucket,
   type SymbolShape,
 } from '../src/lib/plan-look';
@@ -18,6 +18,15 @@ describe('plankAngle', () => {
     const poly: [number, number][] = [[0, 0], [6 * Math.cos(a), 6 * Math.sin(a)], [6 * Math.cos(a) - 2 * Math.sin(a), 6 * Math.sin(a) + 2 * Math.cos(a)], [-2 * Math.sin(a), 2 * Math.cos(a)]];
     expect(plankAngle(poly)).toBeCloseTo(30, 2);
     expect(plankAngle([...poly].reverse())).toBeCloseTo(30, 2);
+  });
+  it('lays one direction through the whole home, from its biggest wooden room', () => {
+    const rooms = [
+      { polygon: [[0, 0], [6, 0], [6, 4], [0, 4]] as [number, number][], floor: 'wood' as const },
+      { polygon: [[6, 0], [8, 0], [8, 5], [6, 5]] as [number, number][], floor: 'wood' as const },
+      { polygon: [[0, 4], [2, 4], [2, 20], [0, 20]] as [number, number][], floor: 'tile' as const },
+    ];
+    expect(homePlankAngle(rooms)).toBe(0);
+    expect(homePlankAngle([rooms[2]!])).toBeNull();
   });
   it('turns only wood', () => {
     const tall: [number, number][] = [[0, 0], [2, 0], [2, 5], [0, 5]];
@@ -48,15 +57,23 @@ describe('textures', () => {
     expect(textureKey('wood', 128, true)).not.toBe(textureKey('wood', 128, false));
     expect(textureKey('tile', 128, false)).not.toBe(textureKey('wood', 128, false));
   });
-  it('fills one wood repeat with whole planks whose end joints never meet the next row', () => {
+  it('fills every row of one wood repeat exactly, with mixed lengths and no joint near the next row\'s', () => {
     const planks = plankLayout();
     const rows = Math.round(TILE_M.wood.h / PLANK.w);
     expect(new Set(planks.map((p) => p.y)).size).toBe(rows);
-    const joint = (r: number) => ((planks.find((p) => Math.abs(p.y - r * PLANK.w) < 1e-6)!.x % PLANK.l) + PLANK.l) % PLANK.l;
-    for (let r = 1; r < rows; r++) {
-      const d = Math.abs(joint(r) - joint(r - 1));
-      expect(Math.min(d, PLANK.l - d)).toBeGreaterThanOrEqual(0.1 - 1e-6);
+    const W = TILE_M.wood.w;
+    const joints = (r: number) => planks.filter((p) => Math.abs(p.y - r * PLANK.w) < 1e-6).map((p) => ((p.x % W) + W) % W);
+    for (let r = 0; r < rows; r++) {
+      const row = planks.filter((p) => Math.abs(p.y - r * PLANK.w) < 1e-6);
+      expect(row.reduce((a, p) => a + p.w, 0)).toBeCloseTo(W, 6);
+      for (const p of row) { expect(p.w).toBeGreaterThanOrEqual(PLANK.min - 1e-6); expect(p.w).toBeLessThanOrEqual(PLANK.max + 1e-6); }
+      if (!r) continue;
+      for (const a of joints(r)) for (const b of joints(r - 1)) {
+        const d = Math.abs(a - b);
+        expect(Math.min(d, W - d)).toBeGreaterThanOrEqual(0.15 - 1e-6);
+      }
     }
+    expect(new Set(planks.map((p) => p.w)).size).toBeGreaterThan(4);
     expect(plankLayout()).toEqual(planks); // the same floor every time
   });
   it('seeded noise repeats', () => {
@@ -131,7 +148,7 @@ const twoRooms = (): HomeLayout => ({
   furniture: [], fixtures: [],
 } as unknown as HomeLayout);
 
-describe('doors and daylight', () => {
+describe('doors', () => {
   it('finds which side is outside', () => {
     const l = twoRooms();
     // Wall 0 runs +x along y = 0: its left (normal [0, 1]) is inside, so outside is its right.
@@ -140,13 +157,6 @@ describe('doors and daylight', () => {
   });
   it('marks only doors in outside walls as front doors', () => {
     expect(frontDoors(twoRooms())).toEqual([{ wall: 2, index: 0, out: -1 }]);
-  });
-  it('puts a daylight pool inside each outside window', () => {
-    const [p, ...rest] = daylightPools(twoRooms());
-    expect(rest).toHaveLength(0);
-    expect(p!.c[0]).toBeCloseTo(2);
-    expect(p!.c[1]).toBeGreaterThan(0.1);
-    expect(p!.c[1]).toBeLessThan(3);
   });
 });
 

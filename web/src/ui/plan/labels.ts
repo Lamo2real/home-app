@@ -60,10 +60,12 @@ export type LabelSpot = { at: Point; lines: 1 | 2 };
  * other names (a wall length gives way); then the name alone; then the name alone running over the
  * room's walls (a room narrower than its name); last, the centre with the name alone.
  */
-export function placeLabel(centre: Point, half: number, poly: Point[], blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[] }): LabelSpot {
+export function placeLabel(centre: Point, half: number, poly: Point[], blocks: { dims: Rect[]; labels: Rect[]; circles: Circle[]; furniture?: Rect[] }): LabelSpot {
   const hard = { rects: blocks.labels, circles: blocks.circles };
   const all = { rects: [...blocks.dims, ...blocks.labels], circles: blocks.circles };
-  const tries: [typeof hard, 1 | 2][] = [[all, 2], [hard, 2], [all, 1], [hard, 1]];
+  // Empty floor first: clear of the furniture too, when the room has such a spot.
+  const floor = blocks.furniture?.length ? [{ rects: [...all.rects, ...blocks.furniture], circles: blocks.circles }] : [];
+  const tries: [typeof hard, 1 | 2][] = [...floor.map((f) => [f, 2] as [typeof hard, 2]), [all, 2], ...floor.map((f) => [f, 1] as [typeof hard, 1]), [hard, 2], [all, 1], [hard, 1]];
   for (const [b, lines] of tries) {
     const at = findLabelSpot(centre, half, poly, b, lines);
     if (at) return { at, lines };

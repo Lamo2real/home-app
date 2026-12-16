@@ -14,7 +14,7 @@ import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField } from './fields';
 import { isTouchNow } from './input';
-import { DaylightLayer, FloorLayer, FrontDoorMarks, FurnitureArt, lowEnd, PlanBackdrop } from './look';
+import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop } from './look';
 import { gridShown, hasDrawing } from '../../lib/plan-look';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
@@ -793,6 +793,8 @@ export function PlanCanvas(p: Props) {
   }, [sel, layout, view]);
 
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
+  // Screen boxes of the standing furniture: names and lengths keep off them where they can.
+  const furnBoxes = furnitureBoxes(layout.furniture, view, furnitureSize);
   const dims = layout.walls.map((w, i) => {
     const len = wallLength(w);
     const selected = sel?.type === 'wall' && sel.index === i;
@@ -802,12 +804,16 @@ export function PlanCanvas(p: Props) {
     if ((mid[0] + n[0] - centre[0]) ** 2 + (mid[1] + n[1] - centre[1]) ** 2 < (mid[0] - n[0] - centre[0]) ** 2 + (mid[1] - n[1] - centre[1]) ** 2) n = [-n[0], -n[1]];
     const off = ((w.thickness ?? WALL_DEFAULTS.thickness) / 2) * s + 11;
     const m = S(mid);
-    const at: Point = [m[0] + n[0] * off, m[1] + n[1] * off];
     let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
     if (ang > 90) ang -= 180;
     if (ang <= -90) ang += 180;
     const text = fmtCm(len);
-    return { i, at, ang, text, selected, box: dimBox(at, text, ang) };
+    // The other side of the wall when this one would sit on a piece of furniture and that one would not.
+    const side = (k: number) => { const at: Point = [m[0] + n[0] * off * k, m[1] + n[1] * off * k]; return { at, box: dimBox(at, text, ang) }; };
+    const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
+    let best = side(1);
+    if (onFurn(best.box)) { const other = side(-1); if (!onFurn(other.box)) best = other; }
+    return { i, at: best.at, ang, text, selected, box: best.box };
   });
 
   // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
@@ -824,7 +830,7 @@ export function PlanCanvas(p: Props) {
     const xs = pts.map((q) => q[0]);
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
     const half = Math.max(r.name.length * 3.9, 34) + 4;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles });
+    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: placedLabels, circles: lampCircles, furniture: furnitureBoxes(layout.furniture, view, furnitureSize, true) });
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
@@ -1280,13 +1286,11 @@ export function PlanCanvas(p: Props) {
           <pattern id={`${uid}-major`} width={M} height={M} patternUnits="userSpaceOnUse" x={view.ox} y={view.oy}>
             <path d={`M ${M} 0 L 0 0 0 ${M}`} className="pl-grid-major" />
           </pattern>
+          <LookDefs />
           {!low && (
             <>
-              <filter id={`${uid}-shadow`} x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
-                <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#2b1c10" floodOpacity="0.32" />
-              </filter>
               <filter id={`${uid}-rugshadow`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
-                <feDropShadow dx="0" dy="0" stdDeviation="1" floodColor="#2b1c10" floodOpacity="0.15" />
+                <feDropShadow dx="0.6" dy="0.8" stdDeviation="1" floodColor="#2b1c10" floodOpacity="0.22" />
               </filter>
             </>
           )}
@@ -1300,17 +1304,18 @@ export function PlanCanvas(p: Props) {
             width={(p.underlay.widthPx * p.underlay.cmPerPx / 100) * s} height={(p.underlay.heightPx * p.underlay.cmPerPx / 100) * s}
           />
         )}
-        {!low && <DaylightLayer layout={layout} view={view} uid={uid} />}
         {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
         {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
         <g>{roomNodes}</g>
         <g filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>
+        <LightLayer layout={layout} view={view} low={low} />
         <g>{wallNodes}</g>
         <g>{dimHits}</g>
         <g>{openingNodes}</g>
-        <FrontDoorMarks layout={layout} view={view} />
-        <g className="pl-furniture" filter={low ? undefined : `url(#${uid}-shadow)`}>{furnitureNodes}</g>
+        <FrontDoorMarks layout={layout} view={view} size={size} />
+        {!low && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
+        <g className="pl-furniture">{furnitureNodes}</g>
         <g pointerEvents="none">{roomLabels}</g>
         <g className="pl-lamps">{fixtureNodes}</g>
         <g pointerEvents="none">{dimNodes}</g>

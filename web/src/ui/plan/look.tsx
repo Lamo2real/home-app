@@ -5,13 +5,16 @@
  * lib/plan-look.ts; PlanCanvas only places these layers.
  */
 import { memo, useMemo, useState, useSyncExternalStore } from 'react';
-import type { HomeLayout, LayoutRoom } from '../../../../shared/contract';
+import type { Furniture, HomeLayout, LayoutRoom } from '../../../../shared/contract';
 import { pointOnWall, wallLength, type Point } from '../../lib/layout-edit';
-import { daylightPools, floorAngle, frontDoors, furnitureSymbol, pickBackdrop, TILE_M, type FloorKind, type SymbolShape } from '../../lib/plan-look';
+import { furnitureShadow } from '../../lib/plan-light';
+import { frontDoors, furnitureSymbol, homePlankAngle, pickBackdrop, TILE_M, type FloorKind, type SymbolShape } from '../../lib/plan-look';
+import { PATTERN_M, useLightMap, useLookPatterns } from './lightmap';
 import { allCachedRoomPhotos, subscribeRoomPhotos } from '../../lib/room-photos';
 import { cachedWindowViews, subscribeWindowViews } from '../../lib/window-views';
 import { useFloorTextures } from './textures';
-import { toScreen, type View } from './viewport';
+import type { Rect } from './labels';
+import { toScreen, type Size, type View } from './viewport';
 
 /** Small slow phones get the cheaper look (no shadows or daylight, small textures), as in the 3D view. */
 export const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
@@ -22,7 +25,9 @@ const floorOf = (r: LayoutRoom): FloorKind => r.floor ?? 'wood';
 export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRoom[]; view: View; uid: string; low: boolean }) {
   const s = view.scale;
   const tex = useFloorTextures(rooms.map(floorOf), s, low);
-  const angles = useMemo(() => rooms.map((r) => floorAngle(floorOf(r), r.polygon)), [rooms]);
+  // One plank direction through the whole home, as one floor laid through open rooms.
+  const plank = useMemo(() => homePlankAngle(rooms) ?? 0, [rooms]);
+  const angles = rooms.map((r) => (floorOf(r) === 'wood' ? plank : 0));
   return (
     <g className="pl-floors" pointerEvents="none">
       <defs>
@@ -47,28 +52,112 @@ export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRo
   );
 }
 
-/** Soft, still patches of daylight inside the outside windows, kept inside the rooms. */
-export function DaylightLayer({ layout, view, uid }: { layout: HomeLayout; view: View; uid: string }) {
-  const pools = useMemo(() => daylightPools(layout), [layout]);
-  if (!pools.length) return null;
+/**
+ * The still light over the floors (lightmap.ts): soft shade by the walls, sunlit patches with the
+ * window bars' shadows, soft light by the other windows. One image, so moving the plan stays quick.
+ */
+export function LightLayer({ layout, view, low }: { layout: HomeLayout; view: View; low: boolean }) {
+  const map = useLightMap(layout, low);
+  if (!map) return null;
+  const A = toScreen(view, [map.x0, map.y0]);
   const s = view.scale;
   return (
-    <g className="pl-daylight" pointerEvents="none" clipPath={`url(#${uid}-rooms)`}>
+    <image className="pl-light" href={map.url} x={A[0]} y={A[1]} width={(map.x1 - map.x0) * s} height={(map.y1 - map.y0) * s}
+      preserveAspectRatio="none" pointerEvents="none" />
+  );
+}
+
+/** Screen boxes (unturned bounds) of the standing furniture; rugs only when asked (they lie flat). */
+export function furnitureBoxes(items: readonly Furniture[], view: View, sizeOf: (f: Furniture) => [number, number, number], rugs = false): Rect[] {
+  return items.filter((f) => rugs || f.kind !== 'rug').map((f) => {
+    const [w, , d] = sizeOf(f);
+    const a = ((f.rotation ?? 0) * Math.PI) / 180;
+    const hw = (Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * d) / 2, hd = (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * d) / 2;
+    const c = toScreen(view, [f.position[0], f.position[2]]), s = view.scale;
+    return { l: c[0] - hw * s, r: c[0] + hw * s, t: c[1] - hd * s, b: c[1] + hd * s };
+  });
+}
+
+const ROUND = new Set(['plant']);
+const isRound = (kind: string, w: number, d: number) =>
+  ROUND.has(kind) || (kind === 'dining_table' && Math.abs(w - d) / Math.max(w, d) < 0.12) || (kind === 'coffee_table' && w / d < 2.2);
+
+/**
+ * The shadows under the furniture, from the same sun as the light: a tight dark edge where each piece
+ * meets the floor, and a soft shadow cast down and to the right, longer for taller pieces.
+ */
+export function FurnitureShadows({ items, view, uid, sizeOf }: { items: readonly Furniture[]; view: View; uid: string; sizeOf: (f: Furniture) => [number, number, number] }) {
+  const s = view.scale;
+  const clampPx = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const shapes = items.filter((f) => f.kind !== 'rug').map((f) => {
+    const [w, h, d] = sizeOf(f);
+    const sh = furnitureShadow({ kind: f.kind, size: [w, h, d], position: f.position });
+    const c = toScreen(view, [f.position[0], f.position[2]]);
+    const rot = f.rotation ?? 0;
+    const W = w * s, D = d * s;
+    const round = isRound(f.kind, w, d);
+    const body = (grow: number) => round
+      ? <ellipse cx={0} cy={0} rx={W / 2 + grow} ry={D / 2 + grow} />
+      : <rect x={-W / 2 - grow} y={-D / 2 - grow} width={W + grow * 2} height={D + grow * 2} rx={Math.min(W, D) * 0.12 + grow} />;
+    return { f, c, rot, sh, body, tall: h >= 1.2 };
+  });
+  const cast = (tall: boolean) => shapes.filter((x) => x.tall === tall).map(({ f, c, rot, sh, body }) => (
+    <g key={f.id} transform={`translate(${c[0] + sh.dx * s} ${c[1] + sh.dy * s}) rotate(${-rot})`}>{body(0)}</g>
+  ));
+  const std = (m: number, hi: number) => clampPx(m * s, 1, hi);
+  return (
+    <g className="pl-shadows" pointerEvents="none">
       <defs>
-        <clipPath id={`${uid}-rooms`}>
-          {layout.rooms.map((r) => <polygon key={r.id} points={r.polygon.map((q) => toScreen(view, q).join(',')).join(' ')} />)}
-        </clipPath>
-        <radialGradient id={`${uid}-pool`}>
-          <stop offset="0" className="pl-pool-0" />
-          <stop offset="0.55" className="pl-pool-1" />
-          <stop offset="1" className="pl-pool-2" />
-        </radialGradient>
+        <filter id={`${uid}-cast`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={std(0.035, 7)} /></filter>
+        <filter id={`${uid}-casttall`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={std(0.06, 11)} /></filter>
+        <filter id={`${uid}-contact`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={std(0.012, 2)} /></filter>
       </defs>
-      {pools.map((p, i) => {
-        const c = toScreen(view, p.c);
-        return <ellipse key={i} cx={c[0]} cy={c[1]} rx={p.along * s} ry={p.across * s} fill={`url(#${uid}-pool)`} transform={`rotate(${p.deg} ${c[0]} ${c[1]})`} />;
-      })}
+      <g className="pl-shadow-cast" filter={`url(#${uid}-casttall)`}>{cast(true)}</g>
+      <g className="pl-shadow-cast" filter={`url(#${uid}-cast)`}>{cast(false)}</g>
+      <g className="pl-shadow-contact" filter={`url(#${uid}-contact)`}>
+        {shapes.map(({ f, c, rot, body }) => <g key={f.id} transform={`translate(${c[0]} ${c[1]}) rotate(${-rot})`}>{body(clampPx(0.012 * s, 0.6, 2))}</g>)}
+      </g>
     </g>
+  );
+}
+
+/**
+ * Gradients and textures the furniture drawings share (CSS points at them by id): a cushion's soft
+ * light, a top lit from the back, a sunk bowl, wood grain, stone speckle, a rug's weave, a lamp's glow.
+ */
+export function LookDefs() {
+  const p = useLookPatterns();
+  const pat = (id: string, url: string, [w, h]: readonly [number, number]) => (
+    <pattern id={id} patternUnits="userSpaceOnUse" width={w} height={h}>
+      <image href={url} width={w} height={h} preserveAspectRatio="none" />
+    </pattern>
+  );
+  return (
+    <>
+      <radialGradient id="pl-g-puff" cx="0.42" cy="0.4" r="0.7">
+        <stop offset="0" stopColor="#fff" stopOpacity="0.32" />
+        <stop offset="0.6" stopColor="#fff" stopOpacity="0.06" />
+        <stop offset="1" stopColor="#3a2414" stopOpacity="0.16" />
+      </radialGradient>
+      <linearGradient id="pl-g-shade" x1="0.15" y1="0" x2="0.85" y2="1">
+        <stop offset="0" stopColor="#fff" stopOpacity="0.2" />
+        <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        <stop offset="1" stopColor="#2b1a0c" stopOpacity="0.14" />
+      </linearGradient>
+      <linearGradient id="pl-g-basin" x1="0" y1="0" x2="0.3" y2="1">
+        <stop offset="0" stopColor="#2b2620" stopOpacity="0.32" />
+        <stop offset="0.35" stopColor="#2b2620" stopOpacity="0.08" />
+        <stop offset="1" stopColor="#fff" stopOpacity="0.25" />
+      </linearGradient>
+      <radialGradient id="pl-g-lampglow">
+        <stop offset="0" stopColor="#ffd9a0" stopOpacity="0.42" />
+        <stop offset="0.45" stopColor="#ffd9a0" stopOpacity="0.16" />
+        <stop offset="1" stopColor="#ffd9a0" stopOpacity="0" />
+      </radialGradient>
+      {p && pat('pl-p-grain', p.grain, PATTERN_M.grain)}
+      {p && pat('pl-p-speck', p.speck, PATTERN_M.speck)}
+      {p && pat('pl-p-weave', p.weave, PATTERN_M.weave)}
+    </>
   );
 }
 
@@ -99,7 +188,7 @@ export const FurnitureArt = memo(function FurnitureArt({ kind, w, d, scale }: { 
 });
 
 /** A small arrow and "Front door" just outside each door in an outside wall. */
-export function FrontDoorMarks({ layout, view }: { layout: HomeLayout; view: View }) {
+export function FrontDoorMarks({ layout, view, size }: { layout: HomeLayout; view: View; size?: Size }) {
   const doors = useMemo(() => frontDoors(layout), [layout]);
   const s = view.scale;
   return (
@@ -123,10 +212,13 @@ export function FrontDoorMarks({ layout, view }: { layout: HomeLayout; view: Vie
         let deg = (Math.atan2(u[1], u[0]) * 180) / Math.PI;
         if (deg > 90) deg -= 180;
         if (deg <= -90) deg += 180;
+        // The words only where they fit on screen whole (about 70 px long), else the arrow alone.
+        const reach = 40;
+        const words = !size || (t[0] > reach && t[0] < size.w - reach && t[1] > reach && t[1] < size.h - reach);
         return (
           <g key={`${wall}-${index}`}>
             <path className="pl-front-arrow" d={d} />
-            <text className="pl-front-label" x={t[0]} y={t[1]} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg} ${t[0]} ${t[1]})`}>Front door</text>
+            {words && <text className="pl-front-label" x={t[0]} y={t[1]} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg} ${t[0]} ${t[1]})`}>Front door</text>}
           </g>
         );
       })}

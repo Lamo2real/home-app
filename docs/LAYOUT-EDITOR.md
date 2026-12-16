@@ -100,22 +100,34 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   thumbnail. No photo, an expired link, or the demo: a warm blurry gradient. It stays still while the
   plan moves.
 - **Floors:** each room shows its floor (wood, tile, carpet, stone) as a texture made in code. Wood
-  planks are 14 cm wide and run along the room's longest wall, at that wall's real angle. Each texture
-  is made once per floor and zoom step and then reused, so moving and zooming stay smooth.
+  planks are 14 cm wide, 70 to 190 cm long with staggered ends, and run one way through the whole home
+  (along the longest wall of the biggest wooden room), as one floor laid through open rooms. A plank
+  that crosses the edge of the texture is painted the same on both sides, so there is no repeat seam.
+  Tiles each have their own tone and grout about 10 % darker. Each texture is made once per floor and
+  zoom step and then reused, so moving and zooming stay smooth.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
-  **Windows** are white gaps with thin frame lines. **Doors** are gaps with the door and its swing; a
+  **Windows** are pale panes inside the wall between two hairline frames, quieter than the wall. **Doors** are gaps with the door and its swing; a
   door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
-- **Daylight:** each outside window lays a soft, still patch of light on the floor inside it (a radial
-  gradient about 1.2 m deep, white at 16 % in the middle, kept inside the rooms). No blur filter, no motion.
+- **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
+  Each outside window that faces it throws a sunlit patch 2.6 m along the light, fading as it goes, with
+  the shadows of the window bars in it; the other outside windows get a soft glow inside. Floors are
+  a little darker along the walls and in the corners. All of it is painted once on a canvas and laid on
+  the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
 - **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
-  plant has leaves, a bed has pillows), drawn at its real size and turn, on one soft shadow. A kind
+  plant has leaves in three tones, a bed has shaded pillows and a turned-down duvet, a worktop is
+  speckled stone with a sink and hob, a shelf shows its top and the things on it), drawn at its real
+  size and turn. Each piece has a tight dark edge where it meets the floor and a soft shadow cast down
+  and to the right, longer for taller pieces; a rug only a faint edge. The demo's table has four chairs. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
-- **Room names** are italic, with the area under them.
+- **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
+  where the room has some, with the area under them. Phones show smaller names and no area line.
+  A wall length that would sit on furniture moves to the other side of its wall.
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
-- **Lamps** keep their symbols, with a thin dark ring so they show on a light floor. Selection,
+- **Lamps** keep their symbols, each with a crisp soft edge; a linked lamp has a warm pool of light
+  round it. Selection,
   handles and lengths get a dark edge or a light halo for the same reason.
-- **Cheaper, not different:** on small slow phones there are no shadows, no daylight patches and
-  smaller textures. With reduced motion nothing fades. The cursor is the same arrow.
+- **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image
+  is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.
 
 ## Where it lives
 
