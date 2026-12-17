@@ -1,5 +1,5 @@
 /**
- * Walking inside a room (docs/WALK.md): where you start, how far a step goes, what is in the way.
+ * Walking inside a room (docs/WALK.md): where you start, how far a step goes, what is in the way, how the mouse turns the view.
  * Pure, so vitest covers it; the engine (engine/index.ts) moves the camera with it.
  *
  * Plan coordinates are metres, x right and z down the plan (CONTRACT §5). The camera looks along
@@ -27,8 +27,10 @@ export const WALK = {
   pitchMax: (80 * Math.PI) / 180,
   /** Radians the view turns per screen pixel of a drag (mouse or finger). */
   lookPerPx: 0.0032,
-  /** Radians per pixel when the mouse just moves, no button held: half a drag's, so the lamp you reach for meets the arrow. */
+  /** Radians per pixel when the mouse just moves, no button held, with no pointer lock (the fallback): half a drag's, so the lamp you reach for meets the arrow. */
   hoverPerPx: 0.0016,
+  /** With the pointer locked, a single move longer than this (px) is dropped: some browsers send one huge jump right after locking. */
+  lockSpike: 400,
   /** With the mouse near an edge of the view it keeps turning: the band along each edge, a share of the width or height. */
   edgeBand: 0.12,
   /** Radians per second with the mouse right at the left or right edge, and at the top or bottom edge. */
@@ -289,4 +291,14 @@ export function edgeLook(x: number, y: number, w: number, h: number): { yaw: num
     return k && (at < size / 2 ? k : -k);
   };
   return { yaw: ramp(x, w) * WALK.edgeTurn, pitch: ramp(y, h) * WALK.edgePitch };
+}
+
+/**
+ * With the pointer locked (a computer, docs/WALK.md "Moving"), how far one mouse move turns the view, radians: a drag's
+ * rate, so turning never runs out. Right turns right (yaw down), up looks up (pitch up). Null for a move to drop: not a
+ * number, or one jump longer than `WALK.lockSpike` px on either axis.
+ */
+export function lockedLook(dx: number, dy: number): { yaw: number; pitch: number } | null {
+  if (!finite(dx) || !finite(dy) || Math.abs(dx) > WALK.lockSpike || Math.abs(dy) > WALK.lockSpike) return null;
+  return { yaw: -dx * WALK.lookPerPx, pitch: -dy * WALK.lookPerPx };
 }

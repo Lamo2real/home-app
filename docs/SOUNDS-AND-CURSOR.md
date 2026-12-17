@@ -9,8 +9,12 @@ arrow:
 - while dragging, resizing or orbiting
 - on disabled controls
 
-There is one exception. Text inputs, number inputs and textareas keep the typing I-beam so the owner can
-see where they type.
+There are two exceptions:
+- Text inputs, number inputs and textareas keep the typing I-beam so the owner can see where they type.
+- Walking inside a room on a computer (docs/WALK.md "Moving"), the mouse is locked to the view: the browser hides
+  the arrow and the dot in the middle of the view is the pointer, so the view can turn round and round. The owner
+  approved this on 2026-12-17. Esc, another window or a sheet brings the arrow back. Lumen never sets a cursor
+  itself for this (no `cursor:` in CSS, no `style.cursor` in JS): hiding it is the browser's part of Pointer Lock.
 
 How:
 - A global rule in `web/src/styles/app.css`:

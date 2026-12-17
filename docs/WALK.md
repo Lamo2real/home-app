@@ -3,7 +3,7 @@
 Stand in your own room, at eye height, and see how the lamps light it, the way you would in a game.
 Code comments cite this file as `docs/WALK.md`.
 
-**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 the mouse look edge bands and the wall sheet) and the motion film `docs/drawings/walk-motion.html`.
+**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet) and the motion film `docs/drawings/walk-motion.html`.
 
 ## Getting in
 
@@ -19,29 +19,44 @@ that room. Walking is not offered while arranging (Move), and not on a home with
 
 | | Computer | Phone and tablet |
 |---|---|---|
-| Look around | Just move the mouse over the view, no button held; keep it near an edge to keep turning (dragging works too). The arrow cursor stays: docs/SOUNDS-AND-CURSOR.md | Drag anywhere on the view, with the other thumb on the stick if you like |
+| Look around | Just move the mouse, no button held: it is locked to the view, the arrow hides and the dot in the middle is the pointer, so you can turn round and round (docs/SOUNDS-AND-CURSOR.md). Where the browser won't lock it, move it over the view and keep it near an edge to keep turning | Drag anywhere on the view, with the other thumb on the stick if you like |
 | Walk | W A S D, or the up and down arrows | The round stick bottom-left |
 | Turn without the mouse | The left and right arrows, or Q and E | Drag |
 | Walk faster | Hold Shift | Push the stick all the way |
-| Turn a lamp on or off | Click it, or put it under the dot in the middle (which names it) and press Enter | Tap the lamp |
-| Fix a wall | Click it | Tap it |
-| Leave | Esc, or **Leave** | **Leave** |
+| Turn a lamp on or off | Put it under the dot in the middle (which names it) and click, or press Enter | Tap the lamp |
+| Fix a wall | Put it under the dot and click | Tap it |
+| Free the mouse | Esc (a click on the view locks it again) | |
+| Leave | Esc with the mouse free (so Esc twice), or **Leave** | **Leave** |
 
 - Eye height 1.6 m, walking speed 1.4 m/s, 2.8 m/s with Shift. Nobody's head bobs: no sway, no bounce.
 - You walk through doors, never through walls, windows or furniture taller than 15 cm (a rug is walked on;
   a TV on the wall, a shelf or a mirror is not in the way). You may walk into the next room through a door; the
   top bar then names the room you are in.
 - Looking up or down stops 80° from level.
-- Mouse look (a computer: a mouse, not a finger or pen): each pixel the mouse moves turns the view 0.0016 rad, half a
-  drag's 0.0032, so the lamp you reach for comes to meet the arrow rather than running away. There is no pointer
-  lock (the house rule: one plain arrow that never changes), so the view can't turn past where the arrow stops. A
-  band along each edge (12% of the width, or height, at least 48 px and at most a third) keeps turning while the
-  mouse rests in it: from nothing at the band's inner side up to 2.2 rad/s sideways (1.1 rad/s up or down) at the
-  edge. Looking up or down stops at 80°, and so do the frames. The first move over the view only says where the
-  mouse is (nothing jumps), and moving the mouse off the view (onto the top bar, the scenes, a sheet, another
-  window) stops it at once. While a sheet or menu has the keyboard (the wall sheet, the time of day menu), moving
-  the mouse turns nothing, so you can reach for it; a click on the view gives the mouse back. A press starts a drag
-  as before; a click without moving still switches the lamp, or opens the wall, under the arrow.
+- Mouse look (a computer: a mouse, not a finger or pen) locks the mouse to the view (Pointer Lock). Walking in
+  from a click or a key locks it at once; any click on the view while it is free only locks it (it does not switch
+  a lamp or open a wall). While locked, the arrow hides, the dot in the middle is the pointer, and every move turns
+  the view 0.0032 rad a pixel (a drag's rate), so turning never runs out; looking up or down stops at 80°. A single
+  move of more than 400 px is dropped (some browsers send one huge jump right after locking). The edge bands do
+  nothing while locked. A click (press and let go without moving) acts on what is under the dot, not under the
+  hidden arrow: a lamp switches, a wall opens its sheet, a window's glass opens its card; Enter switches the lamp
+  under the dot too. Holding the button and moving just looks.
+- The mouse is freed by Esc (the first Esc only frees it; Esc again, with it free, leaves), by going to another
+  window, and by a wall's sheet or a window's card opening (the arrow is back, to reach it). While it is free, moving
+  it turns nothing, and the top bar, the scenes and **Leave** are in reach; a click on the view locks it again. The
+  browser lets go of the lock on Esc itself and may or may not pass the key on: an Esc that comes within 200 ms of
+  a release Lumen did not ask for is the same press, and does not leave.
+- Where the browser won't lock the mouse (no Pointer Lock, or it refuses, as a desktop app's web view may), Lumen
+  says so to itself once and looks round the old way for the rest of the visit: each pixel the mouse moves over the
+  view turns it 0.0016 rad, half a drag's 0.0032, so the lamp you reach for comes to meet the arrow rather than
+  running away, and the arrow stays. A band along each edge (12% of the width, or height, at least 48 px and at
+  most a third) keeps turning while the mouse rests in it: from nothing at the band's inner side up to 2.2 rad/s
+  sideways (1.1 rad/s up or down) at the edge. Looking up or down stops at 80°, and so do the frames. The first move
+  over the view only says where the mouse is (nothing jumps), and moving the mouse off the view (onto the top bar,
+  the scenes, a sheet, another window) stops it at once. While a sheet or menu has the keyboard (the wall sheet, the
+  time of day menu), moving the mouse turns nothing, so you can reach for it; a click on the view gives the mouse
+  back. A press starts a drag as before; a click without moving still switches the lamp, or opens the wall, under
+  the arrow. Esc leaves at once.
 - The scene bar stays, so you can try every scene from where you stand. In a room no Hue room is linked to, it
   stays too, with a short note that its scenes change the whole home.
 - The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
@@ -62,10 +77,14 @@ look or a lamp fades: standing still costs nothing (CONTRACT §6).
 
 ## Words
 
-- Hint, shown for 6 s after walking in, and again on the **?** button: computer "Move the mouse to look. Keep it near
-  an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure
-  it. Esc to leave."; phone "Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall
+- Hint, shown for 6 s after walking in, and again on the **?** button: computer "Move the mouse to look around. W A S
+  D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees
+  the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to look. Keep it near an edge to
+  turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to
+  leave."; phone "Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall
   to measure it."
+- With the mouse freed mid-walk (and no sheet or card open), a small note in the hint's place: "Click the view to
+  look around.", until it is locked again (the **?** still shows the hint).
 - Top bar: the room's name and **Leave**.
 
 ## Fix a wall from inside
@@ -73,8 +92,10 @@ look or a lamp fades: standing still costs nothing (CONTRACT §6).
 A tap or click on a wall (a window's frame counts as its wall, its glass opens the window's views; a lamp, furniture, the floor or the ceiling does not) opens a
 small sheet for that wall, where the light panel goes (computer: right, under the top bar; phone: a bottom sheet; the
 stick and the scene bar step aside while it is open). You stay walking; a tap on another wall shows that
-one. The sheet takes the keyboard and the mouse: the walking keys rest and moving the mouse turns nothing, so the
-wall stays in view while you reach for the sheet (dragging still looks); click the view to walk and look again.
+one. The sheet takes the keyboard and the mouse: the mouse is let go of (the arrow comes back), the walking keys
+rest and moving the mouse turns nothing, so the wall stays in view while you reach for the sheet; click the view to
+lock the mouse and look again (the sheet stays until you close it or click another wall). Where the mouse can't be
+locked, dragging still looks.
 Escape in it closes it.
 
 - **Inside length**, in cm: what the owner measures with a tape inside the room, from one corner to the other. The
@@ -114,10 +135,11 @@ to add or see them (docs/WINDOW-VIEWS.md).
 
 ## Files
 
-- `web/src/lib/walk.ts`: pure walking rules (where you start, how far a step goes, what is in the way, how fast the
-  mouse at an edge turns: `edgeLook`). Tested in `web/test/walk.test.ts`.
+- `web/src/lib/walk.ts`: pure walking rules (where you start, how far a step goes, what is in the way, how far a
+  locked mouse move turns: `lockedLook`, how fast the mouse at an edge turns: `edgeLook`). Tested in `web/test/walk.test.ts`.
 - `web/src/lib/layout-edit.ts`: `insideRun`, `setInsideLength`, `insideHold` (tested in `web/test/layout-edit.test.ts`);
   `web/src/lib/room-photos.ts`: `nearestPhoto`; `web/src/lib/shot-planner.ts`: `walkWallShot`.
-- `web/src/engine/index.ts`: `walk`, `leaveWalk`, the walk camera, keys, drag and mouse look, the wall pick, the ceiling.
+- `web/src/engine/index.ts`: `walk`, `leaveWalk`, the walk camera, keys, drag and mouse look (the lock, the
+  `walkmouse` event), the wall pick, the ceiling.
 - `web/src/ui/Walk.tsx`: the stick, the hint, the lamp name under the dot. `web/src/ui/WallSheet.tsx`: the wall sheet.
 - `web/e2e/walk.spec.ts`; the signed-in photo part in `web/e2e/room-photos.spec.ts`.
