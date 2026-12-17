@@ -638,10 +638,11 @@ export class Store {
 
   private async fetchAndReconcile(): Promise<boolean> {
     try {
+      const askedAt = Date.now();
       const home = await this.provider.fetchHome();
       if (this.state.status === 'unlinked' || this.state.status === 'signed_out') return false;
       if (home.stale) this.slowDown(home.retryInSeconds); else this.busyPollMs = 0;
-      this.reconcile(home);
+      this.reconcile(home, askedAt);
       if (this.state.message && this.state.status === 'ready') this.set({ message: null });
       return true;
     } catch (e) {
@@ -660,7 +661,9 @@ export class Store {
     this.busyPollMs = Math.max(Math.min(doubled, BUSY_POLL_MAX_MS), hint);
   }
 
-  private reconcile(home: HomeState) {
+  /** `askedAt`: when this snapshot was asked for. A command sent after that is not in it yet, so the snapshot
+   *  can't confirm it, even when it happens to match (a lamp switched off and quickly on again). */
+  private reconcile(home: HomeState, askedAt = Infinity) {
     const now = Date.now();
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
@@ -669,7 +672,9 @@ export class Store {
     for (const l of home.lights) {
       const p = pending[l.id];
       if (p) {
-        if (matches(l, p.target)) { delete pending[l.id]; delete failed[l.id]; delete targets[l.id]; }
+        // Sent after this snapshot was asked for: it says nothing about that command yet.
+        if (p.since > askedAt) { /* wait for the next one */ }
+        else if (matches(l, p.target)) { delete pending[l.id]; delete failed[l.id]; delete targets[l.id]; }
         // A stale snapshot says nothing new about the lamp: wait for a fresh one before calling it failed.
         else if (!home.stale && now - p.since > CONFIRM_TIMEOUT) {
           delete pending[l.id];

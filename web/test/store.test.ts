@@ -30,6 +30,23 @@ describe('store: never pretend', () => {
     expect(s.light(id)!.on).toBe(true);
   });
 
+  it('a snapshot asked for before a switch cannot confirm it, even when it happens to match', async () => {
+    const { s } = await ready();
+    const id = s.get().home!.lights.find((l) => !l.on)!.id;
+    vi.setSystemTime(Date.now() + 1000);
+    // The snapshot is asked for now, while the lamp is still off, and arrives after two quick switches.
+    const late = s.refresh();
+    vi.setSystemTime(Date.now() + 10);
+    s.toggleLight(id); // on
+    s.toggleLight(id); // and off again: the old snapshot says "off", but nothing has landed yet
+    await settle(late);
+    expect(s.get().pending[id]?.target.on).toBe(false); // still waiting for a fresh report
+    await vi.advanceTimersByTimeAsync(300);
+    await settle(s.refresh());
+    expect(s.get().pending[id]).toBeUndefined();
+    expect(s.light(id)!.on).toBe(false);
+  });
+
   it('marks a light that never answers as unreachable after 4 s', async () => {
     const { s, p } = await ready();
     const id = s.get().home!.lights[0]!.id;
