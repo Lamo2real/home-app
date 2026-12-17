@@ -344,6 +344,64 @@ started on the computer (the Mac app or a desktop browser).
   on the computer's own tour; a reload of `/snap` goes on with the kept code; a code that ran out while away),
   vitest (`test/phone-resume.test.ts`: time limits, the given-up photo, the code kept for the tab).
 
+## Look back, choose, save
+
+Added 2026-12-17 after an owner took 18 photos of one room and could not look back at them. The same on the
+computer's tour and the phone page (`/snap`, still no sign-in): `ui/import/TourStep.tsx`, `ui/import/TourPhotos.tsx`,
+pure logic in `lib/shot-planner.ts` (`prevShot`, `fillSlots`, `photoSignature`) and `lib/save-photos.ts`. Drawing:
+`docs/drawings/tour-review.html`.
+
+- **Back and forth.** **Back** sits next to Next: the shot before, and at a room's first shot the last shot of the
+  room before (`prevShot`). Above the plan, a row of this room's shots, one 48 px square each (its photo, or its
+  number while it has none, a tick for a photo saved earlier that this page has no picture of); the current one is
+  marked; it scrolls sideways (up to 150). A tap goes to that shot.
+- **See it big.** The current photo shows big (`object-fit: contain`, up to 52 % of the screen's height). A tap on
+  it, or **See it full screen**, opens it full screen with **Previous** / **Next** through this room's photos (also a
+  swipe and the arrow keys; Escape closes). **Close** stays on the photo shown, so it can be taken again at once.
+  Tab stays inside the full-screen view, and focus goes back to what opened it.
+- **Retake after sending.** A room that was sent to be read can be opened again (Back, or the row) and a photo
+  taken again or added. When the owner leaves it again (Next past its end, Stop the photo tour, the end of the
+  tour), it is sent again **only if its photos changed** since it was last sent: `photoSignature(byShot)` (which
+  photo is on which shot) is kept per room, by the tour and by `ImportPage` (`roomFromTour`), so a look back costs no
+  AI read. Rooms left with Back before they were sent go at the end of the tour. A room left with **Skip the room**
+  is never sent at the end, even one sent before whose photos then changed (until it is left with Next again). On the computer with the phone,
+  `roomsToRead` (`lib/phone-pairing.ts`) does the same with the phone's photos: a room sent already goes again
+  when its photos changed and the phone is not in it.
+- **A room sent twice** takes the place of its first read: the tour's photos are kept again with
+  `PUT /api/import/rooms/{roomId}/photos` (the whole set: replaced, never added on top), then read; the older
+  read's answer, if it comes later, is dropped (`readGen` in `ImportPage`), so one room never has two jobs. Photos
+  the Furniture step kept with the room on top of the tour's (Lumen's "To make this exact, take these photos:")
+  go in that set too, after the tour's, so they are not lost.
+- **Back to the photos.** On the Furniture step (beside Try again / Next, and under the found items) **Back to the
+  photos** opens the tour again on that room with every photo of the tour (on this device, also when the phone
+  took them; the phone's picture links last 15 minutes), so the owner can check, retake or add and send again.
+  The Furniture step then opens on the first room (in plan order) that was read again, or on that room when
+  none was, so a room before it that was retaken is seen too. What the owner did on the Furniture step (items
+  removed or fixed, wall checks answered, asked-for photos taken) is kept while the tour is open; only a room read
+  again starts from its new result. A look with no new read plays no sound. Photos already saved are never lost.
+- **Choose instead of take.** Beside the camera button: **Choose a photo** (a file input with `accept="image/*"` and
+  no `capture`, so the phone opens its photos, not the camera; HEIC works through `prepare`) and **Choose several
+  photos** (`multiple`). Several fill this shot, then the empty shots after it, in order, then become added photos
+  up to the room's cap (`fillSlots`). Each goes through the same prepare and upload, one at a time, with the same
+  busy, error and time limit as a taken photo. The page says "3 photos added." and, when some did not fit, "2 did
+  not fit. A room takes 150 photos."; Droplet once at the end, Step down on a failure (or when some did not fit).
+- **Save to my phone.** A web page can't put a photo into the phone's Photos by itself. The photos taken with the
+  camera in this page are kept as the camera gave them (memory only; never uploaded twice). On a phone the current
+  photo has **Save to my phone**, and the room's last shot and the full-screen view have **Save this room's photos to
+  my phone (N)**. They use `navigator.share({ files })` when `navigator.canShare({ files })` says yes (on an iPhone
+  the share sheet's "Save N images" puts them in Photos), else download them one by one (`<room>-<shot>.jpg`).
+  Called straight from the tap; a share the owner closes is not an error. A share the browser refuses downloads
+  nothing by itself (the tap is over by then): the page says "Your phone did not open the share sheet." with
+  **Download them**, which downloads them in a new tap. The kept photos belong to the import page, so they can still
+  be saved after Back to the photos. Under the camera button on a phone:
+  "Tip: photos taken here aren't kept on your phone. Tap Save to my phone, or take them with the Camera app and
+  choose them here."
+- **Tests.** vitest: `test/shot-planner.test.ts` (prevShot, photoSignature, fillSlots), `test/save-photos.test.ts`,
+  `test/phone-pairing.test.ts` (a room sent again only when changed), `test/tour-step.test.ts` (Back, the row, sent
+  once and only when changed, a skipped room not sent at the end, several chosen). e2e (`e2e/layout-import.spec.ts`
+  "look back", "Back to the photos" (twice: reads, and the Furniture step and asked-for photo kept), "a room sent
+  again while its first read runs" (one PUT, the older answer dropped), "choose several", "Save to my phone"; `e2e/phone-camera.spec.ts` "on /snap: back into the room before").
+
 ## Retake one room
 
 Not happy with one room? Plan → select the room → **Retake photos of this room** (side panel, or the phone's

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-TR-001 · Photo tour: look back, choose, save · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Photo tour: look back, choose, save</div><div class="scope">Tour controls (computer tour and the phone page /snap) · row of shots · full-screen photo · Furniture step's Back to the photos</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-TR-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">app.css · TourStep.tsx · TourPhotos.tsx</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>CSS px at 1×, from the "Look back, choose, save" rules of app.css and the shared .btn / .imp / .rp-viewer rules.</li>
+      <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
+      <li>Every dimension is a code; derived values are written as formulas with the result.</li>
+      <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+      <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
+      <li>Behaviour and words: docs/LAYOUT-IMPORT.md "Look back, choose, save". Every touch target ≥ T1 48.</li>
+      <li>Phone only (no QR code device): Save to my phone, Save this room's photos (N), the tip line.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>SQ</b> · square = T1 = 48</div>
+    <div class="tb-cell"><b>G1</b> · square gap 6</div>
+    <div class="tb-cell"><b>N</b> · squares ≤ 150, scroll-x</div>
+    <div class="tb-cell"><b>PH</b> · photo ≤ min(52vh, 420)</div>
+    <div class="tb-cell"><b>BL</b> · button large 50</div>
+    <div class="tb-cell"><b>SW</b> · swipe ≥ 50 px sideways</div>
+  </div>
+</div>
+
+<div class="frame"><svg viewBox="0 0 1700 900" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,1.6 L10,5 L0,8.4 z" fill="#000"/></marker>
+  </defs>
+  <rect class="sheet" x="8" y="8" width="1684" height="884" rx="14"/>
+
+  <!-- View A: the tour side -->
+  <text class="vt" x="40" y="50">A · Tour, one shot (computer and phone)</text>
+  <text class="vs" x="40" y="66">imp-tour · FILL</text>
+  <rect class="obj" x="40" y="80" width="900" height="780" rx="16"/>
+  <text class="sl" x="60" y="108">COUNT · room n of m · photo i of k</text>
+
+  <!-- the row of shots -->
+  <rect class="hug" x="60" y="122" width="860" height="64" rx="10"/>
+  <rect class="objf" x="68" y="130" width="48" height="48" rx="10"/><text class="sl" x="92" y="158" text-anchor="middle">IMG</text>
+  <rect class="objf" x="122" y="130" width="48" height="48" rx="10" style="stroke-width:3"/><text class="sl" x="146" y="158" text-anchor="middle">IMG</text>
+  <rect class="objf" x="176" y="130" width="48" height="48" rx="10"/><text class="sl" x="200" y="158" text-anchor="middle">3</text>
+  <rect class="objf" x="230" y="130" width="48" height="48" rx="10"/><text class="sl" x="254" y="158" text-anchor="middle">4</text>
+  <rect class="objf" x="284" y="130" width="48" height="48" rx="10"/><text class="sl" x="308" y="158" text-anchor="middle">✓</text>
+  <rect class="phantom" x="338" y="130" width="574" height="48" rx="10"/><text class="sl" x="625" y="158" text-anchor="middle">… UP TO N = 150 · SCROLLS SIDEWAYS</text>
+  <line class="dim" x1="68" y1="200" x2="116" y2="200" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="dt" x="92" y="196" text-anchor="middle">SQ</text>
+  <line class="dim" x1="116" y1="214" x2="122" y2="214"/><text class="dt" x="119" y="228" text-anchor="middle">G1</text>
+  <line class="ldr" x1="146" y1="130" x2="180" y2="104"/><text class="nt" x="184" y="102">current · outline 2, aria-current=step</text>
+
+  <!-- plan + side -->
+  <rect class="slot" x="60" y="240" width="420" height="300" rx="12"/><text class="sl" x="270" y="394" text-anchor="middle">MINI PLAN · dot, arrow</text>
+  <text class="sl" x="500" y="258">SAY · one sentence</text>
+  <rect class="inset" x="500" y="270" width="420" height="230" rx="12"/><text class="sl" x="710" y="390" text-anchor="middle">PHOTO · contain · tap = full screen</text>
+  <line class="dim" x1="930" y1="270" x2="930" y2="500" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="dt" x="934" y="390">PH</text>
+  <rect class="objf" x="500" y="510" width="200" height="50" rx="14"/><text class="sl" x="600" y="539" text-anchor="middle">SEE IT FULL SCREEN</text>
+  <rect class="objf" x="710" y="510" width="210" height="50" rx="14" style="stroke-dasharray:6 3"/><text class="sl" x="815" y="539" text-anchor="middle">SAVE TO MY PHONE · PHONE</text>
+
+  <rect class="hug" x="500" y="576" width="110" height="50" rx="14"/><text class="sl" x="555" y="605" text-anchor="middle">NEXT · PRIMARY</text>
+  <rect class="objf" x="618" y="576" width="160" height="50" rx="14"/><text class="sl" x="698" y="605" text-anchor="middle">TAKE IT AGAIN</text>
+  <rect class="objf" x="786" y="576" width="100" height="50" rx="14"/><text class="sl" x="836" y="605" text-anchor="middle">‹ BACK</text>
+  <line class="dim" x1="892" y1="576" x2="892" y2="626" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="dt" x="896" y="605">BL</text>
+  <text class="sl" x="500" y="646">TIP LINE · PHONE · "Tip: photos taken here aren't kept…"</text>
+  <rect class="objf" x="500" y="658" width="190" height="50" rx="14"/><text class="sl" x="595" y="687" text-anchor="middle">CHOOSE A PHOTO</text>
+  <rect class="objf" x="698" y="658" width="222" height="50" rx="14"/><text class="sl" x="809" y="687" text-anchor="middle">CHOOSE SEVERAL PHOTOS</text>
+  <rect class="objf" x="500" y="718" width="300" height="50" rx="14"/><text class="sl" x="650" y="747" text-anchor="middle">ADD ANOTHER PHOTO OF THIS ROOM</text>
+  <rect class="objf" x="500" y="778" width="420" height="50" rx="14" style="stroke-dasharray:6 3"/><text class="sl" x="710" y="807" text-anchor="middle">SAVE THIS ROOM'S PHOTOS TO MY PHONE (N) · LAST SHOT · PHONE</text>
+  <line class="thin" x1="60" y1="842" x2="920" y2="842"/><text class="sl" x="60" y="856">FOOT · SKIP THE ROOM · STOP THE PHOTO TOUR</text>
+
+  <!-- View B: full screen -->
+  <text class="vt" x="980" y="50">B · One photo full screen</text>
+  <text class="vs" x="980" y="66">rp-viewer imp-viewer · dialog · Escape closes</text>
+  <rect class="hug" x="980" y="80" width="680" height="470" rx="16"/>
+  <rect class="inset" x="1030" y="100" width="580" height="300" rx="12"/><text class="sl" x="1320" y="252" text-anchor="middle">PHOTO · ≤ 72vh · SWIPE ≥ SW</text>
+  <text class="sl" x="1320" y="420" text-anchor="middle">CAPTION · Photo i · j of t taken</text>
+  <rect class="objf" x="1110" y="436" width="140" height="50" rx="14"/><text class="sl" x="1180" y="465" text-anchor="middle">‹ PREVIOUS</text>
+  <rect class="objf" x="1258" y="436" width="120" height="50" rx="14"/><text class="sl" x="1318" y="465" text-anchor="middle">NEXT ›</text>
+  <rect class="hug" x="1386" y="436" width="120" height="50" rx="14" style="fill:#fff;stroke-width:2"/><text class="sl" x="1446" y="465" text-anchor="middle">CLOSE · PRIMARY</text>
+  <rect class="objf" x="1130" y="494" width="380" height="50" rx="14" style="stroke-dasharray:6 3"/><text class="sl" x="1320" y="523" text-anchor="middle">SAVE THIS ROOM'S PHOTOS (N) · PHONE</text>
+  <text class="nt" x="980" y="572">← / → keys and a sideways swipe move; Close stays on the photo shown.</text>
+
+  <!-- View C: Furniture step -->
+  <text class="vt" x="980" y="620">C · Furniture step actions</text>
+  <text class="vs" x="980" y="636">imp-actions · wraps</text>
+  <rect class="obj" x="980" y="650" width="680" height="90" rx="16"/>
+  <rect class="hug" x="1000" y="670" width="140" height="50" rx="14"/><text class="sl" x="1070" y="699" text-anchor="middle">TRY AGAIN</text>
+  <rect class="objf" x="1148" y="670" width="100" height="50" rx="14"/><text class="sl" x="1198" y="699" text-anchor="middle">NEXT</text>
+  <rect class="objf" x="1256" y="670" width="230" height="50" rx="14"/><text class="sl" x="1371" y="699" text-anchor="middle">BACK TO THE PHOTOS</text>
+  <text class="nt" x="980" y="762">Back to the photos: the tour on this room with all its photos; sent again only if they changed.</text>
+
+  <!-- table -->
+  <text class="tt" x="980" y="800">Size · space</text>
+  <text class="tc" x="980" y="820">T1 touch-min 48 · SQ = T1 · G1 6 · strip pad 4 · 4 · 8</text>
+  <text class="tc" x="980" y="838">PH min(52vh, 420) · BL 50 · radius 14 (large) · square radius-s 10</text>
+  <text class="tc" x="980" y="856">Dashed = phone only · grey fill = primary</text>
+</svg></div>
+<div class="foot"><span>2026-12-17 | UI component reference</span><span>Photo tour: look back, choose, save | 1</span></div>
+</body>
+</html>
