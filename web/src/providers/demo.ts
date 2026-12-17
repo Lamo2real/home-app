@@ -134,6 +134,9 @@ export class DemoProvider implements Provider {
 
   constructor(private latency: [number, number] = [120, 450]) {}
 
+  /** Commands land in the order they were sent, as a bridge applies them: each waits for the one before. */
+  private landed: Promise<unknown> = Promise.resolve();
+
   private delay() {
     const [lo, hi] = this.latency;
     return wait(lo + Math.random() * (hi - lo));
@@ -156,7 +159,7 @@ export class DemoProvider implements Provider {
         : [c.target.id];
       if (!ids.length) { results.push({ target: c.target, ok: false, error: 'not_found' }); continue; }
       results.push({ target: c.target, ok: true });
-      void this.delay().then(() => {
+      this.landed = Promise.all([this.landed, this.delay()]).then(() => {
         for (const id of ids) {
           const l = this.home.lights.find((x) => x.id === id);
           if (!l || !l.reachable) continue;

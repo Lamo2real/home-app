@@ -445,6 +445,9 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   expect(await locked(page)).toBe(true); // a lamp keeps the mouse
   await page.keyboard.press('Enter'); // and Enter switches it too
   await expect.poll(asked).toBe(before);
+  // Let both switches land (the demo answers within half a second) before checking that other buttons do nothing.
+  await page.waitForTimeout(1000);
+  await expect.poll(asked).toBe(before);
   // Only the left button clicks: a right or middle click under the dot switches nothing.
   await page.mouse.click(aside.x, aside.y, { button: 'right' });
   await page.mouse.click(aside.x, aside.y, { button: 'middle' });
