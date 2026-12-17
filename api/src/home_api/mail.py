@@ -91,6 +91,17 @@ def sign_in_link(origin: str, email: str) -> str:
     return f"{origin.rstrip('/')}/?invite=1#email={quote(email, safe='')}"
 
 
+# The steps of the app's Getting started list, word for word (web/src/lib/setup.ts; test_mail.py keeps them equal).
+GETTING_STARTED = [
+    "Put Lumen on this device",
+    "Connect your lights",
+    "Say where your home is",
+    "Draw your floor plan",
+    "Put your lamps in their rooms",
+    "Try a scene",
+]
+
+
 def invite(name: str, email: str, origin: str, username: str, password: str) -> tuple[str, str]:
     url = sign_in_link(origin, email)
     hello = f"Hi {escape(name)}," if name else "Hi,"
@@ -100,6 +111,8 @@ def invite(name: str, email: str, origin: str, username: str, password: str) -> 
         + _row(_text("Your password", 14, SOFT, 700), "4px 32px 6px")
         + _row(_secret(password))
         + _row(_button("Open Lumen", url), "8px 32px 20px", "center")
+        + _row(_text("Then Lumen shows you six small steps, one at a time:", 16, INK, 700), "8px 32px 10px")
+        + _row(_steps(GETTING_STARTED))
         + _row(_text(f"Your email is <b>{escape(email)}</b>", 15, SOFT))
         # Cognito refuses the message without the username placeholder; it is not something anyone needs.
         + f'<tr><td style="display:none;font-size:0;line-height:0;max-height:0;overflow:hidden;">{username}</td></tr>'

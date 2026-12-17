@@ -1,6 +1,6 @@
 import {
   AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
-  Download, Lightbulb, Unlink, WifiOff, Sun,
+  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Plug, Unlink, WifiOff, Sun,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { matchRooms } from '../../lib/placement';
@@ -11,6 +11,7 @@ import { APP_VERSION } from '../../lib/version';
 import { navigate, useApp, useAppStore } from '../context';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
+import { useSetup } from '../setup/Checklist';
 import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
@@ -68,15 +69,37 @@ function hueErrorText(reason: string | null): ReactNode {
   switch (reason) {
     case 'link_button_failed':
     case 'app_key_failed':
-      return <>Your Hue Bridge isn’t in this Philips account. Open the <b>Hue app</b>, sign in with the same account, and check the bridge is in your Home. Then try again.</>;
+      return (
+        <>
+          Philips said yes, but Lumen couldn’t find your Hue Bridge. Check these three things, then press <b>Connect my lights</b> again:
+          <ol className="steps big problem-steps">
+            <li><span>The Hue Bridge is plugged in and its little lights are on.</span></li>
+            <li><span>Your phone or computer is online.</span></li>
+            <li><span>You signed in to Philips with the <b>same account</b> you use in the <b>Hue app</b>. Open the Hue app and look under Settings, then Bridges.</span></li>
+          </ol>
+        </>
+      );
     case 'access_denied':
-      return <>You said no on the Philips page. Press <b>Connect my lights</b> to try again.</>;
+      return <>You said no on the Philips page. That is fine. Press <b>Connect my lights</b> to try again, then press <b>Accept</b> on the Philips page.</>;
     case 'invalid_state':
     case 'missing_params':
-      return <>That took too long. Press <b>Connect my lights</b> again.</>;
+      return <>That took too long, so Lumen stopped. Press <b>Connect my lights</b> again and finish the Philips page without a long break.</>;
     default:
-      return <>Connecting didn’t finish. Press <b>Connect my lights</b> to try again. If it keeps happening, unplug the Hue Bridge for 10 seconds, plug it back in, and try once more.</>;
+      return <>Connecting didn’t finish. Press <b>Connect my lights</b> to try again. If it keeps happening, unplug the Hue Bridge for 10 seconds, plug it back in, wait one minute, and try once more.</>;
   }
+}
+
+/** After connecting: a way back to the list, so nobody has to find their own way. Only while there is a next step. */
+function NextStep() {
+  const { applies, progress, kept } = useSetup();
+  if (!applies || kept.hidden || !progress.current) return null;
+  return (
+    <div className="set-actions">
+      <button className="btn primary large" onClick={() => navigate(settingsPath('start'))}>
+        Next: {progress.current.title} <ChevronRight size={18} aria-hidden="true" />
+      </button>
+    </div>
+  );
 }
 
 export function LightsScreen({ onSignIn }: SettingsProps) {
@@ -111,6 +134,27 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
     catch (e) { playSound('error'); setAskError({ text: 'Disconnecting didn’t work. Check that you are online, then try again.', detail: detailOf(e) }); setBusy(false); }
   };
 
+  if (mode === 'demo' && store.provider.fresh) {
+    // A new person's demo: the bridge is pretend, and answers at once.
+    return me?.hue.linked ? (
+      <>
+        <StatusText tone="ok">Your pretend lights are connected</StatusText>
+        <NextStep />
+      </>
+    ) : (
+      <>
+        <StatusText tone="warn">Not connected yet</StatusText>
+        <p className="set-lead">In the real app, this is where you connect your {BRIDGE}. Here the bridge is pretend.</p>
+        <div className="set-actions">
+          <button className="btn primary large" onClick={() => {
+            (store.provider as unknown as { pretendConnect(): void }).pretendConnect();
+            void store.refreshMe().then(() => playSound('success'));
+          }}><ExternalLink size={18} /> Connect my lights</button>
+        </div>
+      </>
+    );
+  }
+
   if (mode === 'demo') {
     return (
       <>
@@ -127,6 +171,15 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
     return (
       <>
         <StatusText tone="ok">Your lights are connected</StatusText>
+        {lights === 0 && home && (
+          <Problem tone="info" role="status"
+            text="Philips knows your bridge, but it has no lights yet. In the Hue app, tap Add device, then Lights. Then press Check again."
+          />
+        )}
+        {lights === 0 && home && (
+          <div className="set-actions"><button className="btn" onClick={() => void store.refresh()}>Check again</button></div>
+        )}
+        <NextStep />
         <div className="set-card-inner">
           <div className="set-label">{home?.bridge?.name ?? 'Hue Bridge'}</div>
           <p className="set-help num">
@@ -362,7 +415,56 @@ export function HelpScreen() {
   const store = useAppStore();
   const { installed } = useInstall();
   const H = useHeading();
+  // In the order a new person meets them: the invite, then each step of Getting started, then when things go wrong.
   const topics: Topic[] = [
+    {
+      q: '1. I got an email from Lumen. What now?', Icon: Mail,
+      a: 'Open the email and press Open Lumen. Type the password from the email. Copy it, so every letter and dash is right. Then make your own password and press Save and start.',
+    },
+    {
+      q: 'The password in my email stopped working', Icon: KeyRound,
+      a: 'The first password lasts 7 days. Ask the person who invited you to open Settings, then People, tap your name and press Send invite again. A new email comes. If you made your own password and forgot it, press Forgot password on the sign-in page.',
+    },
+    {
+      q: '2. Put Lumen on my phone or computer', Icon: Download,
+      a: installed ? 'Lumen is already on this device. Open it from your desktop or Home Screen.' : 'Lumen can live on your phone or computer like any other app. It is quicker, and it has its own icon.',
+      button: installed ? undefined : { label: 'Get the app', go: () => navigate(settingsPath('app')) },
+    },
+    {
+      q: '3. Connect my lights', Icon: Plug,
+      a: 'Plug in the Hue Bridge, the small white box. Press Connect my lights, sign in to Philips with the account from your Hue app, and press Accept. If it says it could not find your bridge, check the bridge has power and you used the same Philips account as in the Hue app.',
+      button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
+    },
+    {
+      q: '4. Say where my home is', Icon: Sun,
+      a: 'Type your street or town, then turn the compass until the arrow points to the real north. Now the sun in the picture shines from the right side.',
+      button: { label: 'Open Sun and weather', go: () => navigate(settingsPath('sun')) },
+    },
+    {
+      q: '5. Draw my floor plan', Icon: PencilRuler,
+      a: 'Open the Plan. Tap Room, then tap the corners of your room, one by one. Or take photos of your rooms, and Lumen draws the plan for you.',
+      button: { label: 'Open the Plan', go: () => navigate('/plan') },
+    },
+    {
+      q: '6. Put my lamps in their rooms', Icon: House,
+      a: 'Open the Plan and tap Arrange. Drag each lamp to the spot where it really hangs or stands. To add a lamp that is missing, tap Lamp at the top, then tap the spot.',
+      button: { label: 'Open the Plan', go: () => navigate('/plan') },
+    },
+    {
+      q: '7. Try a scene', Icon: Lightbulb,
+      a: 'Open Scenes and tap one. All the lamps change together. You can make your own modes there too.',
+      button: { label: 'Open Scenes', go: () => navigate('/scenes') },
+    },
+    {
+      q: 'Show me my steps again', Icon: ListChecks,
+      a: 'Getting started lists every step, ticks the ones that are done, and shows the one you are on.',
+      button: { label: 'Open Getting started', go: () => navigate(settingsPath('start')) },
+    },
+    {
+      q: 'I see a home that is not mine', Icon: House,
+      a: 'Look at Me to see who is signed in. If that email is not yours, sign out and sign in with your own. If it is yours, the home you see is only an example. Draw your own in step 5, and it replaces the example.',
+      button: { label: 'Open Me', go: () => navigate(settingsPath('me')) },
+    },
     {
       q: 'A lamp doesn’t turn on', Icon: Lamp,
       a: 'Check that the lamp’s wall switch is on. Wait 10 seconds and try again. If it still doesn’t work, try it in the Hue app.',
@@ -374,24 +476,9 @@ export function HelpScreen() {
       button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
     },
     {
-      q: 'How do I add a lamp to the plan?', Icon: House,
-      a: 'Open the Plan. Tap Lamp at the top, then tap the spot where the lamp stands.',
-      button: { label: 'Open the Plan', go: () => navigate('/plan') },
-    },
-    {
-      q: 'The sun looks wrong', Icon: Sun,
-      a: 'Lumen needs to know where your home is and which way is north. Check both in Sun and weather.',
-      button: { label: 'Open Sun and weather', go: () => navigate(settingsPath('sun')) },
-    },
-    {
       q: 'I’m offline', Icon: WifiOff,
       a: 'Lumen needs the internet to reach your lights. Check your Wi-Fi. When you are back online, Lumen catches up by itself.',
       button: { label: 'Check again', go: () => void store.refresh() },
-    },
-    {
-      q: 'How do I get the app?', Icon: Download,
-      a: installed ? 'Lumen is already on this device. Open it from your desktop or Home Screen.' : 'Lumen can live on your computer or phone like any other app.',
-      button: installed ? undefined : { label: 'Get the app', go: () => navigate(settingsPath('app')) },
     },
   ];
   return (

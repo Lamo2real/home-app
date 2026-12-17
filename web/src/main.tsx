@@ -25,10 +25,12 @@ startSoundUnlock();
 
 /** Set by `?demo=1` for the tab's session: the demo home, with no backend. */
 const DEMO_KEY = 'lumen.demo';
+const DEMO_NEW_KEY = 'lumen.demo.new';
 
 /** Leaving the demo: back to the real app's sign-in. */
 function leaveDemo() {
   sessionStorage.removeItem(DEMO_KEY);
+  sessionStorage.removeItem(DEMO_NEW_KEY);
   location.assign('/');
 }
 
@@ -36,12 +38,15 @@ function leaveDemo() {
 const invited = readInvite(location.search, location.hash);
 if (invited) {
   sessionStorage.removeItem(DEMO_KEY);
+  sessionStorage.removeItem(DEMO_NEW_KEY);
   history.replaceState(null, '', '/');
 }
 
 async function loadConfig(): Promise<RuntimeConfig | null> {
   const params = new URLSearchParams(location.search);
   if (params.has('demo')) sessionStorage.setItem(DEMO_KEY, '1');
+  // `?demo=1&new=1`: the demo as a new person sees it, so the getting-started steps can be walked (docs/GETTING-STARTED.md).
+  if (params.has('demo') && params.has('new')) sessionStorage.setItem(DEMO_NEW_KEY, '1');
   if (sessionStorage.getItem(DEMO_KEY)) return null;
   try {
     const res = await fetch('/config.json', { cache: 'no-store' });
@@ -57,7 +62,7 @@ type Boot = { store: Store; auth: Auth | null };
 async function boot(): Promise<Boot> {
   const cfg = await loadConfig();
   if (!cfg) {
-    const store = new Store(new DemoProvider());
+    const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
     void store.boot();
     return { store, auth: null };
   }

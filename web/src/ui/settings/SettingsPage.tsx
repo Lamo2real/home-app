@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -9,11 +9,12 @@ import { useMediaQuery, WIDE_QUERY } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
 import { PeopleScreen } from './People';
+import { SetupScreen, useSetup } from '../setup/Checklist';
 import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp,
+  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp,
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
@@ -31,7 +32,7 @@ export function sunStatus(site: Site | undefined | null, confirmed = false): { t
 }
 
 /** Each row's one-line status, in words and colour. */
-function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: string }> {
+function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record<ScreenId, { tone: Tone; text: string }> {
   const mode = useApp((s) => s.mode);
   const me = useApp((s) => s.me);
   const home = useApp((s) => s.home);
@@ -40,7 +41,10 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
   const { platform, downloaded } = useInstall();
   const lights = home?.lights.length ?? 0;
   const rooms = layout.rooms.length;
+  const { progress } = setup;
   return {
+    start: progress.complete ? { tone: 'ok', text: 'Everything is done' }
+      : { tone: 'warn', text: `${progress.passed} of ${progress.total} done · next: ${progress.current!.title}` },
     lights: mode === 'demo' ? { tone: 'info', text: 'Pretend lights (demo)' }
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
       : { tone: 'warn', text: 'Not connected yet — tap to connect' },
@@ -61,12 +65,13 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
 export function SettingsPage({ screen: asked, ...props }: SettingsProps & { screen: ScreenId | null }) {
   // People is the owner's (and the demo's): anyone else who types its address sees the list.
   const owner = useApp((s) => s.mode === 'demo' || s.me?.user.owner === true);
-  const screen = asked === 'people' && !owner ? null : asked;
+  const setup = useSetup();
+  const screen = (asked === 'people' && !owner) || (asked === 'start' && !setup.applies) ? null : asked;
   const wide = useWide();
   const { installed } = useInstall();
   const mode = useApp((s) => s.mode);
-  const statuses = useStatuses(props.email);
-  const rows = visibleScreens(installed, owner);
+  const statuses = useStatuses(setup, props.email);
+  const rows = visibleScreens(installed, owner, setup.applies);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const last = useRef<ScreenId | null>(screen);
@@ -83,7 +88,10 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
   const Title = wide ? 'h2' : 'h1';
   const open = screen !== null;
   // Desktop never shows an empty panel: with no row chosen, the first row (My lights) is open.
-  const shown: ScreenId | null = screen ?? (wide ? rows[0] ?? null : null);
+  // A person whose bridge isn't connected yet starts at Getting started; everyone else at My lights.
+  const notConnected = setup.applies && setup.steps.find((x) => x.id === 'hue')?.done === false;
+  const first = notConnected ? 'start' : rows.find((id) => id !== 'start') ?? null;
+  const shown: ScreenId | null = screen ?? (wide ? first : null);
 
   return (
     <div className="page settings-page">
@@ -145,6 +153,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
 
 function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
   switch (id) {
+    case 'start': return <SetupScreen />;
     case 'lights': return <LightsScreen {...props} />;
     case 'home': return <HomeScreen />;
     case 'sun': return <SunScreen />;

@@ -21,19 +21,21 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
   const [email, setEmail] = useState(() => invited ?? auth.email ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
-    setError(null);
+    setError(null); setErrorCode(null);
     try { await work(); } catch (e) {
       playSound('error');
       // A challenge step that timed out can't be retried: start the sign-in again.
       if (e instanceof AuthError && e.code === 'SessionExpired') setView({ kind: 'sign_in' });
       setError(e instanceof AuthError ? e.message : 'Something went wrong. Try again.');
+      setErrorCode(e instanceof AuthError ? e.code : null);
     } finally { setBusy(false); }
   }
 
-  const go = (v: View) => { setError(null); setView(v); };
+  const go = (v: View) => { setError(null); setErrorCode(null); setView(v); };
   const after = (step: Step) => (step.kind === 'done' ? onSignedIn() : go(step));
   const back = <BackLink onClick={() => go({ kind: 'sign_in' })} />;
 
@@ -43,7 +45,7 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
         <Frame title={invited ? 'Welcome to Lumen' : 'Your home, lit.'}
           text={invited ? 'Type the password from your email. Then you choose your own.' : 'Sign in to see your apartment and every Hue lamp in it, live.'}>
           <SignInForm
-            email={email} setEmail={setEmail} busy={busy} error={error} notice={view.notice}
+            email={email} setEmail={setEmail} busy={busy} error={error} notice={view.notice} invited={!!invited} errorCode={errorCode}
             onSubmit={(password) => run(async () => after(await auth.signIn(email, password)))}
             onForgot={() => go({ kind: 'forgot' })}
           />
@@ -116,8 +118,8 @@ function Frame({ title, text, top, children }: { title: string; text: string; to
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
-function SignInForm({ email, setEmail, busy, error, notice, onSubmit, onForgot }: {
-  email: string; setEmail: (v: string) => void; busy: boolean; error: string | null; notice?: Notice;
+function SignInForm({ email, setEmail, busy, error, notice, invited, errorCode, onSubmit, onForgot }: {
+  email: string; setEmail: (v: string) => void; busy: boolean; error: string | null; notice?: Notice; invited: boolean; errorCode: string | null;
   onSubmit: (password: string) => void; onForgot: () => void;
 }) {
   const [password, setPassword] = useState('');
@@ -145,8 +147,29 @@ function SignInForm({ email, setEmail, busy, error, notice, onSubmit, onForgot }
         {(id) => <PasswordInput id={id} name="password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus={!!email} />}
       </Field>
       <ErrorLine error={hint ?? error} />
+      {!hint && errorCode === 'TempPasswordExpired' && <ExpiredInvite email={email} />}
+      {!hint && invited && errorCode === 'NotAuthorizedException' && (
+        <p className="auth-help">The first password is in your email. It looks like <b>Tiger-Lamp-River-47</b>. Copy it from the email, so every letter and dash is right.</p>
+      )}
       <Submit busy={busy}>Sign in</Submit>
     </form>
+  );
+}
+
+/**
+ * An invite's first password lasts 7 days. Cognito can't send a new one to someone who never signed in, so the
+ * way out is a new invite from the person who made it: this says exactly that, with a message ready to send.
+ */
+function ExpiredInvite({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false);
+  const message = `Hi! My Lumen invite ran out. Please open Lumen, go to Settings, then People, tap my name and press "Send invite again". My email is ${email.trim() || 'the one you invited'}. Thank you!`;
+  return (
+    <div className="auth-help" data-testid="expired-invite">
+      <p>Don’t worry, this happens. The invite lasts 7 days. Ask the person who invited you to open <b>Settings, People</b>, tap your name and press <b>Send invite again</b>. A new email will come.</p>
+      <button type="button" className="btn" onClick={() => {
+        void navigator.clipboard?.writeText(message).then(() => { setCopied(true); playSound('success'); }, () => { /* ignore */ });
+      }}>{copied ? 'Copied. Now send it to them' : 'Copy a message to send them'}</button>
+    </div>
   );
 }
 

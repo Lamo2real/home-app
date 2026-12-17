@@ -8,6 +8,8 @@ import type { BuildingCandidate } from '../lib/building';
 /** Everything the app needs from the outside world. Real (Hue via API) and demo share it. */
 export interface Provider {
   readonly kind: 'hue' | 'demo';
+  /** The demo as a new person sees it (`?demo=1&new=1`): bridge not connected, sample plan, no place (docs/GETTING-STARTED.md). */
+  readonly fresh?: boolean;
   me(): Promise<MeResponse>;
   fetchHome(): Promise<HomeState>;
   send(commands: LightCommand[]): Promise<CommandResult[]>;
