@@ -67,7 +67,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     for (const c of candidates) {
       const picked = c.osmId === pickedId;
       const shape = map.L.polygon([c.ring.map(latLng), ...c.holes.map((h) => h.map(latLng))], {
-        className: 'bmap-building', color: picked ? '#f2b35c' : '#ffffff', weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
+        className: 'bmap-building', color: picked ? '#4d9bff' : '#ffffff', weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
       }).addTo(group);
       shape.on('click', () => handlers.current.onPick(c.osmId));
     }
@@ -89,11 +89,11 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     if (!map || !placed) return;
     const group = map.L.layerGroup().addTo(map.map);
     const outline = candidates ? null : map.L.polygon([], {
-      className: 'bmap-building', color: '#f2b35c', weight: 3, fillOpacity: 0.12, interactive: false,
+      className: 'bmap-building', color: '#4d9bff', weight: 3, fillOpacity: 0.12, interactive: false,
     }).addTo(group);
     const homeRooms = rooms.filter((r) => (r.polygon?.length ?? 0) >= 3).map((room) => ({
       room,
-      shape: map.L.polygon([], { className: 'bmap-home', color: '#f2b35c', weight: 1.5, fillColor: '#f2b35c', fillOpacity: 0.55 }).addTo(group),
+      shape: map.L.polygon([], { className: 'bmap-home', color: '#4d9bff', weight: 1.5, fillColor: '#4d9bff', fillOpacity: 0.55 }).addTo(group),
     }));
     shapes.current = { outline, rooms: homeRooms };
     const offs = homeRooms.map(({ shape }) => dragHome(shape.getElement() as SVGElement | undefined));

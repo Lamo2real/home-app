@@ -26,7 +26,7 @@ export type SyncResult = {
 export type Committed = { position: [number, number, number]; roomId: string | null };
 
 /** The accent of the app (`--accent` in app.css): selection outline. */
-const HIGHLIGHT_COLOR = '#f2b35c';
+const HIGHLIGHT_COLOR = '#4d9bff';
 
 type FurnitureEntry = { item: Furniture; shape: string; obj: THREE.Object3D };
 type FixtureEntry = { key: string; withLight: boolean; ceiling: number; shape: string; view: FixtureView };

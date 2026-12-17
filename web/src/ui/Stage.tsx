@@ -415,7 +415,7 @@ export function Stage({ visible }: { visible: boolean }) {
               data-edit={editMode}
               aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
               aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)}%` : 'off'}` : 'Unlinked lamp'}
-              style={{ ['--lamp' as string]: v?.color ?? '#3a322b', ['--glow' as string]: on ? (v!.shown.brightness / 100).toFixed(2) : '0' }}
+              style={{ ['--light' as string]: v?.color ?? '#1a2438', ['--glow' as string]: on ? (v!.shown.brightness / 100).toFixed(2) : '0' }}
               onPointerDown={(e) => onHotDown(e, f.id)}
               onPointerMove={onHotMove}
               onPointerUp={onHotUp}

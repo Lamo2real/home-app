@@ -1,4 +1,9 @@
+/**
+ * Headings for Settings and the pages inside it (docs/INSTALL-AND-SETTINGS.md §2), and the caps eyebrow that sits
+ * over a title in the blueprint look (docs/TOUR.md "How the pages take it on").
+ */
 import { createContext, useContext } from 'react';
+import type { ScreenId } from './routes';
 
 export type HeadingTag = 'h2' | 'h3' | 'h4' | 'h5';
 
@@ -15,4 +20,25 @@ export const SubHeadingLevel = Level.Provider;
 export function useHeading(depth = 0): HeadingTag {
   const level = useContext(Level) + depth;
   return `h${Math.min(5, level)}` as HeadingTag;
+}
+
+/**
+ * The caps line over each Settings screen's title: what the screen is about, three words at most, in words a
+ * child knows. Caps are labels, never a sentence (docs/TOUR.md "Type").
+ */
+export const SCREEN_EYEBROW: Record<ScreenId, string> = {
+  start: 'First steps',
+  lights: 'Philips Hue',
+  home: 'Rooms and lamps',
+  sun: 'Sky outside',
+  building: 'Around your home',
+  app: 'Install',
+  people: 'Sharing',
+  me: 'Your account',
+  help: 'Questions',
+};
+
+/** A caps eyebrow over a title. Decorative: the title after it says the same thing, so screen readers skip it. */
+export function Eyebrow({ children }: { children: string }) {
+  return <p className="caps eyebrow" aria-hidden="true">{children}</p>;
 }

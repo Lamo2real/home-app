@@ -220,9 +220,9 @@ test('Settings: the location from this device, only when asked for', async ({ pa
   await section.getByText('Or type the two numbers').click();
   await expect(section.getByLabel('Latitude')).toHaveValue('59.3293');
   await expect(section.getByLabel('Longitude')).toHaveValue('18.0686');
-  // The two number fields are as round as the Save location button beside them (R3, 12 px).
+  // The two number fields are as round as the Save location button beside them (R3, --radius-m: 8 px in the blueprint look).
   for (const el of [section.getByLabel('Latitude'), section.getByLabel('Longitude'), section.getByRole('button', { name: 'Save location' })]) {
-    expect(await el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('12px');
+    expect(await el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('8px');
   }
   await expect(section).toContainText('59.3293, 18.0686');
   await expect(section.getByRole('status')).toContainText('Found you');

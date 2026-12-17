@@ -9,7 +9,7 @@ import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights, enuToPlan, homeMiddle, windowBays, type P2 } from '../lib/building';
 import { disposeObject } from './build';
 
-const ACCENT = '#f2b35c';
+const ACCENT = '#4d9bff';
 /** Window texture: one bay by one floor, 32 px. The window sits between these rows and columns. */
 const TEX = 32;
 const WINDOW_COLS: P2 = [9, 23];

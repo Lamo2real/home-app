@@ -13,7 +13,8 @@ Lumen is a home you light. Motion carries that one idea and nothing else.
 | A room's own switch is pressed (sidebar, Rooms page) | For about a second, its dots and lamp orbs change one after another, 55 ms apart. Any other change (one lamp, a late confirmation) shows at once | A room is many lamps; you see them all arrive |
 | A room is on (Rooms page) | The card glows softly in its lamps' colour | The page tells the truth at a glance |
 | A scene is chosen (scene bar, computer) | The highlight glides to the scene and takes on its colour; its swatch glows | One tap, one obvious answer |
-| A tab is chosen (sidebar, phone tab bar) | The highlight glides from the old tab to the new one | Where you were, where you are |
+| A tab is chosen (sidebar, phone tab bar) | The highlight, a 1 px accent outline with a faint fill (docs/TOUR.md), glides from the old tab to the new one | Where you were, where you are |
+| A scene is chosen (Scenes page) | Four bracket corners in the scene's own colour fade in and settle from 8 px to 4 px outside the card, 320 ms (`.bracket`, docs/TOUR.md "The card") | The chosen one is marked like a drawing, not lit up |
 | A switch is pressed | The knob stretches under the finger | It feels like a real switch |
 | A round button is pressed | It sinks to 96 % | The tap was felt |
 | A page opens | It fades up out of a soft focus; its cards follow, up to 200 ms | Calm, never a wait |
@@ -50,3 +51,4 @@ Only real changes animate, and each plays once:
 - `web/src/lib/motion.ts`: pure rules (`nextIgnite`, `boxIn`, `sameBox`), tested in `web/test/motion.test.ts`.
 - `web/src/ui/motion.tsx`: `useIgnite`, `useIgnites`, `doneOnce`, `useWave`, `useIndicator`, `<Indicator>`.
 - `web/src/styles/app.css`, section "motion": every keyframe and transition above.
+- `web/src/styles/app.css`, section "blueprint look": the bracket corners and the type roles (docs/TOUR.md).
