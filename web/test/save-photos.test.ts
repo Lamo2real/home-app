@@ -26,14 +26,19 @@ describe('save to my phone', () => {
     expect(download.mock.calls.map((c) => (c[0] as File).name)).toEqual(['a.jpg', 'b.jpg']);
     expect(await savePhotos([], {}, download)).toBe('nothing');
   });
-  it('a closed share sheet is not an error; a refused one falls back to downloads', async () => {
+  it('a closed share sheet is not an error; a refused one downloads nothing after the tap (the page asks for a new tap)', async () => {
     const download = vi.fn();
     const abort = Object.assign(new Error('closed'), { name: 'AbortError' });
     expect(await savePhotos([file()], { share: async () => { throw abort; }, canShare: () => true }, download)).toBe('cancelled');
     expect(download).not.toHaveBeenCalled();
     const refused = Object.assign(new Error('no'), { name: 'NotAllowedError' });
-    expect(await savePhotos([file()], { share: async () => { throw refused; }, canShare: () => true }, download)).toBe('downloaded');
-    expect(download).toHaveBeenCalledTimes(1);
+    expect(await savePhotos([file()], { share: async () => { throw refused; }, canShare: () => true }, download)).toBe('refused');
+    expect(download).not.toHaveBeenCalled();
+  });
+  it('downloads straight away, inside the tap, when the browser cannot share files', () => {
+    const download = vi.fn();
+    void savePhotos([file(), file()], { canShare: () => false, share: async () => {} }, download);
+    expect(download).toHaveBeenCalledTimes(2);
   });
   it('opens the share sheet before anything is awaited (inside the tap)', () => {
     const share = vi.fn(() => new Promise<void>(() => {}));

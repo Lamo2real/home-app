@@ -10,7 +10,7 @@ import { CmField } from '../plan/fields';
 import { centredOffset, forgetBackup, keepBackup, keepLocalUnderlay, setUnderlayPrefs, useImportState } from '../../lib/import-store';
 import {
   importApiFor, importErrorText, isNoScan, outOfReads, outOfReadsText, scanKeeper, waitForJob,
-  type ImportInfo, type Job, type KeepPhoto, type PlanResult, type RoomResult, type UploadKind,
+  type ImportApi, type ImportInfo, type Job, type KeepPhoto, type PlanResult, type RoomResult, type UploadKind,
 } from '../../lib/layoutImport';
 import { openingRefs, roomReadBody, type OpeningRef } from '../../lib/room-check';
 import { errorCode, hasCode } from '../../providers/types';
@@ -20,7 +20,7 @@ import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
 import { PhotoTour } from './PhoneTour';
-import { ReviewStep } from './ReviewStep';
+import { newReviewMemo, ReviewStep } from './ReviewStep';
 import { useRoomKeeper } from './RoomPhoneDialog';
 import type { RoomJob, Taken, TourAt } from './TourStep';
 
@@ -92,8 +92,20 @@ export function ImportPage() {
   // One scan per tab (sessionStorage), reused across retries and visits: creating one is free, but a new scan per
   // visit used to look like "too many scans". Made again only when the API says it is gone or a scan cap is hit.
   const scans = useMemo(() => (api ? scanKeeper(api) : null), [api]);
+  // Photos the review keeps with a room on top of the tour's (Lumen's "take these photos" asks), by room: a room
+  // sent again from the tour (its whole set replaced) keeps them, so going back to the photos never loses one.
+  const extraKept = useRef(new Map<string, KeepPhoto[]>());
+  const keeperApi = useMemo<ImportApi | null>(() => api && {
+    ...api,
+    addRoomPhotos: async (roomId, scanId, photos) => {
+      const rp = await api.addRoomPhotos(roomId, scanId, photos);
+      for (const k of photos) photoScans.current.set(k.photoId, scanId);
+      extraKept.current.set(roomId, [...(extraKept.current.get(roomId) ?? []), ...photos]);
+      return rp;
+    },
+  }, [api]);
   // Extra photos Lumen asks for in the review go up on this same scan.
-  const keeper = useRoomKeeper(api, scans);
+  const keeper = useRoomKeeper(keeperApi, scans);
   const abort = useRef<AbortController | null>(null);
   const uid = useId();
 
@@ -437,7 +449,10 @@ export function ImportPage() {
         const planned = tour.find((t) => t.roomId === roomId)?.shots ?? [];
         const slots = byShot ?? photoIds;
         const all = shots ?? withExtras(planned, Math.max(0, slots.length - planned.length), room, slots.length);
-        const list: KeepPhoto[] = byShot ? keepFromTour(all, byShot, planned.length) : keepFromTour(all, photoIds, planned.length);
+        const fromTour: KeepPhoto[] = byShot ? keepFromTour(all, byShot, planned.length) : keepFromTour(all, photoIds, planned.length);
+        // The review's extra photos of this room stay, after the tour's.
+        const extras = (extraKept.current.get(roomId) ?? []).filter((e) => !fromTour.some((k) => k.photoId === e.photoId));
+        const list = [...fromTour, ...extras];
         // Each photo is kept from the scan it went up on (a full scan makes a new one mid-tour), in shot order.
         const current = await ensureScan();
         const groups: { scanId: string; photos: KeepPhoto[] }[] = [];
@@ -467,19 +482,43 @@ export function ImportPage() {
   const sentSigs = useRef<Record<string, string>>({});
   const [reopen, setReopen] = useState<{ at: TourAt; n: number } | null>(null);
   const [reviewFrom, setReviewFrom] = useState<string | null>(null);
+  // The Furniture step's own work, kept while the tour is open again; the camera photos for "Save to my phone".
+  const reviewMemo = useRef(newReviewMemo());
+  const originals = useRef(new Map<string, File>());
+  // While the tour is open again: the rooms sent to be read again (the review opens at the first of them).
+  const reopened = useRef<Set<string> | null>(null);
+  // The tour was only looked at (nothing read again): no sound when the Furniture step comes back.
+  const quietFill = useRef(false);
   const onTourPhotos = useCallback((t: Record<string, Taken>) => { tourPhotos.current = { ...tourPhotos.current, ...t }; }, []);
   const roomFromTour = useCallback((roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[]) => {
     const sig = photoSignature(byShot ?? photoIds);
     if (sentSigs.current[roomId] === sig) return; // the same photos: no new read
     sentSigs.current[roomId] = sig;
+    reopened.current?.add(roomId);
+    // A new read: that room's review starts again from its new result.
+    const { [roomId]: _old, ...rest } = reviewMemo.current.edited;
+    reviewMemo.current.edited = rest;
     startRoomRead(roomId, photoIds, byShot, shots, true);
   }, [startRoomRead]);
+  const tourDone = (skipped: boolean) => {
+    const re = reopened.current;
+    reopened.current = null;
+    if (re) {
+      quietFill.current = re.size === 0;
+      // The first room (in plan order) that was read again, so no new read goes unseen; else the room left from.
+      const first = store.get().layout.rooms.map((r) => r.id).find((id) => re.has(id));
+      if (first) setReviewFrom(first);
+    }
+    setSkippedTour(skipped);
+    setStep({ id: 'filling' });
+  };
   /** "Back to the photos" on the Furniture step: the tour again on that room, with every photo it has. */
   const backToPhotos = (roomId: string) => {
     const room = tour.findIndex((t) => t.roomId === roomId);
     if (room < 0) return;
     setError(null);
     setReviewFrom(roomId);
+    reopened.current = new Set();
     setReopen((r) => ({ at: { room, shot: 0 }, n: (r?.n ?? 0) + 1 }));
     setStep({ id: 'tour' });
   };
@@ -496,7 +535,10 @@ export function ImportPage() {
     // Every room that was read goes to the review, failed ones too: that is where the reason and
     // "Try again" are. Only a tour with no room read at all goes straight to the end.
     const all = Object.values(jobs);
-    if (all.some((j) => j.status === 'done')) playSound('success');
+    const quiet = quietFill.current;
+    quietFill.current = false;
+    if (quiet) { /* only looked at the photos: the sound played the first time */ }
+    else if (all.some((j) => j.status === 'done')) playSound('success');
     else if (all.length) playSound('error');
     setStep({ id: all.length ? 'review' : 'done' });
   }, [step.id, pending, jobs]);
@@ -725,7 +767,7 @@ export function ImportPage() {
           onRoomDone={roomFromTour} jobs={jobs} scanId={ensureScan} perRoom={perRoom}
           sent={sentSigs.current} onPhotos={onTourPhotos}
           {...(reopen ? { start: reopen.at, given: tourPhotos.current } : {})}
-          onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
+          originals={originals.current} onFinish={tourDone}
         />
         </>
       );
@@ -737,7 +779,7 @@ export function ImportPage() {
       body = (
         <>
           <ReviewStep layout={layout} jobs={jobs} openingRefs={(id) => readRefs.current.get(id)} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper}
-            startRoom={reviewFrom} onBackToPhotos={tour.length ? backToPhotos : undefined} />
+            startRoom={reviewFrom} memo={reviewMemo.current} onBackToPhotos={tour.length ? backToPhotos : undefined} />
         </>
       );
       break;

@@ -1,5 +1,5 @@
 import { Camera, Check, CircleAlert, Images, Lamp, RotateCcw, Ruler, Sofa, Undo2 } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FixtureKind, HomeLayout } from '../../../../shared/contract';
 import { FURNITURE_CATALOG, LAMP_KINDS } from '../../lib/catalog';
 import { LIMITS } from '../../lib/layout-edit';
@@ -30,6 +30,18 @@ const CANT_CHANGE_TEXT = 'Lumen could not change that wall. Change it in the Pla
  * this exact, take these photos:", then Read the room again) and its wall checks ("Use 3.42 m" / "Keep 3.30 m").
  * "Back to the photos" (docs/LAYOUT-IMPORT.md "Look back, choose, save") opens the tour again on this room.
  */
+/**
+ * What the owner did on this step, kept by the page while the step is away ("Back to the photos"), so coming back
+ * shows it as it was: their edits per room, the wall checks answered and the photos taken for Lumen's asks.
+ */
+export type ReviewMemo = {
+  edited: Record<string, ReviewItem[]>;
+  hidden: Set<string>;
+  used: { key: string; roomId: string; text: string; items: ReviewItem[] }[];
+  took: Set<string>;
+};
+export const newReviewMemo = (): ReviewMemo => ({ edited: {}, hidden: new Set(), used: [], took: new Set() });
+
 export function ReviewStep(p: {
   layout: HomeLayout;
   jobs: Record<string, RoomJob>;
@@ -50,13 +62,15 @@ export function ReviewStep(p: {
   startRoom?: string | null;
   /** "Back to the photos": the tour again on this room, with every photo it has (none: the tour is not here). */
   onBackToPhotos?: (roomId: string) => void;
+  /** Where this step keeps what the owner did while it is away. */
+  memo?: ReviewMemo;
 }) {
   const store = useAppStore();
   // Every room that was sent to be read, in plan order. A room being read again stays in its place.
   const roomIds = useMemo(() => p.layout.rooms.map((r) => r.id).filter((id) => p.jobs[id]), [p.layout.rooms, p.jobs]);
   const [ri, setRi] = useState(() => Math.max(0, p.startRoom ? roomIds.indexOf(p.startRoom) : 0));
   // The owner's edits, per room; a room read again starts from its new result.
-  const [edited, setItems] = useState<Record<string, ReviewItem[]>>({});
+  const [edited, setItems] = useState<Record<string, ReviewItem[]>>(() => p.memo?.edited ?? {});
   const itemsOf = (id: string): ReviewItem[] => {
     const j = p.jobs[id];
     return edited[id] ?? (j?.status === 'done' ? reviewItems(j.result) : []);
@@ -64,9 +78,11 @@ export function ReviewStep(p: {
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ roomId: string; items: ReviewItem[] } | null>(null);
   // Wall checks answered ("Keep" hides, "Use" shows what changed with Undo), and asks answered, per room read.
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [used, setUsed] = useState<{ key: string; roomId: string; text: string; items: ReviewItem[] }[]>([]);
-  const [took, setTook] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(() => p.memo?.hidden ?? new Set());
+  const [used, setUsed] = useState<ReviewMemo['used']>(() => p.memo?.used ?? []);
+  const [took, setTook] = useState<Set<string>>(() => p.memo?.took ?? new Set());
+  const { memo } = p;
+  useEffect(() => { if (memo) Object.assign(memo, { edited, hidden, used, took }); }, [memo, edited, hidden, used, took]);
   const [checkError, setCheckError] = useState<string | null>(null);
   const refsSeen = useRef(new Map<string, OpeningRef[]>());
   const uid = useId();

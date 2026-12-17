@@ -73,6 +73,9 @@ function roomResult(body: { room: { id: string; polygon: [number, number][] } })
     };
 }
 
+/** What a room read asks for with `askPhoto`. */
+const ASK_TEXT = 'Take a photo of the left side of the window on wall 3, so I can see how deep the sill is.';
+
 type Api = {
   layout: HomeLayout;
   puts: HomeLayout[];
@@ -90,6 +93,10 @@ type Api = {
   failRoomReads: number;
   /** The bodies of every plan read. */
   planReads: { photoId: string; scale?: unknown; page?: { widthMm: number; heightMm: number } }[];
+  /** `holdRoomReads`: room jobs held 'running' while their id is here (take it out to let one finish). */
+  held: Set<string>;
+  /** Room jobs that have answered 'done', in order. */
+  answered: string[];
 };
 
 /** A signed-in home with the import API and S3 stubbed. */
@@ -104,10 +111,15 @@ async function deployed(page: Page, opts: {
   ai?: boolean; failRoomReads?: number; planScale?: boolean | boolean[];
   readsToday?: number; readsPerDay?: number; readsLeft?: number; failPlanReads?: string[];
   fullScan?: 'photo_limit' | 'room_read_limit';
+  /** Every room job stays 'running' until the test takes it out of `api.held`; each answer's notes say which read it is. */
+  holdRoomReads?: boolean;
+  /** Every room read asks for one more photo (docs/ROOM-PHOTOS.md "Review additions"). */
+  askPhoto?: boolean;
 } = {}): Promise<Api> {
   const api: Api = {
     layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3 }, puts: [], uploads: [], s3: [], calls: [], ai: opts.ai ?? true,
     roomReads: [], readScans: [], kept: roomPhotoStore(BUCKET), failRoomReads: opts.failRoomReads ?? 0, planReads: [],
+    held: new Set(), answered: [],
   };
   await signedIn(page);
   await recordSounds(page);
@@ -186,14 +198,18 @@ async function deployed(page: Page, opts: {
       const id = `j_${body.room.id}_${api.roomReads.length}`;
       const fail = api.failRoomReads > 0;
       if (fail) api.failRoomReads--;
-      jobs.set(id, { polls: 0, result: roomResult(body), type: 'room', ...(fail ? { fail: 'ai_busy' } : {}) });
+      const asked = opts.askPhoto ? { check: { confidence: 0.55, missing: [{ id: 'm1', text: ASK_TEXT, kind: 'window', wall: 2, corner: null }], walls: [], corners: [], features: [] } } : {};
+      const result = { ...roomResult(body), ...asked, ...(opts.holdRoomReads ? { notes: `Read ${api.roomReads.length}.` } : {}) };
+      if (opts.holdRoomReads) api.held.add(id);
+      jobs.set(id, { polls: 0, result, type: 'room', ...(fail ? { fail: 'ai_busy' } : {}) });
       return r.fulfill({ status: 202, json: job(id, 'queued', null, 'room') });
     }
     const jm = path.match(/^\/import\/jobs\/(.+)$/);
     if (jm) {
       const j = jobs.get(jm[1]!)!;
       j.polls++;
-      if (j.polls < 2) return r.fulfill({ json: job(jm[1]!, 'running', null, j.type) });
+      if (j.polls < 2 || api.held.has(jm[1]!)) return r.fulfill({ json: job(jm[1]!, 'running', null, j.type) });
+      if (j.type === 'room' && !j.fail) api.answered.push(jm[1]!);
       return r.fulfill({ json: j.fail
         ? job(jm[1]!, 'failed', null, j.type, { code: j.fail, message: 'Server text the app does not show as is.' })
         : job(jm[1]!, 'done', j.result, j.type) });
@@ -977,6 +993,111 @@ test('Back to the photos from the Furniture step: a look costs no read, a photo 
   await page.getByRole('button', { name: 'Accept all' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, replace it' }).click();
   await expect(page.getByRole('heading', { name: 'Living room is done' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a room sent again while its first read runs: one PUT with the whole new set, the older answer dropped', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
+  const api = await deployed(page, { holdRoomReads: true });
+  await page.goto('/plan/import');
+  await page.locator('label.imp-file input[type=file]').setInputFiles({ name: 'plan.jpg', mimeType: 'image/jpeg', buffer: await generatedPlan(page) });
+  await expect(page.getByRole('group', { name: 'What Lumen found on your plan' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Use this layout' }).click();
+  await startTour(page, info);
+  const count = page.locator('.imp-tour-count');
+  const camera = page.locator('input[type=file][capture=environment]');
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  const living = Number((await count.textContent())!.match(/of (\d+)$/)![1]);
+  for (let i = 2; i <= living; i++) {
+    await expect(count).toHaveText(new RegExp(`^Living room 1 of 2 · photo ${i} of `));
+    await page.getByRole('button', { name: 'Skip this photo' }).click();
+  }
+  await expect(count).toHaveText(/^Bedroom 2 of 2 · photo 1 of/);
+  await expect.poll(() => api.roomReads.length).toBe(1); // the living room is being read (held)
+  const keeps = api.kept.calls.length;
+  // Back into the living room's last shot, a photo there, and on: the room goes again with both photos.
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(count).toHaveText(/^Living room 1 of 2/);
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(count).toHaveText(/^Bedroom 2 of 2/);
+  await expect.poll(() => api.roomReads.length).toBe(2);
+  expect(api.roomReads[1]!.photoIds).toHaveLength(2);
+  expect(api.roomReads[1]!.photoIds[0]).toBe(api.roomReads[0]!.photoIds[0]);
+  // One PUT: the whole new set took the place of the first one (never a POST on top of it).
+  const again = api.kept.calls.slice(keeps);
+  expect(again.map((c) => c.method)).toEqual(['PUT']);
+  expect(again[0]!.photos!.map((p) => p.photoId)).toEqual(api.roomReads[1]!.photoIds);
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  // The newer read answers first; the review shows it.
+  const [first, second] = [...api.held];
+  api.held.delete(second!);
+  await expect(page.getByText('Read 2.')).toBeVisible({ timeout: 30_000 });
+  // Then the older one answers late: dropped, the review still shows the newer one.
+  api.held.delete(first!);
+  await expect.poll(() => api.answered, { timeout: 30_000 }).toContain(first!);
+  await page.waitForTimeout(500);
+  await expect(page.getByText('Read 2.')).toBeVisible();
+  await expect(page.getByText('Read 1.')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Back to the photos keeps the Furniture step as it was and the photo Lumen asked for', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const errors = watchErrors(page, { ignore: /409|Conflict/ });
+  const api = await deployed(page, { askPhoto: true });
+  await retakeLiving(page, info);
+  const camera = page.locator('input[type=file][capture=environment]');
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  // On the Furniture step: the plant removed, and the photo Lumen asked for taken.
+  await page.getByRole('button', { name: 'Remove Plant' }).click();
+  const asks = page.getByTestId('missing-photos');
+  const takeIt = asks.locator('button, label').filter({ hasText: 'Take this photo' });
+  if (isPhone(info)) await takeIt.locator('input[type=file]').setInputFiles(await roomPhoto(page));
+  else {
+    await takeIt.click();
+    const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Use my phone' }) });
+    await sheet.locator('input[type=file]').setInputFiles(await roomPhoto(page));
+  }
+  await expect(asks.getByText('You took this one')).toBeVisible();
+  const asked = api.kept.calls.at(-1)!;
+  expect(asked.method).toBe('POST');
+  const askedId = asked.photos![0]!.photoId;
+
+  // Only a look at the photos: everything on the Furniture step is as it was, and no sound plays.
+  await page.getByRole('button', { name: 'Back to the photos' }).click();
+  await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await clearSounds(page);
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: 'Put Plant back' })).toBeVisible({ timeout: 30_000 });
+  await expect(asks.getByText('You took this one')).toBeVisible();
+  expect(api.roomReads).toHaveLength(1);
+  await page.waitForTimeout(500);
+  expect(await sounds(page)).toEqual([]);
+
+  // Photo 1 taken again: the room's new set (one PUT) still has the photo Lumen asked for, after the tour's.
+  await page.getByRole('button', { name: 'Back to the photos' }).click();
+  const one = page.getByRole('img', { name: 'Photo 1 of the Living room' });
+  const before = await one.getAttribute('src');
+  await camera.setInputFiles(await roomPhoto(page));
+  await expect(one).not.toHaveAttribute('src', before!);
+  await page.getByRole('button', { name: 'Stop the photo tour' }).click();
+  await expect(page.getByRole('button', { name: /^Sofa/ })).toBeVisible({ timeout: 30_000 });
+  expect(api.roomReads).toHaveLength(2);
+  const put = api.kept.calls.at(-1)!;
+  expect(put.method).toBe('PUT');
+  expect(put.photos!.map((p) => p.source)).toEqual(['tour', 'missing']);
+  expect(put.photos![1]!.photoId).toBe(askedId);
+  expect(api.roomReads[1]!.photoIds).toHaveLength(2);
+  // A new read: that room's review starts again from it.
+  await expect(page.getByRole('button', { name: 'Remove Plant' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

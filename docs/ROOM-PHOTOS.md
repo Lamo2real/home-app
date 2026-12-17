@@ -338,6 +338,8 @@ Body `{ "scanId": "s_…", "photos": KeepPhoto[] }` (1..150). The room's kept se
 this order, as new slots. Used when a photo tour of the room finishes (the whole import, "Take all photos again").
 A room the owner went back to in the tour and changed (docs/LAYOUT-IMPORT.md "Look back, choose, save") is sent
 with `PUT` again: its new whole set takes the place of the first one. A room only looked at is not sent again.
+The photos the review kept on top of the tour's (`POST`, Lumen's asks) are put in that new set too, after the
+tour's, so none is lost.
 
 Steps (all of them for `POST` too):
 1. `scan_or_404(scanId)`; pydantic body check (`400 invalid_request`): ids match `photos.ID_PATTERN` and start

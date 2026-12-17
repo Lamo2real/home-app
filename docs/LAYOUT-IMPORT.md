@@ -358,20 +358,27 @@ pure logic in `lib/shot-planner.ts` (`prevShot`, `fillSlots`, `photoSignature`) 
 - **See it big.** The current photo shows big (`object-fit: contain`, up to 52 % of the screen's height). A tap on
   it, or **See it full screen**, opens it full screen with **Previous** / **Next** through this room's photos (also a
   swipe and the arrow keys; Escape closes). **Close** stays on the photo shown, so it can be taken again at once.
+  Tab stays inside the full-screen view, and focus goes back to what opened it.
 - **Retake after sending.** A room that was sent to be read can be opened again (Back, or the row) and a photo
   taken again or added. When the owner leaves it again (Next past its end, Stop the photo tour, the end of the
   tour), it is sent again **only if its photos changed** since it was last sent: `photoSignature(byShot)` (which
   photo is on which shot) is kept per room, by the tour and by `ImportPage` (`roomFromTour`), so a look back costs no
-  AI read. Rooms left with Back before they were sent go at the end of the tour. On the computer with the phone,
+  AI read. Rooms left with Back before they were sent go at the end of the tour. A room left with **Skip the room**
+  is never sent at the end, even one sent before whose photos then changed (until it is left with Next again). On the computer with the phone,
   `roomsToRead` (`lib/phone-pairing.ts`) does the same with the phone's photos: a room sent already goes again
   when its photos changed and the phone is not in it.
 - **A room sent twice** takes the place of its first read: the tour's photos are kept again with
   `PUT /api/import/rooms/{roomId}/photos` (the whole set: replaced, never added on top), then read; the older
-  read's answer, if it comes later, is dropped (`readGen` in `ImportPage`), so one room never has two jobs.
+  read's answer, if it comes later, is dropped (`readGen` in `ImportPage`), so one room never has two jobs. Photos
+  the Furniture step kept with the room on top of the tour's (Lumen's "To make this exact, take these photos:")
+  go in that set too, after the tour's, so they are not lost.
 - **Back to the photos.** On the Furniture step (beside Try again / Next, and under the found items) **Back to the
   photos** opens the tour again on that room with every photo of the tour (on this device, also when the phone
   took them; the phone's picture links last 15 minutes), so the owner can check, retake or add and send again.
-  The Furniture step then opens on that room. Photos already saved are never lost.
+  The Furniture step then opens on the first room (in plan order) that was read again, or on that room when
+  none was, so a room before it that was retaken is seen too. What the owner did on the Furniture step (items
+  removed or fixed, wall checks answered, asked-for photos taken) is kept while the tour is open; only a room read
+  again starts from its new result. A look with no new read plays no sound. Photos already saved are never lost.
 - **Choose instead of take.** Beside the camera button: **Choose a photo** (a file input with `accept="image/*"` and
   no `capture`, so the phone opens its photos, not the camera; HEIC works through `prepare`) and **Choose several
   photos** (`multiple`). Several fill this shot, then the empty shots after it, in order, then become added photos
@@ -383,13 +390,17 @@ pure logic in `lib/shot-planner.ts` (`prevShot`, `fillSlots`, `photoSignature`) 
   photo has **Save to my phone**, and the room's last shot and the full-screen view have **Save this room's photos to
   my phone (N)**. They use `navigator.share({ files })` when `navigator.canShare({ files })` says yes (on an iPhone
   the share sheet's "Save N images" puts them in Photos), else download them one by one (`<room>-<shot>.jpg`).
-  Called straight from the tap; a share the owner closes is not an error. Under the camera button on a phone:
+  Called straight from the tap; a share the owner closes is not an error. A share the browser refuses downloads
+  nothing by itself (the tap is over by then): the page says "Your phone did not open the share sheet." with
+  **Download them**, which downloads them in a new tap. The kept photos belong to the import page, so they can still
+  be saved after Back to the photos. Under the camera button on a phone:
   "Tip: photos taken here aren't kept on your phone. Tap Save to my phone, or take them with the Camera app and
   choose them here."
 - **Tests.** vitest: `test/shot-planner.test.ts` (prevShot, photoSignature, fillSlots), `test/save-photos.test.ts`,
   `test/phone-pairing.test.ts` (a room sent again only when changed), `test/tour-step.test.ts` (Back, the row, sent
-  once and only when changed, several chosen). e2e (`e2e/layout-import.spec.ts` "look back", "Back to the photos",
-  "choose several", "Save to my phone"; `e2e/phone-camera.spec.ts` "on /snap: back into the room before").
+  once and only when changed, a skipped room not sent at the end, several chosen). e2e (`e2e/layout-import.spec.ts`
+  "look back", "Back to the photos" (twice: reads, and the Furniture step and asked-for photo kept), "a room sent
+  again while its first read runs" (one PUT, the older answer dropped), "choose several", "Save to my phone"; `e2e/phone-camera.spec.ts` "on /snap: back into the room before").
 
 ## Retake one room
 

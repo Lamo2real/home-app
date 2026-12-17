@@ -142,6 +142,20 @@ describe('the photo tour: look back, choose', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('a sent room changed and then skipped is not sent at the end', async () => {
+    const sent: [string, string[]][] = [];
+    renderSmall((id, ids) => sent.push([id, ids]));
+    await takePhoto();
+    await click('Next'); await click('Skip this photo'); await click('Skip this photo');
+    expect(sent).toHaveLength(1);
+    await click('Back');
+    await takePhoto();
+    const skip = Array.from(el.querySelectorAll('.imp-tour-foot button')).find((b) => b.textContent?.startsWith('Skip '))! as HTMLButtonElement;
+    await act(async () => { skip.click(); });
+    await click('Stop the photo tour');
+    expect(sent).toHaveLength(1);
+  });
+
   it('several chosen photos fill this shot and the empty ones after it, then become added photos', async () => {
     renderSmall(() => {});
     await click('Photo 2, not taken yet');

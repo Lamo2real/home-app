@@ -43,17 +43,18 @@ export function downloadFile(file: File, doc: Document = document): void {
 
 /**
  * Saves `files`. Call it straight from the tap (the browser only shares or downloads inside one): the share sheet
- * is opened before anything is awaited. A share the owner closes is 'cancelled', not an error; a share the browser
- * refuses falls back to downloads.
+ * is opened, or the downloads start, before anything is awaited. A share the owner closes is 'cancelled', not an
+ * error. A share the browser refuses is 'refused': nothing is downloaded then, because the tap is over by the time
+ * the browser says no (Safari would block the downloads); the page offers a new tap ("Download them") instead.
  */
-export async function savePhotos(files: File[], nav: ShareNav = navigator, download: (f: File) => void = downloadFile): Promise<'shared' | 'downloaded' | 'cancelled' | 'nothing'> {
+export async function savePhotos(files: File[], nav: ShareNav = navigator, download: (f: File) => void = downloadFile): Promise<'shared' | 'downloaded' | 'cancelled' | 'refused' | 'nothing'> {
   if (!files.length) return 'nothing';
   if (saveWay(nav, files) === 'share') {
     try {
       await nav.share!({ files });
       return 'shared';
     } catch (e) {
-      if ((e as { name?: string } | null)?.name === 'AbortError') return 'cancelled';
+      return (e as { name?: string } | null)?.name === 'AbortError' ? 'cancelled' : 'refused';
     }
   }
   for (const f of files) download(f);

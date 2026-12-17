@@ -1,6 +1,7 @@
 import { Check, ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { dialogKey, dialogOpener, nextFocus } from '../settings/ConfirmDialog';
 
 /**
  * The photo tour's look back (docs/LAYOUT-IMPORT.md "Look back, choose, save"): a row of small squares, one for each
@@ -32,6 +33,8 @@ export function ShotStrip({ shots, at, room, onPick, disabled }: { shots: StripS
   );
 }
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /** A swipe of at least this many pixels, mostly sideways, goes to the next or previous photo. */
 const SWIPE_PX = 50;
 
@@ -41,12 +44,24 @@ export function TourViewer({ photos, at, room, onAt, onClose, extra }: {
 }) {
   const ph = photos[at];
   const close = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
-  useEffect(() => { close.current?.focus(); }, []);
+  // Focus goes to Close, and back to what opened the viewer when it closes ("See it full screen").
+  useEffect(() => {
+    const opener = dialogOpener();
+    close.current?.focus();
+    return () => { if (opener && document.contains(opener)) opener.focus(); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft' && at > 0) onAt(at - 1);
+      const k = dialogKey(e.key);
+      if (k === 'cancel') { e.preventDefault(); onClose(); }
+      else if (k === 'trap') {
+        // Tab stays inside the viewer.
+        const els = Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+        e.preventDefault();
+        els[nextFocus(els.length, els.indexOf(document.activeElement as HTMLElement), e.shiftKey)]?.focus();
+      } else if (e.key === 'ArrowLeft' && at > 0) onAt(at - 1);
       else if (e.key === 'ArrowRight' && at < photos.length - 1) onAt(at + 1);
     };
     document.addEventListener('keydown', onKey);
@@ -54,7 +69,7 @@ export function TourViewer({ photos, at, room, onAt, onClose, extra }: {
   }, [at, photos.length, onAt, onClose]);
   if (!ph) return null;
   return createPortal(
-    <div className="confirm-backdrop rp-viewer imp-viewer" role="dialog" aria-modal="true" aria-label={`Photo ${ph.shot + 1} of the ${room}`}
+    <div ref={box} className="confirm-backdrop rp-viewer imp-viewer" role="dialog" aria-modal="true" aria-label={`Photo ${ph.shot + 1} of the ${room}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <figure className="rp-viewer-box">
         <img src={ph.url} alt={`Photo ${ph.shot + 1} of the ${room}, full screen`} draggable={false}

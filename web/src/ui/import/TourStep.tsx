@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayoutRoom } from '../../../../shared/contract';
 import { importErrorText, type RoomResult } from '../../lib/layoutImport';
 import { browserWantsPhone } from '../../lib/phone-pairing';
-import { photoFileName, savePhotos } from '../../lib/save-photos';
+import { downloadFile, photoFileName, savePhotos } from '../../lib/save-photos';
 import {
   canAddPhoto, extrasTaken, fillSlots, MAX_SHOTS_PER_ROOM, nextShot, photoSignature, prevShot, roomPhotoIds, roomWord, withExtras, type RoomShots, type Shot,
 } from '../../lib/shot-planner';
@@ -73,6 +73,8 @@ export function TourStep(p: {
   sent?: Readonly<Record<string, string>>;
   /** Every photo of the tour, keyed `room:shot`, each time one is saved (so a tour opened again has them all). */
   onPhotos?: (taken: Record<string, Taken>) => void;
+  /** The camera photos for "Save to my phone", keyed `room:shot`: the page's, so a tour opened again can still save them. */
+  originals?: Map<string, File>;
 }) {
   const cap = Math.min(MAX_SHOTS_PER_ROOM, p.perRoom ?? MAX_SHOTS_PER_ROOM);
   const [ri, setRi] = useState(p.start?.room ?? 0);
@@ -98,10 +100,15 @@ export function TourStep(p: {
   // A phone (or tablet) has the camera in hand: "Save to my phone" and the tip are for it only.
   const [onPhone] = useState(() => !browserWantsPhone());
   // The photos taken with the camera here, as they came from it (memory only), keyed `room:shot`.
-  const originals = useRef(new Map<string, File>());
+  const ownOriginals = useRef(new Map<string, File>());
+  const originals = { current: p.originals ?? ownOriginals.current };
   // Each room's photos as last sent (by room id), and rooms left with Back before they were sent (by index).
   const sentRef = useRef<Record<string, string>>({ ...p.sent });
   const owed = useRef(new Set<number>());
+  // Rooms left with "Skip the room": the end of the tour sends nothing of them (until they are left with Next again).
+  const skippedRooms = useRef(new Set<number>());
+  // A share the browser refused: these files are downloaded in a new tap ("Download them").
+  const [refused, setRefused] = useState<File[] | null>(null);
   const { onPhotos } = p;
   useEffect(() => { onPhotos?.(taken); }, [onPhotos, taken]);
   // Photos given later (the phone page asks the API again when it comes back): added, local ones win.
@@ -160,6 +167,16 @@ export function TourStep(p: {
     el.addEventListener('cancel', onCancel);
     return () => { el.removeEventListener('change', onChange); el.removeEventListener('cancel', onCancel); };
   }, []);
+  // The "Choose" inputs the same way (the picker's "Take Photo" puts the page in the background on an iPhone too).
+  const onChosenRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  const chooseInput = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return;
+    const onChange = () => { const files = Array.from(el.files ?? []); el.value = ''; void onChosenRef.current(files); };
+    const onCancel = () => { void onChosenRef.current([]); };
+    el.addEventListener('change', onChange);
+    el.addEventListener('cancel', onCancel);
+    return () => { el.removeEventListener('change', onChange); el.removeEventListener('cancel', onCancel); };
+  }, []);
 
   const rooms = p.tour;
   const current = rooms[ri];
@@ -188,6 +205,7 @@ export function TourStep(p: {
     const byShot = Array.from({ length: all.length }, (_, i) => taken[`${from}:${i}`]?.photoId);
     const sig = photoSignature(byShot);
     owed.current.delete(from);
+    skippedRooms.current.delete(from);
     if (!ids.length || sentRef.current[t.roomId] === sig) return;
     sentRef.current[t.roomId] = sig;
     p.onRoomDone(t.roomId, ids, byShot, all);
@@ -195,13 +213,16 @@ export function TourStep(p: {
   /** The end of the tour: this room, rooms left with Back, and sent rooms that changed go to be read. */
   const finish = (early: boolean, skipped = false) => {
     if (!skipped) submit(ri);
-    rooms.forEach((t, r) => { if (r !== ri && (owed.current.has(r) || sentRef.current[t.roomId] !== undefined)) submit(r); });
+    rooms.forEach((t, r) => {
+      if (r === ri || skippedRooms.current.has(r)) return;
+      if (owed.current.has(r) || sentRef.current[t.roomId] !== undefined) submit(r);
+    });
     p.onFinish(early);
   };
   const nextRoom = (from: number, send = true) => {
     resume.current = null;
     setViewing(null);
-    if (send) submit(from); else owed.current.delete(from);
+    if (send) submit(from); else { owed.current.delete(from); skippedRooms.current.add(from); }
     if (from + 1 >= rooms.length) { finish(false, !send); return; }
     setRi(from + 1);
     setSi(0);
@@ -289,13 +310,14 @@ export function TourStep(p: {
 
   /** "Choose a photo" / "Choose several photos": this shot first, then the next empty ones, then added photos. */
   const onChosen = async (list: File[]) => {
+    freshInput();
     if (!list.length || busy) return;
     setNote(null);
     if (list.length === 1) {
       if (await saveOne(list[0]!, { room: ri, shot: si }, false)) playSound('success');
       return;
     }
-    const { slots, dropped } = fillSlots(si, shots.length, has, list.length, cap);
+    const { slots, dropped } = fillSlots(si, shots.length, has, list.length, Math.max(cap, current.shots.length));
     let saved = 0;
     for (const [i, slot] of slots.entries()) {
       if (!(await saveOne(list[i]!, { room: ri, shot: slot }, false))) break;
@@ -304,14 +326,16 @@ export function TourStep(p: {
     setBusy(false);
     const failed = saved < slots.length;
     const parts = [`${saved} ${saved === 1 ? 'photo' : 'photos'} added.`];
-    if (dropped) parts.push(`${dropped} did not fit. A room takes ${cap} photos.`);
+    if (dropped) parts.push(`${dropped} did not fit. A room takes ${Math.max(cap, current.shots.length)} photos.`);
     if (failed) parts.push(`${slots.length - saved} did not save.`);
     setNote(parts.join(' '));
     if (!failed) playSound(dropped ? 'error' : 'success');
   };
+  onChosenRef.current = onChosen;
 
   /** Hands the photos to the phone. Called straight from the tap: the browser only shares inside one. */
   const save = (keys: string[]) => {
+    setRefused(null);
     const files: File[] = [];
     for (const k of keys) {
       const f = originals.current.get(k);
@@ -319,7 +343,16 @@ export function TourStep(p: {
     }
     void savePhotos(files).then((how) => {
       if (how === 'downloaded') { setNote(files.length === 1 ? 'The photo is in your downloads.' : 'The photos are in your downloads.'); playSound('success'); }
+      // Past the tap now, so downloads would be blocked: a new tap on "Download them" does it.
+      else if (how === 'refused') { setNote(null); setRefused(files); playSound('error'); }
     });
+  };
+  /** "Download them": the photos the share sheet did not take, one download each, inside this tap. */
+  const downloadRefused = () => {
+    const files = refused ?? [];
+    setRefused(null);
+    for (const f of files) downloadFile(f);
+    if (files.length) { setNote(files.length === 1 ? 'The photo is in your downloads.' : 'The photos are in your downloads.'); playSound('success'); }
   };
   const roomKeys = shots.map((_, i) => `${ri}:${i}`).filter((k) => originals.current.has(k));
 
@@ -335,8 +368,7 @@ export function TourStep(p: {
   const choose = (label: string, several: boolean) => (
     <label className="btn large imp-file imp-choose" data-busy={busy || undefined}>
       {several ? <Images size={18} aria-hidden="true" /> : <ImagePlus size={18} aria-hidden="true" />} {label}
-      <input type="file" accept="image/*" multiple={several} className="sr-only" disabled={busy}
-        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void onChosen(files); }} />
+      <input key={inputKey} ref={chooseInput} type="file" accept="image/*" multiple={several} className="sr-only" disabled={busy} />
     </label>
   );
 
@@ -392,6 +424,12 @@ export function TourStep(p: {
           )}
           {onPhone && last && <SaveRoomButton n={roomKeys.length} disabled={busy} onSave={() => save(roomKeys)} />}
           {note && <p className="imp-help imp-note" role="status" data-testid="tour-note">{note}</p>}
+          {refused && (
+            <div className="notice warn" role="alert">
+              <p>Your phone did not open the share sheet.</p>
+              <button className="btn large" onClick={downloadRefused}><Download size={18} aria-hidden="true" /> Download them</button>
+            </div>
+          )}
           {error && <p className="notice warn" role="alert">{error}</p>}
         </div>
       </div>
