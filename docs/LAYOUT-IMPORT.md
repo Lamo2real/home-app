@@ -148,10 +148,13 @@ measurements → **Use this layout**. The scale line is only asked for when the 
     `gone/`; the worker may only read `rooms/`.
   - CORS allows only the Lumen origin to PUT.
 - **AI (Claude on Amazon Bedrock):**
-  - A Lambda job (the worker) sends the images (base64) and a strict JSON tool schema to Claude through
+  - A Lambda job (the worker) sends the images (base64) and a JSON tool schema to Claude through
     Bedrock's `bedrock-runtime` **InvokeModel** API, with the Anthropic Python SDK's `AnthropicBedrock`
     client. Requests are signed (SigV4) with the worker's IAM role. It is asynchronous: the API returns a
     job id and the UI polls the job.
+  - The plan tool (`submit_plan`) is strict. The room tool (`submit_room`) is not: since the room check grew,
+    Bedrock refuses its strict form with "The compiled grammar is too large" (400, 2026-12-17). Its schema keeps
+    the strict shape, and every answer is validated (`room_proposal`); one that does not fit is asked again.
   - Models are Bedrock **cross-region inference profiles**, called from eu-north-1. The owner chose Claude
     Fable 5.2 (2026-12-13). It has no EU profile on Bedrock, only a global one, so the owner chose
     `global.anthropic.claude-fable-5-2`: requests (photos and plans) **may be processed outside the EU**.
