@@ -11,7 +11,7 @@ import type { LayoutRoom, RoomArchetype, Wall } from '../../../shared/contract';
 import { errorCode, NETWORK_TEXT, networkError, ProviderError, shortMessage, type Provider } from '../providers/types';
 import { putTicket, type ApiCaller, type UploadTicket } from './layoutImport';
 import { detectPlatform, type UAData } from './install';
-import type { RoomShots, Shot } from './shot-planner';
+import { photoSignature, type RoomShots, type Shot } from './shot-planner';
 import { API_TIMEOUT_MS, timed } from './timeout';
 
 // ---------- what goes to the phone ----------
@@ -101,17 +101,24 @@ export function browserWantsPhone(): boolean {
 
 /**
  * Rooms whose photos are final, so their read can start: every room the phone has moved past, and all of them
- * once it is done (or `all`, when the owner presses Continue). Rooms in `started` are left out.
+ * once it is done (or `all`, when the owner presses Continue). `sent`: the rooms sent already, each with the
+ * photoSignature it was sent with. A sent room is sent again only when its photos changed since and the phone is
+ * not in it now (the owner went back to it, docs/LAYOUT-IMPORT.md "Look back, choose, save"): a look back costs no read.
  */
-export function roomsToRead(view: Pick<PairingView, 'at' | 'done' | 'photos'>, tour: RoomShots[], started: ReadonlySet<number>, all = false): { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[] }[] {
-  const out: { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[] }[] = [];
+export function roomsToRead(view: Pick<PairingView, 'at' | 'done' | 'photos'>, tour: RoomShots[], sent: ReadonlyMap<number, string>, all = false): { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[]; signature: string }[] {
+  const out: { index: number; roomId: string; photoIds: string[]; byShot: (string | undefined)[]; signature: string }[] = [];
   tour.forEach((r, i) => {
-    if (started.has(i) || !(all || view.done || i < view.at.room)) return;
     const mine = view.photos.filter((p) => p.room === i).sort((a, b) => a.shot - b.shot);
     // `byShot[s]`: the photo of shot `s` (the room's kept set keeps each photo's shot words).
     const byShot: (string | undefined)[] = [];
     for (const p of mine) byShot[p.shot] = p.photoId;
-    out.push({ index: i, roomId: r.roomId, photoIds: mine.map((p) => p.photoId), byShot });
+    const signature = photoSignature(byShot);
+    const was = sent.get(i);
+    const final = all || view.done;
+    if (was !== undefined) {
+      if (was === signature || !(final || i !== view.at.room)) return;
+    } else if (!(final || i < view.at.room)) return;
+    out.push({ index: i, roomId: r.roomId, photoIds: mine.map((p) => p.photoId), byShot, signature });
   });
   return out;
 }

@@ -571,3 +571,41 @@ test("the computer's own camera tour also comes back from a stuck photo", async 
   await recoversFromHang(page, () => picture(page, 'photo'));
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
 });
+
+// ---------- look back, choose, save on the phone page (docs/LAYOUT-IMPORT.md "Look back, choose, save") ----------
+
+test('on /snap: back into the room before, take a photo again there, and choose several; still no sign-in', async ({ browser }, info) => {
+  test.setTimeout(90_000);
+  const w = phoneWorld();
+  const ph = await newPhone(browser, w);
+  const errors = watchErrors(ph, { ignore: /404|Not Found/ });
+  await ph.goto(`/snap#${CODES[0]}`);
+  const count = ph.locator('.imp-tour-count');
+  const camera = ph.locator('input[type=file][capture=environment]');
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  await ph.getByRole('button', { name: 'Next' }).click();
+  await ph.getByRole('button', { name: 'Skip this photo' }).click();
+  await expect(count).toHaveText('Bedroom 2 of 2 · photo 1 of 2');
+  // Back at the room's first photo: the last photo of the room before, and the computer is told.
+  await ph.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(count).toHaveText('Living room 1 of 2 · photo 2 of 2');
+  await expect.poll(() => w.at).toEqual({ room: 0, shot: 1 });
+  await ph.getByRole('list', { name: 'Photos of the Living room' }).getByRole('button', { name: 'Photo 1, taken' }).click();
+  const old = w.photos.find((p) => p.room === 0 && p.shot === 0)!.photoId;
+  await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
+  // The new photo takes the place of the old one on the same shot.
+  await expect.poll(() => w.photos.find((p) => p.room === 0 && p.shot === 0)?.photoId).not.toBe(old);
+  expect(w.photos.filter((p) => p.room === 0)).toHaveLength(1);
+  // Several chosen from photo 2: it, then one added photo.
+  await ph.getByRole('button', { name: 'Next' }).click();
+  await ph.locator('input[type=file][multiple]').setInputFiles([
+    { name: 'a.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') },
+    { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') },
+  ]);
+  await expect(ph.getByTestId('tour-note')).toHaveText('2 photos added.');
+  await expect.poll(() => w.photos.filter((p) => p.room === 0).map((p) => p.shot).sort()).toEqual([0, 1, 2]);
+  await shot(ph, info, '7-phone-look-back');
+  expect(w.calls.filter((c) => c.startsWith('PHONE'))).toEqual([]);
+  expect(errors).toEqual([]);
+  await ph.context().close();
+});

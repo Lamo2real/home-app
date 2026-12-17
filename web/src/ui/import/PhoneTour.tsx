@@ -21,13 +21,14 @@ const URL_KEEP_MS = 10 * 60_000;
 /**
  * Step 3 (docs/LAYOUT-IMPORT.md "Phone camera"). On a computer the photos are taken with the phone: a QR code
  * first, then each photo as it arrives. "Use this computer's camera instead" is the same tour as before. On a
- * phone or tablet the camera tour starts straight away.
+ * phone or tablet the camera tour starts straight away. Opened again with `start` ("Back to the photos" on the
+ * Furniture step, docs/LAYOUT-IMPORT.md "Look back, choose, save"): this device's tour at once, with every photo given.
  */
 export function PhotoTour(p: Props) {
   const store = useAppStore();
   const api = useMemo(() => pairingApiFor(store.provider), [store]);
   // `true`: this device's camera from the start. A hand-over: from where the phone got to, with its photos.
-  const [here, setHere] = useState<HandOver | true | null>(() => (!api || !browserWantsPhone() ? true : null));
+  const [here, setHere] = useState<HandOver | true | null>(() => (p.start ? { start: p.start, given: p.given ?? {} } : !api || !browserWantsPhone() ? true : null));
   if (here === true || !api) return <TourStep {...p} />;
   if (here) return <TourStep {...p} start={here.start} given={here.given} />;
   return <PhoneTour {...p} api={api} onHere={setHere} />;
@@ -36,7 +37,7 @@ export function PhotoTour(p: Props) {
 type HandOver = { start: TourAt; given: Record<string, { url: string; photoId: string }> };
 
 function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }) {
-  const { api, scanId, tour, onRoomDone, onFinish } = p;
+  const { api, scanId, tour, onRoomDone, onFinish, onPhotos } = p;
   // The tour as the phone gets it: fixed for this step (the layout does not change while photos are taken).
   const [body] = useState(() => phoneTourBody(p.layout, tour));
   const [code, setCode] = useState<string | null>(null);
@@ -46,7 +47,8 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const scan = useRef<string | null>(null);
-  const started = useRef(new Set<number>());
+  // Rooms sent to be read, with the photoSignature they were sent with (a room the phone went back to and changed goes again).
+  const started = useRef(new Map<number, string>());
   const finished = useRef(false);
   const making = useRef(false);
   const leaving = useRef(false);
@@ -106,7 +108,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     if (finished.current) return;
     finished.current = true;
     for (const r of roomsToRead(v ?? { at: { room: 0, shot: 0 }, done: true, photos: [] }, tour, started.current, true)) {
-      started.current.add(r.index);
+      started.current.set(r.index, r.signature);
       if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     if (scan.current) void api.stop(scan.current).catch(() => {});
@@ -123,13 +125,14 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     if (view.status === 'expired') { void newCode(true); return; }
     const connected = view.status !== 'waiting';
     if ((connected && !seen.current.connected) || view.photos.length > seen.current.photos) playSound('success');
+    onPhotos?.(Object.fromEntries(view.photos.map((ph) => [`${ph.room}:${ph.shot}`, { url: ph.url, photoId: ph.photoId }])));
     seen.current = { connected: connected || seen.current.connected, photos: view.photos.length };
     for (const r of roomsToRead(view, tour, started.current)) {
-      started.current.add(r.index);
+      started.current.set(r.index, r.signature);
       if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     if (view.done) finish(false, view);
-  }, [view, tour, onRoomDone, finish, newCode, stopped]);
+  }, [view, tour, onRoomDone, onPhotos, finish, newCode, stopped]);
 
   const stop = async () => {
     setBusy(true);
@@ -153,7 +156,7 @@ function PhoneTour(p: Props & { api: PairingApi; onHere: (h: HandOver) => void }
     setCode(null);
     const at = v?.at ?? { room: 0, shot: 0 };
     for (const r of roomsToRead(v ?? { at, done: false, photos: [] }, tour, started.current)) {
-      started.current.add(r.index);
+      started.current.set(r.index, r.signature);
       if (r.photoIds.length) onRoomDone(r.roomId, r.photoIds, r.byShot);
     }
     const given: HandOver['given'] = {};

@@ -61,15 +61,26 @@ describe('phone camera: rooms to read', () => {
     { room: 1, shot: 0, photoId: 'p_c', url: 'u' },
   ];
   it('reads a room once the phone moved past it, in shot order', () => {
-    expect(roomsToRead({ at: { room: 0, shot: 2 }, done: false, photos }, TOUR, new Set())).toEqual([]);
-    expect(roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos }, TOUR, new Set())).toEqual([{ index: 0, roomId: 'r1', photoIds: ['p_a', 'p_b'], byShot: ['p_a', 'p_b'] }]);
+    expect(roomsToRead({ at: { room: 0, shot: 2 }, done: false, photos }, TOUR, new Map())).toEqual([]);
+    expect(roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos }, TOUR, new Map())).toEqual([{ index: 0, roomId: 'r1', photoIds: ['p_a', 'p_b'], byShot: ['p_a', 'p_b'], signature: '0=p_a|1=p_b' }]);
   });
   it('reads every room left when the phone is done or the owner presses Continue, never twice', () => {
-    expect(roomsToRead({ at: { room: 1, shot: 1 }, done: true, photos }, TOUR, new Set([0]))).toEqual([{ index: 1, roomId: 'r2', photoIds: ['p_c'], byShot: ['p_c'] }]);
-    expect(roomsToRead({ at: { room: 0, shot: 0 }, done: false, photos: [] }, TOUR, new Set(), true).map((r) => r.photoIds)).toEqual([[], []]);
+    expect(roomsToRead({ at: { room: 1, shot: 1 }, done: true, photos }, TOUR, new Map([[0, '0=p_a|1=p_b']]))).toEqual([{ index: 1, roomId: 'r2', photoIds: ['p_c'], byShot: ['p_c'], signature: '0=p_c' }]);
+    expect(roomsToRead({ at: { room: 0, shot: 0 }, done: false, photos: [] }, TOUR, new Map(), true).map((r) => r.photoIds)).toEqual([[], []]);
     // A skipped shot leaves a gap, so each photo keeps its own shot's words.
-    const gap = roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos: [{ room: 0, shot: 2, photoId: 'p_z', url: 'u' }] }, TOUR, new Set());
+    const gap = roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos: [{ room: 0, shot: 2, photoId: 'p_z', url: 'u' }] }, TOUR, new Map());
     expect(gap[0]!.byShot).toEqual([undefined, undefined, 'p_z']);
+  });
+  it('a room the phone went back to is sent again only when its photos changed, and once it left it', () => {
+    const sent = new Map([[0, '0=p_a|1=p_b']]);
+    // Back in room 0, looking only: nothing to read, also after leaving it again.
+    expect(roomsToRead({ at: { room: 0, shot: 1 }, done: false, photos }, TOUR, sent)).toEqual([]);
+    expect(roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos }, TOUR, sent)).toEqual([]);
+    // A photo taken again there: not while the phone is still in the room, then once.
+    const retaken = photos.map((p) => (p.photoId === 'p_b' ? { ...p, photoId: 'p_b2' } : p));
+    expect(roomsToRead({ at: { room: 0, shot: 1 }, done: false, photos: retaken }, TOUR, sent)).toEqual([]);
+    expect(roomsToRead({ at: { room: 1, shot: 0 }, done: false, photos: retaken }, TOUR, sent).map((r) => [r.index, r.photoIds])).toEqual([[0, ['p_a', 'p_b2']]]);
+    expect(roomsToRead({ at: { room: 0, shot: 0 }, done: true, photos: retaken }, TOUR, new Map([[0, '0=p_a|1=p_b2'], [1, '0=p_c']]))).toEqual([]);
   });
   it('says where the phone is', () => {
     const name = (id: string) => (id === 'r1' ? 'Living room' : "Emma's room");
