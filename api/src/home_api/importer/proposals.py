@@ -305,7 +305,10 @@ ROOM_TOOL: ToolParam = {
         "real object once even when several photos show it. Positions are centimetres in the room's plan "
         "coordinates given in the prompt. Call this exactly once."
     ),
-    "strict": True,
+    # Not strict (2026-12-17): with the room check (walls, corners, features, missing) Bedrock refuses the strict
+    # form of this schema, "The compiled grammar is too large", before the model sees a photo. The schema keeps the
+    # strict shape, and room_proposal validates every answer and the read asks again when one does not fit.
+    "strict": False,
     "input_schema": _obj(
         {
             "furniture": {

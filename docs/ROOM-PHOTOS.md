@@ -203,7 +203,7 @@ goes in passes, all inside one job, one worker run and one daily AI read:
 3. **Time**: the time left (less `WORKER_RESERVE_SECONDS`) is split evenly over the passes; a pass sees only its
    share plus what earlier passes did not use, so the last pass always has time. The worker Lambda runs up to
    900 s (was 600): a call of a two-pass read gets about 220 s, its SDK retry the same.
-4. **Pass 1** is a normal room read of its photos (`room_prompt`, the strict `submit_room` tool, primary,
+4. **Pass 1** is a normal room read of its photos (`room_prompt`, the `submit_room` tool, primary,
    primary, escalation).
 5. **Each later pass** gets the same room prompt for its photos, then `refine_prompt`: the answer so far as JSON
    (the `submit_room` fields), and the rule: keep what these photos agree with or do not show, correct what they
