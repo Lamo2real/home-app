@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { SHOTS } from './helpers';
+import { isPhone, SHOTS } from './helpers';
 
 const idToken = `x.${Buffer.from(JSON.stringify({ email: 'me@example.com' })).toString('base64url')}.y`;
 
@@ -47,8 +47,8 @@ test('sign-in screen is Lumen’s own, and works', async ({ page }, info) => {
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
   await page.getByLabel('Password', { exact: true }).fill('Correct-horse-1');
   await page.getByLabel('Password', { exact: true }).press('Enter');
-  // Signed in, no bridge yet: Settings is the first stop.
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  // Signed in, no bridge yet: Getting started is the first stop (on a computer it is open beside the Settings list).
+  await expect(page.getByRole('heading', { level: 1, name: isPhone(info) ? 'Getting started' : 'Settings' })).toBeVisible();
   expect(seen).toContain('InitiateAuth');
   expect(errors).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -70,7 +70,7 @@ test('first sign-in: choose a password against live rules', async ({ page }, inf
   await page.getByLabel('New password').fill('A-much-better-Passw0rd');
   await expect(page.locator('.auth-rules li[data-met="true"]')).toHaveCount(5);
   await save.click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: isPhone(info) ? 'Getting started' : 'Settings' })).toBeVisible();
 });
 
 test('forgot password: code by email, new password, back to sign in', async ({ page }, info) => {

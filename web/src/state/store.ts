@@ -21,6 +21,7 @@ import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
 import { playSound } from '../lib/sound';
+import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
@@ -64,6 +65,8 @@ export type AppState = {
    * is also the starting value, so this is how a home whose north really is 0° shows "north set".
    */
   northConfirmed: boolean;
+  /** Getting started (docs/GETTING-STARTED.md): what was skipped, put away or tried, kept per person on this device. */
+  setup: SetupKept;
   /**
    * Hue is busy (rate limited) or the API served its last good snapshot (`stale`): the home stays on
    * screen with a quiet note, and polling slows down until Hue answers again.
@@ -490,6 +493,7 @@ export class Store {
       lastSync: null,
       online: navigator.onLine,
       northConfirmed: false,
+      setup: NO_SETUP,
       hueBusy: false,
     };
     this.history = new History(this.state.layout);
@@ -554,7 +558,7 @@ export class Store {
   private async runBoot() {
     try {
       const me = await this.provider.me();
-      this.set({ me, northConfirmed: readFlag(this.northKey(me)) });
+      this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))) });
       if (this.provider.kind === 'hue' && !me.hue.linked) {
         this.enterUnlinked();
         return;
@@ -693,7 +697,7 @@ export class Store {
       else if (failed[l.id] === 'unreachable') { if (targets[l.id]) failed[l.id] = 'timeout'; else delete failed[l.id]; }
     }
     let layout = this.state.layout;
-    if (home.source === 'hue') {
+    if (home.source === 'hue' || this.provider.fresh) {
       const placed = placeLights(layout, home, this.lightsToPlace(layout, home));
       if (placed.changed) { layout = placed.layout; this.queueLayoutSave(); }
     }
@@ -894,6 +898,7 @@ export class Store {
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
+    this.keepSetup({ sceneTried: true });
     void this.run(commands, expected);
   }
 
@@ -974,6 +979,34 @@ export class Store {
   /** The key "north was confirmed" is kept under, for this home. */
   private northKey(me = this.state.me): string {
     return `${NORTH_SET_KEY}.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+  }
+
+  // ---------- getting started ----------
+
+  private setupKey(me = this.state.me): string {
+    return `lumen.setup.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+  }
+
+  private keepSetup(patch: Partial<SetupKept>) {
+    const next = { ...this.state.setup, ...patch };
+    if (next.sceneTried === this.state.setup.sceneTried && next.hidden === this.state.setup.hidden
+      && next.skipped.join() === this.state.setup.skipped.join()) return;
+    writeItem(this.setupKey(), JSON.stringify(next));
+    this.set({ setup: next });
+  }
+
+  /** "Skip this step": it counts as passed, and can be brought back from the list. */
+  skipSetupStep(id: StepId, skip = true) {
+    const rest = this.state.setup.skipped.filter((x) => x !== id);
+    this.keepSetup({ skipped: skip ? [...rest, id] : rest });
+  }
+
+  /** Put the checklist away (the chip and the first stop), or bring it back from Settings. */
+  hideSetup(hidden: boolean) { this.keepSetup({ hidden }); }
+
+  /** The pretend bridge in a new person's demo was connected: read who we are again. */
+  async refreshMe() {
+    try { this.set({ me: await this.provider.me() }); } catch { /* the next boot reads it */ }
   }
 
   /** The owner turned or confirmed the compass: north is set, even when it is 0°. */

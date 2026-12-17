@@ -18,10 +18,10 @@ import { bootStore } from './helpers';
 const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
-  it('has the eight rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help']);
+  it('has the nine rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
-      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help'],
+      ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help'],
     );
   });
 
@@ -55,15 +55,20 @@ describe('Settings routes', () => {
     expect(visibleScreens(true, true)).toEqual(['lights', 'home', 'sun', 'building', 'people', 'me', 'help']);
   });
 
+  it('shows Getting started only for real homes and the new person’s demo', () => {
+    expect(visibleScreens(false, false, true)).toEqual(['start', 'lights', 'home', 'sun', 'building', 'app', 'me', 'help']);
+    expect(visibleScreens(false)).not.toContain('start');
+  });
+
   it('lands a return from Philips on My lights, keeping the query', () => {
     expect(landing('/settings', '?hue=linked', false)).toBe('/settings/lights?hue=linked');
     expect(landing('/settings', '?hue=error&reason=invalid_state', true)).toBe('/settings/lights?hue=error&reason=invalid_state');
     expect(landing('/settings/lights', '?hue=linked', false)).toBeNull();
   });
 
-  it('sends a signed-in owner with no bridge to Settings, but lets Settings screens and /get-app stay', () => {
-    expect(landing('/', '', true)).toBe('/settings');
-    expect(landing('/rooms', '?x=1', true)).toBe('/settings?x=1');
+  it('sends a signed-in owner with no bridge to Getting started, but lets Settings screens and /get-app stay', () => {
+    expect(landing('/', '', true)).toBe('/settings/start');
+    expect(landing('/rooms', '?x=1', true)).toBe('/settings/start?x=1');
     expect(landing('/settings', '', true)).toBeNull();
     expect(landing('/settings/sun', '', true)).toBeNull();
     expect(landing('/get-app', '', true)).toBeNull();
@@ -212,17 +217,18 @@ describe('Settings list and screens', () => {
     await render(() => createElement(SettingsPage, { screen: null, email: 'me@example.com', onSignOut: () => {} }), await hueStore());
     expect(el.querySelector('h1')!.textContent).toBe('Settings');
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
-    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
+    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
-    expect(rows[0]!.textContent).toContain('Connected · 2 lights');
-    expect(rows[0]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
-    expect(rows[2]!.textContent).toContain('Not set up yet');
-    expect(rows[3]!.textContent).toBe('Your buildingNot chosen yet');
+    expect(rows[0]!.textContent).toContain('of 6 done');
+    expect(rows[1]!.textContent).toContain('Connected · 2 lights');
+    expect(rows[1]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
+    expect(rows[3]!.textContent).toContain('Not set up yet');
+    expect(rows[4]!.textContent).toBe('Your buildingNot chosen yet');
     expect(rows[3]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
-    expect(rows[4]!.textContent).toMatch(/^Get the appPut Lumen on this/);
-    expect(rows[5]!.textContent).toContain('me@example.com');
-    expect(rows[6]!.textContent).toContain('Something not working?');
-    await act(async () => rows[2]!.click());
+    expect(rows[5]!.textContent).toMatch(/^Get the appPut Lumen on this/);
+    expect(rows[6]!.textContent).toContain('me@example.com');
+    expect(rows[7]!.textContent).toContain('Something not working?');
+    await act(async () => rows[3]!.click());
     expect(location.pathname).toBe('/settings/sun');
   });
 
@@ -363,7 +369,7 @@ describe('Settings list and screens', () => {
 
   it('not connected: the row says so in amber, with what to do', async () => {
     await render(() => createElement(SettingsPage, { screen: null }), await hueStore(false));
-    const row = el.querySelector('.set-row-btn')!;
+    const row = el.querySelector('.set-row-btn[data-screen="lights"]')!;
     expect(row.textContent).toContain('Not connected yet — tap to connect');
     expect(row.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
   });
@@ -385,11 +391,14 @@ describe('Settings list and screens', () => {
     expect(back.textContent).toBe(' Settings');
     expect(back).toBeTruthy();
     const questions = [...el.querySelectorAll('.help-q')].map((q) => q.textContent!.trim());
+    // In the order a new person meets them (docs/GETTING-STARTED.md "Help"): the steps first, then what goes wrong.
     expect(questions).toEqual([
-      'A lamp doesn’t turn on', 'How do I add a new bulb?', 'How do I add a lamp to the plan?',
-      'The sun looks wrong', 'I’m offline', 'How do I get the app?', 'Is Lumen up to date?',
+      '1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Put Lumen on my phone or computer',
+      '3. Connect my lights', '4. Say where my home is', '5. Draw my floor plan', '6. Put my lamps in their rooms', '7. Try a scene',
+      'Show me my steps again', 'I see a home that is not mine', 'A lamp doesn’t turn on', 'How do I add a new bulb?', 'I’m offline',
+      'Is Lumen up to date?',
     ]);
-    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(7); // the last is Check for updates
+    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(12); // the last is Check for updates
     await act(async () => back.click());
     expect(location.pathname).toBe('/settings');
   });

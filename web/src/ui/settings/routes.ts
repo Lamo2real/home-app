@@ -3,10 +3,11 @@
  * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
  */
 
-export type ScreenId = 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'help';
+export type ScreenId = 'start' | 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'help';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
+  { id: 'start', label: 'Getting started' },
   { id: 'lights', label: 'My lights' },
   { id: 'home', label: 'My home' },
   { id: 'sun', label: 'Sun and weather' },
@@ -36,9 +37,13 @@ export function screenFor(path: string): ScreenId | null | undefined {
   return SCREENS.some((s) => s.id === id) ? (id as ScreenId) : null;
 }
 
-/** The rows to show. Get the app goes away once Lumen is installed; People is the owner's only. */
-export function visibleScreens(installed: boolean, owner = false): ScreenId[] {
-  return SCREENS.map((s) => s.id).filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner));
+/**
+ * The rows to show. Get the app goes away once Lumen is installed; People is the owner's only; Getting started is
+ * for real homes and the new person's demo (`setup`), not the ready-made demo.
+ */
+export function visibleScreens(installed: boolean, owner = false, setup = false): ScreenId[] {
+  return SCREENS.map((s) => s.id)
+    .filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner) && (id !== 'start' || setup));
 }
 
 /** The tab a path lights up. Settings, its screens and /get-app all light Settings. */
@@ -50,11 +55,11 @@ export function tabFor(path: string, tabs: readonly string[]): string {
 /**
  * Where to send a page load, before the Shell draws, or null to stay.
  * - Back from Philips (`/settings?hue=linked|error`): the My lights screen, keeping the query.
- * - Signed in without a bridge: Settings is the first stop; its screens and /get-app may stay.
+ * - Signed in without a bridge: Getting started is the first stop; its screens and /get-app may stay.
  */
 export function landing(pathname: string, search: string, unlinked: boolean): string | null {
   const hue = new URLSearchParams(search).get('hue');
   if (hue && screenFor(pathname) === null) return settingsPath('lights') + search;
-  if (unlinked && !isSettingsPath(pathname) && pathname !== '/get-app') return SETTINGS + search;
+  if (unlinked && !isSettingsPath(pathname) && pathname !== '/get-app') return settingsPath('start') + search;
   return null;
 }

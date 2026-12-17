@@ -37,7 +37,7 @@ const MESSAGES: Record<string, string> = {
   TooManyFailedAttemptsException: 'Too many attempts. Wait a few minutes and try again.',
   UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
   SessionExpired: 'That took too long. Sign in again.',
-  TempPasswordExpired: 'That password is too old. Ask the person who invited you to send a new one.',
+  TempPasswordExpired: 'The password in your email has run out.',
   UserDisabled: 'This account is turned off. Ask the person who invited you.',
   InvalidParameterException: 'Check the details and try again.',
   network: NETWORK_TEXT,

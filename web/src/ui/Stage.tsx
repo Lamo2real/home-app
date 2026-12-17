@@ -22,6 +22,7 @@ import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
 import { matchesNow, PHONE_QUERY } from './media';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
+import { SetupChip } from './setup/Checklist';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
@@ -451,6 +452,7 @@ export function Stage({ visible }: { visible: boolean }) {
           </>
         ) : inBuilding ? (
           <>
+            <SetupChip />
             <GetAppChip />
             <span className="spacer" />
             <TimeOfDayMenu view={sunView} />
@@ -459,6 +461,7 @@ export function Stage({ visible }: { visible: boolean }) {
             </button>
           </>
         ) : <>
+        <SetupChip />
         <GetAppChip />
         {focusName && (
           <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>

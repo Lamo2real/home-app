@@ -56,3 +56,19 @@ def test_forgotten_password_shows_the_code() -> None:
 def test_other_emails_keep_cognitos_words() -> None:
     out = mail.handler(cognito("CustomMessage_VerifyUserAttribute"), None)["response"]
     assert out["emailMessage"] is None
+
+
+def test_the_email_lists_the_same_steps_as_the_app() -> None:
+    """The invite and the app's Getting started list say the same six things, in the same order."""
+    import re
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "setup.ts"
+    titles = re.findall(r"title: '([^']+)'", source.read_text())
+    assert titles == mail.GETTING_STARTED
+    message = mail.handler(cognito("CustomMessage_AdminCreateUser", email="s@example.com"), None)["response"][
+        "emailMessage"
+    ]
+    positions = [message.index(t) for t in titles]
+    assert positions == sorted(positions)
+    assert len(message) + 200 < mail.MAX_MESSAGE

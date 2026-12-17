@@ -6,6 +6,7 @@ import type {
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { DEFAULT_DAYLIGHT } from '../lib/daylight';
+import { unlinkedCopy } from '../lib/placement';
 import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
 import { ProviderError, type Provider } from './types';
 
@@ -141,7 +142,24 @@ export class DemoProvider implements Provider {
   private people: Person[] = demoPeople();
   private nextPerson = 1;
 
-  constructor(private latency: [number, number] = [120, 450]) {}
+  /** A new person's demo: the pretend bridge starts not connected, the plan is the sample copy, no place is set. */
+  readonly fresh: boolean;
+  private linked: boolean;
+
+  constructor(private latency: [number, number] = [120, 450], opts: { fresh?: boolean } = {}) {
+    this.fresh = !!opts.fresh;
+    this.linked = !this.fresh;
+    if (this.fresh) {
+      const sample = demoHomeLayout();
+      this.home = initialHome(sample);
+      this.layout = { ...unlinkedCopy(sample), placeholder: true };
+      delete this.layout.site;
+      delete this.layout.building;
+    }
+  }
+
+  /** The new person's demo: "Connect my lights" pretends to reach the bridge. */
+  pretendConnect() { this.linked = true; }
 
   /** Commands land in the order they were sent, as a bridge applies them: each waits for the one before. */
   private landed: Promise<unknown> = Promise.resolve();
@@ -152,7 +170,7 @@ export class DemoProvider implements Provider {
   }
 
   async me(): Promise<MeResponse> {
-    return { user: { sub: 'demo', owner: true }, hue: { linked: false, clientConfigured: false } };
+    return { user: { sub: 'demo', owner: true }, hue: this.fresh ? { linked: this.linked, clientConfigured: true } : { linked: false, clientConfigured: false } };
   }
 
   async fetchHome(): Promise<HomeState> {
