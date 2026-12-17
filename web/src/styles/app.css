@@ -2260,3 +2260,31 @@ input, textarea { caret-color: var(--accent); }
 .bset-pad > :nth-child(3) { grid-area: 2 / 3; }
 .bset-pad > :nth-child(4) { grid-area: 3 / 2; }
 .bmap .bmap-home { touch-action: none; }
+
+/* ---------- Settings → People (docs/PEOPLE.md, docs/drawings/people.html) ---------- */
+.people { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 640px; }
+.people > * { margin: 0; }
+.people .set-actions { flex-wrap: wrap; }
+.people > .set-sub { margin-top: 10px; }
+.people-note { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.people-note .btn { min-height: var(--tap); }
+.people-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.people-list > li { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255, 236, 214, 0.04); overflow: hidden; }
+.person-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px; gap: 14px; align-items: center; width: 100%; min-height: 76px; padding: 12px 16px; text-align: left; }
+.person-row:hover { background: rgba(255, 236, 214, 0.04); }
+.person-face { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: var(--fs-l); }
+.person-text { display: grid; gap: 2px; min-width: 0; }
+.person-name { font-weight: 600; font-size: var(--fs-m); }
+.person-name, .person-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-email { color: var(--text-2); font-size: var(--fs-s); }
+.person-chev { color: var(--text-3); transition: transform 0.2s var(--ease-out); }
+.person-row[aria-expanded='true'] .person-chev { transform: rotate(180deg); }
+.person-panel { display: grid; gap: 12px; padding: 14px 16px 16px; border-top: 1px solid var(--line); }
+.person-panel > * { margin: 0; }
+.person-form { display: grid; gap: 8px; }
+.person-form .set-actions { padding-top: 4px; }
+.person-form .auth-error:empty { display: none; }
+/* 16 px keeps iPhone Safari from zooming into the field. */
+.person-input { height: var(--ctl-h); font-size: max(1rem, 16px); width: 100%; }
+.person-input[readonly] { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .person-chev { transition: none; } }

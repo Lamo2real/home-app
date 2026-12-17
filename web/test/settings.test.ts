@@ -18,10 +18,10 @@ import { bootStore } from './helpers';
 const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
-  it('has the seven rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
+  it('has the eight rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
-      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/me', '/settings/help'],
+      ['/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help'],
     );
   });
 
@@ -48,6 +48,11 @@ describe('Settings routes', () => {
   it('hides Get the app once Lumen is installed', () => {
     expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'building', 'app', 'me', 'help']);
     expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'building', 'me', 'help']);
+  });
+
+  it('shows People to the owner only', () => {
+    expect(visibleScreens(true)).not.toContain('people');
+    expect(visibleScreens(true, true)).toEqual(['lights', 'home', 'sun', 'building', 'people', 'me', 'help']);
   });
 
   it('lands a return from Philips on My lights, keeping the query', () => {

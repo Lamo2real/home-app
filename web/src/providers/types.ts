@@ -1,7 +1,7 @@
 /** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
   AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand, MeResponse, Site,
-  SkyResponse,
+  Person, SkyResponse,
 } from '../../../shared/contract';
 import type { BuildingCandidate } from '../lib/building';
 
@@ -33,6 +33,13 @@ export interface Provider {
    * browser directly; made-up ones in the demo. Throws BuildingSearchError when the map can't be reached.
    */
   findBuildings(site: Site): Promise<BuildingCandidate[]>;
+  /** Settings → People (CONTRACT v1.16 `/api/users`): the owner only. */
+  listPeople(): Promise<Person[]>;
+  addPerson(name: string, email: string): Promise<Person>;
+  changePerson(id: string, change: { name?: string; email?: string }): Promise<Person>;
+  invitePerson(id: string): Promise<Person>;
+  setPersonActive(id: string, active: boolean): Promise<Person>;
+  deletePerson(id: string): Promise<void>;
 }
 
 export class ProviderError extends Error {

@@ -1,13 +1,13 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
   AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
-  LightCommand, MeResponse, Site, SkyResponse,
+  LightCommand, MeResponse, Site, SkyResponse, Person,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { DEFAULT_DAYLIGHT } from '../lib/daylight';
 import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
-import type { Provider } from './types';
+import { ProviderError, type Provider } from './types';
 
 /**
  * Where the demo home stands: central Stockholm, rounded to 2 decimals (~1 km), so Live works in
@@ -125,12 +125,21 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Simulated bridge. Commands land after 120–450 ms, like real hardware, so the
  * pending state shows in the UI exactly as it will with Hue.
  */
+/** Made-up people for Settings → People in the demo. Nobody is emailed. */
+const demoPeople = (): Person[] => [
+  { id: 'demo', name: 'You', email: 'you@example.com', status: 'active', role: 'owner', you: true, createdAt: null },
+  { id: 'demo-alex', name: 'Alex', email: 'alex@example.com', status: 'active', role: 'household', you: false, createdAt: null },
+  { id: 'demo-sam', name: 'Sam', email: 'sam@example.com', status: 'invited', role: 'member', you: false, createdAt: null },
+];
+
 export class DemoProvider implements Provider {
   readonly kind = 'demo' as const;
   private layout: HomeLayout = demoHomeLayout();
   private home: HomeState = initialHome(this.layout);
   private scenes: AppScene[] = [];
   private daylight: DaylightSettings = { ...DEFAULT_DAYLIGHT };
+  private people: Person[] = demoPeople();
+  private nextPerson = 1;
 
   constructor(private latency: [number, number] = [120, 450]) {}
 
@@ -143,7 +152,7 @@ export class DemoProvider implements Provider {
   }
 
   async me(): Promise<MeResponse> {
-    return { user: { sub: 'demo' }, hue: { linked: false, clientConfigured: false } };
+    return { user: { sub: 'demo', owner: true }, hue: { linked: false, clientConfigured: false } };
   }
 
   async fetchHome(): Promise<HomeState> {
@@ -193,6 +202,55 @@ export class DemoProvider implements Provider {
   async getSky(): Promise<SkyResponse | null> {
     await wait(30);
     return this.layout.site ? demoSky(this.layout.site, new Date()) : null;
+  }
+
+  private found(id: string): Person {
+    const p = this.people.find((x) => x.id === id);
+    if (!p) throw new ProviderError('no_person', 'That person is not there any more.', 404);
+    return p;
+  }
+
+  private free(email: string, apartFrom?: string) {
+    if (this.people.some((p) => p.email === email && p.id !== apartFrom)) {
+      throw new ProviderError('email_taken', 'Someone already uses that email.', 409);
+    }
+  }
+
+  private async changed(id: string, change: Partial<Person>): Promise<Person> {
+    await this.delay();
+    const next = { ...this.found(id), ...change };
+    this.people = this.people.map((p) => (p.id === id ? next : p));
+    return { ...next };
+  }
+
+  async listPeople(): Promise<Person[]> {
+    await this.delay();
+    return structuredClone(this.people);
+  }
+
+  async addPerson(name: string, email: string): Promise<Person> {
+    await this.delay();
+    this.free(email);
+    const p: Person = { id: `demo-new-${this.nextPerson++}`, name, email, status: 'invited', role: 'member', you: false, createdAt: null };
+    this.people = [...this.people, p];
+    return { ...p };
+  }
+
+  async changePerson(id: string, change: { name?: string; email?: string }) {
+    if (change.email) this.free(change.email, id);
+    return this.changed(id, change);
+  }
+
+  async invitePerson(id: string) { return this.changed(id, {}); }
+
+  async setPersonActive(id: string, active: boolean) {
+    return this.changed(id, { status: !active ? 'off' : id === 'demo-sam' || id.startsWith('demo-new') ? 'invited' : 'active' });
+  }
+
+  async deletePerson(id: string) {
+    await this.delay();
+    this.found(id);
+    this.people = this.people.filter((p) => p.id !== id);
   }
 
   async findBuildings(site: Site): Promise<BuildingCandidate[]> {
