@@ -2,21 +2,24 @@
 
 - `IMPORTDAY#<yyyy-mm-dd>` / `IMPORTDAY`  `reads`: AI reads (plan + room) holding a slot that UTC day (a read
                                           that fails before any model call gives it back), `ttl` two days ahead
+
+A person's scans and jobs are kept under their own home instead: `HOME#<home>` / `SCAN#<id>|SCAN` (homes.Scope.key).
+
 - `SCAN#<id>` / `SCAN`                    `createdAt`, counters `planReads`, `roomReads`, `photos`, `plans`, token
                                           totals `inTok`, `outTok`, `calls`; `ttl` 30 days ahead
 - `JOB#<id>` / `JOB`                      job document as JSON in `doc`, its input in `input`, the proposal
                                           zlib-compressed in `resz`; `ttl` 30 days ahead
-- `HOME#default` / `UNDERLAY`             the kept floor-plan underlay: S3 key, size, scale
+- `HOME#<home>` / `UNDERLAY`             the kept floor-plan underlay: S3 key, size, scale
 - `HOME#default` / `AIOFF`                `at`: when Bedrock last said the Claude models are not switched on for
                                           this AWS account (removed after the next call that reaches a model)
-- `HOME#default` / `ROOMPHOTOS#<roomId>`  a room's kept photos (docs/ROOM-PHOTOS.md "Storage"): `doc` (JSON
+- `HOME#<home>` / `ROOMPHOTOS#<roomId>`  a room's kept photos (docs/ROOM-PHOTOS.md "Storage"): `doc` (JSON
                                           `{"photos": [...]}`, in order), `rev` (+1 on every change of `doc`),
                                           `state` (`kept` or `gone`), `moved` (gone: its files are under `gone/`),
                                           `goneAt` and `ttl` (only when gone: three days after), `lastRead`
                                           (JSON, written by the worker), `job` (the read queued or running),
                                           `readDay` / `reads` (reads of this room that UTC day), token totals
                                           `inTok`, `outTok`, `calls`
-- `HOME#default` / `ROOMPHOTOINDEX`       `ids` (SS): every room id with a `ROOMPHOTOS#` item; `gone` (SS): those
+- `HOME#<home>` / `ROOMPHOTOINDEX`       `ids` (SS): every room id with a `ROOMPHOTOS#` item; `gone` (SS): those
                                           that are gone. An id is added before its item is written and removed
                                           after its item is deleted, so the index never misses an item.
 - `HOME#default` / `WINDOWVIEWS#<windowId>` a window's views (docs/WINDOW-VIEWS.md "Storage"): `doc` (JSON
@@ -36,8 +39,9 @@ from typing import TYPE_CHECKING, Any
 from botocore.exceptions import ClientError
 
 from home_api.clock import DAY_SECONDS, Clock, iso, next_utc_midnight, utc_day
+from home_api.homes import Scope
 from home_api.importer import limits
-from home_api.store import HOME_PK, failed_condition
+from home_api.store import failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -52,15 +56,10 @@ ROOM_INDEX_SK = "ROOMPHOTOINDEX"
 GONE_ITEM_SECONDS = 3 * DAY_SECONDS
 
 
-def _room_key(room_id: str) -> dict[str, Any]:
-    return {"pk": {"S": HOME_PK}, "sk": {"S": f"ROOMPHOTOS#{room_id}"}}
-
+# Account-wide, not a home's: whether Bedrock has Claude switched on.
+AI_OFF_KEY = {"pk": {"S": "HOME#default"}, "sk": {"S": "AIOFF"}}
 
 WINDOW_SK = "WINDOWVIEWS#"
-
-
-def _window_key(window_id: str) -> dict[str, Any]:
-    return {"pk": {"S": HOME_PK}, "sk": {"S": f"{WINDOW_SK}{window_id}"}}
 
 
 def _window(item: dict[str, Any]) -> dict[str, Any]:
@@ -73,10 +72,26 @@ def _window(item: dict[str, Any]) -> dict[str, Any]:
 
 
 class ImportStore:
-    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
         self._table = table
         self._clock = clock
+        self._scope = Scope(home)
+
+    def _room_key(self, room_id: str) -> dict[str, Any]:
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": f"ROOMPHOTOS#{room_id}"}}
+
+    def _window_key(self, window_id: str) -> dict[str, Any]:
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": f"{WINDOW_SK}{window_id}"}}
+
+    def _scan_key(self, scan_id: str) -> dict[str, Any]:
+        return self._scope.key(f"SCAN#{scan_id}", "SCAN")
+
+    def _job_key(self, job_id: str) -> dict[str, Any]:
+        return self._scope.key(f"JOB#{job_id}", "JOB")
+
+    def _underlay_key(self) -> dict[str, Any]:
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": "UNDERLAY"}}
 
     # ---- daily AI-read budget ------------------------------------------------------------------------
     def day(self) -> str:
@@ -137,8 +152,7 @@ class ImportStore:
         self._db.put_item(
             TableName=self._table,
             Item={
-                "pk": {"S": f"SCAN#{scan_id}"},
-                "sk": {"S": "SCAN"},
+                **self._scan_key(scan_id),
                 "createdAt": {"S": iso(now)},
                 "planReads": {"N": "0"},
                 "roomReads": {"N": "0"},
@@ -156,9 +170,7 @@ class ImportStore:
         return scan
 
     def get_scan(self, scan_id: str) -> dict[str, Any] | None:
-        item = self._db.get_item(
-            TableName=self._table, Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}}, ConsistentRead=True
-        ).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=self._scan_key(scan_id), ConsistentRead=True).get("Item")
         if not item or _n(item, "ttl") < self._clock.now():
             return None
         return {
@@ -178,7 +190,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+                Key=self._scan_key(scan_id),
                 UpdateExpression="ADD #c :n",
                 ConditionExpression="attribute_exists(pk) AND (attribute_not_exists(#c) OR #c <= :room)",
                 ExpressionAttributeNames={"#c": counter},
@@ -194,7 +206,7 @@ class ImportStore:
         """Undo a `take` when the job could not even be started."""
         self._db.update_item(
             TableName=self._table,
-            Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+            Key=self._scan_key(scan_id),
             UpdateExpression="ADD #c :n",
             ConditionExpression="attribute_exists(pk)",
             ExpressionAttributeNames={"#c": counter},
@@ -205,7 +217,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key={"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "SCAN"}},
+                Key=self._scan_key(scan_id),
                 UpdateExpression="ADD inTok :i, outTok :o, calls :c",
                 ConditionExpression="attribute_exists(pk)",
                 ExpressionAttributeValues={
@@ -223,8 +235,7 @@ class ImportStore:
         self._db.put_item(
             TableName=self._table,
             Item={
-                "pk": {"S": f"JOB#{job['id']}"},
-                "sk": {"S": "JOB"},
+                **self._job_key(job["id"]),
                 "status": {"S": job["status"]},
                 "doc": {"S": json.dumps(job, separators=(",", ":"))},
                 "input": {"S": json.dumps(job_input, separators=(",", ":"))},
@@ -234,9 +245,7 @@ class ImportStore:
         )
 
     def _job_item(self, job_id: str) -> dict[str, Any] | None:
-        item = self._db.get_item(
-            TableName=self._table, Key={"pk": {"S": f"JOB#{job_id}"}, "sk": {"S": "JOB"}}, ConsistentRead=True
-        ).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=self._job_key(job_id), ConsistentRead=True).get("Item")
         return item or None
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
@@ -271,7 +280,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key={"pk": {"S": f"JOB#{job['id']}"}, "sk": {"S": "JOB"}},
+                Key=self._job_key(job["id"]),
                 UpdateExpression=update,
                 ExpressionAttributeNames=names,
                 ExpressionAttributeValues=values,
@@ -285,7 +294,7 @@ class ImportStore:
 
     # ---- underlay -----------------------------------------------------------------------------------
     def get_underlay(self) -> dict[str, Any] | None:
-        item = self._db.get_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}}).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=self._underlay_key()).get("Item")
         if not item:
             return None
         doc: dict[str, Any] = json.loads(item["doc"]["S"])
@@ -294,22 +303,22 @@ class ImportStore:
     def put_underlay(self, doc: dict[str, Any]) -> None:
         self._db.put_item(
             TableName=self._table,
-            Item={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}, "doc": {"S": json.dumps(doc, separators=(",", ":"))}},
+            Item={**self._underlay_key(), "doc": {"S": json.dumps(doc, separators=(",", ":"))}},
         )
 
     def delete_underlay(self) -> None:
-        self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "UNDERLAY"}})
+        self._db.delete_item(TableName=self._table, Key=self._underlay_key())
 
     # ---- "the AI isn't switched on in AWS yet" -----------------------------------------------------------
     # Only GetItem and UpdateItem, which is all the worker role has on the table.
     def ai_off_at(self) -> float | None:
-        item = self._db.get_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}}).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=AI_OFF_KEY).get("Item")
         return float(item["at"]["N"]) if item and "at" in item else None
 
     def set_ai_off(self) -> None:
         self._db.update_item(
             TableName=self._table,
-            Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}},
+            Key=AI_OFF_KEY,
             UpdateExpression="SET #a = :now",
             ExpressionAttributeNames={"#a": "at"},
             ExpressionAttributeValues={":now": {"N": str(int(self._clock.now()))}},
@@ -319,7 +328,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key={"pk": {"S": HOME_PK}, "sk": {"S": "AIOFF"}},
+                Key=AI_OFF_KEY,
                 UpdateExpression="REMOVE #a",
                 ConditionExpression="attribute_exists(#a)",
                 ExpressionAttributeNames={"#a": "at"},
@@ -332,7 +341,7 @@ class ImportStore:
     # The API writes `doc`, `rev` and `state`; the worker only updates `lastRead`, the usage and `job` (UpdateItem,
     # all its role has), so it can never race an edit of the photos.
     def get_room(self, room_id: str) -> dict[str, Any] | None:
-        item = self._db.get_item(TableName=self._table, Key=_room_key(room_id), ConsistentRead=True).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=self._room_key(room_id), ConsistentRead=True).get("Item")
         if not item:
             return None
         doc = json.loads(item["doc"]["S"]) if "doc" in item else {"photos": []}
@@ -364,7 +373,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="SET #doc = :d, #state = :kept ADD #rev :one REMOVE #gone, #ttl, #moved",
                 ConditionExpression=condition,
                 ExpressionAttributeNames={
@@ -389,7 +398,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="SET #state = :gone, #goneAt = :now, #ttl = :ttl, #moved = :no ADD #rev :one",
                 ConditionExpression="attribute_exists(pk) AND #rev = :seen",
                 ExpressionAttributeNames={
@@ -418,7 +427,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="SET #moved = :yes",
                 ConditionExpression="attribute_exists(pk) AND #state = :gone",
                 ExpressionAttributeNames={"#moved": "moved", "#state": "state"},
@@ -429,13 +438,13 @@ class ImportStore:
                 raise
 
     def delete_room(self, room_id: str) -> None:
-        self._db.delete_item(TableName=self._table, Key=_room_key(room_id))
+        self._db.delete_item(TableName=self._table, Key=self._room_key(room_id))
 
     # The index of rooms with photos: what a layout save checks (rooms.reconcile).
     def room_index(self) -> tuple[set[str], set[str]]:
         """(every room id with photos, the ones that are gone)."""
         item = self._db.get_item(
-            TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": ROOM_INDEX_SK}}, ConsistentRead=True
+            TableName=self._table, Key={"pk": {"S": self._scope.pk}, "sk": {"S": ROOM_INDEX_SK}}, ConsistentRead=True
         ).get("Item")
         if not item:
             return set(), set()
@@ -454,7 +463,7 @@ class ImportStore:
             return
         self._db.update_item(
             TableName=self._table,
-            Key={"pk": {"S": HOME_PK}, "sk": {"S": ROOM_INDEX_SK}},
+            Key={"pk": {"S": self._scope.pk}, "sk": {"S": ROOM_INDEX_SK}},
             UpdateExpression=" ".join(parts),
             ExpressionAttributeNames={f"#{n}": n for n in (*adds, *dels)},
             ExpressionAttributeValues={":room": {"SS": [room_id]}},
@@ -470,7 +479,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="SET #job = :job",
                 ConditionExpression=condition,
                 ExpressionAttributeNames={"#job": "job"},
@@ -486,7 +495,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="REMOVE #job",
                 ConditionExpression="#job = :job",
                 ExpressionAttributeNames={"#job": "job"},
@@ -503,7 +512,7 @@ class ImportStore:
         try:  # the first read of the day starts the count again
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="SET #day = :today, #reads = :one",
                 ConditionExpression="attribute_exists(pk) AND (attribute_not_exists(#day) OR #day <> :today)",
                 ExpressionAttributeNames=names,
@@ -516,7 +525,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="ADD #reads :one",
                 ConditionExpression="attribute_exists(pk) AND #day = :today AND #reads < :max",
                 ExpressionAttributeNames=names,
@@ -532,7 +541,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression="ADD #reads :minus",
                 ConditionExpression="#day = :day AND #reads > :zero",
                 ExpressionAttributeNames={"#day": "readDay", "#reads": "reads"},
@@ -559,7 +568,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_room_key(room_id),
+                Key=self._room_key(room_id),
                 UpdateExpression=update,
                 ConditionExpression="attribute_exists(pk)",
                 ExpressionAttributeValues=values,
@@ -573,7 +582,9 @@ class ImportStore:
     # ---- window views (docs/WINDOW-VIEWS.md) -----------------------------------------------------------------
     def get_window(self, window_id: str) -> dict[str, Any] | None:
         """`{"id", "views", "rev", "state"}`, or None when the window never had a view."""
-        item = self._db.get_item(TableName=self._table, Key=_window_key(window_id), ConsistentRead=True).get("Item")
+        item = self._db.get_item(TableName=self._table, Key=self._window_key(window_id), ConsistentRead=True).get(
+            "Item"
+        )
         return _window(item) if item else None
 
     def windows(self) -> list[dict[str, Any]]:
@@ -582,7 +593,7 @@ class ImportStore:
         query: QueryInputTypeDef = {
             "TableName": self._table,
             "KeyConditionExpression": "pk = :pk AND begins_with(sk, :prefix)",
-            "ExpressionAttributeValues": {":pk": {"S": HOME_PK}, ":prefix": {"S": WINDOW_SK}},
+            "ExpressionAttributeValues": {":pk": {"S": self._scope.pk}, ":prefix": {"S": WINDOW_SK}},
             "ConsistentRead": True,
         }
         while True:
@@ -607,7 +618,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_window_key(window_id),
+                Key=self._window_key(window_id),
                 UpdateExpression="SET #doc = :d, #state = :kept ADD #rev :one REMOVE #ttl",
                 ConditionExpression=condition,
                 ExpressionAttributeNames={"#doc": "doc", "#state": "state", "#rev": "rev", "#ttl": "ttl"},
@@ -624,7 +635,7 @@ class ImportStore:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=_window_key(window_id),
+                Key=self._window_key(window_id),
                 UpdateExpression="SET #state = :gone, #ttl = :ttl ADD #rev :one",
                 ConditionExpression="attribute_exists(pk) AND #rev = :seen",
                 ExpressionAttributeNames={"#state": "state", "#ttl": "ttl", "#rev": "rev"},
@@ -642,4 +653,4 @@ class ImportStore:
         return True
 
     def delete_window(self, window_id: str) -> None:
-        self._db.delete_item(TableName=self._table, Key=_window_key(window_id))
+        self._db.delete_item(TableName=self._table, Key=self._window_key(window_id))

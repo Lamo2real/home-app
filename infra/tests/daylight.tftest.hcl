@@ -43,10 +43,10 @@ run "daylight" {
       aws_lambda_function.daylight.function_name == "home-app-daylight" &&
       aws_lambda_function.daylight.handler == "home_api.daylight.worker.handler" &&
       aws_lambda_function.daylight.runtime == "python3.13" &&
-      aws_lambda_function.daylight.timeout == 60 &&
+      aws_lambda_function.daylight.timeout == 300 &&
       aws_lambda_function.daylight.filename == var.lambda_zip
     )
-    error_message = "The daylight worker runs the API's zip with its own handler and a 60 s timeout"
+    error_message = "The daylight worker runs the API's zip with its own handler and a 300 s timeout"
   }
 
   assert {

@@ -1,4 +1,6 @@
-# ---- Cognito: household users created by the owner (no self sign-up) ---------------------------------
+# ---- Cognito: people added by the owner (no self sign-up; docs/PEOPLE.md) ----------------------------
+# Two groups are made by scripts/enable-people.sh, not here (the deploy role may not manage groups or users):
+# `owner` (may add and manage people) and `household` (shares the owner's home).
 resource "aws_cognito_user_pool" "main" {
   name                     = var.name
   username_attributes      = ["email"]
@@ -38,6 +40,11 @@ resource "aws_cognito_user_pool" "main" {
   # An email change only takes effect once the new address is verified.
   user_attribute_update_settings {
     attributes_require_verification_before_update = ["email"]
+  }
+
+  # The invite and forgotten-password emails (mail.tf).
+  lambda_config {
+    custom_message = aws_lambda_function.mail.arn
   }
 
   lifecycle {

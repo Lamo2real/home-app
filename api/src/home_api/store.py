@@ -1,14 +1,16 @@
 """DynamoDB single table (pk/sk, TTL attribute `ttl`).
 
-Items:
-- `HOME#default` / `LAYOUT`        HomeLayout as zlib-compressed JSON in `docz` (older items: plain JSON in
+Items (`HOME#<home>`: one partition per home, home_api/homes.py; the first home is `HOME#default`):
+- `HOME#<home>` / `LAYOUT`        HomeLayout as zlib-compressed JSON in `docz` (older items: plain JSON in
                                    `doc`), optimistic `version`
-- `HOME#default` / `SCENE#<id>`    custom AppScene as JSON in `doc`
-- `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `ttl` 10 minutes ahead
+- `HOME#<home>` / `SCENE#<id>`    custom AppScene as JSON in `doc`
+- `OAUTH#<state>` / `OAUTH`        one-time OAuth state, `sub`, `home`, `ttl` 10 minutes ahead
 - `SKY#<lat>,<lon>` / `SKY`        last good Open-Meteo answer for coordinates rounded to 2 decimals (~1 km) as
                                    JSON in `doc`, `fetched` (epoch seconds), `ttl` a day ahead (docs/LIVE-SUN.md)
-- `HOME#default` / `HUE#RES#<type>`, `HUE#BACKOFF`, `HUE#DIRTY`, `HUE#RESET`   the shared Hue cache and back-off
+- `HOME#<home>` / `HUE#RES#<type>`, `HUE#BACKOFF`, `HUE#DIRTY`, `HUE#RESET`   the shared Hue cache and back-off
                                    (home_api/hue/cache.py, CONTRACT.md v1.6)
+- `HOME#<home>` / `HUELINK`        a person's Hue tokens (the default home's are in Secrets Manager)
+- `ACCOUNT#<sub>` / `BLOCK`, `DAYLIGHTHOMES` / `INDEX`   home_api/accounts.py, daylight/store.py
 
 Documents are stored as JSON strings so floats (xy, positions) never need Decimal conversion.
 """
@@ -23,11 +25,11 @@ from botocore.exceptions import ClientError
 
 from home_api.clock import Clock
 from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME, Scope
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
 
-HOME_PK = "HOME#default"
 OAUTH_STATE_TTL = 600
 # DynamoDB items are capped at 400 KB (409,600 bytes, names and values together). The compressed layout
 # gets 400,000 bytes; pk, sk, version and the attribute names stay well under the remaining 9,600. The
@@ -43,15 +45,16 @@ def failed_condition(exc: ClientError) -> bool:
 
 
 class Store:
-    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
         self._table = table
         self._clock = clock
+        self._scope = Scope(home)
 
     # ---- layout -------------------------------------------------------------------------------------
     def get_layout(self) -> dict[str, Any] | None:
         item = self._db.get_item(
-            TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": "LAYOUT"}}, ConsistentRead=True
+            TableName=self._table, Key={"pk": {"S": self._scope.pk}, "sk": {"S": "LAYOUT"}}, ConsistentRead=True
         ).get("Item")
         if not item:
             return None
@@ -73,7 +76,7 @@ class Store:
             self._db.put_item(
                 TableName=self._table,
                 Item={
-                    "pk": {"S": HOME_PK},
+                    "pk": {"S": self._scope.pk},
                     "sk": {"S": "LAYOUT"},
                     "version": {"N": str(expected + 1)},
                     "docz": {"B": docz},
@@ -95,7 +98,7 @@ class Store:
         pages = self._db.get_paginator("query").paginate(
             TableName=self._table,
             KeyConditionExpression="pk = :pk AND begins_with(sk, :prefix)",
-            ExpressionAttributeValues={":pk": {"S": HOME_PK}, ":prefix": {"S": "SCENE#"}},
+            ExpressionAttributeValues={":pk": {"S": self._scope.pk}, ":prefix": {"S": "SCENE#"}},
         )
         return [json.loads(item["doc"]["S"]) for page in pages for item in page.get("Items", [])]
 
@@ -103,7 +106,7 @@ class Store:
         self._db.put_item(
             TableName=self._table,
             Item={
-                "pk": {"S": HOME_PK},
+                "pk": {"S": self._scope.pk},
                 "sk": {"S": f"SCENE#{scene['id']}"},
                 "doc": {"S": json.dumps(scene, separators=(",", ":"))},
             },
@@ -111,7 +114,7 @@ class Store:
         return scene
 
     def delete_scene(self, scene_id: str) -> None:
-        self._db.delete_item(TableName=self._table, Key={"pk": {"S": HOME_PK}, "sk": {"S": f"SCENE#{scene_id}"}})
+        self._db.delete_item(TableName=self._table, Key={"pk": {"S": self._scope.pk}, "sk": {"S": f"SCENE#{scene_id}"}})
 
     # ---- sky cache -----------------------------------------------------------------------------------
     def get_sky(self, key: str) -> tuple[float, dict[str, Any]] | None:
@@ -137,19 +140,20 @@ class Store:
         )
 
     # ---- OAuth state --------------------------------------------------------------------------------
-    def put_oauth_state(self, state: str, sub: str) -> None:
+    def put_oauth_state(self, state: str, sub: str, home: str) -> None:
         self._db.put_item(
             TableName=self._table,
             Item={
                 "pk": {"S": f"OAUTH#{state}"},
                 "sk": {"S": "OAUTH"},
                 "sub": {"S": sub},
+                "home": {"S": home},
                 "ttl": {"N": str(int(self._clock.now()) + OAUTH_STATE_TTL)},
             },
         )
 
-    def consume_oauth_state(self, state: str) -> str | None:
-        """Delete the state and return its `sub`; None when unknown, already used, or expired.
+    def consume_oauth_state(self, state: str) -> tuple[str, str] | None:
+        """Delete the state and return its `(sub, home)`; None when unknown, already used, or expired.
 
         DynamoDB TTL deletes lazily, so the expiry is checked here as well."""
         try:
@@ -165,4 +169,4 @@ class Store:
             raise
         if not old or int(old["ttl"]["N"]) < self._clock.now():
             return None
-        return old["sub"]["S"]
+        return old["sub"]["S"], old["home"]["S"] if "home" in old else DEFAULT_HOME

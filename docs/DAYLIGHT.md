@@ -100,10 +100,12 @@ Hue allows 50 000 cloud calls a day and the app's own polling may use up to abou
 
 ## How it runs
 
-- A Lambda `home-app-daylight` (same zip as the API, handler `home_api.daylight.worker.handler`, 60 s
+- A Lambda `home-app-daylight` (same zip as the API, handler `home_api.daylight.worker.handler`, 300 s
   timeout) runs every 5 minutes from an EventBridge rule. It has its own role: the table, the two Hue secrets
   (the access token refreshes itself), and its log group.
-- DynamoDB items under `HOME#default`:
+- It visits the first home, then every other home with the setting on (docs/PEOPLE.md), at most 40 s each; one
+  home failing does not stop the others.
+- DynamoDB items under the home's pk (`HOME#default` for the first home):
   - `DAYLIGHT`: the settings (`DaylightSettings`, CONTRACT v1.7) as JSON in `doc`.
   - `DAYLIGHT#STATE`: the evening's memory (evening key, armed time, smoothed weather factor, level, per-lamp
     last sent value or "owner", the day's Hue call count, last run), JSON in `doc`, and `lease` (epoch

@@ -11,7 +11,7 @@ on every poll is what got the home rate limited (Hue answered 429 and the app sh
 
 The cache lives in this container (so a warm container answers most polls without any I/O) and in DynamoDB
 (so every container shares the snapshot, the dirty mark and the back-off). DynamoDB items, all under
-`HOME#default` (one Query reads them together):
+the home's `HOME#<home>` (one Query reads them together):
 
 - `HUE#RES#<type>`  raw CLIP list as zlib-compressed JSON in `docz`, `fetched` (epoch seconds)
 - `HUE#BACKOFF`     `until`, `delay` (seconds), `since` (epoch seconds of the first 429 in a row)
@@ -32,8 +32,9 @@ from typing import TYPE_CHECKING, Any
 from botocore.exceptions import BotoCoreError, ClientError
 
 from home_api.clock import Clock
+from home_api.homes import Scope
 from home_api.log import logger
-from home_api.store import HOME_PK, failed_condition
+from home_api.store import failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -84,10 +85,11 @@ class Snapshot:
 
 
 class HueCache:
-    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
         self._table = table
         self._clock = clock
+        self._scope = Scope(home)
         self.mem = Snapshot()
 
     # ---- what is due ---------------------------------------------------------------------------------
@@ -142,7 +144,7 @@ class HueCache:
         pages = self._db.get_paginator("query").paginate(
             TableName=self._table,
             KeyConditionExpression="pk = :pk AND begins_with(sk, :prefix)",
-            ExpressionAttributeValues={":pk": {"S": HOME_PK}, ":prefix": {"S": SK_PREFIX}},
+            ExpressionAttributeValues={":pk": {"S": self._scope.pk}, ":prefix": {"S": SK_PREFIX}},
         )
         return [item for page in pages for item in page.get("Items", [])]
 
@@ -197,7 +199,7 @@ class HueCache:
             # Only the back-off this container read: a newer 429 from another container stays in force.
             self._db.delete_item(
                 TableName=self._table,
-                Key={"pk": {"S": HOME_PK}, "sk": {"S": SK_BACKOFF}},
+                Key={"pk": {"S": self._scope.pk}, "sk": {"S": SK_BACKOFF}},
                 ConditionExpression="#u = :u",
                 ExpressionAttributeNames={"#u": "until"},
                 ExpressionAttributeValues={":u": {"N": repr(ended.until)}},
@@ -226,6 +228,6 @@ class HueCache:
 
     def _put(self, attrs: dict[str, Any]) -> None:
         try:
-            self._db.put_item(TableName=self._table, Item={"pk": {"S": HOME_PK}, **attrs})
+            self._db.put_item(TableName=self._table, Item={"pk": {"S": self._scope.pk}, **attrs})
         except (ClientError, BotoCoreError) as exc:
             logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})

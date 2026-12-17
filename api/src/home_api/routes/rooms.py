@@ -23,9 +23,9 @@ from home_api.importer import jobs, limits, outline, photos, rooms
 from home_api.importer.jobs import scan_or_404, start_job
 from home_api.importer.proposals import DEFAULT_CEILING_CM, MAX_COORD_CM
 from home_api.models import MAX_COORD, MAX_ROOM_CORNERS, RoomPhotoSource, RoomShotKind
-from home_api.routes.common import RequestBody, claims, json_response, parse_body
+from home_api.routes.common import RequestBody, home, json_response, parse_body
 from home_api.routes.importer import CeilingCm, RoomIn, require_ai
-from home_api.services import Services, get_services
+from home_api.services import Services
 
 router = APIGatewayHttpRouter()
 
@@ -106,9 +106,9 @@ class ReadRequest(RequestBody):
 
 
 def _room(room_id: str) -> Services:
-    claims(router)
+    svc = home(router)
     rooms.check_room_id(room_id)
-    return get_services()
+    return svc
 
 
 def _slot(slot_id: str) -> None:

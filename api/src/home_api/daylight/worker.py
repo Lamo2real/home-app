@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Protocol
 
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -20,10 +21,12 @@ from home_api.daylight import model
 from home_api.daylight.plan import Command, Lamp, decide, selected, step_due
 from home_api.daylight.store import State
 from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME
 from home_api.log import logger
 from home_api.models import Site
 from home_api.services import Services, get_services
 
+HOME_SECONDS = 40.0  # do not start another home with less left (one home sends for at most 25 s)
 DAILY_HUE_CALLS = 400  # the worker's own ceiling per UTC day (Hue allows the whole app 50 000)
 ARM_SECONDS = 240.0  # it must be dark enough on two runs at least this far apart before the evening starts
 
@@ -223,17 +226,31 @@ def _step(
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
     from home_api.daylight.hue_port import HueLampsPort
 
-    svc = get_services()
-    out = run_once(svc, lambda: HueLampsPort(svc))
-    logger.info(
-        "daylight run",
-        extra={
-            "phase": out.phase,
-            "level": round(out.level, 3),
-            "sent": out.sent,
-            "failed": out.failed,
-            "callsToday": out.calls,
-            **out.extra,
-        },
-    )
-    return {"ok": True, "phase": out.phase}
+    shared = get_services()
+    homes = shared.for_home(DEFAULT_HOME).daylight.homes()
+    phases: dict[str, str] = {}
+    for home in homes:
+        if context.get_remaining_time_in_millis() < HOME_SECONDS * 1000:
+            logger.warning("daylight ran out of time", extra={"homes": len(homes), "done": len(phases)})
+            break
+        svc = shared.for_home(home)
+        try:  # one home's trouble never stops the others
+            out = run_once(svc, partial(HueLampsPort, svc))
+        except Exception as exc:
+            logger.exception("daylight home failed", extra={"errorType": type(exc).__name__, "home": home})
+            phases[home] = "failed"
+            continue
+        phases[home] = out.phase
+        logger.info(
+            "daylight run",
+            extra={
+                "home": home,
+                "phase": out.phase,
+                "level": round(out.level, 3),
+                "sent": out.sent,
+                "failed": out.failed,
+                "callsToday": out.calls,
+                **out.extra,
+            },
+        )
+    return {"ok": True, "phase": phases.get(DEFAULT_HOME, "failed")}

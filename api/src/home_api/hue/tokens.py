@@ -1,4 +1,5 @@
-"""Hue tokens in Secrets Manager (`home-app/hue-tokens`), refreshed when under 1 hour remains.
+"""Hue tokens, one link per home, refreshed when under 1 hour remains. The default home's are in Secrets Manager
+(`home-app/hue-tokens`), a person's in the table (`TableTokens`).
 
 Stored JSON: {accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, appKey, bridgeId, linkedAt}.
 `refreshExpiresAt` is null: the v2 refresh token has no documented expiry (S1). Each refresh returns a
@@ -11,17 +12,22 @@ apart) and clears the link only when the stored refresh token is still the one H
 
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import httpx
 
 from home_api.clock import Clock, iso, parse_iso
 from home_api.errors import ApiError, not_linked
+from home_api.homes import Scope
 from home_api.hue import oauth
 from home_api.log import logger
 from home_api.secrets import SecretsStore
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
 
 REFRESH_MARGIN = 3600.0
 RACE_WAIT = 1.0  # time for another container's refresh to reach Secrets Manager before we give up on it
@@ -33,6 +39,38 @@ class Credentials:
     app_key: str
 
 
+class TokenStore(Protocol):
+    """Where one home's tokens are kept: Secrets Manager for the default home, the table for a person's."""
+
+    def get_json(self, secret_id: str, *, fresh: bool = False) -> dict[str, Any]: ...
+
+    def put_json(self, secret_id: str, value: dict[str, Any]) -> None: ...
+
+
+class TableTokens:
+    """A person's tokens: `HOME#<home>` / `HUELINK`, encrypted at rest like the rest of the table. One secret
+    per person would cost money each and need rights to create and delete secrets."""
+
+    def __init__(self, client: DynamoDBClient, table: str, home: str | None) -> None:
+        self._db = client
+        self._table = table
+        self._scope = Scope(home)
+
+    def _key(self) -> dict[str, Any]:
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": "HUELINK"}}
+
+    def get_json(self, secret_id: str, *, fresh: bool = False) -> dict[str, Any]:
+        item = self._db.get_item(TableName=self._table, Key=self._key(), ConsistentRead=True).get("Item")
+        value = json.loads(item["doc"]["S"]) if item else {}
+        return value if isinstance(value, dict) else {}
+
+    def put_json(self, secret_id: str, value: dict[str, Any]) -> None:
+        if not value:
+            self._db.delete_item(TableName=self._table, Key=self._key())
+            return
+        self._db.put_item(TableName=self._table, Item={**self._key(), "doc": {"S": json.dumps(value)}})
+
+
 class TokenManager:
     def __init__(
         self,
@@ -41,8 +79,10 @@ class TokenManager:
         tokens_secret_id: str,
         http: httpx.Client,
         clock: Clock,
+        store: TokenStore | None = None,
     ) -> None:
-        self._secrets = secrets
+        self._secrets = secrets  # the Hue app's client id and secret: one for everybody
+        self._store: TokenStore = store or secrets
         self._client_id = client_secret_id
         self._tokens_id = tokens_secret_id
         self._http = http
@@ -58,10 +98,10 @@ class TokenManager:
         return cfg
 
     def load(self, *, fresh: bool = False) -> dict[str, Any] | None:
-        tokens = self._secrets.get_json(self._tokens_id, fresh=fresh)
+        tokens = self._store.get_json(self._tokens_id, fresh=fresh)
         # `{}` is never served from the cache, so only a cached, half-filled value needs a second read.
         if tokens and not _complete(tokens) and not fresh:
-            tokens = self._secrets.get_json(self._tokens_id, fresh=True)
+            tokens = self._store.get_json(self._tokens_id, fresh=True)
         return tokens if _complete(tokens) else None
 
     def save_link(self, tokens: oauth.TokenSet, app_key: str) -> dict[str, Any]:
@@ -76,17 +116,17 @@ class TokenManager:
             "bridgeId": None,
             "linkedAt": iso(now),
         }
-        self._secrets.put_json(self._tokens_id, value)
+        self._store.put_json(self._tokens_id, value)
         return value
 
     def set_bridge_id(self, bridge_id: str) -> None:
         """Note the linked bridge's id (shown in Settings). Nothing to do once the link is gone again."""
         tokens = self.load()
         if tokens is not None:
-            self._secrets.put_json(self._tokens_id, {**tokens, "bridgeId": bridge_id})
+            self._store.put_json(self._tokens_id, {**tokens, "bridgeId": bridge_id})
 
     def clear(self) -> None:
-        self._secrets.put_json(self._tokens_id, {})
+        self._store.put_json(self._tokens_id, {})
 
     def credentials(self, *, force_refresh: bool = False, timeout: httpx.Timeout | None = None) -> Credentials:
         """`timeout` caps the token refresh, if one is needed (the command batch passes what is left of it)."""
@@ -133,7 +173,7 @@ class TokenManager:
                 "refreshToken": new.refresh_token,
                 "accessExpiresAt": iso(self._clock.now() + new.expires_in),
             }
-            self._secrets.put_json(self._tokens_id, value)
+            self._store.put_json(self._tokens_id, value)
             logger.info("hue token refreshed", extra={"accessExpiresAt": value["accessExpiresAt"]})
             return value
 

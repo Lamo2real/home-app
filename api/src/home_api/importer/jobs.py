@@ -79,7 +79,7 @@ def start_job(
         svc.lambdas.invoke(
             FunctionName=svc.settings.import_worker_function,
             InvocationType="Event",
-            Payload=json.dumps({"importJobId": job["id"]}).encode(),
+            Payload=json.dumps({"importJobId": job["id"], "home": svc.home}).encode(),
         )
     except Exception as exc:
         logger.warning("worker invoke failed", extra={"errorType": type(exc).__name__})

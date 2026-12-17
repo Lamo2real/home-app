@@ -27,7 +27,7 @@ from home_api.errors import ApiError
 from home_api.importer import limits, pairing, photos
 from home_api.importer.jobs import scan_or_404
 from home_api.importer.jpeg import has_metadata, jpeg_size
-from home_api.routes.common import RequestBody, json_body, parse_body
+from home_api.routes.common import RequestBody, check_active, json_body, parse_body
 from home_api.routes.pairing import MAX_SHOTS_PER_ROOM
 from home_api.services import Services, get_services
 
@@ -58,8 +58,9 @@ def _open() -> tuple[Services, pairing.Pairing, dict[str, Any]]:
     body = json_body(router)
     if not isinstance(body, dict):
         raise ApiError(400, "invalid_request", "A JSON object is required.")
-    svc = get_services()
-    return svc, svc.pairings.use(body.get("code")), body
+    found = get_services().pairings.use(body.get("code"))
+    check_active(found.home)  # a turned-off or removed person's phone stops too
+    return get_services().for_home(found.home), found, body
 
 
 def _check_place(p: pairing.Pairing, room: int, shot: int) -> None:

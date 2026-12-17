@@ -348,7 +348,11 @@ def test_plan_read_needs_the_upload(svc: Services, lambdas: FakeLambda) -> None:
     assert (job["status"], job["type"], job["result"]) == ("queued", "plan", None)
     inv = lambdas.invocations
     assert inv == [
-        {"FunctionName": "home-app-import", "InvocationType": "Event", "Payload": {"importJobId": job["id"]}}
+        {
+            "FunctionName": "home-app-import",
+            "InvocationType": "Event",
+            "Payload": {"importJobId": job["id"], "home": "default"},
+        }
     ]
 
 

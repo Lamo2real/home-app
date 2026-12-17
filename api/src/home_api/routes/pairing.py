@@ -28,8 +28,8 @@ from home_api.models import (
     RoomArchetype,
     RoomShotKind,
 )
-from home_api.routes.common import RequestBody, claims, json_response, parse_body
-from home_api.services import get_services
+from home_api.routes.common import RequestBody, home, json_response, parse_body
+from home_api.services import Services
 
 router = APIGatewayHttpRouter()
 
@@ -120,8 +120,7 @@ def stored_tour(req: PairingRequest) -> dict[str, Any]:
     }
 
 
-def _view(scan_id: str, p: pairing.Pairing) -> dict[str, Any]:
-    svc = get_services()
+def _view(svc: Services, scan_id: str, p: pairing.Pairing) -> dict[str, Any]:
     view = p.view(svc.clock.now())
     # Each photo with a short-lived link, so the computer shows it as it arrives.
     view["photos"] = [
@@ -132,30 +131,27 @@ def _view(scan_id: str, p: pairing.Pairing) -> dict[str, Any]:
 
 @router.post("/api/import/scans/<scan_id>/pairing")
 def create_pairing(scan_id: str) -> Response[str]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     scan_or_404(svc, scan_id)
     req = parse_body(router, PairingRequest)
     if not svc.imports.take(scan_id, "pairings", 1, pairing.PAIRINGS_PER_SCAN):
         raise ApiError(429, "pairing_limit", "That is a lot of codes for one scan. Use this computer's camera.")
     code, p = svc.pairings.create(scan_id, stored_tour(req))
-    return json_response(201, {"pairing": {"code": code, **_view(scan_id, p)}})
+    return json_response(201, {"pairing": {"code": code, **_view(svc, scan_id, p)}})
 
 
 @router.get("/api/import/scans/<scan_id>/pairing")
 def get_pairing(scan_id: str) -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     scan_or_404(svc, scan_id)
     p = svc.pairings.for_scan(scan_id)
     if p is None:
         raise ApiError(404, "no_pairing", "There is no phone code for this scan.")
-    return {"pairing": _view(scan_id, p), "now": iso(svc.clock.now())}
+    return {"pairing": _view(svc, scan_id, p), "now": iso(svc.clock.now())}
 
 
 @router.delete("/api/import/scans/<scan_id>/pairing")
 def delete_pairing(scan_id: str) -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     check_scan_id(scan_id)  # no look-up: stopping is safe to repeat, also after the scan has expired
     return {"stopped": svc.pairings.revoke(scan_id)}

@@ -1,6 +1,6 @@
 """Daylight settings and the evening's memory in DynamoDB (docs/DAYLIGHT.md "How it runs").
 
-Items under `HOME#default`:
+Items under the home's `HOME#<home>`:
 - `DAYLIGHT`        DaylightSettings as JSON in `doc`
 - `DAYLIGHT#STATE`  the worker's memory as JSON in `doc`, and `lease` (epoch seconds): a run holds it while it acts
 """
@@ -16,14 +16,17 @@ from pydantic import ValidationError
 
 from home_api.clock import Clock
 from home_api.daylight.plan import Memory
+from home_api.homes import DEFAULT_HOME, Scope
 from home_api.models import DaylightSettings
-from home_api.store import HOME_PK, failed_condition
+from home_api.store import failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
 
 SK_SETTINGS = "DAYLIGHT"
 SK_STATE = "DAYLIGHT#STATE"
+# The homes besides the default one with "follow the daylight" on: what the worker visits.
+HOMES_KEY = {"pk": {"S": "DAYLIGHTHOMES"}, "sk": {"S": "INDEX"}}
 LEASE_SECONDS = 90.0  # longer than a run (Lambda timeout 60 s)
 
 
@@ -97,13 +100,14 @@ class State:
 
 
 class DaylightStore:
-    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
         self._table = table
         self._clock = clock
+        self._scope = Scope(home)
 
     def _key(self, sk: str) -> dict[str, Any]:
-        return {"pk": {"S": HOME_PK}, "sk": {"S": sk}}
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": sk}}
 
     # ---- settings -------------------------------------------------------------------------------------
     def get_settings(self) -> DaylightSettings:
@@ -119,6 +123,24 @@ class DaylightStore:
         self._db.put_item(
             TableName=self._table,
             Item={**self._key(SK_SETTINGS), "doc": {"S": json.dumps(settings.out(), separators=(",", ":"))}},
+        )
+        self.register(settings.enabled)
+
+    # ---- which homes the worker visits ------------------------------------------------------------------
+    def homes(self) -> list[str]:
+        item = self._db.get_item(TableName=self._table, Key=HOMES_KEY, ConsistentRead=True).get("Item")
+        others = item.get("homes", {}).get("SS", []) if item else []
+        return [DEFAULT_HOME, *sorted(others)]
+
+    def register(self, enabled: bool) -> None:
+        """Add or remove this home from the worker's round (the default home is always on it)."""
+        if self._scope.home == DEFAULT_HOME:
+            return
+        self._db.update_item(
+            TableName=self._table,
+            Key=HOMES_KEY,
+            UpdateExpression=f"{'ADD' if enabled else 'DELETE'} homes :h",
+            ExpressionAttributeValues={":h": {"SS": [self._scope.home]}},
         )
 
     # ---- the evening's memory -------------------------------------------------------------------------

@@ -771,3 +771,41 @@ dot. The lock is given up for the session (`supported` false) only when the brow
 throws, or a request made in a known click or key is refused or not answered within 1.5 s, before any lock was granted
 this session; other refusals leave the mouse free and the next click asks again. `leaveWalk()` and `dispose()` let go
 of the lock. Touch and pen are unchanged.
+
+## v1.16 (2026-12-17) — people: more than one home
+
+Spec: `docs/PEOPLE.md`. The owner adds people; there is no self sign-up.
+
+**Whose home.** Every stored thing belongs to a home. An account in the Cognito group `owner` or `household` uses the
+first home (everything stored before v1.16, unmoved). Every other account has its own home, keyed by its `sub`:
+its own layout, scenes, Hue link, daylight settings, import scans, photos and floor-plan underlay. No route takes a
+home from the request, so another home's ids answer as ids that do not exist (404, or nothing to delete). This
+changes §7's "one home" and the storage keys of v1.3 and later for new homes only.
+
+**Types** (`shared/contract.ts`, mirrored in `models.py`): `MeResponse.user.owner`, `Person`, `PeopleResponse`,
+`PersonResponse`.
+
+**HTTP API (§7), added.** All need a signed-in account in the group `owner`; anyone else gets 403 `not_owner`.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/users` | – | `{ people: Person[] }`, owner first, then by name |
+| POST | `/api/users` | `{ name, email }` | 201 `{ person }`; Cognito emails the invite |
+| PUT | `/api/users/{id}` | `{ name?, email? }` | `{ person }`; a new email for an invited person sends a new invite |
+| POST | `/api/users/{id}/invite` | – | `{ person }`; a new temporary password by email |
+| PUT | `/api/users/{id}/active` | `{ active }` | `{ person }`; off takes effect on their next request |
+| DELETE | `/api/users/{id}` | – | `{ ok: true }`; their home, photos and Hue link go too |
+
+`name`: 1 to 60 characters, no `<`, `>` or control characters. `email` is kept in lower case, at most 128 characters.
+
+New error codes: `not_owner` (403), `owner_protected` (403: the owner can't be turned off, deleted or given a new
+email), `account_off` (401, on **any** signed-in route: this account was turned off or deleted), `no_person` (404),
+`email_taken` (409), `already_active` (409), `person_off` (409), `email_limit` and `too_busy` (429),
+`email_not_sent` and `accounts_unavailable` (502).
+
+**Hue linking.** For an account with its own home, `GET /api/hue/authorize` also sets the cookie `lumen_hue`, and
+the callback finishes only in the browser that carries it (otherwise `?hue=error&reason=invalid_state`). This stops
+one person sending another a sign-in link that would put the other's bridge into the sender's home.
+
+**Email.** A Cognito custom-message trigger writes the invite and the forgotten-password email. The invite links to
+`<app>/?invite=1#email=<address>`; the password is never in a link.

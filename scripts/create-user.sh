@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Invite a household member: AWS_PROFILE=awslab scripts/create-user.sh anna@example.com
-# Cognito emails them a temporary password; they choose their own at first sign-in (in the app).
+# Invite a household member, who shares the owner's home: AWS_PROFILE=awslab scripts/create-user.sh anna@example.com
+# (Someone who should have their own home: Settings → People in the app.) Cognito emails a temporary password; they choose their own at first sign-in (in the app).
 # Uses only the AWS CLI (which asks for the MFA code itself), never Terraform state. Override the
 # lookups with USER_POOL_ID, or USER_POOL_NAME (default home-app, infra var.name).
 set -euo pipefail
@@ -24,13 +24,21 @@ if [[ -z "$POOL_ID" || "$POOL_ID" == "None" ]]; then
   exit 1
 fi
 
+# Our own temporary password, never printed: Cognito's random symbols can break the HTML invite email.
+TEMP="Lumen-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')-7a"
+
 aws cognito-idp admin-create-user \
   --region "$REGION" \
   --user-pool-id "$POOL_ID" \
   --username "$EMAIL" \
   --user-attributes Name=email,Value="$EMAIL" Name=email_verified,Value=true \
+  --temporary-password "$TEMP" \
   --desired-delivery-mediums EMAIL \
   --query 'User.{username:Username,status:UserStatus}' --output table
+
+aws cognito-idp admin-add-user-to-group \
+  --region "$REGION" --user-pool-id "$POOL_ID" --group-name household --username "$EMAIL" ||
+  echo "Not added to the household (run scripts/enable-people.sh first): they would get their own home." >&2
 
 DOMAIN="$(aws cloudfront list-distributions \
   --query "DistributionList.Items[?Comment=='$NAME'].DomainName | [0]" --output text 2>/dev/null || true)"

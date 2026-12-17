@@ -434,14 +434,29 @@ run "boundary_invariants" {
   assert {
     condition = alltrue([
       for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
-      flatten([st.Action]) == ["cognito-idp:AdminGetUser"] && try(st.Condition.StringEquals["aws:ResourceTag/app"] == "home-app", false)
+      try(st.Condition.StringEquals["aws:ResourceTag/app"] == "home-app", false) && alltrue([
+        for a in flatten([st.Action]) : contains([
+          "cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser", "cognito-idp:AdminUpdateUserAttributes",
+          "cognito-idp:AdminDeleteUser", "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser",
+          "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminListGroupsForUser", "cognito-idp:ListUsers",
+          "cognito-idp:ListUsersInGroup",
+        ], a)
+      ])
       if st.Effect == "Allow" && strcontains(jsonencode(st.Action), "cognito-idp:")
-    ]) && !strcontains(aws_iam_policy.svc_boundary.policy, "ListUsers")
-    error_message = "Service roles look up one user at a time, and only in pools tagged app=home-app"
+    ])
+    error_message = "Service roles manage people (no groups, passwords or pool settings), only in pools tagged app=home-app"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
+      st.Effect == "Deny" && st.Resource == "*" && contains(flatten([st.Action]), "cognito-idp:Admin*") && contains(flatten([st.Action]), "cognito-idp:ListUsers*") &&
+      try(st.Condition.ArnNotLike["lambda:SourceFunctionArn"] == "arn:aws:lambda:eu-north-1:123456789012:function:home-app-*", false)
+    ])
+    error_message = "Managing people only from code in a home-app-* function"
   }
   assert {
     condition = alltrue([
-      for a in ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "cognito-idp:AdminGetUser", "lambda:InvokeFunction", "s3:GetObject", "s3:PutObject"] :
+      for a in ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "lambda:InvokeFunction", "s3:GetObject", "s3:PutObject"] :
       anytrue([
         for st in jsondecode(aws_iam_policy.svc_boundary.policy).Statement :
         st.Effect == "Deny" && st.Resource == "*" && contains(flatten([st.Action]), a) &&

@@ -190,9 +190,22 @@ export type SkyResponse = {
 export type ApiError = { error: { code: string; message: string } };
 
 export type MeResponse = {
-  user: { sub: string; email?: string };
+  user: { sub: string; email?: string; owner?: boolean }; // v1.16: owner = may open Settings → People
   hue: { linked: boolean; bridgeId?: string; linkedAt?: string; clientConfigured: boolean };
 };
+
+/** v1.16. One account, as Settings → People shows it (docs/PEOPLE.md). `id` is the Cognito username. */
+export type Person = {
+  id: string;
+  name: string; // '' for an account made before v1.16
+  email: string;
+  status: 'invited' | 'active' | 'off'; // invited: has not signed in yet
+  role: 'owner' | 'household' | 'member'; // owner and household share the first home; a member has their own
+  you: boolean;
+  createdAt: string | null;
+};
+export type PeopleResponse = { people: Person[] };
+export type PersonResponse = { person: Person };
 
 export type RuntimeConfig = {
   apiBase: string;

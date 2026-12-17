@@ -255,6 +255,18 @@ resource "aws_iam_policy" "svc_boundary" {
         Condition = { StringEquals = local.app_tag }
       },
       {
+        # Settings → People (docs/PEOPLE.md): the owner adds and looks after people, in Lumen's own pools.
+        Sid    = "PeopleAdmin"
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:AdminCreateUser", "cognito-idp:AdminUpdateUserAttributes", "cognito-idp:AdminDeleteUser",
+          "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminUserGlobalSignOut",
+          "cognito-idp:AdminListGroupsForUser", "cognito-idp:ListUsers", "cognito-idp:ListUsersInGroup",
+        ]
+        Resource  = "arn:aws:cognito-idp:${local.region_arn}:userpool/*"
+        Condition = { StringEquals = local.app_tag }
+      },
+      {
         Sid      = "Objects"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
@@ -303,7 +315,7 @@ resource "aws_iam_policy" "svc_boundary" {
           "secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "dynamodb:GetItem",
           "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:PutItem", "dynamodb:UpdateItem",
           "dynamodb:DeleteItem", "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
-          "cognito-idp:AdminGetUser", "lambda:InvokeFunction",
+          "cognito-idp:Admin*", "cognito-idp:ListUsers*", "lambda:InvokeFunction",
         ]
         Resource  = "*"
         Condition = local.from_app_function
@@ -657,7 +669,7 @@ resource "aws_iam_policy" "deploy_guardrails" {
         Effect    = "Deny"
         Action    = ["lambda:AddPermission"]
         Resource  = "*"
-        Condition = { StringNotEquals = { "lambda:Principal" = ["apigateway.amazonaws.com", "events.amazonaws.com", "sns.amazonaws.com", "s3.amazonaws.com"] } }
+        Condition = { StringNotEquals = { "lambda:Principal" = ["apigateway.amazonaws.com", "events.amazonaws.com", "sns.amazonaws.com", "s3.amazonaws.com", "cognito-idp.amazonaws.com"] } }
       },
       {
         # No bucket but the site may be opened to anyone else (public or another account), or copied out.

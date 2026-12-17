@@ -18,9 +18,9 @@ from home_api.errors import ApiError
 from home_api.importer import windows
 from home_api.importer.jobs import scan_or_404
 from home_api.models import AllWindowViewsOut, WindowViewAngle, WindowViewsOut, WindowViewTime
-from home_api.routes.common import RequestBody, claims, parse_body
+from home_api.routes.common import RequestBody, home, parse_body
 from home_api.routes.rooms import PhotoId, ScanId
-from home_api.services import Services, get_services
+from home_api.services import Services
 
 router = APIGatewayHttpRouter()
 
@@ -31,9 +31,9 @@ class KeepViewRequest(RequestBody):
 
 
 def _window(window_id: str) -> Services:
-    claims(router)
+    svc = home(router)
     windows.check_window_id(window_id)
-    return get_services()
+    return svc
 
 
 def _slot(time: str, angle: str) -> tuple[WindowViewTime, WindowViewAngle]:
@@ -44,8 +44,7 @@ def _slot(time: str, angle: str) -> tuple[WindowViewTime, WindowViewAngle]:
 
 @router.get("/api/import/windows")
 def get_windows() -> AllWindowViewsOut:
-    claims(router)
-    return windows.every_window(get_services())
+    return windows.every_window(home(router))
 
 
 @router.put("/api/import/windows/<window_id>/views/<time>/<angle>")

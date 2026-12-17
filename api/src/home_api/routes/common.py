@@ -13,6 +13,8 @@ from pydantic.alias_generators import to_camel
 from pydantic_core import ErrorDetails
 
 from home_api.errors import ApiError
+from home_api.homes import OWNER_GROUP, groups_of, home_of
+from home_api.services import Services, get_services
 
 
 class RequestBody(BaseModel):
@@ -36,6 +38,31 @@ def claims(router: APIGatewayHttpRouter) -> dict[str, Any]:
         # API Gateway's JWT authorizer guards these routes; this only trips if it is misconfigured.
         raise ApiError(401, "unauthorized", "Sign in first.")
     return dict(claim)
+
+
+def check_active(sub: str) -> None:
+    """A person who was turned off or removed stops at once, though their token is good for minutes more."""
+    if get_services().accounts.blocked(sub):
+        raise ApiError(401, "account_off", "This account is turned off.")
+
+
+def home(router: APIGatewayHttpRouter) -> Services:
+    """The services for the signed-in user's own home. Every route that touches a home starts here."""
+    claim = claims(router)
+    check_active(str(claim["sub"]))
+    try:
+        return get_services().for_home(home_of(claim))
+    except ValueError as exc:
+        raise ApiError(401, "unauthorized", "Sign in first.") from exc
+
+
+def require_owner(router: APIGatewayHttpRouter) -> dict[str, Any]:
+    """The claims of the owner; anyone else gets 403. Checked here, whatever the app shows."""
+    claim = claims(router)
+    if OWNER_GROUP not in groups_of(claim):
+        raise ApiError(403, "not_owner", "Only the owner can do this.")
+    check_active(str(claim["sub"]))
+    return claim
 
 
 def json_body(router: APIGatewayHttpRouter) -> Any:

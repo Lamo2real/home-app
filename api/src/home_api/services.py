@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import boto3
 import httpx
 from botocore.config import Config
 
+from home_api.accounts import Accounts
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
 from home_api.daylight.store import DaylightStore
+from home_api.directory_admin import AdminDirectory
+from home_api.homes import DEFAULT_HOME, check_home
 from home_api.hue.cache import HueCache
 from home_api.hue.client import HUE_TIMEOUT, HueClient
-from home_api.hue.tokens import TokenManager
+from home_api.hue.tokens import TableTokens, TokenManager
 from home_api.importer.pairing import PairingStore
 from home_api.importer.photos import PhotoBucket
 from home_api.importer.store import ImportStore
@@ -24,6 +27,7 @@ from home_api.store import Store
 from home_api.users import UserDirectory
 
 if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
     from mypy_boto3_lambda import LambdaClient
 
 USER_AGENT = "home-app/1 (+aws-lambda)"
@@ -46,6 +50,40 @@ class Services:
     photos: PhotoBucket
     lambdas: LambdaClient
     daylight: DaylightStore
+    ddb: DynamoDBClient
+    accounts: Accounts
+    admin: AdminDirectory
+    home: str | None = None  # None: the shared services; the home's stores refuse to work (homes.Scope)
+    _homes: dict[str, Services] = field(default_factory=dict, repr=False)
+
+    def for_home(self, home: str) -> Services:
+        """These services for one home. Kept per warm container, so its Hue cache is remembered."""
+        scoped = self._homes.get(home)
+        if scoped is None:
+            check_home(home)
+            table, clock = self.settings.table_name, self.clock
+            tokens = TokenManager(
+                self.secrets,
+                self.settings.hue_client_secret_id,
+                self.settings.hue_tokens_secret_id,
+                self.http,
+                clock,
+                store=None if home == DEFAULT_HOME else TableTokens(self.ddb, table, home),
+            )
+            scoped = replace(
+                self,
+                home=home,
+                store=Store(self.ddb, table, clock, home),
+                tokens=tokens,
+                hue=HueClient(self.http, tokens, clock),
+                hue_cache=HueCache(self.ddb, table, clock, home),
+                imports=ImportStore(self.ddb, table, clock, home),
+                pairings=PairingStore(self.ddb, table, clock, home),
+                photos=self.photos.for_home(home),
+                daylight=DaylightStore(self.ddb, table, clock, home),
+            )
+            self._homes[home] = scoped
+        return scoped
 
 
 def build_services(
@@ -79,6 +117,7 @@ def build_services(
     )
     secrets = SecretsStore(boto3.client("secretsmanager", region_name=region), clock)
     tokens = TokenManager(secrets, settings.hue_client_secret_id, settings.hue_tokens_secret_id, http, clock)
+    idp = boto3.client("cognito-idp", region_name=region) if settings.user_pool_id else None
     return Services(
         settings=settings,
         clock=clock,
@@ -88,16 +127,16 @@ def build_services(
         hue=HueClient(http, tokens, clock),
         hue_cache=HueCache(ddb, settings.table_name, clock),
         http=http,
-        users=UserDirectory(
-            boto3.client("cognito-idp", region_name=region) if settings.user_pool_id else None,
-            settings.user_pool_id,
-        ),
+        users=UserDirectory(idp, settings.user_pool_id),
         sky=SkyService(sky_http, store, clock),
         imports=ImportStore(ddb, settings.table_name, clock),
         pairings=PairingStore(ddb, settings.table_name, clock),
         photos=PhotoBucket(s3, settings.import_bucket),
         lambdas=boto3.client("lambda", region_name=region),
         daylight=DaylightStore(ddb, settings.table_name, clock),
+        ddb=ddb,
+        accounts=Accounts(ddb, settings.table_name, clock),
+        admin=AdminDirectory(idp, settings.user_pool_id),
     )
 
 

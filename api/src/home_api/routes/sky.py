@@ -9,8 +9,7 @@ from pydantic import ValidationError
 
 from home_api.errors import ApiError
 from home_api.models import Site
-from home_api.routes.common import claims
-from home_api.services import get_services
+from home_api.routes.common import home
 
 router = APIGatewayHttpRouter()
 
@@ -18,8 +17,7 @@ router = APIGatewayHttpRouter()
 @router.get("/api/sky")
 def get_sky() -> dict[str, Any]:
     """docs/LIVE-SUN.md "Weather": current cloud cover and sunlight over the stored layout's site."""
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     layout = svc.store.get_layout()
     raw = layout.get("site") if layout else None
     try:

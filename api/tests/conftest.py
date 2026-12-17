@@ -155,7 +155,7 @@ def svc(
     )
     services.lambdas = lambdas  # type: ignore[assignment]  # only `invoke` is used
     set_services(services)
-    yield services
+    yield services.for_home("default")  # the owner's home, as the routes see it for USER
     set_services(None)
 
 
@@ -219,7 +219,12 @@ def event(
     return ev
 
 
-USER = {"sub": "11111111-2222-4333-8444-555555555555", "username": "11111111-2222-4333-8444-555555555555"}
+# The owner: in the `owner` group, so their home is the one Lumen had before it had people.
+USER = {
+    "sub": "11111111-2222-4333-8444-555555555555",
+    "username": "11111111-2222-4333-8444-555555555555",
+    "cognito:groups": "[owner]",
+}
 
 
 class Ctx:

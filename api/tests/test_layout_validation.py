@@ -22,7 +22,7 @@ from home_api.models import (
     MAX_WALLS,
 )
 from home_api.services import Services
-from home_api.store import HOME_PK, MAX_LAYOUT_STORED_BYTES
+from home_api.store import MAX_LAYOUT_STORED_BYTES
 from tests.conftest import TABLE, USER, call, event
 
 DEMO_LAYOUT = Path(__file__).resolve().parents[2] / "web" / "src" / "engine" / "demo-layout.json"
@@ -316,7 +316,7 @@ def test_layout_stored_as_plain_json_still_loads(svc: Services, aws: dict[str, A
     aws["ddb"].put_item(
         TableName=TABLE,
         Item={
-            "pk": {"S": HOME_PK},
+            "pk": {"S": "HOME#default"},
             "sk": {"S": "LAYOUT"},
             "version": {"N": "4"},
             "doc": {"S": json.dumps({**legacy, "version": 4})},
@@ -326,7 +326,7 @@ def test_layout_stored_as_plain_json_still_loads(svc: Services, aws: dict[str, A
     assert (status, got) == (200, {**legacy, "version": 4})
     status, saved = put({**legacy, "version": 4})
     assert (status, saved["version"]) == (200, 5)
-    item = aws["ddb"].get_item(TableName=TABLE, Key={"pk": {"S": HOME_PK}, "sk": {"S": "LAYOUT"}})["Item"]
+    item = aws["ddb"].get_item(TableName=TABLE, Key={"pk": {"S": "HOME#default"}, "sk": {"S": "LAYOUT"}})["Item"]
     assert "doc" not in item
     assert json.loads(zlib.decompress(item["docz"]["B"])) == saved
 
