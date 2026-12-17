@@ -282,3 +282,36 @@ export function roomPhotoStore(bucket: string) {
     },
   };
 }
+
+/**
+ * Stands in for the browser's mouse lock (docs/WALK.md "Moving") on the next page load; the `noPointerLock` fixture
+ * (test.ts) removes the real one, so a spec that tests the lock calls this first, then opens the page.
+ * - 'grant': requestPointerLock locks at once, exitPointerLock frees, and `__browserFrees()` lets go the way the
+ *   browser does on Esc or another window.
+ * - 'refuse': every ask is refused (a rejected promise, as for no user gesture).
+ * - 'silent': an ask neither grants nor refuses.
+ * `window.__asked` counts the asks.
+ */
+export async function stubPointerLock(page: Page, how: 'grant' | 'refuse' | 'silent') {
+  await page.addInitScript((mode) => {
+    const w = window as unknown as { __lumenLockStub: boolean; __asked: number; __browserFrees: () => void };
+    w.__lumenLockStub = true;
+    w.__asked = 0;
+    let locked: Element | null = null;
+    const changed = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+    Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => locked });
+    Element.prototype.requestPointerLock = function (this: Element) {
+      w.__asked++;
+      if (mode === 'refuse') return Promise.reject(new DOMException('No user gesture.', 'NotAllowedError'));
+      if (mode === 'silent') return undefined as never;
+      locked = this;
+      changed();
+      return Promise.resolve();
+    };
+    Document.prototype.exitPointerLock = function () { if (!locked) return; locked = null; changed(); };
+    w.__browserFrees = () => {
+      locked = null;
+      document.dispatchEvent(new Event('pointerlockchange'));
+    };
+  }, how);
+}

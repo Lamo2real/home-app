@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, settled, SHOTS } from './helpers';
+import { isPhone, settled, SHOTS, stubPointerLock } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game,
 // switch lamps from where you stand, and leave. Demo home: nothing reaches Hue.
@@ -73,36 +73,20 @@ async function middle(page: Page) {
   return { x: host.x + host.width / 2, y: host.y + host.height / 2, host };
 }
 
-/** Opens the demo again with `script` run first in the page (before the app starts). */
-async function reopenWith(page: Page, script: () => void) {
-  await page.addInitScript(script);
+/** Opens the demo again (after a `stubPointerLock` or an init script of the test's own, which run first). */
+async function reopen(page: Page) {
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 }
 
-/** A browser that won't lock the mouse (as some desktop app views): the hover look with the edge bands. */
-async function withoutLock(page: Page) {
-  await reopenWith(page, () => { delete (Element.prototype as Partial<Element>).requestPointerLock; });
-}
-
 /**
- * A browser that locks the mouse. Headless browsers refuse pointer lock (the page has no real focus), so it is
- * stood in for: requestPointerLock locks at once, exitPointerLock frees, and `__browserFrees()` lets go the way
- * the browser does on Esc or another window. Moves are sent with movementX and movementY (`lockedMove`).
+ * A browser that locks the mouse, stood in for (helpers.ts): no spec leans on the real lock, which headless browsers
+ * grant or refuse as they like (test.ts). Moves are sent with movementX and movementY (`lockedMove`).
  */
 async function withLock(page: Page) {
-  await reopenWith(page, () => {
-    let locked: Element | null = null;
-    const changed = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
-    Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => locked });
-    Element.prototype.requestPointerLock = function (this: Element) { locked = this; changed(); return Promise.resolve(); };
-    Document.prototype.exitPointerLock = function () { if (!locked) return; locked = null; changed(); };
-    (window as unknown as { __browserFrees: () => void }).__browserFrees = () => {
-      locked = null;
-      document.dispatchEvent(new Event('pointerlockchange'));
-    };
-  });
+  await stubPointerLock(page, 'grant');
+  await reopen(page);
 }
 const locked = (page: Page) => page.evaluate(() => document.pointerLockElement === document.querySelector('.stage canvas'));
 async function lockedMove(page: Page, dx: number, dy: number, buttons = 0) {
@@ -298,7 +282,7 @@ test('the welcome card steps aside while you walk, and comes back when you leave
 
 test('where the mouse can\'t be locked, a computer looks round by just moving it; near an edge it keeps turning; off the view it stops', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
-  await withoutLock(page);
+  // Every spec starts without a lock (test.ts), as such a browser.
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.supported)).toBe(false);
   await settled(page);
@@ -390,20 +374,13 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   await expect(page.locator('.walk-room')).toBeVisible(); // still walking
 });
 
-test('a computer walking in locks the mouse when the browser lets it, and otherwise looks round as the mouse moves', async ({ page }, info) => {
+test('a computer walking in where the mouse can\'t be locked falls back cleanly: the hover look, today\'s words, no note', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   await settled(page);
-  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);
   const mouse = await page.evaluate(() => window.__lumen!.house!.walkMouse);
-  if (mouse.locked) {
-    // A browser that grants it: the view has the mouse.
-    expect(await locked(page)).toBe(true);
-    return;
-  }
-  // Headless browsers refuse the lock: the walk goes on with the hover look, with today's words and no note.
-  expect(mouse.supported).toBe(false);
+  expect(mouse).toEqual({ locked: false, supported: false, asking: false });
   expect(await locked(page)).toBe(false);
   await expect(page.locator('.walk-free')).toHaveCount(0);
   const help = page.getByRole('button', { name: 'How to walk around' });
@@ -422,6 +399,11 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   await expect.poll(() => locked(page)).toBe(true); // walking in from the click locks it at once
+  // A browser may say the lock changed while the view still holds it: that is no new grant, and the mouse stays.
+  await page.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')));
+  await page.waitForTimeout(100);
+  expect(await locked(page)).toBe(true);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: true, supported: true, asking: false });
   await settled(page);
   const help = page.getByRole('button', { name: 'How to walk around' });
   if (await help.isVisible()) await help.click();
@@ -511,10 +493,8 @@ async function hoverTurns(page: Page) {
 
 test('a browser that never answers the lock (neither grants nor refuses it) falls back to the hover look', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
-  await reopenWith(page, () => {
-    (window as unknown as { __asked: number }).__asked = 0;
-    Element.prototype.requestPointerLock = function () { (window as unknown as { __asked: number }).__asked++; } as never;
-  });
+  await stubPointerLock(page, 'silent');
+  await reopen(page);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
@@ -526,15 +506,10 @@ test('a browser that never answers the lock (neither grants nor refuses it) fall
 
 test('a refusal of a lock asked for outside a known click does not give up the lock; a click\'s refusal does', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
-  await reopenWith(page, () => {
-    // No way to tell a click is under way: the walk-in ask is a guess, and its refusal proves nothing.
-    delete (Navigator.prototype as Partial<Navigator>).userActivation;
-    (window as unknown as { __asked: number }).__asked = 0;
-    Element.prototype.requestPointerLock = function () {
-      (window as unknown as { __asked: number }).__asked++;
-      return Promise.reject(new DOMException('No user gesture.', 'NotAllowedError'));
-    };
-  });
+  // No way to tell a click is under way: the walk-in ask is a guess, and its refusal proves nothing.
+  await page.addInitScript(() => { delete (Navigator.prototype as Partial<Navigator>).userActivation; });
+  await stubPointerLock(page, 'refuse');
+  await reopen(page);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);

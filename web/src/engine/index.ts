@@ -951,8 +951,13 @@ export async function createHouse(
     try { document.exitPointerLock(); } catch { /* already free */ }
   }
 
+  /** Whether the last pointerlockchange left the view holding the mouse: a repeated change while it does is no new grant. */
+  let lockHeld = false;
   const onLockChange = () => {
     const mine = document.pointerLockElement === canvas;
+    const was = lockHeld;
+    lockHeld = mine;
+    if (mine && was) { emitMouse(); return; } // still ours (a browser may say so twice): nothing to do
     if (mine) {
       const wanted = lockAsking;
       lockAsking = false;
