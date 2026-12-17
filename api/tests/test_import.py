@@ -825,9 +825,12 @@ def _strict_ok(schema: dict[str, Any], path: str = "$") -> None:
         assert banned not in schema, f"{path}: {banned}"
 
 
-def test_tool_schemas_are_strict() -> None:
+def test_tool_schemas_keep_the_strict_shape() -> None:
+    # The plan tool is strict. The room tool is not: Bedrock refuses its strict grammar as too large (2026-12-17),
+    # so a strict room tool would fail every room read with a 400 before any photo is read.
+    assert proposals.PLAN_TOOL["strict"] is True
+    assert proposals.ROOM_TOOL["strict"] is False
     for tool in (proposals.PLAN_TOOL, proposals.ROOM_TOOL):
-        assert tool["strict"] is True
         _strict_ok(tool["input_schema"])
     kinds = proposals.ROOM_TOOL["input_schema"]["properties"]["lamps"]["items"]["properties"]["kind"]["enum"]
     assert len(kinds) == 11
@@ -1117,7 +1120,7 @@ def test_room_check_features_are_clamped_and_mapped_to_the_plan() -> None:
     assert len(_check(_raw_room(features=many))[0]["features"]) == proposals.MAX_FEATURES == 12
 
 
-def test_room_tool_schema_has_the_check_and_stays_strict() -> None:
+def test_room_tool_schema_has_the_check_and_keeps_the_strict_shape() -> None:
     props = proposals.ROOM_TOOL["input_schema"]["properties"]
     for key in ("confidence", "missing", "walls", "corners", "features"):
         assert key in props and key in proposals.ROOM_TOOL["input_schema"]["required"]
