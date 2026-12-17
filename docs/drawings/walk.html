@@ -58,9 +58,9 @@
 
 <div class="tb">
   <div class="tb-row tb-id">
-    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look edge bands, the wall sheet</div></div>
+    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look (the mouse locked to the view; edge bands where it can't be), the wall sheet</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WK-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · 2026-12-16</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">C · 2026-12-17</div></div>
     <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
@@ -78,6 +78,7 @@
       <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
       <li>Behaviour and words: docs/WALK.md "Moving", "Motion", "Words" and "Fix a wall from inside". Every touch target ≥ T1 48.</li>
       <li>Rev B: mouse look with no button held, edge bands (sheet 2, view A); the wall sheet (sheet 2, views B and C).</li>
+      <li>Rev C (2026-12-17): on a computer the mouse is locked to the view while walking: the arrow hides, the centre dot is the pointer, every move turns by LD, a click acts under the dot, Esc frees the mouse and Esc again leaves (sheet 2, view A0). The edge bands of view A are now the fallback, where the browser won't lock it.</li>
     </ol>
   </div></div>
   <div class="tb-row tb-vars">
@@ -497,7 +498,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
 begin('s2');
 // ---- A: the computer view, edge bands
 {
-  title(30, 44, 'A · Mouse look (computer)', 'Fine pointer · no button held · the arrow stays: no pointer lock');
+  title(30, 44, 'A · Mouse look where it can\'t be locked (computer)', 'Fallback · fine pointer · no button held · the arrow stays');
   const x = 60, y = 100, W = 560, H = 340, eb = 0.12 * W, ebh = Math.max(48 * 0.6, 0.12 * H);
   rect(x, y, W, H, 0, 'objf');
   hatch(x, y, eb, H); hatch(x + W - eb, y, eb, H);
@@ -522,6 +523,17 @@ begin('s2');
   txt(gx - 6, gy - gh + 4, 'ET', 'dt', { 'text-anchor': 'end' }); txt(gx - 6, gy + 4, '0', 'dt', { 'text-anchor': 'end' });
   dimH(gx, gx + gw * 0.4, gy + 18, gy, gy, 'EB', { below: true });
   txt(gx, gy + 48, 'EDGE', 'sl'); txt(gx + gw, gy + 48, 'MIDDLE', 'sl', { 'text-anchor': 'end' });
+  // A0: the default on a computer, the mouse locked to the view
+  title(30, 905, 'A0 · Mouse locked (computer, the default)', 'Pointer Lock · the arrow hides · the centre dot is the pointer');
+  [
+    'WALK IN FROM A MOUSE CLICK OR A KEY: LOCKED AT ONCE · A FINGER OR A PEN: NEVER',
+    'EVERY MOVE: TURN BY DX·LD, PITCH BY DY·LD · STOPS AT ±80° · NEVER RUNS OUT',
+    'ONE MOVE OVER LS: DROPPED · EDGE BANDS: NOTHING',
+    'LEFT CLICK: WHAT IS UNDER THE DOT · LAMP SWITCHES, WALL / WINDOW OPENS',
+    'SHEET OR CARD OPENS: THE MOUSE IS LET GO, THE ARROW IS BACK',
+    'ESC: FREES THE MOUSE · ESC AGAIN (FREE): LEAVES · ESC WITHIN EG OF A RELEASE: NOTHING',
+    'FREE: MOVING TURNS NOTHING · NOTE "CLICK THE VIEW" · A CLICK ONLY LOCKS',
+  ].forEach((l, i) => txt(30, 945 + i * 16, l, 'sl'));
 }
 // ---- B: the wall sheet, computer
 {
@@ -570,8 +582,10 @@ begin('s2');
 {
   let y = 700; const x = 820;
   y = table(x, y, 'Mouse look', [
-    ['LH', 'hover turn / px', '0.0016 rad'],
-    ['LD', 'drag turn / px', '0.0032 rad'],
+    ['LD', 'locked or drag turn / px', '0.0032 rad'],
+    ['LS', 'locked jump dropped', '> 400 px'],
+    ['EG', 'Esc after a release', '200 ms'],
+    ['LH', 'fallback hover turn / px', '0.0016 rad'],
     ['EB', 'side band', 'min(W÷3, max(48, 0.12·W))'],
     ['EBᵥ', 'top / bottom band', 'min(H÷3, max(48, 0.12·H))'],
     ['ET', 'turn at the edge', '2.2 rad/s'],

@@ -742,3 +742,32 @@ A room read of more than 100 photos (Claude's most images in one request) is rea
 the `Job` it returns, its `usage` (added up over the passes) and its result are as before. It takes one daily AI
 read. `lastRead.photosRead` is the number of photos the answer has seen, which can be fewer than were sent when a
 later pass failed (the room photos page then says how many it looked at). A job is now called lost (`worker_timeout`) after 960 s, as the worker runs up to 900 s.
+
+## v1.15 (2026-12-17) — the mouse locked to the view while walking
+
+Spec: `docs/WALK.md` ("Moving", "Words", "Fix a wall from inside") and `docs/SOUNDS-AND-CURSOR.md` (the owner's
+exception to the one-arrow rule). No data or HTTP change (`shared/contract.ts` and `api/src/home_api/models.py` are
+unchanged). Engine (§6), added:
+
+```ts
+house.on('walkmouse', ({ locked: boolean, supported: boolean, asking: boolean }) => {});
+// while walking on a computer: locked = the mouse is locked to the view; supported = false once the browser refused a
+// lock it never granted (the v1.11 hover look and edge bands then stay for the session); asking = a lock was asked
+// for and has not come yet
+readonly walkMouse: { locked: boolean; supported: boolean; asking: boolean };  // as the last `walkmouse` said
+house.walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean;
+// by: the pointerType of the click or tap that walked in ('mouse', 'touch', 'pen'; '' or left out for a key)
+```
+
+Rules (changing v1.11's "there is never a pointer lock"): on a computer (not a coarse pointer), `walk()` called in a
+mouse click or a key (`by` is `'mouse'`, `''` or left out; a finger or a pen never locks) locks the mouse to the canvas (Pointer Lock). While locked every `pointermove` turns the view by
+its `movementX`/`movementY` at a drag's rate (a single move over 400 px is dropped), the edge bands do nothing, and a
+click acts on what is under the centre dot: a lamp is a `select`, a wall a `wall`, window glass a `select` of the
+window. A `wall` or window `select` from a click lets go of the lock. While the mouse is free in a browser that
+locks, moving it turns nothing and a click on the view only locks it again (no `select`, no `wall`). Esc with the
+mouse locked only frees it; Esc with it free leaves the walk (an Esc within 200 ms of any release of the lock while
+walking is ignored). Only the left button clicks while locked, and only mouse events turn the view or click under the
+dot. The lock is given up for the session (`supported` false) only when the browser has no Pointer Lock, the request
+throws, or a request made in a known click or key is refused or not answered within 1.5 s, before any lock was granted
+this session; other refusals leave the mouse free and the next click asks again. `leaveWalk()` and `dispose()` let go
+of the lock. Touch and pen are unchanged.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
-import { clampPitch, clearance, edgeLook, isFree, keysInput, pushOut, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
+import { clampPitch, clearance, edgeLook, isFree, keysInput, lockedLook, pushOut, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
 
 /** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
@@ -213,5 +213,33 @@ describe('the mouse near an edge keeps turning', () => {
   it('keeps a band of at least 48 px on a small view, never more than a third of it', () => {
     expect(edgeLook(24, 100, 300, 200).yaw).toBeCloseTo(WALK.edgeTurn / 2);
     expect(edgeLook(50, 50, 120, 100).yaw).toBeCloseTo(0);
+  });
+});
+
+describe('with the pointer locked, every mouse move turns the view', () => {
+  it('turns by a drag’s rate per pixel: right turns right, up looks up', () => {
+    const t = lockedLook(100, -50)!;
+    expect(t.yaw).toBeCloseTo(-100 * WALK.lookPerPx, 9);
+    expect(t.pitch).toBeCloseTo(50 * WALK.lookPerPx, 9);
+    expect(lockedLook(-3, 4)).toEqual({ yaw: 3 * WALK.lookPerPx, pitch: -4 * WALK.lookPerPx });
+    expect(lockedLook(0, 0)).toEqual({ yaw: -0, pitch: -0 });
+  });
+  it('never runs out: many small moves add up to whole turns', () => {
+    let yaw = 0;
+    for (let i = 0; i < 1000; i++) yaw += lockedLook(10, 0)!.yaw;
+    expect(yaw).toBeCloseTo(-10 * 1000 * WALK.lookPerPx, 6);
+    expect(Math.abs(yaw)).toBeGreaterThan(4 * Math.PI);
+  });
+  it('drops one huge jump (as some browsers send right after locking) and moves that are not numbers', () => {
+    expect(lockedLook(WALK.lockSpike, 0)).not.toBeNull();
+    expect(lockedLook(WALK.lockSpike + 1, 0)).toBeNull();
+    expect(lockedLook(0, -(WALK.lockSpike + 1))).toBeNull();
+    expect(lockedLook(NaN, 0)).toBeNull();
+    expect(lockedLook(0, Infinity)).toBeNull();
+  });
+  it('the look stops 80° up or down, however far the mouse goes', () => {
+    let pitch = 0;
+    for (let i = 0; i < 200; i++) pitch = clampPitch(pitch + lockedLook(0, -40)!.pitch);
+    expect(pitch).toBeCloseTo(WALK.pitchMax);
   });
 });

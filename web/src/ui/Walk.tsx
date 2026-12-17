@@ -1,11 +1,11 @@
 /**
  * Walking inside a room (docs/WALK.md): the dot in the middle that names the lamp you look at,
- * the hint, and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
+ * the hint (and on a computer the note when the mouse is free), and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
  * The engine does the walking; this only shows and forwards.
  */
 import { HelpCircle, Mountain, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { House } from '../engine';
+import type { House, WalkMouse } from '../engine';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
 import { navigate } from './context';
 import { COARSE_QUERY, useMediaQuery } from './media';
@@ -16,13 +16,15 @@ export const useCoarsePointer = () => useMediaQuery(COARSE_QUERY);
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse, stick }: {
+export function WalkHud({ house, aim, coarse, stick, sheet }: {
   house: House | null;
   /** The lamp under the dot: its name, whether it is (or is being turned) on, and whether Hue can reach it; null when none. */
   aim: { name: string; on: boolean; reachable: boolean; pending: boolean } | null;
   coarse: boolean;
   /** The phone's stick shows (not while a wall's sheet covers its place). */
   stick: boolean;
+  /** A wall's sheet or a window's card is open: it has the mouse, so no note asks for a click on the view. */
+  sheet: boolean;
 }) {
   const [hint, setHint] = useState(true);
   useEffect(() => {
@@ -31,9 +33,25 @@ export function WalkHud({ house, aim, coarse, stick }: {
     return () => clearTimeout(t);
   }, [hint]);
 
+  // The mouse on a computer: locked to the view (every move turns it), or free, or a browser that never locks it.
+  const [mouse, setMouse] = useState<WalkMouse | null>(() => house?.walkMouse ?? null);
+  useEffect(() => {
+    if (!house) return;
+    setMouse(house.walkMouse);
+    const off = house.on('walkmouse', setMouse);
+    return () => { off(); };
+  }, [house]);
+  const locks = !coarse && !!mouse?.supported;
+
   const words = coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
-    : 'Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to leave.';
+    : locks
+      ? 'Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees the mouse; Esc again to leave.'
+      : 'Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to leave.';
+  // Freed mid-walk (Esc, another window): a click on the view locks it again.
+  const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
+  // The note takes the hint's place at once (the "?" still shows the hint).
+  useEffect(() => { if (freed) setHint(false); }, [freed]);
 
   return (
     <>
@@ -52,9 +70,12 @@ export function WalkHud({ house, aim, coarse, stick }: {
       {hint ? (
         <p className="walk-hint glass" role="status">{words}</p>
       ) : (
-        <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
-          <HelpCircle size={18} strokeWidth={1.8} />
-        </button>
+        <>
+          {freed && <p className="walk-hint glass walk-free" role="status">Click the view to look around.</p>}
+          <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
+            <HelpCircle size={18} strokeWidth={1.8} />
+          </button>
+        </>
       )}
       {coarse && stick && <Stick house={house} />}
     </>

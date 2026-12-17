@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, settled, SHOTS } from './helpers';
+import { isPhone, settled, SHOTS, stubPointerLock } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game,
 // switch lamps from where you stand, and leave. Demo home: nothing reaches Hue.
@@ -71,6 +71,30 @@ async function tap(page: Page, p: { x: number; y: number }, phone: boolean) {
 async function middle(page: Page) {
   const host = (await page.locator('.canvas-host').boundingBox())!;
   return { x: host.x + host.width / 2, y: host.y + host.height / 2, host };
+}
+
+/** Opens the demo again (after a `stubPointerLock` or an init script of the test's own, which run first). */
+async function reopen(page: Page) {
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await settled(page);
+}
+
+/**
+ * A browser that locks the mouse, stood in for (helpers.ts): no spec leans on the real lock, which headless browsers
+ * grant or refuse as they like (test.ts). Moves are sent with movementX and movementY (`lockedMove`).
+ */
+async function withLock(page: Page) {
+  await stubPointerLock(page, 'grant');
+  await reopen(page);
+}
+const locked = (page: Page) => page.evaluate(() => document.pointerLockElement === document.querySelector('.stage canvas'));
+async function lockedMove(page: Page, dx: number, dy: number, buttons = 0) {
+  await page.evaluate(([x, y, b]) => {
+    document.querySelector('.stage canvas')!.dispatchEvent(new PointerEvent('pointermove', {
+      movementX: x, movementY: y, buttons: b, clientX: 10, clientY: 10, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    }));
+  }, [dx, dy, buttons] as const);
 }
 
 async function hold(page: Page, code: string, ms: number) {
@@ -256,9 +280,11 @@ test('the welcome card steps aside while you walk, and comes back when you leave
   await expect(card).toBeVisible();
 });
 
-test('a computer looks round by just moving the mouse; near an edge it keeps turning; off the view it stops', async ({ page }, info) => {
+test('where the mouse can\'t be locked, a computer looks round by just moving it; near an edge it keeps turning; off the view it stops', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
+  // Every spec starts without a lock (test.ts), as such a browser.
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.supported)).toBe(false);
   await settled(page);
   const { x, y, host } = await middle(page);
   const s0 = (await spot(page))!;
@@ -283,25 +309,51 @@ test('a computer looks round by just moving the mouse; near an edge it keeps tur
 
 test('tap a wall from inside: type the length you measured corner to corner, and undo it; photos say they need sign-in', async ({ page }, info) => {
   const phone = isPhone(info);
+  if (!phone) await withLock(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   // Stand in the living room's north-east part, facing the solid stretch of the west wall (no window there).
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-3, -3], Math.PI / 2, 0));
   await settled(page);
-  await tap(page, await middle(page), phone);
   const sheet = page.getByTestId('wall-sheet');
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole('heading', { name: 'This wall · Living room' })).toBeVisible();
-  if (!phone) {
-    // The sheet has the mouse: reaching for it across the view (and its edge) turns nothing.
+  if (phone) await tap(page, await middle(page), phone);
+  else {
+    await page.evaluate(() => {
+      const w = window as unknown as { __walls: [number, number][] };
+      w.__walls = [];
+      window.__lumen!.house!.on('wall', (e) => w.__walls.push(e.at));
+    });
+    // Walked in locked; Esc frees the mouse (moving it then turns nothing), and the first click on the view only locks it.
+    await expect.poll(() => locked(page)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.walk-free')).toHaveText('Click the view to look around.');
+    const { x, y, host } = await middle(page);
+    const aside = { x: host.x + host.width * 0.25, y: host.y + host.height * 0.7 };
+    await page.mouse.move(aside.x, aside.y, { steps: 4 });
+    expect((await spot(page))!.yaw).toBeCloseTo(Math.PI / 2, 9);
+    await page.mouse.click(aside.x, aside.y);
+    await expect.poll(() => locked(page)).toBe(true);
+    await expect(page.locator('.walk-free')).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(sheet).toHaveCount(0);
+    // Locked: a click (the mouse not moved) acts on what is under the dot, not the arrow: the wall dead ahead, not
+    // the low part of it down to the left where the hidden arrow is.
+    await page.mouse.click(aside.x, aside.y);
+    await expect(sheet).toBeVisible();
+    const at = await page.evaluate(() => (window as unknown as { __walls: [number, number][] }).__walls);
+    expect(at).toHaveLength(1);
+    expect(at[0]![1]).toBeCloseTo((await spot(page))!.pos[1], 3); // dead ahead of where you stand
+    // The sheet wants the arrow: the mouse is let go, and reaching for the sheet turns nothing.
+    await expect.poll(() => locked(page)).toBe(false);
+    await expect(page.locator('.walk-free')).toHaveCount(0); // no "click the view" while the sheet is open
     const yaw = (await spot(page))!.yaw;
     const box = (await sheet.boundingBox())!;
-    const { x, y } = await middle(page);
     await page.mouse.move(x, y);
     await page.mouse.move(box.x - 4, y, { steps: 8 });
     await page.mouse.move(box.x + 20, box.y + 20);
     expect((await spot(page))!.yaw).toBe(yaw);
   }
+  await expect(sheet.getByRole('heading', { name: 'This wall · Living room' })).toBeVisible();
   // 7.6 m between centre lines, less the 20 cm north wall's half and the 12 cm bedroom wall's half.
   const length = sheet.getByRole('textbox', { name: 'Inside length' });
   await expect(length).toHaveValue('444');
@@ -320,4 +372,194 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('.walk-room')).toBeVisible(); // still walking
+});
+
+test('a computer walking in where the mouse can\'t be locked falls back cleanly: the hover look, today\'s words, no note', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the mouse is the computer’s');
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  await page.getByRole('button', { name: 'Walk around Living room' }).click();
+  await settled(page);
+  const mouse = await page.evaluate(() => window.__lumen!.house!.walkMouse);
+  expect(mouse).toEqual({ locked: false, supported: false, asking: false });
+  expect(await locked(page)).toBe(false);
+  await expect(page.locator('.walk-free')).toHaveCount(0);
+  const help = page.getByRole('button', { name: 'How to walk around' });
+  if (await help.isVisible()) await help.click();
+  await expect(page.locator('.walk-hint')).toContainText('Keep it near an edge to turn round.');
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  const s0 = (await spot(page))!;
+  await page.mouse.move(x + 100, y);
+  expect((await spot(page))!.yaw).toBeCloseTo(s0.yaw - 100 * 0.0016, 5);
+});
+
+test('with the mouse locked every move turns, a click switches the lamp under the dot, Esc frees the mouse and Esc again leaves', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the mouse is the computer’s');
+  await withLock(page);
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  await page.getByRole('button', { name: 'Walk around Living room' }).click();
+  await expect.poll(() => locked(page)).toBe(true); // walking in from the click locks it at once
+  // A browser may say the lock changed while the view still holds it: that is no new grant, and the mouse stays.
+  await page.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')));
+  await page.waitForTimeout(100);
+  expect(await locked(page)).toBe(true);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: true, supported: true, asking: false });
+  await settled(page);
+  const help = page.getByRole('button', { name: 'How to walk around' });
+  if (await help.isVisible()) await help.click();
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees the mouse; Esc again to leave.');
+  // Every move turns by a drag's rate, on and on: no arrow to run out of room.
+  const s0 = (await spot(page))!;
+  for (let i = 0; i < 10; i++) await lockedMove(page, 200, 0);
+  const s1 = (await spot(page))!;
+  expect(s1.yaw).toBeCloseTo(s0.yaw - 2000 * 0.0032, 5);
+  await lockedMove(page, 0, -50);
+  expect((await spot(page))!.pitch).toBeCloseTo(s1.pitch + 50 * 0.0032, 5);
+  await lockedMove(page, 0, 40, 1); // holding the button just looks too
+  expect((await spot(page))!.pitch).toBeCloseTo(s1.pitch + 10 * 0.0032, 5);
+  // One huge jump (as a browser may send right after locking) is dropped.
+  const s2 = (await spot(page))!;
+  await lockedMove(page, 900, 0);
+  expect((await spot(page))!.yaw).toBe(s2.yaw);
+  // The edge bands do nothing while locked: the hidden arrow resting by an edge keeps nothing turning.
+  const host = (await middle(page)).host;
+  const aside = { x: host.x + host.width * 0.2, y: host.y + host.height * 0.3 };
+  await page.mouse.move(host.x + host.width - 6, host.y + host.height / 2);
+  await settled(page);
+  const s2b = (await spot(page))!;
+  await page.waitForTimeout(400);
+  expect((await spot(page))!.yaw).toBe(s2b.yaw);
+  expect(await page.evaluate(() => window.__lumen!.house!.drawing)).toBe(false);
+  // A click anywhere (the mouse already there, so nothing turns) switches the lamp under the dot.
+  await page.mouse.move(aside.x, aside.y);
+  await page.evaluate(() => {
+    const h = window.__lumen!.house!;
+    const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
+    h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
+  });
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  const asked = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
+  const before = await asked();
+  await page.locator('.walk-leave').focus(); // a button on top had the keyboard: the click on the view takes it back, so Enter works below
+  await page.mouse.click(aside.x, aside.y);
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await expect.poll(asked).toBe(!before);
+  expect(await locked(page)).toBe(true); // a lamp keeps the mouse
+  await page.keyboard.press('Enter'); // and Enter switches it too
+  await expect.poll(asked).toBe(before);
+  // Let both switches land (the demo answers within half a second) before checking that other buttons do nothing.
+  await page.waitForTimeout(1000);
+  await expect.poll(asked).toBe(before);
+  // Only the left button clicks: a right or middle click under the dot switches nothing.
+  await page.mouse.click(aside.x, aside.y, { button: 'right' });
+  await page.mouse.click(aside.x, aside.y, { button: 'middle' });
+  await page.waitForTimeout(200);
+  expect(await asked()).toBe(before);
+  expect(await locked(page)).toBe(true);
+  // Esc: the first only frees the mouse; moving it then turns nothing, and the note asks for a click.
+  await page.keyboard.press('Escape');
+  await expect.poll(() => locked(page)).toBe(false);
+  await expect(page.locator('.walk-room')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: false, supported: true, asking: false });
+  await expect(page.getByRole('dialog')).toHaveCount(0); // no wall sheet or window card took the mouse
+  await expect(page.locator('.walk-free')).toHaveText('Click the view to look around.');
+  const s3 = (await spot(page))!;
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + 150, y + 40, { steps: 5 });
+  await lockedMove(page, 120, 0);
+  expect((await spot(page))!.yaw).toBe(s3.yaw);
+  // A click on the view only locks it again: the lamp under the arrow and the dot stays as it is.
+  await page.mouse.click(x, y);
+  await expect.poll(() => locked(page)).toBe(true);
+  await page.waitForTimeout(200);
+  expect(await asked()).toBe(before);
+  // The browser lets go on Esc itself, and the same Esc may still arrive: it does not leave.
+  await page.evaluate(() => {
+    (window as unknown as { __browserFrees: () => void }).__browserFrees();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+  });
+  expect(await locked(page)).toBe(false);
+  await expect(page.locator('.walk-room')).toBeVisible();
+  // Esc again, with the mouse free: you leave, and the keyboard goes back to Walk in.
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.walk-room')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Walk around Living room' })).toBeFocused();
+  expect(await locked(page)).toBe(false);
+});
+
+/** The hover look works: one move over the view says where the mouse is, the next turns at the hover rate. */
+async function hoverTurns(page: Page) {
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  const s0 = (await spot(page))!;
+  await page.mouse.move(x + 100, y);
+  expect((await spot(page))!.yaw).toBeCloseTo(s0.yaw - 100 * 0.0016, 5);
+}
+
+test('a browser that never answers the lock (neither grants nor refuses it) falls back to the hover look', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the mouse is the computer’s');
+  await stubPointerLock(page, 'silent');
+  await reopen(page);
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  await page.getByRole('button', { name: 'Walk around Living room' }).click();
+  expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.supported), { timeout: 5000 }).toBe(false);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);
+  await expect(page.locator('.walk-free')).toHaveCount(0);
+  await hoverTurns(page);
+});
+
+test('a refusal of a lock asked for outside a known click does not give up the lock; a click\'s refusal does', async ({ page }, info) => {
+  test.skip(isPhone(info), 'the mouse is the computer’s');
+  // No way to tell a click is under way: the walk-in ask is a guess, and its refusal proves nothing.
+  await page.addInitScript(() => { delete (Navigator.prototype as Partial<Navigator>).userActivation; });
+  await stubPointerLock(page, 'refuse');
+  await reopen(page);
+  await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  await page.getByRole('button', { name: 'Walk around Living room' }).click();
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.supported)).toBe(true);
+  await expect(page.locator('.walk-free')).toHaveText('Click the view to look around.');
+  // A click on the view asks again; refused in a real click, the hover look takes over for the visit.
+  const { x, y } = await middle(page);
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.supported)).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(2);
+  await expect(page.locator('.walk-free')).toHaveCount(0);
+  await hoverTurns(page);
+});
+
+test('on a computer with a touch screen, a finger never locks the mouse, and a finger drag while it is locked still drags', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a laptop with a touch screen');
+  await withLock(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'userActivation', { configurable: true, get: () => ({ isActive: true, hasBeenActive: true }) });
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await settled(page);
+  // A finger walking in (even inside a gesture) locks nothing.
+  await doubleTap(page, await livingFloor(page), true);
+  await expect(page.locator('.walk-room')).toHaveText('Living room');
+  await settled(page);
+  expect(await locked(page)).toBe(false);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);
+  // The mouse clicks the view: now it is locked.
+  const { x, y } = await middle(page);
+  await page.mouse.click(x, y);
+  await expect.poll(() => locked(page)).toBe(true);
+  // A finger drag turns by how far the finger went, not by the mouse's movement, and is not a click.
+  const s0 = (await spot(page))!;
+  await page.evaluate(([cx, cy]) => {
+    const canvas = document.querySelector('.stage canvas')!;
+    const at = (dx: number) => ({ clientX: cx + dx, clientY: cy, movementX: 300, movementY: 0, pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true });
+    canvas.dispatchEvent(new PointerEvent('pointerdown', at(0)));
+    canvas.dispatchEvent(new PointerEvent('pointermove', at(50)));
+    canvas.dispatchEvent(new PointerEvent('pointermove', at(100)));
+    canvas.dispatchEvent(new PointerEvent('pointerup', at(100)));
+  }, [x, y] as const);
+  expect((await spot(page))!.yaw).toBeCloseTo(s0.yaw - 50 * 0.0032, 5);
+  expect(await locked(page)).toBe(true);
 });

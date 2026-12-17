@@ -14,7 +14,23 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
-export const test = base.extend<{ noRealHue: void; startInside: void }>({
+export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void }>({
+  /**
+   * The mouse lock while walking (docs/WALK.md "Moving") is the browser's own: headless Chromium refuses it on macOS
+   * and grants it on Linux (GitHub's runners), then lets go or keeps it as it likes. So no spec leans on it: every page
+   * starts without `requestPointerLock`, and walking uses the hover look, as in a browser that can't lock. A spec that
+   * tests the lock stubs it with `stubPointerLock` (helpers.ts), which sets `__lumenLockStub` so this leaves it be.
+   */
+  noPointerLock: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => {
+        if ((window as unknown as { __lumenLockStub?: boolean }).__lumenLockStub) return;
+        delete (Element.prototype as Partial<Element>).requestPointerLock;
+      });
+      await use();
+    },
+    { auto: true },
+  ],
   /**
    * Lumen opens on the whole building when the home has one (docs/BUILDING.md), and the demo home does. Specs open
    * inside the home, as they always have; a spec that sets `lumen.startView` itself (building.spec.ts) keeps it.
