@@ -3,7 +3,7 @@ import type { HomeLayout, LayoutRoom } from '../../shared/contract';
 import { emptyLayout, pointInPolygon, type Point } from '../src/lib/layout-edit';
 import {
   ACROSS_TEXT, againShot, canAddPhoto, CLOSE_UP_TEXT, corners, cutText, doorwayFor, EXTRA_TEXT, extrasTaken, headingDeg, MAX_PHOTOS, MAX_SHOTS_PER_ROOM, missingShot, nextShot,
-  PHOTOS_PER_ROOM_READ, PLANNED_SHOTS_PER_ROOM, planRoomTour, planShots, planTour, roomPhotoIds, roomWord, shotCount, sideOf, withExtras,
+  fillSlots, photoSignature, PHOTOS_PER_ROOM_READ, PLANNED_SHOTS_PER_ROOM, planRoomTour, planShots, planTour, prevShot, roomPhotoIds, roomWord, shotCount, sideOf, withExtras,
 } from '../src/lib/shot-planner';
 
 const rect = (w: number, d: number, x = 0, z = 0): Point[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
@@ -247,5 +247,42 @@ describe('shot planner', () => {
       expect(long.text.endsWith('…')).toBe(true);
       expect(cutText('a  b\n c')).toBe('a b c');
     });
+  });
+});
+
+// docs/LAYOUT-IMPORT.md "Look back, choose, save"
+describe('look back, choose, save', () => {
+  const counts = [3, 0, 5];
+  const count = (r: number) => counts[r] ?? 0;
+  it('Back: the shot before, then the last shot of the room before (rooms with no shots passed over)', () => {
+    expect(prevShot({ room: 2, shot: 3 }, count)).toEqual({ room: 2, shot: 2 });
+    expect(prevShot({ room: 2, shot: 0 }, count)).toEqual({ room: 0, shot: 2 });
+    expect(prevShot({ room: 0, shot: 1 }, count)).toEqual({ room: 0, shot: 0 });
+    expect(prevShot({ room: 0, shot: 0 }, count)).toBeNull();
+  });
+  it('the photo signature: which photo is on which shot, gaps and the array\'s length do not matter', () => {
+    expect(photoSignature(['a', undefined, 'b'])).toBe('0=a|2=b');
+    expect(photoSignature(['a', undefined, 'b', undefined, undefined])).toBe(photoSignature(['a', undefined, 'b']));
+    const sparse: (string | undefined)[] = [];
+    sparse[2] = 'b'; sparse[0] = 'a';
+    expect(photoSignature(sparse)).toBe('0=a|2=b');
+    // A photo taken again (a new id), or one moved to another shot, changes it.
+    expect(photoSignature(['a', undefined, 'c'])).not.toBe('0=a|2=b');
+    expect(photoSignature([undefined, 'a', 'b'])).not.toBe('0=a|2=b');
+    expect(photoSignature([])).toBe('');
+  });
+  it('several chosen photos: this shot, then the next empty ones in order, then added ones up to the cap', () => {
+    const taken = new Set([0, 2, 3]);
+    const has = (i: number) => taken.has(i);
+    // At shot 1 of 6: 1, then the empty 4 and 5, then new shots 6 and 7.
+    expect(fillSlots(1, 6, has, 5, 150)).toEqual({ slots: [1, 4, 5, 6, 7], dropped: 0 });
+    // This shot is taken already: it is the first to be replaced; the taken ones after it are left alone.
+    expect(fillSlots(0, 6, has, 2, 150)).toEqual({ slots: [0, 1], dropped: 0 });
+    // The room's cap: what does not fit is counted.
+    expect(fillSlots(1, 6, has, 5, 7)).toEqual({ slots: [1, 4, 5, 6], dropped: 1 });
+    expect(fillSlots(5, 6, () => true, 3, 6)).toEqual({ slots: [5], dropped: 2 });
+    expect(fillSlots(0, 3, has, 0)).toEqual({ slots: [], dropped: 0 });
+    // On an added photo past the planned ones (the last shot): it, then new ones after it.
+    expect(fillSlots(6, 7, () => false, 2, 150)).toEqual({ slots: [6, 7], dropped: 0 });
   });
 });

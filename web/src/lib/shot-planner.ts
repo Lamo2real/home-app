@@ -12,6 +12,8 @@
  *   asks for at most PLANNED_SHOTS_PER_ROOM.
  * - Lumen's own "take these photos" asks (`missingShot`) and "Replace" (`againShot`), docs/ROOM-PHOTOS.md "Pure logic".
  * - A photo of the wall tapped while walking (`walkWallShot`), docs/WALK.md "Fix a wall from inside".
+ * - Going back and forth in the tour (`prevShot`), where several chosen photos go (`fillSlots`) and whether a room's
+ *   photos changed since they were sent (`photoSignature`), docs/LAYOUT-IMPORT.md "Look back, choose, save".
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
 import type { RoomMissingPhoto, RoomPhoto } from './layoutImport';
@@ -312,6 +314,43 @@ export function nextShot(at: number, count: number, planned: number, has: (i: nu
   if (resume !== null && resume < count && resume !== at) return resume;
   for (let i = at + 1; i < count; i++) if (i < planned || !has(i)) return i;
   return null;
+}
+
+/**
+ * The shot before `at` (Back in the tour): the one before it in the room, or at a room's first shot the last shot of
+ * the room before. `count(room)` is how many shots that room has now (added ones included). Null at the very first.
+ */
+export function prevShot(at: { room: number; shot: number }, count: (room: number) => number): { room: number; shot: number } | null {
+  if (at.shot > 0) return { room: at.room, shot: at.shot - 1 };
+  for (let r = at.room - 1; r >= 0; r--) {
+    const n = count(r);
+    if (n > 0) return { room: r, shot: n - 1 };
+  }
+  return null;
+}
+
+/**
+ * Which photo is on which shot of a room, as one string. The same string means the same photos: a room the owner
+ * only looked back at is not sent to be read again (no new AI read).
+ */
+export function photoSignature(byShot: readonly (string | undefined)[]): string {
+  const out: string[] = [];
+  for (let i = 0; i < byShot.length; i++) { const id = byShot[i]; if (id) out.push(`${i}=${id}`); }
+  return out.join('|');
+}
+
+/**
+ * Where `n` chosen photos go ("Choose several photos"): this shot first (`at`, taking the place of its photo), then
+ * the empty shots after it in order, then new added shots on the end, never past `cap` shots in the room. `count`:
+ * the room's shots now. `dropped`: how many did not fit.
+ */
+export function fillSlots(at: number, count: number, has: (i: number) => boolean, n: number, cap = MAX_SHOTS_PER_ROOM): { slots: number[]; dropped: number } {
+  const slots: number[] = [];
+  if (n <= 0) return { slots, dropped: 0 };
+  if (at < Math.max(count, 1) && at < cap) slots.push(at);
+  for (let i = at + 1; i < count && slots.length < n; i++) if (!has(i)) slots.push(i);
+  for (let i = Math.max(count, at + 1); i < cap && slots.length < n; i++) slots.push(i);
+  return { slots, dropped: n - slots.length };
 }
 
 /** True when one more photo can be added to a room that has `count` shots now. */

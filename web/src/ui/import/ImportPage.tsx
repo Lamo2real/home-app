@@ -15,14 +15,14 @@ import {
 import { openingRefs, roomReadBody, type OpeningRef } from '../../lib/room-check';
 import { errorCode, hasCode } from '../../providers/types';
 import { keepFromTour } from '../../lib/room-photos';
-import { MAX_SHOTS_PER_ROOM, PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
+import { MAX_SHOTS_PER_ROOM, photoSignature, PHOTOS_PER_ROOM_READ, planRoomTour, planTour, roomWord, withExtras, type RoomShots, type Shot } from '../../lib/shot-planner';
 import { playSound } from '../../lib/sound';
 import { navigate, useApp, useAppStore } from '../context';
 import { ProposalCanvas, ScaleCanvas, type Picture, type ProposalPick } from './PlanImage';
 import { PhotoTour } from './PhoneTour';
 import { ReviewStep } from './ReviewStep';
 import { useRoomKeeper } from './RoomPhoneDialog';
-import type { RoomJob } from './TourStep';
+import type { RoomJob, Taken, TourAt } from './TourStep';
 
 type ProposalStep = { id: 'proposal'; pic: Picture; plan: PlanResult; photoId: string };
 type Step =
@@ -392,15 +392,21 @@ export function ImportPage() {
   // The plan's doors and windows each room read was sent, as layout openings (its answer's planOpening indexes them).
   const readRefs = useRef(new Map<string, OpeningRef[]>());
 
+  // The newest read of each room: a room sent again (new photos) takes the place of its older read, whose answer is dropped.
+  const readGen = useRef(new Map<string, number>());
   /** Follows one room read to its end. */
   const follow = useCallback((roomId: string, started: Promise<Job<RoomResult>>, photoIds: string[], scanId: () => string | null) => {
     if (!api) return;
+    const gen = (readGen.current.get(roomId) ?? 0) + 1;
+    readGen.current.set(roomId, gen);
+    const newest = () => readGen.current.get(roomId) === gen;
     setJobs((j) => ({ ...j, [roomId]: { status: 'running' } }));
     (async () => {
       const job: Job<RoomResult> = await waitForJob(api, await started);
       if (job.status !== 'done' || !job.result) throw job.error ?? new Error('Lumen could not read those photos.');
-      setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result!, jobId: job.id } }));
+      if (newest()) setJobs((j) => ({ ...j, [roomId]: { status: 'done', result: job.result!, jobId: job.id } }));
     })().catch((e) => {
+      if (!newest()) return;
       const code = errorCode(e);
       // Gone (its photos went with it) or out of room reads: the next photos and rooms go on a new scan.
       if (isNoScan(e) || code === 'room_read_limit') scans?.forget(scanId());
@@ -413,14 +419,15 @@ export function ImportPage() {
 
   /**
    * A room's photos are final: they become the room's kept set (taking the place of the old ones), then Lumen reads
-   * the room. A room whose photos are kept already ("Try again", "Read the room again") is only read.
+   * the room. A room whose photos are kept already ("Try again", "Read the room again") is only read. `fresh`: the
+   * tour sent them (also a room sent before whose photos changed): always kept again, so the read sees the new set.
    */
-  const startRoomRead = useCallback((roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[]) => {
+  const startRoomRead = useCallback((roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[], fresh = false) => {
     if (!api) return;
     const layoutNow = store.get().layout;
     const room = layoutNow.rooms.find((r) => r.id === roomId);
     if (!room) return;
-    const known = kept.current.has(roomId);
+    const known = !fresh && kept.current.has(roomId);
     if (!known && !photoIds.length) return;
     let scanId: string | null = null;
     const started = (async () => {
@@ -453,6 +460,29 @@ export function ImportPage() {
     })();
     follow(roomId, started, photoIds, () => scanId);
   }, [api, store, tour, ensureScan, perRoom, follow]);
+
+  // Every photo of the tour (keyed `room:shot`) and each room's photos as last sent: "Back to the photos" opens the
+  // tour again with all of them, and a room only looked at is not read again (docs/LAYOUT-IMPORT.md "Look back, choose, save").
+  const tourPhotos = useRef<Record<string, Taken>>({});
+  const sentSigs = useRef<Record<string, string>>({});
+  const [reopen, setReopen] = useState<{ at: TourAt; n: number } | null>(null);
+  const [reviewFrom, setReviewFrom] = useState<string | null>(null);
+  const onTourPhotos = useCallback((t: Record<string, Taken>) => { tourPhotos.current = { ...tourPhotos.current, ...t }; }, []);
+  const roomFromTour = useCallback((roomId: string, photoIds: string[], byShot?: (string | undefined)[], shots?: Shot[]) => {
+    const sig = photoSignature(byShot ?? photoIds);
+    if (sentSigs.current[roomId] === sig) return; // the same photos: no new read
+    sentSigs.current[roomId] = sig;
+    startRoomRead(roomId, photoIds, byShot, shots, true);
+  }, [startRoomRead]);
+  /** "Back to the photos" on the Furniture step: the tour again on that room, with every photo it has. */
+  const backToPhotos = (roomId: string) => {
+    const room = tour.findIndex((t) => t.roomId === roomId);
+    if (room < 0) return;
+    setError(null);
+    setReviewFrom(roomId);
+    setReopen((r) => ({ at: { room, shot: 0 }, n: (r?.n ?? 0) + 1 }));
+    setStep({ id: 'tour' });
+  };
 
   // From the room's photos page: the read is already running.
   useEffect(() => {
@@ -690,8 +720,11 @@ export function ImportPage() {
         <>
         {retakeId && <p className="imp-help imp-retake-tip" data-testid="retake-tip">More photos from different corners give a better result. Lumen looks at up to {perRead} photos of a room. These new photos take the place of the old ones.</p>}
         <PhotoTour
+          key={reopen?.n ?? 0}
           layout={layout} tour={tour} upload={(blob) => upload('photo', blob)} prepare={toPicture}
-          onRoomDone={startRoomRead} jobs={jobs} scanId={ensureScan} perRoom={perRoom}
+          onRoomDone={roomFromTour} jobs={jobs} scanId={ensureScan} perRoom={perRoom}
+          sent={sentSigs.current} onPhotos={onTourPhotos}
+          {...(reopen ? { start: reopen.at, given: tourPhotos.current } : {})}
           onFinish={(skipped) => { setSkippedTour(skipped); setStep({ id: 'filling' }); }}
         />
         </>
@@ -703,7 +736,8 @@ export function ImportPage() {
     case 'review':
       body = (
         <>
-          <ReviewStep layout={layout} jobs={jobs} openingRefs={(id) => readRefs.current.get(id)} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper} />
+          <ReviewStep layout={layout} jobs={jobs} openingRefs={(id) => readRefs.current.get(id)} onApply={applyRoom} needsReplace={needsReplace} onRetry={startRoomRead} onDone={finish} notice={notice} keeper={keeper}
+            startRoom={reviewFrom} onBackToPhotos={tour.length ? backToPhotos : undefined} />
         </>
       );
       break;
