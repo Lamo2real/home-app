@@ -468,7 +468,7 @@ export function Stage({ visible }: { visible: boolean }) {
         <span className="spacer" />
         <TimeOfDayMenu view={sunView} />
         {canWalk && (
-          <button ref={walkInRef} className="chip glass labelled walk-in" onClick={() => { if (focusRoom) houseRef.current?.walk(focusRoom); }}
+          <button ref={walkInRef} className="chip glass labelled walk-in" onClick={(e) => { if (focusRoom) houseRef.current?.walk(focusRoom, undefined, (e.nativeEvent as PointerEvent).pointerType); }}
             title={`Walk around ${focusName} (or double-tap a room)`} aria-label={`Walk around ${focusName}`}>
             <Footprints size={16} strokeWidth={1.8} /><span className="chip-text">Walk in</span>
           </button>

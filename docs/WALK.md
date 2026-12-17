@@ -34,20 +34,22 @@ that room. Walking is not offered while arranging (Move), and not on a home with
   top bar then names the room you are in.
 - Looking up or down stops 80° from level.
 - Mouse look (a computer: a mouse, not a finger or pen) locks the mouse to the view (Pointer Lock). Walking in
-  from a click or a key locks it at once; any click on the view while it is free only locks it (it does not switch
+  from a mouse click or a key locks it at once (a finger or a pen, even on a laptop with a touch screen, never
+  locks it, and touch stays as it is); any click on the view while it is free only locks it (it does not switch
   a lamp or open a wall). While locked, the arrow hides, the dot in the middle is the pointer, and every move turns
   the view 0.0032 rad a pixel (a drag's rate), so turning never runs out; looking up or down stops at 80°. A single
   move of more than 400 px is dropped (some browsers send one huge jump right after locking). The edge bands do
-  nothing while locked. A click (press and let go without moving) acts on what is under the dot, not under the
+  nothing while locked. A left click (press and let go without moving) acts on what is under the dot, not under the
   hidden arrow: a lamp switches, a wall opens its sheet, a window's glass opens its card; Enter switches the lamp
   under the dot too. Holding the button and moving just looks.
 - The mouse is freed by Esc (the first Esc only frees it; Esc again, with it free, leaves), by going to another
   window, and by a wall's sheet or a window's card opening (the arrow is back, to reach it). While it is free, moving
   it turns nothing, and the top bar, the scenes and **Leave** are in reach; a click on the view locks it again. The
   browser lets go of the lock on Esc itself and may or may not pass the key on: an Esc that comes within 200 ms of
-  a release Lumen did not ask for is the same press, and does not leave.
-- Where the browser won't lock the mouse (no Pointer Lock, or it refuses, as a desktop app's web view may), Lumen
-  says so to itself once and looks round the old way for the rest of the visit: each pixel the mouse moves over the
+  any release of the lock is the same press, and does not leave.
+- Where the browser won't lock the mouse (no Pointer Lock, the ask fails at once, or a click's ask is refused or
+  not answered within 1.5 s before any lock worked in this visit, as a desktop app's web view may do), Lumen says so
+  to itself once and looks round the old way for the rest of the visit: each pixel the mouse moves over the
   view turns it 0.0016 rad, half a drag's 0.0032, so the lamp you reach for comes to meet the arrow rather than
   running away, and the arrow stays. A band along each edge (12% of the width, or height, at least 48 px and at
   most a third) keeps turning while the mouse rests in it: from nothing at the band's inner side up to 2.2 rad/s

@@ -755,13 +755,19 @@ house.on('walkmouse', ({ locked: boolean, supported: boolean, asking: boolean })
 // lock it never granted (the v1.11 hover look and edge bands then stay for the session); asking = a lock was asked
 // for and has not come yet
 readonly walkMouse: { locked: boolean; supported: boolean; asking: boolean };  // as the last `walkmouse` said
+house.walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean;
+// by: the pointerType of the click or tap that walked in ('mouse', 'touch', 'pen'; '' or left out for a key)
 ```
 
 Rules (changing v1.11's "there is never a pointer lock"): on a computer (not a coarse pointer), `walk()` called in a
-click, tap or key locks the mouse to the canvas (Pointer Lock). While locked every `pointermove` turns the view by
+mouse click or a key (`by` is `'mouse'`, `''` or left out; a finger or a pen never locks) locks the mouse to the canvas (Pointer Lock). While locked every `pointermove` turns the view by
 its `movementX`/`movementY` at a drag's rate (a single move over 400 px is dropped), the edge bands do nothing, and a
 click acts on what is under the centre dot: a lamp is a `select`, a wall a `wall`, window glass a `select` of the
 window. A `wall` or window `select` from a click lets go of the lock. While the mouse is free in a browser that
 locks, moving it turns nothing and a click on the view only locks it again (no `select`, no `wall`). Esc with the
-mouse locked only frees it; Esc with it free leaves the walk (an Esc within 200 ms of a release the engine did not
-ask for is ignored). `leaveWalk()` and `dispose()` let go of the lock. Touch and pen are unchanged.
+mouse locked only frees it; Esc with it free leaves the walk (an Esc within 200 ms of any release of the lock while
+walking is ignored). Only the left button clicks while locked, and only mouse events turn the view or click under the
+dot. The lock is given up for the session (`supported` false) only when the browser has no Pointer Lock, the request
+throws, or a request made in a known click or key is refused or not answered within 1.5 s, before any lock was granted
+this session; other refusals leave the mouse free and the next click asks again. `leaveWalk()` and `dispose()` let go
+of the lock. Touch and pen are unchanged.

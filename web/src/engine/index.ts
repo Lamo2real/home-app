@@ -91,9 +91,11 @@ export type House = {
   resetView(): void;
   /**
    * Walk inside a room at eye height (docs/WALK.md). `at` is a screen point on its floor to stand on.
-   * False when there is no such room, no walls, nowhere free to stand, or while arranging.
+   * False when there is no such room, no walls, nowhere free to stand, or while arranging. `by` is the pointer type
+   * of the click or tap that walked in ('mouse', 'touch', 'pen'; '' or left out for a key): only a mouse or a key
+   * locks the mouse to the view.
    */
-  walk(roomId: string, at?: { clientX: number; clientY: number }): boolean;
+  walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean;
   /** Back to the dollhouse view of the room you walked in (or the one focusRoom named since). */
   leaveWalk(): void;
   /** The phone's stick: -1..1 forward and right; run when pushed all the way. */
@@ -744,7 +746,7 @@ export async function createHouse(
     return p ? [p.x, p.z] : null;
   }
 
-  function walk(roomId: string, at?: { clientX: number; clientY: number }): boolean {
+  function walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean {
     if (editMode || dragging || disposed || view === 'building') return false;
     const w = walkWorld(model.layout);
     if (!w.segs.length) return false;
@@ -761,9 +763,10 @@ export async function createHouse(
     const eye = eyePose(walkState);
     glideTo(eye.pos, eye.q, WALK.fov, 900, requestRender); // one walking frame after: names the lamp under the dot
     emitWalk();
-    // A computer walking in from a click or a key: the mouse is locked to the view at once (in that same gesture).
+    // A computer walking in from a mouse click or a key: the mouse is locked to the view at once (in that same
+    // gesture). A finger or a pen, even on a laptop with a touch screen, locks nothing.
     const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-    if (!ua || ua.isActive) lockMouse();
+    if ((!by || by === 'mouse') && (!ua || ua.isActive)) lockMouse(!!ua);
     else emitMouse();
     return true;
   }
@@ -885,9 +888,11 @@ export async function createHouse(
   let lockAsking = false;
   /** When the lock was last asked for: a browser that never answers may be asked again after a while. */
   let lockAskedAt = -Infinity;
-  /** We asked for the lock to go (leaving, a sheet): the release is not the owner's Esc. */
-  let lockFreeing = false;
-  /** When the browser let go of the lock on its own (Esc, another window), for the Esc that may follow it. */
+  /** Whether the pending ask came from a known click, tap or key: only its refusal means the browser won't lock. */
+  let lockGesture = false;
+  /** A browser that neither grants nor refuses the lock: after this long the ask counts as refused. */
+  let lockTimer = 0;
+  /** When the lock was last let go while walking (Esc, another window, a sheet), for the Esc that may follow it. */
   let lockLostAt = -Infinity;
   /** A press while locked: a click (moved less than a tap's slop) acts on what is under the dot. */
   let lockPress: { pointerId: number; t: number; travel: number } | null = null;
@@ -904,30 +909,46 @@ export async function createHouse(
     emit('walkmouse', m);
   }
 
-  function lockRefused() {
+  function stopLockTimer() {
+    if (lockTimer) clearTimeout(lockTimer);
+    lockTimer = 0;
+  }
+
+  /** The lock was refused, or never came. Only a refusal of an ask from a known click or key, before any lock was
+   *  granted this session, means the browser won't lock: one outside a gesture (or a cooldown after Esc) does not. */
+  function lockRefused(missing = false) {
+    if (!lockAsking && !missing) return;
+    stopLockTimer();
+    const gesture = lockGesture;
     lockAsking = false;
-    if (!lockEverGranted) lockSupported = false;
+    lockGesture = false;
+    if (!lockEverGranted && (gesture || missing)) lockSupported = false;
     if (walkState) walkState.hover = null;
     emitMouse();
   }
 
-  /** Ask for the lock: only from a click, a tap or a key (the browser refuses it otherwise). */
-  function lockMouse() {
+  /** Ask for the lock: only from a click, a tap or a key (the browser refuses it otherwise). `gesture`: the ask is
+   *  known to come from one. */
+  function lockMouse(gesture: boolean) {
     if (!lockMode() || mouseLocked() || (lockAsking && performance.now() - lockAskedAt < 1500)) { emitMouse(); return; }
     lockAsking = true;
+    lockGesture = gesture;
     lockAskedAt = performance.now();
+    stopLockTimer();
+    lockTimer = window.setTimeout(() => { lockTimer = 0; if (lockAsking) lockRefused(); }, 1500);
     try {
       const p = canvas.requestPointerLock() as unknown;
-      if (p && typeof (p as Promise<void>).then === 'function') (p as Promise<void>).catch(lockRefused);
-    } catch { lockRefused(); return; }
+      if (p && typeof (p as Promise<void>).then === 'function') (p as Promise<void>).catch(() => lockRefused());
+    } catch { lockRefused(true); return; }
     emitMouse();
   }
 
   function freeMouse() {
     lockAsking = false;
+    lockGesture = false;
+    stopLockTimer();
     if (document.pointerLockElement !== canvas) return;
-    lockFreeing = true;
-    try { document.exitPointerLock(); } catch { lockFreeing = false; }
+    try { document.exitPointerLock(); } catch { /* already free */ }
   }
 
   const onLockChange = () => {
@@ -935,17 +956,18 @@ export async function createHouse(
     if (mine) {
       const wanted = lockAsking;
       lockAsking = false;
+      lockGesture = false;
+      stopLockTimer();
       lockEverGranted = true;
       lockSupported = true;
       // Granted after the walk ended, or after a sheet asked for the mouse back meanwhile: let go at once.
       if (!walkState || !wanted) { freeMouse(); emitMouse(); return; }
       walkState.hover = null;
-    } else if (lockFreeing) lockFreeing = false;
-    else if (walkState) lockLostAt = performance.now();
+    } else if (walkState) lockLostAt = performance.now(); // any release while walking: a doubled Esc stays in
     lockPress = null;
     emitMouse();
   };
-  const onLockError = () => { if (lockAsking) lockRefused(); };
+  const onLockError = () => lockRefused();
   document.addEventListener('pointerlockchange', onLockChange);
   document.addEventListener('pointerlockerror', onLockError);
 
@@ -1155,13 +1177,14 @@ export async function createHouse(
   const onDown = (e: PointerEvent) => {
     if (walkState) {
       // A computer with the mouse locked: a press is a click on what is under the dot, or the start of a look.
-      if (mouseLocked()) {
-        if (!lockPress) lockPress = { pointerId: e.pointerId, t: eventTime(e), travel: 0 };
+      // Only the left button clicks; a finger or a pen on a touch laptop goes the touch way below.
+      if (e.pointerType === 'mouse' && mouseLocked()) {
+        if (!lockPress && e.button === 0) lockPress = { pointerId: e.pointerId, t: eventTime(e), travel: 0 };
         return;
       }
       // A computer with the mouse free: a click on the view only locks it again (no lamp, no wall).
       if (e.pointerType === 'mouse' && lockMode()) {
-        if (e.button === 0) lockMouse();
+        if (e.button === 0) lockMouse(true);
         return;
       }
       // Walking: a drag looks around, a tap turns a lamp on or off. Any finger: the other thumb may be
@@ -1183,7 +1206,7 @@ export async function createHouse(
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   };
   const onMove = (e: PointerEvent) => {
-    if (mouseLocked()) {
+    if (e.pointerType === 'mouse' && mouseLocked()) {
       // Every move turns the view by a drag's rate, button held or not; one huge jump is dropped.
       const t = lockedLook(e.movementX, e.movementY);
       if (!t) return;
@@ -1273,7 +1296,7 @@ export async function createHouse(
     if (!editMode && room && lastTap && lastTap.room === room && t - lastTap.t < DOUBLE_MS
       && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_PX) {
       lastTap = null;
-      if (walk(room, { clientX: e.clientX, clientY: e.clientY })) return;
+      if (walk(room, { clientX: e.clientX, clientY: e.clientY }, e.pointerType)) return;
     }
     lastTap = room ? { x: e.clientX, y: e.clientY, t, room } : null;
     if (kind === 'fixture' || kind === 'room') emit('select', { kind, id: id! });
@@ -1440,7 +1463,8 @@ export async function createHouse(
       window.removeEventListener('blur', clearKeys);
       document.removeEventListener('pointerlockchange', onLockChange);
       document.removeEventListener('pointerlockerror', onLockError);
-      if (document.pointerLockElement === canvas) { lockFreeing = true; try { document.exitPointerLock(); } catch { /* already free */ } }
+      stopLockTimer();
+      if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* already free */ } }
       canvas.removeEventListener('pointerdown', onDown, { capture: true });
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
