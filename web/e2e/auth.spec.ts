@@ -61,8 +61,8 @@ test('first sign-in: choose a password against live rules', async ({ page }, inf
   await page.getByLabel('Email').fill('me@example.com');
   await page.getByLabel('Password', { exact: true }).fill('Temporary-1!');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose your password' })).toBeVisible();
-  const save = page.getByRole('button', { name: 'Save and sign in' });
+  await expect(page.getByRole('heading', { name: 'Make your own password' })).toBeVisible();
+  const save = page.getByRole('button', { name: 'Save and start' });
   await page.getByLabel('New password').fill('short');
   await save.click();
   await expect(page.getByRole('alert')).toHaveText('Your password needs everything on the list.');

@@ -1,7 +1,7 @@
 /** The real backend client (CONTRACT.md §7; docs/HUE.md "Being gentle"). */
 import type {
   ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand,
-  MeResponse, Site, SkyResponse,
+  MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
@@ -42,6 +42,8 @@ export class HueApiProvider implements Provider {
     const json = (await res.json().catch(() => null)) as T | ApiError | null;
     if (!res.ok) {
       const e = (json as ApiError | null)?.error;
+      // Turned off or deleted by the owner: the same as a session that ended (docs/PEOPLE.md).
+      if (e?.code === 'account_off') throw new ProviderError('signed_out', 'This account is turned off. Ask the person who invited you.', 401);
       throw new ProviderError(e?.code ?? `http_${res.status}`, e?.message ?? `Request failed (${res.status}).`, res.status);
     }
     return json as T;
@@ -81,4 +83,14 @@ export class HueApiProvider implements Provider {
   getDaylight() { return this.request<DaylightResponse>('GET', '/daylight'); }
   saveDaylight(settings: DaylightSettings) { return this.request<DaylightResponse>('PUT', '/daylight', settings); }
   findBuildings(site: Site) { return findBuildings(site); }
+
+  async listPeople() { return (await this.request<PeopleResponse>('GET', '/users')).people; }
+  private async person(method: string, path: string, body?: unknown) {
+    return (await this.request<PersonResponse>(method, `/users${path}`, body)).person;
+  }
+  addPerson(name: string, email: string) { return this.person('POST', '', { name, email }); }
+  changePerson(id: string, change: { name?: string; email?: string }) { return this.person('PUT', `/${encodeURIComponent(id)}`, change); }
+  invitePerson(id: string) { return this.person('POST', `/${encodeURIComponent(id)}/invite`); }
+  setPersonActive(id: string, active: boolean) { return this.person('PUT', `/${encodeURIComponent(id)}/active`, { active }); }
+  async deletePerson(id: string) { await this.request('DELETE', `/users/${encodeURIComponent(id)}`); }
 }

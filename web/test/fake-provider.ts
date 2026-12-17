@@ -1,6 +1,7 @@
 import type {
   AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, Light, LightCommand, MeResponse,
   SkyResponse,
+  Person,
 } from '../../shared/contract';
 import type { BuildingCandidate } from '../src/lib/building';
 import { ProviderError, type Provider } from '../src/providers/types';
@@ -158,6 +159,25 @@ export class FakeHue implements Provider {
   async findBuildings(): Promise<BuildingCandidate[]> {
     this.count('findBuildings');
     return [];
+  }
+
+  people: Person[] = [];
+  async listPeople() { this.count('listPeople'); return structuredClone(this.people); }
+  async addPerson(name: string, email: string): Promise<Person> {
+    this.count('addPerson');
+    const p: Person = { id: email, name, email, status: 'invited', role: 'member', you: false, createdAt: null };
+    this.people.push(p);
+    return { ...p };
+  }
+  async changePerson(id: string, change: { name?: string; email?: string }) { this.count('changePerson'); return this.patch(id, change); }
+  async invitePerson(id: string) { this.count('invitePerson'); return this.patch(id, {}); }
+  async setPersonActive(id: string, active: boolean) { this.count('setPersonActive'); return this.patch(id, { status: active ? 'active' : 'off' }); }
+  async deletePerson(id: string) { this.count('deletePerson'); this.people = this.people.filter((p) => p.id !== id); }
+  private patch(id: string, change: Partial<Person>): Person {
+    const p = this.people.find((x) => x.id === id);
+    if (!p) throw new ProviderError('no_person', 'That person is not there any more.', 404);
+    Object.assign(p, change);
+    return { ...p };
   }
 }
 

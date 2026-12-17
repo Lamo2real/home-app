@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
+import { readInvite } from './lib/invite';
 import { startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -31,6 +32,13 @@ function leaveDemo() {
   location.assign('/');
 }
 
+/** The address from the invite email's link; the link's parts are then taken out of the address bar. */
+const invited = readInvite(location.search, location.hash);
+if (invited) {
+  sessionStorage.removeItem(DEMO_KEY);
+  history.replaceState(null, '', '/');
+}
+
 async function loadConfig(): Promise<RuntimeConfig | null> {
   const params = new URLSearchParams(location.search);
   if (params.has('demo')) sessionStorage.setItem(DEMO_KEY, '1');
@@ -54,6 +62,8 @@ async function boot(): Promise<Boot> {
     return { store, auth: null };
   }
   const auth = new Auth(cfg.auth, cfg.region);
+  // Somebody else was signed in on this device: the invite is for the person opening it now.
+  if (invited && auth.email?.toLowerCase() !== invited) auth.clear();
   const provider = new HueApiProvider(cfg.apiBase, () => auth.accessToken());
   const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
   void store.boot();
@@ -93,7 +103,7 @@ function Gate({ auth }: { auth: Auth | null }) {
   const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {
-    return <SignIn auth={auth} reason={message} onSignedIn={() => store.signedIn()} />;
+    return <SignIn auth={auth} reason={message} invited={invited} onSignedIn={() => (auth.switched ? location.assign('/') : store.signedIn())} />;
   }
   if (status === 'booting') {
     return <Splash title="Lumen" text="Finding your lights…" />;

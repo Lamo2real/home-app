@@ -1,0 +1,94 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>UI-PPL-001 · Settings · People</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body{margin:0;padding:28px;background:#fff;color:#000;font-family:Arimo,Helvetica,Arial,sans-serif}
+.tb{border:1.2px solid #000;border-radius:16px;padding:14px 18px;margin-bottom:18px}
+.big{font-size:26px;font-weight:300;letter-spacing:.16em;text-transform:uppercase}.scope{font-size:11px;color:#555;margin-top:4px}
+.frame{border:1.2px solid #000;border-radius:16px;overflow:hidden}svg{display:block;width:100%;height:auto}
+svg text{font-family:Arimo,Helvetica,Arial,sans-serif;fill:#000}
+.ol{fill:none;stroke:#000;stroke-width:1.4}.hug{fill:#e6e6e6;stroke:#000;stroke-width:.9}.slot{fill:none;stroke:#000;stroke-width:.8;stroke-dasharray:4 3}
+.env{fill:none;stroke:#000;stroke-width:.8;stroke-dasharray:10 3 2 3}.dim{stroke:#000;stroke-width:.7;fill:none}
+.dt{font-size:11px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}.vt{font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.th{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.tc{font-size:12px}.tl{stroke:#000;stroke-width:.5}
+</style></head><body><style>
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes show{from{opacity:0}to{opacity:1}}
+.ol{stroke-dasharray:1;animation:draw 1.6s cubic-bezier(.32,.72,0,1) both}
+text,.hug,.slot,.env{animation:show 1s ease-out 1.4s both}.dim,.dt,.tl{animation:show 1.2s ease-out 2.6s both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style><div class="tb"><div class="big">Settings · People</div><div class="scope">UI-PPL-001 · docs/PEOPLE.md · CSS px, measured from the built app in the demo · web/src/ui/settings/People.tsx</div></div><div class="frame"><svg viewBox="0 0 1600 1270" xmlns="http://www.w3.org/2000/svg">
+<g transform="translate(24 40)"><rect class="env" x="0" y="0" width="402" height="1180" rx="44"/><text x="16" y="109.9" font-size="28" text-anchor="start">People</text>
+<text x="16" y="159.9" font-size="15" text-anchor="start">People you add get an email, a password and their o…</text>
+<text x="16" y="279.3" font-size="17" text-anchor="start">Who can use Lumen</text>
+<rect class="ol" pathLength="1" x="16" y="191.2" width="154.3" height="48" rx="12"/><text x="93.2" y="220.4" font-size="15" text-anchor="middle">Add a person</text>
+<rect class="ol" pathLength="1" x="33" y="802.2" width="68.4" height="48" rx="12"/><text x="67.2" y="831.5" font-size="15" text-anchor="middle">Save</text>
+<rect class="ol" pathLength="1" x="33" y="862.2" width="209.2" height="48" rx="12"/><text x="137.6" y="891.5" font-size="15" text-anchor="middle">Send the invite again</text>
+<rect class="ol" pathLength="1" x="252.2" y="862.2" width="116.7" height="48" rx="12"/><text x="310.6" y="891.5" font-size="15" text-anchor="middle">Turn off</text>
+<rect class="ol" pathLength="1" x="33" y="920.2" width="119.7" height="48" rx="12"/><text x="92.9" y="949.5" font-size="15" text-anchor="middle">Delete…</text>
+<rect class="ol" pathLength="1" x="16" y="297.6" width="370" height="89.4" rx="16"/>
+<rect class="ol" pathLength="1" x="16" y="395" width="370" height="89.4" rx="16"/>
+<rect class="ol" pathLength="1" x="16" y="492.5" width="370" height="492.8" rx="16"/>
+<rect class="hug" x="33" y="320.3" width="44" height="44" rx="22"/><text x="55" y="348.2" font-size="17" text-anchor="middle">Y</text>
+<rect class="hug" x="33" y="417.7" width="44" height="44" rx="22"/><text x="55" y="445.7" font-size="17" text-anchor="middle">A</text>
+<rect class="hug" x="33" y="515.2" width="44" height="44" rx="22"/><text x="55" y="543.1" font-size="17" text-anchor="middle">S</text>
+<text x="91" y="326.7" font-size="15" text-anchor="start">You</text>
+<text x="91" y="424.1" font-size="15" text-anchor="start">Alex</text>
+<text x="91" y="521.6" font-size="15" text-anchor="start">Sam</text>
+<text x="91" y="348.3" font-size="13" text-anchor="start">you@example.com</text>
+<text x="91" y="445.7" font-size="13" text-anchor="start">alex@example.com</text>
+<text x="91" y="543.2" font-size="13" text-anchor="start">sam@example.com</text>
+<text x="91" y="369.1" font-size="13" text-anchor="start">Active</text>
+<text x="91" y="466.6" font-size="13" text-anchor="start">Active</text>
+<text x="91" y="564" font-size="13" text-anchor="start">Invited · not signed in yet</text>
+<rect class="ol" pathLength="1" x="33" y="656.5" width="336" height="48" rx="10"/><text x="45" y="686.1" font-size="16" text-anchor="start">Sam</text>
+<rect class="ol" pathLength="1" x="33" y="742.2" width="336" height="48" rx="10"/><text x="45" y="771.8" font-size="16" text-anchor="start">sam@example.com</text>
+<text x="33" y="609.9" font-size="13" text-anchor="start">Has their own home</text>
+<text x="33" y="642.9" font-size="15" text-anchor="start">Name</text>
+<text x="33" y="728.6" font-size="15" text-anchor="start">Email</text>
+<rect class="slot" x="0" y="1116.1" width="402" height="63.9" rx="0"/><path class="dim" d="M16 286.6v10 M386 286.6v10 M16 291.6H386"/><text class="dt" x="201" y="285.6" text-anchor="middle">370 list</text>
+<path class="dim" d="M411 297.6h10 M411 387h10 M416 297.6V387"/><text class="dt" x="424" y="346.3">89.4 row</text>
+<path class="dim" d="M411 387h10 M411 395h10 M416 387V395"/><text class="dt" x="424" y="395">8 gap</text>
+<path class="dim" d="M33 373.3v10 M77 373.3v10 M33 378.3H77"/><text class="dt" x="55" y="372.3" text-anchor="middle">44</text>
+<path class="dim" d="M16 373.3v10 M33 373.3v10 M16 378.3H33"/><text class="dt" x="24.5" y="372.3" text-anchor="middle">17</text>
+<path class="dim" d="M179.3 191.2h10 M179.3 239.2h10 M184.3 191.2V239.2"/><text class="dt" x="192.3" y="219.2">48</text>
+<path class="dim" d="M411 656.5h10 M411 704.5h10 M416 656.5V704.5"/><text class="dt" x="424" y="684.5">48 field</text>
+<path class="dim" d="M467 492.5h10 M467 985.2h10 M472 492.5V985.2"/><text class="dt" x="480" y="742.8">492.8 open</text>
+<path class="dim" d="M0 -17v10 M402 -17v10 M0 -12H402"/><text class="dt" x="201" y="-18" text-anchor="middle">402 phone</text><text class="vt" x="0" y="1210">View A · iPhone 17, one person open</text></g>
+<g transform="translate(560 40) scale(0.62)"><rect class="env" x="0" y="0" width="1512" height="982" rx="14"/><text x="688" y="223.5" font-size="22" text-anchor="start">People</text>
+<text x="688" y="260.9" font-size="15" text-anchor="start">People you add get an email, a password and their own home.</text>
+<text x="688" y="369.1" font-size="17" text-anchor="start">Who can use Lumen</text>
+<rect class="ol" pathLength="1" x="688" y="280.9" width="154.3" height="48" rx="12"/><text x="765.2" y="310.2" font-size="15" text-anchor="middle">Add a person</text>
+<rect class="ol" pathLength="1" x="688" y="387.3" width="640" height="89.4" rx="16"/>
+<rect class="ol" pathLength="1" x="688" y="484.8" width="640" height="89.4" rx="16"/>
+<rect class="ol" pathLength="1" x="688" y="582.2" width="640" height="89.4" rx="16"/>
+<rect class="hug" x="705" y="410" width="44" height="44" rx="22"/><text x="727" y="438" font-size="17" text-anchor="middle">Y</text>
+<rect class="hug" x="705" y="507.5" width="44" height="44" rx="22"/><text x="727" y="535.4" font-size="17" text-anchor="middle">A</text>
+<rect class="hug" x="705" y="604.9" width="44" height="44" rx="22"/><text x="727" y="632.9" font-size="17" text-anchor="middle">S</text>
+<text x="763" y="416.5" font-size="15" text-anchor="start">You</text>
+<text x="763" y="513.9" font-size="15" text-anchor="start">Alex</text>
+<text x="763" y="611.3" font-size="15" text-anchor="start">Sam</text>
+<text x="763" y="438.1" font-size="13" text-anchor="start">you@example.com</text>
+<text x="763" y="535.5" font-size="13" text-anchor="start">alex@example.com</text>
+<text x="763" y="632.9" font-size="13" text-anchor="start">sam@example.com</text>
+<text x="763" y="458.9" font-size="13" text-anchor="start">Active</text>
+<text x="763" y="556.3" font-size="13" text-anchor="start">Active</text>
+<text x="763" y="653.8" font-size="13" text-anchor="start">Invited · not signed in yet</text>
+<rect class="slot" x="0" y="0" width="288" height="982" rx="0"/>
+<rect class="slot" x="324" y="139.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="219.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="299.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="379.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="459.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="539.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="619.1" width="340" height="72" rx="16"/>
+<rect class="slot" x="324" y="699.1" width="340" height="72" rx="16"/><path class="dim" d="M688 376.3v10 M1328 376.3v10 M688 381.3H1328"/><text class="dt" x="1008" y="375.3" text-anchor="middle">640 list</text>
+<path class="dim" d="M1415 387.3h10 M1415 476.8h10 M1420 387.3V476.8"/><text class="dt" x="1428" y="436">89.4 row</text>
+<path class="dim" d="M1415 476.8h10 M1415 484.8h10 M1420 476.8V484.8"/><text class="dt" x="1428" y="484.8">8 gap</text>
+<path class="dim" d="M705 463v10 M749 463v10 M705 468H749"/><text class="dt" x="727" y="462" text-anchor="middle">44</text>
+<path class="dim" d="M688 463v10 M705 463v10 M688 468H705"/><text class="dt" x="696.5" y="462" text-anchor="middle">17</text>
+<path class="dim" d="M851.3 280.9h10 M851.3 328.9h10 M856.3 280.9V328.9"/><text class="dt" x="864.3" y="308.9">48</text>
+<path class="dim" d="M0 -19v10 M1512 -19v10 M0 -14H1512"/><text class="dt" x="756" y="-20" text-anchor="middle">1512 MacBook Pro 14"</text></g>
+<g transform="translate(560 688.84)">
+<text class="vt" x="0" y="0">View B · desktop: the list stays left, People on the right</text>
+<text class="th" x="0" y="44">States</text>
+<path class="tl" d="M0 58H700"/><text class="tc" x="0" y="74">Invited</text><text class="tc" x="130" y="74">amber dot, “Send the invite again”</text><path class="tl" d="M0 82H700"/><text class="tc" x="0" y="98">Active</text><text class="tc" x="130" y="98">green dot</text><path class="tl" d="M0 106H700"/><text class="tc" x="0" y="122">Turned off</text><text class="tc" x="130" y="122">grey dot, “Turn on”</text><path class="tl" d="M0 130H700"/><text class="tc" x="0" y="146">Loading</text><text class="tc" x="130" y="146">“Loading people…”</text><path class="tl" d="M0 154H700"/><text class="tc" x="0" y="170">Empty</text><text class="tc" x="130" y="170">“Nobody else yet. Press Add a person.”</text><path class="tl" d="M0 178H700"/><text class="tc" x="0" y="194">Error</text><text class="tc" x="130" y="194">the reason in plain words and “Try again”</text><path class="tl" d="M0 202H700"/><text class="tc" x="0" y="218">Delete</text><text class="tc" x="130" y="218">asks first; “Keep” is the big button</text><path class="tl" d="M0 226H700"/><text class="tc" x="0" y="242">Undo</text><text class="tc" x="130" y="242">after turning off or on, and after a rename</text>
+<text class="th" x="0" y="290">Rules</text>
+<text class="tc" x="0" y="310">Every control is at least 48 high. One arrow cursor. Sounds: Droplet on success, Step down on error.</text>
+<text class="tc" x="0" y="328">Motion: only the chevron turns (200 ms, ease-out); none with reduced motion. No glints or sweeps.</text>
+</g></svg></div></body></html>

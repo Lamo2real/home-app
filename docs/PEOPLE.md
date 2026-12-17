@@ -60,6 +60,20 @@ their own home.
   deleting again finishes it. The table's point-in-time backups keep deleted items for up to 35 days.
 - The owner cannot be turned off or deleted, and their email cannot be changed from the app.
 
+## The screen
+
+Settings → People (`ui/settings/People.tsx`, drawing `docs/drawings/people.html`), for the owner only. The demo
+shows made-up people and emails nobody. A name change and turning someone off or on show at once and can be undone;
+a refusal from the server puts the old value back. Deleting always asks first.
+
+The invite link fills in the email on the sign-in screen (`lib/invite.ts`). The first sign-in asks for the person's
+own password.
+
+## On a shared device
+
+When somebody else signs in on a device, what it kept about the last person's home (floor-plan picture, import
+backup, sky choice) is forgotten and the app starts again (`lib/account.ts`).
+
 ## The invite email
 
 `mail.py` is the Cognito custom-message trigger (`infra/mail.tf`). The invite has the temporary password, a big

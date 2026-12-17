@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -8,11 +8,12 @@ import { navigate, useApp } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
+import { PeopleScreen } from './People';
 import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, me: UserRound, help: CircleHelp,
+  lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp,
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
@@ -47,6 +48,7 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
     sun: sunStatus(layout.site, northConfirmed),
     building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
     app: downloaded ? { tone: 'ok', text: 'On this computer' } : { tone: 'info', text: putOnLine(platform) },
+    people: { tone: 'info', text: 'Who can use Lumen' },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
   };
@@ -56,12 +58,15 @@ function useStatuses(email?: string): Record<ScreenId, { tone: Tone; text: strin
  * Settings (docs/INSTALL-AND-SETTINGS.md §2): a list of big rows, each opening one screen.
  * Phone: list → screen → back. Desktop: the list stays on the left, the screen shows on the right.
  */
-export function SettingsPage({ screen, ...props }: SettingsProps & { screen: ScreenId | null }) {
+export function SettingsPage({ screen: asked, ...props }: SettingsProps & { screen: ScreenId | null }) {
+  // People is the owner's (and the demo's): anyone else who types its address sees the list.
+  const owner = useApp((s) => s.mode === 'demo' || s.me?.user.owner === true);
+  const screen = asked === 'people' && !owner ? null : asked;
   const wide = useWide();
   const { installed } = useInstall();
   const mode = useApp((s) => s.mode);
   const statuses = useStatuses(props.email);
-  const rows = visibleScreens(installed);
+  const rows = visibleScreens(installed, owner);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const last = useRef<ScreenId | null>(screen);
@@ -145,6 +150,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'sun': return <SunScreen />;
     case 'building': return <BuildingScreen />;
     case 'app': return <AppScreen />;
+    case 'people': return <PeopleScreen />;
     case 'me': return <MeScreen {...props} />;
     case 'help': return <HelpScreen />;
   }

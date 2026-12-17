@@ -12,6 +12,7 @@ const ROWS = [
   { id: 'sun', name: 'Sun and weather' },
   { id: 'building', name: 'Your building' },
   { id: 'app', name: 'Get the app' },
+  { id: 'people', name: 'People' }, // the owner's row; the demo shows it too
   { id: 'me', name: 'Me' },
   { id: 'help', name: 'Help' },
 ] as const;
@@ -71,7 +72,7 @@ test('every row opens its screen, and the back button returns to the list', asyn
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/settings?demo=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(list(page).getByRole('button')).toHaveCount(7);
+  await expect(list(page).getByRole('button')).toHaveCount(ROWS.length);
   expect(await smallTargets(page)).toEqual([]);
 
   for (const { id, name } of ROWS) {
@@ -110,7 +111,10 @@ test('screenshots and target sizes with a connected home', async ({ page }, info
   await expect(row(page, 'Me')).toContainText('me@example.com');
   await page.screenshot({ path: `${SHOTS}/settings-${info.project.name}-home.png` });
 
-  for (const { id, name } of ROWS) {
+  // Signed in but not the owner: no People row.
+  await expect(row(page, 'People')).toHaveCount(0);
+
+  for (const { id, name } of ROWS.filter((r) => r.id !== 'people')) {
     await row(page, name).click();
     await expect(title(page, name)).toBeVisible();
     if (id === 'lights') {

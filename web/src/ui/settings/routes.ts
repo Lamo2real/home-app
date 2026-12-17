@@ -3,7 +3,7 @@
  * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
  */
 
-export type ScreenId = 'lights' | 'home' | 'sun' | 'building' | 'app' | 'me' | 'help';
+export type ScreenId = 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'help';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
@@ -12,6 +12,7 @@ export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'sun', label: 'Sun and weather' },
   { id: 'building', label: 'Your building' },
   { id: 'app', label: 'Get the app' },
+  { id: 'people', label: 'People' },
   { id: 'me', label: 'Me' },
   { id: 'help', label: 'Help' },
 ];
@@ -35,9 +36,9 @@ export function screenFor(path: string): ScreenId | null | undefined {
   return SCREENS.some((s) => s.id === id) ? (id as ScreenId) : null;
 }
 
-/** The rows to show. Get the app goes away once Lumen is installed. */
-export function visibleScreens(installed: boolean): ScreenId[] {
-  return SCREENS.map((s) => s.id).filter((id) => id !== 'app' || !installed);
+/** The rows to show. Get the app goes away once Lumen is installed; People is the owner's only. */
+export function visibleScreens(installed: boolean, owner = false): ScreenId[] {
+  return SCREENS.map((s) => s.id).filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner));
 }
 
 /** The tab a path lights up. Settings, its screens and /get-app all light Settings. */

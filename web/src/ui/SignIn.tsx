@@ -14,9 +14,11 @@ type View =
   | { kind: 'reset'; email: string };
 
 /** Lumen's own sign-in: same room, same light as the app. */
-export function SignIn({ auth, onSignedIn, reason }: { auth: Auth; onSignedIn: () => void; reason?: string | null }) {
+export function SignIn({ auth, onSignedIn, reason, invited }: {
+  auth: Auth; onSignedIn: () => void; reason?: string | null; invited?: string | null;
+}) {
   const [view, setView] = useState<View>(() => ({ kind: 'sign_in', notice: reason ? { text: reason, tone: 'info' } : undefined }));
-  const [email, setEmail] = useState(() => auth.email ?? '');
+  const [email, setEmail] = useState(() => invited ?? auth.email ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +40,8 @@ export function SignIn({ auth, onSignedIn, reason }: { auth: Auth; onSignedIn: (
   switch (view.kind) {
     case 'sign_in':
       return (
-        <Frame title="Your home, lit." text="Sign in to see your apartment and every Hue lamp in it, live.">
+        <Frame title={invited ? 'Welcome to Lumen' : 'Your home, lit.'}
+          text={invited ? 'Type the password from your email. Then you choose your own.' : 'Sign in to see your apartment and every Hue lamp in it, live.'}>
           <SignInForm
             email={email} setEmail={setEmail} busy={busy} error={error} notice={view.notice}
             onSubmit={(password) => run(async () => after(await auth.signIn(email, password)))}
@@ -50,9 +53,9 @@ export function SignIn({ auth, onSignedIn, reason }: { auth: Auth; onSignedIn: (
 
     case 'new_password':
       return (
-        <Frame title="Choose your password" text="You signed in with a temporary password. Pick one that only you know." top={back}>
+        <Frame title="Make your own password" text="Pick one that only you know. You will use it from now on." top={back}>
           <NewPasswordForm
-            busy={busy} error={error} cta="Save and sign in" email={view.email}
+            busy={busy} error={error} cta="Save and start" email={view.email}
             onSubmit={(password) => run(async () => after(await auth.setNewPassword(view, password)))}
           />
         </Frame>

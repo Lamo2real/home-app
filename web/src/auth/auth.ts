@@ -5,6 +5,7 @@
  * access and ID tokens live in memory only. (CONTRACT.md "v1.2", sign-in inside the app.)
  */
 import type { RuntimeConfig } from '../../../shared/contract';
+import { noteAccount } from '../lib/account';
 import { writeItem } from '../lib/storage';
 import { NETWORK_TEXT } from '../providers/types';
 
@@ -36,12 +37,14 @@ const MESSAGES: Record<string, string> = {
   TooManyFailedAttemptsException: 'Too many attempts. Wait a few minutes and try again.',
   UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
   SessionExpired: 'That took too long. Sign in again.',
+  TempPasswordExpired: 'That password is too old. Ask the person who invited you to send a new one.',
+  UserDisabled: 'This account is turned off. Ask the person who invited you.',
   InvalidParameterException: 'Check the details and try again.',
   network: NETWORK_TEXT,
 };
 
 /** Refresh failures that mean the session is really over (revoked, expired, user gone). */
-const SESSION_ENDED = new Set(['NotAuthorizedException', 'UserNotFoundException', 'refresh']);
+const SESSION_ENDED = new Set(['NotAuthorizedException', 'UserNotFoundException', 'UserDisabled', 'refresh']);
 
 function readStored(): Pick<Tokens, 'refreshToken' | 'email'> {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
@@ -55,11 +58,11 @@ function store(t: Pick<Tokens, 'refreshToken' | 'email'>) {
 const normEmail = (email: string) => email.trim().toLowerCase();
 const normCode = (code: string) => code.replace(/\s/g, '');
 
-function decodeEmail(idToken?: string): string | undefined {
-  if (!idToken) return undefined;
+function claim(token: string | undefined, name: 'email' | 'sub'): string | undefined {
+  if (!token) return undefined;
   try {
-    const payload = JSON.parse(atob(idToken.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')));
-    return typeof payload.email === 'string' ? payload.email : undefined;
+    const payload = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload[name] === 'string' ? payload[name] : undefined;
   } catch { return undefined; }
 }
 
@@ -67,6 +70,8 @@ export class Auth {
   private tokens: Tokens | null = null;
   private refreshing: Promise<string | null> | null = null;
   private endpoint: string;
+  /** Somebody else signed in on this device since last time: the app starts again from nothing. */
+  switched = false;
 
   constructor(private cfg: RuntimeConfig['auth'], region: string, private fetcher: typeof fetch = (...a) => fetch(...a)) {
     this.endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
@@ -94,6 +99,8 @@ export class Auth {
       // Cognito reports lockout and expired challenge sessions as NotAuthorized with specific messages.
       const mapped = code !== 'NotAuthorizedException' ? code
         : /attempts exceeded/i.test(raw) ? 'LimitExceededException'
+        : /temporary password has expired/i.test(raw) ? 'TempPasswordExpired'
+        : /user is disabled/i.test(raw) ? 'UserDisabled'
         : /session/i.test(raw) ? 'SessionExpired' : code;
       throw new AuthError(mapped, MESSAGES[mapped] ?? 'Something went wrong. Try again.');
     }
@@ -106,9 +113,11 @@ export class Auth {
       accessToken: r.AccessToken,
       expiresAt: Date.now() + (r.ExpiresIn - 60) * 1000,
       refreshToken: r.RefreshToken ?? prev.refreshToken,
-      email: decodeEmail(r.IdToken) ?? email ?? prev.email,
+      email: claim(r.IdToken, 'email') ?? email ?? prev.email,
     };
     store({ refreshToken: this.tokens.refreshToken, email: this.tokens.email });
+    const sub = claim(r.AccessToken, 'sub');
+    if (sub && noteAccount(sub)) this.switched = true;
   }
 
   private next(r: InitiateResponse, email: string): Step {
