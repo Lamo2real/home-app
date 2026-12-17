@@ -1181,6 +1181,10 @@ export async function createHouse(
   // on furniture can switch orbiting off before the controls start a rotate.
   const onDown = (e: PointerEvent) => {
     if (walkState) {
+      // A press on the view takes the keyboard back from a button on top (the "?", say), so Enter and W A S D
+      // then work in the room instead of pressing that button again.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== document.body && !editable(focused)) focused.blur();
       // A computer with the mouse locked: a press is a click on what is under the dot, or the start of a look.
       // Only the left button clicks; a finger or a pen on a touch laptop goes the touch way below.
       if (e.pointerType === 'mouse' && mouseLocked()) {

@@ -440,7 +440,9 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
   const asked = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
   const before = await asked();
+  await page.locator('.walk-leave').focus(); // a button on top had the keyboard: the click on the view takes it back, so Enter works below
   await page.mouse.click(aside.x, aside.y);
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await expect.poll(asked).toBe(!before);
   expect(await locked(page)).toBe(true); // a lamp keeps the mouse
   await page.keyboard.press('Enter'); // and Enter switches it too
