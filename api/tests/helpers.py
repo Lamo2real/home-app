@@ -242,6 +242,7 @@ PUBLIC_ROUTES = {
 }
 # A well-formed value for each path parameter, so a route fails on sign-in and not on a bad id.
 _PARAMS = {
+    "person_id": "p1",
     "scene_id": "s1",
     "scan_id": "s_0000000000000000",
     "job_id": "j_0000000000000000",

@@ -4,12 +4,12 @@ The computer asks for a pairing code for one scan and shows it as a QR code (`/s
 the code with every call; it opens that one scan's photo tour and nothing else.
 
 Items in the single table:
-- `PAIR#<sha256(code)>` / `PAIR`   `scanId`, `createdAt`, `expiresAt` (epoch seconds), `ttl` a day later,
+- `PAIR#<sha256(code)>` / `PAIR`   `scanId`, `home`, `createdAt`, `expiresAt` (epoch seconds), `ttl` a day later,
                                    `tourz` (the shot list and the small plan, zlib JSON), `photos` (map
                                    `"<room>_<shot>"` → `{photoId, room, shot}`), `room`/`shot` (where the
                                    phone is), `done`, `connectedAt`, `calls` (every phone call counted),
                                    `stoppedAt` once the owner pressed "Stop" (the item stays, with its photos)
-- `SCAN#<id>` / `PAIRING`          `hash` of the scan's current pairing, so the owner can see and stop it
+- `SCAN#<id>` / `PAIRING` (a person's: in their `HOME#<home>`)  `hash` of the scan's current pairing, to see and stop it
 
 Only the SHA-256 of the code is stored: the code itself (128 random bits) exists in the QR code, on the phone,
 and in the one response that issued it. A new code for the same scan replaces the old one (the old one stops
@@ -30,6 +30,7 @@ from botocore.exceptions import ClientError
 
 from home_api.clock import DAY_SECONDS, Clock, iso
 from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME, Scope
 from home_api.store import failed_condition
 
 if TYPE_CHECKING:
@@ -73,6 +74,7 @@ class Pairing:
     def __init__(self, item: dict[str, Any]) -> None:
         self.hash = item["pk"]["S"].removeprefix("PAIR#")
         self.scan_id: str = item["scanId"]["S"]
+        self.home: str = item["home"]["S"] if "home" in item else DEFAULT_HOME
         self.expires_at = float(item["expiresAt"]["N"])
         self.connected = "connectedAt" in item
         self.stopped = "stoppedAt" in item
@@ -107,16 +109,18 @@ class Pairing:
 
 
 class PairingStore:
-    def __init__(self, client: DynamoDBClient, table: str, clock: Clock) -> None:
+    def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
         self._table = table
         self._clock = clock
+        # The owner's side (create, for_scan, revoke) needs a home; the phone's side finds it on the code's item.
+        self._scope = Scope(home)
 
     def _key(self, code_hash: str) -> dict[str, Any]:
         return {"pk": {"S": f"PAIR#{code_hash}"}, "sk": {"S": "PAIR"}}
 
     def _pointer(self, scan_id: str) -> dict[str, Any]:
-        return {"pk": {"S": f"SCAN#{scan_id}"}, "sk": {"S": "PAIRING"}}
+        return self._scope.key(f"SCAN#{scan_id}", "PAIRING")
 
     def _item(self, code_hash: str) -> dict[str, Any] | None:
         item = self._db.get_item(TableName=self._table, Key=self._key(code_hash), ConsistentRead=True).get("Item")
@@ -140,6 +144,7 @@ class PairingStore:
         item: dict[str, Any] = {
             **self._key(code_hash),
             "scanId": {"S": scan_id},
+            "home": {"S": self._scope.home},
             "createdAt": {"S": iso(now)},
             "expiresAt": {"N": str(int(now) + PAIRING_SECONDS)},
             "ttl": {"N": str(int(now) + PAIRING_SECONDS + DAY_SECONDS)},

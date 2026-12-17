@@ -3,6 +3,7 @@ Hue scene recall. Every Hue call goes through the shared cache and back-off (hom
 
 from __future__ import annotations
 
+import hashlib
 import math
 import secrets
 from typing import Any
@@ -13,6 +14,7 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 
 from home_api.clock import iso
 from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME
 from home_api.hue import oauth
 from home_api.hue.client import HueApiError, retry_after
 from home_api.hue.commands import CommandSender
@@ -20,13 +22,15 @@ from home_api.hue.normalise import RESOURCE_TYPES, normalise
 from home_api.log import logger
 from home_api.models import ID_RE, CommandsRequest, HomeState
 from home_api.routes.common import claims, json_body, json_response, parse_body
-from home_api.services import get_services
+from home_api.routes.common import home as my_home
+from home_api.services import Services, get_services
 
 router = APIGatewayHttpRouter()
 
 # Hue down (not busy) for longer than this: the real error, not an ever older snapshot. A 429 always serves the
 # snapshot: the back-off is what makes Hue answer again, and `staleSince` says how old it is.
 STALE_MAX_SECONDS = 600.0
+STATE_COOKIE = "lumen_hue"
 
 MAX_COMMANDS = 50
 
@@ -36,8 +40,8 @@ def _redirect(query: dict[str, str]) -> Response[str]:
     return Response(status_code=302, headers={"Location": f"/settings?{urlencode(query)}"}, body="")
 
 
-def _require_client() -> oauth.ClientConfig:
-    cfg = get_services().tokens.client_config(fresh=True)  # rare, owner-only: never act on a stale copy
+def _require_client(svc: Services) -> oauth.ClientConfig:
+    cfg = svc.tokens.client_config(fresh=True)  # rare: never act on a stale copy
     if not cfg.configured:
         raise ApiError(
             409,
@@ -48,13 +52,32 @@ def _require_client() -> oauth.ClientConfig:
 
 
 @router.get("/api/hue/authorize")
-def authorize() -> dict[str, Any]:
-    svc = get_services()
+def authorize() -> Response[str]:
+    svc = my_home(router)
     sub = str(claims(router)["sub"])
-    cfg = _require_client()
+    cfg = _require_client(svc)
     state = secrets.token_urlsafe(32)
-    svc.store.put_oauth_state(state, sub)
-    return {"url": oauth.authorize_url(svc.settings.hue_api_base, cfg.client_id, state)}
+    home_id = str(svc.home)
+    svc.store.put_oauth_state(state, sub, home_id)
+    url = oauth.authorize_url(svc.settings.hue_api_base, cfg.client_id, state)
+    headers = {} if home_id == DEFAULT_HOME else {"Set-Cookie": _browser_cookie(_browser_mark(state), 600)}
+    return json_response(200, {"url": url}, headers)
+
+
+def _browser_mark(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
+
+
+def _browser_cookie(value: str, max_age: int) -> str:
+    return f"{STATE_COOKIE}={value}; Path=/api/hue; Max-Age={max_age}; HttpOnly; Secure; SameSite=Lax"
+
+
+def _same_browser(state: str) -> bool:
+    """The browser finishing the link is the one that started it (docs/PEOPLE.md "Connecting Hue"). Without this,
+    one person could send another their Philips sign-in link and end up with the other's lights in their home."""
+    want = f"{STATE_COOKIE}={_browser_mark(state)}".encode()
+    sent = router.current_event.raw_event.get("cookies") or []
+    return any(secrets.compare_digest(str(c).strip().encode(), want) for c in sent)
 
 
 @router.get("/api/hue/callback")
@@ -68,10 +91,17 @@ def callback() -> Response[str]:
     code, state = params.get("code"), params.get("state")
     if not code or not state or len(state) > 128:
         return _redirect({"hue": "error", "reason": "missing_params"})
-    sub = svc.store.consume_oauth_state(state)
-    if sub is None:
+    found = svc.store.consume_oauth_state(state)
+    if found is None:
         logger.info("hue callback with unknown or expired state")
         return _redirect({"hue": "error", "reason": "invalid_state"})
+    sub, home_id = found
+    if home_id != DEFAULT_HOME and not _same_browser(state):
+        logger.info("hue callback from another browser", extra={"sub": sub})
+        return _redirect({"hue": "error", "reason": "invalid_state"})
+    if svc.accounts.blocked(sub):
+        return _redirect({"hue": "error", "reason": "invalid_state"})
+    svc = svc.for_home(home_id)
     cfg = svc.tokens.client_config(fresh=True)  # the one-time state is already used up: no stale copy here
     if not cfg.configured:
         return _redirect({"hue": "error", "reason": "client_not_configured"})
@@ -98,15 +128,15 @@ def callback() -> Response[str]:
 
 @router.delete("/api/hue/link")
 def unlink() -> dict[str, Any]:
+    svc = my_home(router)
     sub = claims(router)["sub"]
-    svc = get_services()
     svc.tokens.clear()
     svc.hue_cache.forget()
     logger.info("hue unlinked", extra={"sub": sub})
     return {"ok": True}
 
 
-def _hue_failure(exc: HueApiError) -> ApiError:
+def _hue_failure(svc: Services, exc: HueApiError) -> ApiError:
     if exc.status == 429:
         return ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
     if exc.status in (401, 403):
@@ -114,7 +144,6 @@ def _hue_failure(exc: HueApiError) -> ApiError:
         # was revoked (bridge reset, or removed in the Hue app). The stored link is dead: forget it so
         # /api/me says `linked: false` and the app offers Connect again.
         logger.warning("hue link revoked", extra={"status": exc.status, "resource": exc.path})
-        svc = get_services()
         svc.tokens.clear()
         svc.hue_cache.forget()
         return ApiError(409, "hue_not_linked", "Hue refused the authorisation. Connect Hue again.")
@@ -124,13 +153,12 @@ def _hue_failure(exc: HueApiError) -> ApiError:
     )
 
 
-def _fetch(rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
+def _fetch(svc: Services, rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
     """Fetch `rtypes` from Hue without bursts: the Hue cloud answers 429 to several calls at once.
 
     More than one type due: ONE call to `resource`, split by type (Hue counts every call against a daily
     allowance of 50 000). A single type: one call.
     """
-    svc = get_services()
     got: dict[str, list[dict[str, Any]]] = {}
     errors: list[HueApiError] = []
     if len(rtypes) > 1:
@@ -167,9 +195,8 @@ def home() -> HomeState:
     When Hue is busy (429) or down, the last good snapshot is served with `stale: true`; with no snapshot at
     all the old errors stand (503 hue_rate_limited, 502 hue_unavailable).
     """
-    svc = get_services()
+    svc = my_home(router)
     cache = svc.hue_cache
-    claims(router)
     svc.tokens.credentials()  # 409 hue_not_linked before any fan-out; refreshes once, not seven times
     if cache.due(RESOURCE_TYPES) and cache.backing_off() is None:
         cache.sync()  # another container may have fetched it already, or started a back-off
@@ -178,14 +205,14 @@ def home() -> HomeState:
     failure: HueApiError | None = None
     if due and backoff is None:
         fetched_at = svc.clock.now()
-        got, errors = _fetch(due)
+        got, errors = _fetch(svc, due)
         for rtype, data in got.items():
             cache.save(rtype, data, fetched_at)
         if errors:
             failure = _worst(errors)
             logger.warning("hue fetch failed", extra={"status": failure.status, "resource": failure.path})
             if failure.status in (401, 403):
-                raise _hue_failure(failure) from failure
+                raise _hue_failure(svc, failure) from failure
             if failure.status == 429:
                 limited = [e.retry_after for e in errors if e.status == 429 and e.retry_after]
                 backoff = cache.rate_limited(max(limited) if limited else None)
@@ -195,11 +222,11 @@ def home() -> HomeState:
     if any(rtype not in entries for rtype in RESOURCE_TYPES):
         # Nothing good to fall back on.
         if failure is not None:
-            raise _hue_failure(failure)
-        raise _hue_failure(HueApiError(429, "home"))  # backing off before the first snapshot
+            raise _hue_failure(svc, failure)
+        raise _hue_failure(svc, HueApiError(429, "home"))  # backing off before the first snapshot
     lights_at = entries["light"].fetched
     if failure is not None and failure.status != 429 and svc.clock.now() - lights_at > STALE_MAX_SECONDS:
-        raise _hue_failure(failure)
+        raise _hue_failure(svc, failure)
     state = normalise({rtype: entries[rtype].data for rtype in RESOURCE_TYPES}, iso(lights_at))
     if backoff is not None or failure is not None:
         state["stale"] = True
@@ -211,8 +238,7 @@ def home() -> HomeState:
 
 @router.post("/api/lights/commands")
 def commands() -> dict[str, Any]:
-    svc = get_services()
-    claims(router)
+    svc = my_home(router)
     body = json_body(router)
     if isinstance(body, dict) and isinstance(body.get("commands"), list) and len(body["commands"]) > MAX_COMMANDS:
         raise ApiError(400, "too_many_commands", f"At most {MAX_COMMANDS} commands per request.")
@@ -230,20 +256,19 @@ def commands() -> dict[str, Any]:
 
 @router.post("/api/hue/scenes/<scene_id>/recall")
 def recall(scene_id: str) -> Response[str]:
-    svc = get_services()
-    claims(router)
+    svc = my_home(router)
     if not ID_RE.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
     try:
         resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
     except HueApiError as exc:  # timeout or network error
         logger.warning("hue scene recall failed", extra={"status": exc.status})
-        raise _hue_failure(exc) from exc
+        raise _hue_failure(svc, exc) from exc
     if resp.status_code == 404:
         raise ApiError(404, "not_found", "No such Hue scene.")
     if resp.status_code == 429:
         svc.hue_cache.rate_limited(retry_after(resp))
     if resp.status_code >= 400:
-        raise _hue_failure(HueApiError(resp.status_code, "scene"))
+        raise _hue_failure(svc, HueApiError(resp.status_code, "scene"))
     svc.hue_cache.mark_lights_dirty()  # a scene changes lights: the next poll fetches them again
     return json_response(200, {"ok": True})

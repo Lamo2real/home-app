@@ -72,7 +72,8 @@ Allowed by name prefix, in this account and region (`infra/bootstrap/main.tf`):
 
 Every role CI creates is capped by `home-app-svc-boundary`: logs, table items, `home-app/*` secrets (read
 and write), S3 objects in `home-app-*-<account id>` buckets, invoking `home-app-*` functions, `home-app-*`
-queues, topics and buses, looking up one user by name in pools tagged `app=home-app`, and calling Claude on
+queues, topics and buses, looking up one user by name in pools tagged `app=home-app`, managing people in those
+pools (add, change, turn off, delete), and calling Claude on
 Amazon Bedrock: `bedrock:InvokeModel` on Anthropic Claude foundation models in any region
 (`arn:aws:bedrock:*::foundation-model/anthropic.claude-*` and the region-less
 `arn:aws:bedrock:::foundation-model/anthropic.claude-*`) and on the EU and global inference profiles in this
@@ -209,12 +210,18 @@ still works. After a refusal the app waits 10 minutes before it tries Bedrock ag
 few minutes after the models are switched on. The model ids are
 Terraform variables (`bedrock_primary_model`, `bedrock_escalation_model`, EU inference profiles only).
 
-## 6. Add household members
+## 6. Add yourself and your household
 
 ```bash
 AWS_PROFILE=awslab scripts/create-user.sh you@example.com
-AWS_PROFILE=awslab scripts/create-user.sh partner@example.com
 ```
+
+```bash
+AWS_PROFILE=awslab scripts/enable-people.sh you@example.com
+```
+
+`create-user.sh` makes an account that shares your home (group `household`). `enable-people.sh` (once) makes you the
+owner, so you can add anyone else from Settings → People, each with their own home ([PEOPLE.md](PEOPLE.md)).
 
 The script finds the `home-app` user pool with the AWS CLI (no Terraform state needed; set
 `USER_POOL_ID` to skip the lookup). Each person gets an email with a temporary password. There is no
@@ -235,7 +242,7 @@ self sign-up.
    means the account has no bridge in its Home).
 4. Run the hardware checklist in `docs/HUE.md`.
 
-## Costs (one household, rough, per month)
+## Costs (one home, rough, per month)
 
 | Item | Estimate |
 | --- | --- |

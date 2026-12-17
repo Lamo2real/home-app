@@ -1,6 +1,7 @@
 # Lights follow the daylight (docs/DAYLIGHT.md): a small Lambda, from the API's zip, every 5 minutes.
 # It reads the settings and the evening's memory from the table, the weather through the API's Open-Meteo
 # cache, and talks to Hue with the same tokens as the API (it may refresh the access token).
+# It visits the default home and every other home that has "follow the daylight" on (docs/PEOPLE.md).
 
 locals {
   daylight_function = "${var.name}-daylight"
@@ -62,7 +63,7 @@ resource "aws_lambda_function" "daylight" {
   filename         = var.lambda_zip
   source_code_hash = local.lambda_zip_hash
   memory_size      = 256
-  timeout          = 60
+  timeout          = 300 # one home at a time; a run stops starting homes when little time is left
 
   environment {
     variables = {

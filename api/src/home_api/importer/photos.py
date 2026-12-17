@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Literal
 
 from botocore.exceptions import ClientError
 
+from home_api.homes import DEFAULT_HOME, Scope
 from home_api.importer import limits
 
 if TYPE_CHECKING:
@@ -59,15 +60,29 @@ def window_key(window_id: str, file_id: str, gone: bool = False, thumb: bool = F
 
 
 class PhotoBucket:
-    def __init__(self, client: S3Client, bucket: str) -> None:
+    """One home's files. Callers name keys as above; a person's sit under `.u/<home>/` inside the same top folder
+    (so the bucket's rules still apply), where no room or window id of the default home can reach: ids have no
+    dot."""
+
+    def __init__(self, client: S3Client, bucket: str, home: str | None = None) -> None:
         self._s3 = client
         self.bucket = bucket
+        self._scope = Scope(home)
+
+    def for_home(self, home: str) -> PhotoBucket:
+        return PhotoBucket(self._s3, self.bucket, home)
+
+    def _at(self, object_key: str) -> str:
+        if self._scope.home == DEFAULT_HOME:
+            return object_key
+        top, rest = object_key.split("/", 1)
+        return f"{top}/.u/{self._scope.home}/{rest}"
 
     def upload_url(self, object_key: str, size: int) -> str:
         # ContentType and ContentLength become signed headers: S3 refuses any other type or size.
         return self._s3.generate_presigned_url(
             "put_object",
-            Params={"Bucket": self.bucket, "Key": object_key, "ContentType": JPEG, "ContentLength": size},
+            Params={"Bucket": self.bucket, "Key": self._at(object_key), "ContentType": JPEG, "ContentLength": size},
             ExpiresIn=limits.UPLOAD_URL_SECONDS,
             HttpMethod="PUT",
         )
@@ -75,14 +90,14 @@ class PhotoBucket:
     def view_url(self, object_key: str) -> str:
         return self._s3.generate_presigned_url(
             "get_object",
-            Params={"Bucket": self.bucket, "Key": object_key},
+            Params={"Bucket": self.bucket, "Key": self._at(object_key)},
             ExpiresIn=limits.VIEW_URL_SECONDS,
         )
 
     def size(self, object_key: str) -> int | None:
         """Bytes of the object, or None when it is not there."""
         try:
-            head = self._s3.head_object(Bucket=self.bucket, Key=object_key)
+            head = self._s3.head_object(Bucket=self.bucket, Key=self._at(object_key))
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None
@@ -92,7 +107,7 @@ class PhotoBucket:
     def read(self, object_key: str, max_bytes: int = limits.MAX_UPLOAD_BYTES) -> bytes | None:
         """The object's bytes; None when missing or larger than `max_bytes`."""
         try:
-            obj = self._s3.get_object(Bucket=self.bucket, Key=object_key)
+            obj = self._s3.get_object(Bucket=self.bucket, Key=self._at(object_key))
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None
@@ -104,7 +119,7 @@ class PhotoBucket:
 
     def head_bytes(self, object_key: str, count: int = 65536) -> bytes | None:
         try:
-            obj = self._s3.get_object(Bucket=self.bucket, Key=object_key, Range=f"bytes=0-{count - 1}")
+            obj = self._s3.get_object(Bucket=self.bucket, Key=self._at(object_key), Range=f"bytes=0-{count - 1}")
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound", "InvalidRange"):
                 return None
@@ -114,14 +129,14 @@ class PhotoBucket:
     def copy(self, source_key: str, dest_key: str) -> None:
         self._s3.copy_object(
             Bucket=self.bucket,
-            Key=dest_key,
-            CopySource={"Bucket": self.bucket, "Key": source_key},
+            Key=self._at(dest_key),
+            CopySource={"Bucket": self.bucket, "Key": self._at(source_key)},
             ContentType=JPEG,
             MetadataDirective="REPLACE",
         )
 
     def put(self, object_key: str, data: bytes) -> None:
-        self._s3.put_object(Bucket=self.bucket, Key=object_key, Body=data, ContentType=JPEG)
+        self._s3.put_object(Bucket=self.bucket, Key=self._at(object_key), Body=data, ContentType=JPEG)
 
     def move(self, source_key: str, dest_key: str) -> bool:
         """Copy, then delete the source. False when the source is not there (nothing done)."""
@@ -140,10 +155,13 @@ class PhotoBucket:
             chunk = keys[start : start + 1000]
             if not chunk:
                 continue
-            self._s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in chunk], "Quiet": True})
+            self._s3.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": [{"Key": self._at(k)} for k in chunk], "Quiet": True}
+            )
             deleted += len(chunk)
         return deleted
 
     def list_keys(self, prefix: str) -> list[str]:
-        pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
-        return [obj["Key"] for page in pages for obj in page.get("Contents", [])]
+        at = self._at(prefix)
+        pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=at)
+        return [prefix + obj["Key"][len(at) :] for page in pages for obj in page.get("Contents", [])]

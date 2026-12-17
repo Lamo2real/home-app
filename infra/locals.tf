@@ -2,7 +2,7 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   app_origin = "https://${aws_cloudfront_distribution.site.domain_name}"
 
-  # The three Lambdas (API, daylight, import worker) share one zip, one runtime and one role shape.
+  # The four Lambdas (API, daylight, import worker, mail) share one zip, one runtime and one role shape.
   svc_boundary_arn = "arn:aws:iam::${local.account_id}:policy/${var.name}-svc-boundary"
   lambda_trust_policy = jsonencode({
     Version = "2012-10-17"
@@ -35,6 +35,13 @@ locals {
     "GET /api/sky"                     = true
     "GET /api/daylight"                = true
     "PUT /api/daylight"                = true
+    # People (docs/PEOPLE.md): the Lambda lets only the `owner` group through.
+    "GET /api/users"              = true
+    "POST /api/users"             = true
+    "PUT /api/users/{id}"         = true
+    "DELETE /api/users/{id}"      = true
+    "POST /api/users/{id}/invite" = true
+    "PUT /api/users/{id}/active"  = true
     # Layout import (docs/LAYOUT-IMPORT.md "## API"): owner only.
     "GET /api/import"                       = true
     "POST /api/import/scans"                = true

@@ -17,8 +17,8 @@ from home_api.importer.jobs import ai_ready, check_scan_id, expire_if_stale, sca
 from home_api.importer.jpeg import jpeg_size
 from home_api.importer.proposals import CEILING_CM, DEFAULT_CEILING_CM, MAX_COORD_CM
 from home_api.models import MAX_ROOM_CORNERS, LayoutId, LayoutName, RoomArchetype
-from home_api.routes.common import RequestBody, claims, json_response, parse_body
-from home_api.services import Services, get_services
+from home_api.routes.common import RequestBody, home, json_response, parse_body
+from home_api.services import Services
 
 router = APIGatewayHttpRouter()
 
@@ -127,8 +127,7 @@ def _require_upload(svc: Services, object_key: str) -> None:
 
 @router.get("/api/import")
 def overview() -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     return {
         "aiConnected": ai_ready(svc),
         "limits": _limits(svc),
@@ -143,8 +142,7 @@ def overview() -> dict[str, Any]:
 @router.post("/api/import/scans")
 def create_scan() -> Response[str]:
     """Free: a scan only groups uploads and reads. The daily budget counts AI reads, not scans."""
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     return json_response(201, {"scan": svc.imports.create_scan(photos.new_id("s"))})
 
 
@@ -166,14 +164,12 @@ def _start_read(
 
 @router.get("/api/import/scans/<scan_id>")
 def get_scan(scan_id: str) -> dict[str, Any]:
-    claims(router)
-    return {"scan": scan_or_404(get_services(), scan_id)}
+    return {"scan": scan_or_404(home(router), scan_id)}
 
 
 @router.post("/api/import/scans/<scan_id>/uploads")
 def uploads(scan_id: str) -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     scan_or_404(svc, scan_id)
     req = parse_body(router, UploadsRequest)
     if any(f.bytes > limits.MAX_UPLOAD_BYTES for f in req.files):
@@ -205,8 +201,7 @@ def uploads(scan_id: str) -> dict[str, Any]:
 
 @router.post("/api/import/scans/<scan_id>/plan-read")
 def plan_read(scan_id: str) -> Response[str]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     scan_or_404(svc, scan_id)
     req = parse_body(router, PlanReadRequest)
     require_ai(svc)
@@ -224,8 +219,7 @@ def plan_read(scan_id: str) -> Response[str]:
 
 @router.post("/api/import/scans/<scan_id>/room-read")
 def room_read(scan_id: str) -> Response[str]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     scan_or_404(svc, scan_id)
     req = parse_body(router, RoomReadRequest)
     if len(set(req.photo_ids)) != len(req.photo_ids):
@@ -247,10 +241,9 @@ def room_read(scan_id: str) -> Response[str]:
 
 @router.get("/api/import/jobs/<job_id>")
 def get_job(job_id: str) -> dict[str, Any]:
-    claims(router)
+    svc = home(router)
     if not photos.ID_PATTERN.match(job_id) or not job_id.startswith("j_"):
         raise ApiError(404, "no_job", "That job was not found.")
-    svc = get_services()
     job = svc.imports.get_job(job_id)
     if job is None:
         raise ApiError(404, "no_job", "That job was not found.")
@@ -259,8 +252,7 @@ def get_job(job_id: str) -> dict[str, Any]:
 
 @router.delete("/api/import/scans/<scan_id>/photos")
 def delete_photos(scan_id: str) -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     check_scan_id(scan_id)  # no look-up: deleting is safe to repeat, also after the scan has expired
     params = router.current_event.query_string_parameters or {}
     keys = svc.photos.list_keys(f"scans/{scan_id}/photo/")
@@ -271,8 +263,7 @@ def delete_photos(scan_id: str) -> dict[str, Any]:
 
 @router.put("/api/import/underlay")
 def put_underlay() -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     req = parse_body(router, UnderlayRequest)
     if not req.scan_id.startswith("s_"):
         raise ApiError(400, "invalid_request", "scanId: not a scan id.")
@@ -291,8 +282,7 @@ def put_underlay() -> dict[str, Any]:
 
 @router.delete("/api/import/underlay")
 def delete_underlay() -> dict[str, Any]:
-    claims(router)
-    svc = get_services()
+    svc = home(router)
     svc.photos.delete([photos.UNDERLAY_KEY])
     svc.imports.delete_underlay()
     return {"ok": True}

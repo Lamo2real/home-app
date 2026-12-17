@@ -46,6 +46,17 @@ resource "aws_iam_role_policy" "api" {
         Resource = aws_cognito_user_pool.main.arn
       },
       {
+        # Settings → People (docs/PEOPLE.md), in this pool only. The API checks the caller is the owner first.
+        Sid    = "ManagePeople"
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:AdminCreateUser", "cognito-idp:AdminUpdateUserAttributes", "cognito-idp:AdminDeleteUser",
+          "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminUserGlobalSignOut",
+          "cognito-idp:AdminListGroupsForUser", "cognito-idp:ListUsers", "cognito-idp:ListUsersInGroup",
+        ]
+        Resource = aws_cognito_user_pool.main.arn
+      },
+      {
         # Presigned PUT URLs are signed with this role, so it needs PutObject on scan files; reading checks
         # uploads and copies the plan to the underlay; deleting is the owner's "delete photos". Kept room photos
         # (rooms/) are copied in from scans, get thumbnails, and move to gone/ when their room is deleted; window
@@ -64,7 +75,7 @@ resource "aws_iam_role_policy" "api" {
         Effect    = "Allow"
         Action    = ["s3:ListBucket"]
         Resource  = aws_s3_bucket.import.arn
-        Condition = { StringLike = { "s3:prefix" = ["scans/*", "rooms/*", "gone/*", "windows/*"] } }
+        Condition = { StringLike = { "s3:prefix" = ["scans/*", "rooms/*", "gone/*", "windows/*", "underlay/*"] } }
       },
       {
         Sid      = "StartImportJob"

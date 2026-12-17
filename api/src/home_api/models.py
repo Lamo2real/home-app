@@ -473,3 +473,14 @@ class DaylightStatus(TypedDict):
 class DaylightResponse(TypedDict):
     settings: dict[str, Any]
     status: DaylightStatus
+
+
+# ---- /api/users (CONTRACT.md v1.16, docs/PEOPLE.md), output --------------------------------------------
+class Person(TypedDict):
+    id: str
+    name: str
+    email: str
+    status: Literal["invited", "active", "off"]
+    role: Literal["owner", "household", "member"]
+    you: bool
+    createdAt: str | None

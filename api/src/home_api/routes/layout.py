@@ -11,16 +11,14 @@ from home_api.errors import ApiError
 from home_api.importer import rooms, windows
 from home_api.log import logger
 from home_api.models import FIELD_NOT_FOR_KIND, ID_RE, MAX_SCENES, AppScene, HomeLayout, dump
-from home_api.routes.common import claims, error_text, first_error, json_body, parse_body
-from home_api.services import get_services
+from home_api.routes.common import error_text, first_error, home, json_body, parse_body
 
 router = APIGatewayHttpRouter()
 
 
 @router.get("/api/layout")
 def get_layout() -> dict[str, Any]:
-    claims(router)
-    layout = get_services().store.get_layout()
+    layout = home(router).store.get_layout()
     if layout is None:
         raise ApiError(404, "no_layout", "No layout has been saved yet.")
     return layout
@@ -28,7 +26,7 @@ def get_layout() -> dict[str, Any]:
 
 @router.put("/api/layout")
 def put_layout() -> dict[str, Any]:
-    claims(router)
+    svc = home(router)
     try:
         layout = HomeLayout.model_validate(json_body(router))
     except ValidationError as exc:
@@ -37,7 +35,6 @@ def put_layout() -> dict[str, Any]:
             if err.get("type") == FIELD_NOT_FOR_KIND:
                 raise ApiError(422, "invalid_layout", error_text(err)) from exc
         raise ApiError(400, "invalid_request", first_error(exc)) from exc
-    svc = get_services()
     saved = svc.store.put_layout(dump(layout))
     # docs/ROOM-PHOTOS.md "Room deleted": photos of rooms that left the layout go a day later (Undo brings them
     # back). Never fails the save.
@@ -55,17 +52,15 @@ def put_layout() -> dict[str, Any]:
 
 @router.get("/api/scenes")
 def list_scenes() -> dict[str, Any]:
-    claims(router)
-    return {"scenes": get_services().store.list_scenes()}
+    return {"scenes": home(router).store.list_scenes()}
 
 
 @router.put("/api/scenes/<scene_id>")
 def put_scene(scene_id: str) -> dict[str, Any]:
-    claims(router)
+    store = home(router).store
     scene = parse_body(router, AppScene)
     if scene.id != scene_id:
         raise ApiError(400, "id_mismatch", "The scene id in the path and the body differ.")
-    store = get_services().store
     ids = {s.get("id") for s in store.list_scenes()}
     if scene_id not in ids and len(ids) >= MAX_SCENES:
         raise ApiError(409, "too_many_scenes", f"You can keep at most {MAX_SCENES} modes. Delete one first.")
@@ -74,8 +69,8 @@ def put_scene(scene_id: str) -> dict[str, Any]:
 
 @router.delete("/api/scenes/<scene_id>")
 def delete_scene(scene_id: str) -> dict[str, Any]:
-    claims(router)
+    store = home(router).store
     if not ID_RE.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
-    get_services().store.delete_scene(scene_id)
+    store.delete_scene(scene_id)
     return {"ok": True}

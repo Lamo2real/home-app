@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 44
+    condition     = length(aws_apigatewayv2_route.routes) == 50
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -445,9 +445,9 @@ run "import" {
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
-      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*", "rooms/*", "gone/*", "windows/*"]
+      st.Action == ["s3:ListBucket"] && try(st.Condition.StringLike["s3:prefix"], null) == ["scans/*", "rooms/*", "gone/*", "windows/*", "underlay/*"]
     ])
-    error_message = "API may list scan files, room photos and window views only"
+    error_message = "API may list scan files, room photos, window views and underlays only"
   }
   assert {
     condition = (
@@ -482,6 +482,53 @@ run "import_reads_per_day_is_config" {
   assert {
     condition     = aws_lambda_function.api.environment[0].variables.IMPORT_AI_READS_PER_DAY == "120"
     error_message = "import_ai_reads_per_day must reach the API Lambda"
+  }
+
+  # ---- People (docs/PEOPLE.md)
+  assert {
+    condition = alltrue([
+      for k in ["GET /api/users", "POST /api/users", "PUT /api/users/{id}", "DELETE /api/users/{id}", "POST /api/users/{id}/invite", "PUT /api/users/{id}/active"] :
+      aws_apigatewayv2_route.routes[k].authorization_type == "JWT"
+    ])
+    error_message = "Every People route needs the Cognito token"
+  }
+  assert {
+    condition = anytrue([
+      for st in jsondecode(aws_iam_role_policy.api.policy).Statement :
+      st.Sid == "ManagePeople" && st.Resource == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/eu-north-1_EXAMPLE" && toset(st.Action) == toset([
+        "cognito-idp:AdminCreateUser", "cognito-idp:AdminUpdateUserAttributes", "cognito-idp:AdminDeleteUser",
+        "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:AdminListGroupsForUser", "cognito-idp:ListUsers", "cognito-idp:ListUsersInGroup",
+      ])
+    ])
+    error_message = "The API manages people in this pool only: no groups, passwords or pool settings"
+  }
+  assert {
+    condition = (
+      !strcontains(aws_iam_role_policy.daylight.policy, "cognito-idp:") &&
+      !strcontains(aws_iam_role_policy.import.policy, "cognito-idp:")
+    )
+    error_message = "Only the API role touches users"
+  }
+  assert {
+    condition = (
+      aws_cognito_user_pool.main.lambda_config[0].custom_message == aws_lambda_function.mail.arn &&
+      aws_lambda_function.mail.handler == "home_api.mail.handler" &&
+      aws_lambda_function.mail.timeout == 5 &&
+      aws_lambda_function.mail.environment[0].variables.APP_ORIGIN == "https://d111111abcdef8.cloudfront.net"
+    )
+    error_message = "Cognito's emails are written by the mail function, which links to the app"
+  }
+  assert {
+    condition = (
+      aws_lambda_permission.mail.principal == "cognito-idp.amazonaws.com" &&
+      aws_lambda_permission.mail.source_arn == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/eu-north-1_EXAMPLE"
+    )
+    error_message = "Only Lumen's pool may call the mail function"
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.mail.policy, "dynamodb") && !strcontains(aws_iam_role_policy.mail.policy, "secretsmanager")
+    error_message = "The mail function can only write its log"
   }
 }
 

@@ -44,15 +44,25 @@ elif aws iam get-open-id-connect-provider \
   TF_VARS+=(-var "existing_oidc_provider_arn=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com")
 fi
 
+# The state file is local and stays in the main checkout; a git worktree has none of its own.
+STATE_ARGS=()
+if [[ ! -f "$TF_DIR/terraform.tfstate" ]]; then
+  MAIN_GIT="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$MAIN_GIT" && -f "${MAIN_GIT%/.git}/infra/bootstrap/terraform.tfstate" ]]; then
+    STATE_ARGS=(-state="${MAIN_GIT%/.git}/infra/bootstrap/terraform.tfstate")
+    echo "Using the bootstrap state of the main checkout."
+  fi
+fi
+
 step "terraform init (infra/bootstrap, local state)"
 terraform -chdir="$TF_DIR" init -input=false
 
 step "terraform apply (infra/bootstrap)"
-terraform -chdir="$TF_DIR" apply -input=false ${ASSUME_YES:+-auto-approve} "${TF_VARS[@]}"
+terraform -chdir="$TF_DIR" apply -input=false ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} ${ASSUME_YES:+-auto-approve} "${TF_VARS[@]}"
 
-ROLE_ARN="$(terraform -chdir="$TF_DIR" output -raw deploy_role_arn)"
-STATE_BUCKET="$(terraform -chdir="$TF_DIR" output -raw state_bucket)"
-STATE_KEY="$(terraform -chdir="$TF_DIR" output -raw state_key)"
+ROLE_ARN="$(terraform -chdir="$TF_DIR" output ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} -raw deploy_role_arn)"
+STATE_BUCKET="$(terraform -chdir="$TF_DIR" output ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} -raw state_bucket)"
+STATE_KEY="$(terraform -chdir="$TF_DIR" output ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} -raw state_key)"
 
 step "Setting GitHub repo variables on $REPO"
 gh variable set AWS_DEPLOY_ROLE_ARN --repo "$REPO" --body "$ROLE_ARN"
