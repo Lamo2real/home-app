@@ -460,6 +460,8 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await page.keyboard.press('Escape');
   await expect.poll(() => locked(page)).toBe(false);
   await expect(page.locator('.walk-room')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: false, supported: true, asking: false });
+  await expect(page.getByRole('dialog')).toHaveCount(0); // no wall sheet or window card took the mouse
   await expect(page.locator('.walk-free')).toHaveText('Click the view to look around.');
   const s3 = (await spot(page))!;
   const { x, y } = await middle(page);
