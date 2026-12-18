@@ -1,4 +1,4 @@
-# ---- Cognito: people added by the owner (no self sign-up; docs/PEOPLE.md) ----------------------------
+# ---- Cognito: anyone may sign up (docs/SIGNUP.md); the owner may also add people (docs/PEOPLE.md) ---
 # Two groups are made by scripts/enable-people.sh, not here (the deploy role may not manage groups or users):
 # `owner` (may add and manage people) and `household` (shares the owner's home).
 resource "aws_cognito_user_pool" "main" {
@@ -9,8 +9,10 @@ resource "aws_cognito_user_pool" "main" {
   deletion_protection      = "ACTIVE"
   user_pool_tier           = "ESSENTIALS" # free for the first 10,000 monthly active users
 
+  # Anyone can make an account (SignUp + the emailed code). An account does nothing until its owner ticks the box
+  # that agrees to the emails: the API refuses every data route until then (home_api/routes/common.py).
   admin_create_user_config {
-    allow_admin_create_user_only = true
+    allow_admin_create_user_only = false
   }
 
   password_policy {

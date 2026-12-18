@@ -239,6 +239,7 @@ PUBLIC_ROUTES = {
     ("POST", "/api/snap/uploads"),
     ("POST", "/api/snap/photos"),
     ("POST", "/api/snap/progress"),
+    ("POST", "/api/unsubscribe"),  # an email's one-click link: the signed token is the check
 }
 # A well-formed value for each path parameter, so a route fails on sign-in and not on a bad id.
 _PARAMS = {

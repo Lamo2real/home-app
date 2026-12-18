@@ -809,3 +809,48 @@ one person sending another a sign-in link that would put the other's bridge into
 
 **Email.** A Cognito custom-message trigger writes the invite and the forgotten-password email. The invite links to
 `<app>/?invite=1#email=<address>`; the password is never in a link.
+
+## v1.17 (2026-12-18) — anyone can sign up; the price of Lumen is the owner's emails
+
+Spec: `docs/SIGNUP.md`. Replaces v1.16's "there is no self sign-up". Lumen is free; in return the person agrees to
+get emails from the owner (news and offers) and ticks a box to say so. Leaving the list ends access. No email is
+sent by Lumen for this yet: only the list and the consent record exist.
+
+**Sign-up** is Cognito's own `SignUp` (name, email, password) and `ConfirmSignUp` (the 6-digit code from the email),
+called by the web app, with `allow_admin_create_user_only` off. The account is unusable until the email is verified.
+The owner's Add a person still works.
+
+**Consent record.** One per account, kept outside the home (it survives nothing but the account: deleting the
+account deletes it). The source of truth for "may Lumen be used": `subscribed`, `at` (ISO time), `version` (the
+wording the person saw, `api/src/home_api/consent.py`), `how`, and an `events` history (up to 20) as proof.
+`how`: `signup` (the tick when making the account), `retick` (the tick on the gate screen), `stop` (Settings → Stop
+emails), `link` (the unsubscribe link in an email), `owner` (reserved).
+
+**The gate.** An account with no record, or `subscribed: false`, gets **403 `consent_required`** on every route that
+touches a home. `GET /api/me`, `/api/consent`, `DELETE /api/account` and `/api/unsubscribe` stay open. The groups
+`owner` and `household` are exempt. Stopping the emails also stops the daylight worker for that account; ticking
+again starts it as it was.
+
+**Types**: `MeResponse.consent`, `Consent`, `Person.consent`, `PeopleResponse.subscribers`.
+
+| Method | Path | Auth | Body | Response |
+|---|---|---|---|---|
+| GET | `/api/consent` | signed in | – | `{ consent: Consent, current: { version, wording } }` |
+| PUT | `/api/consent` | signed in | `{ subscribed, version, how }` | `{ consent }`; ticking needs the current `version` (else 409 `consent_version`) |
+| DELETE | `/api/account` | signed in, not owner/household | – | `{ ok: true }`; home, photos, Hue link, consent and the account go |
+| POST | `/api/unsubscribe` | none (signed token) | `{ token }` or `?token=` | `{ ok: true }`; one click, `List-Unsubscribe-Post` ready |
+| GET | `/api/users/subscribers.csv` | owner | – | `text/csv`: name, email, subscribed since, wording version; subscribed people only |
+
+`GET /api/users` also returns each person's `consent` and the number of `subscribers`.
+
+The unsubscribe token is `v1.<sub>.<hmac>`: HMAC-SHA256 over the `sub` with a random key kept in the table, no expiry
+(an old email must still work). A wrong token is 400 `bad_token`. The web page `/unsubscribe#t=<token>` asks for one
+tap and then sends the POST.
+
+**Limits for strangers.** Each account other than the owner's home may start at most 5 AI reads a UTC day on top of
+the global budget: 429 `user_daily_limit`. Hue's own back-off is unchanged.
+
+New error codes: `consent_required` (403), `consent_version` (409), `bad_token` (400), `user_daily_limit` (429).
+
+**Email.** The custom-message trigger also writes the sign-up code email (`CustomMessage_SignUp`,
+`CustomMessage_ResendCode`) in Lumen's words.

@@ -12,6 +12,9 @@ from home_api.models import FixtureKind, RoomArchetype
 # counted, so this is a hard daily ceiling on paid reads. The per-scan caps below are the cost guard for one scan.
 AI_READS_PER_DAY = 40
 AI_READS_PER_DAY_RANGE = (1, 1000)
+# AI reads one person (any home but the owner's) may start a UTC day, so a stranger who signed up can't use the
+# whole daily budget (docs/SIGNUP.md "Limits for strangers").
+AI_READS_PER_PERSON_PER_DAY = 5
 PLAN_READS_PER_SCAN = 3
 # Room reads (each up to 3 AI calls) per scan, retries included: one per room for a big home, plus room to retry.
 ROOM_READS_PER_SCAN = 30
