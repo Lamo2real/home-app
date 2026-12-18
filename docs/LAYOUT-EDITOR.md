@@ -11,11 +11,12 @@ element, by dragging and by typing exact measurements. Nothing in the model is f
 | Door / window (opening) | Door / Window tool: click on a wall (lands in a free spot); "Add a door/window" on a wall | slide along its wall; drag an end handle to change the width | gap to the start corner, gap to the end corner, width, sill (window), head height | yes |
 | Room | Room tool: drag a rectangle, or click points and close the shape | move whole room, drag corners, add a corner on an edge midpoint handle | name, type (archetype), floor, Hue room link, each corner x/y, area shown read-only | yes (its furniture and lamps are kept and re-assigned to the room they now stand in, else the nearest room) |
 | Furniture | pick from the catalogue, then click to place (default size from the catalogue) | move, rotate handle, side and corner handles stretch it | width, depth, height, turned (degrees), x, y, raised | yes; also duplicate |
-| Lamp (fixture) | Lamp tool: pick a kind, click to place | move | x, y, height above floor, kind, Hue light link | yes (a Hue light stays on the bridge; it is just not placed) |
+| Lamp (fixture) | Lamp tool: pick a kind, click to place (a strip or track: click-drag from start to end) | move; a strip or track: drag either end to make it longer, shorter or turned (the other end stays) | x, y, height above floor, kind, Hue light link; a strip or track also length and rotation | yes (a Hue light stays on the bridge; it is just not placed) |
 
 Also: undo and redo (at least 100 steps), snapping (off, 1, 5, 10 cm; default 5 cm; "off" still keeps
 whole centimetres; wall ends snap to other wall ends within 15 cm whatever the grid step; a door or
-window snaps its near edge, the number its fields show), keyboard (Delete/Backspace, arrows nudge 1 cm, Shift+arrows
+window snaps its near edge, the number its fields show; drags also stick to walls, corners and other things, see
+"Smart snapping"), keyboard (Delete/Backspace, arrows nudge 1 cm, Shift+arrows
 10 cm, Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z, Cmd/Ctrl+D duplicate, Esc ends a tool/clears selection),
 "Start from an empty plan" and "Restore the sample home" (both confirm first, both undoable). An empty
 plan shows where to start (draw walls or a room).
@@ -86,6 +87,52 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   lamp on the Plan; a swipe down on the sheet closes it; the welcome card steps aside while it is open.
   In Arrange ("Move"), tapping furniture opens a small sheet with its exact sizes and **Open in Plan**.
   With every lamp off, the scene bar shows **All off** as the scene that is on.
+
+## Line lamps (LED strips and track lighting)
+
+The owner's words: "when I click on the end of that line, which is a LED strip, then I should be able to
+make it smaller or larger". A selected strip or track has a round handle at each end (the drawing is
+`docs/drawings/plan-snap.html`, UI-PLAN-003).
+
+- **Drag one end** and only that end moves: the other end stays where it was, and the length and
+  rotation follow the pointer, live. The panel's Length and Rotation (and X, Y when the start moves)
+  show the new numbers at once. One drag is one undo step. Shift keeps the line on 45° steps.
+- While an end is dragged the length shows on the strip, and its angle near the fixed end when it is
+  not 0°, 90°, 180° or 270°. The length stays inside the kind's range (strip 10 cm to 20 m, track 30 cm
+  to 8 m): dragging shorter stops at the shortest.
+- The end keeps the spot it was grabbed by, so it never jumps under the pointer.
+- Each handle is a 6 px dot with a 48 px target round it. On a short strip the targets sit mostly
+  outside the line, reaching at most a quarter of the way in, so a drag from the middle still moves the
+  whole strip. Under the mouse a soft ring shows round the dot; while dragged the dot fills. The cursor
+  never changes.
+- Wall ends work the same way: 48 px targets, the same ring, the length on the wall and its angle while
+  dragged, and they keep the spot they were grabbed by.
+- Typed values stay exact: Length and Rotation take typed numbers as before. A snapped end is stored in
+  metres to the micrometre (`r6`), so 1.030776 m stays 1.030776 m with no float noise.
+
+## Smart snapping
+
+Drags snap like draw.io: "it should jump into a point if it's a corner, if it's a wall". The math is
+pure and tested in `web/src/lib/snap.ts`; the canvas builds the targets once when a drag starts.
+
+- **What it snaps to.** For a strip end, a whole strip, a lamp or furniture: the inside corners where
+  walls meet (and the square corners of a wall end that meets nothing), the nearest point on a wall's
+  face (so a strip hugs the wall), room corners that are not buried in a wall, furniture corners and edge
+  midpoints, other strip and track ends, lamp centres, and guides: the same x or y as any of those (and,
+  for a strip end, as its own fixed end, so it can be dragged straight). A wall end or room corner snaps
+  to other wall ends within 15 cm first (so walls join), then to wall ends, wall centre lines and room
+  corners, and to guides. A moved thing snaps by its own corners, ends, edge midpoints or centre.
+- **What wins.** The reach is in screen pixels (10 px with a mouse, 16 px with a finger), so it works the
+  same at every zoom. Inside it a corner beats an end, an end beats an edge, an edge beats a guide; inside
+  one kind the nearest wins. An edge also slides to a guide that crosses it nearby. A guide snaps one axis;
+  the other goes on the grid. Nothing in reach: the Snap setting (5 cm by default) is used as before;
+  a strip end then rounds its length to the step and its angle to 0.1°.
+- **What it shows.** While snapped, a small marker sits on the target (a square on a corner, a circle on
+  an end, a diamond on a wall face, a cross on a guide), the wall face being hugged is drawn as a thin line,
+  and thin dashed guide lines run from the thing it lines up with. They go when the drag ends.
+- **Turning it off.** Hold Alt (Option on a Mac) to drag freely: whole centimetres, nothing pulls. On a
+  phone or tablet, the tool bar's **Stick** button turns snapping to things off and on (kept on this
+  device); with it off, drags use only the grid and wall ends still join within 15 cm.
 
 ## The picture look
 

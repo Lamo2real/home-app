@@ -304,12 +304,15 @@ test('pressing an unselected piece and dragging it moves it exactly as far as th
   });
   const before = (await layout(page)).furniture.find((f) => f.id === pick!.id)!.position;
   const start = { x: pick!.box.x + pick!.box.width / 2, y: pick!.box.y + pick!.box.height / 2 };
+  // Alt drags freely: nothing near pulls it in (smart snapping has its own spec, plan-snap.spec.ts).
+  await page.keyboard.down('Alt');
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   // Hold past the moment a selection would pull the view.
   for (let i = 1; i <= 12; i++) { await page.mouse.move(start.x + i * 5, start.y); await page.waitForTimeout(20); }
   await page.waitForTimeout(200);
   await page.mouse.up();
+  await page.keyboard.up('Alt');
   const after = (await layout(page)).furniture.find((f) => f.id === pick!.id)!.position;
   // The scale bar shows a known length: px per metre.
   const label = await page.locator('.plan-scale > span').nth(1).innerText();

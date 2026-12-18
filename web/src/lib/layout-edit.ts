@@ -1078,6 +1078,21 @@ export function setFixtureLength(l: HomeLayout, id: string, metres: number): Hom
   return updateFixture(l, id, { length: metres });
 }
 
+/**
+ * A strip or track laid from its start `a`, turned by `rotation` and `length` long: what dragging
+ * one of its ends gives (docs/LAYOUT-EDITOR.md "Line lamps"). A strip's position is its start, a
+ * track's the middle of its rail. One edit; refused (same layout) when the length is out of range.
+ */
+export function setFixtureLine(l: HomeLayout, id: string, a: Point, rotation: number, length: number): HomeLayout {
+  const f = l.fixtures.find((x) => x.id === id);
+  if (!f || (f.kind !== 'strip' && f.kind !== 'track') || !finitePoint(a) || !Number.isFinite(rotation) || !Number.isFinite(length)) return l;
+  const t = (rotation * Math.PI) / 180;
+  const at: Point = f.kind === 'strip' ? a : [a[0] + (Math.cos(t) * length) / 2, a[1] - (Math.sin(t) * length) / 2];
+  const moved = moveFixture(l, id, at);
+  const out = updateFixture(moved, id, { rotation, length });
+  return out === moved ? l : out;
+}
+
 /** A chandelier's arms, whole number 3..16. */
 export function setFixtureArms(l: HomeLayout, id: string, arms: number): HomeLayout {
   return updateFixture(l, id, { arms });
