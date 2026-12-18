@@ -821,7 +821,8 @@ type TourShot =
   | { kind: 'rise' }                          // walls grow from 2 cm and the camera tilts to the 3/4 view (2.4 s)
   | { kind: 'room'; roomId: string }          // fly to the room (2.0 s), then its parts fill in (0.8 s)
   | { kind: 'whole' };                        // fly out (2.4 s), the rest fills in (0.8 s), the ring shows
-house.tour.start(insets: { top: number; right: number; bottom: number; left: number }): void; // CSS px the HUD and card cover
+house.tour.start(insets: { top: number; right: number; bottom: number; left: number; planLeft?: number }): void;
+// CSS px the HUD and card cover; planLeft (optional): a smaller left inset for the plan shot only
 house.tour.show(shot: TourShot, opts?: { instant?: boolean }): void;
 house.tour.end(): void;                       // back to the camera, view and look from before start()
 readonly house.tour.running: boolean;
@@ -836,7 +837,7 @@ house.on('anchors', …)  // while the tour runs, also 'tour:nw' | 'tour:ne' | '
 Rules: while the tour runs the orbit controls are off and taps on the canvas do nothing, the building is hidden,
 `walk()` returns false, `setEditMode` and `focusRoom` (and `resetView`) only record what to do when it ends,
 `goInside` and `showBuilding` do nothing, and the canvas is cleared to opaque `--bg` navy. start() leaves a walk and
-a drag, builds the edge lines and compiles the blueprint shaders (`renderer.compile`); start() again only takes new
+a drag, builds the edge lines and builds every shader the tour uses (one drawn pixel per look, then a GPU fence); start() again only takes new
 insets. The projection's middle moves to the middle of the free space (`setViewOffset`). A room's parts are its floor,
 its furniture and lamps (`roomId`) and its walls (`roomWalls`, lib/tour.ts); parts real before a shot and not after
 go back to blueprint in the first 0.5 s of the move. Blueprint parts swap their meshes' material only; no light is

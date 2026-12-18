@@ -78,10 +78,13 @@ describe('the fill-in, the wash and the swing', () => {
 
   it('the wash rises to 0.22 by 35 % and is gone by 85 %', () => {
     expect(washAt(0)).toBe(0);
-    expect(washAt(0.35)).toBeCloseTo(0.22);
-    expect(washAt(0.6)).toBeGreaterThan(0);
-    expect(washAt(0.6)).toBeLessThan(0.22);
-    expect(washAt(0.85)).toBe(0);
+    expect(washAt(0.3)).toBeCloseTo(0.42);
+    // Held over the middle 40 % of the move.
+    expect(washAt(0.5)).toBeCloseTo(0.42);
+    expect(washAt(0.7)).toBeCloseTo(0.42);
+    expect(washAt(0.8)).toBeGreaterThan(0);
+    expect(washAt(0.8)).toBeLessThan(0.42);
+    expect(washAt(0.9)).toBe(0);
     expect(washAt(1)).toBe(0);
   });
 

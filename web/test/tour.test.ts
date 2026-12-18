@@ -458,10 +458,11 @@ describe('tourFacts on the demo home', () => {
     const { layout: l, home } = await demo();
     const f = tourFacts(l, home, { now: NOON });
     // The Hallway and the Bathroom have every lamp off: no Light card (nothing to chart), the next kind with data.
-    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'daylight', 'daylight']);
+    // The Office and the Bathroom get no sun on their windows today (0 h): no Daylight card either, Size instead.
+    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'size', 'size']);
     // Night changes the numbers, not the cards: the sun still has a curve to show.
     const night = tourFacts(l, home, { now: EVENING });
-    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'daylight', 'daylight']);
+    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'size', 'size']);
   });
   it('puts lights that are in no room on the plan in a ring part of their own', async () => {
     const { layout: l, home } = await demo();
@@ -481,7 +482,9 @@ describe('tourFacts on the demo home', () => {
   it('works without lamps: the Size card, and Daylight where the sun has windows', async () => {
     const { layout: l } = await demo();
     const lampless = tourFacts(l, null, { now: NOON });
-    expect(lampless.rooms.map((r) => cardKindFor(r))).toEqual(['daylight', 'daylight', 'daylight', 'size', 'daylight', 'daylight', 'daylight']);
+    expect(lampless.rooms.map((r) => cardKindFor(r))).toEqual(['daylight', 'daylight', 'daylight', 'size', 'daylight', 'size', 'size']);
+    // In a row, a kind is never shown twice while the room has another.
+    expect(roomCards(lampless.rooms).map((c) => c.kind)).toEqual(['daylight', 'size', 'daylight', 'size', 'daylight', 'size', 'size']);
     expect(lampless.light).toMatchObject({ on: 0, total: 0 });
     expect(lampless.ring).toEqual([]);
     const bare = tourFacts({ ...l, site: undefined }, null, { now: NOON });
@@ -511,7 +514,7 @@ describe('cardFor', () => {
   });
   it('fills the Light card from the lamps', async () => {
     const c = cardFor(await full(), 1);
-    expect(c).toMatchObject({ kind: 'light', title: 'Light', tag: 'Room 01', topic: 'Light · Lamps', caption: 'How bright the lamps that are on are' });
+    expect(c).toMatchObject({ kind: 'light', title: 'Light', tag: 'Room 01', topic: 'Light · Lamps', caption: 'How bright the lamps are now' });
     expect(c.big).toEqual({ value: 55, decimals: 0, unit: '%', text: '55' });
     expect(c.chart.kind === 'bars' && c.chart.bars.map((b) => b.brightness)).toEqual([55, 55, 55, 55]);
     expect(c.stats).toEqual([
@@ -581,6 +584,36 @@ describe('cardFor', () => {
       expect(Math.max(...counts.values())).toBeLessThanOrEqual(2);
       for (let i = 1; i < text.length; i++) expect(text[i]).not.toBe(text[i - 1]);
     }
+  });
+  it('never shows the same kind twice in a row while a room has another, whatever its number', async () => {
+    const { layout: l, home } = await demo();
+    const f = tourFacts(l, home, { now: NOON });
+    const cards = roomCards(f.rooms, { clock: utcClock });
+    for (let i = 1; i < cards.length; i++) {
+      const others = (['light', 'warmth', 'daylight'] as const).filter((k) => k !== cards[i - 1]!.kind && hasCardData(f.rooms[i]!, k));
+      if (others.length || cards[i - 1]!.kind !== 'size') expect(cards[i]!.kind).not.toBe(cards[i - 1]!.kind);
+    }
+    // Two rooms with sun on their windows, one after the other: the second takes its next kind (here Size).
+    const a = { ...f.rooms[2]!, light: lightStats([]) }, b = { ...f.rooms[2]!, light: lightStats([]), sunHours: 4.5, index: 4 };
+    expect(roomCards([a, b]).map((c) => c.kind)).toEqual(['daylight', 'size']);
+  });
+  it('names every arc of the whole-home ring in its key, and the room with the most lamps on', async () => {
+    const { layout: l, home } = await demo();
+    const c = homeCard(tourFacts(l, home, { now: NOON }), { clock: utcClock });
+    expect(c.key.length).toBeGreaterThan(0);
+    expect(c.key.every((k) => k.total > 0 && k.text === `${k.on} of ${k.total} on`)).toBe(true);
+    expect(c.key[0]).toMatchObject({ name: 'Living room', accent: ROOM_ACCENTS[0] });
+    expect(c.most).toBe('Most lamps on: Living room');
+    const off = homeCard(tourFacts(l, { ...home, lights: home.lights.map((x) => ({ ...x, on: false })) }, { now: NOON }));
+    expect(off.most).toBeNull();
+  });
+  it('treats no sun on the windows today (0 h) as no Daylight data', async () => {
+    const r = await full();
+    expect(hasCardData({ ...r, sunHours: 0 }, 'daylight')).toBe(false);
+    expect(hasCardData({ ...r, sunHours: 0.04 }, 'daylight')).toBe(false);
+    expect(hasCardData({ ...r, sunHours: 0.5 }, 'daylight')).toBe(true);
+    const dim = { ...r, sunHours: 0, light: lightStats([]) };
+    expect(cardKindFor(dim, 3)).toBe('size');
   });
   it('falls back to the Size card with the room\'s outline', async () => {
     const { layout: l } = await demo();

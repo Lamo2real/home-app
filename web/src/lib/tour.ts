@@ -758,7 +758,8 @@ export function hasCardData(r: RoomFacts, kind: CardKind): boolean {
     // A room with every lamp off has nothing to chart: it gets the next card with data.
     case 'light': return r.light.on > 0;
     case 'warmth': return r.light.warmth?.kind === 'kelvin';
-    case 'daylight': return !!r.sun && !!r.curve && r.windows > 0 && r.sunHours !== null;
+    // No sun on its windows today (0.0 h) is no number to lead with: the room gets the next card with data.
+    case 'daylight': return !!r.sun && !!r.curve && r.windows > 0 && r.sunHours !== null && r.sunHours >= 0.05;
     case 'size': return true;
   }
 }
@@ -777,13 +778,13 @@ function cardKinds(r: RoomFacts, i: number): CardKind[] {
 
 /**
  * The kind of card room `i` (1-based) gets: the turn starting at (i − 1) mod 3, the first with data, else Size.
- * `prev`: the card of the step before; a kind that would show the same kind and big number again is skipped.
+ * `prev`: the card of the step before; its kind is skipped, whatever its number, so no two steps in a row show the same
+ * kind of card (unless the room has no other).
  */
 export function cardKindFor(r: RoomFacts, i: number = r.index, prev?: Pick<TourCard, 'kind' | 'big'> | null): CardKind {
   const kinds = cardKinds(r, i);
   if (!prev) return kinds[0]!;
-  const same = (k: CardKind) => k === prev.kind && bigFor(r, k).text === prev.big.text && bigFor(r, k).unit === prev.big.unit;
-  return kinds.find((k) => !same(k)) ?? kinds[0]!;
+  return kinds.find((k) => k !== prev.kind) ?? kinds[0]!;
 }
 
 /** "3.5 h" of sun on the windows, "55 %", "2500 K", "12.0 m²": the big number of each kind. */
@@ -834,7 +835,7 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
       return {
         kind, title: 'Light', tag, topic: 'Light · Lamps',
         big: bigNow,
-        caption: 'How bright the lamps that are on are',
+        caption: 'How bright the lamps are now',
         chart: { kind: 'bars', bars: l.bars },
         stats: [{ label: 'Lamps on', value: fmtOnOf(l.on, l.total) }, warmthStat(l), colourStat(l)],
       };
@@ -894,8 +895,30 @@ export interface HomeCard {
   of: number;
   caption: string;
   ring: TourFacts['ring'];
+  /** The ring's key, one row per part with lamps, in ring order: the room's dot, its name, "2 of 4 on". */
+  key: RingKeyRow[];
+  /** One plain line for a phone, where the key does not fit: the room with the most lamps on; null with none on. */
+  most: string | null;
   /** Brightness, Warmth, and Daylight when the home has a site. */
   stats: TourStat[];
+}
+
+/** A row of the whole-home ring's key. `accent` null: lamps in no room on the plan ("Other lamps"). */
+export interface RingKeyRow { roomId: string | null; accent: string | null; name: string; on: number; total: number; text: string }
+
+/** The ring's key (docs/TOUR.md "The whole-home card"): every part of the ring, named, with its lamps on. */
+export function ringKey(f: TourFacts): RingKeyRow[] {
+  const names = new Map(f.rooms.map((r) => [r.room.id, r.room.name || 'Room'] as const));
+  return f.ring.filter((p) => p.total > 0).map((p) => ({
+    ...p, name: p.roomId ? names.get(p.roomId) ?? 'Room' : 'Other lamps', text: `${p.on} of ${p.total} on`,
+  }));
+}
+
+/** "Most lamps on: Living room" (the first such room on a tie); null when no lamp is on. */
+export function mostOn(key: readonly RingKeyRow[]): string | null {
+  let best: RingKeyRow | null = null;
+  for (const r of key) if (r.roomId && r.on > 0 && (!best || r.on > best.on)) best = r;
+  return best ? `Most lamps on: ${best.name}` : null;
 }
 
 export function homeCard(f: TourFacts, fmt: TourFormat = {}): HomeCard {
@@ -916,7 +939,7 @@ export function homeCard(f: TourFacts, fmt: TourFormat = {}): HomeCard {
     title: 'Your whole home', tag: 'Home', topic: 'Plan · Rooms · Light',
     big: big(l.on, 0, ''), of: l.total,
     caption: 'Lamps on in your home right now',
-    ring: f.ring, stats,
+    ring: f.ring, ...(() => { const key = ringKey(f); return { key, most: mostOn(key) }; })(), stats,
   };
 }
 

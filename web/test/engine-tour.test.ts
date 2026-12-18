@@ -9,7 +9,8 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
   blueprintMaterials, BP, BUILDING_GRID, EDGE_OPACITY, FILL_OPACITY, FLOOR_OPACITY, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, gridFade,
-  gridSegments, GRID_REACH, isBlueprint, PLATE_COLOR, plateAlpha, ringProfile, SOFT_EDGE_OPACITY,
+  gridSegments, GRID_REACH, isBlueprint, maskAt, PLAN_FURNITURE, PLATE_COLOR, plateAlpha, ringProfile, setBlueprintMask,
+  setBlueprintMaskStrength, setBlueprintStrength, setFurnitureStrength, SOFT_EDGE_OPACITY,
 } from '../src/engine/blueprint';
 import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
@@ -34,8 +35,15 @@ vi.mock('three', async (importOriginal) => {
     setSize() {}
     dispose() {}
     compile(scene: THREE.Object3D) { compiles.push(scene); }
+    private scissorTest = false;
+    getScissorTest() { return this.scissorTest; }
+    setScissorTest(on: boolean) { this.scissorTest = on; }
+    getScissor(v: THREE.Vector4) { return v; }
+    setScissor() {}
     compileAsync() { return Promise.resolve(); }
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+      // compileTour draws each tour look into one pixel: counted apart from real frames.
+      if (this.scissorTest) { compiles.push(scene); return; }
       renders.push({ scene, camera });
       this.shadowMap.needsUpdate = false;
     }
@@ -196,15 +204,47 @@ describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole
   });
 });
 
+describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00 Floor plan")', () => {
+  it('fades the blueprint to nothing at the HUD, card and controls, and not at all inside the free space', () => {
+    // A 1000 × 600 canvas at pixel ratio 2; the HUD takes 300 px on the left, the card 250 on the right, the controls
+    // 100 at the bottom; a 40 px fade.
+    setBlueprintMask({ w: 1000, h: 600, pr: 2, left: 300, right: 250, top: 0, bottom: 100, feather: 40 });
+    setBlueprintMaskStrength(1);
+    expect(maskAt(2 * 300, 2 * 300)).toBe(0); // on the HUD's edge
+    expect(maskAt(2 * 100, 2 * 300)).toBe(0); // under the HUD
+    expect(maskAt(2 * 900, 2 * 300)).toBe(0); // under the card
+    expect(maskAt(2 * 500, 2 * 50)).toBe(0); // under the controls (y from the bottom)
+    expect(maskAt(2 * 500, 2 * 300)).toBe(1); // well inside
+    const mid = maskAt(2 * 320, 2 * 300);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    // Eased in with a room shot: at 0 it does nothing.
+    setBlueprintMaskStrength(0);
+    expect(maskAt(2 * 100, 2 * 300)).toBe(1);
+    setBlueprintMask(null);
+    expect(maskAt(0, 0)).toBe(1);
+  });
+  it('draws furniture softer on the flat plan, at full strength with the walls up', () => {
+    const b = blueprintMaterials();
+    setBlueprintStrength(1, 1);
+    setFurnitureStrength(PLAN_FURNITURE);
+    expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY * 0.4);
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
+    setFurnitureStrength(1);
+    expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY);
+  });
+});
+
 describe('house.tour (CONTRACT v1.17)', () => {
-  it('start: compiles the blueprint once, turns the controls off, walking and building off; nothing changes look yet', async () => {
+  it('start: draws each tour look once to build its shaders, turns the controls off, walking and building off; opens in blueprint', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
     settle();
     expect(h.tour.running).toBe(true);
-    expect(compiles).toHaveLength(1);
-    // Compiled with the blueprint and the ring in the scene, then put back: still the real home.
-    expect(allReal(floor('living'))).toBe(true);
+    // The real look with its wash, the split walls, the blueprint: each drawn once, into one pixel.
+    expect(compiles).toHaveLength(3);
+    // Then the home is all blueprint, before any shot.
+    expect(allBlueprint(floor('living'))).toBe(true);
     expect(h.walk('living')).toBe(false);
     h.tour.end();
     h.dispose();
@@ -288,6 +328,12 @@ describe('house.tour (CONTRACT v1.17)', () => {
     expect(allReal(floor('living'))).toBe(true);
     const overlay = floor('living').children.find((c) => c.name === 'bp-glow')!;
     expect(overlay.visible).toBe(true);
+    // One merged overlay per part (one more draw while it fills, not one per piece).
+    for (const f of furnitureOf('living')) {
+      let n = 0;
+      f.traverse((o) => { if (o.name === 'bp-glow') n++; });
+      expect(n).toBeLessThanOrEqual(1);
+    }
     settle();
     expect(events.at(-1)).toEqual({ shot, phase: 'still', progress: 1 });
     expect(overlay.visible).toBe(false);
@@ -615,9 +661,12 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
       const fx = (INSETS.left + W - INSETS.right) / 2, fy = (INSETS.top + H - INSETS.bottom) / 2;
       expect(Math.abs(x - fx)).toBeLessThan(0.1 * (W - INSETS.left - INSETS.right));
       expect(Math.abs(y - fy)).toBeLessThan(0.1 * (H - INSETS.top - INSETS.bottom));
-      // Never closer than a 4.5 m room: the smallest room still leaves the home round it in view.
-      const span = new THREE.Vector3(cx - 2.25, 0, cz).project(cam).distanceTo(new THREE.Vector3(cx + 2.25, 0, cz).project(cam));
-      expect(span).toBeLessThan(2);
+      // Flown in: the room's floor takes most of the free space, and all of it stays inside.
+      const sx = r.polygon.map(([px, pz]) => { const q = new THREE.Vector3(px, 0, pz).project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H] as const; });
+      const fw = W - INSETS.left - INSETS.right, fh = H - INSETS.top - INSETS.bottom;
+      const share = Math.max((Math.max(...sx.map((q) => q[0])) - Math.min(...sx.map((q) => q[0]))) / fw, (Math.max(...sx.map((q) => q[1])) - Math.min(...sx.map((q) => q[1]))) / fh);
+      expect(share).toBeGreaterThan(0.45);
+      expect(share).toBeLessThan(1);
     }
     h.tour.end();
     h.dispose();

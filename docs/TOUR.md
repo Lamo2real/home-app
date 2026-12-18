@@ -47,6 +47,10 @@ Top right, always: `STEP n / N` in small caps (n = 0 shows `PLAN`), N = R+1, and
 - Right: a **Rooms** legend, one row per room: a dot in the room's accent colour, the index `01`, the
   name, the area right-aligned with tabular numbers. A row is a button (48 px tall on phones): it jumps
   to that room's step.
+- The plan fills the space between the HUD's words and the legend (`planLeft` in the insets: the HUD's stat column,
+  not its whole box), and furniture on the flat plan is drawn at 40 % of the fill (`PLAN_FURNITURE`), so the rooms
+  read first; it comes up to full strength as the walls rise. The shade behind the HUD is off on this step.
+- The next button says **"Raise the walls"** on this step (title "Raise the walls (→)"), "Next room" after.
 
 ### The walls rise
 
@@ -119,13 +123,13 @@ starting at `(i − 1) mod 3` and takes the first one that has data:
 
 | Card | Needs | Big number | Chart | Three stats |
 |---|---|---|---|---|
-| **Light** | at least one lamp on (with every lamp off there is nothing to chart: the room gets the next kind with data) | Brightness `64 %` ("How bright the lamps that are on are") | bars, one per lamp, height = brightness, filled in the lamp's own colour; an off lamp is an outline 2 px tall | Lamps on · Warmth · Colour |
+| **Light** | at least one lamp on (with every lamp off there is nothing to chart: the room gets the next kind with data) | Brightness `64 %` ("How bright the lamps are now") | bars, one per lamp, height = brightness, filled in the lamp's own colour; an off lamp is an outline 2 px tall | Lamps on · Warmth · Colour |
 | **Warmth** | a lamp on in colour-temperature mode | `2700 K` ("Lower is warmer, like a candle"), counting up from the gauge's 2000 K | a half-ring gauge from 2000 K to 6500 K with a mark at the value; the arc runs warm amber to cool white | Lamps on · Brightness · Colour |
-| **Daylight** | a site and at least one window on an outside wall | Hours of sun on its windows today `6.0 h` ("How long the sun is on its windows today"): every 10 minutes of the day, the sun counts when it is up and less than 90° round from a window wall's outward bearing. The room's own number, by day and by night | today's sun height from midnight to midnight as a smooth area line, the part above the horizon filled at 22 % of the accent, a 1 px dashed horizon in `--line-strong`, a dot at now | Windows · Sun now (`23° up` or `Down`) · Sunset (or Sunrise when it is before sunrise) |
+| **Daylight** | a site and at least one window on an outside wall | Hours of sun on its windows today `6.0 h` ("How long the sun is on its windows today"): every 10 minutes of the day, the sun counts when it is up and less than 90° round from a window wall's outward bearing. The room's own number, by day and by night | today's sun height from midnight to midnight as a smooth area line, the part above the horizon filled at 35 % of the accent, a 1 px dashed horizon in `--line-strong`, a short tick where the line crosses it (sunrise and sunset), a dot at now. A room whose windows get 0.0 h today has no Daylight data | Windows · Sun now (`23° up` or `Down`) · Sunset (or Sunrise when it is before sunrise) |
 | **Size** (fallback) | always | Floor area `12.0 m²` ("The size of the floor") | the room's outline, drawn small in its accent colour with its two box sizes beside its bottom and left edges | Width · Depth · Lamps |
 
-A room whose first kind would show the same kind and big number as the step before takes its next kind with data
-(Size last), so no two steps in a row look the same (`roomCards`).
+A room whose first kind is the same kind as the step before (whatever its number) takes its next kind with data
+(Size last), so no two steps in a row show the same kind of card (`roomCards`).
 
 The Light card's bars are thin (at most 16 px) with air between them, over a faint 100 % guide and 50 % ticks in
 `--line`, each lamp's first word in 10.5 px caps under its bar (its first letter when the bar is narrow).
@@ -137,6 +141,8 @@ the chart box (136 px tall on a computer, 64 on a phone), 7 px wide, split into 
 that room's lamps, the part that is on in the room's accent, the rest in that accent at 25 %. On a phone the card
 keeps its title row like every other card. Stats: **Brightness** (mean of lamps on), **Warmth** (mean K, or "Colour"),
 **Daylight** (`Sun up` / `Sun down`, with the next sunrise or sunset under it; left out with no site).
+Under the ring, a key: on a computer two columns, one row per arc (accent dot, room name, `3 of 4 on`; lamps in no
+room are "Other lamps"); on a phone one line instead, "Most lamps on: Living room" (left out with every lamp off).
 
 No energy number: Hue does not report watts, and a guess from bulb types would be a made-up number.
 
@@ -267,8 +273,8 @@ Same rules as docs/MOTION.md (one-shot, idle costs nothing, entrances never use 
 | Fly to a room | 2.0 s | `easeInOut`, orbiting (`flyTo(v, 2000, true)`) |
 | Fly out to the whole home | 2.4 s | `easeInOut`, orbiting |
 | Room fills in | 0.8 s, after landing | ease-out, the wash from 0.35 |
-| Blue wash during a flight | rises to 0.22 in the first 35 %, gone by 85 % | `--ease-out` |
-| Soft blur during a flight (high quality only) | up to 3 px on the canvas at mid-flight | follows the wash |
+| Blue wash during a flight | rises to 0.42 by 30 %, held to 70 %, gone by 90 % (`washAt`) | `--ease-out` |
+| Soft blur during a flight (high quality only) | up to 6 px on the canvas, held over the same middle 40 % | follows the wash |
 | HUD text and card in | 300 ms, 120 ms after landing; out 160 ms before a flight | opacity + blur 6 → 0 px |
 | Numbers count up | 900 ms from 0 (from 2000 K for a colour temperature, where its gauge starts) | `easeOut` (cubic), tabular so nothing shifts |
 | Charts draw in | 700 ms: lines by `stroke-dashoffset`, bars and arcs by `clip-path` | `--ease-out` |
@@ -325,14 +331,14 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   furniture lower to 2 cm, the lamps stop being drawn (their lights stay on: hiding a light would rebuild every shader).
   Furniture under 0.5 m² of floor is left off the flat plan, so the room fills read clean; it comes back as the walls
   rise.
-- **Room**: the camera lands 0.76 rad from straight down on the middle of the room's box (in the middle of the free
-  space), framed on the room's own outline (floor and wall tops) plus a ring of the home 1.5 m round its box (clamped
-  to the home), with 32 px more air than the whole home, as if the room were at least 4.5 m wide: the room sits in its
-  home at a readable scale. The angle is the one that sees most of the room's floor past the walls in the way
+- **Room**: the camera lands 0.76 rad from straight down (0.5 rad for a room under 8 m², so a small room is seen
+  more from above) on the middle of the room's box (in the middle of the free space), framed on the room's own
+  outline (floor and wall tops) plus a ring of the home 0.5 m round its box (clamped to the home), with 32 px more air
+  than the whole home: the room fills most of the free space. The angle is the one that sees most of the room's floor past the walls in the way
   (`visibleShare` in `lib/tour-shots.ts`) among where the camera is now, the tour's own swing for that room and the
   four diagonals: the current angle (or the nearest) is kept unless another sees 15 % more of the floor, and a move
   never turns more than 60°, so going to the next room is a short push, not a swing round the home. The angle is
-  picked once per shot. The room's own walls on the camera's side are cut to 40 % like the dollhouse along the
+  picked once per shot. Every own wall that faces the camera at all (dot over 0.05, so both legs of an L-shaped hallway) is cut to 40 % like the dollhouse along the
   room's stretch only (the blueprint rest of a split wall is cut as any wall of the home), and every cut eases over
   about 0.2 s instead of jumping.
 - **The real room** (the room on a room shot, the whole home at the end): while the tour runs the hemisphere light
@@ -341,7 +347,8 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   at 0 and the tour changes only strengths and colours, so nothing compiles; `end()` gives the sky its own back.
 - **One focus**: on a room shot the rest of the home's blueprint fades, eased with the move, to 35 % of its fill,
   25 % on floors and 60 % on its edges (opacity only, one value for all parts). The plan, the rise and the whole home
-  keep it at full strength.
+  keep it at full strength. On a room shot the blueprint also fades to nothing toward the HUD, the card and the
+  controls (a screen mask on the blueprint shaders, feathered over up to 96 px), so no line shows behind the words.
 - **Clean lines**: walls and floors outline in `--bp-edge`; furniture and lamps in the same colour at 35 %, so their
   many edges never add up to white. A mesh thin on two of its sides (under 6 cm: a leg, a lamp stem, a rail) draws
   nothing in blueprint. A plant, and any piece with more than 12 solid parts (a full bookshelf), is one box.
@@ -367,7 +374,13 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
 - **Frame budget**: 16 ms a frame on a MacBook (high), 33 ms on the low path. The blueprint parts are
   unlit `MeshBasicMaterial` (one shared material, additive, no depth write) plus one `LineSegments` of
   edges per wall and floor, built once per layout and cached by the layout key, so the tour adds no
-  shader compile mid-flight (materials are compiled when the tour opens, `renderer.compile`).
+  shader compile mid-flight. `start()` draws every look once (real with its wash, split walls, blueprint) into one
+  pixel with nothing culled: three's `compile()` leaves out the clipped materials. It then waits on a GPU fence, so
+  the first move starts only once the shaders are built; the tour opens in blueprint. An e2e check counts 0 program
+  links from the plan to the end of the first room, and no frame of a move over twice the median.
+- **The fill-in wash** is one merged mesh per part (one draw, front faces only); a part with more than 12 000
+  triangles (a full bookshelf) is washed as its box.
+- **The ring** comes in over the second half of the fly-out, once the camera is high.
 - **Shadows** are updated once when a room has filled in, not during flights.
 - **Low quality path** (`quality: 'low'`, small phones): no blur, no edges on furniture (walls and floors
   only), the ring is a flat texture, pixel ratio stays at 1.5.

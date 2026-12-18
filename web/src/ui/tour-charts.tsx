@@ -102,7 +102,7 @@ function Gauge({ t, min, max, w, h }: { t: number; min: number; max: number } & 
   );
 }
 
-/** G3: today's sun height, midnight to midnight, the part above the horizon filled, a dot at now. */
+/** G3: today's sun height, midnight to midnight, the part above the horizon filled, a tick at sunrise and sunset, a dot at now. */
 function SunLine({ curve, accent, w, h }: { curve: Extract<CardChart, { kind: 'sun' }>['curve']; accent: string } & Size) {
   const pad = 5;
   const hi = Math.max(curve.maxAlt, 10);
@@ -114,6 +114,12 @@ function SunLine({ curve, accent, w, h }: { curve: Extract<CardChart, { kind: 's
   const horizon = y(0);
   const area = `${line} L${w},${h} L0,${h} Z`;
   const id = 'tc-above';
+  // Where the sun crosses the horizon today (sunrise and sunset), between two samples.
+  const ticks: number[] = [];
+  curve.points.forEach((p, i) => {
+    const q = curve.points[i + 1];
+    if (q && (p.alt < 0) !== (q.alt < 0)) ticks.push(p.t + (q.t - p.t) * (p.alt / (p.alt - q.alt)));
+  });
   return (
     <svg className="tc tc-sun" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--tc' as string]: accent }}>
       <defs><clipPath id={id}><rect x={0} y={0} width={w} height={Math.max(0, horizon)} /></clipPath></defs>
@@ -121,6 +127,7 @@ function SunLine({ curve, accent, w, h }: { curve: Extract<CardChart, { kind: 's
       <path className="tc-fill tc-late" d={area} clipPath={`url(#${id})`} />
       <path className="tc-draw tc-line" d={line} pathLength={1} />
       <g className="tc-late">
+        {ticks.map((t) => <line key={t} className="tc-tick" x1={x(t)} x2={x(t)} y1={horizon - 5} y2={horizon + 5} />)}
         <circle className="tc-now-ring" cx={x(curve.nowT)} cy={y(curve.nowAlt)} r={6} />
         <circle className="tc-now" cx={x(curve.nowT)} cy={y(curve.nowAlt)} r={3} />
       </g>

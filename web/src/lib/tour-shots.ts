@@ -16,8 +16,12 @@ export type TourPhase = 'moving' | 'filling' | 'still';
 /** The 'tour' event: which shot, where it is, and how far (0..1) through that part. */
 export type TourEvent = { shot: TourShot; phase: TourPhase; progress: number };
 
-/** Space the tour's HUD and card take on each side of the view, in CSS pixels. The home is framed inside the rest. */
-export type TourInsets = { top: number; right: number; bottom: number; left: number };
+/**
+ * Space the tour's HUD and card take on each side of the view, in CSS pixels. The home is framed inside the rest.
+ * `planLeft`: where the HUD's words end on the plan step (its short words leave the HUD column's right part free), so
+ * the flat plan may come that close; `left` when left out.
+ */
+export type TourInsets = { top: number; right: number; bottom: number; left: number; planLeft?: number };
 
 /** Times, ms (docs/TOUR.md "Motion" and "Controls"). */
 export const TOUR_MS = {
@@ -114,16 +118,25 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 export const fillGlow = (fill: number): number => FILL_PEAK * (1 - easeOutCubic(clamp01(fill)));
 export const unfillGlow = (unfill: number): number => FILL_PEAK * clamp01(unfill);
 
+/** The wash's strength at its peak, and the part of the flight it holds there (docs/TOUR.md "Motion"). */
+export const WASH_PEAK = 0.42;
+export const WASH_HOLD: readonly [number, number] = [0.3, 0.7];
+/** The wash is gone by this part of the flight. */
+export const WASH_END = 0.9;
+
 /**
- * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to 0.22 in the first 35 %, gone by 85 %,
- * with an ease-out on each side. `move` is linear time 0..1. The engine does not draw it; the tour UI does, in CSS.
+ * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to WASH_PEAK by 30 %, holds it over the
+ * middle 40 % of the move, gone by 90 %, with an ease-out on each side. `move` is linear time 0..1. The engine does not
+ * draw it; the tour UI does, in CSS (the keyframes "tour-wash" in app.css follow these numbers).
  */
 export function washAt(move: number): number {
   const t = clamp01(move);
   const out = (k: number) => 1 - Math.pow(1 - k, 3);
-  if (t <= 0.35) return 0.22 * out(t / 0.35);
-  if (t >= 0.85) return 0;
-  return 0.22 * (1 - out((t - 0.35) / 0.5));
+  const [a, b] = WASH_HOLD;
+  if (t <= a) return WASH_PEAK * out(t / a);
+  if (t <= b) return WASH_PEAK;
+  if (t >= WASH_END) return 0;
+  return WASH_PEAK * (1 - out((t - b) / (WASH_END - b)));
 }
 
 /** Rooms take turns being seen a little from the left, a little from the right: the camera swings between them. */

@@ -57,6 +57,8 @@ describe('liveView: what the readout says and what the engine gets', () => {
     expect(v.mood).toBe('night');
     // After dusk: the sunset that was, then the next sunrise.
     expect(v.summary).toMatch(/^Sun below the horizon · set 14:4\d \/ rises 08:\d\d$/);
+    // The narrow screen's line: fewer words, the next sunrise.
+    expect(v.short).toMatch(/^Sun down · up 08:\d\d$/);
     expect(v.sunrise!.getTime()).toBeGreaterThan(NIGHT.getTime());
     expect(v.sunrise!.getTime() - NIGHT.getTime()).toBeLessThan(12 * 3600_000);
     // The engine gets the real sun, under the floor: sun and shadows off; the night is soft light.

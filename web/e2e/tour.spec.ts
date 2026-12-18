@@ -152,6 +152,8 @@ test('buttons, the legend and a swipe; Pause and Play; Done leaves', async ({ pa
   await page.goto('/tour?demo=1');
   await pause(page);
   await still(page);
+  // On the flat plan, Next raises the walls, and says so.
+  await expect(page.getByRole('button', { name: 'Raise the walls' })).toHaveAttribute('title', 'Raise the walls (→)');
   await page.getByRole('button', { name: /^Go to Kitchen,/ }).click();
   await expect(counter(page)).toHaveText('Step 03 / 08');
   await expectStep(page, 3);

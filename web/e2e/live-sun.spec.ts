@@ -104,7 +104,8 @@ for (const scene of [
     const api = await linkedHome(page, { site: SITE, sky: scene.sky });
     await openHome(page);
     await expectChoice(page, 'Now');
-    await expect(readout(page)).toHaveText(scene.text);
+    // Below 480 px wide (a phone) the night line is shorter, so it stays on one line in its pill.
+    await expect(readout(page)).toHaveText(scene.name === 'night' && isPhone(info) ? /^Sun down · up 08:\d\d$/ : scene.text);
     await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
     await liveDrawn(page);

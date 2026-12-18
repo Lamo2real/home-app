@@ -1,8 +1,9 @@
 import { Blinds, CircleCheck, Download, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
 import { playSound } from '../lib/sound';
+import { roomMarks } from '../lib/tour';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
@@ -129,6 +130,9 @@ function SideRooms() {
   const focus = useApp((s) => s.focusRoom);
   const state = useApp((s) => s);
   const [wave, startWave] = useWave<string>();
+  const layout = useApp((s) => s.layout);
+  // Each room's accent dot, as on the Rooms cards, in the tour and on the Home room tags.
+  const marks = useMemo(() => roomMarks(layout, home), [layout, home]);
   if (!home) return null;
   return (
     <section className="side-section" aria-label="Rooms">
@@ -144,7 +148,9 @@ function SideRooms() {
                 aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}
                 title={layoutRoom ? undefined : `${r.name} isn’t on your floor plan yet. Match it in Settings, My home.`}
                 aria-describedby={layoutRoom ? undefined : `side-room-why-${r.id}`}>
-                <div className="side-room-name">{r.name}</div>
+                <div className="side-room-name">
+                  <span className="side-room-dot" aria-hidden="true" style={{ ['--room' as string]: marks.get(r.id)?.accent }} />{r.name}
+                </div>
                 <div className="side-room-meta num">
                   <span className="glow-dots" aria-hidden="true">
                     {views.slice(0, 6).map((v, i) => (

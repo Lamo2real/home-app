@@ -45,8 +45,63 @@ const EDGE_ANGLE = 25;
  */
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false } as const;
 
+/**
+ * The tour's screen mask (docs/TOUR.md "Framing"): the blueprint fades out toward the HUD, the card and the controls,
+ * so they always sit on clean navy. `rect` is the free space in drawing-buffer pixels (x0, y0, x1, y1, from the bottom
+ * left, as gl_FragCoord), `feather` how far inside it the fade starts; `on` 0 turns it off (Home). Uniforms only: moving
+ * it compiles nothing.
+ */
+const mask = {
+  bpMaskRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  bpMaskFeather: { value: 1 },
+  bpMaskOn: { value: 0 },
+  /** 0..1: how much of the fade shows (eased in with a room shot's move). */
+  bpMaskK: { value: 0 },
+};
+
+/** How much the mask fades the blueprint, 0 (not at all) to 1; uniforms only. */
+export function setBlueprintMaskStrength(k: number) {
+  mask.bpMaskK.value = Math.max(0, Math.min(1, k));
+}
+
+/** Sets the mask to the free space (CSS px insets of a w × h canvas at pixel ratio `pr`), or turns it off (null). */
+export function setBlueprintMask(m: { w: number; h: number; pr: number; left: number; right: number; top: number; bottom: number; feather: number } | null) {
+  if (!m || !(m.w > 0) || !(m.h > 0)) { mask.bpMaskOn.value = 0; mask.bpMaskK.value = 0; return; }
+  const k = m.pr > 0 ? m.pr : 1;
+  mask.bpMaskRect.value.set(m.left * k, m.bottom * k, (m.w - m.right) * k, (m.h - m.top) * k);
+  mask.bpMaskFeather.value = Math.max(1, m.feather * k);
+  mask.bpMaskOn.value = 1;
+}
+
+/** The mask's strength at a drawing-buffer pixel (tests; the shader does the same). */
+export function maskAt(x: number, y: number): number {
+  if (!mask.bpMaskOn.value) return 1;
+  const r = mask.bpMaskRect.value, f = mask.bpMaskFeather.value;
+  const d = Math.min(x - r.x, r.z - x, y - r.y, r.w - y);
+  const t = Math.max(0, Math.min(1, d / f));
+  return 1 - mask.bpMaskK.value * (1 - t * t * (3 - 2 * t));
+}
+
+function maskShader(shader: THREE.WebGLProgramParametersWithUniforms) {
+  Object.assign(shader.uniforms, mask);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('void main() {', 'uniform vec4 bpMaskRect;\nuniform float bpMaskFeather;\nuniform float bpMaskOn;\nuniform float bpMaskK;\nvoid main() {')
+    .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+  if (bpMaskOn > 0.5) {
+    vec2 p = gl_FragCoord.xy;
+    float d = min(min(p.x - bpMaskRect.x, bpMaskRect.z - p.x), min(p.y - bpMaskRect.y, bpMaskRect.w - p.y));
+    gl_FragColor.a *= 1.0 - bpMaskK * (1.0 - smoothstep(0.0, bpMaskFeather, d));
+  }`);
+}
+
+/** Gives a blueprint material the screen mask (the same function on every one, so they share their shaders). */
+function masked<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = maskShader;
+  return m;
+}
+
 let mats: {
-  fill: THREE.MeshBasicMaterial; floor: THREE.MeshBasicMaterial; edge: THREE.LineBasicMaterial; softEdge: THREE.LineBasicMaterial;
+  fill: THREE.MeshBasicMaterial; floor: THREE.MeshBasicMaterial; furniture: THREE.MeshBasicMaterial; edge: THREE.LineBasicMaterial; softEdge: THREE.LineBasicMaterial;
   glowFill: THREE.MeshBasicMaterial; glowEdge: THREE.LineBasicMaterial;
 } | null = null;
 
@@ -56,19 +111,21 @@ let mats: {
  */
 export function blueprintMaterials() {
   if (mats) return mats;
-  const fill = shareMaterial(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FILL_OPACITY, side: THREE.DoubleSide, ...additive }));
-  const floor = shareMaterial(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FLOOR_OPACITY, side: THREE.DoubleSide, ...additive }));
-  const edge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: EDGE_OPACITY, ...additive }));
+  const fill = shareMaterial(masked(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FILL_OPACITY, side: THREE.DoubleSide, ...additive })));
+  const floor = shareMaterial(masked(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FLOOR_OPACITY, side: THREE.DoubleSide, ...additive })));
+  // Furniture and lamps: the same shader as `fill`, its own opacity, so the flat plan can draw them softer.
+  const furniture = shareMaterial(masked(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FILL_OPACITY, side: THREE.DoubleSide, ...additive })));
+  const edge = shareMaterial(masked(new THREE.LineBasicMaterial({ color: BP.edge, opacity: EDGE_OPACITY, ...additive })));
   // The same shader as `edge`: only its opacity differs.
-  const softEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: SOFT_EDGE_OPACITY, ...additive }));
+  const softEdge = shareMaterial(masked(new THREE.LineBasicMaterial({ color: BP.edge, opacity: SOFT_EDGE_OPACITY, ...additive })));
   // The fill-in wash tints toward a darker blueprint blue (normal blending, not added light), so a light material turns
   // a soft blue, never a near-white flash (docs/TOUR.md "Motion": no glints).
   const glowFill = shareMaterial(new THREE.MeshBasicMaterial({
-    color: GLOW_TINT, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    color: GLOW_TINT, opacity: 0, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     transparent: true, depthWrite: false, toneMapped: false,
   }));
   const glowEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: 0, ...additive }));
-  mats = { fill, floor, edge, softEdge, glowFill, glowEdge };
+  mats = { fill, floor, furniture, edge, softEdge, glowFill, glowEdge };
   return mats;
 }
 
@@ -81,10 +138,22 @@ export function setBlueprintStrength(fill: number, edge: number, floor = fill) {
   const b = blueprintMaterials();
   const k = (n: number) => Math.max(0, Math.min(1, n));
   b.fill.opacity = FILL_OPACITY * k(fill);
+  b.furniture.opacity = FILL_OPACITY * k(fill) * furnitureK;
   b.floor.opacity = FLOOR_OPACITY * k(floor);
   b.edge.opacity = EDGE_OPACITY * k(edge);
   b.softEdge.opacity = SOFT_EDGE_OPACITY * k(edge);
   syncClipped();
+}
+
+/** How strong furniture and lamps are against the walls' fill: PLAN_FURNITURE on the flat plan, 1 once the walls are up. */
+let furnitureK = 1;
+/** On the flat plan furniture draws at this share of the fill, so the rooms read as flat fills with crisp edges. */
+export const PLAN_FURNITURE = 0.4;
+/** Sets furniture's share of the fill (0..1); opacity only. */
+export function setFurnitureStrength(k: number) {
+  furnitureK = Math.max(0, Math.min(1, k));
+  const b = blueprintMaterials();
+  b.furniture.opacity = b.fill.opacity * furnitureK;
 }
 
 /** The edge material of a part: walls and floors draw strong lines, furniture and lamps soft ones. */
@@ -94,7 +163,7 @@ const edgeMaterialFor = (kind: TourPart['kind']) => (kind === 'wall' || kind ===
 export function isBlueprint(m: THREE.Material | THREE.Material[] | undefined): boolean {
   if (!m || Array.isArray(m)) return false;
   const b = blueprintMaterials();
-  return m === b.fill || m === b.floor || m === b.glowFill;
+  return m === b.fill || m === b.floor || m === b.furniture || m === b.glowFill;
 }
 
 /** How a part looks: its real materials, blueprint, or not drawn at all (lamps on the plan). */
@@ -162,7 +231,7 @@ function boxProxy(part: THREE.Object3D): THREE.Mesh | null {
   const s = all.getSize(new THREE.Vector3());
   const c = all.getCenter(new THREE.Vector3());
   const geo = new THREE.BoxGeometry(Math.max(s.x, 0.01), Math.max(s.y, 0.01), Math.max(s.z, 0.01));
-  const proxy = new THREE.Mesh(geo, blueprintMaterials().fill);
+  const proxy = new THREE.Mesh(geo, blueprintMaterials().furniture);
   proxy.position.copy(c);
   proxy.name = 'bp-box';
   proxy.userData = { decor: true, bpOwn: true };
@@ -261,7 +330,7 @@ export function setLook(part: TourPart, look: Look, edges: boolean): boolean {
   setWallSpan(part, null);
   part.obj.userData.bpLook = look;
   const b = blueprintMaterials();
-  const fill = part.kind === 'floor' ? b.floor : b.fill;
+  const fill = part.kind === 'floor' ? b.floor : part.kind === 'furniture' || part.kind === 'fixture' ? b.furniture : b.fill;
   const small = part.kind === 'furniture' || part.kind === 'fixture';
   const complex = isComplex(part);
   const proxy = complex ? boxProxy(part.obj) : null;
@@ -296,8 +365,67 @@ export function setLook(part: TourPart, look: Look, edges: boolean): boolean {
 export const lookOf = (part: TourPart): Look => (part.obj.userData.bpLook as Look | undefined) ?? 'real';
 
 /**
- * A blue overlay on a part while it fills in or goes back to blueprint: every mesh drawn again in `glowFill` over its
- * real self, and the edges in `glowEdge`. The overlay meshes share the mesh's geometry and are kept for the next fill.
+ * The part's fill-in overlay: every mesh it shows in its real look (not glows, not glass), merged into one mesh in the
+ * part's own frame, so a part filling in costs one more draw, not one per piece (docs/TOUR.md "Performance"). Built the
+ * first time it is asked for, then kept on the part. `null` when the part has nothing to cover.
+ */
+/** A part's fill-in overlay with more triangles than this is its box instead (overlayOf). */
+const OVERLAY_MAX_TRIANGLES = 12000;
+
+function overlayOf(part: TourPart): THREE.Mesh | null {
+  const got = part.obj.userData.bpOverlay as THREE.Mesh | null | undefined;
+  if (got !== undefined) return got;
+  const obj = part.obj;
+  obj.updateWorldMatrix(true, true);
+  const inv = obj.matrixWorld.clone().invert();
+  const rel = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const add = (m: THREE.Mesh) => {
+    const g = m.geometry;
+    const at = g.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!at) return;
+    rel.multiplyMatrices(inv, m.matrixWorld);
+    const base = pos.length / 3;
+    for (let i = 0; i < at.count; i++) {
+      v.fromBufferAttribute(at, i).applyMatrix4(rel);
+      pos.push(v.x, v.y, v.z);
+    }
+    // A mirrored piece turns its faces round when its points are moved: turn them back, so the front stays the front.
+    const flip = rel.determinant() < 0;
+    const tri = (a: number, b: number, c: number) => (flip ? idx.push(base + a, base + c, base + b) : idx.push(base + a, base + b, base + c));
+    const index = g.getIndex();
+    if (index) for (let i = 0; i + 2 < index.count; i += 3) tri(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+    else for (let i = 0; i + 2 < at.count; i += 3) tri(i, i + 1, i + 2);
+  };
+  for (const m of meshesOf(obj)) {
+    if (isGlow(m) || isGlass(m)) continue;
+    const saved = m.userData.bpSaved as Saved | undefined;
+    if (saved ? saved.visible : m.visible) add(m);
+  }
+  // A piece of many small parts (a shelf full of books) is washed as its one box: drawing each book again would cost
+  // more than the whole room.
+  const proxy = idx.length / 3 > OVERLAY_MAX_TRIANGLES ? boxProxy(obj) : null;
+  if (proxy) { pos.length = 0; idx.length = 0; add(proxy); }
+  if (!idx.length) { obj.userData.bpOverlay = null; return null; }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  const o = new THREE.Mesh(geo, blueprintMaterials().glowFill);
+  o.name = 'bp-glow';
+  o.userData = { decor: true, bpOwn: true };
+  o.raycast = () => {};
+  o.renderOrder = 3;
+  o.visible = false;
+  obj.add(o);
+  obj.userData.bpOverlay = o;
+  return o;
+}
+
+/**
+ * A blue overlay on a part while it fills in or goes back to blueprint: the part drawn again in `glowFill` over its
+ * real self (one merged mesh, overlayOf), and the edges in `glowEdge`. Kept for the next fill.
  */
 export function setGlow(part: TourPart, on: boolean) {
   const b = blueprintMaterials();
@@ -306,22 +434,8 @@ export function setGlow(part: TourPart, on: boolean) {
   const st = spanState(part);
   const glowFill = st?.span ? st.glowFill : b.glowFill;
   const glowEdge = st?.span ? st.glowEdge : b.glowEdge;
-  for (const m of meshesOf(part.obj)) {
-    if (isGlow(m) || isGlass(m)) continue;
-    let o = m.userData.bpOverlay as THREE.Mesh | undefined;
-    if (!o) {
-      if (!on) continue;
-      o = new THREE.Mesh(m.geometry, glowFill);
-      o.name = 'bp-glow';
-      o.userData = { decor: true, bpOwn: true };
-      o.raycast = () => {};
-      o.renderOrder = 3;
-      m.add(o);
-      m.userData.bpOverlay = o;
-    }
-    o.material = glowFill;
-    o.visible = on && m.visible;
-  }
+  const o = on || part.obj.userData.bpOverlay !== undefined ? overlayOf(part) : null;
+  if (o) { o.material = glowFill; o.visible = on && lookOf(part) !== 'hidden'; }
   const lines = partEdges(part, false);
   if (lines) {
     if (on) { lines.material = glowEdge; lines.visible = true; }
@@ -365,6 +479,8 @@ const clippedCopies = new Map<THREE.Material, Set<THREE.Material>>();
 
 function clippedCopy<T extends THREE.Material>(base: T, planes: THREE.Plane[], union: boolean): T {
   const c = base.clone() as T;
+  // clone() leaves out onBeforeCompile: the blueprint rest of a split wall keeps the screen mask.
+  if (base.onBeforeCompile === maskShader) masked(c);
   c.clippingPlanes = planes;
   c.clipIntersection = union;
   let set = clippedCopies.get(base);

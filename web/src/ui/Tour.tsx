@@ -97,7 +97,10 @@ export function Tour({ house, failed, quality }: TourEngine) {
     if (!root || !hud || !side || !ctl || !top) return { top: 0, right: 0, bottom: 0, left: 0 };
     const r = (n: number) => Math.max(0, Math.round(n));
     if (isWide(window.innerWidth, window.innerHeight)) {
-      return { top: r(top.bottom - root.top), left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top) };
+      return {
+        top: r(top.bottom - root.top), left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top),
+        planLeft: r(Math.min(hud.right, hud.left + PLAN_HUD_WORDS) - root.left),
+      };
     }
     return { top: r(hud.bottom - root.top), left: 0, right: 0, bottom: r(root.bottom - side.top) };
   };
@@ -150,6 +153,8 @@ export function Tour({ house, failed, quality }: TourEngine) {
   };
 
   const shotKey = `${play.step}|${play.beat}|${round}`;
+  /** On the flat plan, Next raises the walls; everywhere else it goes to the next room. */
+  const nextLabel = play.step === 0 && play.beat === 'plan' ? 'Raise the walls' : 'Next room';
   useEffect(() => {
     if (!started) return;
     const shot = shotFor(facts, play.step, play.beat);
@@ -266,6 +271,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
 
   return (
     <div ref={rootRef} className="tour" data-wide={wide || undefined} data-reduced={reduced || undefined}
+      data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
         ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--tour-g' as string]: `${sizes.gutter}px`,
         ['--tour-hud' as string]: `${sizes.hud}px`, ['--tour-card' as string]: `${sizes.card}px`,
@@ -344,7 +350,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
             disabled={!Number.isFinite(mark.total) && !play.paused}>
             {play.paused ? <Play size={18} strokeWidth={1.6} /> : <Pause size={18} strokeWidth={1.6} />}
           </button>
-          <button className="tour-btn" onClick={() => act(next)} disabled={play.step >= facts.total} aria-label="Next room" title="Next room (→)">
+          <button className="tour-btn" onClick={() => act(next)} disabled={play.step >= facts.total} aria-label={nextLabel} title={`${nextLabel} (→)`}>
             <ChevronRight size={22} strokeWidth={1.6} />
           </button>
         </div>
@@ -354,6 +360,10 @@ export function Tour({ house, failed, quality }: TourEngine) {
 }
 
 // ---------- the HUD ----------
+
+/** On the plan step the HUD's words ("00 / 08", "Floor plan", three stats and the Walls up bar, 220 px) end this far
+ *  from its left edge, px: the flat plan may come up to there (TourInsets `planLeft`). */
+const PLAN_HUD_WORDS = 250;
 
 function Rows({ rows, reduced, run }: { rows: TourStat[]; reduced: boolean; run: boolean }) {
   return (
@@ -439,6 +449,17 @@ function WholeCard({ view, vis, chart, reduced, onAgain, onDone }: {
           <HomeRing ring={c.ring} w={chart.w} h={chart.ring} />
         </div>
       </div>
+      {/* Which arc is which room: a key on a computer, one plain line on a phone. */}
+      {c.key.length > 0 && (
+        <ul className="tour-ring-key" aria-label="Lamps by room">
+          {c.key.map((k) => (
+            <li key={k.roomId ?? 'rest'} style={{ ['--room' as string]: k.accent ?? 'var(--text-3)' }}>
+              <span className="dot" aria-hidden="true" /><span className="tour-key-name">{k.name}</span><span className="num tour-key-on">{k.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {c.most && <p className="tour-ring-most">{c.most}</p>}
       <Stats stats={c.stats} />
       <div className="tour-end">
         <button className="btn" onClick={onAgain}>Play again</button>

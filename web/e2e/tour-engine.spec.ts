@@ -88,3 +88,45 @@ test('Reduce motion: each shot is one frame', async ({ page }) => {
   }
   await page.evaluate(() => window.__lumen!.house!.tour.end());
 });
+
+test('no shader is built mid-tour, and no frame of a move stalls', async ({ page }, info) => {
+  // Every WebGL program link is counted (docs/TOUR.md "Performance": the tour builds its shaders when it opens).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __links: number };
+    w.__links = 0;
+    for (const P of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const link = P.prototype.linkProgram;
+      P.prototype.linkProgram = function (this: WebGLRenderingContext, p: WebGLProgram) { w.__links++; return link.call(this, p); };
+    }
+  });
+  await openDemo(page);
+  await start(page);
+  // start() builds and draws every look once; from then on nothing is linked.
+  await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 20_000 });
+  const linksAt = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
+  const before = await linksAt();
+  await page.evaluate(() => {
+    const w = window as unknown as { __moves: number[]; __phase: string };
+    w.__moves = [];
+    w.__phase = '';
+    let last = 0;
+    window.__lumen!.house!.on('tour', (e) => { if (e.phase !== 'moving') { w.__phase = e.phase; } else if (w.__phase !== 'moving') { w.__phase = 'moving'; last = 0; } });
+    window.__lumen!.house!.on('frame', () => {
+      const t = performance.now();
+      // Frame to frame inside one move only (the first frame of a move follows a still, idle step).
+      if (w.__phase === 'moving' && last) w.__moves.push(t - last);
+      last = w.__phase === 'moving' ? t : 0;
+    });
+  });
+  for (const shot of [{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'living' }] as TourShot[]) await show(page, shot);
+  expect(await linksAt()).toBe(before);
+  for (const shot of [{ kind: 'room', roomId: 'dining' }, { kind: 'room', roomId: 'kitchen' }, { kind: 'whole' }] as TourShot[]) await show(page, shot);
+  expect(await linksAt()).toBe(before);
+  const moves = await page.evaluate(() => (window as unknown as { __moves: number[] }).__moves);
+  const sorted = [...moves].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)]!;
+  info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${sorted.at(-1)!.toFixed(0)} ms, ${moves.length} frames` });
+  expect(moves.length).toBeGreaterThan(20);
+  expect(sorted.at(-1)!).toBeLessThanOrEqual(2 * median);
+  await page.evaluate(() => window.__lumen!.house!.tour.end());
+});
