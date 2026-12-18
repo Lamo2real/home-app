@@ -266,7 +266,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const home = homeButtonRef.current;
     const at = anchorsRef.current['building:home'];
     if (!home || !at) return;
-    home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    // Never under the photo's credit (or the scene bar under it): the button's whole 48 px stays its own, 8 px over
+    // the credit's top.
+    let y = at.y;
+    const frame = home.offsetParent, credit = home.closest('.stage')?.querySelector<HTMLElement>('.building-credit');
+    if (frame && credit) {
+      const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
+      if (limit > 0) y = Math.min(y, limit);
+    }
+    home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
     home.style.visibility = at.visible ? '' : 'hidden';
   }
 

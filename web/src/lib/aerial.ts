@@ -159,30 +159,42 @@ export function tilesFor(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: 
   return (g.x1 - g.x0 + 1) * (g.y1 - g.y0 + 1);
 }
 
+/** The sharp layer grows (in 10 m steps) up to this far round the building while its tiles last: about what the 300 m
+ *  oblique view sees sharp. */
+export const INNER_MAX_M = 230;
+/** Tiles per device: the most the sharp layer may have, the most the wide one may have, and both together. */
+export const TILE_BUDGET = {
+  desktop: { inner: 64, outer: 49, pool: 113 }, phone: { inner: 36, outer: 49, pool: 85 }, low: { inner: 16, outer: 16, pool: 32 },
+} as const;
+
 /**
- * The ground photo's two layers (docs/BUILDING.md "How it is drawn"): a sharp one centred on the building, reaching
- * 40 m past its corners (half its diagonal plus 40 m), at the zoom Esri's source is worth; and a wide one under it,
- * out past what a 300 m view sees, one zoom coarser (never coarser than 17 while that fits the tiles). A computer asks
- * for more tiles, a small phone less; the low quality path takes zoom 16 for the wide one. When the sharp layer would
- * need more tiles than it may have, it keeps its zoom and covers what fits, never less than the building itself.
+ * The ground photo's two layers (docs/BUILDING.md "How it is drawn"): a sharp one centred on the building at the zoom
+ * Esri's source is worth, as wide as its tiles allow (at least 40 m past the building's corners, at most INNER_MAX_M);
+ * and a wide one under it, out past what a 300 m view sees, one zoom coarser and never coarser than 17 while the
+ * device's tiles allow it. The wide layer is sized first (it keeps zoom 17 when it can), the sharp one takes the rest
+ * of the tiles up to its own most. When the sharp layer would need more tiles than it has, it keeps its zoom and
+ * covers what fits, never less than the building itself plus 10 m. The low quality path takes zoom 16 for the wide one.
  */
 export function photoLayers(site: Pick<Site, 'lat' | 'lon'>, box: BuildingBox, zoom: number, device: 'desktop' | 'phone' | 'low'): [PhotoLayer, PhotoLayer] {
   const center: [number, number] = [(box.west + box.east) / 2, (box.south + box.north) / 2];
   const half = Math.hypot(box.east - box.west, box.north - box.south) / 2;
   const z = device === 'low' ? Math.min(zoom, 18) : zoom;
-  const tiles = { desktop: [64, 49], phone: [36, 25], low: [16, 16] }[device];
+  const budget = TILE_BUDGET[device];
   const outer = device === 'low' ? 300 : OUTER_RADIUS_M;
-  // The sharp layer: as wide as wanted, or narrower at the same zoom when the tiles run out (never under the
-  // building's own half-diagonal plus 10 m); only below that does it drop a zoom (tileGrid).
-  let inner = Math.max(60, half + INNER_MARGIN_M);
   const least = Math.max(40, half + 10);
-  while (inner > least && tilesFor(site, inner, z, center) > tiles[0]!) inner = Math.max(least, inner - 10);
-  // The wide layer: one zoom coarser, 17 at the least while it fits; else 16. Zoom 16 always on the low path.
+  const leastTiles = Math.min(budget.inner, tilesFor(site, least, z, center));
+  // The wide layer: one zoom coarser, 17 at the least while it fits beside the smallest sharp layer; else 16.
   let outerZ = device === 'low' ? 16 : Math.max(17, z - 1);
-  while (outerZ > 16 && tilesFor(site, outer, outerZ, center) > tiles[1]!) outerZ--;
+  while (outerZ > 16 && tilesFor(site, outer, outerZ, center) > Math.min(budget.outer, budget.pool - leastTiles)) outerZ--;
+  const outerTiles = tilesFor(site, outer, outerZ, center);
+  const innerTiles = Math.max(leastTiles, Math.min(budget.inner, budget.pool - outerTiles));
+  // The sharp layer: from 40 m past the corners, grown while the tiles last, or shrunk to fit (never under `least`).
+  let inner = Math.max(60, half + INNER_MARGIN_M);
+  while (inner > least && tilesFor(site, inner, z, center) > innerTiles) inner = Math.max(least, inner - 10);
+  while (inner + 10 <= Math.max(INNER_MAX_M, half + INNER_MARGIN_M) && tilesFor(site, inner + 10, z, center) <= innerTiles) inner += 10;
   return [
-    { radius: Math.ceil(inner), zoom: z, maxTiles: tiles[0]!, center },
-    { radius: outer, zoom: outerZ, maxTiles: tiles[1]!, center },
+    { radius: Math.ceil(inner), zoom: z, maxTiles: innerTiles, center },
+    { radius: outer, zoom: outerZ, maxTiles: Math.max(outerTiles, 1), center },
   ];
 }
 

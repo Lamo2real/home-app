@@ -9,10 +9,13 @@ import type { GroundPhoto } from './aerial';
 import { planToEnu, type P2 } from './building';
 import { hash32 } from './facade';
 
-/** How far the made-up ground reaches past the building's box, metres. */
-export const DEMO_GROUND_MARGIN_M = 75;
-/** Its picture's side in pixels: about 0.2 m a pixel for the demo block. */
-const PX = 1024;
+/** How far the made-up ground reaches past the building's box, metres: past what the 300 m view sees sharp, so its
+ *  edge lies far off in the haze. */
+export const DEMO_GROUND_MARGIN_M = 150;
+/** Its picture's side in pixels: about 0.17 m a pixel for the demo block. */
+const PX = 2048;
+/** The haze the made-up ground fades into far off (a soft blue grey, the air between you and a distant street). */
+export const DEMO_HAZE = '#5b6676';
 /** Paving at the building's foot, then the pavement, the road, the pavement across it: widths in metres. */
 const APRON_M = 5, WALK_M = 3.5, ROAD_M = 9;
 
@@ -58,13 +61,19 @@ export function demoGround(building: Building, northDeg: number): GroundPhoto | 
 
   // Lawns everywhere, mottled in big soft patches.
   rect(ext.west, ext.south, ext.east, ext.north, COLOURS.grass);
-  for (let i = 0; i < 70; i++) {
+  // Each patch fades out from its middle (a radial gradient, which every browser draws), so they read as uneven
+  // grass, never as circles. More and bigger patches as the ground is wider.
+  const patches = Math.round(70 * ((ext.east - ext.west) / 200) ** 2);
+  for (let i = 0; i < patches; i++) {
     const x = ext.west + rand(i, 1) * (ext.east - ext.west), y = ext.south + rand(i, 2) * (ext.north - ext.south);
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = COLOURS.grassDark;
-    ctx.beginPath(); ctx.arc(x, y, 6 + rand(i, 3) * 14, 0, Math.PI * 2); ctx.fill();
+    const r = 6 + rand(i, 3) * 14;
+    const g = ctx.createRadialGradient?.(x, y, 0, x, y, r);
+    if (!g) break;
+    g.addColorStop(0, 'rgba(95,107,77,0.3)');
+    g.addColorStop(1, 'rgba(95,107,77,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.globalAlpha = 1;
 
   // The block's street: paving at its foot, a pavement, the road, and the pavement across it, all round the box.
   const b = ext.box;
@@ -105,22 +114,52 @@ export function demoGround(building: Building, northDeg: number): GroundPhoto | 
     rect(c.x0 + inset, c.y0 + inset, c.x1 - inset, c.y1 - inset, COLOURS.court);
   }
 
-  // Trees along the far pavement, every 11 m or so, each with a soft shadow to the north (the sun at midday).
+  // Trees along the far pavement, every 11 m or so. Each crown is a cluster of leafy lobes, lit from the south (the
+  // sun at midday) and darker on its north side, over a soft shadow cast to the north, as a tree looks from above.
+  const blob = (x: number, y: number, r: number) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
   const treeAt = (x: number, y: number, k: number) => {
     const r = 2.2 + rand(k, 7) * 1.4;
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = '#20261c';
-    ctx.beginPath(); ctx.arc(x, y + r * 0.7, r * 1.05, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = COLOURS.tree;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = COLOURS.treeLight;
-    ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    const lobes = 6 + Math.floor(rand(k, 8) * 3);
+    const lobe = (i: number): [number, number, number] => {
+      const a = (i / lobes) * Math.PI * 2 + rand(k, 9) * 6.3;
+      return [x + Math.cos(a) * r * 0.48, y + Math.sin(a) * r * 0.48, r * (0.5 + rand(k, 10 + i) * 0.16)];
+    };
+    // The shadow: the crown's shape moved north and softened.
+    ctx.save();
+    if ('filter' in ctx) ctx.filter = `blur(${Math.max(1, r * 0.35 * s)}px)`;
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#1a2016';
+    blob(x + r * 0.15, y + r * 0.85, r * 0.95);
+    for (let i = 0; i < lobes; i++) { const [lx, ly, lr] = lobe(i); blob(lx + r * 0.15, ly + r * 0.85, lr); }
+    ctx.restore();
+    // The crown: dark underneath, then each lobe lit on its south side.
+    ctx.fillStyle = '#3b4c33';
+    blob(x, y, r * 0.9);
+    for (let i = 0; i < lobes; i++) { const [lx, ly, lr] = lobe(i); blob(lx, ly, lr); }
+    for (let i = 0; i < lobes; i++) {
+      const [lx, ly, lr] = lobe(i);
+      const g = ctx.createRadialGradient?.(lx - lr * 0.3, ly - lr * 0.35, lr * 0.1, lx, ly, lr);
+      if (!g) continue;
+      g.addColorStop(0, COLOURS.treeLight);
+      g.addColorStop(0.6, COLOURS.tree);
+      g.addColorStop(1, 'rgba(59,76,51,0)');
+      ctx.fillStyle = g;
+      blob(lx, ly, lr);
+    }
   };
   const out = roadOut + 3.5;
   let k = 0;
   for (let x = b.x0 - out; x <= b.x1 + out; x += 11) { treeAt(x, b.y0 - out, k++); treeAt(x, b.y1 + out, k++); }
   for (let y = b.y0 - out + 11; y < b.y1 + out; y += 11) { treeAt(b.x0 - out, y, k++); treeAt(b.x1 + out, y, k++); }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // Far off, the street goes into the haze: from about 40 % out to the edge, so it never ends as a lit square.
+  const haze = ctx.createRadialGradient?.(PX / 2, PX / 2, PX * 0.2, PX / 2, PX / 2, PX * 0.5);
+  if (haze) {
+    haze.addColorStop(0, 'rgba(91,102,118,0)');
+    haze.addColorStop(0.55, 'rgba(91,102,118,0.35)');
+    haze.addColorStop(1, DEMO_HAZE);
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, PX, PX);
+  }
   return { image: canvas, west: ext.west, east: ext.east, south: ext.south, north: ext.north, roof: false };
 }

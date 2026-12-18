@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { P2 } from '../src/lib/building';
 import {
   CELL, CONTACT_STEPS, contactStrip, edgeNormal, facadeOf, homeColumns, SHADOW_SUN, sunShadowOffset, facing, flightFloor, insideBy, LIT_MIN, LIT_SHARE, offsetRing, outsideBy, roofShade,
-  shadeSize, signedArea2, valueNoise, windowLight, windowTable, windowTone, buildingSeed,
+  footprintMask, shadeSize, signedArea2, valueNoise, windowLight, windowTable, windowTone, buildingSeed,
 } from '../src/lib/facade';
 
 const square: P2[] = [[0, 0], [20, 0], [20, 10], [0, 10]];
@@ -193,5 +193,16 @@ describe('the ground and the flight', () => {
     expect(valueNoise(1.5, 2.5, 3)).toBe(valueNoise(1.5, 2.5, 3));
     expect(shadeSize(4)).toBe(256);
     expect(shadeSize(500)).toBeLessThan(100);
+  });
+
+  it('marks where the building stands (out of its courtyards), to cut the home\'s glow to its walls', () => {
+    const outline: P2[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const court: P2[] = [[4, 4], [6, 4], [6, 6], [4, 6]];
+    const m = footprintMask(outline, [court], [-5, -5, 15, 15], 20);
+    const at = (x: number, z: number) => m[Math.floor(z + 5) * 20 + Math.floor(x + 5)];
+    expect(at(1, 1)).toBe(255);
+    expect(at(5, 5)).toBe(0);
+    expect(at(-3, 2)).toBe(0);
+    expect(at(12, 12)).toBe(0);
   });
 });

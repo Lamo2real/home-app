@@ -63,6 +63,11 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   await settled(page);
   await expect(roomTags(page)).toBeVisible();
   await expect(page.getByText('A made-up building (demo)')).toBeHidden();
+  // Every room tag inside is a whole 48 px tap target.
+  for (const box of await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) {
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+  }
   await page.screenshot({ path: `${SHOTS}/building-inside-${info.project.name}.png` });
 
   await page.getByRole('button', { name: 'Show the whole building' }).click();
@@ -73,6 +78,46 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   await viewIs(page, 'home');
   await settled(page);
   await expect(page.getByRole('button', { name: 'Show the whole home' })).toBeVisible();
+});
+
+test('zoomed out as far as you may, the ground fades away: never cut off in a hard line', async ({ page }, info) => {
+  await startOnBuilding(page);
+  await openDemo(page);
+  // By day, where a cut-off ground shows most (light photo against the sky).
+  await page.getByRole('button', { name: /^Time of day:/ }).click();
+  await page.getByText('Afternoon', { exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  await settled(page);
+  // Scroll the view out well past its limit (the wheel, as OrbitControls takes it).
+  await page.evaluate(() => {
+    const c = document.querySelector('.canvas-host canvas')!;
+    const r = c.getBoundingClientRect();
+    for (let i = 0; i < 60; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+  });
+  await settled(page);
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important; } .stage, .canvas-host, .canvas-host canvas { visibility: visible !important; }' });
+  const shot = await page.locator('.canvas-host canvas').screenshot({ path: `${SHOTS}/building-zoomed-out-${info.project.name}.png` });
+  // The mean brightness of each row of the middle half of the view's top half: no jump between neighbouring rows
+  // (a far plane cutting the ground makes one of 40 and more on a 0..255 scale).
+  const step = await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const c = new OffscreenCanvas(img.width, img.height);
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const x0 = Math.round(img.width / 4), w = Math.round(img.width / 2), h = Math.round(img.height / 2);
+    const d = g.getImageData(x0, 0, w, h).data;
+    const rows: number[] = [];
+    for (let y = 0; y < h; y++) {
+      let sum = 0;
+      for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; sum += 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!; }
+      rows.push(sum / w);
+    }
+    // Over 3 rows, so a fine photo detail does not count, only an edge across the whole view.
+    let most = 0;
+    for (let y = 3; y < h; y++) most = Math.max(most, Math.abs(rows[y]! - rows[y - 3]!));
+    return most;
+  }, shot.toString('base64'));
+  expect(step).toBeLessThan(20);
 });
 
 test('reduce motion: no flight, a cut straight in', async ({ page }) => {

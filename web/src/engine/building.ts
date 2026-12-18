@@ -11,9 +11,10 @@
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
 import { edgeFade, type GroundPhoto } from '../lib/aerial';
+import { fadeParts } from '../lib/flight';
 import { buildingHeights, enuToPlan, homeMiddle, planToEnu, type P2 } from '../lib/building';
 import {
-  bayWidth, buildingSeed, contactStrip, edgeNormal, facadeOf, homeColumns, offsetRing, PARAPET_M, PARAPET_T, roofShade, shadeSize,
+  bayWidth, buildingSeed, contactStrip, edgeNormal, facadeOf, footprintMask, homeColumns, offsetRing, PARAPET_M, PARAPET_T, roofShade, shadeSize,
   sunShadowOffset, windowTable, type Facade,
 } from '../lib/facade';
 import { buildBuildingGrid, buildPlate } from './blueprint';
@@ -47,6 +48,9 @@ type FacadeUniforms = {
   /** The home's box on the plan (min x, min z, max x, max z), and how much of the wall outside it shows (the fly-in). */
   fcClip: { value: THREE.Vector4 };
   fcClipOut: { value: number };
+  /** 1: the wall as drawn; toward 0 (the floors above in the fly-in) the windows give way to the plain wall, so a
+   *  see-through floor is a soft volume, never a ghost of the window grid. */
+  fcSolid: { value: number };
 };
 
 const FACADE_HEAD = /* glsl */ `
@@ -60,6 +64,7 @@ uniform vec3 fcAccent;
 uniform vec3 fcWarm;
 uniform vec4 fcClip;
 uniform float fcClipOut;
+uniform float fcSolid;
 varying vec4 vFacade;
 varying vec2 vFcXZ;
 struct FacadeLook { vec3 color; float rough; vec3 glow; float alpha; };
@@ -91,12 +96,23 @@ FacadeLook facadeLook() {
   float hm = fcHome * step(0.5, c.a);
   float W = fcSize.x, H = fcSize.y;
   float ground = at.y == 0 ? 1.0 : 0.0;
-  // The render: each bay's panel a shade different, a fine joint at every floor slab and between panels.
-  vec3 wall = fcWall * (0.975 + 0.05 * fract(tone * 7.31));
+  // The render: each bay's panel a shade different, over a slow tone that drifts across bays and floors (weathering,
+  // never a flat colour), a fine joint at every floor slab and between panels.
+  vec2 lf = vFacade.xy * vec2(0.23, 0.31);
+  float drift = sin(lf.x * 2.1 + 1.3) * sin(lf.y * 1.7 + lf.x * 0.6) * 0.5 + sin(lf.x * 0.7 - lf.y * 1.1 + 2.0) * 0.5;
+  vec3 wall = fcWall * (0.975 + 0.05 * fract(tone * 7.31)) * (1.0 + 0.045 * drift);
   float nearY = 1.0 - fcFar.y;
   wall *= 1.0 - 0.3 * ground * (1.0 - smoothstep(0.5 - fcPx.y, 0.5 + fcPx.y, fcM.y)) * nearY;
   wall *= 1.0 - 0.07 * (1.0 - ground) * (1.0 - smoothstep(0.05 - fcPx.y, 0.05 + fcPx.y, fcM.y)) * nearY;
   wall *= 1.0 - 0.035 * (1.0 - smoothstep(0.03 - fcPx.x, 0.03 + fcPx.x, fcM.x)) * (1.0 - fcFar.x);
+  // Soft shade (ambient occlusion): a band under each floor slab's joint, and a deeper one under the coping on the
+  // top floor. Far off they turn to their average, a slightly darker floor.
+  float top = at.y == textureSize(fcCells, 0).y - 1 ? 1.0 : 0.0;
+  float slabAo = mix(1.0 - smoothstep(H - 0.35, H, fcM.y), 1.0 - 0.175 / H, fcFar.y);
+  float copeAo = mix(1.0 - smoothstep(H - 0.6, H, fcM.y), 1.0 - 0.3 / H, fcFar.y);
+  wall *= 1.0 - (0.06 * (1.0 - top) * (1.0 - slabAo) + 0.14 * top * (1.0 - copeAo));
+  // Too small to read (a bay under about 2 px), a quarter fewer window: the far wall is a calm tone, never a mesh.
+  float sparse = 1.0 - 0.25 * (1.0 - smoothstep(2.0, 4.0, W / fcPx.x));
   // The opening: a shop window on the ground floor, the door in the entrance bay, a window above.
   vec4 r;
   if (kind > 2.5) { float w = min(W * 0.74, 2.4); r = vec4((W - w) * 0.5, H * 0.14, (W + w) * 0.5, H * 0.84); }
@@ -104,8 +120,8 @@ FacadeLook facadeLook() {
   else { float w = min(W * 0.56, 1.7); r = vec4((W - w) * 0.5, H * 0.3, (W + w) * 0.5, H * 0.82); }
   float has = (kind > 0.5 && kind < 1.5) ? 0.0 : 1.0;
   const float ft = 0.07;
-  float open = fcArea(r) * has;
-  float glass = fcArea(r + vec4(ft, ft, -ft, -ft)) * has;
+  float open = fcArea(r) * has * sparse * fcSolid;
+  float glass = fcArea(r + vec4(ft, ft, -ft, -ft)) * has * sparse * fcSolid;
   float mid = (r.x + r.z) * 0.5;
   float mullion = (r.z - r.x) > 1.2 ? fcArea(vec4(mid - 0.03, r.y, mid + 0.03, r.w)) : 0.0;
   float transom = kind > 1.5 ? fcArea(vec4(r.x, r.w - 0.52, r.z, r.w - 0.46)) : 0.0;
@@ -113,7 +129,7 @@ FacadeLook facadeLook() {
   // The reveal: the glass sits back in the wall, so an 8 cm band under the head and down one side is in shade.
   float reveal = clamp(fcArea(vec4(r.x + ft, r.w - ft - 0.08, r.z - ft, r.w - ft)) + fcArea(vec4(r.x + ft, r.y + ft, r.x + ft + 0.08, r.w - ft)), 0.0, 1.0);
   // A light stone sill under every window, a little wider than it.
-  float sill = kind < 0.5 ? fcArea(vec4(r.x - 0.06, r.y - 0.07, r.z + 0.06, r.y)) * (1.0 - open) : 0.0;
+  float sill = kind < 0.5 ? fcArea(vec4(r.x - 0.06, r.y - 0.07, r.z + 0.06, r.y)) * (1.0 - open) * fcSolid : 0.0;
   // Glass shows the sky, lighter at the top, each window a little different (curtains, blinds). The home's own
   // glass is the same glass with 30 % of the accent in it, in an accent-tinted frame.
   float sky = clamp((fcM.y - r.y) / max(r.w - r.y, 0.1), 0.0, 1.0);
@@ -122,12 +138,19 @@ FacadeLook facadeLook() {
   g *= 1.0 - 0.5 * reveal;
   vec3 frame = mix(fcFrame, fcAccent * 0.45, 0.4 * hm);
   vec3 col = mix(mix(mix(wall, min(fcWall * 1.12, vec3(1.0)), sill), frame, open), g, glass);
-  // Lit windows are warm, some a little whiter; the home's own glow faintly in the accent by day, warm at night.
-  vec3 warm = mix(fcWarm, vec3(1.0, 0.86, 0.68), tone * 0.6) * 1.15;
+  // Lit windows are warm, some a little whiter but never white; the home's own glow faintly in the accent by day,
+  // warm at night. Each is lit from a lamp low in the room: brightest at the sill, dimmer at the head, with a faint
+  // line of its inner frame over the light.
+  vec3 warm = mix(fcWarm, vec3(1.0, 0.84, 0.64), tone * 0.45) * 0.95;
+  warm *= mix(1.0, 0.62, sky * sky);
+  float inner = fcArea(r + vec4(ft + 0.1, ft + 0.1, -ft - 0.1, -ft - 0.1)) - fcArea(r + vec4(ft + 0.13, ft + 0.13, -ft - 0.13, -ft - 0.13));
+  warm *= 1.0 - 0.3 * clamp(inner, 0.0, 1.0) * (1.0 - max(fcFar.x, fcFar.y));
   warm = mix(warm, mix(fcAccent * 0.9, warm, 0.88 * fcNight), hm);
   float strength = hm > 0.5 ? max(fcGlow, 0.15) : fcGlow;
   // Where a window is too fine to draw its light is spread over the cell, and a little dimmer: never brighter bars.
   vec3 glow = warm * (lit * strength * glass) * (1.0 - 0.3 * max(fcFar.x, fcFar.y));
+  // Never white: the brightest window stays at about 0.85 luminance.
+  glow *= min(1.0, 0.85 / max(dot(glow, vec3(0.2126, 0.7152, 0.0722)), 1e-4));
   // At night the walls keep a faint navy, so the building reads against the dark ground.
   glow += vec3(0.010, 0.016, 0.034) * fcNight * (1.0 - glass);
   // In the fly-in, the home's floor outside the home's own box goes with the floors above (no stray wall is left).
@@ -162,6 +185,7 @@ function facadeMaterial(cells: THREE.DataTexture, home: boolean): THREE.MeshStan
     fcWarm: { value: new THREE.Color(LOOK.warm) },
     fcClip: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
     fcClipOut: { value: 1 },
+    fcSolid: { value: 1 },
   };
   m.userData = { fc };
   m.onBeforeCompile = facadeShader;
@@ -430,8 +454,11 @@ const smooth = (a: number, b: number, s: number) => {
 
 const fading = <T extends THREE.Material>(m: T): T => { m.transparent = true; return m; };
 
-/** What the fly-in fades: the floors above go first, then the home's floor, the floors below and the ground. */
-type Fades = { above: THREE.Material[]; rest: { m: THREE.Material; full: number }[] };
+/**
+ * What the fly-in fades (lib/flight.ts fadeParts): the floors above and the roof go first, then the photo from above
+ * (to the navy), the home's floor, the floors below and the shadows, and the navy ground last.
+ */
+type Fades = { above: THREE.Material[]; rest: THREE.Material[]; photo: THREE.Material[]; plate: THREE.Material[] };
 
 /** The way the building view's camera first looks from (engine/index.ts buildingCamera), on the plan. */
 function cameraSide(bounds: { x0: number; x1: number; z0: number; z1: number }, home: P2): P2 {
@@ -448,9 +475,11 @@ export class BuildingView {
   readonly bounds: THREE.Box3;
   /** How far the ground reaches from the building without a photo, metres. */
   readonly groundRadius: number;
-  private readonly fades: Fades = { above: [], rest: [] };
+  private readonly fades: Fades = { above: [], rest: [], photo: [], plate: [] };
   private readonly facades: THREE.MeshStandardMaterial[] = [];
   private readonly homeFacade: THREE.MeshStandardMaterial;
+  /** The floors above the home's walls (null when the home is on the top floor). */
+  private readonly aboveFacade: THREE.MeshStandardMaterial | null = null;
   private readonly textures: THREE.Texture[] = [];
   private readonly heights: ReturnType<typeof buildingHeights>;
   private readonly facade: Facade;
@@ -497,7 +526,7 @@ export class BuildingView {
 
     if (h.below) {
       const m = facadeMaterial(cells, false);
-      this.fades.rest.push({ m, full: 1 });
+      this.fades.rest.push(m);
       add(walls(h.below[0], h.below[1], m), 'below');
     }
     // The home's floor is part of the same wall, opaque: its own windows accent glass, lit from inside, the floor
@@ -506,28 +535,37 @@ export class BuildingView {
     const hb = new THREE.Box2();
     for (const r of roomShapes) for (const [x, z] of r) hb.expandByPoint(new THREE.Vector2(x, z));
     if (!hb.isEmpty()) (homeMat.userData as { fc: FacadeUniforms }).fc.fcClip.value.set(hb.min.x - 0.6, hb.min.y - 0.6, hb.max.x + 0.6, hb.max.y + 0.6);
-    this.fades.rest.push({ m: homeMat, full: 1 });
+    this.fades.rest.push(homeMat);
     const band = add(walls(h.home[0], h.home[1], homeMat), 'home-floor');
     const line = fading(new THREE.LineBasicMaterial({ color: ACCENT }));
     this.fades.above.push(line);
     add(new THREE.LineSegments(outline(rings, h.home[0] + 0.02), line), 'home-floor-base');
     add(new THREE.LineSegments(outline(rings, h.home[1] - 0.02), line), 'home-floor-top');
 
-    const glow = fading(new THREE.MeshStandardMaterial({ color: ACCENT, emissive: ACCENT, emissiveIntensity: 0.55, roughness: 0.6 }));
-    this.fades.rest.push({ m: glow, full: 1 });
+    // The rooms' glow is cut to the building's outline (lib/facade.ts footprintMask): rooms drawn wider than the
+    // building never stick out past its walls as a blue shard.
+    const maskBox = this.square(b.footprint, 1);
+    const maskN = shadeSize(b.footprint.length + (b.holes ?? []).reduce((k, r) => k + r.length, 0));
+    const mask = alphaTexture(footprintMask(b.footprint, b.holes ?? [], maskBox, maskN), maskN, false);
+    this.textures.push(mask);
+    const glow = fading(new THREE.MeshStandardMaterial({ color: ACCENT, emissive: ACCENT, emissiveIntensity: 0.55, roughness: 0.6, alphaMap: mask, alphaTest: 0.5 }));
+    // The rooms' glow is seen through the windows: it goes with the floors above, so the drop in never looks down on
+    // blue lids over the rooms.
+    this.fades.above.push(glow);
     const blockHeight = b.levelHeight - 0.5;
     for (const r of rooms) {
       const pts = (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
       if (pts.length < 3) continue;
       const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: blockHeight, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
+      mapToSquare(geo, maskBox);
       this.pickables.push(add(new THREE.Mesh(geo, glow), `home:${r.id}`));
     }
     this.pickables.push(band);
     for (const o of this.pickables) o.userData = { kind: 'building-home' };
 
     if (h.above) {
-      const m = facadeMaterial(cells, false);
+      const m = this.aboveFacade = facadeMaterial(cells, false);
       this.fades.above.push(m);
       add(walls(h.above[0], h.above[1], m), 'above');
     }
@@ -570,7 +608,7 @@ export class BuildingView {
     // The building's soft shadow on the ground at its foot: 0.48 dark under the walls, gone 5.5 m out. A strip of
     // bands, not a picture, so it is as sharp at 300 m as up close.
     const shadowMat = fading(new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, toneMapped: false }));
-    this.fades.rest.push({ m: shadowMat, full: 1 });
+    this.fades.rest.push(shadowMat);
     const shadow = add(new THREE.Mesh(contactShadowGeometry(rings, h.ground - 0.01), shadowMat), 'contact-shadow');
     shadow.renderOrder = ORDER.shadow;
 
@@ -594,7 +632,7 @@ export class BuildingView {
     plate.position.z = mid.z;
     plate.renderOrder = ORDER.plate;
     const grid = add(buildBuildingGrid({ minX: this.bounds.min.x, maxX: this.bounds.max.x, minZ: this.bounds.min.z, maxZ: this.bounds.max.z }, h.ground - 0.025), 'building-grid');
-    for (const o of [plate, grid]) this.fades.rest.push({ m: (o as THREE.Mesh).material as THREE.Material, full: 1 });
+    for (const o of [plate, grid]) this.fades.plate.push((o as THREE.Mesh).material as THREE.Material);
     this.grid = grid;
     this.fadeMap = edgeFadeTexture();
     this.textures.push(this.fadeMap);
@@ -645,8 +683,9 @@ export class BuildingView {
    */
   solidTop(): number {
     const h = this.heights;
-    const above = smooth(0, 0.4, smooth(0.4, 1, this.fade));
-    const rest = smooth(0, 0.4, smooth(0, 0.6, this.fade));
+    const parts = fadeParts(this.fade);
+    const above = smooth(0, 0.4, parts.above);
+    const rest = smooth(0, 0.4, parts.rest);
     return h.ground + (h.home[1] - h.ground) * rest + (this.top - h.home[1]) * above * rest;
   }
 
@@ -659,7 +698,7 @@ export class BuildingView {
     for (const mesh of this.photos) {
       this.root.remove(mesh);
       const m = mesh.material as THREE.MeshStandardMaterial;
-      this.fades.rest = this.fades.rest.filter((f) => f.m !== m);
+      this.fades.photo = this.fades.photo.filter((f) => f !== m);
       m.map?.dispose();
       disposeObject(mesh);
     }
@@ -679,7 +718,7 @@ export class BuildingView {
       tex.anisotropy = this.anisotropy;
       textures.push(tex);
       const mat = nightMaterial(fading(new THREE.MeshStandardMaterial({ map: tex, alphaMap: this.fadeMap, roughness: 1, depthWrite: false })), this.night);
-      this.fades.rest.push({ m: mat, full: 1 });
+      this.fades.photo.push(mat);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.east - p.west, p.north - p.south), mat);
       mesh.name = i === 0 ? 'ground-photo' : `ground-photo-${i}`;
       mesh.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
@@ -738,11 +777,15 @@ export class BuildingView {
   /** 1: the whole building shows; 0: nothing does. */
   setFade(s: number) {
     this.fade = s;
-    const above = smooth(0.4, 1, s), rest = smooth(0, 0.6, s);
+    const { above, rest, photo, plate } = fadeParts(s);
     for (const m of this.fades.above) m.opacity = above;
-    for (const { m, full } of this.fades.rest) m.opacity = rest * full;
+    for (const m of this.fades.rest) m.opacity = rest;
+    for (const m of this.fades.photo) m.opacity = photo;
+    for (const m of this.fades.plate) m.opacity = plate;
     // The home's floor outside the home's own box goes with the floors above: no stray piece of wall is left.
     (this.homeFacade.userData as { fc: FacadeUniforms }).fc.fcClipOut.value = above;
+    // While the floors above are see-through their windows give way to the plain wall (no ghost of the window grid).
+    if (this.aboveFacade) (this.aboveFacade.userData as { fc: FacadeUniforms }).fc.fcSolid.value = smooth(0.5, 1, above);
     this.edge.opacity = above * this.nightK * 0.85;
     if (this.sunShadow) this.sunShadow.opacity = above * (1 - this.nightK) * SUN_SHADOW.opacity;
     this.root.visible = s > 0.001;

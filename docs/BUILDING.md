@@ -26,15 +26,21 @@ Choosing a room from the Rooms page while the building shows flies straight into
 
 ## The fly-in
 
-- 2 s on one cubic ease-in-out clock, in two stages (`web/src/lib/flight.ts`), like the owner's reference
-  recording's eased 1.5 to 2.5 s moves. **Stage 1:** the camera dollies from the building view to a point over
-  your home, about 1.3 times the building's height up (never less than 6 m over its top), looking down at your
-  home, which stays in the picture; the distance moves evenly in scale, so the zoom has an even pace. **Stage 2:**
-  only once the floors above have faded below 0.1 does it drop into the home's own view. The path through the
-  three poses is one smooth curve that never overshoots (a monotone cubic per value): no kink and no stop over
-  the home. The fade runs a little ahead going in (`flightFade`): the floors above go first, then your floor's
-  glass, the floors below and the ground. Going out runs it backwards: up over the roof first, the floors above
-  come back only once the camera is over them.
+- 2 s, one eased move (`web/src/lib/flight.ts`), like the owner's reference recording's eased 1.5 to 2.5 s
+  moves. It moves from the first frame and slows gently into the end (`flightEase`, CSS's
+  `cubic-bezier(0.25, 0.1, 0.25, 1)`). The camera turns and tilts evenly over the whole flight from the building
+  view's angles to the home view's (never down to straight down, never a late turn), and zooms at an even pace in
+  scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
+  up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
+  on a monotone cubic, so nothing overshoots.
+- The fade runs on the same eased clock (`flightFade`, `fadeParts`), fastest at the start: the floors above, the
+  roof and the rooms' glow go first (gone a fifth of the way in, long before the drop), and while they are
+  see-through their windows give way to the plain wall, so no ghost of the window grid shows. Then the photo from
+  above goes to the navy ground under it, then your floor's wall, the floors below and the shadows, and the navy
+  last: the ground never passes through a flat grey. Going out runs it backwards: the floors above come back only
+  once the camera is over the roof.
+- The home's shaders are built ahead (`web/src/engine/compile-wait.ts`, not three's `compileAsync`, which throws
+  from its timer when a material it waits on is thrown away by a new building or photo).
 - **No stray wall:** the part of your floor's wall outside your home's own box fades with the floors above, so no
   piece of it is left standing beside your home.
 - **No jump:** the home view's zoom-out limit is lifted while the camera flies (kept, it pulled the camera in on
@@ -143,7 +149,9 @@ Keeping things in step:
 - **Windows:** drawn by the walls' shader, not a texture: each wall is split into bays about 3 m wide, one window a
   bay and floor, each with a dark frame, a mullion when wide, an 8 cm shaded reveal under the head and down one
   side (the glass sits back in the wall), a light stone sill, and glass that reflects a little sky. The render
-  has a faint joint at every floor and between panels, each panel a shade different. The ground floor is shop
+  has a faint joint at every floor and between panels, each panel a shade different over a slow tone that drifts
+  across bays and floors, with a soft shade under each floor joint and a deeper one under the coping. Where a bay
+  is under about 2 px on screen it draws a quarter less window, so a far wall is a calm tone, never a mesh. The ground floor is shop
   glass on a plinth, with the entrance in the middle bay of the long street wall the building view's camera faces;
   walls too short for a window are blank. Edges are anti-aliased at any distance; along an axis too fine to draw
   (far away, or a wall seen edge-on) a window turns into its share of the bay, worked out per axis and a little
@@ -152,21 +160,24 @@ Keeping things in step:
 - **Your windows:** only the bays at your home (within about one bay of your rooms, `homeColumns`) are yours: glass
   with 30 % of the accent in it, in an accent-tinted frame, faintly lit by day and always lit at night. The rest of
   your floor is the neighbours', lit like any other floor. Your floor is outlined top and bottom, and your rooms
-  stand inside it as a glowing block. The floor heights are counted from your home's floor slab, so the home
+  stand inside it as a glowing block, cut to the building's outline (`footprintMask`), so rooms drawn wider than
+  the building never stick out past its walls. The floor heights are counted from your home's floor slab, so the home
   inside never moves.
 - **At night** about 30 % of windows are lit, each at 40 to 100 % and a slightly different warm white, picked by a
-  hash of the window and the building (the same every night).
+  hash of the window and the building (the same every night). Each is brightest at the sill and dimmer at the
+  head, with a faint line of its inner frame, and never brighter than about 0.85 luminance (never a white cut-out).
 - **At night and blue hour (the Night Blueprint look):** nothing goes black. The ground light is navy, the photo is
   multiplied toward navy (`#16223f`, 40 % of the photo kept), the roof and parapet keep the navy floor, and a fine
   light edge runs along the parapet's coping, so the outline still reads.
-- **Ground:** two photo layers on a navy plate that reaches past them. A sharp one **centred on the building**, out
-  to half its diagonal plus 40 m, at zoom 19 where Esri's own photo is finer than a zoom 18 pixel (city aerials,
+- **Ground:** two photo layers on a navy plate that reaches past them. A sharp one **centred on the building**, at least
+  40 m past its corners and grown in 10 m steps while its tiles last (up to 230 m), at zoom 19 where Esri's own photo is finer than a zoom 18 pixel (city aerials,
   about 0.3 m and better), else zoom 18; when that needs more tiles than it may have it keeps the zoom and covers
   what fits, never less than the building plus 10 m. A wide one 420 m out, one zoom coarser and never coarser than
-  17 while it fits (`photoLayers`). Esri's source table says how sharp its photo is (`photoZoom`); without an
+  17 while it fits (`photoLayers`); it is sized first, the sharp one takes the rest of the tiles. Esri's source table says how sharp its photo is (`photoZoom`); without an
   answer, zoom 18. Each layer fades softly into the next and the wide one into the sky, with rounded corners, so
-  there is no hard square edge. Tiles: up to 64 and 49 on a computer, 36 and 25 on a phone, 16 each (zoom 16 and
-  a 300 m wide layer) on the low quality path. The 5 m grid shows only without a photo (offline, tiles failed).
+  there is no hard square edge. Tiles (`TILE_BUDGET`): up to 64 sharp and 49 wide on a computer (113 in all), 36
+  and 49 on a phone (85 in all), 16 each (zoom 16 and a 300 m wide layer) on the low quality path. The far plane
+  reaches past the widest ground from as far out as you may zoom, so the ground never ends in a hard line. The 5 m grid shows only without a photo (offline, tiles failed).
 - **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid navy pill at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
 - **Cheap:** a dozen draw calls, no shadows from the building (the contact shadow is a picture worked out once),
@@ -182,7 +193,7 @@ The demo home stands in a made-up six-floor block with a courtyard ("Demo block"
 third floor up. In the demo, **Find my building** offers that block and a made-up neighbour without asking the
 internet, and the map shows no photo (the demo's place is only a rough area). The block stands on a made-up
 street drawn from code (`web/src/lib/demo-ground.ts`, no downloaded picture): paving at its foot, pavements, a road
-with a faint centre line, lawns with trees and a lawn in the courtyard. It is never laid on the roof.
+with a faint centre line, lawns with trees (leafy crowns lit from the south over a soft shadow) and a lawn in the courtyard, fading into a blue-grey haze far off (150 m past the block). It is never laid on the roof.
 
 ## Words
 

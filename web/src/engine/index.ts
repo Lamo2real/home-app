@@ -25,7 +25,8 @@ import {
 } from './blueprint';
 import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
-import { flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
+import { flightEase, flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
+import { compileAndWait, type Compiler } from './compile-wait';
 import { BASE_FOV, boxCorners, centreOn, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
@@ -400,9 +401,10 @@ export async function createHouse(
     } else {
       if (cameraTween) {
         const k = Math.min(1, (now - cameraTween.t0) / cameraTween.dur);
-        const e = easeInOut(k);
-        if (!cameraTween.flight) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         const fl = cameraTween.flight;
+        // A fly-in or fly-out moves from its first frame (lib/flight.ts flightEase); other moves ease in and out.
+        const e = fl ? flightEase(k) : easeInOut(k);
+        if (!fl) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         if (fl) poseTo(flightPose(fl.a, fl.via, fl.b, e));
         else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
         if (cameraTween.clear && k < 1) overTheWalls();
@@ -431,6 +433,7 @@ export async function createHouse(
       if (k >= 1) tweens.delete(id); else more = true;
     }
 
+    fitFar();
     renderer.render(scene, camera);
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
@@ -729,11 +732,21 @@ export async function createHouse(
   /** The photo from above is seen at a slant: as sharp as the GPU allows on the high path, plain on the low one. */
   const photoAnisotropy = quality === 'high' ? Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() ?? 4) : 1;
 
-  /** The far plane reaches past the ground's edge, and you may zoom out until the photo's edge is near the view's. */
+  /**
+   * The far plane reaches past the ground's furthest edge (the widest photo, or the navy plate 15 % past it) from as
+   * far out as you may zoom (controls.maxDistance) or the camera now stands: zoomed out to the limit, the ground never
+   * ends in a hard line. Checked before every frame, so a new limit or a new photo takes it along.
+   */
   function fitFar() {
-    if (!building) return;
-    camera.far = Math.max(200, building.reach * 3);
-    camera.updateProjectionMatrix();
+    if (!building || tourRun) return;
+    const reach = building.reach * 1.15 + Math.max(0, building.bounds.max.y);
+    const d = camera.position.distanceTo(controls.target);
+    const out = Number.isFinite(controls.maxDistance) ? Math.max(controls.maxDistance, d) : d;
+    const far = Math.max(200, out + reach + 10);
+    if (Math.abs(far - camera.far) > camera.far * 0.02 || far > camera.far) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
@@ -748,8 +761,6 @@ export async function createHouse(
     const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
     const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));
     controls.maxDistance = Math.max(40, dist * 1.6, Math.min(450, b.reach * 0.75));
-    // A big building on a narrow phone stands far off: the far plane reaches past it and its ground.
-    if (camera.far < dist + b.reach) { camera.far = dist + b.reach * 1.5; camera.updateProjectionMatrix(); }
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
 
@@ -794,6 +805,8 @@ export async function createHouse(
   }
 
   let prewarmTimer = 0;
+  /** Counts the prewarms: only the newest one's wait goes on to draw the first frame. */
+  let prewarmGen = 0;
   /**
    * The home's shaders depend on the lights (a sun that casts a shadow or not) and on the building and photo: built
    * again shortly after any of them changes while the building view stands, so the next fly-in still finds them ready.
@@ -805,9 +818,12 @@ export async function createHouse(
       prewarmTimer = 0;
       if (disposed || tourRun || walkState || view !== 'building' || !building || world.visible) return;
       world.visible = ground.visible = true;
-      const compiled = renderer.compileAsync(scene, camera);
+      // Not three's compileAsync: it throws from its timer when a material it waits on is thrown away meanwhile
+      // (a new building or photo). A newer prewarm makes this one stop waiting (compile-wait.ts).
+      const gen = ++prewarmGen;
+      const compiled = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && gen === prewarmGen);
       applyFade(fade);
-      compiled.then(prewarmFlight).catch((e: unknown) => console.warn('Lumen: could not prepare the home view', e));
+      void compiled.then((ready) => { if (ready && gen === prewarmGen) prewarmFlight(); });
     }, ms);
   }
 
@@ -848,8 +864,10 @@ export async function createHouse(
   function stepFade(now: number): boolean {
     const f = fadeTween!;
     const k = Math.min(1, (now - f.t0) / FLY_IN_MS);
-    // In a flight the fade runs a little ahead going in and a little behind coming out (lib/flight.ts flightFade).
-    const p = f.flight ? (f.to < f.from ? 1 - flightFade(k, true) : flightFade(k, false)) : easeInOut(k);
+    // In a flight the fade runs on the camera's own eased clock, ahead of it going in and behind it coming out
+    // (lib/flight.ts flightFade).
+    const e = flightEase(k);
+    const p = f.flight ? (f.to < f.from ? 1 - flightFade(e, true) : flightFade(e, false)) : easeInOut(k);
     applyFade(f.from + (f.to - f.from) * p);
     anchorsDirty = true;
     if (k < 1) return true;

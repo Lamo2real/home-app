@@ -1,9 +1,9 @@
 /**
- * The fly-in and the fly-out's path (docs/BUILDING.md "The fly-in"), as pure rules: the camera dollies from the whole
- * building to a point over the home (stage 1, high over the roof, the home kept in frame), then drops into the home's
- * own view (stage 2) once the floors above have faded. One eased clock (engine/index.ts) drives both stages; the path
- * through the three poses is a smooth curve that never overshoots (a monotone cubic per value), so there is no kink
- * and no stop at the point over the home, and the camera never dips below the line between two poses' heights.
+ * The fly-in and the fly-out's path (docs/BUILDING.md "The fly-in"), as pure rules: one eased move from the whole
+ * building to the home's own view. The camera starts moving at once and slows into the end (flightEase), turns and
+ * tilts evenly over the whole flight (never top-down on the way, never a late turn), and zooms in at an even pace in
+ * scale, keeping high over the roof until halfway (the point over the home, `via`) while the floors above fade first.
+ * The distance and the target run through the point over the home on a monotone cubic, so nothing overshoots.
  */
 
 /** A camera pose round its target: distance, angle from straight up (phi) and round the up axis (theta), radians. */
@@ -19,6 +19,22 @@ export const HOVER = { phi: 0.62, height: 1.3, clear: 6 } as const;
 
 /** Cubic ease in and out, 0..1. */
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** The flight's ease: CSS's cubic-bezier(0.25, 0.1, 0.25, 1). It moves from the first frame and slows gently into the end. */
+const EASE = [0.25, 0.1, 0.25, 1] as const;
+export function flightEase(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const [x1, y1, x2, y2] = EASE;
+  const bez = (u: number, p1: number, p2: number) => 3 * (1 - u) * (1 - u) * u * p1 + 3 * (1 - u) * u * u * p2 + u * u * u;
+  // Solve x(u) = t by bisection (x is monotone on 0..1), then y(u).
+  let lo = 0, hi = 1, u = t;
+  for (let i = 0; i < 30; i++) {
+    u = (lo + hi) / 2;
+    if (bez(u, x1, x2) < t) lo = u; else hi = u;
+  }
+  return bez(u, y1, y2);
+}
 
 /**
  * The pose over the home that both flights pass through: the camera at about 1.3 times the building's height (never
@@ -57,29 +73,58 @@ export function through(a: number, m: number, b: number, e: number): number {
 }
 
 /**
- * The pose at `e` (0..1, already eased) of a flight from `a` through `via` to `b`; without `via` a plain orbit from
- * `a` to `b`. The distance moves evenly in scale (log), so the view zooms at an even pace.
+ * The pose at `e` (0..1, already eased) of a flight from `a` to `b`, high over the home at halfway (`via`, only its
+ * target and its height count). The angles move evenly from `a`'s to `b`'s, the short way round, so the turn is spread
+ * over the whole flight and the camera never dips to straight down. The distance moves evenly in scale (log), so the
+ * view zooms at an even pace, through the distance that keeps the camera at `via`'s height at halfway.
  */
 export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number): Pose {
-  const m: Pose = via ?? {
-    target: [0, 1, 2].map((i) => (a.target[i]! + b.target[i]!) / 2) as Pose['target'],
-    radius: Math.sqrt(a.radius * b.radius), phi: (a.phi + b.phi) / 2, theta: a.theta + (near(b.theta, a.theta) - a.theta) / 2,
-  };
-  const mt = near(m.theta, a.theta), bt = near(b.theta, mt);
+  const bt = near(b.theta, a.theta);
+  const phi = a.phi + (b.phi - a.phi) * e;
+  const phiM = a.phi + (b.phi - a.phi) * VIA_AT;
+  const lo = Math.min(a.radius, b.radius), hi = Math.max(a.radius, b.radius);
+  const mid: { target: Pose['target']; radius: number } = via
+    ? { target: via.target, radius: Math.min(hi, Math.max(lo, (poseHeight(via) - via.target[1]) / Math.max(0.05, Math.cos(phiM)))) }
+    : { target: [0, 1, 2].map((i) => (a.target[i]! + b.target[i]!) / 2) as Pose['target'], radius: Math.sqrt(a.radius * b.radius) };
   return {
-    target: [0, 1, 2].map((i) => through(a.target[i]!, m.target[i]!, b.target[i]!, e)) as Pose['target'],
-    radius: Math.exp(through(Math.log(a.radius), Math.log(m.radius), Math.log(b.radius), e)),
-    phi: through(a.phi, m.phi, b.phi, e),
-    theta: through(a.theta, mt, bt, e),
+    target: [0, 1, 2].map((i) => through(a.target[i]!, mid.target[i]!, b.target[i]!, e)) as Pose['target'],
+    radius: Math.exp(through(Math.log(a.radius), Math.log(mid.radius), Math.log(b.radius), e)),
+    phi,
+    theta: a.theta + (bt - a.theta) * e,
   };
 }
 
 /**
- * How much of the building shows in a flight at `k` (0..1 of its time; the fade the engine gives BuildingView). Going
- * in, it fades a little ahead of the camera, so the floors above are gone (under 0.1) before the drop into the home
- * at VIA_AT. Coming out, it waits a little, so the floors above come back only once the camera is over the roof.
+ * How much of the building shows in a flight at `e` (0..1, the same eased clock as the camera; the fade the engine
+ * gives BuildingView). Going in it falls from the first frame, fastest at the start, so the floors above and the roof
+ * (gone below FADE_PARTS.above[0]) have gone well before the camera drops in at VIA_AT. Coming out it is the same
+ * curve backwards: the floors above come back only once the camera is over the roof.
  */
-export function flightFade(k: number, inward: boolean): number {
-  const lead = 0.85;
-  return inward ? 1 - easeInOutCubic(Math.min(1, k / lead)) : easeInOutCubic(Math.max(0, (k - (1 - lead)) / lead));
+export function flightFade(e: number, inward: boolean): number {
+  const x = Math.min(1, Math.max(0, inward ? e : 1 - e));
+  return 1 - x ** 0.8;
+}
+
+/**
+ * How each part of the building shows at fade `s` (1: the whole building, 0: none): each part's opacity runs from 0 at
+ * its first number to 1 at its second. The floors above and the roof go first and quickly (a short see-through
+ * moment while the camera is still far); then the photo from above goes to the navy ground under it, the home's floor
+ * and shadows after it, and the navy last, so the ground never passes through a flat grey.
+ */
+export const FADE_PARTS = {
+  above: [0.72, 0.97],
+  photo: [0.45, 0.8],
+  rest: [0.04, 0.55],
+  plate: [0, 0.4],
+} as const;
+
+const smoothstep = (a: number, b: number, s: number) => {
+  const t = Math.min(1, Math.max(0, (s - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** The parts' opacities at fade `s` (FADE_PARTS). */
+export function fadeParts(s: number): { above: number; photo: number; rest: number; plate: number } {
+  const p = FADE_PARTS;
+  return { above: smoothstep(p.above[0], p.above[1], s), photo: smoothstep(p.photo[0], p.photo[1], s), rest: smoothstep(p.rest[0], p.rest[1], s), plate: smoothstep(p.plate[0], p.plate[1], s) };
 }

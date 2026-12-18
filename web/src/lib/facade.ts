@@ -305,3 +305,18 @@ export function shadeSize(points: number, max = 256, min = 96): number {
 
 /** Bays laid at about this width: re-exported for the shader's frame sizes. */
 export { BAY_M };
+
+/**
+ * Where the building stands on the plan square `box`, `size` texels a side (row 0 at min z): 255 inside its outline
+ * and out of its courtyards, else 0. The home's glow is cut to it, so rooms drawn wider than the building never stick
+ * out past its walls.
+ */
+export function footprintMask(outline: P2[], holes: P2[][], box: [number, number, number, number], size: number): Uint8Array {
+  const out = new Uint8Array(size * size);
+  const [x0, z0, x1, z1] = box;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const p: P2 = [x0 + ((i + 0.5) / size) * (x1 - x0), z0 + ((j + 0.5) / size) * (z1 - z0)];
+    out[j * size + i] = pointInRing(p, outline) && !holes.some((h) => pointInRing(p, h)) ? 255 : 0;
+  }
+  return out;
+}

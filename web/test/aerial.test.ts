@@ -1,7 +1,7 @@
 /** lib/aerial.ts: which photo tiles cover the area around the home (docs/BUILDING.md "How it is drawn"). */
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_ZOOM, edgeFade, findImagerySource, IMAGERY_CREDIT, IMAGERY_IDENTIFY, IMAGERY_URL, MAX_TILES, OUTER_RADIUS_M, parseSource, photoLayers,
+  DEFAULT_ZOOM, edgeFade, findImagerySource, IMAGERY_CREDIT, IMAGERY_IDENTIFY, IMAGERY_URL, MAX_TILES, OUTER_RADIUS_M, TILE_BUDGET, INNER_MAX_M, parseSource, photoLayers,
   photoZoom, pixelMetres, tileGrid, tilesFor, tileUrl,
 } from '../src/lib/aerial';
 
@@ -82,19 +82,28 @@ describe('the photo from above (docs/BUILDING.md "How it is drawn")', () => {
     expect(await findImagerySource({ lat: 46.5, lon: 8.25 }, { fetch: slow, timeoutMs: 10 })).toBeNull();
   });
 
-  it('lays a sharp layer round the building and a wide one under it, more tiles on a computer', () => {
+  it('lays a sharp layer round the building as wide as its tiles allow, and a wide one under it at zoom 17', () => {
     const site = { lat: 59.33, lon: 18.07 };
     const small = { west: -20, east: 20, south: -15, north: 15 };
     const [inner, outer] = photoLayers(site, small, 19, 'desktop');
-    expect(inner).toEqual({ radius: 65, zoom: 19, maxTiles: 64, center: [0, 0] });
-    // The wide layer is one zoom coarser, 17 at the least, as it fits 49 tiles on a computer.
-    expect(outer).toEqual({ radius: OUTER_RADIUS_M, zoom: 17, maxTiles: 49, center: [0, 0] });
-    expect(tilesFor(site, outer.radius, outer.zoom)).toBeLessThanOrEqual(49);
-    // A phone has 25 tiles for it: zoom 16 there; the low path always 16 and the sharp layer at 18.
-    expect(photoLayers(site, small, 18, 'phone')[1].zoom).toBe(16);
+    // Far more than the building's half-diagonal plus 40 m: grown until the 64 tiles are spent.
+    expect(inner.zoom).toBe(19);
+    expect(inner.radius).toBeGreaterThanOrEqual(120);
+    expect(tilesFor(site, inner.radius, 19)).toBeLessThanOrEqual(64);
+    expect(tilesFor(site, inner.radius + 10, 19)).toBeGreaterThan(64);
+    // The wide layer is one zoom coarser, 17 at the least.
+    expect(outer).toMatchObject({ radius: OUTER_RADIUS_M, zoom: 17, center: [0, 0] });
+    expect(tilesFor(site, outer.radius, outer.zoom)).toBeLessThanOrEqual(outer.maxTiles);
+    expect(inner.maxTiles + outer.maxTiles).toBeLessThanOrEqual(TILE_BUDGET.desktop.pool);
+    // A phone keeps the wide layer at 17 too, spending fewer tiles on the sharp one; the low path 16 and 18.
+    const [pin, pout] = photoLayers(site, small, 19, 'phone');
+    expect(pout.zoom).toBe(17);
+    expect(pin.radius).toBeGreaterThanOrEqual(60);
+    expect(tilesFor(site, pin.radius, 19) + tilesFor(site, pout.radius, 17)).toBeLessThanOrEqual(TILE_BUDGET.phone.pool);
     expect(photoLayers(site, small, 19, 'low')[0].zoom).toBe(18);
     expect(photoLayers(site, small, 19, 'low')[1].zoom).toBe(16);
-    expect(photoLayers(site, { west: -1, east: 1, south: -1, north: 1 }, 19, 'phone')[0].radius).toBe(60);
+    // Never past INNER_MAX_M, even where tiles are big (near the equator).
+    expect(photoLayers({ lat: 1, lon: 18 }, small, 17, 'desktop')[0].radius).toBeLessThanOrEqual(INNER_MAX_M);
   });
 
   it('centres the sharp layer on a 250 m building, not on the home pin, and covers all of it at the same zoom', () => {

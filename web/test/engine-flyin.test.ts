@@ -31,13 +31,12 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     setSize() {}
     dispose() {}
-    compile(scene: THREE.Object3D) { compiles.push(scene); }
+    compile() { return new Set<THREE.Material>(); }
     private scissorTest = false;
     getScissorTest() { return this.scissorTest; }
     setScissorTest(on: boolean) { this.scissorTest = on; }
     getScissor(v: THREE.Vector4) { return v; }
     setScissor() {}
-    compileAsync() { return Promise.resolve(); }
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
@@ -186,6 +185,16 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     expect(h.view).toBe('building');
     const after = camera().position;
     expect(after.distanceTo(before)).toBeGreaterThan(20);
+    h.dispose();
+  });
+
+  it('keeps the whole ground inside the far plane, zoomed out as far as you may', async () => {
+    const h = await house(layout, 'building');
+    h.orbitForTests({ distance: 600, polar: 0.98 });
+    settle();
+    const cam = camera();
+    // The far plane is past the camera's distance plus the ground's reach, so it never cuts the ground in a line.
+    expect(cam.far).toBeGreaterThan(600 + 80);
     h.dispose();
   });
 });

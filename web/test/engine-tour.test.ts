@@ -34,13 +34,12 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     setSize() {}
     dispose() {}
-    compile(scene: THREE.Object3D) { compiles.push(scene); }
+    compile() { return new Set<THREE.Material>(); }
     private scissorTest = false;
     getScissorTest() { return this.scissorTest; }
     setScissorTest(on: boolean) { this.scissorTest = on; }
     getScissor(v: THREE.Vector4) { return v; }
     setScissor() {}
-    compileAsync() { return Promise.resolve(); }
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
