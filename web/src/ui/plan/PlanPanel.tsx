@@ -71,6 +71,8 @@ type Props = {
   onPickMore?: () => void;
   /** Picking many is on. */
   picking?: boolean;
+  /** Opens the sheet of every key (also the ? key). */
+  onShowKeys?: () => void;
 };
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
@@ -956,6 +958,7 @@ function Overview(p: Props) {
           <dt>⌘ Z / ⇧⌘ Z</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Finish drawing, clear the selection</dd>
         </dl>
+        {p.onShowKeys && <button className="btn small ghost plan-keys-all" onClick={p.onShowKeys}>All the keys <kbd>?</kbd></button>}
       </section>}
     </>
   );

@@ -247,6 +247,25 @@ Like draw.io, more than one thing can be picked and changed together (`lib/multi
 - **Order.** Walls and doors are kept by number, so a delete of many takes doors and windows first,
   then walls, highest number first, then the rest; a door whose wall is picked too goes with the wall.
 
+## The bar, the menu and the keys
+
+Next to whatever is picked floats a small bar (`ui/plan/SelectionBar.tsx`; the lists and its place are
+`lib/plan-actions.ts`; drawing `drawings/plan-bar.html`, UI-PLAN-005). Every button has an icon and a
+word and is at least 48 px.
+
+- **The bar.** One thing: **Turn** (a quarter to the right; furniture, strips and tracks), **Copy** (a
+  copy beside it; not for doors and windows), **Delete**, **More**. Many: **Line up**, **Copy**,
+  **Delete**, **More**. It sits above the selection, or under it when the tool bar is in the way, and
+  stays inside the plan. It hides while something is dragged or drawn, and when no spot near the
+  selection is free. On a phone the open sheet has its own buttons, so the bar shows when the sheet is down.
+- **The menu.** More, or a right-click on a thing or on the floor, opens one menu. On a thing: Turn a
+  quarter, Make a copy, Copy to paste later, Cut to paste later, Paste, Pick all like this, Pick more,
+  Delete, Keys. On many: Line these up (six edges), Space these evenly (across, up and down; three or
+  more), then the same copy, paste and delete. On the floor: Paste, Pick everything, Show the whole
+  plan, Keys. Each row shows its key. Arrow keys move through it, Esc or a tap outside closes it.
+- **The keys sheet.** `?` (or More → Keys, or "All the keys" in the panel) lists every key in plain
+  sentences: picking, changing, moving around. R turns what is picked a quarter.
+
 ## Draw.io and beyond: the gap table (audit 2026-12-18)
 
 The owner asked for "every feature that Draw.io has ... and even more", and "stupid user friendly ...
@@ -263,7 +282,7 @@ order below; the table is updated as each one ships.
 | Selection | Select all (Cmd+A), select similar (same kind) | Cmd+A; "Pick all like this" | Have | 1 |
 | Editing | Move by drag, arrow keys nudge (1 cm, Shift 10 cm) | every element, one or many | Have | 1 |
 | Editing | Resize handles | furniture sides and corners, door/window ends, strip ends, wall ends, room corners | Have | — |
-| Editing | Rotate handle | furniture only; lamps and walls by typed degrees | Part | 2 |
+| Editing | Rotate handle | furniture by handle; Turn (and R) a quarter for furniture and strips; lamps and walls by typed degrees | Part | 2b |
 | Editing | Duplicate (Cmd+D) | anything but doors and windows, one or many | Have | 1 |
 | Editing | Copy, cut, paste (Cmd+C/X/V), paste in place | Cmd+C/X/V; a paste after a cut lands in place | Have | 1 |
 | Editing | Delete | one or many | Have | 1 |
@@ -287,8 +306,8 @@ order below; the table is updated as each one ships.
 | Adding | Arrays (repeat N) | none | Gap | 5 |
 | Adding | Mirror / flip | none | Gap | 5 |
 | Adding | Format painter (copy style) | none | Gap | 5 (copy size and look) |
-| Help | Keyboard shortcuts and a cheat sheet | shortcuts exist, no sheet | Part | 2 |
-| Help | Right-click context menu | right-click is blocked | Gap | 2 |
+| Help | Keyboard shortcuts and a cheat sheet | the Keys sheet (`?`, or More → Keys, or "All the keys" in the panel) | Have | 2 |
+| Help | Right-click context menu | right-click on a thing or the floor; the bar's More opens the same menu | Have | 2 |
 | 3D | Edit in 3D | Arrange drags lamps and furniture on the floor only | Part | 6 (select, move, turn, raise, place on a wall or ceiling) |
 | Beyond | Draw a room by tapping corners, closes itself | Room tool: tap corners, tap the first again, or drag a box | Have | — |
 | Beyond | Walls into a room automatically | rooms put walls round themselves; not the other way | Gap | 4 |
@@ -299,7 +318,7 @@ order below; the table is updated as each one ships.
 | Beyond | Room templates | "Restore the sample home" only | Gap | 5 |
 | Beyond | Clear hints for overlaps and wall gaps | warnings for crossing outlines, openings that don't fit, things outside rooms | Part | 4 (wall gaps, overlaps) |
 | Simple | Icon + word on every tool | yes | Have | — |
-| Simple | A floating bar next to the selection with 4–5 actions and More | none | Gap | 2 |
+| Simple | A floating bar next to the selection with 4–5 actions and More | Turn, Copy, Delete, More (many: Line up, Copy, Delete, More) | Have | 2 |
 | Simple | First-use hint per tool | pills while placing; not per tool | Part | 2 |
 | Simple | Big visible Undo; everything undoable | Undo in the tool bar; every edit undoable | Have | 2 (bigger on phones) |
 | Simple | Touch-first, 48 px targets, one arrow cursor | yes | Have | — |
@@ -307,8 +326,8 @@ order below; the table is updated as each one ships.
 **Build order (small PRs from main, each merged green, deployed and checked live on `?demo=1`):**
 1. Many at once: marquee, Shift/Cmd click, select all and similar; move, nudge, delete, duplicate,
    copy, cut and paste many; "Line these up" and "Space these evenly".
-2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`), first-use hints,
-   rotate handles for lamps, room names typed on the plan.
+2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`) — shipped; then 2b:
+   first-use hints, rotate handles for lamps, room names typed on the plan.
 3. Layers (show, hide, lock), lock one thing, group and ungroup, to front / to back.
 4. Walls: split, merge, T joins that stay, walls into a room, wall gap and overlap hints, doors and
    windows snap to a wall's centre, measuring tape, rulers, minimap.

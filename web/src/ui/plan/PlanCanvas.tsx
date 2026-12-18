@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
 import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
@@ -10,7 +10,9 @@ import {
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
-import { boundsOf, refKey, refsInBox, toggleRef, translateMany } from '../../lib/multi';
+import { boundsOf, refKey, refsInBox, toggleRef, translateMany, unionBounds } from '../../lib/multi';
+import { arrangeRows, barActions, menuRows, placeBar, type ActionId } from '../../lib/plan-actions';
+import { PlanMenu, SelectionBar } from './SelectionBar';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -123,6 +125,12 @@ type Props = {
   many?: boolean;
   /** Which end of a selected wall stays put when its length is typed (drawn as a pin). */
   wallKeep?: 'a' | 'b' | 'mid';
+  /** Runs an action from the bar next to the selection or the menu (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
+  onAction?: (id: ActionId) => void;
+  /** Something has been copied, so Paste can be offered. */
+  canPaste?: boolean;
+  /** Changes when something over the plan opens or closes (the phone's sheet): what covers the plan is measured again. */
+  coverKey?: string;
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
   children?: ReactNode;
@@ -214,6 +222,10 @@ export function PlanCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
+  const busyRef = useRef<((busy: boolean) => void) | null>(null);
+  /** A drag or a drawing is under way: the bar next to the selection hides meanwhile. */
+  const [busy, setBusy] = useState(false);
+  busyRef.current = setBusy;
   /** The current press; setting it tells the page when a press starts and ends. */
   const gesture = useMemo(() => ({
     get current() { return gestureRef.current; },
@@ -221,6 +233,8 @@ export function PlanCanvas(p: Props) {
       const was = gestureRef.current !== null;
       gestureRef.current = g;
       if (was !== (g !== null)) latest.current.onGesture?.(g !== null);
+      // The bar next to the selection steps aside while something is dragged or drawn.
+      busyRef.current?.(g !== null && g.type !== 'pending');
     },
   }), []);
   const pointers = useRef(new Map<number, Point>());
@@ -275,6 +289,7 @@ export function PlanCanvas(p: Props) {
   // look"). Measured when the canvas or the tool changes, never while the plan moves.
   const [cover, setCover] = useState<Rect[]>([]);
   useLayoutEffect(() => {
+    const measure = () => {
     const el = wrapRef.current;
     if (!el) return;
     const w = el.getBoundingClientRect();
@@ -285,7 +300,12 @@ export function PlanCanvas(p: Props) {
     // The phone's sheet along the bottom (not the inspector column beside the plan).
     if (panel && panel.left <= w.left + 1 && panel.top > w.top + 40) add(panel);
     setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
-  }, [size.w, size.h, tool, hint, !!draft, !!selection]);
+    };
+    measure();
+    // Again once the phone's sheet has finished sliding.
+    const t = setTimeout(measure, 360);
+    return () => clearTimeout(t);
+  }, [size.w, size.h, tool, hint, !!draft, !!selection, p.coverKey]);
 
   // ----- wheel and trackpad: pinch (ctrl/meta wheel, Safari gestures) zooms, two-finger scroll pans -----
   useEffect(() => {
@@ -1002,6 +1022,49 @@ export function PlanCanvas(p: Props) {
     );
   });
 
+  // ----- the bar next to what is picked, and the menu behind More or a right-click -----
+  const [barSize, setBarSize] = useState({ w: 0, h: 0 });
+  const onBarSize = useCallback((n: { w: number; h: number }) => setBarSize((o) => (o.w === n.w && o.h === n.h ? o : n)), []);
+  const [menu, setMenu] = useState<{ kind: 'more' | 'lineup' | 'context'; at: { x: number; y: number } } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const manyPicked = group.length > 1;
+  const pickedBox = useMemo(() => {
+    let b: [number, number, number, number] | null = null;
+    if (manyPicked) b = unionBounds(layout, group);
+    else if (sel?.type === 'fixture') { const f = layout.fixtures.find((x) => x.id === sel.id); b = f ? fixtureBounds(f) : null; }
+    else if (sel) b = elementBounds(layout, sel);
+    if (!b) return null;
+    const A = toScreen(view, [b[0], b[1]]), B = toScreen(view, [b[2], b[3]]);
+    const pad = !manyPicked && sel?.type === 'furniture' ? 34 : 16; // clear of the rotate handle and the size tags
+    return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
+  }, [manyPicked, group, sel, layout, view]);
+  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox
+    ? barActions(layout, manyPicked ? null : sel, manyPicked ? group : []) : [];
+  const placed = barList.length && pickedBox && barSize.w ? placeBar(pickedBox, size, barSize, cover) : null;
+  // Hidden, not squeezed, when nothing near the selection is free (a phone with its sheet open has its own buttons).
+  const barAt = placed?.clear ? placed : null;
+  const onBarAction = (id: ActionId, from: HTMLElement) => {
+    if (id === 'more' || id === 'line-up') {
+      const w = wrapRef.current!.getBoundingClientRect(), r = from.getBoundingClientRect();
+      setMenu((m) => (m && m.kind === (id === 'more' ? 'more' : 'lineup') ? null : { kind: id === 'more' ? 'more' : 'lineup', at: { x: r.left - w.left, y: r.bottom - w.top + 6 } }));
+      return;
+    }
+    setMenu(null);
+    p.onAction?.(id);
+  };
+  const menuList = menu
+    ? menu.kind === 'lineup' ? arrangeRows(group.length) : menuRows(layout, manyPicked ? null : sel, manyPicked ? group : [], !!p.canPaste)
+    : [];
+  const onContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    if (!p.onAction || tool !== 'select' || draft) return;
+    const hit = readHit(e.target);
+    if (hit?.kind === 'element') { if (!inGroup(hit.ref) && !sameRef(hit.ref, selection)) p.onSelect(hit.ref); }
+    else if (!hit) p.onSelect(null);
+    const [x, y] = localOf(e);
+    setMenu({ kind: 'context', at: { x, y } });
+  };
+
   // Screen box of the selected piece, door or lamp: room names over it fade, so it reads clearly.
   const selBox = useMemo(() => {
     if (!sel || (sel.type !== 'furniture' && sel.type !== 'fixture' && sel.type !== 'opening')) return null;
@@ -1597,7 +1660,7 @@ export function PlanCanvas(p: Props) {
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}
         onPointerLeave={() => { setHoverWall(null); if (!gesture.current) setCursor(null); }}
         onDoubleClick={onDoubleClick}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={onContextMenu}
       >
         <defs>
           <pattern id={`${uid}-minor`} width={M / 10} height={M / 10} patternUnits="userSpaceOnUse" x={view.ox} y={view.oy}>
@@ -1650,6 +1713,14 @@ export function PlanCanvas(p: Props) {
         <span className="plan-scale-unit">Sizes in cm</span>
       </div>
       {hint && <div className="plan-hint glass" role="status">{hint}</div>}
+      {barList.length > 0 && (
+        <SelectionBar actions={barList} at={barAt} onAction={onBarAction} onSize={onBarSize}
+          open={menu?.kind === 'more' ? 'more' : menu?.kind === 'lineup' ? 'line-up' : null} />
+      )}
+      {menu && menuList.length > 0 && (
+        <PlanMenu rows={menuList} at={menu.at} canvas={size} onClose={closeMenu} label={menu.kind === 'lineup' ? 'Line up' : 'More'}
+          onAction={(id) => { setMenu(null); p.onAction?.(id); }} />
+      )}
       {editing && <SizeEditor store={store} layout={layout} editing={editing} size={size} wallKeep={p.wallKeep ?? 'a'} onClose={() => setEditing(null)} />}
       {empty && (
         <div className="plan-empty">
