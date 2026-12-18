@@ -174,7 +174,8 @@ test('the dot names the lamp you look at; Enter or a click switches it; Esc leav
   await expect.poll(asked).toBe(before);
   await page.keyboard.press('Escape');
   await expect(page.locator('.walk-room')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Walk around Living room' })).toBeFocused();
+  // The keyboard goes back once the camera has glided out (a few frames).
+  await expect(page.getByRole('button', { name: 'Walk around Living room' })).toBeFocused({ timeout: 30_000 });
   expect(await page.evaluate(() => window.__lumen!.house!.walking)).toBe(false);
 });
 
@@ -395,6 +396,9 @@ test('a computer walking in where the mouse can\'t be locked falls back cleanly:
 
 test('with the mouse locked every move turns, a click switches the lamp under the dot, Esc frees the mouse and Esc again leaves', async ({ page }, info) => {
   test.skip(isPhone(info), 'the mouse is the computer’s');
+  // Two lamps fade in and out here, and on CI's software GL a frame of that at macbook-16's size takes up to 7 s,
+  // with every key and poll waiting behind it: the steps below wait for the view to settle, and need the time.
+  test.slow(!!process.env.CI);
   await withLock(page);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
@@ -437,7 +441,7 @@ test('with the mouse locked every move turns, a click switches the lamp under th
     const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
     h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
   });
-  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp', { timeout: 30_000 }); // a frame names it
   const asked = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
   const before = await asked();
   await page.locator('.walk-leave').focus(); // a button on top had the keyboard: the click on the view takes it back, so Enter works below
@@ -447,15 +451,18 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   expect(await locked(page)).toBe(true); // a lamp keeps the mouse
   await page.keyboard.press('Enter'); // and Enter switches it too
   await expect.poll(asked).toBe(before);
-  // Let both switches land (the demo answers within half a second) before checking that other buttons do nothing.
-  await page.waitForTimeout(1000);
+  // Let both switches land (the demo answers within half a second) and their lamps fade in, before checking that
+  // other buttons do nothing. On CI's software GL one frame of that fade takes about 7 s at this size, and every
+  // key, poll and the lock's change event waits behind it: so wait for the view to stop drawing, not for a time.
   await expect.poll(asked).toBe(before);
+  await settled(page, 600, 90_000);
   // Only the left button clicks: a right or middle click under the dot switches nothing.
   await page.mouse.click(aside.x, aside.y, { button: 'right' });
   await page.mouse.click(aside.x, aside.y, { button: 'middle' });
   await page.waitForTimeout(200);
   expect(await asked()).toBe(before);
   expect(await locked(page)).toBe(true);
+  await settled(page, 600, 90_000);
   // Esc: the first only frees the mouse; moving it then turns nothing, and the note asks for a click.
   await page.keyboard.press('Escape');
   await expect.poll(() => locked(page)).toBe(false);
@@ -483,9 +490,11 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await expect(page.locator('.walk-room')).toBeVisible();
   // Esc again, with the mouse free: you leave, and the keyboard goes back to Walk in.
   await page.waitForTimeout(250);
+  await settled(page, 600, 90_000);
   await page.keyboard.press('Escape');
   await expect(page.locator('.walk-room')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Walk around Living room' })).toBeFocused();
+  // The keyboard goes back once the camera has glided out (a few frames).
+  await expect(page.getByRole('button', { name: 'Walk around Living room' })).toBeFocused({ timeout: 30_000 });
   expect(await locked(page)).toBe(false);
 });
 

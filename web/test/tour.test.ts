@@ -539,10 +539,11 @@ describe('cardFor', () => {
     const hall = f.rooms[3]!;
     expect(hall.light).toMatchObject({ on: 0, total: 2 });
     const c = cardFor(hall);
-    expect(c).toMatchObject({ kind: 'openings', title: 'Windows', topic: 'Windows · Doors' });
-    // No window: the big number is its doors. Never a number the HUD shows.
+    // No window: a Doors card, so its title, big number and stats agree. Never a number the HUD shows.
+    expect(c).toMatchObject({ kind: 'openings', title: 'Doors', topic: 'Doors · Walls', caption: 'Its doors' });
     expect(c.big).toEqual({ value: 4, decimals: 0, unit: 'doors', text: '4' });
-    expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Windows', '0'], ['Outside walls', '2'], ['Lamps', '2']]);
+    expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Walls', String(hall.walls.length)], ['Outside walls', '2'], ['Lamps', '2']]);
+    expect(JSON.stringify(c)).not.toMatch(/Window/);
     expect(c.chart.kind === 'outline' && c.chart.openings.map((o) => o.kind)).toEqual(['door', 'door', 'door', 'door']);
     const bath = cardFor(f.rooms[6]!, 7, {}, { kind: 'openings', big: c.big });
     expect(bath).toMatchObject({ kind: 'lamps', title: 'Lamps', topic: 'Lamps · Off', caption: 'Its lamp is off now' });
@@ -784,6 +785,15 @@ describe('plan labels (docs/TOUR.md "00 Floor plan")', () => {
     const tight: [number, number][] = [[0, 0], [40, 0], [40, 100], [0, 100]];
     expect(placeLabel({ x: 20, y: 50, w: 60, h: 28 }, tight, { w: 30, h: 14 }, 8, 48, 4)).toEqual({ x: 20, y: 50, name: false });
     expect(placeLabel({ x: 10, y: 50, w: 60, h: 28 }, [[0, 0], [20, 0], [20, 100], [0, 100]], { w: 30, h: 14 })).toBeNull();
+  });
+  it('tries the smaller boxes in turn (the plan: the name alone, then the index with the area), and says which fits', () => {
+    const narrow: [number, number][] = [[0, 0], [50, 0], [50, 100], [0, 100]];
+    const alts = [{ w: 50, h: 14 }, { w: 30, h: 14 }];
+    // The name alone is too wide for 50 px less 8 px each side: the index with the area.
+    expect(placeLabel({ x: 25, y: 50, w: 60, h: 28 }, narrow, alts)).toEqual({ x: 25, y: 50, name: false, alt: 1 });
+    expect(placeLabel({ x: 25, y: 50, w: 60, h: 28 }, narrow, [{ w: 20, h: 14 }, { w: 30, h: 14 }])).toEqual({ x: 25, y: 50, name: false, alt: 0 });
+    const wide: [number, number][] = [[0, 0], [200, 0], [200, 100], [0, 100]];
+    expect(placeLabel({ x: 100, y: 50, w: 60, h: 28 }, wide, alts)).toEqual({ x: 100, y: 50, name: true });
   });
 });
 

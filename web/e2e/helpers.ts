@@ -161,8 +161,10 @@ export async function goToSun(page: Page, phone: boolean) {
 /**
  * Waits until the engine draws nothing more for `quietMs`: rendering is on demand, so a frame count
  * that stops rising means the camera has landed (the phone's fly-in runs longest) and the sky is in.
+ * `timeout`: on CI's software GL one frame of a lamp fading in can take 7 s at macbook-16's size, so a step
+ * that lit or dimmed lamps waits longer.
  */
-export async function settled(page: Page, quietMs = 600) {
+export async function settled(page: Page, quietMs = 600, timeout = 20_000) {
   let last = -1;
   let since = Date.now();
   await expect.poll(async () => {
@@ -170,7 +172,7 @@ export async function settled(page: Page, quietMs = 600) {
     const [f, drawing] = await page.evaluate(() => [window.__lumen!.frames(), !!window.__lumen!.house?.drawing] as const);
     if (f !== last || drawing) { last = f; since = Date.now(); }
     return Date.now() - since;
-  }, { timeout: 20_000, intervals: [100] }).toBeGreaterThanOrEqual(quietMs);
+  }, { timeout, intervals: [100] }).toBeGreaterThanOrEqual(quietMs);
 }
 
 /** Waits until an element stops moving: a sheet sliding up, or the plan panning above it. */

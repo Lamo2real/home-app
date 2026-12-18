@@ -204,6 +204,9 @@ describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole
     expect(ringProfile(5, 5)).toBeGreaterThan(ringProfile(5.3, 5) * 2);
     expect(ringProfile(3, 5)).toBeLessThan(0.01);
     expect(ringProfile(7, 5)).toBeLessThan(0.01);
+    // A plinth, not a halo: low at its peak, and nearly gone 10 % of its radius out.
+    expect(ringProfile(5, 5)).toBeLessThanOrEqual(0.7);
+    expect(ringProfile(5.5, 5)).toBeLessThan(0.03);
     expect(BP.fill).toBe('#1e6bff');
   });
 });
@@ -247,6 +250,13 @@ describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00
     expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
     setFurnitureStrength(1);
     expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY);
+  });
+  it('draws every two-sided see-through blueprint part in one pass, so no frame looks its program up twice a part', () => {
+    const b = blueprintMaterials();
+    for (const m of [b.fill, b.floor, b.furniture]) {
+      expect(m.side).toBe(THREE.DoubleSide);
+      expect(m.transparent && m.forceSinglePass).toBe(true);
+    }
   });
 });
 
