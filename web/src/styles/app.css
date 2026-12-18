@@ -2465,14 +2465,15 @@ input, textarea { caret-color: var(--accent); }
 
 /* ----- the left HUD ----- */
 .tour-hud-slot { pointer-events: none; }
-/* A soft navy shade behind the HUD, so its words read over a bright blueprint (no edge, no glow). */
-.tour-shade { pointer-events: none; }
-/* The shade keeps the HUD's words on navy, never on a bright blueprint line (AA contrast): dense behind the HUD, then soft. */
-.tour-shade { transition: opacity 600ms var(--ease-out); }
-/* The flat plan comes up to the end of the HUD's words (TourInsets planLeft): no shade over it. */
-.tour[data-wide][data-plan] .tour-shade { opacity: 0; }
-.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 24px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) calc(100% - 184px), rgba(5, 8, 15, 0) 100%); }
-.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px + 96px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) 60%, rgba(5, 8, 15, 0) 100%); }
+/* Phone only: a light navy shade behind the HUD's words while they show, so they read over a bright blueprint line.
+   It fades out with the words before a flight and back in with them, so nothing dark hangs over a move. On a computer
+   there is none: the camera keeps the shot out of the HUD column, and on a room step setMask fades the blueprint off
+   the words (docs/TOUR.md "Phone and computer layouts"). */
+.tour-shade { pointer-events: none; opacity: 0; transition: opacity 300ms var(--ease-out); }
+.tour-shade[data-shade='out'] { transition-duration: 160ms; }
+.tour[data-wide] .tour-shade { display: none; }
+.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px + 48px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.6) 0%, rgba(5, 8, 15, 0.6) 55%, rgba(5, 8, 15, 0) 100%); }
+.tour:not([data-wide]) .tour-shade[data-shade='in'] { opacity: 1; }
 .tour-hud { position: absolute; }
 .tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
 .tour-numeral .numeral { color: var(--room, var(--text)); }

@@ -61,8 +61,13 @@ export const M = {
   /** Shower screens: clear, seen from both sides, and never in the way of light. */
   showerGlass: new THREE.MeshStandardMaterial({
     color: '#c4d8e0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
+    // One pass: three draws a see-through two-sided material twice and looks its program up again both times.
+    forceSinglePass: true,
   }),
   appliance: std('#f2f1ee', 0.35),
+  /** A sink's basin, a washer's round door: dark grey and rough, so with no reflections to show they read as a
+   *  surface, never as a black hole in the model, and catch no glint (docs/TOUR.md "The real room"). */
+  basin: std('#59616c', 0.85),
   shade: std('#e9dfcf', 0.7, { side: THREE.DoubleSide }),
   neutral: std('#c4b9aa', 0.85),
   neutralBase: std('#5a4d42', 0.9),
@@ -544,7 +549,7 @@ const FURNITURE: Record<string, Builder> = {
     g.add(block(w + 0.02, 0.04, d, M.counterTop, 0, h - 0.04, 0, 0.008));
     const upper = block(w, 0.7, 0.34, M.cabinet, 0, 1.5, -d / 2 + 0.17, 0.01);
     g.add(upper);
-    const sink = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.36), M.metal, false);
+    const sink = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.36), M.basin, false);
     sink.position.set(w * 0.18, h + 0.001, 0.04);
     g.add(sink);
     return g;
@@ -662,7 +667,7 @@ const FURNITURE: Record<string, Builder> = {
     const g = new THREE.Group();
     g.add(block(w, h, d, M.appliance, 0, 0, 0, 0.02));
     const r = Math.max(Math.min(w, h) * 0.3, 0.01);
-    const door = mesh(new THREE.CylinderGeometry(r, r, 0.02, 24), M.screen, false);
+    const door = mesh(new THREE.CylinderGeometry(r, r, 0.02, 24), M.basin, false);
     door.rotation.x = Math.PI / 2;
     door.position.set(0, h * 0.45, d / 2 + 0.005);
     g.add(door);
