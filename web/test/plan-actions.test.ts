@@ -85,11 +85,14 @@ describe('where the bar goes', () => {
     const tall = placeBar({ l: 300, t: 4, r: 400, b: 596 }, canvas, bar);
     expect(tall.y).toBeGreaterThanOrEqual(8);
     expect(tall.y + bar.h).toBeLessThanOrEqual(592);
-    expect(tall.clear).toBe(false);
+    expect(tall.clear).toBe(true);
+  });
+  it('inside what is picked when it fills the plan (everything picked on a big screen)', () => {
+    expect(placeBar({ l: 20, t: 4, r: 780, b: 596 }, canvas, bar, [{ l: 0, t: 0, r: 800, b: 60 }])).toEqual({ x: 300, y: 66, below: true, clear: true });
   });
   it('not clear when the tool bar and the sheet leave no room near it', () => {
     const cover = [{ l: 0, t: 0, r: 800, b: 280 }, { l: 0, t: 380, r: 800, b: 600 }];
-    expect(placeBar({ l: 300, t: 290, r: 400, b: 370 }, canvas, bar, cover).clear).toBe(false);
+    expect(placeBar({ l: 300, t: 290, r: 400, b: 330 }, canvas, bar, cover).clear).toBe(false);
   });
 });
 
