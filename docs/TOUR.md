@@ -377,7 +377,8 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   shader compile mid-flight. `start()` draws every look once (real with its wash, split walls, blueprint) into one
   pixel with nothing culled: three's `compile()` leaves out the clipped materials. It then waits on a GPU fence, so
   the first move starts only once the shaders are built; the tour opens in blueprint. An e2e check counts 0 program
-  links from the plan to the end of the first room, and no frame of a move over three times the median (a lit room's frames reach about twice it on software GL).
+  links from the plan to the end of the first room, and no frame of a move over three times the median or 100 ms, whichever is more (a lit room's frames reach
+  about twice the median on software GL; in WebKit the median is the screen's 17 ms).
 - **The fill-in wash** is one merged mesh per part (one draw, front faces only); a part with more than 12 000
   triangles (a full bookshelf) is washed as its box.
 - **The ring** comes in over the second half of the fly-out, once the camera is high.
