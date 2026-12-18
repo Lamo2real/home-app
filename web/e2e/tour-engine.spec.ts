@@ -1,5 +1,5 @@
 /**
- * The home tour's engine shots in a real browser (docs/TOUR.md "Engine API (CONTRACT v1.17)", "Performance"), in demo
+ * The home tour's engine shots in a real browser (docs/TOUR.md "Engine API (CONTRACT v1.18)", "Performance"), in demo
  * mode: the plan, the walls rising, one room filling in and the whole home on its ring, driven straight through
  * `house.tour` (the tour screen comes on top of these). Each shot ends still and then draws 0 frames; Reduce motion
  * cuts each shot in one frame; end() gives Home back. Screenshots of the 3D view alone go to web/review.

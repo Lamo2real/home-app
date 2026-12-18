@@ -10,10 +10,11 @@ from typing import Any, Literal
 
 from boto3.dynamodb.types import TypeDeserializer
 
+from home_api.consent import CONSENT_VERSION
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME, HOUSEHOLD_GROUP, OWNER_GROUP
 from home_api.log import logger
-from home_api.models import Person
+from home_api.models import Consent, Person
 from home_api.services import Services
 
 Role = Literal["owner", "household", "member"]
@@ -27,7 +28,21 @@ def _role(groups: set[str]) -> Role:
     return "household" if HOUSEHOLD_GROUP in groups else "member"
 
 
-def _person(account: dict[str, Any], role: Role, caller: str) -> Person:
+def _consent(record: dict[str, Any] | None, role: Role) -> Consent | None:
+    if role != "member":
+        return {"subscribed": True, "exempt": True, "version": None, "at": None, "how": None}
+    if record is None:
+        return None
+    return {
+        "subscribed": bool(record["subscribed"]) and record["version"] == CONSENT_VERSION,
+        "exempt": False,
+        "version": record["version"],
+        "at": record["at"],
+        "how": record["how"],
+    }
+
+
+def _person(account: dict[str, Any], role: Role, caller: str, record: dict[str, Any] | None = None) -> Person:
     status: Status = "off" if not account["enabled"] else "invited" if account["invited"] else "active"
     return {
         "id": account["id"],
@@ -37,21 +52,50 @@ def _person(account: dict[str, Any], role: Role, caller: str) -> Person:
         "role": role,
         "you": account["sub"] == caller,
         "createdAt": account["createdAt"],
+        "consent": _consent(record, role),
     }
 
 
 def person(svc: Services, username: str, caller: str) -> Person:
-    return _person(svc.admin.get(username), _role(svc.admin.groups(username)), caller)
+    account = svc.admin.get(username)
+    return _person(account, _role(svc.admin.groups(username)), caller, svc.consents.get(account["sub"]))
 
 
 def list_people(svc: Services, caller: str) -> list[Person]:
+    """Everyone who has an account that works; someone who signed up and never typed their code is not listed."""
     owners, household = svc.admin.members(OWNER_GROUP), svc.admin.members(HOUSEHOLD_GROUP)
+    records = svc.consents.all()
     out = []
     for account in svc.admin.users():
+        if account["unconfirmed"]:
+            continue
         groups = {g for g, ids in ((OWNER_GROUP, owners), (HOUSEHOLD_GROUP, household)) if account["id"] in ids}
-        out.append(_person(account, _role(groups), caller))
+        out.append(_person(account, _role(groups), caller, records.get(account["sub"])))
     order = {"owner": 0, "household": 1, "member": 1}
     return sorted(out, key=lambda p: (order[p["role"]], (p["name"] or p["email"]).casefold()))
+
+
+def subscribers(people: list[Person]) -> list[Person]:
+    """Members who ticked the current wording: the people the owner may email."""
+    return [p for p in people if p["role"] == "member" and p["consent"] and p["consent"]["subscribed"]]
+
+
+def _cell(value: str) -> str:
+    """A CSV cell a spreadsheet can't run as a formula (a name may be anything a stranger typed)."""
+    value = value.replace("\r", " ").replace("\n", " ")
+    if value[:1] in ("=", "+", "-", "@", "\t"):
+        value = "'" + value
+    return '"' + value.replace('"', '""') + '"'
+
+
+def subscribers_csv(people: list[Person]) -> str:
+    """The email list: subscribed people only, with when and to which wording they agreed."""
+    rows = [("Name", "Email", "Subscribed since", "Wording version")]
+    for p in subscribers(people):
+        c = p["consent"]
+        assert c is not None  # subscribers() only returns people with a record
+        rows.append((p["name"], p["email"], c["at"] or "", c["version"] or ""))
+    return "\r\n".join(",".join(_cell(v) for v in row) for row in rows) + "\r\n"
 
 
 def add(svc: Services, name: str, email: str, caller: str) -> Person:
@@ -116,10 +160,17 @@ def set_active(svc: Services, username: str, active: bool, caller: str) -> Perso
 def delete(svc: Services, username: str, caller: str) -> None:
     """Everything of theirs, then the account, so a failure part way can be retried."""
     account = _other(svc, username, caller)
-    sub = account["sub"]
+    erase(svc, account["sub"], username)
+
+
+def erase(svc: Services, sub: str, username: str | None = None) -> None:
+    """Block, remove everything of one person (their home, their photos, their consent record), then the account.
+    Used by the owner's delete and by someone deleting their own account (docs/SIGNUP.md "Deleting my account")."""
+    username = username or sub
     svc.accounts.block(sub)
     svc.admin.set_enabled(username, False)
     removed = purge(svc, sub)
+    svc.consents.delete(sub)
     svc.admin.delete(username)
     svc.accounts.block(sub, deleted=True)
     logger.info("person deleted", extra={"sub": sub, **removed})

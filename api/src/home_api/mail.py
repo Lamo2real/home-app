@@ -128,6 +128,18 @@ def reset(name: str, code: str) -> tuple[str, str]:
     return "Your Lumen code", _page("Your code to choose a new password.", "New password", rows, footer)
 
 
+def signup(name: str, code: str) -> tuple[str, str]:
+    """The 6-digit code that finishes making an account (docs/SIGNUP.md)."""
+    hello = f"Hi {escape(name)}," if name else "Hi,"
+    rows = (
+        _row(_text(f"{hello} type this code in Lumen to finish making your account."))
+        + _row(_secret(code))
+        + _row(_text("Then you sign in, and Lumen shows you six small steps, one at a time.", 16))
+    )
+    footer = "The code works for 24 hours. If you didn't make a Lumen account, you can ignore this email."
+    return "Your Lumen code", _page("Your code to finish making your Lumen account.", "Welcome to Lumen", rows, footer)
+
+
 def handler(event: dict[str, Any], context: object) -> dict[str, Any]:
     request = event.get("request") or {}
     attributes = request.get("userAttributes") or {}
@@ -137,6 +149,8 @@ def handler(event: dict[str, Any], context: object) -> dict[str, Any]:
     if source == "CustomMessage_AdminCreateUser":
         username = str(request.get("usernameParameter") or "{username}")
         subject, message = invite(name, email, os.environ["APP_ORIGIN"], username, code)
+    elif source in ("CustomMessage_SignUp", "CustomMessage_ResendCode"):
+        subject, message = signup(name, code)
     elif source == "CustomMessage_ForgotPassword":
         subject, message = reset(name, code)
     else:

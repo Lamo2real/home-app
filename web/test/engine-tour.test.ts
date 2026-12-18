@@ -1,5 +1,5 @@
 /**
- * The home tour in the engine (docs/TOUR.md "Engine API (CONTRACT v1.17)", "Performance"): the wall rise, which parts
+ * The home tour in the engine (docs/TOUR.md "Engine API (CONTRACT v1.18)", "Performance"): the wall rise, which parts
  * are real or blueprint at each shot, where the camera lands, end() putting everything back, and no frames while a
  * shot is still. jsdom has no WebGL: a renderer that records what it is asked to draw stands in.
  */
@@ -235,7 +235,7 @@ describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00
   });
 });
 
-describe('house.tour (CONTRACT v1.17)', () => {
+describe('house.tour (CONTRACT v1.18)', () => {
   it('start: draws each tour look once to build its shaders, turns the controls off, walking and building off; opens in blueprint', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
@@ -673,7 +673,7 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
   });
 });
 
-describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.17)', () => {
+describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.18)', () => {
   const grid = () => scene().getObjectByName('ground-grid')!;
 
   it('shows under the home by default, hides while walking and comes back after', async () => {

@@ -475,6 +475,18 @@ class DaylightResponse(TypedDict):
     status: DaylightStatus
 
 
+# ---- consent (CONTRACT.md v1.17, docs/SIGNUP.md) ------------------------------------------------------
+ConsentHow = Literal["signup", "retick", "stop", "link", "owner"]
+
+
+class Consent(TypedDict):
+    subscribed: bool
+    exempt: bool
+    version: str | None
+    at: str | None
+    how: ConsentHow | None
+
+
 # ---- /api/users (CONTRACT.md v1.16, docs/PEOPLE.md), output --------------------------------------------
 class Person(TypedDict):
     id: str
@@ -484,3 +496,4 @@ class Person(TypedDict):
     role: Literal["owner", "household", "member"]
     you: bool
     createdAt: str | None
+    consent: Consent | None

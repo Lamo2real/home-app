@@ -9,6 +9,7 @@ import httpx
 import pytest
 import respx
 
+from home_api.consent import CONSENT_VERSION
 from home_api.homes import home_of
 from home_api.services import Services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, call, event
@@ -18,6 +19,13 @@ from tests.test_layout import scene
 B = {"sub": "bbbbbbbb-0000-4000-8000-000000000000"}
 C = {"sub": "cccccccc-0000-4000-8000-000000000000"}
 ROOM = {"id": "r1", "name": "Room", "archetype": "living_room", "polygon": [[0, 0], [400, 0], [400, 300]]}
+
+
+@pytest.fixture(autouse=True)
+def ticked(svc: Services) -> None:
+    """B and C have agreed to the emails, as everyone who uses Lumen has (docs/SIGNUP.md)."""
+    for who in (B, C):
+        svc.consents.record(who["sub"], True, "signup", CONSENT_VERSION)
 
 
 def layout(name: str) -> dict[str, Any]:

@@ -2,7 +2,7 @@
  * The 3D home (CONTRACT.md §6 Engine API): renderer, lights, the sky in both modes (docs/LIVE-SUN.md), lamp fades,
  * camera flights and framing, the building around the home (docs/BUILDING.md), walking inside a room
  * (docs/WALK.md), picking, dragging and taps, the ground grid and the home tour's shots in the blueprint look
- * (docs/TOUR.md "Engine API (CONTRACT v1.17)"). Drawn on demand only.
+ * (docs/TOUR.md "Engine API (CONTRACT v1.18)"). Drawn on demand only.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -65,13 +65,13 @@ export type EngineEvents = {
    */
   walkmouse: WalkMouse;
   /**
-   * The home tour (CONTRACT v1.17): each frame of a move or a fill-in, and once when a shot is still. `progress` runs
+   * The home tour (CONTRACT v1.18): each frame of a move or a fill-in, and once when a shot is still. `progress` runs
    * 0..1 through the part named by `phase` (eased while moving, linear while filling; 1 when still).
    */
   tour: TourEvent;
 };
 
-/** The home tour's camera and look (docs/TOUR.md "Engine API (CONTRACT v1.17)"). The UI drives it shot by shot. */
+/** The home tour's camera and look (docs/TOUR.md "Engine API (CONTRACT v1.18)"). The UI drives it shot by shot. */
 export type TourControl = {
   /**
    * Starts the tour: the controls go off, the building hides, walking and arranging stop, and the blueprint shaders are
@@ -159,7 +159,7 @@ export type House = {
   readonly view: View;
   /** Tests only: stand at a plan point (out of anything in the way), facing yaw, looking pitch. */
   placeForTests(pos: [number, number], yaw: number, pitch: number): void;
-  /** The home tour (CONTRACT v1.17). */
+  /** The home tour (CONTRACT v1.18). */
   readonly tour: TourControl;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
@@ -1469,7 +1469,7 @@ export async function createHouse(
   canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('pointerleave', onLeave);
 
-  // ---------- the home tour (docs/TOUR.md "Engine API (CONTRACT v1.17)") ----------
+  // ---------- the home tour (docs/TOUR.md "Engine API (CONTRACT v1.18)") ----------
   // The UI asks for shots; the engine moves the camera, raises or lowers the walls and turns parts from blueprint to
   // real. It draws only while a shot moves or fills (and while the dollhouse cut settles): 0 frames while it is read.
 

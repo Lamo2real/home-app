@@ -1,7 +1,7 @@
 /**
  * The home tour screen at /tour (docs/TOUR.md, drawing UI-TOUR-001): the left HUD, the right card (the rooms legend
  * on the plan), STEP n / N and Close, and Previous, Pause and Next with the step marks, over the 3D view. It drives
- * the engine shot by shot (`house.tour`, CONTRACT v1.17) and never changes a lamp.
+ * the engine shot by shot (`house.tour`, CONTRACT v1.18) and never changes a lamp.
  *
  * Thin on purpose: the clock, the keys, the swipe and what each step says are lib/tour-play.ts; every number is
  * lib/tour.ts. Motion (docs/TOUR.md "Motion"): the HUD and card leave in 160 ms before a flight and come in 120 ms

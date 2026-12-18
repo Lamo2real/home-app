@@ -5,10 +5,11 @@ import {
   addFixture, addFurniture, addOpeningFitted, addRoomPolygon, addRoomRect, addWall, addWallsAlong, distance, distanceToWall,
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
-  removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
-  slideOpening, snap, snapPoint, snapToWallEnds, wallEndsAt, wallJoints, wallLength,
+  removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
+  slideOpening, snap, snapPoint, snapToWallEnds, wallAngle, wallEndsAt, wallJoints, wallLength,
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
+import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -21,6 +22,16 @@ import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, ro
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
 
+/** Radius (px) of the target round an end handle: 48 px across, the smallest a finger should get. */
+const END_HIT = 24;
+/** Unit normal (screen) of the line a-b, turned a quarter to the left. */
+const unitNormal = (a: Point, b: Point): Point => {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+};
+/** An angle as the fields show it: one decimal, dropped when whole. */
+const fmtDeg = (deg: number) => `${Math.round(deg * 10) / 10}°`;
+
 /** Pointer travel (px) before a press becomes a drag rather than a tap. */
 const SLOP = 4;
 /** Screen distance (px) within which a tap counts as on the first corner (closes a room) or on a wall. */
@@ -29,6 +40,7 @@ const PICK_PX = 14;
 type Hit =
   | { kind: 'element'; ref: ElementRef }
   | { kind: 'end'; wall: number; end: 'a' | 'b' }
+  | { kind: 'fend'; id: string; end: 'a' | 'b' }
   | { kind: 'vertex'; room: string; index: number }
   | { kind: 'mid'; room: string; edge: number }
   | { kind: 'rotate'; id: string }
@@ -44,20 +56,28 @@ type Hit =
  * frame (`sig`): if the wall changes under them (another device's edit merged in), they stop.
  */
 type Gesture =
-  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
+  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; alt: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
   | { type: 'pan'; id: number; sx: number; sy: number; ox: number; oy: number }
-  | { type: 'move'; id: number; key: string; ref: ElementRef; sx: number; sy: number; origin: Point; joints?: { a: WallEndRef[]; b: WallEndRef[] }; sig?: string }
+  | { type: 'move'; id: number; key: string; ref: ElementRef; sx: number; sy: number; origin: Point; joints?: { a: WallEndRef[]; b: WallEndRef[] }; sig?: string; snap?: Smart & { anchors: Point[] } }
   | { type: 'slide'; id: number; key: string; wall: number; index: number; sx: number; sy: number; edge: number; sig: string }
-  | { type: 'end'; id: number; key: string; wall: number; end: 'a' | 'b'; ends: WallEndRef[]; sig: string }
-  | { type: 'vertex'; id: number; key: string; room: string; index: number }
+  | { type: 'end'; id: number; key: string; wall: number; end: 'a' | 'b'; ends: WallEndRef[]; sig: string; snap: Smart; grab: Point }
+  | { type: 'fend'; id: number; key: string; fixture: string; end: 'a' | 'b'; fixed: Point; grab: Point; snap: Smart }
+  | { type: 'vertex'; id: number; key: string; room: string; index: number; snap: Smart; grab?: Point }
   | { type: 'rotate'; id: number; key: string; furniture: string }
   | { type: 'oresize'; id: number; key: string; wall: number; index: number; side: 'start' | 'end'; sig: string }
   | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { type: 'rect'; id: number; start: Point }
-  | { type: 'line'; id: number; start: Point }
+  | { type: 'line'; id: number; start: Point; snap: Smart; exact: boolean }
   | { type: 'pinch'; d0: number; m0: Point; v0: View };
 
 let gestureSeq = 0;
+
+/** What a drag snaps to (built once when it starts) and its reach in screen pixels. */
+type Smart = { targets: SnapTargets; px: number };
+/** What the plan shows while a drag is snapped: a marker on the target and thin guide lines. */
+type SnapShow = { kind: SnapResult['kind']; target: Point; segment?: { a: Point; b: Point }; guides: [Point, Point][] };
+/** Modifier keys of a drag frame: Shift keeps 45° steps, Alt (Option) drags freely without snapping. */
+type Mods = { shift: boolean; alt: boolean };
 
 /** A wall's ends, to tell whether it is still the wall a gesture started on. */
 const wallSig = (l: HomeLayout, i: number) => {
@@ -91,6 +111,8 @@ type Props = {
   onAlsoHere?: (refs: ElementRef[]) => void;
   /** A finger lifted after a tap on the plan: the page ignores the click the browser sends after it. */
   onTouchTap?: () => void;
+  /** Snap to walls, corners and other things while dragging (the tool bar's Stick); off: the grid only. */
+  stick?: boolean;
   /** Which end of a selected wall stays put when its length is typed (drawn as a pin). */
   wallKeep?: 'a' | 'b' | 'mid';
   warnings: LayoutWarning[];
@@ -146,6 +168,7 @@ const readHit = (target: EventTarget | null): Hit | null => {
     case 'furniture': return { kind: 'element', ref: { type: 'furniture', id: d.id! } };
     case 'fixture': return { kind: 'element', ref: { type: 'fixture', id: d.id! } };
     case 'end': return { kind: 'end', wall: i, end: d.end as 'a' | 'b' };
+    case 'fend': return { kind: 'fend', id: d.id!, end: d.end as 'a' | 'b' };
     case 'vertex': return { kind: 'vertex', room: d.id!, index: i };
     case 'mid': return { kind: 'mid', room: d.id!, edge: i };
     case 'rotate': return { kind: 'rotate', id: d.id! };
@@ -200,6 +223,10 @@ export function PlanCanvas(p: Props) {
   /** A strip or track being dragged out: start and end on the plan. */
   const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
+  /** The snap the current drag is on (marker and guides), if any. */
+  const [snapShow, setSnapShow] = useState<SnapShow | null>(null);
+  /** The end handle being dragged (a line lamp's or a wall's): drawn active, with its angle shown. */
+  const [activeEnd, setActiveEnd] = useState<{ kind: 'fend'; id: string; end: 'a' | 'b' } | { kind: 'end'; wall: number; end: 'a' | 'b' } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   /** A size typed straight on the plan: a room side or a wall length, with where it was tapped. */
   const [editing, setEditing] = useState<
@@ -329,12 +356,34 @@ export function PlanCanvas(p: Props) {
     return snapStep > 0 ? snapPoint(q, snapStep) : [roundCm(q[0]), roundCm(q[1])];
   };
   const snapLen = (v: number) => (snapStep > 0 ? snap(v, snapStep) : roundCm(v));
+  const gridV = snapLen;
+  const stick = p.stick ?? true;
+
+  /** Targets for a drag (docs/LAYOUT-EDITOR.md "Smart snapping"); points at `drop` (where it started) are left out. */
+  const smartFor = (touch: boolean, mode: 'faces' | 'lines', skip: Parameters<typeof layoutSnapTargets>[2] = {}, alignFrom: Point[] = [], drop: Point[] = []): Smart => {
+    const t = layoutSnapTargets(store.get().layout, mode, skip, alignFrom);
+    if (drop.length) t.points = t.points.filter((q) => drop.every((d) => distance(q.p, d) > 1e-3));
+    return { targets: t, px: touch ? SNAP_PX_TOUCH : SNAP_PX };
+  };
+  const show = (s: SnapResult | null) => setSnapShow(s ? { kind: s.kind, target: s.target, segment: s.segment, guides: s.guides } : null);
+  /**
+   * One point snapped the smart way: a target in reach (corner, end, wall face, guide), else the grid.
+   * A guide snaps one axis; the other goes on the grid. Alt: whole centimetres, no snapping at all.
+   */
+  const smartPoint = (q: Point, sm: Smart, alt: boolean): [Point, SnapResult | null] => {
+    if (alt) return [[roundCm(q[0]), roundCm(q[1])], null];
+    const s = stick ? snapToTargets(q, sm.targets, sm.px / view.scale) : null;
+    if (!s) return [[gridV(q[0]), gridV(q[1])], null];
+    return [[s.axes.x ? s.p[0] : gridV(q[0]), s.axes.y ? s.p[1] : gridV(q[1])], s];
+  };
 
   /** Stops a drag whose wall changed under it; what it did so far stays, as one undo step. */
   const abortDrag = () => {
     gesture.current = null;
     store.endLayoutGesture();
     setMoving(null);
+    setSnapShow(null);
+    setActiveEnd(null);
     refuse('The plan changed while you were dragging. Drag again.');
   };
 
@@ -453,7 +502,11 @@ export function PlanCanvas(p: Props) {
     const key = `plan-drag-${++gestureSeq}`;
     const pan: Gesture = { type: 'pan', id: g.id, sx: g.sx, sy: g.sy, ox: view.ox, oy: view.oy };
     if (tool === 'room' && draft?.kind !== 'polygon') return { type: 'rect', id: g.id, start: snapAt(g.plan, { ends: true }) };
-    if (tool === 'lamp' && isLineKind(options.lampKind)) return { type: 'line', id: g.id, start: snapAt(g.plan) };
+    if (tool === 'lamp' && isLineKind(options.lampKind)) {
+      const sm = smartFor(g.touch, 'faces');
+      const [start, s] = smartPoint(g.plan, sm, g.alt);
+      return { type: 'line', id: g.id, start, snap: smartFor(g.touch, 'faces', {}, [start]), exact: !!s };
+    }
     if (tool !== 'select' || !g.hit) return pan;
     const h = g.hit;
     switch (h.kind) {
@@ -461,12 +514,31 @@ export function PlanCanvas(p: Props) {
         const w = l.walls[h.wall];
         if (!w) return pan;
         // The ends joined now go along for the whole drag, and only those.
-        return { type: 'end', id: g.id, key, wall: h.wall, end: h.end, ends: wallEndsAt(l, w[h.end]), sig: wallSig(l, h.wall) };
+        const ends = wallEndsAt(l, w[h.end]);
+        // Walls that move with it give no targets; their other ends give guides, so a wall can be dragged straight.
+        const others = ends.map((e) => { const x = l.walls[e.wall]!; return e.end === 'a' ? x.b : x.a; });
+        setActiveEnd({ kind: 'end', wall: h.wall, end: h.end });
+        return { type: 'end', id: g.id, key, wall: h.wall, end: h.end, ends, sig: wallSig(l, h.wall), snap: smartFor(g.touch, 'lines', { walls: ends.map((e) => e.wall) }, others, [w[h.end]]), grab: [w[h.end][0] - g.plan[0], w[h.end][1] - g.plan[1]] };
       }
-      case 'vertex': return { type: 'vertex', id: g.id, key, room: h.room, index: h.index };
+      case 'fend': {
+        const f = l.fixtures.find((x) => x.id === h.id);
+        if (!f || !isLineKind(f.kind)) return pan;
+        const [a, b] = lineEnds(f);
+        const fixed = h.end === 'a' ? b : a;
+        const moving = h.end === 'a' ? a : b;
+        setActiveEnd({ kind: 'fend', id: f.id, end: h.end });
+        // Where on the handle it was grabbed: the end keeps that offset from the pointer, so it never jumps.
+        const grab: Point = [moving[0] - g.plan[0], moving[1] - g.plan[1]];
+        return { type: 'fend', id: g.id, key, fixture: f.id, end: h.end, fixed, grab, snap: smartFor(g.touch, 'faces', { fixture: f.id }, [fixed]) };
+      }
+      case 'vertex': {
+        const r = l.rooms.find((x) => x.id === h.room);
+        const at = r?.polygon[h.index];
+        return { type: 'vertex', id: g.id, key, room: h.room, index: h.index, snap: smartFor(g.touch, 'lines', { room: { id: h.room, index: h.index } }, [], at ? [[at[0], at[1]]] : []), grab: at ? [at[0] - g.plan[0], at[1] - g.plan[1]] : undefined };
+      }
       case 'mid': {
         if (!edit((x) => insertVertex(x, h.room, h.edge, snapAt(g.plan)), key)) return pan;
-        return { type: 'vertex', id: g.id, key, room: h.room, index: h.edge + 1 };
+        return { type: 'vertex', id: g.id, key, room: h.room, index: h.edge + 1, snap: smartFor(g.touch, 'lines', { room: { id: h.room, index: h.edge + 1 } }) };
       }
       case 'rotate': return { type: 'rotate', id: g.id, key, furniture: h.id };
       case 'oend': {
@@ -497,6 +569,18 @@ export function PlanCanvas(p: Props) {
         const origin = originOf(l, ref);
         if (!origin) return pan;
         if (ref.type === 'furniture' || ref.type === 'fixture') setMoving(ref);
+        // Furniture snaps by its corners, edge midpoints and centre; a lamp by its centre, a strip by its ends and middle.
+        if (ref.type === 'furniture') {
+          const f = l.furniture.find((x) => x.id === ref.id)!;
+          const fp = furniturePoints(f);
+          return { type: 'move', id: g.id, key, ref, sx: g.sx, sy: g.sy, origin, snap: { ...smartFor(g.touch, 'faces', { furniture: f.id }), anchors: [...fp.corners, ...fp.mids, fp.centre] } };
+        }
+        if (ref.type === 'fixture') {
+          const f = l.fixtures.find((x) => x.id === ref.id)!;
+          if (f.kind === 'wall') return { type: 'move', id: g.id, key, ref, sx: g.sx, sy: g.sy, origin };
+          const anchors: Point[] = isLineKind(f.kind) ? (() => { const [a, b] = lineEnds(f); return [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as Point]; })() : [origin];
+          return { type: 'move', id: g.id, key, ref, sx: g.sx, sy: g.sy, origin, snap: { ...smartFor(g.touch, 'faces', { fixture: f.id }), anchors } };
+        }
         if (ref.type === 'wall') return { type: 'move', id: g.id, key, ref, sx: g.sx, sy: g.sy, origin, joints: wallJoints(l, ref.index), sig: wallSig(l, ref.index) };
         return { type: 'move', id: g.id, key, ref, sx: g.sx, sy: g.sy, origin };
       }
@@ -513,8 +597,9 @@ export function PlanCanvas(p: Props) {
     }
   }
 
-  function drag(g: Gesture, sx: number, sy: number, shift: boolean) {
-    const cur = toPlan(view, sx, sy);
+  function drag(g: Gesture, sx: number, sy: number, mods: Mods) {
+    const { shift, alt } = mods;
+    let cur = toPlan(view, sx, sy);
     switch (g.type) {
       case 'pan':
         p.onView((v) => ({ ...v, ox: g.ox + (sx - g.sx), oy: g.oy + (sy - g.sy) }));
@@ -522,12 +607,22 @@ export function PlanCanvas(p: Props) {
       case 'rect':
         setRect([g.start, snapAt(cur, { ends: true })]);
         return;
-      case 'line':
-        setLine([g.start, shift ? constrain(g.start, cur, snapStep) : snapAt(cur)]);
+      case 'line': {
+        if (shift) { setLine([g.start, constrain(g.start, cur, snapStep)]); show(null); return; }
+        const [q, s] = smartPoint(cur, g.snap, alt);
+        setLine([g.start, q]);
+        show(s);
         return;
+      }
       case 'move': {
         const start = toPlan(view, g.sx, g.sy);
-        const target = snapAt([g.origin[0] + cur[0] - start[0], g.origin[1] + cur[1] - start[1]]);
+        const raw: Point = [g.origin[0] + cur[0] - start[0], g.origin[1] + cur[1] - start[1]];
+        let target = alt ? [roundCm(raw[0]), roundCm(raw[1])] as Point : snapAt(raw);
+        if (g.snap && !alt && stick) {
+          const m = snapMove(g.snap.anchors, [raw[0] - g.origin[0], raw[1] - g.origin[1]], g.snap.targets, g.snap.px / view.scale);
+          if (m) target = [m.axes.x ? r6(g.origin[0] + m.delta[0]) : gridV(raw[0]), m.axes.y ? r6(g.origin[1] + m.delta[1]) : gridV(raw[1])];
+          show(m);
+        }
         const ref = g.ref;
         if (ref.type === 'furniture') edit((l) => moveFurniture(l, ref.id, target), g.key);
         else if (ref.type === 'fixture') {
@@ -597,15 +692,55 @@ export function PlanCanvas(p: Props) {
         const w = l.walls[g.wall];
         if (!w) return;
         if (wallSig(l, g.wall) !== g.sig) { abortDrag(); return; }
+        cur = [cur[0] + g.grab[0], cur[1] + g.grab[1]];
         const other = g.end === 'a' ? w.b : w.a;
-        const q = shift ? constrain(other, cur, snapStep) : snapAt(cur, { ends: true, ignore: g.ends });
+        let q: Point;
+        if (shift) { q = constrain(other, cur, snapStep); show(null); }
+        else if (alt) { q = [roundCm(cur[0]), roundCm(cur[1])]; show(null); }
+        else {
+          // Other wall ends within 15 cm first, whatever the zoom, so walls join; then the smart targets.
+          const e = snapToWallEnds(l, cur, END_SNAP_RADIUS, g.ends);
+          if (e !== cur) { q = e; setSnapShow({ kind: 'end', target: e, guides: [] }); }
+          else { const [p2, s] = smartPoint(cur, g.snap, false); q = p2; show(s); }
+        }
         edit((x) => moveWallEnd(x, g.wall, g.end, q, g.ends), g.key);
         g.sig = wallSig(store.get().layout, g.wall);
         return;
       }
-      case 'vertex':
-        edit((l) => moveVertex(l, g.room, g.index, snapAt(cur, { ends: true })), g.key);
+      case 'vertex': {
+        if (g.grab) cur = [cur[0] + g.grab[0], cur[1] + g.grab[1]];
+        let q: Point;
+        if (alt) { q = [roundCm(cur[0]), roundCm(cur[1])]; show(null); }
+        else {
+          const e = snapToWallEnds(store.get().layout, cur, END_SNAP_RADIUS);
+          if (e !== cur) { q = e; setSnapShow({ kind: 'end', target: e, guides: [] }); }
+          else { const [p2, s] = smartPoint(cur, g.snap, false); q = p2; show(s); }
+        }
+        edit((l) => moveVertex(l, g.room, g.index, q), g.key);
         return;
+      }
+      case 'fend': {
+        // One end follows the pointer; the other stays where it was. Length and rotation follow.
+        const f = store.get().layout.fixtures.find((x) => x.id === g.fixture);
+        const range = f ? lengthRange(f.kind) : null;
+        if (!f || !range) return;
+        cur = [cur[0] + g.grab[0], cur[1] + g.grab[1]];
+        let res;
+        if (shift) {
+          res = stretchLine(g.fixed, constrain(g.fixed, cur, snapStep), g.end, range, snapStep);
+          show(null);
+        } else {
+          const s = alt || !stick ? null : snapToTargets(cur, g.snap.targets, g.snap.px / view.scale);
+          if (s && s.axes.x && s.axes.y) res = stretchLine(g.fixed, s.p, g.end, range, null);
+          else if (s) res = stretchLine(g.fixed, [s.axes.x ? s.p[0] : gridV(cur[0]), s.axes.y ? s.p[1] : gridV(cur[1])], g.end, range, null);
+          else res = stretchLine(g.fixed, cur, g.end, range, alt ? 0 : snapStep);
+          // A length kept in range moves the end off the target: then it is not snapped there.
+          const moved = g.end === 'a' ? res.a : res.b;
+          show(s && distance(moved, s.p) < 1e-6 ? s : null);
+        }
+        edit((l) => setFixtureLine(l, g.fixture, res.a, res.rotation, res.length), g.key);
+        return;
+      }
       case 'rotate': {
         const f = store.get().layout.furniture.find((x) => x.id === g.furniture);
         if (!f) return;
@@ -638,7 +773,7 @@ export function PlanCanvas(p: Props) {
     const wasSelected = hit?.kind === 'element' && sameRef(hit.ref, selection);
     // Pressing an element selects it at once, so a drag that follows moves what is shown selected.
     if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room') p.onSelect(hit.ref);
-    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
+    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, alt: e.altKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
   };
 
   /** Every item under a point, top first; rooms are left out (they are picked by tapping open floor). */
@@ -659,6 +794,8 @@ export function PlanCanvas(p: Props) {
     setMoving(null);
     setRect(null);
     setLine(null);
+    setSnapShow(null);
+    setActiveEnd(null);
     const [a, b] = [...pointers.current.values()] as [Point, Point];
     gesture.current = { type: 'pinch', d0: Math.max(1, distance(a, b)), m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], v0: view };
   }
@@ -693,10 +830,10 @@ export function PlanCanvas(p: Props) {
       if (Math.hypot(x - g.sx, y - g.sy) < SLOP) return;
       const next = promote(g);
       gesture.current = next;
-      drag(next, x, y, e.shiftKey);
+      drag(next, x, y, { shift: e.shiftKey, alt: e.altKey });
       return;
     }
-    drag(g, x, y, e.shiftKey);
+    drag(g, x, y, { shift: e.shiftKey, alt: e.altKey });
   };
 
   const finish = (e: RPointerEvent<SVGSVGElement>, cancelled: boolean) => {
@@ -711,6 +848,8 @@ export function PlanCanvas(p: Props) {
     if (g.id !== e.pointerId) return;
     gesture.current = null;
     setMoving(null);
+    setSnapShow(null);
+    setActiveEnd(null);
     if (g.type === 'pending') {
       if (g.touch) p.onTouchTap?.();
       if (!cancelled) tap(g);
@@ -733,24 +872,27 @@ export function PlanCanvas(p: Props) {
       setLine(null);
       if (cancelled) return;
       const cur = toPlan(view, ...localOf(e));
-      placeLine(g.start, e.shiftKey ? constrain(g.start, cur, snapStep) : snapAt(cur));
+      if (e.shiftKey) { placeLine(g.start, constrain(g.start, cur, snapStep), false); return; }
+      const [q, s] = smartPoint(cur, g.snap, e.altKey);
+      placeLine(g.start, q, g.exact && !!s);
       return;
     }
     if (g.type !== 'pan') store.endLayoutGesture();
   };
 
   /** Places the strip or track dragged from `a` to `b`: its rotation and length come from the drag. */
-  function placeLine(a: Point, b: Point) {
+  function placeLine(a: Point, b: Point, exact: boolean) {
     const kind = options.lampKind;
     if (!isLineKind(kind)) return;
     const range = lengthRange(kind)!;
-    const length = snapLen(distance(a, b));
+    // Both ends snapped to something: the exact length between them; else the grid's.
+    const length = exact ? r6(distance(a, b)) : snapLen(distance(a, b));
     const name = lampKind(kind).label;
     if (length < range[0] - 1e-9 || length > range[1] + 1e-9) {
       refuse(`${name} length must be ${cm(range[0])} to ${cm(range[1])} cm. Drag again, or ${isTouchNow() ? 'tap' : 'click'} for ${cm(lampKind(kind).defaults.length ?? range[0])} cm.`);
       return;
     }
-    const rotation = rotationAlong(a, b);
+    const rotation = exact ? rotationBetween(a, b) : rotationAlong(a, b);
     const d = along(rotation);
     // A strip's position is its start; a track's the centre of its rail.
     const at: Point = kind === 'strip' ? a : [r6(a[0] + (d[0] * length) / 2), r6(a[1] + (d[1] * length) / 2)];
@@ -1065,14 +1207,26 @@ export function PlanCanvas(p: Props) {
     overlay.push(<g key="pin" className="pl-pin" data-keep={keep} pointerEvents="none"><circle cx={pin[0]} cy={pin[1] - 16} r={5} /><line x1={pin[0]} y1={pin[1] - 11} x2={pin[0]} y2={pin[1] - 3} /><title>Stays put when the length changes</title></g>);
     for (const end of ['a', 'b'] as const) {
       const q = end === 'a' ? a : b;
+      const active = activeEnd?.kind === 'end' && activeEnd.wall === sel.index && activeEnd.end === end;
       overlay.push(
-        <g key={end}>
+        <g key={end} className="pl-end-handle" data-active={active}>
+          <circle className="pl-handle-halo" cx={q[0]} cy={q[1]} r={13} />
           <circle className="pl-handle" cx={q[0]} cy={q[1]} r={7} />
-          <circle className="pl-hit-area" cx={q[0]} cy={q[1]} r={20} data-hit="end" data-i={sel.index} data-end={end}>
-            <title>{end === 'a' ? 'Wall start' : 'Wall end'}</title>
+          <circle className="pl-hit-area" cx={q[0]} cy={q[1]} r={END_HIT} data-hit="end" data-i={sel.index} data-end={end}>
+            <title>{end === 'a' ? 'Wall start. Drag to move this end.' : 'Wall end. Drag to move this end.'}</title>
           </circle>
         </g>,
       );
+    }
+    if (activeEnd?.kind === 'end' && activeEnd.wall === sel.index) {
+      // While an end is dragged: the length on the wall, and its angle when it is not straight.
+      const n = unitNormal(a, b);
+      overlay.push(<SizeTag key="dlen" at={[(a[0] + b[0]) / 2 + n[0] * 24, (a[1] + b[1]) / 2 + n[1] * 24]} text={fmtCm(wallLength(w))} />);
+      const deg = wallAngle(w);
+      if (!isSquareAngle(deg)) {
+        const fixed = activeEnd.end === 'a' ? b : a;
+        overlay.push(<SizeTag key="dang" at={[fixed[0] - n[0] * 24, fixed[1] - n[1] * 24]} text={fmtDeg(deg)} />);
+      }
     }
   }
   if (sel?.type === 'room') {
@@ -1162,10 +1316,33 @@ export function PlanCanvas(p: Props) {
       if (isLineKind(f.kind)) {
         const [A, B] = lineEnds(f).map(S) as [Point, Point];
         overlay.push(<line key="sel" className="pl-sel-glow" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
-        overlay.push(<circle key="a" className="pl-handle" cx={A[0]} cy={A[1]} r={4.5} />, <circle key="b" className="pl-handle" cx={B[0]} cy={B[1]} r={4.5} />);
         const r = resolveFixture(f);
         const n: Point = [-along(r.rotation)[1], along(r.rotation)[0]];
         overlay.push(<SizeTag key="size" at={[(A[0] + B[0]) / 2 + n[0] * 22, (A[1] + B[1]) / 2 + n[1] * 22]} text={fmtCm(r.length)} />);
+        // Each end is a handle: drag it to make the strip longer or shorter, or to turn it; the other end stays.
+        // The 48 px target sits mostly outside the line, reaching at most a quarter of the way in, so a
+        // drag from the middle of even a short strip still moves it.
+        const linePx = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        const u: Point = linePx > 0 ? [(B[0] - A[0]) / linePx, (B[1] - A[1]) / linePx] : [1, 0];
+        const reachIn = Math.min(END_HIT, linePx / 4);
+        const label = lampKind(f.kind).label;
+        for (const [end, q, dir] of [['a', A, -1], ['b', B, 1]] as const) {
+          const hc: Point = [q[0] + u[0] * dir * (END_HIT - reachIn), q[1] + u[1] * dir * (END_HIT - reachIn)];
+          const active = activeEnd?.kind === 'fend' && activeEnd.id === f.id && activeEnd.end === end;
+          overlay.push(
+            <g key={`fe-${end}`} className="pl-end-handle" data-active={active} data-fend={end}>
+              <circle className="pl-handle-halo" cx={q[0]} cy={q[1]} r={12} />
+              <circle className="pl-handle" cx={q[0]} cy={q[1]} r={6} />
+              <circle className="pl-hit-area" cx={hc[0]} cy={hc[1]} r={END_HIT} data-hit="fend" data-id={f.id} data-end={end}>
+                <title>{`${end === 'a' ? 'Start' : 'End'} of the ${label.toLowerCase()}. Drag to make it longer or shorter.`}</title>
+              </circle>
+            </g>,
+          );
+        }
+        if (activeEnd?.kind === 'fend' && activeEnd.id === f.id && !isSquareAngle(r.rotation)) {
+          const fixed = activeEnd.end === 'a' ? B : A;
+          overlay.push(<SizeTag key="angle" at={[fixed[0] - n[0] * 22, fixed[1] - n[1] * 22]} text={fmtDeg(r.rotation)} />);
+        }
       } else {
         overlay.push(<circle key="sel" className="pl-sel-ring" cx={c[0]} cy={c[1]} r={Math.max(11, symbolRadius(f, s) + 5)} />);
       }
@@ -1228,6 +1405,28 @@ export function PlanCanvas(p: Props) {
         );
       }
     }
+  }
+
+  // ----- smart snapping: a marker on the target, the wall face it lies on, thin guide lines -----
+  if (snapShow) {
+    for (const [i, [g0, g1]] of snapShow.guides.entries()) {
+      const A = S(g0), B = S(g1);
+      guides.push(<line key={`sg${i}`} className="pl-snap-guide" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
+    }
+    if (snapShow.segment) {
+      const A = S(snapShow.segment.a), B = S(snapShow.segment.b);
+      guides.push(<line key="sface" className="pl-snap-face" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
+    }
+    const T = S(snapShow.target);
+    guides.push(
+      <g key="smark" className="pl-snap-mark" data-kind={snapShow.kind} transform={`translate(${T[0]} ${T[1]})`}>
+        {/* Drawn round the handle (12 px) so it shows while the end sits on it. */}
+        {snapShow.kind === 'corner' ? <rect x={-9} y={-9} width={18} height={18} />
+          : snapShow.kind === 'end' ? <circle r={10} />
+          : snapShow.kind === 'edge' ? <path d="M0 -11L11 0L0 11L-11 0Z" />
+          : <path d="M-9 0H9M0 -9V9" />}
+      </g>,
+    );
   }
 
   // ----- previews while drawing -----

@@ -1,6 +1,6 @@
 # People
 
-The owner adds people and looks after them. There is no self sign-up. CONTRACT.md v1.16 has the HTTP API.
+The owner can add people and looks after everyone. Since v1.17 anyone can also sign up themselves ([SIGNUP.md](SIGNUP.md)); adding a person is the extra way. CONTRACT.md v1.16 and v1.17 have the HTTP API.
 
 ## Who is who
 

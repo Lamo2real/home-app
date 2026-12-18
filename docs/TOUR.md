@@ -306,7 +306,7 @@ camera keeps the shot out of that column). Top left on a computer, a small caps 
 data: `YOUR HOME · 7 ROOMS · 79.0 M²`. The camera fits the home into the space between the HUD
 and the card (the same `fitDistance` with those insets).
 
-## Engine API (CONTRACT v1.17)
+## Engine API (CONTRACT v1.18)
 
 The engine knows nothing about steps or cards; `ui/Tour.tsx` drives it with shots.
 
@@ -415,7 +415,7 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
 - `web/src/lib/tour.ts`: steps, `ROOM_ACCENTS`, `roomWalls`, room numbers, card choice, sun curve.
 - `web/src/lib/tour-shots.ts`: the shot types, times, the wall level, the cut easing, the fill-in and the wash curve.
 - `web/src/engine/blueprint.ts`: blueprint material, edges, ground grid, the building's plate and grid, ring.
-- `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.17).
+- `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.18).
 - `web/src/lib/tour-play.ts`: the autoplay clock, keys and swipe, what each step says, the layout sizes.
 - `web/src/ui/Tour.tsx`, `web/src/ui/tour-charts.tsx`: HUD, card, charts, legend, controls.
 - `web/src/styles/app.css`: tokens, and the sections "tour" and "blueprint look".

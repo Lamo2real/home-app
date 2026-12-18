@@ -1,5 +1,5 @@
 /**
- * The home tour's camera shots, as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.17)"). Pure, so vitest
+ * The home tour's camera shots, as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.18)"). Pure, so vitest
  * covers it: the engine (engine/index.ts) asks where a shot is at a moment, the tour UI uses the same times for
  * autoplay and the blue wash. No three.js, no clock of its own: the caller passes the time.
  */

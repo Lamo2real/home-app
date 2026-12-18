@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-PLAN-003 · Plan end handles and smart snapping · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">End handles &amp; snapping</div><div class="scope">Plan · LED strip / track end handles · wall end handles · snap markers · guides · Stick toggle</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-PLAN-003</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · m</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">PlanCanvas.tsx · lib/snap.ts</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Units are screen CSS px at 1× (the handles keep their size at every zoom); plan values in metres.</li>
+      <li>Values from web/src/ui/plan/PlanCanvas.tsx (END_HIT, marker sizes) and web/src/lib/snap.ts (SNAP_PX).</li>
+      <li>Every dimension is a code; derived values are formulas with the result.</li>
+      <li>Grayscale only. Dashed = guide, double line = wall face being hugged, solid = handle.</li>
+      <li>The cursor is the default arrow at all times (docs/SOUNDS-AND-CURSOR.md); hover shows only the halo.</li>
+      <li>Winner inside the reach R: corner &gt; end &gt; edge &gt; guide; nearest inside one kind; else the grid.</li>
+      <li>Behaviour and words: docs/LAYOUT-EDITOR.md "Line lamps" and "Smart snapping".</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>HR</b> · hit radius 24 = T1 / 2</div>
+    <div class="tb-cell"><b>D</b> · dot r 6 (wall 7)</div>
+    <div class="tb-cell"><b>HL</b> · halo r 12 (wall 13)</div>
+    <div class="tb-cell"><b>R</b> · reach 10 px · touch 16</div>
+    <div class="tb-cell"><b>TG</b> · tag offset 22</div>
+    <div class="tb-cell"><b>RI</b> · reach-in = min(HR, L/4)</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-18 | UI component reference</span><span>Plan end handles and smart snapping | 1</span></div>
+
+<script>
+
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+
+begin('s1');
+
+// ---------- View A: a selected strip with both end handles (2.5×) ----------
+txt(60, 60, 'A · Selected LED strip, end handles', 'vt');
+txt(60, 76, 'Drawn at 2.5 × for reading; values in screen px', 'vs');
+const k = 2.5, ax = 160, bx = 160 + 220 * k / 2.5 * 2.2, y0 = 260;
+// wall below
+rect(80, y0 + 40, 1000, 40, 0, 'hug'); txt(1090, y0 + 64, 'wall', 'sl');
+line(80, y0 + 40, 1080, y0 + 40, 'obj');
+// strip line
+line(ax, y0, bx, y0, 'obj', { style: 'stroke:#bbb;stroke-width:10;stroke-linecap:round' });
+for (const x of [ax, bx]) {
+  circ(x, y0, 24 * k, 'phantom');       // hit area
+  circ(x, y0, 12 * k, 'inset');         // halo (hover)
+  circ(x, y0, 6 * k, 'objf');           // dot
+}
+// length tag
+rect((ax + bx) / 2 - 32, y0 - 22 * k - 14, 64, 28, 8, 'objf'); txt((ax + bx) / 2, y0 - 22 * k + 5, '300', 'tc', { 'text-anchor': 'middle' });
+txt((ax + bx) / 2, y0 - 22 * k - 22, 'LENGTH TAG (always while selected)', 'sl', { 'text-anchor': 'middle' });
+// dims
+dimH(bx - 24 * k, bx + 24 * k, y0 + 120, y0, y0, 'HR × 2 = 48', {});
+dimH(bx - 6 * k, bx + 6 * k, y0 - 95, y0, y0, 'D × 2 = 12', {});
+dimV(y0 - 12 * k, y0 + 12 * k, bx + 90, bx, bx, 'HL × 2 = 24', { side: 'r' });
+dimV(y0, y0 - 22 * k, (ax + bx) / 2 + 70, (ax + bx) / 2, (ax + bx) / 2, '', {});
+txt((ax + bx) / 2 + 80, y0 - 26, 'TG 22', 'dt');
+txt(ax, y0 + 160, 'START (a) · fixed while b is dragged', 'sl', { 'text-anchor': 'middle' });
+txt(bx, y0 + 160, 'END (b) · follows the pointer', 'sl', { 'text-anchor': 'middle' });
+// legend
+const lg = [['phantom', 'hit area r HR (48 across), invisible'], ['inset', 'halo r HL: opacity .28 hover, .40 dragging'], ['objf', 'dot r D: filled with the accent while dragging']];
+lg.forEach(([c, t], i) => { circ(1160, 140 + i * 34, 10, c); txt(1180, 144 + i * 34, t, 'nt'); });
+
+// ---------- View B: short strip, hit areas pushed out ----------
+txt(1160, 270, 'B · A short strip (L < 4 × HR)', 'vt');
+const sx = 1260, sl = 120;
+line(sx, 360, sx + sl, 360, 'obj', { style: 'stroke:#bbb;stroke-width:8;stroke-linecap:round' });
+const ri = Math.min(24, sl / 4);
+for (const [x, dir] of [[sx, -1], [sx + sl, 1]]) { circ(x + dir * (24 - ri) * 1.5, 360, 24 * 1.5, 'phantom'); circ(x, 360, 6, 'objf'); }
+dimH(sx, sx + sl, 420, 360, 360, 'L');
+txt(1160, 470, 'Target centre = end + (HR − RI) outward, RI = min(HR, L / 4):', 'nt');
+txt(1160, 486, 'a drag from the middle still moves the whole strip.', 'nt');
+
+// ---------- View C: snap markers ----------
+txt(60, 560, 'C · Snap markers (drawn under the handle, around it)', 'vt');
+const mk = [
+  ['CORNER', () => rect(-9, -9, 18, 18, 0, 'objf'), '18 × 18 square', 'wall inside corners|square wall ends|room & furniture corners'],
+  ['END', () => circ(0, 0, 10, 'objf'), 'circle r 10', 'strip & track ends|furniture edge midpoints|lamp centres'],
+  ['EDGE', () => el('path', { d: 'M0 -11L11 0L0 11L-11 0Z', class: 'obj' }), 'diamond 22', 'nearest point on a wall face|the face is drawn 1.5 px'],
+  ['GUIDE', () => el('path', { d: 'M-9 0H9M0 -9V9', class: 'obj' }), 'cross 18', 'same x or y as another thing|guide line 1 px, dash 3 3'],
+];
+mk.forEach(([n, draw, size, what], i) => {
+  const x = 120 + i * 260, y = 650;
+  const g = el('g', { transform: `translate(${x} ${y}) scale(2)` }); const keep = S; S = g; draw(); S = keep;
+  txt(x, y + 52, n, 'tt', { 'text-anchor': 'middle' }); txt(x, y + 68, size, 'tc', { 'text-anchor': 'middle' });
+  const words = what.split('|'); words.forEach((w, j) => txt(x, y + 86 + j * 13, w, 'vs', { 'text-anchor': 'middle' }));
+});
+
+// ---------- View D: a strip end snapping into a corner, with a guide ----------
+txt(1160, 560, 'D · Dragging an end into a corner', 'vt');
+const cx = 1560, cy = 620;
+rect(cx, cy - 20, 30, 320, 0, 'hug'); rect(1140, cy - 20, 450, 30, 0, 'hug');
+line(cx, cy + 10, cx, cy + 300, 'obj'); line(1140, cy + 10, cx, cy + 10, 'obj');
+line(1200, cy + 220, cx, cy + 10, 'obj', { style: 'stroke:#bbb;stroke-width:6' });
+rect(cx - 9, cy + 10 - 9, 18, 18, 0, 'objf'); circ(cx, cy + 10, 6, 'objf'); circ(1200, cy + 220, 6, 'objf');
+rect(1250, cy + 150, 52, 24, 8, 'objf'); txt(1276, cy + 166, '31.1°', 'tc', { 'text-anchor': 'middle' });
+txt(1250, cy + 250, 'ANGLE TAG near the fixed end,', 'vs'); txt(1250, cy + 263, 'only when not 0 / 90 / 180 / 270', 'vs');
+line(1200, cy + 220, 1200, cy + 10, 'slot'); txt(1206, cy + 60, 'guide (x of the fixed end)', 'vs');
+dimH(cx - 16, cx + 16, cy + 330, cy + 10, cy + 10, 'R = 10 px (16 touch)');
+
+// ---------- table ----------
+txt(60, 900, 'E · What snaps to what', 'vt');
+const rows = [
+  ['Dragged', 'Targets', 'Fallback', 'Free'],
+  ['Strip / track end', 'faces mode: corners, faces, ends, guides (+ its fixed end)', 'length on the Snap step, angle 0.1°', 'Alt: whole cm'],
+  ['Strip, lamp, furniture (move)', 'faces mode, by its ends / corners / mids / centre', 'position on the Snap step', 'Alt'],
+  ['Wall end, room corner', 'wall ends ≤ 15 cm first, then lines mode: ends, centre lines, room corners', 'Snap step', 'Alt · Shift = 45°'],
+  ['Stick off (tool bar)', 'nothing but wall ends ≤ 15 cm', 'Snap step', '—'],
+];
+rows.forEach((r, i) => r.forEach((c, j) => {
+  const xs = [60, 300, 900, 1300], ws = [240, 600, 400, 330];
+  rect(xs[j], 912 + i * 26, ws[j], 26, 0, i ? 'tcell' : 'thead'); txt(xs[j] + 8, 929 + i * 26, c, 'tc');
+}));
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/** lib/tour-shots.ts: the tour's shots as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.17)"). */
+/** lib/tour-shots.ts: the tour's shots as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.18)"). */
 import { describe, expect, it } from 'vitest';
 import {
   approach, azimuthDir, bestAzimuth, MAX_SWING, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
