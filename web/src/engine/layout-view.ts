@@ -22,6 +22,9 @@ export type SyncResult = {
   changed: boolean;
 };
 
+/** One drawn part of the home, as the tour sees it (engine/blueprint.ts). Walls carry their index as `id`. */
+export type TourPart = { kind: 'floor' | 'slab' | 'wall' | 'furniture' | 'fixture'; id: string; roomId: string | null; obj: THREE.Object3D };
+
 /** Where a dragged item ended up, ready for the 'move' event. */
 export type Committed = { position: [number, number, number]; roomId: string | null };
 
@@ -292,6 +295,30 @@ export class LayoutView {
 
   get highlighted(): EngineRef | null {
     return this.selected;
+  }
+
+  /** Every piece furniture sits in: the tour scales it with the walls as they rise (docs/TOUR.md "The walls rise"). */
+  get furnitureRoot(): THREE.Group {
+    return this.furnitureGroup;
+  }
+
+  /**
+   * The parts the tour turns from blueprint to real one room at a time (docs/TOUR.md "01 … R, one room"): each floor
+   * (and the slab under them all), each wall by its index in `layout.walls`, each piece of furniture and each lamp,
+   * with the room it belongs to.
+   */
+  tourParts(): TourPart[] {
+    const out: TourPart[] = [];
+    for (const o of this.floors?.children ?? []) {
+      if (o.userData.kind === 'room') out.push({ kind: 'floor', id: o.userData.id as string, roomId: o.userData.id as string, obj: o });
+      else if (o.name === 'slab') out.push({ kind: 'slab', id: 'slab', roomId: null, obj: o });
+    }
+    for (const o of this.walls?.children ?? []) {
+      if (o.userData.wall) out.push({ kind: 'wall', id: String(o.userData.index), roomId: null, obj: o });
+    }
+    for (const [id, e] of this.furniture) out.push({ kind: 'furniture', id, roomId: e.item.roomId ?? null, obj: e.obj });
+    for (const [id, e] of this.fixtureEntries) out.push({ kind: 'fixture', id, roomId: e.view.fixture.roomId ?? null, obj: e.view.group });
+    return out;
   }
 
   /** The outline currently drawn. Tests only. */

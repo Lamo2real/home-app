@@ -1,0 +1,404 @@
+/**
+ * The home tour in the engine (docs/TOUR.md "Engine API (CONTRACT v1.17)", "Performance"): the wall rise, which parts
+ * are real or blueprint at each shot, where the camera lands, end() putting everything back, and no frames while a
+ * shot is still. jsdom has no WebGL: a renderer that records what it is asked to draw stands in.
+ */
+import * as THREE from 'three';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import { BP, gridFade, gridSegments, GRID_REACH, isBlueprint, ringProfile } from '../src/engine/blueprint';
+import { roomWalls, tourRooms } from '../src/lib/tour';
+import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
+import { DEMO_BUILDING } from '../src/providers/demo';
+
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+const renders: Render[] = [];
+const compiles: THREE.Object3D[] = [];
+
+vi.mock('three', async (importOriginal) => {
+  const real = await importOriginal<typeof import('three')>();
+  class FakeRenderer {
+    domElement = document.createElement('canvas');
+    shadowMap = { enabled: false, type: real.PCFShadowMap as number, autoUpdate: true, needsUpdate: false };
+    outputColorSpace = '';
+    toneMapping = 0;
+    toneMappingExposure = 1;
+    private pr = 1;
+    setPixelRatio(p: number) { this.pr = p; }
+    getPixelRatio() { return this.pr; }
+    setClearColor() {}
+    setSize() {}
+    dispose() {}
+    compile(scene: THREE.Object3D) { compiles.push(scene); }
+    compileAsync() { return Promise.resolve(); }
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+      renders.push({ scene, camera });
+      this.shadowMap.needsUpdate = false;
+    }
+  }
+  return { ...real, WebGLRenderer: FakeRenderer };
+});
+
+const { createHouse } = await import('../src/engine');
+type House = Awaited<ReturnType<typeof createHouse>>;
+
+// ---------- time and frames under the test's control ----------
+
+let now = 1000;
+let rafQueue: FrameRequestCallback[] = [];
+/** One frame, `ms` after the last one. */
+function frame(ms = 16) {
+  now += ms;
+  const q = rafQueue;
+  rafQueue = [];
+  for (const cb of q) cb(now);
+}
+/** Frames every 16 ms until nothing more is booked (or a limit). */
+function settle(limit = 1000) {
+  for (let i = 0; i < limit && rafQueue.length; i++) frame();
+}
+
+const W = 1512, H = 982;
+const INSETS = { top: 120, right: 440, bottom: 120, left: 440 };
+
+beforeAll(() => {
+  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: '' };
+  HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+});
+
+let reduce = false;
+beforeEach(() => {
+  renders.length = 0;
+  compiles.length = 0;
+  rafQueue = [];
+  reduce = false;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
+  vi.stubGlobal('cancelAnimationFrame', () => { rafQueue = []; });
+  // The canvas has a size at once, as in a browser.
+  vi.stubGlobal('ResizeObserver', class { constructor(private cb: () => void) {} observe() { this.cb(); } disconnect() {} });
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {},
+  }));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const layout = demo as unknown as HomeLayout;
+
+async function house(l: HomeLayout = layout, startView?: 'home' | 'building') {
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'clientWidth', { value: W });
+  Object.defineProperty(el, 'clientHeight', { value: H });
+  const h = await createHouse(el, { layout: l, timeOfDay: 'night', startView });
+  settle();
+  const events: TourEvent[] = [];
+  h.on('tour', (e) => events.push(e));
+  return { h, events };
+}
+
+const scene = () => renders.at(-1)!.scene;
+const camera = () => renders.at(-1)!.camera;
+const target = (cam: THREE.PerspectiveCamera) => cam.getWorldDirection(new THREE.Vector3());
+
+/** Every mesh the look changes in a part (not the shadow stand-ins, not the overlays). */
+function meshes(o: THREE.Object3D) {
+  const out: THREE.Mesh[] = [];
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (m.isMesh && !c.userData.shadowOnly && !c.userData.bpOwn && !c.userData.decor && c.userData.kind !== 'window') out.push(m);
+  });
+  return out;
+}
+const allBlueprint = (o: THREE.Object3D) => meshes(o).every((m) => isBlueprint(m.material));
+const allReal = (o: THREE.Object3D) => meshes(o).every((m) => !isBlueprint(m.material));
+const floor = (id: string) => scene().getObjectByName(`floor:${id}`)!;
+const walls = () => scene().getObjectByName('walls')!.children.filter((w) => w.userData.wall);
+const wallAt = (i: number) => walls().find((w) => w.userData.index === i)!;
+const furnitureOf = (roomId: string) => layout.furniture.filter((f) => f.roomId === roomId).map((f) => scene().getObjectByName(`furniture:${f.id}`)!);
+
+/** Shows a shot and runs it to its end; returns the frames it took. */
+function run(h: House, shot: TourShot, opts?: { instant?: boolean }) {
+  const before = h.frames;
+  h.tour.show(shot, opts);
+  settle();
+  return h.frames - before;
+}
+
+describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole home")', () => {
+  const home = { minX: 0, maxX: 10, minZ: 0, maxZ: 8 };
+  it('1 m cells, a stronger line every 5 m, fading to nothing 12 m from the home', () => {
+    expect(gridFade(0)).toBe(1);
+    expect(gridFade(GRID_REACH)).toBe(0);
+    expect(gridFade(6)).toBeCloseTo(0.5);
+    const { positions, colors } = gridSegments(home, -0.3);
+    expect(colors.length).toBe((positions.length / 3) * 4);
+    // Every point on whole metres, at the grid's height.
+    for (let i = 0; i < positions.length; i += 3) {
+      expect(Number.isInteger(positions[i]!)).toBe(true);
+      expect(positions[i + 1]).toBeCloseTo(-0.3);
+      expect(Number.isInteger(positions[i + 2]!)).toBe(true);
+    }
+    // Under the home: a major line (x = 5) is brighter than a minor one (x = 3); far away: nothing.
+    const at = (x: number, z: number) => {
+      for (let i = 0; i < positions.length; i += 3) if (positions[i] === x && positions[i + 2] === z) return colors[(i / 3) * 4 + 3]!;
+      return 0;
+    };
+    expect(at(5, 4)).toBeGreaterThan(at(3, 4) * 1.5);
+    expect(at(10 + GRID_REACH, 4)).toBe(0);
+    expect(at(10 + 6, 4)).toBeLessThan(at(10, 4));
+  });
+
+  it('the ring is a soft band at its radius, no hard edge', () => {
+    expect(ringProfile(5, 5)).toBeGreaterThan(ringProfile(5.3, 5) * 2);
+    expect(ringProfile(3, 5)).toBeLessThan(0.01);
+    expect(ringProfile(7, 5)).toBeLessThan(0.01);
+    expect(BP.fill).toBe('#1e6bff');
+  });
+});
+
+describe('house.tour (CONTRACT v1.17)', () => {
+  it('start: compiles the blueprint once, turns the controls off, walking and building off; nothing changes look yet', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    settle();
+    expect(h.tour.running).toBe(true);
+    expect(compiles).toHaveLength(1);
+    // Compiled with the blueprint and the ring in the scene, then put back: still the real home.
+    expect(allReal(floor('living'))).toBe(true);
+    expect(h.walk('living')).toBe(false);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('plan: straight above, walls at 2 cm, everything blueprint and the lamps hidden', async () => {
+    const { h, events } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    expect(events[0]).toEqual({ shot: { kind: 'plan' }, phase: 'moving', progress: 0 });
+    expect(events.at(-1)).toEqual({ shot: { kind: 'plan' }, phase: 'still', progress: 1 });
+    const cam = camera();
+    expect(target(cam).y).toBeLessThan(-0.999); // looking straight down
+    for (const w of walls()) {
+      const height = layout.walls[w.userData.index as number]!.height ?? 2.5;
+      expect(w.scale.y * height).toBeCloseTo(PLAN_WALL, 5);
+      expect(allBlueprint(w)).toBe(true);
+    }
+    for (const r of tourRooms(layout)) expect(allBlueprint(floor(r.id))).toBe(true);
+    for (const f of furnitureOf('living')) expect(allBlueprint(f)).toBe(true);
+    // Lamps: no mesh drawn on the plan, but their lights stay (a change in lights would rebuild every shader).
+    let lights = 0;
+    scene().traverse((o) => {
+      if ((o as THREE.Light).isLight && o.parent?.userData.kind === 'fixture') lights++;
+      if (o.parent?.userData.kind === 'fixture' && (o as THREE.Mesh).isMesh && !o.userData.shadowOnly) expect(o.visible).toBe(false);
+    });
+    expect(lights).toBeGreaterThan(0);
+    // The ground grid is there; the ring is not.
+    expect(scene().getObjectByName('ground-grid')!.visible).toBe(true);
+    expect(scene().getObjectByName('tour-ring')?.visible ?? false).toBe(false);
+    h.dispose();
+  });
+
+  it('rise: progress runs from 0 to 1 while the walls grow from 2 cm and the camera tilts', async () => {
+    const { h, events } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    events.length = 0;
+    h.tour.show({ kind: 'rise' });
+    const heights: number[] = [];
+    const inner = walls().find((w) => !w.userData.exterior)!;
+    for (let t = 0; t < TOUR_MS.rise + 200; t += 100) { frame(100); heights.push(inner.scale.y); }
+    settle();
+    const rise = events.filter((e) => e.shot.kind === 'rise');
+    expect(rise[0]).toMatchObject({ phase: 'moving', progress: 0 });
+    expect(rise.at(-1)).toMatchObject({ phase: 'still', progress: 1 });
+    const p = rise.map((e) => e.progress);
+    for (let i = 1; i < p.length; i++) expect(p[i]).toBeGreaterThanOrEqual(p[i - 1]!);
+    expect(p.some((x) => x > 0.3 && x < 0.7)).toBe(true);
+    // The inner wall grew steadily to full height.
+    expect(heights[0]).toBeLessThan(0.05);
+    expect(heights.at(-1)).toBeCloseTo(1);
+    for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]! - 1e-9);
+    // Now a 3/4 view: looking down at an angle, the lamps back (still blueprint).
+    expect(target(camera()).y).toBeGreaterThan(-0.9);
+    const lamp = scene().getObjectByName('walls')!.parent!.children.find((c) => c.userData.kind === 'fixture')!;
+    expect(meshes(lamp).some((m) => m.visible && isBlueprint(m.material))).toBe(true);
+    h.dispose();
+  });
+
+  it('room: flies in, then that room (floor, furniture, lamps, its walls) fills in; the rest stays blueprint', async () => {
+    const { h, events } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    events.length = 0;
+    const shot: TourShot = { kind: 'room', roomId: 'living' };
+    h.tour.show(shot);
+    frame(TOUR_MS.room / 2);
+    // Mid-flight: still blueprint (it fills in after landing).
+    expect(allBlueprint(floor('living'))).toBe(true);
+    frame(TOUR_MS.room / 2 + TOUR_MS.fill / 2);
+    // Filling: real materials under a fading blue overlay.
+    expect(events.at(-1)).toMatchObject({ phase: 'filling' });
+    expect(allReal(floor('living'))).toBe(true);
+    const overlay = floor('living').children.find((c) => c.name === 'bp-glow')!;
+    expect(overlay.visible).toBe(true);
+    settle();
+    expect(events.at(-1)).toEqual({ shot, phase: 'still', progress: 1 });
+    expect(overlay.visible).toBe(false);
+    const mine = new Set(roomWalls(layout, 'living').map((w) => w.index));
+    expect(mine.size).toBeGreaterThan(1);
+    for (const w of walls()) expect(mine.has(w.userData.index as number) ? allReal(w) : allBlueprint(w)).toBe(true);
+    for (const f of furnitureOf('living')) expect(allReal(f)).toBe(true);
+    for (const f of furnitureOf('bedroom')) expect(allBlueprint(f)).toBe(true);
+    expect(allBlueprint(floor('kitchen'))).toBe(true);
+    // Lamps of the room are real; another room's lamps are blueprint.
+    const lamps = scene().getObjectByName('layout')!.children.filter((c) => c.userData.kind === 'fixture');
+    const roomOf = (id: string) => layout.fixtures.find((f) => f.id === id)!.roomId;
+    for (const l of lamps) expect(roomOf(l.userData.id as string) === 'living' ? allReal(l) : allBlueprint(l)).toBe(true);
+
+    // The camera landed where viewOf says: the room's middle, framed in the free space.
+    const v = h.tour.viewOf(shot)!;
+    expect(camera().position.distanceTo(v.pos)).toBeLessThan(1e-6);
+    const room = layout.rooms.find((r) => r.id === 'living')!;
+    const xs = room.polygon.map((p) => p[0]), zs = room.polygon.map((p) => p[1]);
+    expect(v.target.x).toBeCloseTo((Math.min(...xs) + Math.max(...xs)) / 2);
+    expect(v.target.z).toBeCloseTo((Math.min(...zs) + Math.max(...zs)) / 2);
+    expect(target(camera()).angleTo(v.target.clone().sub(v.pos))).toBeLessThan(1e-6);
+
+    // The next room: the living room goes back to blueprint (except a wall the two share).
+    run(h, { kind: 'room', roomId: 'kitchen' });
+    expect(allBlueprint(floor('living'))).toBe(true);
+    expect(allReal(floor('kitchen'))).toBe(true);
+    const kitchen = new Set(roomWalls(layout, 'kitchen').map((w) => w.index));
+    for (const i of mine) expect(kitchen.has(i) ? allReal(wallAt(i)) : allBlueprint(wallAt(i))).toBe(true);
+    h.dispose();
+  });
+
+  it('whole: flies out to the whole home, every part real, the ring on', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    run(h, { kind: 'room', roomId: 'bedroom' });
+    run(h, { kind: 'whole' });
+    const v = h.tour.viewOf({ kind: 'whole' })!;
+    expect(camera().position.distanceTo(v.pos)).toBeLessThan(1e-6);
+    for (const r of tourRooms(layout)) expect(allReal(floor(r.id))).toBe(true);
+    for (const w of walls()) expect(allReal(w)).toBe(true);
+    const ring = scene().getObjectByName('tour-ring') as THREE.Mesh;
+    expect(ring.visible).toBe(true);
+    expect((ring.material as THREE.MeshBasicMaterial).opacity).toBe(1);
+    h.dispose();
+  });
+
+  it('end: the camera, the walls and the look come back exactly as before; focusRoom meanwhile goes there', async () => {
+    const { h } = await house();
+    h.focusRoom('office');
+    settle();
+    const pos = camera().position.clone();
+    const dir = target(camera());
+    const scales = walls().map((w) => w.scale.y);
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    run(h, { kind: 'rise' });
+    run(h, { kind: 'room', roomId: 'living' });
+    expect(camera().position.distanceTo(pos)).toBeGreaterThan(0.5);
+    h.tour.end();
+    settle();
+    expect(h.tour.running).toBe(false);
+    expect(camera().position.distanceTo(pos)).toBeLessThan(1e-6);
+    expect(target(camera()).angleTo(dir)).toBeLessThan(1e-4);
+    expect(walls().map((w) => w.scale.y)).toEqual(scales);
+    expect(camera().view?.enabled ?? false).toBe(false);
+    let bp = 0;
+    scene().traverseVisible((o) => { if (isBlueprint((o as THREE.Mesh).material)) bp++; });
+    expect(bp).toBe(0);
+    expect(scene().getObjectByName('tour-ring')!.visible).toBe(false);
+    expect(h.walk('living')).toBe(true);
+    h.leaveWalk();
+    settle();
+
+    // A room focused during the tour is where the camera goes when it ends.
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    const during = camera().position.clone();
+    h.focusRoom('kitchen');
+    settle();
+    expect(camera().position.distanceTo(during)).toBeLessThan(1e-9);
+    h.tour.end();
+    settle();
+    expect(camera().position.distanceTo(pos)).toBeGreaterThan(0.5);
+    h.dispose();
+  });
+
+  it('hides the building while it runs and brings it back after', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'building');
+    expect(h.view).toBe('building');
+    const building = () => { let b: THREE.Object3D | undefined; scene().traverse((o) => { if (o.getObjectByName('roof') && o.parent === scene()) b = o; }); return b!; };
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    expect(scene().getObjectByName('layout')!.parent!.visible).toBe(true);
+    expect(building().visible).toBe(false);
+    h.goInside('living');
+    expect(h.view).toBe('building');
+    h.tour.end();
+    settle();
+    expect(h.view).toBe('building');
+    expect(building().visible).toBe(true);
+    h.dispose();
+  });
+
+  it('draws nothing once a shot is still', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    for (const shot of [{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'dining' }, { kind: 'whole' }] as TourShot[]) {
+      const took = run(h, shot);
+      expect(took).toBeGreaterThan(10);
+      expect(h.drawing).toBe(false);
+      const still = h.frames;
+      for (let i = 0; i < 20; i++) frame(500);
+      expect(h.frames).toBe(still);
+      // A lamp changing in a blueprint room still draws only its own fade.
+    }
+    h.dispose();
+  });
+
+  it('Reduce motion: every shot is an instant cut, one frame each', async () => {
+    reduce = true;
+    const { h, events } = await house();
+    h.tour.start(INSETS);
+    settle();
+    for (const shot of [{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'living' }, { kind: 'room', roomId: 'bath' }, { kind: 'whole' }] as TourShot[]) {
+      events.length = 0;
+      expect(run(h, shot)).toBe(1);
+      expect(events).toEqual([{ shot, phase: 'still', progress: 1 }]);
+      expect(camera().position.distanceTo(h.tour.viewOf(shot)!.pos)).toBeLessThan(1e-6);
+    }
+    for (const r of tourRooms(layout)) expect(allReal(floor(r.id))).toBe(true);
+    // An instant shot without Reduce motion is one frame too.
+    reduce = false;
+    expect(run(h, { kind: 'plan' }, { instant: true })).toBe(1);
+    expect(allBlueprint(floor('living'))).toBe(true);
+    h.dispose();
+  });
+
+  it('a layout edit during the tour takes the shot look at once', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    run(h, { kind: 'room', roomId: 'living' }, { instant: true });
+    const next: HomeLayout = { ...layout, rooms: layout.rooms.map((r) => (r.id === 'kitchen' ? { ...r, name: 'Cook' } : r)) };
+    h.setLayout(next);
+    settle();
+    expect(allReal(floor('living'))).toBe(true);
+    expect(allBlueprint(floor('kitchen'))).toBe(true);
+    h.tour.end();
+    h.dispose();
+  });
+});

@@ -809,3 +809,37 @@ one person sending another a sign-in link that would put the other's bridge into
 
 **Email.** A Cognito custom-message trigger writes the invite and the forgotten-password email. The invite links to
 `<app>/?invite=1#email=<address>`; the password is never in a link.
+
+## v1.17 (2026-12-18) — the home tour
+
+Spec: `docs/TOUR.md` ("Engine API (CONTRACT v1.17)", "Performance"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged). Engine (§6), added; the shot types and times are in `web/src/lib/tour-shots.ts`:
+
+```ts
+type TourShot =
+  | { kind: 'plan' }                          // straight above, walls at 2 cm, all blueprint, lamps not drawn
+  | { kind: 'rise' }                          // walls grow from 2 cm and the camera tilts to the 3/4 view (2.4 s)
+  | { kind: 'room'; roomId: string }          // fly to the room (2.0 s), then its parts fill in (0.8 s)
+  | { kind: 'whole' };                        // fly out (2.4 s), the rest fills in (0.8 s), the ring shows
+house.tour.start(insets: { top: number; right: number; bottom: number; left: number }): void; // CSS px the HUD and card cover
+house.tour.show(shot: TourShot, opts?: { instant?: boolean }): void;
+house.tour.end(): void;                       // back to the camera, view and look from before start()
+readonly house.tour.running: boolean;
+readonly house.tour.shot: TourShot | null;
+house.tour.viewOf(shot): { pos, target } | null;  // where a shot's camera lands, for the canvas and insets now
+house.on('tour', ({ shot, phase: 'moving' | 'filling' | 'still', progress }) => {});
+// every frame of a move or a fill, once when still; progress 0..1, eased while moving, linear while filling, 1 when still
+house.on('anchors', …)  // while the tour runs, also 'tour:nw' | 'tour:ne' | 'tour:se' | 'tour:sw': the corners of the
+                        // home's box on the plan (lib/tour.ts homeBox) at floor level, for the dimension lines
+```
+
+Rules: while the tour runs the orbit controls are off and taps on the canvas do nothing, the building is hidden,
+`walk()` returns false, `setEditMode` and `focusRoom` (and `resetView`) only record what to do when it ends,
+`goInside` and `showBuilding` do nothing, and the canvas is cleared to opaque `--bg` navy. start() leaves a walk and
+a drag, builds the edge lines and compiles the blueprint shaders (`renderer.compile`); start() again only takes new
+insets. The projection's middle moves to the middle of the free space (`setViewOffset`). A room's parts are its floor,
+its furniture and lamps (`roomId`) and its walls (`roomWalls`, lib/tour.ts); parts real before a shot and not after
+go back to blueprint in the first 0.5 s of the move. Blueprint parts swap their meshes' material only; no light is
+ever hidden or added. One shadow pass when a shot is still, none while moving. Reduce motion, or `instant`, makes a
+shot one frame and one 'still' event. The engine draws 0 frames once a shot is still. Home also gets the ground grid
+(1 m cells, 5 m major lines, fading out 12 m from the home), hidden in the building view and while walking.

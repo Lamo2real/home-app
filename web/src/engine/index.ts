@@ -1,7 +1,8 @@
 /**
  * The 3D home (CONTRACT.md §6 Engine API): renderer, lights, the sky in both modes (docs/LIVE-SUN.md), lamp fades,
  * camera flights and framing, the building around the home (docs/BUILDING.md), walking inside a room
- * (docs/WALK.md), picking, dragging and taps. Drawn on demand only.
+ * (docs/WALK.md), picking, dragging and taps, the ground grid and the home tour's shots in the blueprint look
+ * (docs/TOUR.md "Engine API (CONTRACT v1.17)"). Drawn on demand only.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -11,16 +12,23 @@ import { clampPitch, edgeLook, keysInput, lockedLook, walkRoomAt, startSpot, ste
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
-import { SHADOW_LAYER, buildCeiling, disposeObject } from './build';
+import { homeBox, roomWalls, tourRooms } from '../lib/tour';
+import {
+  easeInOut as tourEase, eventProgress, fillGlow, roomAzimuth, shotLevel, shotTime, unfillGlow, wallScale, approach,
+  type TourEvent, type TourInsets, type TourPhase, type TourShot,
+} from '../lib/tour-shots';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
+import { buildGroundGrid, buildRing, lookOf, partEdges, setGlow, setGlowStrength, setLook, type Look } from './blueprint';
 import { BuildingView } from './building';
-import { BASE_FOV, boxCorners, fitDistance, roomBox, viewFor, type CameraView } from './camera-fit';
-import { LayoutView, type EngineRef } from './layout-view';
+import { BASE_FOV, boxCorners, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WindowViewLayer } from './window-views';
 
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
 export type { GroundPhoto } from '../lib/aerial';
+export type { TourEvent, TourInsets, TourPhase, TourShot } from '../lib/tour-shots';
 
 export type Quality = 'high' | 'low';
 /** The whole building around the home, or the home itself (docs/BUILDING.md). */
@@ -53,6 +61,30 @@ export type EngineEvents = {
    * lock was just asked for and has not come yet (docs/WALK.md "Moving").
    */
   walkmouse: WalkMouse;
+  /**
+   * The home tour (CONTRACT v1.17): each frame of a move or a fill-in, and once when a shot is still. `progress` runs
+   * 0..1 through the part named by `phase` (eased while moving, linear while filling; 1 when still).
+   */
+  tour: TourEvent;
+};
+
+/** The home tour's camera and look (docs/TOUR.md "Engine API (CONTRACT v1.17)"). The UI drives it shot by shot. */
+export type TourControl = {
+  /**
+   * Starts the tour: the controls go off, the building hides, walking and arranging stop, and the blueprint shaders are
+   * compiled. `insets` is the space the HUD and card cover (CSS px); the home is framed in the rest. Called again
+   * while it runs, it only takes new insets and frames the shot again.
+   */
+  start(insets: TourInsets): void;
+  /** Moves to a shot (instant: one frame; so is every shot when Reduce motion is on). Nothing before start(). */
+  show(shot: TourShot, opts?: { instant?: boolean }): void;
+  /** Back to the camera, view and look from before start(), and to a room focusRoom named meanwhile. */
+  end(): void;
+  readonly running: boolean;
+  /** The shot asked for last; null before the first. */
+  readonly shot: TourShot | null;
+  /** Where a shot's camera lands for the canvas and insets as they are now; null for a room with no shape. */
+  viewOf(shot: TourShot): CameraView | null;
 };
 export type WalkMouse = { locked: boolean; supported: boolean; asking: boolean };
 type Handler<K extends keyof EngineEvents> = (e: EngineEvents[K]) => void;
@@ -124,6 +156,8 @@ export type House = {
   readonly view: View;
   /** Tests only: stand at a plan point (out of anything in the way), facing yaw, looking pitch. */
   placeForTests(pos: [number, number], yaw: number, pitch: number): void;
+  /** The home tour (CONTRACT v1.17). */
+  readonly tour: TourControl;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
@@ -167,7 +201,17 @@ export function pixelRatioFor(devicePixelRatio: number, quality: Quality): numbe
 }
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeInOut = tourEase;
+/** The plan is seen from straight above; a hair off it, so the camera's up stays the plan's up (-z). */
+const PLAN_POLAR = 0.002;
+/** How steeply the tour looks down into a room. */
+const ROOM_POLAR = 0.76;
+/** A small room is framed as if it were at least this wide, so a bathroom does not fill the screen. */
+const ROOM_MIN_SPAN = 4.6;
+/** Space kept clear between the framed home and the tour's HUD and card, px. */
+const TOUR_MARGIN = 24;
+/** `--bg` in app.css: the tour's background. */
+const TOUR_BG = '#05080f';
 /** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"). */
 const FLY_IN_MS = 1200;
 
@@ -233,6 +277,9 @@ export async function createHouse(
   // No depth: the views out of the windows reach below it.
   (ground.material as THREE.ShadowMaterial).depthWrite = false;
   scene.add(ground);
+  /** The ground grid (docs/TOUR.md "The grid backdrop"), rebuilt when the home's footprint changes. */
+  let groundGrid: THREE.LineSegments | null = null;
+  let gridKey = '';
 
   const world = new THREE.Group();
   scene.add(world);
@@ -276,7 +323,9 @@ export async function createHouse(
     raf = 0;
     let more = false;
 
-    if (poseTween) {
+    if (tourRun) {
+      if (tourFrame(now)) more = true;
+    } else if (poseTween) {
       const k = Math.min(1, (now - poseTween.t0) / poseTween.dur);
       const e = easeInOut(k);
       camera.position.lerpVectors(poseTween.p0, poseTween.p1, e);
@@ -292,13 +341,8 @@ export async function createHouse(
         const e = easeInOut(k);
         controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         const o = cameraTween.orbit;
-        if (o) {
-          // Distance in proportion (a long way out shrinks smoothly), angles the short way round.
-          orbitAt.radius = o.s0.radius * Math.pow(o.s1.radius / o.s0.radius, e);
-          orbitAt.phi = o.s0.phi + (o.s1.phi - o.s0.phi) * e;
-          orbitAt.theta = o.s0.theta + Math.atan2(Math.sin(o.s1.theta - o.s0.theta), Math.cos(o.s1.theta - o.s0.theta)) * e;
-          camera.position.setFromSpherical(orbitAt).add(controls.target);
-        } else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
+        if (o) orbitTo(o.s0, o.s1, e);
+        else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
         if (k >= 1) cameraTween = null; else more = true;
         anchorsDirty = true;
       }
@@ -328,6 +372,14 @@ export async function createHouse(
     emit('frame', { count: frames });
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     if (more) requestRender();
+  }
+
+  /** The camera swung round the target: distance in proportion (a long way out shrinks smoothly), angles the short way. */
+  function orbitTo(s0: THREE.Spherical, s1: THREE.Spherical, e: number) {
+    orbitAt.radius = s0.radius * Math.pow(s1.radius / s0.radius, e);
+    orbitAt.phi = s0.phi + (s1.phi - s0.phi) * e;
+    orbitAt.theta = s0.theta + Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)) * e;
+    camera.position.setFromSpherical(orbitAt).add(controls.target);
   }
 
   controls.addEventListener('change', () => { anchorsDirty = true; requestRender(); });
@@ -363,7 +415,8 @@ export async function createHouse(
     const rebuilt = syncBuilding(next);
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
-    if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); }
+    if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
+    if (tourRun && r.changed) retouchTour(r.structure);
     if (walkState && r.changed) {
       // The plan changed under your feet (another device, undo; a floor lamp moved): stay put, out of anything new.
       walkState.world = walkWorld(model.layout);
@@ -400,9 +453,12 @@ export async function createHouse(
     for (const p of [v.pool, ...v.glows]) {
       const weight = (p.userData.glow as number | undefined) ?? 1;
       (p.material as THREE.MeshBasicMaterial).color.copy(color).multiplyScalar(intensity * 0.42 * weight * currentSky.lampGain);
-      p.visible = intensity > 0.002 && weight > 0;
+      // A lamp in the tour's blueprint look shows no glow (docs/TOUR.md "01 … R, one room").
+      p.visible = intensity > 0.002 && weight > 0 && lookOfGroup(v.group) === 'real';
     }
   }
+
+  const lookOfGroup = (o: THREE.Object3D): Look => (o.userData.bpLook as Look | undefined) ?? 'real';
 
   let currentSky: ResolvedSky = presetSky(opts.timeOfDay ?? 'night');
   let skyMode: SkyMode = 'preset';
@@ -548,15 +604,16 @@ export async function createHouse(
     return viewFor(camera.aspect, new THREE.Vector3(box.x, 0, box.z), box.span + 1.2, polar, azimuth);
   }
 
-  function focusRoom(roomId: string | null) {
-    // Walking: only where the camera goes back to when you leave.
+  function focusRoom(roomId: string | null, dur = 750) {
+    // The tour, or walking: only where the camera goes back to when it ends.
+    if (tourRun) { tourRun.back = roomId; return; }
     if (walkState) { walkState.back = roomId; return; }
     // The whole building shows: a room is a reason to go inside; no room keeps the building.
     if (view === 'building') { if (roomId) goInside(roomId); return; }
-    if (!roomId) { flyTo(homeView()); return; }
+    if (!roomId) { flyTo(homeView(), dur); return; }
     const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     const v = roomView(roomId, Math.min(0.95, Math.max(0.6, sph.phi)), sph.theta);
-    if (v) flyTo(v);
+    if (v) flyTo(v, dur);
   }
 
   // ---------- the building around the home (docs/BUILDING.md) ----------
@@ -591,6 +648,25 @@ export async function createHouse(
     const whole = !!building && s >= 0.999;
     world.visible = !whole;
     ground.visible = !whole;
+    updateGrid();
+  }
+
+  /** The ground grid shows under the home, fades out with the fly-out to the building, and hides while walking. */
+  function updateGrid() {
+    if (!groundGrid) return;
+    groundGrid.visible = !walkState && fade < 0.999;
+    (groundGrid.material as THREE.LineBasicMaterial).opacity = 1 - fade;
+  }
+
+  function rebuildGrid() {
+    const b = model.bounds;
+    const key = [b.min.x, b.max.x, b.min.z, b.max.z, ground.position.y].map((n) => n.toFixed(2)).join(',');
+    if (key === gridKey && groundGrid) return;
+    gridKey = key;
+    if (groundGrid) { scene.remove(groundGrid); disposeObject(groundGrid); }
+    groundGrid = buildGroundGrid({ minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }, ground.position.y + 0.004);
+    scene.add(groundGrid);
+    updateGrid();
   }
 
   /**
@@ -649,7 +725,7 @@ export async function createHouse(
     }
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
-    if (!first && !had && next.building && !walkState && !editMode) {
+    if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
       fadeTween = null;
       setView('building');
       if (framed) jumpTo(buildingCamera());
@@ -659,13 +735,13 @@ export async function createHouse(
       setView('home');
       if (framed && out) jumpTo(homeView());
     }
-    applyFade(view === 'building' && !fadeTween ? 1 : fade);
+    applyFade(tourRun ? 0 : view === 'building' && !fadeTween ? 1 : fade);
     anchorsDirty = true;
     return true;
   }
 
   function goInside(roomId?: string, instant = false) {
-    if (view !== 'building' || !building) return;
+    if (view !== 'building' || !building || tourRun) return;
     setView('home');
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
@@ -674,7 +750,7 @@ export async function createHouse(
   }
 
   function showBuilding() {
-    if (view === 'building' || !building || walkState || editMode) return;
+    if (view === 'building' || !building || walkState || editMode || tourRun) return;
     setView('building');
     building.root.visible = true;
     fadeTo(1);
@@ -747,7 +823,7 @@ export async function createHouse(
   }
 
   function walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean {
-    if (editMode || dragging || disposed || view === 'building') return false;
+    if (editMode || dragging || disposed || view === 'building' || tourRun) return false;
     const w = walkWorld(model.layout);
     if (!w.segs.length) return false;
     const s = startSpot(w, roomId, at ? floorAt(at.clientX, at.clientY) : null);
@@ -756,6 +832,7 @@ export async function createHouse(
     walkState = { world: w, pos: s.pos, yaw: s.yaw, pitch: -0.06, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
     fullWalls();
+    updateGrid();
     windowViews.setShown(true);
     if (ceiling) ceiling.visible = true;
     model.shadowRoof = true;
@@ -775,6 +852,7 @@ export async function createHouse(
     const ws = walkState;
     if (!ws) return;
     walkState = null;
+    updateGrid();
     lockPress = null;
     freeMouse();
     emitMouse();
@@ -1049,7 +1127,17 @@ export async function createHouse(
       const box = roomBox(r.polygon);
       out[`room:${r.id}`] = project(new THREE.Vector3(box.x, 0.05, box.z));
     }
-    if (view === 'building' && building) out['building:home'] = project(building.facadeToward(camera.position));
+    if (view === 'building' && building && !tourRun) out['building:home'] = project(building.facadeToward(camera.position));
+    // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
+    if (tourRun) {
+      const hb = homeBox(model.layout);
+      if (hb.width > 0 || hb.depth > 0) {
+        out['tour:nw'] = project(new THREE.Vector3(hb.minX, 0, hb.minZ));
+        out['tour:ne'] = project(new THREE.Vector3(hb.maxX, 0, hb.minZ));
+        out['tour:se'] = project(new THREE.Vector3(hb.maxX, 0, hb.maxZ));
+        out['tour:sw'] = project(new THREE.Vector3(hb.minX, 0, hb.maxZ));
+      }
+    }
     return out;
   }
 
@@ -1180,6 +1268,8 @@ export async function createHouse(
   // Capture phase: on the canvas itself this runs before OrbitControls' own listener, so a press
   // on furniture can switch orbiting off before the controls start a rotate.
   const onDown = (e: PointerEvent) => {
+    // The tour: the view is not turned or tapped by hand (its own layer takes swipes).
+    if (tourRun) return;
     if (walkState) {
       // A press on the view takes the keyboard back from a button on top (the "?", say), so Enter and W A S D
       // then work in the room instead of pressing that button again.
@@ -1265,6 +1355,7 @@ export async function createHouse(
     else emit('select', { kind: 'window', id: hit.id });
   }
   const onUp = (e: PointerEvent) => {
+    if (tourRun) { down = null; return; }
     const lp = lockPress;
     if (lp && e.pointerId === lp.pointerId) {
       lockPress = null;
@@ -1329,6 +1420,446 @@ export async function createHouse(
   canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('pointerleave', onLeave);
 
+  // ---------- the home tour (docs/TOUR.md "Engine API (CONTRACT v1.17)") ----------
+  // The UI asks for shots; the engine moves the camera, raises or lowers the walls and turns parts from blueprint to
+  // real. It draws only while a shot moves or fills (and while the dollhouse cut settles): 0 frames while it is read.
+
+  type TourRun = {
+    insets: TourInsets;
+    saved: { pos: THREE.Vector3; target: THREE.Vector3; fade: number; controls: boolean; ground: boolean; fov: number };
+    /** focusRoom while the tour runs: where the camera goes when it ends (left out: nowhere new). */
+    back?: string | null;
+    /** setEditMode while the tour runs, applied when it ends. */
+    edit?: boolean;
+    shot: TourShot | null;
+    t0: number;
+    instant: boolean;
+    settled: boolean;
+    cam: { s0: THREE.Spherical; s1: THREE.Spherical; t0v: THREE.Vector3; t1v: THREE.Vector3 } | null;
+    /** How tall the walls stand: 0 the plan's 2 cm, 1 full (before the cut). */
+    level0: number; level1: number; level: number;
+    /** The rooms that are real once the shot is still ('all' on the whole home), and their walls. */
+    real: 'all' | Set<string>;
+    realWalls: Set<number> | null;
+    /** On a room shot: that room's walls and which way is out of it, so the walls between you and it are cut too. */
+    roomCut: Map<number, [number, number]>;
+    /** Parts that fill in after landing, and parts going back to blueprint at the start of the move. */
+    filling: TourPart[]; unfilling: TourPart[]; fillStarted: boolean;
+    ring0: number; ring1: number;
+    /** Each wall's dollhouse cut as it eases (1 whole, 0.4 cut). */
+    cut: WeakMap<THREE.Object3D, number>;
+    lampsShown: boolean;
+    last: number;
+    phase: TourPhase | null;
+  };
+  let tourRun: TourRun | null = null;
+  let ring: THREE.Mesh | null = null;
+  let ringKey = '';
+
+  /** The low quality path outlines walls and floors only (docs/TOUR.md "Performance"). */
+  const edgesFor = (p: TourPart) => quality === 'high' || p.kind === 'wall' || p.kind === 'floor';
+
+  function wallsOf(real: 'all' | Set<string>): Set<number> | null {
+    if (real === 'all') return null;
+    const out = new Set<number>();
+    for (const id of real) for (const w of roomWalls(model.layout, id)) out.add(w.index);
+    return out;
+  }
+
+  function isRealPart(p: TourPart, real: 'all' | Set<string>, walls: Set<number> | null): boolean {
+    if (real === 'all') return true;
+    if (p.kind === 'slab') return false;
+    if (p.kind === 'wall') return !!walls?.has(Number(p.id));
+    return !!p.roomId && real.has(p.roomId);
+  }
+
+  /** The look a part has once the current shot is still (lamps hide while the walls are down). */
+  function lookFor(r: TourRun, p: TourPart): Look {
+    if (p.kind === 'fixture' && !r.lampsShown) return 'hidden';
+    return isRealPart(p, r.real, r.realWalls) ? 'real' : 'blueprint';
+  }
+
+  function applyPartLook(p: TourPart, look: Look) {
+    if (!setLook(p, look, edgesFor(p)) || p.kind !== 'fixture' || look !== 'real') return;
+    // A lamp that turns real shows its light again, glows and all.
+    const v = views.get(p.id);
+    if (v?.userColor && v.userIntensity !== undefined && !tweens.has(p.id)) applyLamp(p.id, v.userColor, v.userIntensity);
+  }
+
+  /** Free space for framing a shot, px: the tour's insets plus a margin. */
+  function tourFitInsets(): FitInsets {
+    const i = tourRun?.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const n = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0);
+    return { l: n(i.left) + TOUR_MARGIN, r: n(i.right) + TOUR_MARGIN, t: n(i.top) + TOUR_MARGIN, b: n(i.bottom) + TOUR_MARGIN };
+  }
+
+  const canvasSize = () => ({ w: canvas.clientWidth || el.clientWidth, h: canvas.clientHeight || el.clientHeight });
+
+  /**
+   * The projection's middle moves to the middle of the free space, so a shot framed round its target sits between the
+   * HUD and the card instead of under one of them.
+   */
+  function applyTourOffset() {
+    const { w, h } = canvasSize();
+    const ins = tourFitInsets();
+    if (!w || !h) return;
+    camera.setViewOffset(w, h, (ins.r - ins.l) / 2, (ins.b - ins.t) / 2, w, h);
+  }
+
+  /** A view round `center` from these angles, as close as it can be with every point inside the free space. */
+  function tourFit(center: THREE.Vector3, polar: number, azimuth: number, span: number, pts: THREE.Vector3[]): CameraView {
+    const { w, h } = canvasSize();
+    const ins = tourFitInsets();
+    const first = viewFor(camera.aspect, center, span, polar, azimuth).pos.distanceTo(center);
+    const roomy = w - ins.l - ins.r >= 40 && h - ins.t - ins.b >= 40;
+    const dist = roomy ? fitDistance(camera, w, h, center, polar, azimuth, first * 0.3, pts, ins) : first;
+    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
+  }
+
+  /** The home's 3/4 angles for the free space (a tall free space turns the home's long side up the screen). */
+  function tourAngles() {
+    const { w, h } = canvasSize();
+    const ins = tourFitInsets();
+    const fw = w - ins.l - ins.r, fh = h - ins.t - ins.b;
+    const aspect = fw > 40 && fh > 40 ? fw / fh : camera.aspect;
+    const size = model.bounds.getSize(new THREE.Vector3());
+    const portrait = aspect < 0.9;
+    return { azimuth: portrait === (size.x >= size.z) ? -0.62 + Math.PI / 2 : -0.62, polar: portrait ? 0.78 : 0.86 };
+  }
+
+  /** Where a shot's camera lands (docs/TOUR.md "What the owner sees"). */
+  function shotView(shot: TourShot): CameraView | null {
+    const b = model.bounds;
+    const center = b.getCenter(new THREE.Vector3());
+    center.y = 0;
+    const size = b.getSize(new THREE.Vector3());
+    if (shot.kind === 'plan') {
+      // Straight above, the plan's up the screen's up, with room round it for the dimension lines.
+      const m = 1;
+      const pts = [
+        new THREE.Vector3(b.min.x - m, 0, b.min.z - m), new THREE.Vector3(b.max.x + m, 0, b.min.z - m),
+        new THREE.Vector3(b.max.x + m, 0, b.max.z + m), new THREE.Vector3(b.min.x - m, 0, b.max.z + m),
+      ];
+      return tourFit(center, PLAN_POLAR, 0, Math.max(size.x, size.z) + 2 * m, pts);
+    }
+    if (shot.kind === 'room') {
+      const rooms = tourRooms(model.layout);
+      const i = rooms.findIndex((r) => r.id === shot.roomId);
+      if (i < 0) return null;
+      const poly = rooms[i]!.polygon;
+      const box = roomBox(poly);
+      const top = Math.max(WALL_HEIGHT, b.max.y);
+      const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+      const grow = (a: number, b: number) => { const d = Math.max(0, ROOM_MIN_SPAN - (b - a)) / 2; return [a - d, b + d] as const; };
+      const [x0, x1] = grow(Math.min(...xs), Math.max(...xs));
+      const [z0, z1] = grow(Math.min(...zs), Math.max(...zs));
+      const pts = boxCorners(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, top, z1)));
+      return tourFit(new THREE.Vector3(box.x, 0, box.z), ROOM_POLAR, roomAzimuth(tourAngles().azimuth, i), box.span + 1.2, pts);
+    }
+    const { polar, azimuth } = tourAngles();
+    const pts = boxCorners(b);
+    for (const [, f] of views) pts.push(f.source.clone());
+    return tourFit(center, polar, azimuth, Math.hypot(size.x, size.z) * 0.8, pts);
+  }
+
+  /**
+   * The walls at the tour's level, each with its dollhouse cut easing toward where the camera is now; the furniture
+   * rises with them. `dt` null: the cut lands at once. Returns whether a cut is still easing.
+   */
+  function applyLevel(r: TourRun, dt: number | null): boolean {
+    camDir.copy(camera.position).sub(controls.target);
+    camDir.y = 0;
+    const level = camDir.lengthSq() > 1e-6;
+    if (level) camDir.normalize();
+    let easing = false;
+    for (const wg of model.walls?.children ?? []) {
+      const u = wg.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number; index?: number };
+      if (!u.wall) continue;
+      const own = r.roomCut.get(u.index ?? -1);
+      const facing = own ? own[0] * camDir.x + own[1] * camDir.z > 0.3 : !!u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3;
+      const target = level && facing ? 0.4 : 1;
+      const cur = r.cut.get(wg);
+      const next = cur === undefined || dt === null ? target : approach(cur, target, dt);
+      r.cut.set(wg, next);
+      if (next !== target) easing = true;
+      const w = model.layout.walls[u.index ?? -1];
+      const h = w && Number.isFinite(w.height) && w.height! > 0 ? w.height! : WALL_HEIGHT;
+      wg.scale.y = wallScale(r.level, next, h);
+    }
+    model.furnitureRoot.scale.y = wallScale(r.level, 1, 1);
+    const shown = r.level >= 0.999;
+    if (shown !== r.lampsShown) {
+      r.lampsShown = shown;
+      if (!shown) r.unfilling = r.unfilling.filter((p) => p.kind !== 'fixture');
+      for (const p of model.tourParts()) {
+        if (p.kind !== 'fixture') continue;
+        // A lamp that fills in after landing waits in blueprint until then.
+        const waiting = !r.fillStarted && r.filling.includes(p);
+        applyPartLook(p, shown && waiting ? 'blueprint' : lookFor(r, p));
+      }
+    }
+    return easing;
+  }
+
+  function setRing(k: number) {
+    if (!ring) return;
+    (ring.material as THREE.MeshBasicMaterial).opacity = k;
+    ring.visible = k > 0.001;
+  }
+  const ringOpacity = () => (ring?.visible ? (ring.material as THREE.MeshBasicMaterial).opacity : 0);
+
+  /** The ring under the whole home, built for its footprint (again only when that changes). */
+  function ensureRing() {
+    const b = model.bounds;
+    const key = [b.min.x, b.max.x, b.min.z, b.max.z].map((n) => n.toFixed(2)).join(',');
+    if (ring && key === ringKey) return;
+    const k = ringOpacity();
+    if (ring) { scene.remove(ring); disposeObject(ring); }
+    ringKey = key;
+    const size = b.getSize(new THREE.Vector3());
+    const c = b.getCenter(new THREE.Vector3());
+    ring = buildRing(Math.hypot(size.x, size.z) / 2 + 0.6, ground.position.y + 0.006, quality);
+    ring.position.x = c.x;
+    ring.position.z = c.z;
+    scene.add(ring);
+    setRing(k);
+  }
+
+  function emitTour(r: TourRun, phase: TourPhase, progress: number) {
+    if (!r.shot) return;
+    r.phase = phase;
+    emit('tour', { shot: r.shot, phase, progress });
+  }
+
+  /** Every fade of the shot before lands at once: parts filling are real, parts going back are blueprint. */
+  function finishFades(r: TourRun) {
+    for (const p of r.filling) { applyPartLook(p, lookFor(r, p)); setGlow(p, false); }
+    for (const p of r.unfilling) applyPartLook(p, lookFor(r, p));
+    r.filling = []; r.unfilling = [];
+    setGlowStrength(0);
+  }
+
+  /** The shot as it ends: camera, walls, looks, ring, shadows. */
+  function settleShot(r: TourRun) {
+    if (r.cam) {
+      controls.target.copy(r.cam.t1v);
+      camera.position.setFromSpherical(r.cam.s1).add(controls.target);
+      camera.lookAt(controls.target);
+    }
+    r.level = r.level1;
+    // Instant: the cut lands too. Otherwise it goes on easing in the frames after (tourFrame).
+    if (r.instant) applyLevel(r, null);
+    finishFades(r);
+    for (const p of model.tourParts()) applyPartLook(p, lookFor(r, p));
+    setRing(r.ring1);
+    ground.visible = r.real === 'all';
+    // One shadow pass now the room has filled in, not during the flight (docs/TOUR.md "Performance").
+    renderer.shadowMap.needsUpdate = true;
+    anchorsDirty = true;
+    r.settled = true;
+  }
+
+  /** One frame of the tour. Returns whether another is needed. */
+  function tourFrame(now: number): boolean {
+    const r = tourRun!;
+    // The first frame after a pause counts as one ordinary frame, so the cut never jumps.
+    const dt = r.last ? Math.min(100, Math.max(0, now - r.last)) : 16;
+    r.last = now;
+    const shot = r.shot;
+    if (!shot || r.settled) {
+      const easing = applyLevel(r, dt);
+      camera.lookAt(controls.target);
+      if (easing) anchorsDirty = true;
+      return easing;
+    }
+    const st = shotTime(shot.kind, now - r.t0, r.instant);
+    if (st.phase === 'still') {
+      settleShot(r);
+      emitTour(r, 'still', 1);
+      return applyLevel(r, dt);
+    }
+    const e = easeInOut(st.move);
+    if (r.cam) {
+      controls.target.lerpVectors(r.cam.t0v, r.cam.t1v, e);
+      orbitTo(r.cam.s0, r.cam.s1, e);
+    }
+    camera.lookAt(controls.target);
+    r.level = r.level0 + (r.level1 - r.level0) * e;
+    applyLevel(r, dt);
+    if (r.unfilling.length) {
+      if (st.unfill < 1) setGlowStrength(unfillGlow(st.unfill));
+      else { const parts = r.unfilling; r.unfilling = []; for (const p of parts) applyPartLook(p, lookFor(r, p)); setGlowStrength(0); }
+    }
+    if (st.phase === 'filling') {
+      if (!r.fillStarted) {
+        r.fillStarted = true;
+        for (const p of r.filling) { applyPartLook(p, lookFor(r, p)); setGlow(p, true); }
+      }
+      setGlowStrength(fillGlow(st.fill));
+    }
+    setRing(r.ring0 + (r.ring1 - r.ring0) * e);
+    anchorsDirty = true;
+    emitTour(r, st.phase, eventProgress(st));
+    return true;
+  }
+
+  function tourShow(shot: TourShot, o?: { instant?: boolean }) {
+    const r = tourRun;
+    if (!r || disposed) return;
+    const v = shotView(shot);
+    if (!v) return;
+    finishFades(r);
+    r.shot = shot;
+    r.instant = !!o?.instant || reducedMotion();
+    r.t0 = performance.now();
+    r.settled = false;
+    r.phase = null;
+    r.cam = {
+      s0: new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)),
+      s1: new THREE.Spherical().setFromVector3(v.pos.clone().sub(v.target)),
+      t0v: controls.target.clone(), t1v: v.target.clone(),
+    };
+    r.level0 = r.level;
+    r.level1 = shotLevel(shot.kind);
+    const real: 'all' | Set<string> = shot.kind === 'whole' ? 'all' : new Set(shot.kind === 'room' ? [shot.roomId] : []);
+    const walls = wallsOf(real);
+    const parts = model.tourParts();
+    // Lamps hide at once when the walls go down; everything else real that is not real at the end goes back to
+    // blueprint at the start of the move, and what is real at the end fills in after landing.
+    r.unfilling = parts.filter((p) => lookOf(p) === 'real' && !isRealPart(p, real, walls) && !(p.kind === 'fixture' && r.level1 < 1));
+    r.filling = parts.filter((p) => isRealPart(p, real, walls) && lookOf(p) !== 'real');
+    r.real = real;
+    r.realWalls = walls;
+    r.roomCut = new Map(shot.kind === 'room' ? roomWalls(model.layout, shot.roomId).map((w) => [w.index, w.outward] as const) : []);
+    r.fillStarted = false;
+    r.ring0 = ringOpacity();
+    r.ring1 = shot.kind === 'whole' ? 1 : 0;
+    if (r.ring1 > 0) ensureRing();
+    ground.visible = false;
+    for (const p of r.unfilling) setGlow(p, true);
+    setGlowStrength(0);
+    if (!r.instant) emitTour(r, 'moving', 0);
+    requestRender();
+  }
+
+  function tourStart(insets: TourInsets) {
+    if (disposed) return;
+    if (tourRun) { tourRun.insets = { ...insets }; reframeTour(); requestRender(); return; }
+    if (walkState) { leaveWalk(); finishGlide(); }
+    if (dragging) cancelDrag();
+    if (editMode) { editMode = false; canvasDrag = null; }
+    cameraTween = null;
+    fadeTween = null;
+    const outline = model.outlineObject;
+    tourRun = {
+      insets: { ...insets },
+      saved: {
+        pos: camera.position.clone(), target: controls.target.clone(), fade, controls: controls.enabled,
+        ground: ground.visible, fov: camera.fov,
+      },
+      shot: null, t0: 0, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
+      real: 'all', realWalls: null, roomCut: new Map(), filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
+      cut: new WeakMap(), lampsShown: true, last: 0, phase: null,
+    };
+    controls.enabled = false;
+    setFov(BASE_FOV);
+    // The tour is all navy (docs/TOUR.md "Colour tokens", --bg): an opaque canvas lets the blueprint add light.
+    renderer.setClearColor(TOUR_BG, 1);
+    applyFade(0); // the building hides, the home shows
+    if (outline) outline.visible = false;
+    ground.visible = false;
+    applyTourOffset();
+    camera.lookAt(controls.target);
+    applyLevel(tourRun, null);
+    compileTour();
+    anchorsDirty = true;
+    requestRender();
+  }
+
+  /**
+   * Every edge is built and every shader the tour needs is compiled now, while the view is still, so no flight stalls
+   * on one (docs/TOUR.md "Performance"): the parts are shown in blueprint for the compile, then put back.
+   */
+  function compileTour() {
+    const parts = model.tourParts();
+    for (const p of parts) partEdges(p.obj, edgesFor(p));
+    ensureRing();
+    const k = ringOpacity();
+    ring!.visible = true;
+    const before = parts.map((p) => lookOf(p));
+    // The fill-in overlays use the same shaders as the blueprint fill and edges: nothing more to compile for them.
+    for (const p of parts) setLook(p, 'blueprint', edgesFor(p));
+    try {
+      (renderer as THREE.WebGLRenderer & { compile?: (s: THREE.Object3D, c: THREE.Camera) => unknown }).compile?.(scene, camera);
+    } catch (e) {
+      console.warn('Lumen: could not prepare the tour', e);
+    }
+    parts.forEach((p, i) => applyPartLook(p, before[i]!));
+    setRing(k);
+  }
+
+  /** The canvas or the insets changed: frame the shot again (at once when it is still, as a new end when moving). */
+  function reframeTour() {
+    const r = tourRun;
+    if (!r) return;
+    applyTourOffset();
+    if (!r.shot) return;
+    const v = shotView(r.shot);
+    if (!v) return;
+    if (r.cam) { r.cam.s1.setFromVector3(v.pos.clone().sub(v.target)); r.cam.t1v.copy(v.target); }
+    if (r.settled) {
+      controls.target.copy(v.target);
+      camera.position.copy(v.pos);
+      camera.lookAt(controls.target);
+    }
+    anchorsDirty = true;
+  }
+
+  /** A layout change during the tour: new parts take the look of the shot at once (no fade), the ring its new size. */
+  function retouchTour(structure: boolean) {
+    const r = tourRun!;
+    finishFades(r);
+    r.realWalls = wallsOf(r.real);
+    if (r.shot?.kind === 'room') r.roomCut = new Map(roomWalls(model.layout, r.shot.roomId).map((w) => [w.index, w.outward] as const));
+    for (const p of model.tourParts()) { partEdges(p.obj, edgesFor(p)); applyPartLook(p, lookFor(r, p)); }
+    if (structure && ring) ensureRing();
+    r.cut = new WeakMap();
+    applyLevel(r, null);
+    const outline = model.outlineObject;
+    if (outline) outline.visible = false;
+    if (building) building.root.visible = false;
+  }
+
+  function tourEnd() {
+    const r = tourRun;
+    if (!r) return;
+    finishFades(r);
+    tourRun = null;
+    for (const p of model.tourParts()) { setGlow(p, false); applyPartLook(p, 'real'); }
+    setGlowStrength(0);
+    setRing(0);
+    model.furnitureRoot.scale.y = 1;
+    const outline = model.outlineObject;
+    if (outline) outline.visible = true;
+    camera.clearViewOffset();
+    renderer.setClearColor(0x000000, 0);
+    setFov(r.saved.fov);
+    camera.position.copy(r.saved.pos);
+    controls.target.copy(r.saved.target);
+    controls.enabled = r.saved.controls && !dragging;
+    controls.update();
+    fullWalls();
+    updateCutaway();
+    applyFade(r.saved.fade);
+    ground.visible = r.saved.ground && world.visible;
+    for (const [id, v] of views) if (v.userColor && v.userIntensity !== undefined && !tweens.has(id)) applyLamp(id, v.userColor, v.userIntensity);
+    renderer.shadowMap.needsUpdate = true;
+    anchorsDirty = true;
+    if ('back' in r) focusRoom(r.back ?? null, 0);
+    if (r.edit !== undefined) house.setEditMode(r.edit);
+    requestRender();
+  }
+
   // ---------- size ----------
 
   let framed = false;
@@ -1345,7 +1876,8 @@ export async function createHouse(
     canvas.style.height = `${h}px`;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (first) jumpTo(view === 'building' && building ? buildingCamera() : homeView());
+    if (first && !tourRun) jumpTo(view === 'building' && building ? buildingCamera() : homeView());
+    if (tourRun) reframeTour();
     anchorsDirty = true;
     requestRender();
   });
@@ -1383,6 +1915,7 @@ export async function createHouse(
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   syncBuilding(opts.layout);
+  rebuildGrid();
   renderer.shadowMap.needsUpdate = true;
   setTimeOfDay(opts.timeOfDay ?? 'night');
   // device-pixel-content-box also fires when only the pixel density changes (Chromium, Firefox);
@@ -1400,8 +1933,10 @@ export async function createHouse(
     setTimeOfDay,
     setLiveSky,
     get skyMode() { return skyMode; },
-    focusRoom,
+    focusRoom: (roomId) => focusRoom(roomId),
     setEditMode(on) {
+      // Not during the tour: kept for when it ends.
+      if (tourRun) { tourRun.edit = on; return; }
       if (on) { leaveWalk(); goInside(undefined, true); }
       editMode = on;
       if (!on) { canvasDrag = null; endDrag(); }
@@ -1418,9 +1953,13 @@ export async function createHouse(
       const cur = model.highlighted;
       if (cur?.kind === ref?.kind && cur?.id === ref?.id) return;
       model.highlight(ref);
+      // Kept for when the tour ends; not drawn during it.
+      const outline = model.outlineObject;
+      if (tourRun && outline) outline.visible = false;
       requestRender();
     },
     resetView() {
+      if (tourRun) { tourRun.back = null; return; }
       if (walkState) { walkState.back = null; leaveWalk(); return; }
       flyTo(view === 'building' && building ? buildingCamera() : homeView());
     },
@@ -1453,6 +1992,14 @@ export async function createHouse(
       setFov(WALK.fov);
       requestRender();
     },
+    tour: {
+      start: tourStart,
+      show: tourShow,
+      end: tourEnd,
+      get running() { return !!tourRun; },
+      get shot() { return tourRun?.shot ?? null; },
+      viewOf: (shot) => shotView(shot),
+    },
     get walkSpot() { return walkState ? { pos: [walkState.pos[0], walkState.pos[1]] as [number, number], yaw: walkState.yaw, pitch: walkState.pitch, roomId: walkState.roomId } : null; },
     on(event, fn) {
       const set = (listeners[event] ??= new Set() as never) as Set<typeof fn>;
@@ -1482,6 +2029,8 @@ export async function createHouse(
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       model.dispose();
+      if (groundGrid) disposeObject(groundGrid);
+      if (ring) disposeObject(ring);
       building?.dispose();
       windowViews.dispose();
       disposeObject(scene);

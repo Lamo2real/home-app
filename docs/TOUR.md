@@ -290,6 +290,23 @@ house.on('tour', ({ shot, phase: 'moving' | 'filling' | 'still', progress }) => 
 While the tour runs: the orbit controls are off, the building is hidden, edit mode and walking are not
 allowed (`walk()` returns false), and `focusRoom` only records where to go back to.
 
+How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
+
+- **Plan** moves for 1.4 s: the camera turns to straight above (the plan's up is the screen's up), the walls and the
+  furniture lower to 2 cm, the lamps stop being drawn (their lights stay on: hiding a light would rebuild every shader).
+- **Room**: the camera lands 0.76 rad from straight down, each room a little from the left or the right in turn
+  (`roomAzimuth`), framed as if the room were at least 4.6 m wide. The room's own walls on the camera's side are cut
+  to 40 % like the dollhouse, and every cut eases over about 0.2 s instead of jumping.
+- **Fill in**: the part takes its real materials under a blue copy of itself (the same shader as the blueprint fill)
+  that fades from 0.7 to 0 in 0.8 s, with its edge lines. Going back to blueprint is the same backwards in the first
+  0.5 s of the next move.
+- **Framing**: `start(insets)` gives the space the HUD and card take; the shot is fitted into the rest with a 24 px
+  margin, and the projection's middle is moved to the middle of that space. On a tall free space the 3/4 view turns
+  the home's long side up the screen.
+- **Colour**: the canvas is opaque navy during the tour, so the blueprint can add light (on a see-through canvas
+  WebKit shows added light in false colours). The ground grid on Home fades by alpha instead.
+- **Dimension lines** use the anchors `tour:nw`, `tour:ne`, `tour:se`, `tour:sw` (the home box's corners).
+
 ## Performance
 
 - **Render on demand.** The engine draws only while a tour move, the wall rise, the fill-in or a lamp
@@ -331,8 +348,10 @@ allowed (`walk()` returns false), and `focusRoom` only records where to go back 
 ## Files
 
 - `web/src/lib/tour.ts`: steps, `ROOM_ACCENTS`, `roomWalls`, room numbers, card choice, sun curve.
+- `web/src/lib/tour-shots.ts`: the shot types, times, the wall level, the cut easing, the fill-in and the wash curve.
 - `web/src/engine/blueprint.ts`: blueprint material, edges, ground grid, ring.
 - `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.17).
 - `web/src/ui/Tour.tsx`, `web/src/ui/tour-charts.tsx`: HUD, card, charts, legend, controls.
 - `web/src/styles/app.css`: tokens, and the sections "tour" and "blueprint look".
-- Tests: `web/test/tour.test.ts`, `web/test/engine-tour.test.ts`, `web/e2e/tour.spec.ts`.
+- Tests: `web/test/tour.test.ts`, `web/test/tour-shots.test.ts`, `web/test/engine-tour.test.ts`,
+  `web/e2e/tour-engine.spec.ts` (the engine shots alone), `web/e2e/tour.spec.ts`.

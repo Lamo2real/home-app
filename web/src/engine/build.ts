@@ -87,6 +87,12 @@ export function isSharedMaterial(m: THREE.Material) {
   return SHARED.has(m);
 }
 
+/** Marks a material that lives for the whole app (the tour's blueprint look, engine/blueprint.ts): never freed per edit. */
+export function shareMaterial<T extends THREE.Material>(m: T): T {
+  SHARED.add(m);
+  return m;
+}
+
 /**
  * Frees what a built object owns on the GPU: every geometry and every material made for it alone.
  * The shared palette stays (the next build uses it again); textures are shared and stay too.
