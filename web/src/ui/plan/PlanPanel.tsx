@@ -1,3 +1,7 @@
+import {
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
+  AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, CopyPlus,
+} from 'lucide-react';
 import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Mountain, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
@@ -17,6 +21,7 @@ import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/roo
 import { importApiFor } from '../../lib/layoutImport';
 import { refreshWindowViews, useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
+import { refKey, type AlignMode } from '../../lib/multi';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { OwnPlanControls } from '../import/OwnPlanControls';
@@ -55,6 +60,13 @@ type Props = {
   alsoHere: ElementRef[];
   /** Leaves the tool in use (the big Cancel while drawing or placing). */
   onCancelTool: () => void;
+  /** Two or more things picked at once, and what can be done to them (docs/LAYOUT-EDITOR.md "Many at once"). */
+  group?: ElementRef[];
+  onGroup?: (refs: ElementRef[]) => void;
+  onAlign?: (m: AlignMode) => void;
+  onSpread?: (axis: 'x' | 'y') => void;
+  onCopy?: () => void;
+  onSelectSimilar?: () => void;
 };
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
@@ -109,16 +121,24 @@ function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: str
 
 export function PlanPanel(p: Props) {
   const { layout, selection: sel, tool } = p;
-  const { title, sub } = titleFor(layout, sel, tool);
+  const group = p.group ?? [];
+  const many = group.length > 1;
+  const { title, sub } = many ? { title: `${group.length} things picked`, sub: undefined } : titleFor(layout, sel, tool);
   const what = sel ? whatIs(layout, sel) : '';
   const canDuplicate = sel?.type === 'furniture' || sel?.type === 'fixture';
   const selWarnings = sel ? p.warnings.filter((w) => sameRef(w.ref, sel)) : [];
   const others = sel && p.alsoHere.some((r) => sameRef(r, sel)) ? p.alsoHere.filter((r) => !sameRef(r, sel)) : [];
 
   let body: ReactNode;
-  if (sel) {
+  if (many) body = <GroupInspector {...p} group={group} />;
+  else if (sel) {
     body = (
       <>
+        {p.onSelectSimilar && sel.type !== 'opening' && (
+          <div className="plan-also" role="group" aria-label="Pick more">
+            <button className="chip plan-also-btn" onClick={p.onSelectSimilar}>Pick all like this</button>
+          </div>
+        )}
         {others.length > 0 && (
           <div className="plan-also" role="group" aria-label="Also here">
             <span>Also here:</span>
@@ -170,7 +190,13 @@ export function PlanPanel(p: Props) {
           <h2>{title}</h2>
           {sub && <span className="num">{sub}</span>}
         </div>
-        {sel ? (
+        {many ? (
+          <div className="plan-panel-tools">
+            <button className="plan-icon-btn plan-head-action" onClick={p.onDuplicate} aria-label="Duplicate these" title="Duplicate"><Copy size={18} /></button>
+            <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete these ${group.length}`} title="Delete"><Trash2 size={18} /></button>
+            <button className="insp-close" onClick={() => p.onGroup?.([])} aria-label="Clear the selection"><X size={18} /></button>
+          </div>
+        ) : sel ? (
           <div className="plan-panel-tools">
             {/* On the phone the actions sit here, not at the end of a long form. */}
             {canDuplicate && (
@@ -190,8 +216,53 @@ export function PlanPanel(p: Props) {
         )}
       </div>
       {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
-      <div className="plan-panel-body" id="plan-panel-body" key={sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
+      <div className="plan-panel-body" id="plan-panel-body" key={many ? 'group' : sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
     </aside>
+  );
+}
+
+const ALIGN: { m: AlignMode; label: string; Icon: typeof AlignStartVertical }[] = [
+  { m: 'left', label: 'Left', Icon: AlignStartVertical },
+  { m: 'centre', label: 'Centre', Icon: AlignCenterVertical },
+  { m: 'right', label: 'Right', Icon: AlignEndVertical },
+  { m: 'top', label: 'Top', Icon: AlignStartHorizontal },
+  { m: 'middle', label: 'Middle', Icon: AlignCenterHorizontal },
+  { m: 'bottom', label: 'Bottom', Icon: AlignEndHorizontal },
+];
+
+/** Many things picked: line them up, space them evenly, copy, duplicate or delete them all. */
+function GroupInspector(p: Props & { group: ElementRef[] }) {
+  const { group, layout } = p;
+  const lights = p.home?.lights;
+  const shown = group.slice(0, 12);
+  const room = group.filter((r) => r.type !== 'opening').length;
+  return (
+    <>
+      <p className="field-help">Drag any of them to move them all. Tap a name to pick just that one.</p>
+      <div className="plan-also" role="group" aria-label="Picked">
+        {shown.map((r) => <button key={refKey(r)} className="chip plan-also-btn" onClick={() => p.onSelect(r)}>{nameOf(layout, r, lights)}</button>)}
+        {group.length > shown.length && <span>and {group.length - shown.length} more</span>}
+      </div>
+      <h3 className="plan-group-title">Line these up</h3>
+      <div className="plan-arrange" role="group" aria-label="Line these up">
+        {ALIGN.map(({ m, label, Icon }) => (
+          <button key={m} className="plan-arrange-btn" onClick={() => p.onAlign?.(m)} disabled={room < 2} aria-label={`Line up the ${label.toLowerCase()} edges`} title={`Line up the ${label.toLowerCase()} edges`}>
+            <Icon size={20} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <h3 className="plan-group-title">Space these evenly</h3>
+      <div className="plan-arrange" role="group" aria-label="Space these evenly">
+        <button className="plan-arrange-btn" onClick={() => p.onSpread?.('x')} disabled={room < 3} aria-label="Space them evenly across"><AlignHorizontalSpaceAround size={20} aria-hidden="true" /><span>Across</span></button>
+        <button className="plan-arrange-btn" onClick={() => p.onSpread?.('y')} disabled={room < 3} aria-label="Space them evenly up and down"><AlignVerticalSpaceAround size={20} aria-hidden="true" /><span>Up and down</span></button>
+      </div>
+      {room < 3 && <p className="field-help">Pick 3 or more to space them evenly.</p>}
+      <div className="plan-actions">
+        <button className="btn" onClick={p.onCopy}><ClipboardCopy size={16} /> Copy</button>
+        <button className="btn" onClick={p.onDuplicate}><CopyPlus size={16} /> Duplicate</button>
+        <button className="btn danger" onClick={p.onDelete} aria-label={`Delete these ${group.length}`}><Trash2 size={16} /> Delete all</button>
+      </div>
+    </>
   );
 }
 
