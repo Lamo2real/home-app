@@ -6,8 +6,9 @@ from typing import Any
 
 import pytest
 
+from home_api.consent import CONSENT_VERSION
 from home_api.directory_admin import WORDS, temporary_password
-from home_api.services import Services
+from home_api.services import Services, get_services
 from tests.conftest import IMPORT_BUCKET, TABLE, USER, call, event
 from tests.test_layout import scene
 
@@ -34,8 +35,11 @@ def add(pool: dict[str, Any], name: str = "Sam", email: str = "sam@example.com")
     return dict(out["person"])
 
 
-def as_person(pool: dict[str, Any], person: dict[str, Any]) -> dict[str, str]:
+def as_person(pool: dict[str, Any], person: dict[str, Any], *, ticked: bool = True) -> dict[str, str]:
+    """The claims of that person. They have ticked the box (docs/SIGNUP.md), as everyone who uses Lumen has."""
     sub = next(a["Value"] for a in _attributes(pool, person["id"]) if a["Name"] == "sub")
+    if ticked:
+        get_services().consents.record(sub, True, "signup", CONSENT_VERSION)
     return {"sub": sub, "username": person["id"]}
 
 

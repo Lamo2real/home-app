@@ -1,5 +1,7 @@
 """Import items in the single DynamoDB table (see home_api/store.py for the others).
 
+- `HOME#<home>` / `IMPORTUSER#<day>|IMPORTUSER` `reads`: this person's own AI reads that UTC day (not the
+                                          owner's first home), `ttl` two days ahead
 - `IMPORTDAY#<yyyy-mm-dd>` / `IMPORTDAY`  `reads`: AI reads (plan + room) holding a slot that UTC day (a read
                                           that fails before any model call gives it back), `ttl` two days ahead
 
@@ -39,7 +41,8 @@ from typing import TYPE_CHECKING, Any
 from botocore.exceptions import ClientError
 
 from home_api.clock import DAY_SECONDS, Clock, iso, next_utc_midnight, utc_day
-from home_api.homes import Scope
+from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME, Scope
 from home_api.importer import limits
 from home_api.store import failed_condition
 
@@ -109,13 +112,33 @@ class ImportStore:
         item = self._db.get_item(TableName=self._table, Key=self._day_key(self.day()), ConsistentRead=True).get("Item")
         return max(0, _n(item, "reads")) if item else 0
 
+    def _person_day_key(self, day: str) -> dict[str, Any]:
+        return self._scope.key(f"IMPORTUSER#{day}", "IMPORTUSER")
+
     def take_daily_read(self, maximum: int) -> str | None:
-        """Hold one of today's AI reads. The day it counts on (to give it back on), or None when none are left."""
+        """Hold one of today's AI reads. The day it counts on (to give it back on), or None when none are left.
+        A home other than the owner's first holds one of its own few (`AI_READS_PER_PERSON_PER_DAY`) first: 429
+        `user_daily_limit` when those are used."""
         day = self.day()
+        own = self._scope.home != DEFAULT_HOME
+        if own and not self._take(self._person_day_key(day), limits.AI_READS_PER_PERSON_PER_DAY):
+            raise ApiError(
+                429,
+                "user_daily_limit",
+                f"You have used your {limits.AI_READS_PER_PERSON_PER_DAY} floor-plan reads for today. "
+                "Try again tomorrow.",
+            )
+        if not self._take(self._day_key(day), maximum):
+            if own:
+                self._give(self._person_day_key(day))
+            return None
+        return day
+
+    def _take(self, key: dict[str, Any], maximum: int) -> bool:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=self._day_key(day),
+                Key=key,
                 UpdateExpression="ADD #r :one SET #t = :ttl",
                 ConditionExpression="attribute_not_exists(#r) OR #r < :max",
                 ExpressionAttributeNames={"#r": "reads", "#t": "ttl"},
@@ -127,16 +150,15 @@ class ImportStore:
             )
         except ClientError as exc:
             if failed_condition(exc):
-                return None
+                return False
             raise
-        return day
+        return True
 
-    def give_back_daily_read(self, day: str) -> None:
-        """A read that failed before any model call gives its slot back (never below zero; an expired day is left)."""
+    def _give(self, key: dict[str, Any]) -> None:
         try:
             self._db.update_item(
                 TableName=self._table,
-                Key=self._day_key(day),
+                Key=key,
                 UpdateExpression="ADD #r :minus",
                 ConditionExpression="#r > :zero",
                 ExpressionAttributeNames={"#r": "reads"},
@@ -145,6 +167,12 @@ class ImportStore:
         except ClientError as exc:
             if not failed_condition(exc):
                 raise
+
+    def give_back_daily_read(self, day: str) -> None:
+        """A read that failed before any model call gives its slot back (never below zero; an expired day is left)."""
+        self._give(self._day_key(day))
+        if self._scope.home != DEFAULT_HOME:
+            self._give(self._person_day_key(day))
 
     # ---- scans --------------------------------------------------------------------------------------
     def create_scan(self, scan_id: str) -> dict[str, Any]:

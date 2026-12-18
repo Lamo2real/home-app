@@ -16,8 +16,8 @@ locals {
   lambda_architectures = ["arm64"]
   lambda_zip_hash      = fileexists(var.lambda_zip) ? filebase64sha256(var.lambda_zip) : null
 
-  # CONTRACT.md section 7. Only health, the Hue OAuth callback and the phone camera's four /api/snap routes
-  # are reachable without a Cognito token.
+  # CONTRACT.md section 7. Only health, the Hue OAuth callback, the phone camera's four /api/snap routes and
+  # the emails' unsubscribe link are reachable without a Cognito token.
   routes = {
     "GET /api/health"                  = false
     "GET /api/me"                      = true
@@ -36,12 +36,17 @@ locals {
     "GET /api/daylight"                = true
     "PUT /api/daylight"                = true
     # People (docs/PEOPLE.md): the Lambda lets only the `owner` group through.
-    "GET /api/users"              = true
-    "POST /api/users"             = true
-    "PUT /api/users/{id}"         = true
-    "DELETE /api/users/{id}"      = true
-    "POST /api/users/{id}/invite" = true
-    "PUT /api/users/{id}/active"  = true
+    "GET /api/users"                 = true
+    "POST /api/users"                = true
+    "PUT /api/users/{id}"            = true
+    "DELETE /api/users/{id}"         = true
+    "POST /api/users/{id}/invite"    = true
+    "PUT /api/users/{id}/active"     = true
+    "GET /api/users/subscribers.csv" = true
+    # Sign-up and the emails (docs/SIGNUP.md): any signed-in account; these work before the tick.
+    "GET /api/consent"    = true
+    "PUT /api/consent"    = true
+    "DELETE /api/account" = true
     # Layout import (docs/LAYOUT-IMPORT.md "## API"): owner only.
     "GET /api/import"                       = true
     "POST /api/import/scans"                = true
@@ -80,5 +85,6 @@ locals {
     "POST /api/snap/progress",
   ]
   snap_throttle = { for k in local.snap_routes : k => { rate = var.snap_rate_limit, burst = var.snap_burst_limit } }
-  all_routes    = merge(local.routes, { for k in local.snap_routes : k => false })
+  # The unsubscribe link in an email has no sign-in: its signed token is the check (docs/SIGNUP.md).
+  all_routes = merge(local.routes, { for k in local.snap_routes : k => false }, { "POST /api/unsubscribe" = false })
 }

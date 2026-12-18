@@ -78,6 +78,8 @@ def _account(user: Any, key: str) -> dict[str, Any]:
         "email": attrs.get("email", ""),
         "enabled": bool(user.get("Enabled", True)),
         "invited": user.get("UserStatus") == "FORCE_CHANGE_PASSWORD",
+        # Signed up, never typed the emailed code: not a registered person yet (docs/SIGNUP.md).
+        "unconfirmed": user.get("UserStatus") == "UNCONFIRMED",
         "createdAt": created.isoformat() if created else None,
     }
 

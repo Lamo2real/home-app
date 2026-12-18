@@ -224,8 +224,8 @@ AWS_PROFILE=awslab scripts/enable-people.sh you@example.com
 owner, so you can add anyone else from Settings → People, each with their own home ([PEOPLE.md](PEOPLE.md)).
 
 The script finds the `home-app` user pool with the AWS CLI (no Terraform state needed; set
-`USER_POOL_ID` to skip the lookup). Each person gets an email with a temporary password. There is no
-self sign-up.
+`USER_POOL_ID` to skip the lookup). Each person gets an email with a temporary password. Anyone can also
+make their own account ([SIGNUP.md](SIGNUP.md)); the owner has nothing to do for that.
 
 ## 7. Sign in and connect the bridge
 

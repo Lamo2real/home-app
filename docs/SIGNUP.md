@@ -1,0 +1,86 @@
+# Sign-up and the emails
+
+Anyone can make a Lumen account. Lumen is free; the price is emails from the owner (news and offers). The owner
+chose this: a **required tick**, and **leaving the list ends access**. CONTRACT.md v1.17 has the HTTP API.
+
+> **For the owner to read first.** In the EU, consent that is a condition of using a free service is usually not
+> "freely given", so it may not count as valid consent for marketing under GDPR and the ePrivacy rules (in Sweden,
+> the Marketing Act also covers emailing consumers). Every marketing email also needs a working unsubscribe link.
+> You decided to go ahead; this page does what you asked, keeps a proof of each tick, and makes leaving one tap. Have
+> someone who knows the rules read the Terms page before you send anything. Nothing is sent yet.
+
+## What a new person does
+
+1. Opens Lumen and presses **Make an account**: name, email, password.
+2. Ticks the box (it cannot be skipped): "Lumen is free. In return, you get emails from Lumen (news and offers). You
+   can stop them any time, but then Lumen stops working for you." Next to it: **Terms and privacy** (a draft page).
+3. Gets a 6-digit code by email (Lumen's own words, `mail.py`) and types it. Nothing works before this.
+4. Is signed in, and lands in **Getting started** ([GETTING-STARTED.md](GETTING-STARTED.md)).
+
+The owner has nothing to do per sign-up. **Add a person** in Settings → People still works, for someone who should
+not make their own account.
+
+## The consent record
+
+`CONSENTS` / `SUB#<sub>` in the table, one per account, outside the person's home: `subscribed`, `at`, `version`
+(the wording they saw; `consent.py` `WORDINGS`, the same words as `web/src/lib/consent.ts`, kept equal by a test),
+`how` (`signup`, `retick`, `stop`, `link`), the wording itself, and the last 20 changes in `events`. It is the
+source of truth. The record is deleted with the account.
+
+The tick is made in the browser right after the first sign-in (the box was ticked before the code step, and kept in
+the tab until then). If someone makes an account some other way, or the tab was lost, they have no record, and the
+gate below asks them to tick. So the rule is enforced on the server, not in the sign-up form.
+
+A new wording is a new version. Everyone who ticked an older one is gated until they tick the new words.
+
+## The gate
+
+No record, or `subscribed: false`, or an old version: every route that touches a home answers **403
+`consent_required`** (`routes/common.py` `home()`). `GET /api/me` still works and says so (`consent`), and the web
+app then shows one friendly screen: **tick to subscribe again**, or **delete my account**. The owner and the
+`household` group are never gated. Stopping the emails also stops the person's daylight worker; ticking again starts
+it as it was.
+
+People the owner added before v1.17 have no record, so they see the gate once and tick.
+
+## Stop emails, and the unsubscribe link
+
+- Settings → **Stop emails** warns what happens (Lumen stops working until they tick again) and asks first.
+- `POST /api/unsubscribe` takes a signed token and needs no sign-in. The token is `v1.<sub>.<hmac>`; the key is a
+  random value kept in the table (`SECRET` / `UNSUBSCRIBE`), made on first use. `unsubscribe_url()` builds the page
+  link `…/unsubscribe#t=<token>` (the token is after `#`, so no log has it), and the same token works as the
+  `List-Unsubscribe` URL with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The page asks for one
+  tap, then posts. No expiry: an old email must still work.
+
+## The owner's list
+
+Settings → People shows everyone who signed up: name, email, signed-up date, subscribed or not and the date, with
+search, sorting and the count of subscribers. **Download the email list (CSV)** has subscribed people only (the
+current wording), with names made safe against spreadsheet formulas. Someone who signed up and never typed their
+code is not listed.
+
+## Deleting my account
+
+Settings → Me → **Delete my account**, and on the gate screen. It removes the home, photos, Hue link, consent record
+and the account (`people.erase`), the same as the owner's delete. The owner and household can't delete themselves
+here. Backups keep deleted data for up to 35 days.
+
+## Limits for strangers
+
+- The email code is required (Cognito's `auto_verified_attributes`); an account that never confirms does nothing and
+  is not listed.
+- Each person other than the owner's home may start **5 AI floor-plan reads a UTC day**
+  (`limits.AI_READS_PER_PERSON_PER_DAY`), on top of the global 40: 429 `user_daily_limit`.
+- Hue's own back-off and the shared 50,000 calls a day are unchanged. Cognito's own sign-up throttling applies.
+- Cognito's default sender sends about 50 emails a day, so more than about 50 sign-ups a day will wait for the next
+  day's codes. A verified domain and SES lift that; there is none yet, and no marketing mail is sent.
+
+## What is not built yet
+
+Sending the marketing emails (needs a domain and SES, and a plain-text part in the emails). The list, the consent
+proof and the unsubscribe link are ready for it.
+
+## Terms and privacy
+
+`/terms` (public, linked from sign-up): what is collected, the email deal, how to stop and how to delete, in plain
+words, marked **draft** for the owner to check. It is not legal advice.

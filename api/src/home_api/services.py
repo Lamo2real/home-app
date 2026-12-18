@@ -12,6 +12,7 @@ from botocore.config import Config
 from home_api.accounts import Accounts
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
+from home_api.consent import Consents
 from home_api.daylight.store import DaylightStore
 from home_api.directory_admin import AdminDirectory
 from home_api.homes import DEFAULT_HOME, check_home
@@ -53,6 +54,7 @@ class Services:
     ddb: DynamoDBClient
     accounts: Accounts
     admin: AdminDirectory
+    consents: Consents
     home: str | None = None  # None: the shared services; the home's stores refuse to work (homes.Scope)
     _homes: dict[str, Services] = field(default_factory=dict, repr=False)
 
@@ -137,6 +139,7 @@ def build_services(
         ddb=ddb,
         accounts=Accounts(ddb, settings.table_name, clock),
         admin=AdminDirectory(idp, settings.user_pool_id),
+        consents=Consents(ddb, settings.table_name, clock),
     )
 
 
