@@ -10,6 +10,7 @@ import {
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
+import { boundsOf, refKey, refsInBox, toggleRef, translateMany } from '../../lib/multi';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
@@ -56,7 +57,7 @@ type Hit =
  * frame (`sig`): if the wall changes under them (another device's edit merged in), they stop.
  */
 type Gesture =
-  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; alt: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
+  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; meta: boolean; alt: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
   | { type: 'pan'; id: number; sx: number; sy: number; ox: number; oy: number }
   | { type: 'move'; id: number; key: string; ref: ElementRef; sx: number; sy: number; origin: Point; joints?: { a: WallEndRef[]; b: WallEndRef[] }; sig?: string; snap?: Smart & { anchors: Point[] } }
   | { type: 'slide'; id: number; key: string; wall: number; index: number; sx: number; sy: number; edge: number; sig: string }
@@ -68,6 +69,8 @@ type Gesture =
   | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { type: 'rect'; id: number; start: Point }
   | { type: 'line'; id: number; start: Point; snap: Smart; exact: boolean }
+  | { type: 'box'; id: number; start: Point; add: boolean }
+  | { type: 'moveMany'; id: number; key: string; refs: ElementRef[]; sx: number; sy: number; applied: Point }
   | { type: 'pinch'; d0: number; m0: Point; v0: View };
 
 let gestureSeq = 0;
@@ -113,6 +116,11 @@ type Props = {
   onTouchTap?: () => void;
   /** Snap to walls, corners and other things while dragging (the tool bar's Stick); off: the grid only. */
   stick?: boolean;
+  /** Two or more things picked at once (docs/LAYOUT-EDITOR.md "Many at once"), and how to change that. */
+  group?: ElementRef[];
+  onGroup?: (refs: ElementRef[]) => void;
+  /** "Many" is on: taps add and take away, and a drag on the floor draws a box, also with a finger. */
+  many?: boolean;
   /** Which end of a selected wall stays put when its length is typed (drawn as a pin). */
   wallKeep?: 'a' | 'b' | 'mid';
   warnings: LayoutWarning[];
@@ -220,6 +228,10 @@ export function PlanCanvas(p: Props) {
   // The wall under the mouse (selecting): a wall inside the home shows its length only then, or when selected.
   const [hoverWall, setHoverWall] = useState<number | null>(null);
   const [rect, setRect] = useState<[Point, Point] | null>(null);
+  /** A box being drawn to pick what is inside it: its two corners on the plan. */
+  const [pickBox, setPickBox] = useState<[Point, Point] | null>(null);
+  const group = p.group ?? [];
+  const inGroup = (r: ElementRef) => group.some((x) => sameRef(x, r));
   /** A strip or track being dragged out: start and end on the plan. */
   const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
@@ -399,6 +411,15 @@ export function PlanCanvas(p: Props) {
     const at = g.plan;
     switch (tool) {
       case 'select': {
+        // Shift or Cmd click, or any tap with Many on: add it to what is picked, or take it away.
+        if ((g.shift || g.meta || p.many) && p.onGroup) {
+          // A handle of the one picked thing can sit over its neighbour: the tap goes to what is under it.
+          const ref = g.hit?.kind === 'element' ? g.hit.ref : g.hit ? g.stack[0] : undefined;
+          if (!ref) { if (!p.many) { p.onSelect(null); p.onAlsoHere?.([]); } return; }
+          const base = group.length ? group : selection ? [selection] : [];
+          p.onGroup(toggleRef(base, ref));
+          return;
+        }
         if (!g.hit) { p.onSelect(null); p.onAlsoHere?.([]); return; }
         if (g.hit.kind === 'mid') { setHint('Drag the + to add a corner there.'); return; }
         if (g.hit.kind === 'edge') { setEditing({ kind: 'edge', room: g.hit.room, edge: g.hit.edge, at: [g.sx, g.sy] }); return; }
@@ -507,6 +528,14 @@ export function PlanCanvas(p: Props) {
       const [start, s] = smartPoint(g.plan, sm, g.alt);
       return { type: 'line', id: g.id, start, snap: smartFor(g.touch, 'faces', {}, [start]), exact: !!s };
     }
+    // A drag on the floor (empty, or a room not picked) draws a box that picks what is inside it:
+    // with the mouse always, with a finger when Many is on (a finger otherwise moves the plan).
+    const onFloor = !g.hit || (g.hit.kind === 'element' && g.hit.ref.type === 'room' && !g.wasSelected && !inGroup(g.hit.ref));
+    if (tool === 'select' && onFloor && (!g.touch || p.many) && p.onGroup) return { type: 'box', id: g.id, start: g.plan, add: g.shift || g.meta };
+    // Pressing one of many picked things moves them all.
+    if (tool === 'select' && g.hit?.kind === 'element' && group.length > 1 && inGroup(g.hit.ref)) {
+      return { type: 'moveMany', id: g.id, key, refs: group, sx: g.sx, sy: g.sy, applied: [0, 0] };
+    }
     if (tool !== 'select' || !g.hit) return pan;
     const h = g.hit;
     switch (h.kind) {
@@ -607,6 +636,19 @@ export function PlanCanvas(p: Props) {
       case 'rect':
         setRect([g.start, snapAt(cur, { ends: true })]);
         return;
+      case 'box':
+        setPickBox([g.start, cur]);
+        return;
+      case 'moveMany': {
+        const start = toPlan(view, g.sx, g.sy);
+        const raw: Point = [cur[0] - start[0], cur[1] - start[1]];
+        const d: Point = alt ? [roundCm(raw[0]), roundCm(raw[1])] : [gridV(raw[0]), gridV(raw[1])];
+        const step: Point = [r6(d[0] - g.applied[0]), r6(d[1] - g.applied[1])];
+        if (step[0] === 0 && step[1] === 0) return;
+        edit((l) => translateMany(l, g.refs, step[0], step[1]), g.key);
+        g.applied = d;
+        return;
+      }
       case 'line': {
         if (shift) { setLine([g.start, constrain(g.start, cur, snapStep)]); show(null); return; }
         const [q, s] = smartPoint(cur, g.snap, alt);
@@ -772,8 +814,10 @@ export function PlanCanvas(p: Props) {
     const hit = readHit(e.target);
     const wasSelected = hit?.kind === 'element' && sameRef(hit.ref, selection);
     // Pressing an element selects it at once, so a drag that follows moves what is shown selected.
-    if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room') p.onSelect(hit.ref);
-    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, alt: e.altKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
+    // Not while adding to many (Shift, Cmd, Many), and not on one of many: a drag then moves them all.
+    const adding = e.shiftKey || e.metaKey || e.ctrlKey || !!p.many;
+    if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room' && !adding && !(group.length > 1 && inGroup(hit.ref))) p.onSelect(hit.ref);
+    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, meta: e.metaKey || e.ctrlKey, alt: e.altKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
   };
 
   /** Every item under a point, top first; rooms are left out (they are picked by tapping open floor). */
@@ -790,7 +834,8 @@ export function PlanCanvas(p: Props) {
 
   function startPinch() {
     const g = gesture.current;
-    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect' && g.type !== 'line') store.endLayoutGesture();
+    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect' && g.type !== 'line' && g.type !== 'box') store.endLayoutGesture();
+    setPickBox(null);
     setMoving(null);
     setRect(null);
     setLine(null);
@@ -853,6 +898,17 @@ export function PlanCanvas(p: Props) {
     if (g.type === 'pending') {
       if (g.touch) p.onTouchTap?.();
       if (!cancelled) tap(g);
+      return;
+    }
+    if (g.type === 'box') {
+      setPickBox(null);
+      if (cancelled) return;
+      const end = toPlan(view, ...localOf(e));
+      const found = refsInBox(store.get().layout, [g.start[0], g.start[1], end[0], end[1]], { rooms: true });
+      const base = g.add ? (group.length ? group : selection ? [selection] : []) : [];
+      const list = [...base, ...found.filter((r) => !base.some((b) => sameRef(b, r)))];
+      p.onGroup?.(list);
+      if (list.length) playSound('success');
       return;
     }
     if (g.type === 'rect') {
@@ -1375,6 +1431,21 @@ export function PlanCanvas(p: Props) {
         );
       }
     }
+  }
+
+  // ----- many picked: a dashed box round each, and the box being drawn -----
+  if (group.length > 1) {
+    for (const r of group) {
+      const b = boundsOf(layout, r);
+      if (!b) continue;
+      const A = S([b[0], b[1]]), B = S([b[2], b[3]]);
+      overlay.push(<rect key={`g-${refKey(r)}`} className="pl-sel-rect pl-group-item" x={A[0] - 4} y={A[1] - 4} width={B[0] - A[0] + 8} height={B[1] - A[1] + 8} rx={4} />);
+    }
+  }
+  if (pickBox) {
+    const [a, b] = pickBox;
+    const A = S([Math.min(a[0], b[0]), Math.min(a[1], b[1])]), B = S([Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+    overlay.push(<rect key="pickbox" className="pl-pick-box" x={A[0]} y={A[1]} width={B[0] - A[0]} height={B[1] - A[1]} />);
   }
 
   // ----- distance to the walls while moving furniture or a lamp -----

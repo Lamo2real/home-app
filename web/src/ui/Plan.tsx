@@ -1,5 +1,5 @@
 import {
-  AppWindow, BrickWall, Crosshair, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
+  AppWindow, BrickWall, SquareDashedMousePointer, Crosshair, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
@@ -12,6 +12,9 @@ import { setPlanDraft, setPlanGesture } from '../lib/activity';
 import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-store';
 import { importApiFor } from '../lib/layoutImport';
 import { roomPhotoCount } from '../lib/room-photos';
+import {
+  alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, similarRefs, translateMany, type AlignMode, type Clip,
+} from '../lib/multi';
 import { playSound } from '../lib/sound';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
@@ -81,6 +84,13 @@ export function PlanPage() {
   const [category, setCategory] = useState<FurnitureCategory>('living');
   const [snapStep, setSnapStep] = useState<number>(readSnap);
   const [stick, setStick] = useState<boolean>(readStick);
+  /** Two or more things picked at once (docs/LAYOUT-EDITOR.md "Many at once"); one thing is `selection`. */
+  const [groupState, setGroupState] = useState<ElementRef[]>([]);
+  const group = useMemo(() => cleanRefs(layout, groupState), [layout, groupState]);
+  /** "Many": taps add and take away, and a drag draws a box, also with a finger. */
+  const [many, setMany] = useState(false);
+  /** What Copy or Cut kept, and how many times it was pasted since (each paste steps further out). */
+  const clip = useRef<{ clip: Clip; pasted: number } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   // An unfinished wall or room holds pop-ups back too, like a press-drag does.
   useEffect(() => { setPlanDraft(!!draft); }, [draft]);
@@ -142,7 +152,9 @@ export function PlanPage() {
   const openWaiting = useRef(false);
   const drawingTool = DRAWING.includes(tool);
   const pickingTool = tool === 'furniture' || tool === 'lamp';
-  const needsSheet = drawingTool ? false : pickingTool ? !picked : !!selection;
+  // While picking many on a phone the sheet stays down, so it never covers the next thing to tap; its
+  // header still says how many are picked, and one tap on it opens the actions.
+  const needsSheet = drawingTool || (phone && many) ? false : pickingTool ? !picked : !!selection || group.length > 1;
   useEffect(() => {
     if (needsSheet && pressing.current) { openWaiting.current = true; return; }
     openWaiting.current = false;
@@ -247,14 +259,36 @@ export function PlanPage() {
     return () => { for (const type of ['click', 'mousedown', 'mouseup'] as const) document.removeEventListener(type, swallow, true); };
   }, []);
 
-  const select = useCallback((ref: ElementRef | null) => store.setPlanSelection(ref), [store]);
+  const select = useCallback((ref: ElementRef | null) => { setGroupState([]); store.setPlanSelection(ref); }, [store]);
+  /** Picks many: one becomes the usual selection, none clears it. */
+  const pickGroup = useCallback((refs: ElementRef[]) => {
+    const list = cleanRefs(store.get().layout, refs);
+    if (list.length <= 1) { setGroupState([]); store.setPlanSelection(list[0] ?? null); return; }
+    store.setPlanSelection(null);
+    setGroupState(list);
+    setAlsoHere([]);
+  }, [store]);
+  // Letting go of everything (Esc, the X, a tap on open floor) ends picking many too.
+  const hadPicks = useRef(false);
+  useEffect(() => {
+    const has = !!selection || group.length > 0;
+    if (hadPicks.current && !has) setMany(false);
+    hadPicks.current = has;
+  }, [selection, group.length]);
+  // A single pick made anywhere (a tool, the 3D view, undo) ends a group.
+  useEffect(() => { if (selection) setGroupState([]); }, [selection]);
+  /** What the next action works on: the group, else the one selected thing. */
+  const picked_ = useCallback((): ElementRef[] => {
+    const sel = store.get().planSelection;
+    return group.length ? group : sel ? [sel] : [];
+  }, [group, store]);
 
   const setTool = useCallback((t: Tool) => {
     setToolState(t);
     setDraft(null);
     setPicked(false);
     setAlsoHere([]);
-    if (t !== 'select') store.setPlanSelection(null);
+    if (t !== 'select') { store.setPlanSelection(null); setGroupState([]); }
   }, [store]);
   const onOptions = useCallback((o: Partial<ToolOptions>) => {
     setOptions((cur) => ({ ...cur, ...o }));
@@ -289,6 +323,11 @@ export function PlanPage() {
     return () => clearTimeout(t);
   }, [goneNote]);
   const onDelete = useCallback(() => {
+    if (group.length) {
+      if (store.editLayout((l) => deleteMany(l, group))) playSound('success');
+      setGroupState([]);
+      return;
+    }
     const sel = store.get().planSelection;
     if (!sel) return;
     const room = sel.type === 'room' ? store.get().layout.rooms.find((r) => r.id === sel.id) : null;
@@ -297,14 +336,51 @@ export function PlanPage() {
       if (room && roomPhotoCount(room.id) > 0) setGoneNote(`${room.name}'s photos go tomorrow. Undo brings them back.`);
     }
     store.setPlanSelection(null);
-  }, [store]);
+  }, [store, group]);
+
+  /** Puts a copy of what Copy kept on the plan, a step further out each time, and picks it. */
+  const paste = useCallback((c: Clip, step: number) => {
+    let added: ElementRef[] = [];
+    const ok = store.editLayout((l) => { const r = pasteClip(l, c, [0.3 * step, 0.3 * step]); added = r.refs; return r.layout; });
+    if (ok && added.length) { playSound('success'); pickGroup(added); }
+    else playSound('error');
+    return ok;
+  }, [store, pickGroup]);
+  const onCopy = useCallback((cut = false) => {
+    const refs = picked_();
+    const c = copyRefs(store.get().layout, refs);
+    if (!c) return;
+    clip.current = { clip: c, pasted: cut ? -1 : 0 };
+    if (cut) { if (store.editLayout((l) => deleteMany(l, refs))) playSound('success'); select(null); }
+  }, [picked_, store, select]);
+  const onPaste = useCallback(() => {
+    const c = clip.current;
+    if (!c) return;
+    // After Cut the first paste goes back where it was; after Copy it steps out so both show.
+    c.pasted += 1;
+    paste(c.clip, c.pasted);
+  }, [paste]);
+  const onSelectAll = useCallback(() => { setTool('select'); pickGroup(allRefs(store.get().layout)); }, [pickGroup, store]);
+  const onSelectSimilar = useCallback(() => {
+    const sel = store.get().planSelection ?? group[0];
+    if (sel) pickGroup(similarRefs(store.get().layout, sel));
+  }, [group, pickGroup, store]);
+  const onAlign = useCallback((m: AlignMode) => { if (store.editLayout((l) => alignMany(l, group, m))) playSound('success'); }, [group, store]);
+  const onSpread = useCallback((axis: 'x' | 'y') => { if (store.editLayout((l) => distributeMany(l, group, axis))) playSound('success'); }, [group, store]);
 
   const onDuplicate = useCallback(() => {
+    if (group.length) { const c = copyRefs(store.get().layout, group); if (c) paste(c, 1); return; }
     const sel = store.get().planSelection;
-    if (!sel || (sel.type !== 'furniture' && sel.type !== 'fixture')) return;
+    if (!sel) return;
+    // Walls, rooms and doors' walls copy through the clipboard path; furniture and lamps keep their own.
+    if (sel.type !== 'furniture' && sel.type !== 'fixture') {
+      const c = sel.type === 'opening' ? null : copyRefs(store.get().layout, [sel]);
+      if (c) paste(c, 1);
+      return;
+    }
     const id = newId(sel.type === 'furniture' ? 'fu' : 'fx');
     if (store.editLayout((l) => duplicateElement(l, sel, id))) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
-  }, [store]);
+  }, [store, group, paste]);
 
   const doConfirm = () => {
     if (confirm === 'empty') store.clearLayout();
@@ -330,6 +406,8 @@ export function PlanPage() {
 
   // ----- keyboard -----
   const nudgeAt = useRef(0);
+  const groupRef = useRef(group);
+  groupRef.current = group;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (confirm || e.defaultPrevented) return;
@@ -343,7 +421,26 @@ export function PlanPage() {
       }
       if (mod && key === 'y' && !typing) { e.preventDefault(); store.redoLayout(); return; }
       if (mod && key === 'd' && !typing) { e.preventDefault(); onDuplicate(); return; }
+      if (mod && key === 'a' && !typing) { e.preventDefault(); onSelectAll(); return; }
+      if (mod && key === 'c' && !typing && !window.getSelection()?.toString()) { e.preventDefault(); onCopy(); return; }
+      if (mod && key === 'x' && !typing) { e.preventDefault(); onCopy(true); return; }
+      if (mod && key === 'v' && !typing) { e.preventDefault(); onPaste(); return; }
       if (typing || mod || e.altKey) return;
+      if (groupRef.current.length) {
+        const g = groupRef.current;
+        if (e.key === 'Escape') { e.preventDefault(); setGroupState([]); return; }
+        if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onDelete(); return; }
+        const step = e.shiftKey ? 0.1 : 0.01;
+        const dd: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+        const d = dd[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now - nudgeAt.current > 1000) store.endLayoutGesture();
+        nudgeAt.current = now;
+        store.editLayout((l) => translateMany(l, g, d[0], d[1]), { coalesceKey: 'nudge-many' });
+        return;
+      }
       const sel = store.get().planSelection;
       if (e.key === 'Escape') {
         if (draft?.kind === 'wall') finishWalls();
@@ -375,7 +472,7 @@ export function PlanPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls]);
+  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste]);
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
   // While a tool is on, a one-line prompt says what the next tap does (touch has no hover preview),
@@ -421,6 +518,7 @@ export function PlanPage() {
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
+        group={group} onGroup={pickGroup} many={many}
       >
         <div className="plan-toolbar glass" role="toolbar" aria-label="Plan tools" ref={barRef} data-end={barEnd} onScroll={measureBar}>
           <div className="plan-tools" role="group" aria-label="Tools">
@@ -445,6 +543,10 @@ export function PlanPage() {
               {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
+          <button className="plan-tool plan-tool-many" aria-pressed={many} onClick={() => { setMany((m) => !m); setTool('select'); playSound('success'); }}
+            aria-label="Pick many" title="Pick many things: tap each one, or drag a box round them">
+            <SquareDashedMousePointer size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Many</span>
+          </button>
           <button className="plan-tool" aria-pressed={stick} onClick={toggleStick} aria-label="Stick to walls and corners"
             title="Drags stick to walls, corners and other things. Hold Alt (Option) to drag freely.">
             <Crosshair size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Stick</span>
@@ -483,6 +585,8 @@ export function PlanPage() {
         onSelect={select} onDelete={onDelete} onDuplicate={onDuplicate} onConfirm={setConfirm}
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
+        group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
+        onPickMore={() => { setMany(true); playSound('success'); }} picking={many}
       />
 
       {confirm && <ConfirmDialog what={confirm} onCancel={() => setConfirm(null)} onConfirm={doConfirm} />}
