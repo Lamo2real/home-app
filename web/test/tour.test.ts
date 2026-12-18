@@ -8,9 +8,9 @@ import demoLayout from '../src/engine/demo-layout.json';
 import { DEMO_SITE, DemoProvider } from '../src/providers/demo';
 import {
   cardFor, cardKindFor, roomCards, sunSamples, sunWindowHours, type RoomWall, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
-  homeRows, labelPoint, labelsThatFit, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
+  homeRows, labelPoint, labelsThatFit, boxInside, placeLabel, perimeter, sunDay, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
   roomMarks, roomRows, roomWalls, spokenStep, stepCount, stepCounter, stepLabel, SUN_CURVE_SAMPLES, sunCurve, sunNow, tourFacts,
-  tourRooms, tourSteps, usableSite, WALL_MIN_RUN, type RoomFacts,
+  tourRooms, tourSteps, usableSite, WALL_MIN_RUN, insetPolygon, type RoomFacts,
 } from '../src/lib/tour';
 import { viewLight } from '../src/ui/context';
 import { hueHome, light } from './fake-provider';
@@ -458,11 +458,13 @@ describe('tourFacts on the demo home', () => {
     const { layout: l, home } = await demo();
     const f = tourFacts(l, home, { now: NOON });
     // The Hallway and the Bathroom have every lamp off: no Light card (nothing to chart), the next kind with data.
-    // The Office and the Bathroom get no sun on their windows today (0 h): no Daylight card either, Size instead.
-    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'size', 'size']);
-    // Night changes the numbers, not the cards: the sun still has a curve to show.
+    // The Office and the Bathroom get no sun on their windows today (0 h): no Daylight card either. Those rooms take
+    // turns between their doors and windows and their lamps, all off (never a Size card that repeats the HUD).
+    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'openings', 'daylight', 'openings', 'lamps']);
+    // Night changes the numbers, not the cards: the sun still has a day to show.
     const night = tourFacts(l, home, { now: EVENING });
-    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'size', 'size']);
+    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'openings', 'daylight', 'openings', 'lamps']);
+    expect(f.rooms.map((r) => r.doors)).toEqual([3, 1, 0, 4, 1, 1, 1]);
   });
   it('puts lights that are in no room on the plan in a ring part of their own', async () => {
     const { layout: l, home } = await demo();
@@ -476,19 +478,20 @@ describe('tourFacts on the demo home', () => {
     const f = tourFacts({ ...l, site: undefined }, home, { now: NOON });
     expect(f.sun).toBeNull();
     expect(f.rooms.every((r) => r.facing === null && r.curve === null)).toBe(true);
-    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'size', 'size', 'size', 'size', 'size']);
+    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'lamps', 'openings', 'lamps', 'openings', 'lamps']);
     expect(roomRows(f.rooms[0]!).map((r) => r.label)).toEqual(['Floor area', 'Width × depth']);
   });
-  it('works without lamps: the Size card, and Daylight where the sun has windows', async () => {
+  it('works without lamps: the Windows card, and Daylight where the sun has windows', async () => {
     const { layout: l } = await demo();
     const lampless = tourFacts(l, null, { now: NOON });
-    expect(lampless.rooms.map((r) => cardKindFor(r))).toEqual(['daylight', 'daylight', 'daylight', 'size', 'daylight', 'size', 'size']);
-    // In a row, a kind is never shown twice while the room has another.
-    expect(roomCards(lampless.rooms).map((c) => c.kind)).toEqual(['daylight', 'size', 'daylight', 'size', 'daylight', 'size', 'size']);
+    expect(lampless.rooms.map((r) => cardKindFor(r))).toEqual(['daylight', 'daylight', 'daylight', 'openings', 'daylight', 'openings', 'openings']);
+    // In a row, a kind is never shown twice while the room has another (Size, the walls all the way round, is last).
+    expect(roomCards(lampless.rooms).map((c) => c.kind)).toEqual(['daylight', 'openings', 'daylight', 'openings', 'daylight', 'openings', 'size']);
     expect(lampless.light).toMatchObject({ on: 0, total: 0 });
     expect(lampless.ring).toEqual([]);
     const bare = tourFacts({ ...l, site: undefined }, null, { now: NOON });
-    expect(bare.rooms.every((r) => cardKindFor(r) === 'size')).toBe(true);
+    expect(bare.rooms.every((r) => cardKindFor(r) === 'openings')).toBe(true);
+    expect(roomCards(bare.rooms).map((c) => c.kind)).toEqual(['openings', 'size', 'openings', 'size', 'openings', 'size', 'openings']);
   });
 });
 
@@ -506,10 +509,17 @@ describe('cardFor', () => {
     expect(hasCardData(off, 'warmth')).toBe(false);
     expect(hasCardData(off, 'light')).toBe(false);
     expect([1, 2, 3].map((i) => cardKindFor(off, i))).toEqual(['daylight', 'daylight', 'daylight']);
+    expect(hasCardData(off, 'lamps')).toBe(true);
+    expect(hasCardData(r, 'lamps')).toBe(false); // with a lamp on, the Light card shows them
     const dark = { ...r, sun: null, curve: null };
     expect([1, 2, 3].map((i) => cardKindFor(dark, i))).toEqual(['light', 'warmth', 'light']);
     const none = { ...dark, light: lightStats([]) };
-    expect([1, 2, 3].map((i) => cardKindFor(none, i))).toEqual(['size', 'size', 'size']);
+    expect([1, 2, 3].map((i) => cardKindFor(none, i))).toEqual(['openings', 'openings', 'openings']);
+    const blank = { ...none, openings: [], windows: 0, doors: 0 };
+    expect([1, 2, 3].map((i) => cardKindFor(blank, i))).toEqual(['size', 'size', 'size']);
+    // Lamps all off and doors or windows too: odd rooms show the lamps first, even rooms the doors and windows.
+    const both = { ...dark, light: lightStats(r.light.bars.map((b) => light(b.id))) };
+    expect([1, 2, 3, 4].map((i) => cardKindFor(both, i))).toEqual(['lamps', 'openings', 'lamps', 'openings']);
     expect(cardKindFor(r, 0)).toBe('daylight'); // (0 − 1) mod 3 = 2
   });
   it('fills the Light card from the lamps', async () => {
@@ -523,13 +533,31 @@ describe('cardFor', () => {
       { label: 'Colour', value: 'Warm white', swatch: expect.stringMatching(/^#[0-9a-f]{6}$/) },
     ]);
   });
-  it('gives a room with every lamp off no Light card: the Hallway (no windows) gets Size', async () => {
+  it('gives a room with every lamp off no Light card: the Hallway (no windows) gets its doors, the Bathroom its lamps', async () => {
     const { layout: l, home } = await demo();
-    const hall = tourFacts(l, home, { now: NOON }).rooms[3]!;
+    const f = tourFacts(l, home, { now: NOON });
+    const hall = f.rooms[3]!;
     expect(hall.light).toMatchObject({ on: 0, total: 2 });
     const c = cardFor(hall);
-    expect(c.kind).toBe('size');
-    expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Width', '4.60 m'], ['Depth', '4.40 m'], ['Lamps', '2']]);
+    expect(c).toMatchObject({ kind: 'openings', title: 'Windows', topic: 'Windows · Doors' });
+    // No window: the big number is its doors. Never a number the HUD shows.
+    expect(c.big).toEqual({ value: 4, decimals: 0, unit: 'doors', text: '4' });
+    expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Windows', '0'], ['Outside walls', '2'], ['Lamps', '2']]);
+    expect(c.chart.kind === 'outline' && c.chart.openings.map((o) => o.kind)).toEqual(['door', 'door', 'door', 'door']);
+    const bath = cardFor(f.rooms[6]!, 7, {}, { kind: 'openings', big: c.big });
+    expect(bath).toMatchObject({ kind: 'lamps', title: 'Lamps', topic: 'Lamps · Off', caption: 'Its lamp is off now' });
+    // It leads with how many lamps there are, never with a 0, and marks where they stand on its outline.
+    expect(bath.big).toEqual({ value: 1, decimals: 0, unit: 'lamp', text: '1' });
+    expect(bath.chart.kind).toBe('outline');
+    const spots = bath.chart.kind === 'outline' ? bath.chart.lamps ?? [] : [];
+    expect(spots).toHaveLength(1);
+    const bx = f.rooms[6]!.box;
+    for (const [x, z] of spots) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(bx.width); expect(z).toBeGreaterThanOrEqual(0); expect(z).toBeLessThanOrEqual(bx.depth); }
+    expect(bath.stats.map((s) => [s.label, s.value])).toEqual([['On now', 'None'], ['Windows', '1'], ['Doors', '1']]);
+    for (const card of roomCards(f.rooms)) {
+      const r = f.rooms.find((x) => card.tag.endsWith(String(x.index).padStart(2, '0')))!;
+      expect(card.big.text).not.toBe(r.area.toFixed(1));
+    }
   });
   it('fills the Warmth card with a gauge from 2000 to 6500 K', async () => {
     const c = cardFor(await full(), 2);
@@ -545,8 +573,20 @@ describe('cardFor', () => {
     const day = cardFor(kitchen, 3, { clock: utcClock });
     expect(day).toMatchObject({ kind: 'daylight', title: 'Daylight', tag: 'Room 03', topic: 'Daylight · Windows' });
     expect(day.big).toMatchObject({ unit: 'h', decimals: 1, value: kitchen.sunHours });
-    expect(day.caption).toBe('How long the sun is on its windows today');
+    expect(day.caption).toBe('Sun on its windows today');
+    // The chart is the day as a band: the sun on its windows adds up to the big number.
     expect(day.chart.kind).toBe('sun');
+    if (day.chart.kind === 'sun') {
+      const lit = day.chart.day.windows.reduce((s, [a, b]) => s + (b - a) * 24, 0);
+      expect(lit).toBeCloseTo(kitchen.sunHours!, 1);
+      expect(day.chart.day.up.length).toBeGreaterThan(0);
+      expect(day.chart.nowT).toBeGreaterThan(0);
+      // Today's real sunrise and sunset are marked on the band, at their times (the Sunset stat's time too).
+      expect(day.chart.sunriseText).toBe(utcClock(kitchen.sun!.sunrise!));
+      expect(day.chart.sunsetText).toBe(utcClock(kitchen.sun!.sunset!));
+      expect(day.chart.sunrise!).toBeLessThan(day.chart.sunset!);
+      expect(day.chart.sunrise!).toBeCloseTo(day.chart.day.up[0]![0], 1);
+    }
     expect(day.stats).toEqual([
       { label: 'Windows', value: '2' },
       { label: 'Sun now', value: `${Math.round(kitchen.sun!.altitudeDeg)}° up` },
@@ -593,9 +633,9 @@ describe('cardFor', () => {
       const others = (['light', 'warmth', 'daylight'] as const).filter((k) => k !== cards[i - 1]!.kind && hasCardData(f.rooms[i]!, k));
       if (others.length || cards[i - 1]!.kind !== 'size') expect(cards[i]!.kind).not.toBe(cards[i - 1]!.kind);
     }
-    // Two rooms with sun on their windows, one after the other: the second takes its next kind (here Size).
+    // Two rooms with sun on their windows, one after the other: the second takes its next kind (here its windows).
     const a = { ...f.rooms[2]!, light: lightStats([]) }, b = { ...f.rooms[2]!, light: lightStats([]), sunHours: 4.5, index: 4 };
-    expect(roomCards([a, b]).map((c) => c.kind)).toEqual(['daylight', 'size']);
+    expect(roomCards([a, b]).map((c) => c.kind)).toEqual(['daylight', 'openings']);
   });
   it('names every arc of the whole-home ring in its key, and the room with the most lamps on', async () => {
     const { layout: l, home } = await demo();
@@ -613,16 +653,22 @@ describe('cardFor', () => {
     expect(hasCardData({ ...r, sunHours: 0.04 }, 'daylight')).toBe(false);
     expect(hasCardData({ ...r, sunHours: 0.5 }, 'daylight')).toBe(true);
     const dim = { ...r, sunHours: 0, light: lightStats([]) };
-    expect(cardKindFor(dim, 3)).toBe('size');
+    expect(cardKindFor(dim, 3)).toBe('openings');
   });
-  it('falls back to the Size card with the room\'s outline', async () => {
+  it('falls back to the Windows card with the room\'s outline and its openings marked, then the walls all round', async () => {
     const { layout: l } = await demo();
     const living = tourFacts({ ...l, site: undefined }, null, { now: NOON }).rooms[0]!;
     const c = cardFor(living);
-    expect(c).toMatchObject({ kind: 'size', title: 'Size', topic: 'Floor · Size', caption: 'The size of the floor' });
-    expect(c.big).toEqual({ value: 26.7, decimals: 1, unit: 'm²', text: '26.7' });
+    expect(c).toMatchObject({ kind: 'openings', title: 'Windows', caption: 'Its doors and windows' });
+    expect(c.big).toEqual({ value: 3, decimals: 0, unit: 'windows', text: '3' });
     expect(c.chart.kind === 'outline' && c.chart.points).toEqual([[0, 0], [5.8, 0], [5.8, 4.6], [0, 4.6]].map(([x, z]) => [expect.closeTo(x!, 9), expect.closeTo(z!, 9)]));
-    expect(c.stats).toEqual([{ label: 'Width', value: '5.80 m' }, { label: 'Depth', value: '4.60 m' }, { label: 'Lamps', value: '4' }]);
+    expect(c.chart.kind === 'outline' && c.chart.openings.filter((o) => o.kind === 'window')).toHaveLength(3);
+    expect(c.stats).toEqual([{ label: 'Doors', value: '3' }, { label: 'Outside walls', value: '2' }, { label: 'Lamps', value: '4' }]);
+    const walls = cardFor({ ...living, openings: [], windows: 0, doors: 0 });
+    expect(walls).toMatchObject({ kind: 'size', title: 'Walls', caption: 'All the way round its walls' });
+    // 2 × (5.8 + 4.6) m round: not a number the HUD shows.
+    expect(walls.big).toEqual({ value: 20.8, decimals: 1, unit: 'm', text: '20.8' });
+    expect(walls.stats.map((s) => s.label)).toEqual(['Corners', 'Walls', 'Lamps']);
   });
   it('shows a swatch for Colour warmth', async () => {
     const r = await full();
@@ -652,7 +698,7 @@ describe('the HUD, the legend and the whole-home card', () => {
   it('sums up the whole home', async () => {
     const { layout: l, home } = await demo();
     const c = homeCard(tourFacts(l, home, { now: NOON }), { clock: utcClock });
-    expect(c).toMatchObject({ title: 'Your whole home', topic: 'Plan · Rooms · Light', caption: 'Lamps on in your home right now', of: 15 });
+    expect(c).toMatchObject({ title: 'Your whole home', topic: 'Plan · Rooms · Light', caption: 'Lamps on right now', of: 15 });
     expect(c.big).toEqual({ value: 5, decimals: 0, unit: '', text: '5' });
     expect(c.ring.reduce((s, r) => s + r.total, 0)).toBe(15);
     expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Brightness', '55 %'], ['Warmth', '2500 K'], ['Daylight', 'Sun up']]);
@@ -719,5 +765,75 @@ describe('plan labels (docs/TOUR.md "00 Floor plan")', () => {
       { x: 165, y: 100, w: 10, h: 10 }, // between: overlaps the third
     ])).toEqual([true, false, true, false]);
     expect(labelsThatFit([])).toEqual([]);
+  });
+  it('keeps a label 8 px inside its room\'s walls: nudged along, or the area alone, or a tighter gap, or none', () => {
+    const room: [number, number][] = [[0, 0], [200, 0], [200, 100], [0, 100]];
+    expect(boxInside({ x: 100, y: 50, w: 60, h: 28 }, room, 8)).toBe(true);
+    expect(boxInside({ x: 180, y: 50, w: 60, h: 28 }, room, 8)).toBe(false); // across the right wall
+    // An L's inner corner poking into the box.
+    const l: [number, number][] = [[0, 0], [200, 0], [200, 200], [100, 200], [100, 100], [0, 100]];
+    expect(boxInside({ x: 100, y: 100, w: 40, h: 20 }, l, 0)).toBe(false);
+    // On the wall: slid back inside.
+    const p = placeLabel({ x: 185, y: 50, w: 60, h: 28 }, room, { w: 30, h: 14 })!;
+    expect(p.name).toBe(true);
+    expect(p.x + 30 + 8).toBeLessThanOrEqual(200);
+    // Too narrow for the name: the area alone.
+    const narrow: [number, number][] = [[0, 0], [50, 0], [50, 100], [0, 100]];
+    expect(placeLabel({ x: 25, y: 50, w: 60, h: 28 }, narrow, { w: 30, h: 14 })).toEqual({ x: 25, y: 50, name: false });
+    // Narrower still: the area 4 px in.
+    const tight: [number, number][] = [[0, 0], [40, 0], [40, 100], [0, 100]];
+    expect(placeLabel({ x: 20, y: 50, w: 60, h: 28 }, tight, { w: 30, h: 14 }, 8, 48, 4)).toEqual({ x: 20, y: 50, name: false });
+    expect(placeLabel({ x: 10, y: 50, w: 60, h: 28 }, [[0, 0], [20, 0], [20, 100], [0, 100]], { w: 30, h: 14 })).toBeNull();
+  });
+});
+
+describe('a room\'s doors and windows, its walls all round, and its sun today', () => {
+  it('places each door and window on the room\'s outline, from its box\'s corner', async () => {
+    const { layout: l, home } = await demo();
+    const f = tourFacts(l, home, { now: NOON });
+    const living = f.rooms[0]!;
+    expect(living.openings.filter((o) => o.kind === 'window')).toHaveLength(living.windows);
+    expect(living.openings.filter((o) => o.kind === 'door')).toHaveLength(living.doors);
+    for (const o of living.openings) {
+      for (const [x, z] of [o.a, o.b]) {
+        expect(x).toBeGreaterThanOrEqual(-1e-9);
+        expect(x).toBeLessThanOrEqual(living.box.width + 1e-9);
+        expect(z).toBeGreaterThanOrEqual(-1e-9);
+        expect(z).toBeLessThanOrEqual(living.box.depth + 1e-9);
+      }
+    }
+    expect(perimeter([[0, 0], [3, 0], [3, 2], [0, 2]])).toBe(10);
+  });
+  it('marks when the sun is up and when it is on the windows: the same hours as the big number', () => {
+    const site = { lat: 0, lon: 0, northDeg: 0 };
+    const wall = (outward: [number, number]) => ({ outside: true, windows: 1, outward }) as unknown as RoomWall;
+    const samples = sunSamples(site, new Date('2026-03-20T12:00:00Z'));
+    const d = sunDay([wall([1, 0])], site, samples);
+    const hours = (runs: [number, number][]) => runs.reduce((s, [a, b]) => s + (b - a) * 24, 0);
+    expect(hours(d.windows)).toBeCloseTo(sunWindowHours([wall([1, 0])], site, samples)!, 1);
+    expect(hours(d.up)).toBeGreaterThan(hours(d.windows));
+    expect(hours(d.up)).toBeLessThan(12.7);
+    expect(sunDay([], site, samples).windows).toEqual([]);
+  });
+});
+
+describe('insetPolygon (the plan\'s room tints)', () => {
+  it('moves a square in on every side, either winding', () => {
+    const sq: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    expect(insetPolygon(sq, 1).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))])).toEqual([[1, 1], [9, 1], [9, 9], [1, 9]]);
+    const back = [...sq].reverse();
+    expect(insetPolygon(back, 1).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))])).toEqual([[1, 9], [9, 9], [9, 1], [1, 1]]);
+  });
+  it('keeps an L-shaped room\'s inner corner a wall\'s half in from both legs', () => {
+    const l: [number, number][] = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]];
+    const p = insetPolygon(l, 0.5);
+    expect(p[3]![0]).toBeCloseTo(1.5);
+    expect(p[3]![1]).toBeCloseTo(1.5);
+    expect(p[0]![0]).toBeCloseTo(0.5);
+    expect(p[0]![1]).toBeCloseTo(0.5);
+  });
+  it('leaves a shape with nothing to move as it is', () => {
+    expect(insetPolygon([[0, 0], [1, 1]], 1)).toEqual([[0, 0], [1, 1]]);
+    expect(insetPolygon([[0, 0], [1, 0], [1, 1]], 0)).toEqual([[0, 0], [1, 0], [1, 1]]);
   });
 });

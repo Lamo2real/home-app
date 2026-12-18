@@ -65,6 +65,10 @@ function frame(ms = 16) {
   rafQueue = [];
   for (const cb of q) cb(now);
 }
+/** `ms` of ordinary 16 ms frames (one long frame would count as a stall, which the tour's clock leaves out). */
+function advance(ms: number) {
+  for (let t = 0; t < ms; t += 16) frame(Math.min(16, ms - t));
+}
 /** Frames every 16 ms until nothing more is booked (or a limit). */
 function settle(limit = 1000) {
   for (let i = 0; i < limit && rafQueue.length; i++) frame();
@@ -205,22 +209,33 @@ describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole
 });
 
 describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00 Floor plan")', () => {
-  it('fades the blueprint to nothing at the HUD, card and controls, and not at all inside the free space', () => {
-    // A 1000 × 600 canvas at pixel ratio 2; the HUD takes 300 px on the left, the card 250 on the right, the controls
-    // 100 at the bottom; a 40 px fade.
-    setBlueprintMask({ w: 1000, h: 600, pr: 2, left: 300, right: 250, top: 0, bottom: 100, feather: 40 });
+  it('fades the blueprint to nothing on the HUD, card and controls, and only round them: elsewhere it runs to the edges', () => {
+    // A 1000 × 600 canvas at pixel ratio 2: the HUD's words at the left middle, the card at the right middle, the buttons
+    // at the bottom middle; a 40 px feather. y in drawing-buffer pixels runs from the bottom.
+    const at = (x: number, y: number) => maskAt(2 * x, 2 * (600 - y));
+    setBlueprintMask({
+      w: 1000, h: 600, pr: 2, feather: 40,
+      rects: [{ x: 40, y: 200, w: 260, h: 200 }, { x: 740, y: 150, w: 220, h: 300 }, { x: 420, y: 520, w: 160, h: 48 }],
+    });
     setBlueprintMaskStrength(1);
-    expect(maskAt(2 * 300, 2 * 300)).toBe(0); // on the HUD's edge
-    expect(maskAt(2 * 100, 2 * 300)).toBe(0); // under the HUD
-    expect(maskAt(2 * 900, 2 * 300)).toBe(0); // under the card
-    expect(maskAt(2 * 500, 2 * 50)).toBe(0); // under the controls (y from the bottom)
-    expect(maskAt(2 * 500, 2 * 300)).toBe(1); // well inside
-    const mid = maskAt(2 * 320, 2 * 300);
-    expect(mid).toBeGreaterThan(0);
-    expect(mid).toBeLessThan(1);
+    expect(at(150, 300)).toBe(0); // on the HUD's words
+    expect(at(850, 300)).toBe(0); // on the card
+    expect(at(500, 540)).toBe(0); // on the buttons
+    expect(at(500, 300)).toBe(1); // the free space
+    // Part way just past an edge, full a feather away: no straight cut.
+    const near = at(320, 300);
+    expect(near).toBeGreaterThan(0);
+    expect(near).toBeLessThan(1);
+    expect(at(345, 300)).toBe(1);
+    // Above the HUD's words and at the screen's corners the blueprint stays: no blob, no vignette.
+    expect(at(150, 60)).toBe(1);
+    expect(at(10, 10)).toBe(1);
+    expect(at(990, 590)).toBe(1);
+    // Round corners: a point off the HUD's corner diagonally is less faded than one as far off its side.
+    expect(at(300 + 14, 200 - 14)).toBeGreaterThan(at(300 + 14, 300));
     // Eased in with a room shot: at 0 it does nothing.
     setBlueprintMaskStrength(0);
-    expect(maskAt(2 * 100, 2 * 300)).toBe(1);
+    expect(at(150, 300)).toBe(1);
     setBlueprintMask(null);
     expect(maskAt(0, 0)).toBe(1);
   });
@@ -228,7 +243,7 @@ describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00
     const b = blueprintMaterials();
     setBlueprintStrength(1, 1);
     setFurnitureStrength(PLAN_FURNITURE);
-    expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY * 0.4);
+    expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY * 0.25);
     expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
     setFurnitureStrength(1);
     expect(b.furniture.opacity).toBeCloseTo(FILL_OPACITY);
@@ -246,6 +261,53 @@ describe('house.tour (CONTRACT v1.18)', () => {
     // Then the home is all blueprint, before any shot.
     expect(allBlueprint(floor('living'))).toBe(true);
     expect(h.walk('living')).toBe(false);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('start: draws the lamps\' glow planes too, even before the lamps\' state is in (straight to /tour)', async () => {
+    const { h } = await house();
+    const glows: THREE.Mesh[] = [];
+    scene().traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && o.userData.decor && o.userData.glow !== undefined) glows.push(m); });
+    expect(glows.length).toBeGreaterThan(0);
+    for (const g of glows) g.visible = false;
+    const seen = new Set<THREE.Object3D>();
+    const real = THREE.WebGLRenderer.prototype.render;
+    compiles.length = 0;
+    const spy = vi.spyOn(THREE.WebGLRenderer.prototype, 'render').mockImplementation(function (this: THREE.WebGLRenderer, sc: THREE.Object3D, cam: THREE.Camera) {
+      for (const g of glows) if (g.visible) seen.add(g);
+      return real.call(this, sc as THREE.Scene, cam);
+    });
+    h.tour.start(INSETS);
+    spy.mockRestore();
+    expect(seen.size).toBe(glows.length);
+    // And put back as they were.
+    expect(glows.every((g) => !g.visible)).toBe(true);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('room to room: a dolly that pulls back and up at the middle; the screen mask is out while it flies', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    run(h, { kind: 'room', roomId: 'dining' });
+    expect(maskAt(2, 2)).toBe(0); // still on a room: the mask is in (the corner of the canvas is under it)
+    const d0 = camera().position.distanceTo(h.tour.viewOf({ kind: 'room', roomId: 'dining' })!.target);
+    const next: TourShot = { kind: 'room', roomId: 'kitchen' };
+    h.tour.show(next);
+    frame(); // the move's first frame draws where it starts; its clock starts after
+    advance(TOUR_MS.room / 2);
+    const v = h.tour.viewOf(next)!;
+    const d1 = v.pos.distanceTo(v.target);
+    // Where the camera looks on the floor now, and how far it is from there.
+    const dir = target(camera());
+    const look = camera().position.clone().add(dir.multiplyScalar(camera().position.y / -dir.y));
+    expect(camera().position.distanceTo(look)).toBeGreaterThan(Math.max(d0, d1) * 1.1);
+    expect(maskAt(2, 2)).toBe(1); // mid-flight: no mask, so no cut edge shows on the moving home
+    settle();
+    expect(maskAt(2, 2)).toBe(0);
     h.tour.end();
     h.dispose();
   });
@@ -319,10 +381,11 @@ describe('house.tour (CONTRACT v1.18)', () => {
     events.length = 0;
     const shot: TourShot = { kind: 'room', roomId: 'living' };
     h.tour.show(shot);
-    frame(TOUR_MS.room / 2);
+    frame(); // the move's first frame draws where it starts; its clock starts after
+    advance(TOUR_MS.room / 2);
     // Mid-flight: still blueprint (it fills in after landing).
     expect(allBlueprint(floor('living'))).toBe(true);
-    frame(TOUR_MS.room / 2 + TOUR_MS.fill / 2);
+    advance(TOUR_MS.room / 2 + TOUR_MS.fill / 2);
     // Filling: real materials under a fading blue overlay.
     expect(events.at(-1)).toMatchObject({ phase: 'filling' });
     expect(allReal(floor('living'))).toBe(true);
@@ -353,8 +416,7 @@ describe('house.tour (CONTRACT v1.18)', () => {
     expect(camera().position.distanceTo(v.pos)).toBeLessThan(1e-6);
     const room = layout.rooms.find((r) => r.id === 'living')!;
     const xs = room.polygon.map((p) => p[0]), zs = room.polygon.map((p) => p[1]);
-    expect(v.target.x).toBeCloseTo((Math.min(...xs) + Math.max(...xs)) / 2);
-    expect(v.target.z).toBeCloseTo((Math.min(...zs) + Math.max(...zs)) / 2);
+    expect(Math.hypot(v.target.x - (Math.min(...xs) + Math.max(...xs)) / 2, v.target.z - (Math.min(...zs) + Math.max(...zs)) / 2)).toBeLessThan(0.8);
     expect(target(camera()).angleTo(v.target.clone().sub(v.pos))).toBeLessThan(1e-6);
 
     // The next room: the living room goes back to blueprint (except a wall the two share).
@@ -366,6 +428,22 @@ describe('house.tour (CONTRACT v1.18)', () => {
     h.dispose();
   });
 
+  it('a move\'s first frame draws where it starts and its clock starts after: a slow first frame never jumps the camera', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    const p0 = camera().position.clone();
+    h.tour.show({ kind: 'room', roomId: 'living' });
+    frame(400); // the page was busy for 400 ms after the ask
+    const end = h.tour.viewOf({ kind: 'room', roomId: 'living' })!.pos;
+    // One ordinary frame's worth of the move, not 400 ms of it.
+    expect(camera().position.distanceTo(p0)).toBeLessThan(p0.distanceTo(end) * 0.01);
+    settle();
+    expect(camera().position.distanceTo(end)).toBeLessThan(1e-6);
+    h.dispose();
+  });
+
   it('room: a long outside wall turns real only along that room (kitchen: wall 0 from x = 3.0 to 5.2)', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
@@ -374,8 +452,8 @@ describe('house.tour (CONTRACT v1.18)', () => {
     run(h, { kind: 'room', roomId: 'dining' });
     // Dining to Kitchen: wall 0 goes back to blueprint as the camera leaves, and fills in again along the kitchen.
     h.tour.show({ kind: 'room', roomId: 'kitchen' });
-    frame(TOUR_MS.unfill + 50);
-    frame(TOUR_MS.room / 4);
+    advance(TOUR_MS.unfill + 50);
+    advance(TOUR_MS.room / 4);
     expect(allBlueprint(wallAt(0))).toBe(true);
     settle();
     const wall = wallAt(0);
@@ -604,7 +682,7 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     run(h, { kind: 'rise' }, { instant: true });
     expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
     h.tour.show({ kind: 'room', roomId: 'living' });
-    frame(TOUR_MS.room / 2);
+    advance(TOUR_MS.room / 2);
     // Halfway (eased): between full and the focus strength.
     expect(b.fill.opacity).toBeLessThan(FILL_OPACITY);
     expect(b.fill.opacity).toBeGreaterThan(FILL_OPACITY * FOCUS_FILL);
@@ -672,8 +750,9 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
       expect(camera().position.distanceTo(v.pos)).toBeLessThan(1e-6);
       const xs = r.polygon.map((p) => p[0]), zs = r.polygon.map((p) => p[1]);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-      expect(v.target.x).toBeCloseTo(cx);
-      expect(v.target.z).toBeCloseTo(cz);
+      // Near the room's middle: slid a little on the ground so what is seen (floor and wall tops) sits centred.
+      expect(Math.hypot(v.target.x - cx, v.target.z - cz)).toBeLessThan(0.8);
+      expect(v.target.y).toBe(0);
       // A short turn from the room before, never a swing round the home.
       const az = azimuthOf(camera(), v.target);
       expect(Math.abs(Math.atan2(Math.sin(az - before), Math.cos(az - before)))).toBeLessThanOrEqual(Math.PI / 3 + 1e-6);

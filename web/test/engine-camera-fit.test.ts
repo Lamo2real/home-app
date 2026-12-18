@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_FOV, boxCorners, fitDistance, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -27,5 +27,28 @@ describe('camera fit', () => {
     expect(fitDistance(camera, 390, 844, center, 0.86, -0.62, d * 2, pts)).toBe(d * 2);
     // No size yet: the guess stands.
     expect(fitDistance(camera, 0, 0, center, 0.86, -0.62, guess, pts)).toBe(guess);
+  });
+
+  it('slides the target so what is seen sits in the middle of the free area', () => {
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, 1512 / 982);
+    camera.setViewOffset(1512, 982, 0, 0, 1512, 982);
+    const ins = { l: 440, r: 440, t: 120, b: 120 };
+    // A room whose tall wall tops (2.5 m) lean off its floor's middle.
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(2, 2.5, 3)));
+    const floorMid = new THREE.Vector3(1, 0, 1.5);
+    const polar = 0.76, az = -0.8;
+    const d = fitDistance(camera, 1512, 982, floorMid, polar, az, 2, pts, ins);
+    const c = centreOn(camera, 1512, 982, floorMid, polar, az, d, pts, ins);
+    const cam = camera.clone();
+    cam.position.setFromSphericalCoords(d, polar, az).add(c);
+    cam.lookAt(c);
+    cam.updateMatrixWorld();
+    const xs: number[] = [], ys: number[] = [];
+    for (const p of pts) { const v = p.clone().project(cam); xs.push((v.x * 0.5 + 0.5) * 1512); ys.push((-v.y * 0.5 + 0.5) * 982); }
+    expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - 756)).toBeLessThan(6);
+    expect(Math.abs((Math.min(...ys) + Math.max(...ys)) / 2 - 491)).toBeLessThan(6);
+    expect(c.y).toBe(0);
+    // No size: as it was.
+    expect(centreOn(camera, 0, 0, floorMid, polar, az, d, pts, ins)).toEqual(floorMid);
   });
 });

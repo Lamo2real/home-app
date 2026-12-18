@@ -2457,19 +2457,11 @@ input, textarea { caret-color: var(--accent); }
 
 /* The flight: a soft blue light at the centre, and on high quality a soft blur (washAt in lib/tour-shots.ts). */
 .tour-flight { inset: 0; pointer-events: none; }
-.tour-wash, .tour-blur { position: absolute; inset: 0; opacity: 0; animation: tour-wash linear both; }
+.tour-wash, .tour-blur { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
 .tour-wash { background: radial-gradient(ellipse 70% 70% at 50% 50%, var(--bp) 0%, rgba(30, 107, 255, 0.55) 40%, rgba(30, 107, 255, 0) 100%); }
-.tour-blur { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation-name: tour-soft; }
-@keyframes tour-wash {
-  0% { opacity: 0; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
-  30%, 70% { opacity: 0.42; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
-  90%, 100% { opacity: 0; }
-}
-@keyframes tour-soft {
-  0% { opacity: 0; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
-  30%, 70% { opacity: 1; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
-  90%, 100% { opacity: 0; }
-}
+/* The layers stay on screen at opacity 0; each flight plays lib/tour-shots.ts flightFrames on them (Web Animations):
+   the wash up to 0.25 from 35 to 55 % of the move (washAt), the blur 2.5 px round the top speed only (blurAt). */
+.tour-blur { backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
 
 /* ----- the left HUD ----- */
 .tour-hud-slot { pointer-events: none; }
@@ -2565,7 +2557,9 @@ input, textarea { caret-color: var(--accent); }
 
 /* ----- the plan's dimension lines and room labels ----- */
 .tour-plan-marks { inset: 0; pointer-events: none; animation: fade 300ms var(--ease-out) both; }
-.tour-dims { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tour-dims, .tour-tints { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* Each room in its legend dot's accent on the plan: a 15 % tint and a thin edge just inside its walls. */
+.tour-tint { fill: var(--room); fill-opacity: 0.15; stroke: var(--room); stroke-opacity: 0.95; stroke-width: 2; stroke-linejoin: round; }
 .tour-dim { stroke: var(--bp-edge); stroke-opacity: 0.75; stroke-width: 1; }
 .tour-ext { stroke: var(--bp-edge); stroke-opacity: 0.4; stroke-width: 1; }
 .tour-dim-text { fill: var(--text); font: 500 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
@@ -2579,6 +2573,23 @@ input, textarea { caret-color: var(--accent); }
 .tc-guide { stroke: var(--line); stroke-width: 1; }
 .tc-bar-label { fill: var(--text-3); font: 600 10.5px var(--font); letter-spacing: 0.06em; }
 .tc-off { fill: none; stroke: var(--text-3); stroke-width: 1; }
+.tc-track-bar { fill: var(--text); fill-opacity: 0.06; }
+.tc-sun-tick { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 2; }
+.tc-sun-time { fill: var(--text-2); }
+/* The Daylight band: the sun up in a faint wash, the sun on the windows in full colour, now as a thin line. */
+.tc-band { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.tc-up { fill: var(--tc); fill-opacity: 0.22; }
+.tc-lit { fill: var(--tc); }
+.tc-now-line { stroke: var(--text); stroke-width: 1.5; }
+.tc-wipe { clip-path: inset(0 100% 0 0); }
+.tour-chart[data-draw] .tc-wipe { animation: tc-wipe 700ms var(--ease-out) both; }
+@keyframes tc-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.tour[data-reduced] .tc-wipe { clip-path: none; animation: none !important; }
+/* The Windows card's outline: windows white, doors grey, over the room's line. */
+.tc-window { stroke: var(--text); stroke-width: 5; stroke-linecap: butt; }
+.tc-door { stroke: var(--text-2); stroke-width: 5; stroke-linecap: butt; }
+.tc-room-fill { fill: var(--tc); fill-opacity: 0.1; }
+.tc-lamp { fill: var(--tc); stroke: var(--bg); stroke-width: 1.5; }
 .tc-track { fill: none; stroke: var(--line); stroke-width: 6; }
 .tc-arc { fill: none; stroke-width: 6; }
 .tc-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
@@ -2625,11 +2636,15 @@ input, textarea { caret-color: var(--accent); }
 }
 .tour:not([data-wide]) .tour-side > * { width: 100%; max-width: 560px; }
 .tour:not([data-wide]) .tour-card { padding: 16px; gap: 12px; }
+/* Every room's card is the same height on a phone, so its top edge never moves from step to step. */
+/* At least that height: with larger text it grows upward and never clips its stats. */
+.tour:not([data-wide]) .tour-card:not(.tour-whole) { box-sizing: border-box; min-height: var(--dock-card-h); align-content: space-between; }
 .tour:not([data-wide]) .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; }
 .tour:not([data-wide]) .tour-big .metric { font-size: 40px; }
 .tour:not([data-wide]) .tour-caption { font-size: 12px; }
-.tour:not([data-wide]) .tour-legend { padding: 12px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
-.tour:not([data-wide]) .tour-legend-head { padding: 0 8px; border: 0; min-height: 24px; line-height: 24px; margin-bottom: 8px; }
+.tour:not([data-wide]) .tour-legend { padding: 6px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
+/* A phone: the rows alone (the section is still named "Rooms" for screen readers), so the plan gets the height. */
+.tour:not([data-wide]) .tour-legend-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; margin: 0; border: 0; }
 .tour:not([data-wide]) .tour-legend ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
 /* A phone: no index column, so the whole name fits ("Living room"); the area in 12 px tabular figures. */
 .tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 6px; padding: 0 6px; }

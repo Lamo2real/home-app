@@ -273,11 +273,11 @@ export const DOCK_CARD_H = 184;
 export const LEGEND_ROW = 48;
 
 /**
- * How tall the phone's dock is: the card, or on the plan the two-column legend (title row, rows of 48), whichever
+ * How tall the phone's dock is: the card, or on the plan the two-column legend (rows of 48, 6 px round them), whichever
  * is taller, so the camera's framing never changes between steps.
  */
 export function dockHeight(rooms: number): number {
-  const legend = 2 * 12 + 24 + 8 + Math.ceil(Math.max(0, rooms) / 2) * LEGEND_ROW;
+  const legend = 2 * 6 + Math.ceil(Math.max(0, rooms) / 2) * LEGEND_ROW;
   return Math.max(DOCK_CARD_H, legend);
 }
 
