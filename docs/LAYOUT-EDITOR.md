@@ -295,7 +295,7 @@ order below; the table is updated as each one ships.
 | Selection | Select all (Cmd+A), select similar (same kind) | Cmd+A; "Pick all like this" | Have | 1 |
 | Editing | Move by drag, arrow keys nudge (1 cm, Shift 10 cm) | every element, one or many | Have | 1 |
 | Editing | Resize handles | furniture sides and corners, door/window ends, strip ends, wall ends, room corners | Have | — |
-| Editing | Rotate handle | furniture by handle; Turn (and R) a quarter for furniture and strips; lamps and walls by typed degrees | Part | 2b |
+| Editing | Rotate handle | furniture by handle; Turn (and R) a quarter for furniture and strips; lamps and walls by typed degrees | Part | 6 |
 | Editing | Duplicate (Cmd+D) | anything but doors and windows, one or many | Have | 1 |
 | Editing | Copy, cut, paste (Cmd+C/X/V), paste in place | Cmd+C/X/V; a paste after a cut lands in place | Have | 1 |
 | Editing | Delete | one or many | Have | 1 |
