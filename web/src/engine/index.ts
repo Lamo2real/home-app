@@ -1872,8 +1872,10 @@ export async function createHouse(
   /** One frame of the tour. Returns whether another is needed. */
   function tourFrame(now: number): boolean {
     const r = tourRun!;
-    // The first frame after a pause counts as one ordinary frame, so the cut never jumps.
-    const dt = r.last ? Math.min(100, Math.max(0, now - r.last)) : 16;
+    // The first frame after a pause counts as one ordinary frame, so the cut never jumps. Up to 250 ms a frame counts in
+    // full (the cut's ease is exponential, so a long step is still smooth): a slow renderer settles in a few frames,
+    // not in a dozen (CI's software GL takes 1 to 3 s a frame on a big screen).
+    const dt = r.last ? Math.min(250, Math.max(0, now - r.last)) : 16;
     r.last = now;
     const shot = r.shot;
     if (!shot || r.settled) {

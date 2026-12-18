@@ -35,7 +35,7 @@ async function start(page: Page) {
 /** Shows a shot and waits until it is still and nothing is being drawn. */
 async function show(page: Page, shot: TourShot, instant = false) {
   await page.evaluate(([s, i]) => { window.__tourEvents = []; window.__lumen!.house!.tour.show(s, { instant: i }); }, [shot, instant] as const);
-  await page.waitForFunction(() => window.__tourEvents!.at(-1)?.phase === 'still' && !window.__lumen!.house!.drawing, undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => window.__tourEvents!.at(-1)?.phase === 'still' && !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
 }
 
 /** The 3D view alone: the Home bars and buttons hidden for the picture. */
@@ -102,7 +102,7 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   await openDemo(page);
   await start(page);
   // start() builds and draws every look once; from then on nothing is linked.
-  await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
   const linksAt = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
   const before = await linksAt();
   await page.evaluate(() => {
