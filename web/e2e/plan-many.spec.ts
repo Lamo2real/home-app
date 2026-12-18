@@ -86,12 +86,12 @@ test('duplicate many: the copies are picked and sit a little to the side', async
 test('a box dragged round the dining table picks the table and its four chairs', async ({ page }, info) => {
   test.skip(isPhone(info), 'a box is drawn with a mouse; a phone uses "Pick more" and taps');
   const table = await centre(page, hit('dining-table'));
-  const chair1 = await centre(page, hit('dining-chair-1'));
-  const chair4 = await centre(page, hit('dining-chair-4'));
-  const pad = 14;
-  // Start on the floor beside the table, well clear of anything on it.
-  const from = { x: Math.min(chair1.x, table.x) - (chair4.x - chair1.x), y: chair1.y - pad * 2 };
-  const to = { x: chair4.x + (chair4.x - chair1.x) * 0.6, y: chair4.y + pad * 2 };
+  // A box round all five, from their drawn outlines, so it holds them wholly at any screen size.
+  const boxes = await Promise.all(['dining-table', 'dining-chair-1', 'dining-chair-2', 'dining-chair-3', 'dining-chair-4']
+    .map(async (id) => (await page.locator(hit(id)).first().boundingBox())!));
+  const pad = 12;
+  const from = { x: Math.min(...boxes.map((r) => r.x)) - pad, y: Math.min(...boxes.map((r) => r.y)) - pad };
+  const to = { x: Math.max(...boxes.map((r) => r.x + r.width)) + pad, y: Math.max(...boxes.map((r) => r.y + r.height)) + pad };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
