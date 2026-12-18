@@ -1,7 +1,7 @@
 import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
-import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
+import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
@@ -202,9 +202,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const h = houseRef.current;
     if (!h || !photoKey || !site) return;
     let cancelled = false;
-    loadGroundPhoto(site, Math.min(250, Math.max(80, photoSpan * 2)), lowEnd() ? 17 : 18)
-      .then((photo) => { if (!cancelled) { h.setGround(photo); setPhotoShown(true); } })
-      .catch((e: unknown) => { console.warn('The ground photo did not load; the ground stays plain.', e); });
+    const device = lowEnd() ? 'low' : matchesNow(PHONE_QUERY) ? 'phone' : 'desktop';
+    // Esri says how sharp its own photo is here; the zoom follows (19 where it is finer than about 0.3 m).
+    void findImagerySource(site).then(async (source) => {
+      if (cancelled) return;
+      const layers = photoLayers(photoSpan, photoZoom(site.lat, source), device);
+      const done = await Promise.allSettled(layers.map((l) => loadGroundPhoto(site, l.radius, l.zoom, l.maxTiles)));
+      const photos = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      if (cancelled) return;
+      if (!photos.length) { console.warn('The ground photo did not load; the ground stays plain.'); return; }
+      h.setGround(photos);
+      setPhotoShown(true);
+    });
     return () => { cancelled = true; h.setGround(null); setPhotoShown(false); };
     // `site` is in the key.
   }, [photoKey]);

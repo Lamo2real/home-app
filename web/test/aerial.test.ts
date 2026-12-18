@@ -1,6 +1,9 @@
 /** lib/aerial.ts: which photo tiles cover the area around the home (docs/BUILDING.md "How it is drawn"). */
 import { describe, expect, it } from 'vitest';
-import { IMAGERY_URL, MAX_TILES, tileGrid, tileUrl } from '../src/lib/aerial';
+import {
+  DEFAULT_ZOOM, edgeFade, findImagerySource, IMAGERY_CREDIT, IMAGERY_IDENTIFY, IMAGERY_URL, MAX_TILES, OUTER_RADIUS_M, parseSource, photoLayers,
+  photoZoom, pixelMetres, tileGrid, tileUrl,
+} from '../src/lib/aerial';
 
 describe('the photo from above (docs/BUILDING.md "How it is drawn")', () => {
   it('names an Esri World Imagery tile by zoom, row and column', () => {
@@ -27,5 +30,76 @@ describe('the photo from above (docs/BUILDING.md "How it is drawn")', () => {
     const close = tileGrid({ lat: 48.1, lon: 11.5 }, 120, 18);
     expect(close.z).toBe(18);
     expect(close.x1 - close.x0 + 1).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a layer may ask for more tiles than the default', () => {
+    const g = tileGrid({ lat: 48.1, lon: 11.5 }, 110, 19, 64);
+    expect(g.z).toBe(19);
+    expect((g.x1 - g.x0 + 1) * (g.y1 - g.y0 + 1)).toBeGreaterThan(MAX_TILES);
+    expect((g.x1 - g.x0 + 1) * (g.y1 - g.y0 + 1)).toBeLessThanOrEqual(64);
+  });
+
+  it('credits Esri as its item page does today (no more "Maxar")', () => {
+    expect(IMAGERY_CREDIT).toBe('Photo: Esri, Vantor, Earthstar Geographics, and the GIS User Community');
+    expect(IMAGERY_CREDIT).not.toMatch(/Maxar/);
+  });
+
+  it('asks for zoom 19 only where Esri\'s own photo is finer than a zoom 18 pixel (about 0.3 m at 59° N)', () => {
+    expect(pixelMetres(59.3, 18)).toBeCloseTo(0.3, 1);
+    expect(photoZoom(59.3, { resolution: 0.5, maxZoom: 19 })).toBe(18); // a 50 cm satellite photo: 19 only upscales
+    expect(photoZoom(59.3, { resolution: 0.3, maxZoom: 19 })).toBe(18);
+    expect(photoZoom(59.3, { resolution: 0.25, maxZoom: 19 })).toBe(19);
+    expect(photoZoom(48.25, { resolution: 0.075, maxZoom: 21 })).toBe(19); // never past 19
+    expect(photoZoom(48.25, { resolution: 0.075, maxZoom: 18 })).toBe(18); // never past what Esri has
+    expect(photoZoom(10, { resolution: 2.4, maxZoom: 19 })).toBe(17); // never coarser than 17
+    expect(photoZoom(59.3, null)).toBe(DEFAULT_ZOOM);
+  });
+
+  it('reads Esri\'s source table, and nothing that is not one', () => {
+    const body = { results: [{ attributes: { 'RESOLUTION (M)': '0.5', MaxMapLevel: '19', SOURCE: 'Vantor' } }] };
+    expect(parseSource(body)).toEqual({ resolution: 0.5, maxZoom: 19 });
+    for (const bad of [null, {}, { results: 'x' }, { results: [{ attributes: { 'RESOLUTION (M)': 'n/a', MaxMapLevel: 19 } }] }]) expect(parseSource(bad)).toBeNull();
+  });
+
+  it('asks Esri about the point to 4 decimals, without credentials, and gives up quietly', async () => {
+    const asked: { url: string; init?: RequestInit }[] = [];
+    const ok = (async (url: string, init?: RequestInit) => {
+      asked.push({ url, init });
+      return new Response(JSON.stringify({ results: [{ attributes: { 'RESOLUTION (M)': 0.15, MaxMapLevel: 20 } }] }));
+    }) as unknown as typeof fetch;
+    expect(await findImagerySource({ lat: 46.512345, lon: 8.256789 }, { fetch: ok })).toEqual({ resolution: 0.15, maxZoom: 20 });
+    const u = new URL(asked[0]!.url);
+    expect(`${u.origin}${u.pathname}`).toBe(IMAGERY_IDENTIFY);
+    expect(u.searchParams.get('geometry')).toBe('8.2568,46.5123');
+    expect(asked[0]!.init?.credentials).toBe('omit');
+    const down = (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+    expect(await findImagerySource({ lat: 46.5, lon: 8.25 }, { fetch: down })).toBeNull();
+    const busy = (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+    expect(await findImagerySource({ lat: 46.5, lon: 8.25 }, { fetch: busy })).toBeNull();
+    const slow = ((_: string, init?: RequestInit) => new Promise<Response>((_r, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    })) as unknown as typeof fetch;
+    expect(await findImagerySource({ lat: 46.5, lon: 8.25 }, { fetch: slow, timeoutMs: 10 })).toBeNull();
+  });
+
+  it('lays a sharp layer round the building and a wide one under it, more tiles on a computer', () => {
+    const [inner, outer] = photoLayers(40, 19, 'desktop');
+    expect(inner).toEqual({ radius: 85, zoom: 19, maxTiles: 64 });
+    expect(outer).toEqual({ radius: OUTER_RADIUS_M, zoom: 17, maxTiles: 49 });
+    expect(photoLayers(40, 18, 'phone')[1]!.zoom).toBe(16);
+    expect(photoLayers(40, 19, 'low')[0]!.zoom).toBe(18);
+    expect(photoLayers(500, 19, 'phone')[0]!.radius).toBe(130);
+    expect(photoLayers(1, 19, 'phone')[0]!.radius).toBe(60);
+  });
+
+  it('fades the photo softly into the sky at its edge: whole in the middle, nothing at the rim, no corner sticks out', () => {
+    expect(edgeFade(0.5, 0.5)).toBe(1);
+    expect(edgeFade(0.3, 0.6)).toBe(1);
+    expect(edgeFade(0, 0.5)).toBe(0);
+    expect(edgeFade(1, 1)).toBe(0);
+    expect(edgeFade(0.95, 0.95)).toBe(0); // a rounded corner
+    const a = edgeFade(0.9, 0.5), b = edgeFade(0.95, 0.5);
+    expect(a).toBeGreaterThan(b);
+    expect(b).toBeGreaterThan(0);
   });
 });

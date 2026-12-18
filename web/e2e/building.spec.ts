@@ -154,7 +154,10 @@ const OVERPASS = {
 };
 
 async function linkedHome(page: Page) {
-  const api = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { ...FAKE_SITE } } as HomeLayout, puts: [] as HomeLayout[], overpass: [] as string[], tiles: 0 };
+  const api = {
+    layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { ...FAKE_SITE } } as HomeLayout,
+    puts: [] as HomeLayout[], overpass: [] as string[], tiles: 0, zooms: new Set<number>(), identify: [] as string[],
+  };
   await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
@@ -172,7 +175,18 @@ async function linkedHome(page: Page) {
     api.overpass.push(r.request().postData() ?? '');
     return r.fulfill({ json: OVERPASS, headers: { 'access-control-allow-origin': '*' } });
   });
-  await page.route('https://server.arcgisonline.com/**', (r) => { api.tiles++; return r.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
+  await page.route('https://server.arcgisonline.com/**', (r) => {
+    const url = new URL(r.request().url());
+    // Esri's source table: a made-up 10 cm photo here, so the 3D view asks for zoom 19.
+    if (url.pathname.endsWith('/identify')) {
+      api.identify.push(url.search);
+      return r.fulfill({ json: { results: [{ attributes: { 'RESOLUTION (M)': '0.1', MaxMapLevel: '20' } }] }, headers: { 'access-control-allow-origin': '*' } });
+    }
+    api.tiles++;
+    const z = /\/tile\/(\d+)\//.exec(url.pathname);
+    if (z) api.zooms.add(Number(z[1]));
+    return r.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
+  });
   return api;
 }
 
@@ -204,8 +218,15 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
 
   await goTo(page, 'Home', phone);
   await viewIs(page, 'building');
-  // The photo under the building is drawn from Esri's tiles (the Settings map may have put them in the cache).
-  await expect(page.getByText(/Photo: Esri, Maxar, Earthstar Geographics · Building outline © OpenStreetMap contributors/)).toBeVisible();
+  // The photo under the building is drawn from Esri's tiles (the Settings map may have put them in the cache), at zoom
+  // 19 where Esri's own photo is that sharp, with a wide layer two zooms coarser under it; Esri's credit as it is today.
+  await expect(page.getByText('Photo: Esri, Vantor, Earthstar Geographics, and the GIS User Community · Building outline © OpenStreetMap contributors')).toBeVisible();
+  await expect.poll(() => api.identify.length).toBe(1);
+  await expect.poll(() => api.zooms.has(17)).toBe(true);
+  expect(new URLSearchParams(api.identify[0]).get('geometry')).toBe('8.2500,46.5000');
+  expect(api.zooms.has(19)).toBe(true);
+  expect(api.zooms.has(17)).toBe(true);
+  await expect(page.getByText(/Maxar/)).toHaveCount(0);
   await settled(page);
   await page.screenshot({ path: `${SHOTS}/building-real-${info.project.name}.png` });
   expect(api.overpass).toHaveLength(2); // the 3D view never asks the map again

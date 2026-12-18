@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { buildingHeights } from '../src/lib/building';
+import { PARAPET_M } from '../src/lib/facade';
 import { DEMO_BUILDING } from '../src/providers/demo';
 
 const rooms: LayoutRoom[] = [
@@ -15,23 +16,38 @@ const opacity = (v: BuildingView, name: string) => ((v.root.getObjectByName(name
 describe('the building around the home (docs/BUILDING.md "How it is drawn")', () => {
   it('draws the floors below, the home floor, the floors above, the roof and the ground', () => {
     const v = new BuildingView(DEMO_BUILDING, rooms, 1);
-    for (const name of ['below', 'home-floor', 'home-floor-base', 'home-floor-top', 'above', 'roof', 'ground', 'home:a', 'home:b']) {
+    for (const name of ['below', 'home-floor', 'home-floor-base', 'home-floor-top', 'above', 'roof', 'parapet', 'contact-shadow', 'ground', 'home:a', 'home:b']) {
       expect(v.root.getObjectByName(name), name).toBeTruthy();
     }
     const h = buildingHeights(DEMO_BUILDING);
     expect(v.bounds.min.y).toBeCloseTo(h.ground);
-    expect(v.bounds.max.y).toBeCloseTo(h.top);
+    // A flat roof has a parapet: the walls stand that much over the eaves.
+    expect(v.bounds.max.y).toBeCloseTo(h.top + PARAPET_M);
     // The Your home button sits on the glass band of the wall between the home and the camera.
     const front = v.facadeToward(new THREE.Vector3(0, 30, -80));
     expect(front.toArray()).toEqual([0, (h.home[0] + h.home[1]) / 2, -4]);
     expect(v.facadeToward(new THREE.Vector3(0, 30, 80)).z).toBe(8); // the courtyard side
     expect(v.facadeToward(new THREE.Vector3(0, 30, 0)).toArray()).toEqual([0, (h.home[0] + h.home[1]) / 2, 0]);
     expect(v.pickables.map((o) => o.name).sort()).toEqual(['home-floor', 'home:a', 'home:b']);
-    // A window bay per 3 m of wall: the 34 m front gets 11 bays (u runs 0..11), and v counts floors from the ground.
-    const uv = ((v.root.getObjectByName('above') as THREE.Mesh).geometry.getAttribute('uv') as THREE.BufferAttribute);
-    expect(uv.getX(1)).toBe(11);
-    expect(uv.getY(0)).toBeCloseTo(4);
-    expect(uv.getY(2)).toBeCloseTo(6);
+    // A window bay per 3 m of wall: the 34 m front gets 11 bays of 34/11 m, laid end to end with the other walls' bays in
+    // one window table; y counts floors from the ground, w is one floor's height.
+    const above = (v.root.getObjectByName('above') as THREE.Mesh).geometry;
+    const fac = above.getAttribute('facade') as THREE.BufferAttribute;
+    const spans = new Set<number>();
+    for (let i = 0; i < fac.count; i += 4) spans.add(Math.round((fac.getX(i + 1) - fac.getX(i)) * 1000) / 1000);
+    expect([...spans].sort((a, b) => a - b)).toEqual([3, 4, 9, 11]);
+    expect(fac.getY(0)).toBeCloseTo(4);
+    expect(fac.getY(2)).toBeCloseTo(6);
+    expect(fac.getW(0)).toBe(3);
+    // Every wall faces out of the building (the courtyard's into the courtyard): a front face for a camera outside.
+    above.computeBoundingBox();
+    const pos = above.getAttribute('position') as THREE.BufferAttribute, nor = above.getAttribute('normal') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i += 4) {
+      const x = (pos.getX(i) + pos.getX(i + 1)) / 2, z = (pos.getZ(i) + pos.getZ(i + 1)) / 2;
+      const outer = x <= -12 + 1e-6 || x >= 22 - 1e-6 || z <= -4 + 1e-6 || z >= 22 - 1e-6;
+      const out = outer ? [x - 5, z - 9] : [6 - x, 12 - z]; // away from the middle; for the courtyard, towards its middle
+      expect(nor.getX(i) * out[0]! + nor.getZ(i) * out[1]!, `wall at ${x},${z}`).toBeGreaterThan(0);
+    }
     v.dispose();
   });
 
@@ -47,7 +63,9 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const v = new BuildingView(DEMO_BUILDING, rooms, 1);
     v.setFade(1);
     expect(opacity(v, 'above')).toBe(1);
-    expect(opacity(v, 'home-floor')).toBeCloseTo(0.45);
+    // The home's floor is opaque: no see-through band, no gap between the floors.
+    expect(opacity(v, 'home-floor')).toBe(1);
+    expect(opacity(v, 'parapet')).toBe(1);
     v.setFade(0.5);
     expect(opacity(v, 'above')).toBeLessThan(0.2);
     expect(opacity(v, 'below')).toBeGreaterThan(0.7);
@@ -73,10 +91,53 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
-  it('lights the windows at night', () => {
+  it('lights the windows at night; the home\'s floor glows a little even by day', () => {
     const v = new BuildingView(DEMO_BUILDING, rooms, 1);
+    const fc = (name: string) => ((v.root.getObjectByName(name) as THREE.Mesh).material as THREE.Material).userData.fc as Record<string, { value: number }>;
     v.setGlow(0.9);
-    expect(((v.root.getObjectByName('above') as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity).toBe(0.9);
+    expect(v.glow).toBe(0.9);
+    expect(fc('above').fcGlow!.value).toBe(0.9);
+    expect(fc('above').fcHome!.value).toBe(0);
+    expect(fc('home-floor').fcHome!.value).toBe(1);
+    v.setGlow(0);
+    expect(fc('home-floor').fcGlow!.value).toBeGreaterThan(0);
+    // Every wall shares one shader program: the same function builds it.
+    const mat = (name: string) => (v.root.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material;
+    expect(mat('above').onBeforeCompile).toBe(mat('below').onBeforeCompile);
+    v.dispose();
+  });
+
+  it('lays the photo in a wide and a sharp layer, each fading at its edge, the navy reaching past them; no grid on a photo', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 8);
+    const canvas = () => document.createElement('canvas');
+    v.setGround([{ image: canvas(), west: -60, east: 60, south: -60, north: 60 }, { image: canvas(), west: -400, east: 400, south: -400, north: 400 }], 0);
+    const wide = v.root.getObjectByName('ground-photo') as THREE.Mesh, sharp = v.root.getObjectByName('ground-photo-1') as THREE.Mesh;
+    expect((wide.geometry as THREE.PlaneGeometry).parameters.width).toBe(800);
+    expect(sharp.renderOrder).toBeGreaterThan(wide.renderOrder);
+    for (const m of [wide, sharp]) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      expect(mat.alphaMap).toBeTruthy();
+      expect(mat.depthWrite).toBe(false);
+      expect(mat.map!.anisotropy).toBe(8);
+    }
+    expect(v.reach).toBeGreaterThan(400);
+    expect((v.root.getObjectByName('ground') as THREE.Mesh).scale.x * v.groundRadius).toBeGreaterThan(v.reach);
+    expect(v.root.getObjectByName('building-grid')!.visible).toBe(false);
+    v.setGround(null, 0);
+    expect(v.root.getObjectByName('ground-photo')).toBeUndefined();
+    expect(v.root.getObjectByName('building-grid')!.visible).toBe(true);
+    v.dispose();
+  });
+
+  it('knows how high the walls still showing stand, for the flight over them', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1);
+    const h = buildingHeights(DEMO_BUILDING);
+    v.setFade(1);
+    expect(v.solidTop()).toBeCloseTo(h.top + PARAPET_M);
+    v.setFade(0.3); // the floors above have gone, the home's floor still stands
+    expect(v.solidTop()).toBeCloseTo(h.home[1]);
+    v.setFade(0);
+    expect(v.solidTop()).toBeCloseTo(h.ground);
     v.dispose();
   });
 });

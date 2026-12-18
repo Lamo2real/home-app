@@ -1,17 +1,28 @@
 /**
- * The photo from above under the building (docs/BUILDING.md "How it is drawn"): which Esri World Imagery tiles
- * cover the ground around the home, where that picture lies in metres from the site, and loading the tiles into
- * one canvas the engine lays on the ground. Esri asks for its credit to be shown wherever the photo is.
+ * The photo from above under the building (docs/BUILDING.md "How it is drawn"): how sharp Esri World Imagery's own
+ * photo is at the home (its source), which zoom that is worth asking for, which tiles cover the ground around the
+ * home in a sharp inner layer and a wide outer one, where each picture lies in metres from the site, how its edge
+ * fades, and loading the tiles into one canvas a layer. Esri asks for its credit to be shown wherever the photo is.
  */
 import type { Site } from '../../../shared/contract';
 import { fromEnu, toEnu } from './building';
 
-export const IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-export const IMAGERY_CREDIT = 'Photo: Esri, Maxar, Earthstar Geographics';
+const IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
+export const IMAGERY_URL = `${IMAGERY}/tile/{z}/{y}/{x}`;
+/** Esri's own source table: how sharp its photo is at a point (the same host as the tiles). */
+export const IMAGERY_IDENTIFY = `${IMAGERY}/identify`;
+/** Esri's credit for World Imagery, as its item page gives it (2026). */
+export const IMAGERY_CREDIT = 'Photo: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
 export const OUTLINE_CREDIT = 'Building outline © OpenStreetMap contributors';
-/** The photo's tiles at most: a bigger area is asked at a lower zoom. */
+/** A layer's tiles at most by default: a bigger area is asked at a lower zoom. */
 export const MAX_TILES = 25;
+/** The zooms Lumen asks for: never sharper than 19 (about 0.15 m at 59° N), never coarser than 17. */
+export const ZOOM_RANGE = [17, 19] as const;
+/** Without Esri's answer: zoom 18, about 0.3 m a pixel in the north of Europe. */
+export const DEFAULT_ZOOM = 18;
 const TILE_PX = 256;
+/** Metres a tile pixel covers at the equator at zoom 0 (Web Mercator). */
+const PX0_M = 156543.034;
 
 /** A picture on the ground: its edges in metres east (west, east) and north (south, north) of the site. */
 export type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number };
@@ -29,15 +40,15 @@ const tileLat = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2
 
 /**
  * The tiles covering a square `radius` metres around the site at `zoom`, or the nearest lower zoom that needs no
- * more than MAX_TILES, and where their picture lies.
+ * more than `maxTiles`, and where their picture lies.
  */
-export function tileGrid(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number): TileGrid {
+export function tileGrid(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES): TileGrid {
   const sw = fromEnu([-radius, -radius], site);
   const ne = fromEnu([radius, radius], site);
   for (let z = zoom; ; z--) {
     const x0 = Math.floor(tileX(sw.lon, z)), x1 = Math.floor(tileX(ne.lon, z));
     const y0 = Math.floor(tileY(ne.lat, z)), y1 = Math.floor(tileY(sw.lat, z));
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILES && z > 1) continue;
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles && z > 1) continue;
     const [west, north] = toEnu(tileLat(y0, z), tileLon(x0, z), site);
     const [east, south] = toEnu(tileLat(y1 + 1, z), tileLon(x1 + 1, z), site);
     return { z, x0, x1, y0, y1, west, east, south, north };
@@ -56,8 +67,8 @@ function loadTile(url: string): Promise<HTMLImageElement> {
 }
 
 /** The photo around the site in one canvas. Rejects only when no tile loads; a missing tile stays blank. */
-export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number): Promise<GroundPhoto> {
-  const g = tileGrid(site, radius, zoom);
+export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES): Promise<GroundPhoto> {
+  const g = tileGrid(site, radius, zoom, maxTiles);
   const canvas = document.createElement('canvas');
   canvas.width = (g.x1 - g.x0 + 1) * TILE_PX;
   canvas.height = (g.y1 - g.y0 + 1) * TILE_PX;
@@ -70,4 +81,92 @@ export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: n
   const done = await Promise.allSettled(jobs);
   if (!done.some((r) => r.status === 'fulfilled')) throw new Error('no photo tile loaded');
   return { image: canvas, west: g.west, east: g.east, south: g.south, north: g.north };
+}
+
+/** How many metres one tile pixel covers on the ground at `lat` and `zoom`. */
+export const pixelMetres = (lat: number, zoom: number) => (PX0_M * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
+
+/** How sharp Esri's own photo is at the home: metres a pixel, and the deepest zoom it has there. */
+export type ImagerySource = { resolution: number; maxZoom: number };
+
+/**
+ * The zoom worth asking for: the first whose pixels are as fine as Esri's own photo there (asking deeper only makes
+ * the same photo bigger, not sharper), within ZOOM_RANGE and no deeper than Esri has. Zoom 18 without an answer.
+ * For example zoom 19 at 59° N where the source is finer than about 0.3 m, zoom 18 where it is 0.5 m.
+ */
+export function photoZoom(lat: number, source: ImagerySource | null): number {
+  if (!source || !(source.resolution > 0)) return DEFAULT_ZOOM;
+  const z = Math.ceil(Math.log2((PX0_M * Math.cos((lat * Math.PI) / 180)) / source.resolution) - 0.03);
+  return Math.max(ZOOM_RANGE[0], Math.min(ZOOM_RANGE[1], Math.floor(source.maxZoom), z));
+}
+
+/** Esri's answer for the source at a point, or null when it is not one. */
+export function parseSource(body: unknown): ImagerySource | null {
+  const results = (body as { results?: unknown } | null)?.results;
+  if (!Array.isArray(results)) return null;
+  for (const r of results) {
+    const a = (r as { attributes?: Record<string, unknown> } | null)?.attributes;
+    if (!a) continue;
+    const resolution = Number(a['RESOLUTION (M)']);
+    const maxZoom = Number(a.MaxMapLevel);
+    if (Number.isFinite(resolution) && resolution > 0 && Number.isFinite(maxZoom) && maxZoom > 0) return { resolution, maxZoom };
+  }
+  return null;
+}
+
+/**
+ * Asks Esri how sharp its photo is at the site. The point is sent to 4 decimals (about 10 m), as the tiles already
+ * show the area; no credentials. Null on any failure or after `timeoutMs`, so the photo still comes at zoom 18.
+ */
+export async function findImagerySource(site: Pick<Site, 'lat' | 'lon'>, opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<ImagerySource | null> {
+  const lat = site.lat.toFixed(4), lon = site.lon.toFixed(4);
+  const d = 0.001;
+  const q = new URLSearchParams({
+    geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', sr: '4326', layers: 'top', tolerance: '0',
+    mapExtent: [site.lon - d, site.lat - d, site.lon + d, site.lat + d].map((v) => v.toFixed(4)).join(','),
+    imageDisplay: '256,256,96', returnGeometry: 'false', f: 'json',
+  });
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), opts.timeoutMs ?? 4000);
+  try {
+    const res = await (opts.fetch ?? fetch)(`${IMAGERY_IDENTIFY}?${q}`, { credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin', signal: ctl?.signal });
+    return res.ok ? parseSource(await res.json()) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** One layer of the ground photo: a square `radius` metres round the site at `zoom`, with at most `maxTiles`. */
+export type PhotoLayer = { radius: number; zoom: number; maxTiles: number };
+/** How far the wide outer layer reaches, metres: past the 300 m oblique view's edge. */
+export const OUTER_RADIUS_M = 420;
+
+/**
+ * The ground photo's two layers: a sharp one round the building (at the zoom Esri's source is worth) and a wide one
+ * two zooms coarser under it, out past what a 300 m view sees. A computer asks for more tiles; a small phone less.
+ * `span`: how far the building reaches from the site, metres.
+ */
+export function photoLayers(span: number, zoom: number, device: 'desktop' | 'phone' | 'low'): PhotoLayer[] {
+  const inner = Math.round(Math.min(130, Math.max(60, span * 1.5 + 25)));
+  const z = device === 'low' ? Math.min(zoom, 18) : zoom;
+  const tiles = { desktop: [64, 49], phone: [36, 25], low: [16, 16] }[device];
+  const outer = device === 'low' ? 300 : OUTER_RADIUS_M;
+  return [
+    { radius: inner, zoom: z, maxTiles: tiles[0]! },
+    { radius: outer, zoom: Math.min(17, z - 2), maxTiles: tiles[1]! },
+  ];
+}
+
+/**
+ * How much of the photo shows at a point of it, 0..1 (u, v: 0..1 across it): all of it in the middle, fading softly
+ * to nothing over the outer `band` of a rounded square, so no straight edge ever shows against the sky.
+ */
+export function edgeFade(u: number, v: number, band = 0.28): number {
+  const x = Math.abs(u * 2 - 1), y = Math.abs(v * 2 - 1);
+  // A superellipse (p = 4): a square with soft corners.
+  const r = (x ** 4 + y ** 4) ** 0.25;
+  const t = Math.min(1, Math.max(0, (1 - r) / band));
+  return t * t * (3 - 2 * t);
 }

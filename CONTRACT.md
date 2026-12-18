@@ -710,7 +710,7 @@ Engine (§6), added:
 
 ```ts
 createHouse(el, { /* …as §6… */ startView?: 'building' | 'home' }); // with a building: where it opens (default 'building')
-house.setGround(photo: GroundPhoto | null): void;  // the photo from above, placed by layout.building.origin and site.northDeg
+house.setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void; // the photo from above, placed by layout.building.origin and site.northDeg (v1.19: layers, widest first)
 type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number }; // metres from site
 house.goInside(roomId?: string): void;             // the fly-in (1.2 s); into one room when given
 house.showBuilding(): void;                        // the fly-out, back to the whole building
@@ -895,3 +895,11 @@ shot one frame and one 'still' event. The engine draws 0 frames once a shot is s
 `createHouse(el, { …, grid?: boolean })`, default `true`; `false` leaves it off on Home (the tour still draws it).
 Tests read `house.groundGrid: { shown, opacity }`. The whole building stands on a navy plate (`--bg-raised`, unlit,
 its rim fading out) with a faint 5 m grid round it (25 m major lines, out to 45 m); neither writes depth.
+
+## v1.19 (2026-12-18) — the building outside, sharper
+
+No stored data and no HTTP route changes. Engine (§6): `house.setGround` also takes several photos, laid as layers
+(the widest under, the sharpest over, each fading at its edge). The fly-in keeps the camera over the walls, hides the
+lamp and room anchors while the building still stands round the home, and builds its shaders and first frame
+before it starts. The browser also asks Esri's `World_Imagery/MapServer/identify` (same host as the tiles, 4
+decimals, no credentials) how sharp its photo is there; the site's `connect-src` allows it (docs/BUILDING.md).

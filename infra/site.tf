@@ -130,8 +130,9 @@ locals {
     # In-app sign-in, the home's address search (Nominatim, only when the owner searches), and Get the
     # app asking GitHub whether the desktop download exists yet (docs/DESKTOP-APP.md), and the layout
     # import's presigned uploads to its own bucket (docs/LAYOUT-IMPORT.md), and the building outlines around the
-    # home (Overpass, only when the owner presses Find my building; docs/BUILDING.md).
-    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://overpass-api.de ${local.import_endpoint}",
+    # home (Overpass, only when the owner presses Find my building; docs/BUILDING.md), and how sharp the photo from
+    # above is at the home (Esri's source table, once per app start in the building view).
+    "connect-src 'self' https://cognito-idp.${var.region}.amazonaws.com https://nominatim.openstreetmap.org https://api.github.com https://overpass-api.de https://server.arcgisonline.com ${local.import_endpoint}",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

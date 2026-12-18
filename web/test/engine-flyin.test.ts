@@ -1,0 +1,154 @@
+/**
+ * The fly-in from the whole building (docs/BUILDING.md "The fly-in"): the camera never passes through a wall, the
+ * lamps' buttons and the rooms' tags wait until you are inside, and the flight's first frame was drawn once beforehand
+ * (into a corner, with nothing culled) so no frame of it stalls, again after the light changes. jsdom has no WebGL: a
+ * renderer that records what it is asked to draw stands in.
+ */
+import type * as THREE from 'three';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import { buildingHeights } from '../src/lib/building';
+import { outsideBy } from '../src/lib/facade';
+import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
+
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+const renders: Render[] = [];
+const compiles: THREE.Object3D[] = [];
+
+vi.mock('three', async (importOriginal) => {
+  const real = await importOriginal<typeof import('three')>();
+  class FakeRenderer {
+    domElement = document.createElement('canvas');
+    shadowMap = { enabled: false, type: real.PCFShadowMap as number, autoUpdate: true, needsUpdate: false };
+    outputColorSpace = '';
+    toneMapping = 0;
+    toneMappingExposure = 1;
+    private pr = 1;
+    setPixelRatio(p: number) { this.pr = p; }
+    getPixelRatio() { return this.pr; }
+    setClearColor() {}
+    setSize() {}
+    dispose() {}
+    compile(scene: THREE.Object3D) { compiles.push(scene); }
+    private scissorTest = false;
+    getScissorTest() { return this.scissorTest; }
+    setScissorTest(on: boolean) { this.scissorTest = on; }
+    getScissor(v: THREE.Vector4) { return v; }
+    setScissor() {}
+    compileAsync() { return Promise.resolve(); }
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+      // compileTour draws each tour look into one pixel: counted apart from real frames.
+      if (this.scissorTest) { compiles.push(scene); return; }
+      renders.push({ scene, camera });
+      this.shadowMap.needsUpdate = false;
+    }
+  }
+  return { ...real, WebGLRenderer: FakeRenderer };
+});
+
+const { createHouse } = await import('../src/engine');
+
+// ---------- time and frames under the test's control ----------
+
+let now = 1000;
+let rafQueue: FrameRequestCallback[] = [];
+/** One frame, `ms` after the last one. */
+function frame(ms = 16) {
+  now += ms;
+  const q = rafQueue;
+  rafQueue = [];
+  for (const cb of q) cb(now);
+}
+/** Frames every 16 ms until nothing more is booked (or a limit). */
+function settle(limit = 1000) {
+  for (let i = 0; i < limit && rafQueue.length; i++) frame();
+}
+
+const W = 1512, H = 982;
+
+beforeAll(() => {
+  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: '' };
+  HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+});
+
+let reduce = false;
+beforeEach(() => {
+  renders.length = 0;
+  compiles.length = 0;
+  rafQueue = [];
+  reduce = false;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
+  vi.stubGlobal('cancelAnimationFrame', () => { rafQueue = []; });
+  // The canvas has a size at once, as in a browser.
+  vi.stubGlobal('ResizeObserver', class { constructor(private cb: () => void) {} observe() { this.cb(); } disconnect() {} });
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {},
+  }));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+void demo;
+const layout: HomeLayout = demoHomeLayout();
+
+async function house(l: HomeLayout = layout, startView?: 'home' | 'building', grid?: boolean) {
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'clientWidth', { value: W });
+  Object.defineProperty(el, 'clientHeight', { value: H });
+  const h = await createHouse(el, { layout: l, timeOfDay: 'night', startView, grid });
+  settle();
+  return h;
+}
+
+
+const camera = () => renders.at(-1)!.camera;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
+  it('draws the flight\'s first frame once beforehand, and again after the light changes, then nothing while still', async () => {
+    const h = await house(layout, 'building');
+    expect(h.view).toBe('building');
+    await wait(20);
+    // One corner draw with the home shown (the prewarm), then the building again at once.
+    expect(compiles.length).toBe(1);
+    const prewarm = compiles[0] as THREE.Scene;
+    expect(prewarm.getObjectByName('building')).toBeTruthy();
+    const frames = h.frames;
+    h.setTimeOfDay('afternoon');
+    settle();
+    await wait(400);
+    expect(compiles.length).toBe(2);
+    settle();
+    expect(h.frames - frames).toBeLessThan(4);
+    h.dispose();
+  });
+
+  it('never flies through a wall, and keeps the lamps and room names hidden until inside', async () => {
+    const h = await house(layout, 'building');
+    const anchors: Record<string, { visible: boolean }>[] = [];
+    h.on('anchors', (a) => anchors.push(a));
+    const b = DEMO_BUILDING, hh = buildingHeights(b);
+    h.goInside();
+    for (let i = 0; i < 120 && rafQueue.length; i++) {
+      frame();
+      const cam = camera();
+      const d = outsideBy([cam.position.x, cam.position.z], b.footprint, b.holes ?? []);
+      // Never inside the walls' volume, and close to a wall only well above the home's floor.
+      if (d === 0) expect(cam.position.y).toBeGreaterThan(hh.home[1]);
+      if (d < 2) expect(cam.position.y).toBeGreaterThan(hh.home[0]);
+    }
+    expect(h.view).toBe('home');
+    // While the building still stood round the camera, no lamp or room anchor was shown; at the end they are.
+    const lampIds = (a: Record<string, { visible: boolean }>) => Object.keys(a).filter((k) => !k.startsWith('building:') && !k.startsWith('tour:'));
+    const early = anchors.slice(0, 5);
+    for (const a of early) for (const k of lampIds(a)) expect(a[k]!.visible, k).toBe(false);
+    const last = anchors.at(-1)!;
+    expect(lampIds(last).some((k) => last[k]!.visible)).toBe(true);
+    h.dispose();
+  });
+});
