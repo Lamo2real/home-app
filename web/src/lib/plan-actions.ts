@@ -194,6 +194,11 @@ export function placeBar(box: Rect, canvas: { w: number; h: number }, bar: { w: 
   const under = box.b + gap;
   if (fits(above)) return { x, y: above, below: false, clear: true };
   if (fits(under)) return { x, y: under, below: true, clear: true };
+  // Picked things fill the plan (Pick everything on a big screen): sit inside the box, at the first clear
+  // spot down from its top, so the bar still shows.
+  for (let y = Math.max(box.t, edge) + gap; y + bar.h <= Math.min(box.b, canvas.h - edge); y += 8) {
+    if (fits(y)) return { x, y, below: true, clear: true };
+  }
   // Neither is clear: keep it in the canvas, above when the selection is low, else below.
   const y = Math.min(Math.max(box.t > canvas.h / 2 ? above : under, edge), Math.max(edge, canvas.h - bar.h - edge));
   return { x, y, below: y > box.t, clear: false };
