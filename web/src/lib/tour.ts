@@ -243,22 +243,28 @@ export function insetPolygon(poly: readonly (readonly [number, number])[], d: nu
 
 /**
  * Where a room's label goes on the plan (docs/TOUR.md "00 Floor plan"): at its anchor when its box sits `inset` px
- * inside the room's outline on screen; else the nearest spot, within `reach` px, where it does; else its area alone
- * (`small`, a smaller box) there or nearby; then both again `tight` px inside; else nowhere (null). `name` false: only
- * the area shows.
+ * inside the room's outline on screen; else the nearest spot, within `reach` px, where it does; else a smaller box
+ * (`small`: one, or several tried in turn) there or nearby; then all again `tight` px inside; else nowhere (null).
+ * `name` false: a smaller box was taken, `alt` says which (its index in `small` when that is a list).
  */
 export function placeLabel(
-  b: LabelBox, poly: readonly (readonly [number, number])[], small: { w: number; h: number }, inset = 8, reach = 48, tight = inset / 2,
-): { x: number; y: number; name: boolean } | null {
+  b: LabelBox, poly: readonly (readonly [number, number])[], small: { w: number; h: number } | readonly { w: number; h: number }[],
+  inset = 8, reach = 48, tight = inset / 2,
+): { x: number; y: number; name: boolean; alt?: number } | null {
   const tries: [number, number][] = [[0, 0]];
   for (let r = 4; r <= reach; r += 4) {
     for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; tries.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]); }
   }
+  const list = Array.isArray(small);
+  const smalls = (list ? small : [small]) as readonly { w: number; h: number }[];
+  const boxes: [number, number, number][] = [[b.w, b.h, -1], ...smalls.map((s, i) => [s.w, s.h, i] as [number, number, number])];
   // A small room on a phone: then the same with a tighter gap (`tight`), still clear of the walls.
   for (const gap of [inset, tight]) {
-    for (const [w, h, name] of [[b.w, b.h, true], [small.w, small.h, false]] as const) {
+    for (const [w, h, alt] of boxes) {
       for (const [dx, dy] of tries) {
-        if (boxInside({ x: b.x + dx, y: b.y + dy, w, h }, poly, gap)) return { x: b.x + dx, y: b.y + dy, name };
+        if (!boxInside({ x: b.x + dx, y: b.y + dy, w, h }, poly, gap)) continue;
+        const at = { x: b.x + dx, y: b.y + dy, name: alt < 0 };
+        return list && alt >= 0 ? { ...at, alt } : at;
       }
     }
   }
@@ -1052,13 +1058,28 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
         ],
       };
     case 'openings':
+      // Windows lead when it has any; a room with doors alone is a Doors card, so the title, the big number and
+      // the stats all say the same thing (no "Windows … 4 doors … Windows 0").
+      if (r.windows === 0) {
+        return {
+          kind, title: 'Doors', tag, topic: 'Doors · Walls',
+          big: bigNow,
+          caption: 'Its doors',
+          chart: outlineChart(r),
+          stats: [
+            { label: 'Walls', value: String(r.walls.length) },
+            { label: 'Outside walls', value: String(r.walls.filter((w) => w.outside).length) },
+            { label: 'Lamps', value: String(r.lamps) },
+          ],
+        };
+      }
       return {
         kind, title: 'Windows', tag, topic: 'Windows · Doors',
         big: bigNow,
         caption: 'Its doors and windows',
         chart: outlineChart(r),
         stats: [
-          { label: r.windows > 0 ? 'Doors' : 'Windows', value: String(r.windows > 0 ? r.doors : r.windows) },
+          { label: 'Doors', value: String(r.doors) },
           { label: 'Outside walls', value: String(r.walls.filter((w) => w.outside).length) },
           { label: 'Lamps', value: String(r.lamps) },
         ],

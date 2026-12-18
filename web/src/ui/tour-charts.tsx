@@ -73,7 +73,10 @@ function Bars({ bars, w, h }: { bars: Extract<CardChart, { kind: 'bars' }>['bars
 /** A point on a circle, angle in radians from the +x axis, y down. */
 const polar = (cx: number, cy: number, r: number, a: number) => [cx + r * Math.cos(a), cy - r * Math.sin(a)] as const;
 
-/** G2: a half ring from 2000 K (left, warm amber) to 6500 K (right, cool white), with a mark at the value. */
+/**
+ * G2: a half ring from 2000 K (left, warm amber) to 6500 K (right, cool white): a dim track all the way, a bright arc
+ * from 2000 K up to the value, and a dot at the value, so the number has the gauge's weight.
+ */
 function Gauge({ t, min, max, w, h }: { t: number; min: number; max: number } & Size) {
   const label = h >= 80 ? 14 : 0;
   const r = Math.min(w / 2 - 22, h - label - 8);
@@ -94,7 +97,7 @@ function Gauge({ t, min, max, w, h }: { t: number; min: number; max: number } & 
         </linearGradient>
       </defs>
       <path className="tc-track" d={`M${ax},${ay} A${r},${r} 0 0 1 ${bx},${by}`} />
-      <path className="tc-draw tc-arc" d={`M${ax},${ay} A${r},${r} 0 0 1 ${bx},${by}`} pathLength={1} stroke="url(#tc-warm)" />
+      {t > 0.004 && <path className="tc-draw tc-arc" d={`M${ax},${ay} A${r},${r} 0 0 1 ${dx.toFixed(2)},${dy.toFixed(2)}`} pathLength={1} stroke="url(#tc-warm)" />}
       <g className="tc-late">
         <line className="tc-mark" x1={m1x} y1={m1y} x2={m2x} y2={m2y} />
         <circle className="tc-dot" cx={dx} cy={dy} r={3.5} />
@@ -115,7 +118,10 @@ function SunBand({ chart, accent, w, h }: { chart: Extract<CardChart, { kind: 's
   const labels = h >= 80 ? 16 : 13;
   const marks = 14;
   const bandH = Math.max(16, Math.min(h >= 80 ? 52 : 30, h - labels - marks - 6));
-  const y0 = marks + 2;
+  // The hour labels sit 6 px under the band's ticks, and the whole chart (times, band, hours) is centred in the box.
+  const tall = marks + 2 + bandH + 4 + 6 + 8;
+  const y0 = Math.max(0, Math.floor((h - tall) / 2)) + marks + 2;
+  const hourY = Math.min(h - 1, y0 + bandH + 4 + 6 + 8);
   const x = (t: number) => Math.max(0, Math.min(1, t)) * w;
   const run = ([a, b]: [number, number], cls: string) => (
     <rect key={`${cls}${a}`} className={cls} x={x(a)} y={y0} width={Math.max(1, x(b) - x(a))} height={bandH} />
@@ -134,14 +140,14 @@ function SunBand({ chart, accent, w, h }: { chart: Extract<CardChart, { kind: 's
       {[0.25, 0.5, 0.75].map((t) => (
         <g key={t}>
           <line className="tc-guide" x1={x(t)} x2={x(t)} y1={y0 + bandH} y2={y0 + bandH + 4} />
-          <text className="tc-label" x={x(t)} y={h - 1} textAnchor="middle">{t * 24}</text>
+          <text className="tc-label" x={x(t)} y={hourY} textAnchor="middle">{t * 24}</text>
         </g>
       ))}
       <g className="tc-late">
         {events.map(([t, text, side]) => (
           <g key={side}>
             <line className="tc-sun-tick" x1={x(t)} x2={x(t)} y1={y0 - 3} y2={y0 + bandH} />
-            <text className="tc-label tc-sun-time" x={side === 'start' ? Math.max(0, x(t) - 2) : Math.min(w, x(t) + 2)} y={marks - 3}
+            <text className="tc-label tc-sun-time" x={side === 'start' ? Math.max(0, x(t) - 2) : Math.min(w, x(t) + 2)} y={y0 - 5}
               textAnchor={side === 'start' ? (x(t) < 40 ? 'start' : 'end') : (x(t) > w - 40 ? 'end' : 'start')}>{text}</text>
           </g>
         ))}
@@ -154,8 +160,8 @@ function SunBand({ chart, accent, w, h }: { chart: Extract<CardChart, { kind: 's
 
 /**
  * The room's outline in its accent, as big as the chart box allows (its shape kept), its windows marked in white and
- * its doors in grey; on the Lamps card a dot where each lamp stands. The key sits beside it when that leaves the outline
- * bigger, else under it.
+ * its doors in grey; on the Lamps card a dot where each lamp stands. The key sits 16 px beside it when that leaves the
+ * outline as big or bigger, else under it; the two are centred together in the box.
  */
 function Outline({ points, width, depth, openings, lamps, accent, w, h }: {
   points: [number, number][]; width: number; depth: number; openings: Extract<CardChart, { kind: 'outline' }>['openings'];
@@ -164,19 +170,25 @@ function Outline({ points, width, depth, openings, lamps, accent, w, h }: {
   const has = (kind: 'door' | 'window') => openings.some((o) => o.kind === kind);
   const keys = [has('window') && 'Window', has('door') && 'Door', lamps?.length && 'Lamp'].filter((k): k is string => !!k);
   const W = Math.max(width, 0.01), D = Math.max(depth, 0.01);
-  const pad = 4;
-  const side = 62;
-  const below = keys.length ? 16 : 0;
+  const pad = 2;
+  // The key beside the outline: 16 px from it, about 52 px for its widest word ("Window").
+  const gapKey = 16, keyW = 52;
+  const side = keys.length ? gapKey + keyW : 0;
+  const below = keys.length ? 18 : 0;
   const kBelow = Math.min((w - 2 * pad) / W, (h - below - 2 * pad) / D);
   const kSide = keys.length ? Math.min((w - side - 2 * pad) / W, (h - 2 * pad) / D) : 0;
-  const besides = kSide > kBelow;
+  const besides = kSide >= kBelow;
   const k = Math.max(1, besides ? kSide : kBelow);
-  const room = besides ? w - side : w;
-  const ox = (room - W * k) / 2, oy = pad + ((besides ? h : h - below) - 2 * pad - D * k) / 2;
+  // The outline and its key as one group, centred in the box: no empty middle, no key off at the far edge.
+  const ox = besides ? (w - (W * k + side)) / 2 : (w - W * k) / 2;
+  const oy = besides ? (h - D * k) / 2 : pad + (h - below - 2 * pad - D * k) / 2;
   const at = ([px, pz]: [number, number]) => [(ox + px * k).toFixed(1), (oy + pz * k).toFixed(1)] as const;
   const d = `M${points.map((p) => at(p).join(',')).join(' L')} Z`;
-  // The key: stacked at the right, or in a row under the outline.
-  const keyAt = (i: number) => (besides ? { x: w - side + 10, y: h / 2 - (keys.length - 1) * 9 + i * 18 } : { x: i * 70, y: h - 4 });
+  // The key: stacked just right of the outline, or in a row centred under it.
+  const rowW = keys.length * 64;
+  const keyAt = (i: number) => (besides
+    ? { x: ox + W * k + gapKey, y: h / 2 - (keys.length - 1) * 9 + i * 18 + 3 }
+    : { x: Math.max(0, (w - rowW) / 2) + i * 64, y: h - 3 });
   const keyClass = (key: string) => (key === 'Window' ? 'tc-window' : key === 'Door' ? 'tc-door' : '');
   return (
     <svg className="tc tc-outline" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--tc' as string]: accent }}>

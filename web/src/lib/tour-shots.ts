@@ -337,6 +337,16 @@ export function maskAtPoint(x: number, y: number, rects: readonly MaskRect[], fe
 
 /** Room shot: a thin ring of the home round the room on a computer, metres; none on a phone, where the room alone fills the space. */
 export const ROOM_CONTEXT = { wide: 0.5, docked: 0 } as const;
+/** A room under this many m² is framed with a thinner ring of the home on a computer, so it fills more of the space. */
+export const SNUG_ROOM_M2 = 12;
+/** The ring of the home round a room on a computer for a room under SNUG_ROOM_M2, metres. */
+export const SNUG_CONTEXT = 0.15;
+/** The ring of the home kept round a room on its shot, metres: none on a phone; on a computer a thinner one for a
+ *  small room (a dining nook, a bathroom), so it is not left a third of the free space. Pure. */
+export function roomContext(area: number, docked: boolean): number {
+  if (docked) return ROOM_CONTEXT.docked;
+  return area < SNUG_ROOM_M2 ? SNUG_CONTEXT : ROOM_CONTEXT.wide;
+}
 /** Room shot: px of air round the room beyond the tour's margin; on a phone a little less than none (the cut walls' tops may touch the margin). */
 export const ROOM_PAD = { wide: 32, docked: -12 } as const;
 /** A wall cut by the dollhouse stands at this part of its height. */
@@ -446,6 +456,22 @@ export function roomAzimuths(base: number, index: number): number[] {
   return [roomAzimuth(base, index), q, 3 * q, -q, -3 * q];
 }
 
+/** A room seen low (nearer the 3/4 view) must still show at least this share of the floor it shows from higher up. */
+export const LOW_KEEP = 0.85;
+
+/**
+ * How steeply a room is seen (rad from straight down): the first of `polars` (lowest first) that sees at least LOW_KEEP
+ * of the floor the last (the steepest) sees, by `share` (visibleShare at the shot's angle); else the last. So a room is
+ * seen low and close, as a presentation pushes in, unless its walls or furniture would hide its floor. Pure.
+ */
+export function pickPolar(polars: readonly number[], share: (polar: number) => number): number {
+  if (!polars.length) return 0.76;
+  const steep = polars[polars.length - 1]!;
+  const best = share(steep);
+  for (const p of polars.slice(0, -1)) if (share(p) >= best * LOW_KEEP - 1e-9) return p;
+  return steep;
+}
+
 /** A little preference for the tour's own angle, so a room that is seen just as well either way keeps it. */
 export const KEEP_ANGLE = 0.06;
 
@@ -492,6 +518,44 @@ export function ownWallCut(outward: readonly [number, number], mid: readonly [nu
 export const OWN_CUT_DOT = 0.05;
 /** Or when its middle lies this far (m) past the room's middle toward the camera. */
 export const OWN_CUT_BETWEEN = 0.3;
+
+/** How far (m) from the room a wall of another room may stand and still be cut on its shot, when it is on the
+ *  camera's side: a 2.5 m wall seen about 0.9 rad from straight down hides about this much ground behind it. */
+export const FRONT_CUT_REACH = 3;
+
+/** Distance on the plan from a point to a polygon: 0 inside it. */
+function distToPolygon(p: readonly [number, number], poly: readonly (readonly [number, number])[]): number {
+  let inside = false, best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!, [xj, zj] = poly[j]!;
+    if ((zi > p[1]) !== (zj > p[1]) && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi || 1e-12) + xi) inside = !inside;
+    const ex = xj - xi, ez = zj - zi;
+    const t = Math.max(0, Math.min(1, ((p[0] - xi) * ex + (p[1] - zi) * ez) / (ex * ex + ez * ez || 1)));
+    best = Math.min(best, Math.hypot(p[0] - (xi + ex * t), p[1] - (zi + ez * t)));
+  }
+  return inside ? 0 : best;
+}
+
+/**
+ * Whether a wall that is not the room's own is cut on a room shot seen from `dir` (the way to the camera on the plan):
+ * when some of it stands within FRONT_CUT_REACH of the room on the camera's side of the room's middle. So the next
+ * room's walls that butt onto the room's cut front wall, or the blueprint rest of a split wall past the room's corner,
+ * never stand full height in front of the real room (docs/TOUR.md "01 … R, one room"). Pure.
+ */
+export function frontWallCut(
+  a: readonly [number, number], b: readonly [number, number], poly: readonly (readonly [number, number])[],
+  centre: readonly [number, number], dir: readonly [number, number],
+): boolean {
+  if (poly.length < 3) return false;
+  const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.25));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    if ((p[0] - centre[0]) * dir[0] + (p[1] - centre[1]) * dir[1] <= OWN_CUT_BETWEEN) continue;
+    if (distToPolygon(p, poly) <= FRONT_CUT_REACH) return true;
+  }
+  return false;
+}
 
 /** A polygon's centre of area on the plan (the mean of its points when it has none). */
 export function polygonCentre(poly: readonly (readonly [number, number])[]): [number, number] {
