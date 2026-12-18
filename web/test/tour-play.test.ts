@@ -167,7 +167,7 @@ describe('what each step says', () => {
   const facts = tourFacts(layout, null, { now: new Date('2026-12-18T12:00:00Z') });
   it('the plan: 00 / 08, Floor plan, its three rows and the legend', () => {
     const v = stepView(facts, 0)!;
-    expect(v).toMatchObject({ kind: 'plan', numeral: '00', of: '/ 08', title: 'Floor plan', caps: 'Scale 1 : 100', accent: null });
+    expect(v).toMatchObject({ kind: 'plan', numeral: '00', of: '/ 08', title: 'Floor plan', caps: 'One square · 1 m', accent: null });
     expect(v.rows.map((r) => r.label)).toEqual(['Floor area', 'Rooms', 'Ceiling']);
     if (v.kind === 'plan') expect(v.legend).toHaveLength(7);
   });

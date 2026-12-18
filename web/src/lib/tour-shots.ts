@@ -125,3 +125,79 @@ export function washAt(move: number): number {
 /** Rooms take turns being seen a little from the left, a little from the right: the camera swings between them. */
 export const ROOM_SWING = 0.18;
 export const roomAzimuth = (base: number, index: number): number => base + (index % 2 === 0 ? -ROOM_SWING : ROOM_SWING);
+
+// ---------- which way to look into a room (docs/TOUR.md "01 … R, one room") ----------
+
+/** A wall as the camera sees it on a room shot: its centre line on the plan and how tall it stands (cut or not). */
+export interface Occluder { a: readonly [number, number]; b: readonly [number, number]; height: number }
+
+/** The camera's way out from the room on the plan for an azimuth (three.js spherical: x = sin, z = cos). */
+export const azimuthDir = (azimuth: number): [number, number] => [Math.sin(azimuth), Math.cos(azimuth)];
+
+function inside(x: number, z: number, poly: readonly (readonly [number, number])[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!, [xj, zj] = poly[j]!;
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+/** How far along the ray `p + s·u` (s > 0) it meets the segment `a`–`b`, or null. */
+function rayHit(p: readonly [number, number], u: readonly [number, number], a: readonly [number, number], b: readonly [number, number]): number | null {
+  const ex = b[0] - a[0], ez = b[1] - a[1];
+  const den = u[0] * ez - u[1] * ex;
+  if (Math.abs(den) < 1e-9) return null;
+  const wx = a[0] - p[0], wz = a[1] - p[1];
+  const s = (wx * ez - wz * ex) / den;
+  const t = (wx * u[1] - wz * u[0]) / den;
+  return s > 0.05 && t >= 0 && t <= 1 ? s : null;
+}
+
+/**
+ * How much of a room's floor the camera sees from `polar` and `azimuth`, 0..1: points on a grid over the floor, each
+ * seen unless a wall between it and the camera stands taller than the line of sight where they cross. The camera is
+ * taken as far away (parallel lines of sight), which is close enough to compare angles.
+ */
+export function visibleShare(poly: readonly (readonly [number, number])[], walls: readonly Occluder[], polar: number, azimuth: number, n = 10): number {
+  if (poly.length < 3) return 0;
+  const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  const u = azimuthDir(azimuth);
+  const rise = 1 / Math.tan(Math.max(0.05, polar));
+  let seen = 0, all = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const p: [number, number] = [x0 + ((i + 0.5) / n) * (x1 - x0), z0 + ((j + 0.5) / n) * (z1 - z0)];
+      if (!inside(p[0], p[1], poly)) continue;
+      all++;
+      const blocked = walls.some((w) => {
+        const s = rayHit(p, u, w.a, w.b);
+        return s !== null && s * rise < w.height;
+      });
+      if (!blocked) seen++;
+    }
+  }
+  return all ? seen / all : 0;
+}
+
+/** The angles tried for a room shot: the tour's own swing for that room, then the four diagonals. */
+export function roomAzimuths(base: number, index: number): number[] {
+  const q = Math.PI / 4;
+  return [roomAzimuth(base, index), q, 3 * q, -q, -3 * q];
+}
+
+/** A little preference for the tour's own angle, so a room that is seen just as well either way keeps it. */
+export const KEEP_ANGLE = 0.06;
+
+/** The best of `candidates` by `score` (visible floor share), less KEEP_ANGLE for each turn of π away from the first. */
+export function bestAzimuth(candidates: readonly number[], score: (azimuth: number) => number): number {
+  const first = candidates[0]!;
+  let best = first, bestScore = -Infinity;
+  for (const a of candidates) {
+    const turn = Math.abs(Math.atan2(Math.sin(a - first), Math.cos(a - first))) / Math.PI;
+    const v = score(a) - KEEP_ANGLE * turn;
+    if (v > bestScore + 1e-9) { best = a; bestScore = v; }
+  }
+  return best;
+}

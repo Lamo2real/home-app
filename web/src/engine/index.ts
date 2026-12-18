@@ -12,13 +12,15 @@ import { clampPitch, edgeLook, keysInput, lockedLook, walkRoomAt, startSpot, ste
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
-import { homeBox, roomWalls, tourRooms } from '../lib/tour';
+import { homeBox, labelPoint, roomWalls, tourRooms } from '../lib/tour';
 import {
-  easeInOut as tourEase, eventProgress, fillGlow, roomAzimuth, shotLevel, shotTime, unfillGlow, wallScale, approach,
-  type TourEvent, type TourInsets, type TourPhase, type TourShot,
+  easeInOut as tourEase, azimuthDir, bestAzimuth, eventProgress, fillGlow, roomAzimuths, shotLevel, shotTime, unfillGlow,
+  visibleShare, wallScale, approach, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
-import { buildGroundGrid, buildRing, lookOf, partEdges, setGlow, setGlowStrength, setLook, type Look } from './blueprint';
+import {
+  buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook, type Look,
+} from './blueprint';
 import { BuildingView } from './building';
 import { BASE_FOV, boxCorners, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
@@ -209,11 +211,21 @@ const PLAN_POLAR = 0.002;
 /** How steeply the tour looks down into a room. */
 const ROOM_POLAR = 0.76;
 /** A small room is framed as if it were at least this wide, so a bathroom does not fill the screen. */
-const ROOM_MIN_SPAN = 4.6;
+const ROOM_MIN_SPAN = 3.6;
+/** Plan shot: px kept free round the plan for its dimension lines and their labels (Tour.tsx PlanMarks). */
+const PLAN_DIM_PX = 16;
+/** Room shot: a little more air round the room than round the whole home, px, so it never touches the HUD or card. */
+const ROOM_PAD_PX = 32;
 /** Space kept clear between the framed home and the tour's HUD and card, px. */
 const TOUR_MARGIN = 24;
 /** `--bg` in app.css: the tour's background. */
 const TOUR_BG = '#05080f';
+/**
+ * The tour's neutral fill on the real parts (docs/TOUR.md "The real room"): the hemisphere light turns neutral and at
+ * least this strong, plus a weak key light from above the camera's side, so a room reads at night with its lamps off.
+ * The lamps' warm pools stay on top. Only while the tour runs.
+ */
+const TOUR_FILL = { sky: '#e6ebf3', ground: '#4a4238', hemi: 0.5, key: '#fff3e4', keyIntensity: 0.55 } as const;
 /** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"). */
 const FLY_IN_MS = 1200;
 
@@ -255,6 +267,11 @@ export async function createHouse(
 
   const hemi = new THREE.HemisphereLight('#ffffff', '#000000', 1);
   scene.add(hemi);
+  // The tour's soft key light (docs/TOUR.md "The real room"): in the scene from the start at 0, so turning it up during
+  // the tour changes one number and compiles nothing. No shadow. Added before the sun, which stays the last one.
+  const tourKey = new THREE.DirectionalLight(TOUR_FILL.key, 0);
+  tourKey.name = 'tour-key';
+  scene.add(tourKey, tourKey.target);
   const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
   const shadowMapSize = quality === 'high' ? 2048 : 1024;
@@ -500,6 +517,7 @@ export async function createHouse(
     hemi.color.set(s.hemiSky);
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
+    if (tourRun) applyTourFill(true);
     renderer.toneMappingExposure = s.exposure;
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
     fitShadow();
@@ -1116,6 +1134,13 @@ export async function createHouse(
   // ---------- anchors ----------
 
   const v3 = new THREE.Vector3();
+  /** Each room's label point, worked out once per polygon. */
+  const labelAt = new WeakMap<object, [number, number]>();
+  const roomLabelAt = (poly: HomeLayout['rooms'][number]['polygon']) => {
+    let p = labelAt.get(poly);
+    if (!p) { p = labelPoint(poly); labelAt.set(poly, p); }
+    return p;
+  };
   function computeAnchors(): Record<string, Anchor> {
     const out: Record<string, Anchor> = {};
     const w = canvas.clientWidth;
@@ -1127,10 +1152,11 @@ export async function createHouse(
       return { x, y, visible: v3.z < 1 && x > -20 && y > -20 && x < w + 20 && y < h + 20 };
     };
     for (const [id, v] of views) out[id] = project(v.source);
+    // A room's tag sits well inside it (an L-shaped room's box middle can lie in the room next to it).
     for (const r of model.layout.rooms) {
       if (!r.polygon.length) continue;
-      const box = roomBox(r.polygon);
-      out[`room:${r.id}`] = project(new THREE.Vector3(box.x, 0.05, box.z));
+      const [x, z] = roomLabelAt(r.polygon);
+      out[`room:${r.id}`] = project(new THREE.Vector3(x, 0.05, z));
     }
     if (view === 'building' && building && !tourRun) out['building:home'] = project(building.facadeToward(camera.position));
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
@@ -1451,6 +1477,8 @@ export async function createHouse(
     /** Parts that fill in after landing, and parts going back to blueprint at the start of the move. */
     filling: TourPart[]; unfilling: TourPart[]; fillStarted: boolean;
     ring0: number; ring1: number;
+    /** How strong the blueprint is on the rest of the home (fill, edges), from and to: weaker while a room is shown. */
+    focus0: Focus; focus1: Focus; focus: Focus;
     /** Each wall's dollhouse cut as it eases (1 whole, 0.4 cut). */
     cut: WeakMap<THREE.Object3D, number>;
     lampsShown: boolean;
@@ -1458,8 +1486,34 @@ export async function createHouse(
     phase: TourPhase | null;
   };
   let tourRun: TourRun | null = null;
+  /** The blueprint's strength on the rest of the home: fill, edges, floors (blueprint.ts setBlueprintStrength). */
+  type Focus = [number, number, number];
   let ring: THREE.Mesh | null = null;
   let ringKey = '';
+
+  /**
+   * The tour's fill on the real parts (TOUR_FILL): on, the hemisphere light turns neutral and at least TOUR_FILL.hemi
+   * strong and the key light comes up from the home's south-east, high; off, the sky's own values come back. Light
+   * strength and colour only: no shader changes.
+   */
+  function applyTourFill(on: boolean) {
+    if (!on) {
+      hemi.color.set(currentSky.hemiSky);
+      hemi.groundColor.set(currentSky.hemiGround);
+      hemi.intensity = currentSky.hemiIntensity;
+      tourKey.intensity = 0;
+      return;
+    }
+    hemi.color.set(TOUR_FILL.sky);
+    hemi.groundColor.set(TOUR_FILL.ground);
+    hemi.intensity = Math.max(currentSky.hemiIntensity, TOUR_FILL.hemi);
+    const c = model.bounds.getCenter(new THREE.Vector3());
+    tourKey.target.position.set(c.x, 0, c.z);
+    tourKey.position.set(c.x + 4, 9, c.z + 6);
+    tourKey.target.updateMatrixWorld();
+    tourKey.updateMatrixWorld();
+    tourKey.intensity = TOUR_FILL.keyIntensity;
+  }
 
   /** The low quality path outlines walls and floors only (docs/TOUR.md "Performance"). */
   const edgesFor = (p: TourPart) => quality === 'high' || p.kind === 'wall' || p.kind === 'floor';
@@ -1512,9 +1566,12 @@ export async function createHouse(
   }
 
   /** A view round `center` from these angles, as close as it can be with every point inside the free space. */
-  function tourFit(center: THREE.Vector3, polar: number, azimuth: number, span: number, pts: THREE.Vector3[]): CameraView {
+  function tourFit(
+    center: THREE.Vector3, polar: number, azimuth: number, span: number, pts: THREE.Vector3[], pad: Partial<FitInsets> = {},
+  ): CameraView {
     const { w, h } = canvasSize();
-    const ins = tourFitInsets();
+    const i0 = tourFitInsets();
+    const ins = { l: i0.l + (pad.l ?? 0), r: i0.r + (pad.r ?? 0), t: i0.t + (pad.t ?? 0), b: i0.b + (pad.b ?? 0) };
     const first = viewFor(camera.aspect, center, span, polar, azimuth).pos.distanceTo(center);
     const roomy = w - ins.l - ins.r >= 40 && h - ins.t - ins.b >= 40;
     const dist = roomy ? fitDistance(camera, w, h, center, polar, azimuth, first * 0.3, pts, ins) : first;
@@ -1532,6 +1589,25 @@ export async function createHouse(
     return { azimuth: portrait === (size.x >= size.z) ? -0.62 + Math.PI / 2 : -0.62, polar: portrait ? 0.78 : 0.86 };
   }
 
+  /**
+   * Every wall as it stands on a room shot seen from `azimuth`: the room's own walls between it and the camera, and the
+   * outer walls facing the camera, cut to 0.4 of their height (as applyLevel cuts them); the rest full height.
+   */
+  function occluders(roomCut: Map<number, [number, number]>, azimuth: number): Occluder[] {
+    const [dx, dz] = azimuthDir(azimuth);
+    const out: Occluder[] = [];
+    for (const wg of model.walls?.children ?? []) {
+      const u = wg.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number; index?: number };
+      const w = u.wall ? model.layout.walls[u.index ?? -1] : undefined;
+      if (!w) continue;
+      const own = roomCut.get(u.index!);
+      const facing = own ? own[0] * dx + own[1] * dz > 0.3 : !!u.exterior && u.nx! * dx + u.nz! * dz > 0.3;
+      const h = Number.isFinite(w.height) && w.height! > 0 ? w.height! : WALL_HEIGHT;
+      out.push({ a: w.a, b: w.b, height: (facing ? 0.4 : 1) * h });
+    }
+    return out;
+  }
+
   /** Where a shot's camera lands (docs/TOUR.md "What the owner sees"). */
   function shotView(shot: TourShot): CameraView | null {
     const b = model.bounds;
@@ -1539,13 +1615,14 @@ export async function createHouse(
     center.y = 0;
     const size = b.getSize(new THREE.Vector3());
     if (shot.kind === 'plan') {
-      // Straight above, the plan's up the screen's up, with room round it for the dimension lines.
-      const m = 1;
+      // Straight above, the plan's up the screen's up, with just room round it for the dimension lines.
+      const m = 0.4;
       const pts = [
         new THREE.Vector3(b.min.x - m, 0, b.min.z - m), new THREE.Vector3(b.max.x + m, 0, b.min.z - m),
         new THREE.Vector3(b.max.x + m, 0, b.max.z + m), new THREE.Vector3(b.min.x - m, 0, b.max.z + m),
       ];
-      return tourFit(center, PLAN_POLAR, 0, Math.max(size.x, size.z) + 2 * m, pts);
+      // The dimension lines run along the bottom and the left (Tour.tsx PlanMarks): room for them there.
+      return tourFit(center, PLAN_POLAR, 0, Math.max(size.x, size.z) + 2 * m, pts, { l: PLAN_DIM_PX, b: PLAN_DIM_PX });
     }
     if (shot.kind === 'room') {
       const rooms = tourRooms(model.layout);
@@ -1553,18 +1630,25 @@ export async function createHouse(
       if (i < 0) return null;
       const poly = rooms[i]!.polygon;
       const box = roomBox(poly);
-      const top = Math.max(WALL_HEIGHT, b.max.y);
+      // The room's own outline, floor and wall tops, framed tight; a small room as if it were ROOM_MIN_SPAN across.
+      const top = Math.max(WALL_HEIGHT, ...roomWalls(model.layout, shot.roomId).map((w) => w.wall.height ?? 0));
       const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
       const grow = (a: number, b: number) => { const d = Math.max(0, ROOM_MIN_SPAN - (b - a)) / 2; return [a - d, b + d] as const; };
       const [x0, x1] = grow(Math.min(...xs), Math.max(...xs));
       const [z0, z1] = grow(Math.min(...zs), Math.max(...zs));
-      const pts = boxCorners(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, top, z1)));
-      return tourFit(new THREE.Vector3(box.x, 0, box.z), ROOM_POLAR, roomAzimuth(tourAngles().azimuth, i), box.span + 1.2, pts);
+      const pts = [
+        ...poly.flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, top, z)]),
+        ...[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z)),
+      ];
+      // From the angle that sees most of its floor past its own walls (and the cut ones) (docs/TOUR.md "01 … R").
+      const cut = new Map(roomWalls(model.layout, shot.roomId).map((w) => [w.index, w.outward] as const));
+      const azimuth = bestAzimuth(roomAzimuths(tourAngles().azimuth, i), (a) => visibleShare(poly, occluders(cut, a), ROOM_POLAR, a));
+      const p = ROOM_PAD_PX;
+      return tourFit(new THREE.Vector3(box.x, 0, box.z), ROOM_POLAR, azimuth, box.span + 0.6, pts, { l: p, r: p, t: p, b: p });
     }
+    // The walls risen and the whole home: framed on the home's box, floor to wall tops, nothing round it.
     const { polar, azimuth } = tourAngles();
-    const pts = boxCorners(b);
-    for (const [, f] of views) pts.push(f.source.clone());
-    return tourFit(center, polar, azimuth, Math.hypot(size.x, size.z) * 0.8, pts);
+    return tourFit(center, polar, azimuth, Math.hypot(size.x, size.z) * 0.8, boxCorners(b));
   }
 
   /**
@@ -1630,6 +1714,13 @@ export async function createHouse(
     setRing(k);
   }
 
+  /** The blueprint's strength `e` (0..1, eased) of the way through the move. */
+  function setFocus(r: TourRun, e: number) {
+    const f = (i: 0 | 1 | 2) => r.focus0[i] + (r.focus1[i] - r.focus0[i]) * e;
+    r.focus = [f(0), f(1), f(2)];
+    setBlueprintStrength(r.focus[0], r.focus[1], r.focus[2]);
+  }
+
   function emitTour(r: TourRun, phase: TourPhase, progress: number) {
     if (!r.shot) return;
     r.phase = phase;
@@ -1657,6 +1748,7 @@ export async function createHouse(
     finishFades(r);
     for (const p of model.tourParts()) applyPartLook(p, lookFor(r, p));
     setRing(r.ring1);
+    setFocus(r, 1);
     ground.visible = r.real === 'all';
     // One shadow pass now the room has filled in, not during the flight (docs/TOUR.md "Performance").
     renderer.shadowMap.needsUpdate = true;
@@ -1703,6 +1795,7 @@ export async function createHouse(
       setGlowStrength(fillGlow(st.fill));
     }
     setRing(r.ring0 + (r.ring1 - r.ring0) * e);
+    setFocus(r, e);
     anchorsDirty = true;
     emitTour(r, st.phase, eventProgress(st));
     return true;
@@ -1739,6 +1832,9 @@ export async function createHouse(
     r.fillStarted = false;
     r.ring0 = ringOpacity();
     r.ring1 = shot.kind === 'whole' ? 1 : 0;
+    r.focus0 = [...r.focus];
+    r.focus1 = shot.kind === 'room' ? [FOCUS_FILL, FOCUS_EDGE, FOCUS_FLOOR] : [1, 1, 1];
+    if (r.instant) setFocus(r, 1);
     if (r.ring1 > 0) ensureRing();
     ground.visible = false;
     for (const p of r.unfilling) setGlow(p, true);
@@ -1764,12 +1860,14 @@ export async function createHouse(
       },
       shot: null, t0: 0, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
       real: 'all', realWalls: null, roomCut: new Map(), filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
+      focus0: [1, 1, 1], focus1: [1, 1, 1], focus: [1, 1, 1],
       cut: new WeakMap(), lampsShown: true, last: 0, phase: null,
     };
     controls.enabled = false;
     setFov(BASE_FOV);
     // The tour is all navy (docs/TOUR.md "Colour tokens", --bg): an opaque canvas lets the blueprint add light.
     renderer.setClearColor(TOUR_BG, 1);
+    applyTourFill(true);
     applyFade(0); // the building hides, the home shows
     if (outline) outline.visible = false;
     ground.visible = false;
@@ -1787,7 +1885,7 @@ export async function createHouse(
    */
   function compileTour() {
     const parts = model.tourParts();
-    for (const p of parts) partEdges(p.obj, edgesFor(p));
+    for (const p of parts) partEdges(p, edgesFor(p));
     ensureRing();
     const k = ringOpacity();
     ring!.visible = true;
@@ -1826,7 +1924,7 @@ export async function createHouse(
     finishFades(r);
     r.realWalls = wallsOf(r.real);
     if (r.shot?.kind === 'room') r.roomCut = new Map(roomWalls(model.layout, r.shot.roomId).map((w) => [w.index, w.outward] as const));
-    for (const p of model.tourParts()) { partEdges(p.obj, edgesFor(p)); applyPartLook(p, lookFor(r, p)); }
+    for (const p of model.tourParts()) { partEdges(p, edgesFor(p)); applyPartLook(p, lookFor(r, p)); }
     if (structure && ring) ensureRing();
     r.cut = new WeakMap();
     applyLevel(r, null);
@@ -1842,6 +1940,8 @@ export async function createHouse(
     tourRun = null;
     for (const p of model.tourParts()) { setGlow(p, false); applyPartLook(p, 'real'); }
     setGlowStrength(0);
+    setBlueprintStrength(1, 1);
+    applyTourFill(false);
     setRing(0);
     model.furnitureRoot.scale.y = 1;
     const outline = model.outlineObject;

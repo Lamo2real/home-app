@@ -6,7 +6,7 @@
  * (worked out here by lib/tour.ts from the store's own layout and lamps). Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { SHOTS } from './helpers';
+import { isPhone, SHOTS } from './helpers';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 import { tourFacts } from '../src/lib/tour';
 import { stepView } from '../src/lib/tour-play';
@@ -83,7 +83,19 @@ test('opens from the Tour button, shows the plan with real numbers, and Esc give
     for (const row of plan.legend) await expect(page.getByRole('button', { name: `Go to ${row.name}, ${row.area}` })).toBeVisible();
   }
   await expect(page.locator('.tour-dim-text')).toHaveText(['10.40 m', '7.60 m']);
-  await expect(page.locator('.tour-room-label')).toHaveCount(7);
+  // A true scale line: the ground grid's 1 m squares (no made-up "1 : 100").
+  await expect(hud(page).locator('.tour-caps')).toHaveText(/one square · 1 m/i);
+  // Room labels sit inside their rooms and never on top of each other (the L-shaped Hallway's is in the Hallway).
+  if (!isPhone(info)) await expect(page.locator('.tour-room-label')).toHaveCount(7);
+  const labels = await page.locator('.tour-room-label').evaluateAll((els) => els.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { name: e.querySelector('.tour-room-name')!.textContent, l: r.left, r: r.right, t: r.top, b: r.bottom };
+  }));
+  expect(labels.length).toBeGreaterThanOrEqual(5);
+  for (const a of labels) for (const b of labels) {
+    if (a === b) continue;
+    expect(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `${a.name} overlaps ${b.name}`).toBe(true);
+  }
   await page.screenshot({ path: `${SHOTS}/tour-plan-${info.project.name}.png` });
 
   await page.keyboard.press('Escape');

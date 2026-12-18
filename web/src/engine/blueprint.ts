@@ -19,6 +19,20 @@ export const BP = { fill: '#1e6bff', edge: '#6fb6ff', ring: '#4d9bff' } as const
 export const FILL_OPACITY = 0.14;
 export const FLOOR_OPACITY = 0.42;
 export const EDGE_OPACITY = 0.78;
+/** Furniture and lamps outline softer than walls and floors, so their many small edges never add up to white. */
+export const SOFT_EDGE_OPACITY = 0.35;
+/** A mesh at most this thick on two of its three sides (a leg, a lamp stem, a rail) draws nothing in blueprint, m. */
+export const THIN = 0.06;
+/** A piece of furniture with more pieces than this that are not thin (a full bookshelf) is one box in blueprint. */
+export const COMPLEX_MESHES = 12;
+/**
+ * How strong the blueprint is on the rest of the home while one room is presented (docs/TOUR.md "01 … R, one room"):
+ * the fill and the edges of the parts that are not the room fade to these, so the real room is the focus.
+ */
+export const FOCUS_FILL = 0.35;
+export const FOCUS_EDGE = 0.6;
+/** The other rooms' floors fade further: a big blue floor in front of the room would pull the eye most. */
+export const FOCUS_FLOOR = 0.25;
 /** Faces meeting at more than this angle draw an edge (a rounded box's steps of 30° do). */
 const EDGE_ANGLE = 25;
 
@@ -29,7 +43,7 @@ const EDGE_ANGLE = 25;
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false } as const;
 
 let mats: {
-  fill: THREE.MeshBasicMaterial; floor: THREE.MeshBasicMaterial; edge: THREE.LineBasicMaterial;
+  fill: THREE.MeshBasicMaterial; floor: THREE.MeshBasicMaterial; edge: THREE.LineBasicMaterial; softEdge: THREE.LineBasicMaterial;
   glowFill: THREE.MeshBasicMaterial; glowEdge: THREE.LineBasicMaterial;
 } | null = null;
 
@@ -42,13 +56,32 @@ export function blueprintMaterials() {
   const fill = shareMaterial(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FILL_OPACITY, side: THREE.DoubleSide, ...additive }));
   const floor = shareMaterial(new THREE.MeshBasicMaterial({ color: BP.fill, opacity: FLOOR_OPACITY, side: THREE.DoubleSide, ...additive }));
   const edge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: EDGE_OPACITY, ...additive }));
+  // The same shader as `edge`: only its opacity differs.
+  const softEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: SOFT_EDGE_OPACITY, ...additive }));
   const glowFill = shareMaterial(new THREE.MeshBasicMaterial({
     color: BP.fill, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...additive,
   }));
   const glowEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: 0, ...additive }));
-  mats = { fill, floor, edge, glowFill, glowEdge };
+  mats = { fill, floor, edge, softEdge, glowFill, glowEdge };
   return mats;
 }
+
+/**
+ * How strong the blueprint is, 0..1 of its own opacities: `fill` for the fill on walls and furniture, `edge` for the
+ * edge lines, `floor` for the floors (`fill` unless given). One value for every part in blueprint (opacity only:
+ * nothing compiles).
+ */
+export function setBlueprintStrength(fill: number, edge: number, floor = fill) {
+  const b = blueprintMaterials();
+  const k = (n: number) => Math.max(0, Math.min(1, n));
+  b.fill.opacity = FILL_OPACITY * k(fill);
+  b.floor.opacity = FLOOR_OPACITY * k(floor);
+  b.edge.opacity = EDGE_OPACITY * k(edge);
+  b.softEdge.opacity = SOFT_EDGE_OPACITY * k(edge);
+}
+
+/** The edge material of a part: walls and floors draw strong lines, furniture and lamps soft ones. */
+const edgeMaterialFor = (kind: TourPart['kind']) => (kind === 'wall' || kind === 'floor' || kind === 'slab' ? blueprintMaterials().edge : blueprintMaterials().softEdge);
 
 /** Whether a material is one of the blueprint ones (tests, and the engine's own checks). */
 export function isBlueprint(m: THREE.Material | THREE.Material[] | undefined): boolean {
@@ -70,6 +103,70 @@ const ownMesh = (o: THREE.Object3D): o is THREE.Mesh =>
 const isGlow = (o: THREE.Object3D) => !!o.userData.decor && !o.userData.shadowOnly;
 const isGlass = (o: THREE.Object3D) => o.userData.kind === 'window';
 
+const box = new THREE.Box3();
+const size = new THREE.Vector3();
+
+/** A mesh's size in its part's frame (`inv`: the part's world matrix inverted). */
+function sizeIn(m: THREE.Mesh, inv: THREE.Matrix4): THREE.Vector3 {
+  if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+  box.copy(m.geometry.boundingBox!).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+  return box.getSize(size);
+}
+
+/** Thin on two of its three sides: a leg, a stem, a rail (THIN). Worked out once per mesh. */
+function isThin(m: THREE.Mesh, inv: THREE.Matrix4): boolean {
+  const got = m.userData.bpThin as boolean | undefined;
+  if (got !== undefined) return got;
+  const s = sizeIn(m, inv);
+  const thin = [s.x, s.y, s.z].filter((n) => n < THIN).length >= 2;
+  m.userData.bpThin = thin;
+  return thin;
+}
+
+/**
+ * Whether a part is drawn in blueprint as one box: furniture whose kind asks for it (a plant, build.ts
+ * BOXED_IN_BLUEPRINT), or with more than COMPLEX_MESHES pieces that are not thin (a full bookshelf).
+ */
+export function isComplex(part: TourPart): boolean {
+  if (part.kind !== 'furniture') return false;
+  const got = part.obj.userData.bpComplex as boolean | undefined;
+  if (got !== undefined) return got;
+  part.obj.updateWorldMatrix(true, true);
+  const inv = part.obj.matrixWorld.clone().invert();
+  const solid = meshesOf(part.obj).filter((m) => !isGlow(m) && !isGlass(m) && !isThin(m, inv));
+  const complex = !!part.obj.userData.bpBoxed || solid.length > COMPLEX_MESHES;
+  part.obj.userData.bpComplex = complex;
+  return complex;
+}
+
+/** The part's meshes as one box in its own frame (for a complex part in blueprint): a fill mesh and its 12 edges. */
+function boxProxy(part: THREE.Object3D): THREE.Mesh | null {
+  const got = part.userData.bpBox as THREE.Mesh | null | undefined;
+  if (got !== undefined) return got;
+  part.updateWorldMatrix(true, true);
+  const inv = part.matrixWorld.clone().invert();
+  const all = new THREE.Box3();
+  for (const m of meshesOf(part)) {
+    if (isGlow(m)) continue;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    all.union(box.copy(m.geometry.boundingBox!).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+  }
+  if (all.isEmpty()) { part.userData.bpBox = null; return null; }
+  const s = all.getSize(new THREE.Vector3());
+  const c = all.getCenter(new THREE.Vector3());
+  const geo = new THREE.BoxGeometry(Math.max(s.x, 0.01), Math.max(s.y, 0.01), Math.max(s.z, 0.01));
+  const proxy = new THREE.Mesh(geo, blueprintMaterials().fill);
+  proxy.position.copy(c);
+  proxy.name = 'bp-box';
+  proxy.userData = { decor: true, bpOwn: true };
+  proxy.raycast = () => {};
+  proxy.visible = false;
+  proxy.renderOrder = 3;
+  part.add(proxy);
+  part.userData.bpBox = proxy;
+  return proxy;
+}
+
 function meshesOf(part: THREE.Object3D): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];
   part.traverse((o) => {
@@ -79,16 +176,23 @@ function meshesOf(part: THREE.Object3D): THREE.Mesh[] {
   return out;
 }
 
-/** The part's edges, merged into one LineSegments in the part's own frame; null when it has nothing to outline. */
-function buildEdges(part: THREE.Object3D): THREE.LineSegments | null {
+/**
+ * The part's edges, merged into one LineSegments in the part's own frame; null when it has nothing to outline. Thin
+ * meshes of furniture and lamps are left out; a complex part outlines its one box.
+ */
+function buildEdges(p: TourPart): THREE.LineSegments | null {
+  const part = p.obj;
   part.updateWorldMatrix(true, true);
   const inv = part.matrixWorld.clone().invert();
   const rel = new THREE.Matrix4();
   const v = new THREE.Vector3();
   const chunks: Float32Array[] = [];
   let total = 0;
-  for (const m of meshesOf(part)) {
-    if (isGlow(m)) continue;
+  const small = p.kind === 'furniture' || p.kind === 'fixture';
+  const proxy = isComplex(p) ? boxProxy(part) : null;
+  const sources = proxy ? [proxy] : meshesOf(part);
+  for (const m of sources) {
+    if (!proxy && (isGlow(m) || (small && isThin(m, inv)))) continue;
     const e = new THREE.EdgesGeometry(m.geometry, EDGE_ANGLE);
     const pos = e.getAttribute('position') as THREE.BufferAttribute;
     rel.multiplyMatrices(inv, m.matrixWorld);
@@ -107,7 +211,7 @@ function buildEdges(part: THREE.Object3D): THREE.LineSegments | null {
   for (const c of chunks) { all.set(c, at); at += c.length; }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(all, 3));
-  const lines = new THREE.LineSegments(geo, blueprintMaterials().edge);
+  const lines = new THREE.LineSegments(geo, edgeMaterialFor(p.kind));
   lines.name = 'bp-edges';
   lines.userData = { decor: true, bpOwn: true };
   lines.raycast = () => {};
@@ -120,10 +224,11 @@ function buildEdges(part: THREE.Object3D): THREE.LineSegments | null {
  * The part's edge lines: built the first time they are asked for, then kept on the part (a rebuilt part is a new
  * object, so the cache follows the layout). `null` when the part has no faces or edges are off for it.
  */
-export function partEdges(part: THREE.Object3D, build = true): THREE.LineSegments | null {
+export function partEdges(p: TourPart, build = true): THREE.LineSegments | null {
+  const part = p.obj;
   const got = part.userData.bpEdges as THREE.LineSegments | null | undefined;
   if (got !== undefined || !build) return got ?? null;
-  const lines = buildEdges(part);
+  const lines = buildEdges(p);
   if (lines) part.add(lines);
   part.userData.bpEdges = lines;
   return lines;
@@ -148,6 +253,12 @@ export function setLook(part: TourPart, look: Look, edges: boolean): boolean {
   part.obj.userData.bpLook = look;
   const b = blueprintMaterials();
   const fill = part.kind === 'floor' ? b.floor : b.fill;
+  const small = part.kind === 'furniture' || part.kind === 'fixture';
+  const complex = isComplex(part);
+  const proxy = complex ? boxProxy(part.obj) : null;
+  if (proxy) proxy.visible = look === 'blueprint';
+  part.obj.updateWorldMatrix(true, true);
+  const inv = part.obj.matrixWorld.clone().invert();
   for (const m of meshesOf(part.obj)) {
     if (look === 'real') {
       const s = m.userData.bpSaved as Saved | undefined;
@@ -163,10 +274,11 @@ export function setLook(part: TourPart, look: Look, edges: boolean): boolean {
     m.material = fill;
     // Same flags on every mesh with the shared material: three would switch its shader per mesh otherwise.
     m.castShadow = false; m.receiveShadow = false;
-    m.visible = s.visible;
+    // A complex part shows its one box instead; a leg or a stem draws nothing in blueprint.
+    m.visible = s.visible && !complex && !(small && isThin(m, inv));
   }
-  const lines = partEdges(part.obj, look === 'blueprint' && edges);
-  if (lines) { lines.visible = look === 'blueprint' && edges; lines.material = b.edge; }
+  const lines = partEdges(part, look === 'blueprint' && edges);
+  if (lines) { lines.visible = look === 'blueprint' && edges; lines.material = edgeMaterialFor(part.kind); }
   setGlow(part, false);
   return true;
 }
@@ -196,10 +308,10 @@ export function setGlow(part: TourPart, on: boolean) {
     }
     o.visible = on && m.visible;
   }
-  const lines = partEdges(part.obj, false);
+  const lines = partEdges(part, false);
   if (lines) {
     if (on) { lines.material = b.glowEdge; lines.visible = true; }
-    else { lines.material = b.edge; lines.visible = lookOf(part) === 'blueprint' && lines.visible; }
+    else { lines.material = edgeMaterialFor(part.kind); lines.visible = lookOf(part) === 'blueprint' && lines.visible; }
   }
 }
 

@@ -215,9 +215,6 @@ p { margin: 0; text-wrap: pretty; }
 @media (max-width: 479px) {
   .topbar { gap: 8px 6px; padding-left: var(--gutter-p); padding-right: var(--gutter-p); }
   .topbar .chip.status { padding: 0 12px; }
-  /* The Tour chip is its Play icon alone on a phone (its label stays for screen readers), so the bar keeps its rows. */
-  .topbar .tour-chip { width: var(--ctl-h); padding: 0; justify-content: center; }
-  .topbar .tour-chip .chip-text { display: none; }
 }
 
 .glass {
@@ -2465,8 +2462,9 @@ input, textarea { caret-color: var(--accent); }
 .tour-hud-slot { pointer-events: none; }
 /* A soft navy shade behind the HUD, so its words read over a bright blueprint (no edge, no glow). */
 .tour-shade { pointer-events: none; }
-.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 160px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.86) 0%, rgba(5, 8, 15, 0.6) 55%, rgba(5, 8, 15, 0) 100%); }
-.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 240px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.88) 0%, rgba(5, 8, 15, 0.6) 60%, rgba(5, 8, 15, 0) 100%); }
+/* The shade keeps the HUD's words on navy, never on a bright blueprint line (AA contrast): dense behind the HUD, then soft. */
+.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 240px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) calc(var(--tour-g) + var(--tour-hud) - 40px), rgba(5, 8, 15, 0) 100%); }
+.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px + 96px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) 60%, rgba(5, 8, 15, 0) 100%); }
 .tour-hud { position: absolute; }
 .tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
 .tour-numeral .numeral { color: var(--room, var(--text)); }
@@ -2556,14 +2554,14 @@ input, textarea { caret-color: var(--accent); }
 .tc-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
 .tc-dot { fill: var(--text); }
 .tc-label { fill: var(--text-3); font: 500 10px var(--font); font-variant-numeric: tabular-nums; }
-.tc-horizon { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 6 3 2 3; }
-.tc-fill { fill: var(--tc); fill-opacity: 0.18; }
-.tc-line { fill: none; stroke: var(--tc); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.tc-horizon { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 4 4; }
+.tc-fill { fill: var(--tc); fill-opacity: 0.22; }
+.tc-line { fill: none; stroke: var(--tc); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .tc-now { fill: var(--tc); }
 .tc-now-ring { fill: none; stroke: var(--tc); stroke-opacity: 0.45; }
 .tc-track-thin { fill: none; stroke: var(--line-strong); stroke-width: 1; }
-.tc-tint { stroke: color-mix(in srgb, var(--tc) 45%, transparent); }
-.tc-on { fill: none; stroke: var(--tc); stroke-width: 6; }
+.tc-tint { stroke: color-mix(in srgb, var(--tc) 25%, transparent); stroke-width: var(--ring-w, 7px); }
+.tc-on { fill: none; stroke: var(--tc); stroke-width: var(--ring-w, 7px); }
 .tc-draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
 .tc-grow { clip-path: inset(100% 0 0 0); }
 .tc-late { opacity: 0; }
@@ -2598,13 +2596,14 @@ input, textarea { caret-color: var(--accent); }
 .tour:not([data-wide]) .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; }
 .tour:not([data-wide]) .tour-big .metric { font-size: 40px; }
 .tour:not([data-wide]) .tour-caption { font-size: 12px; }
-.tour:not([data-wide]) .tour-whole .card-head { display: none; }
 .tour:not([data-wide]) .tour-legend { padding: 12px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
 .tour:not([data-wide]) .tour-legend-head { padding: 0 8px; border: 0; min-height: 24px; line-height: 24px; margin-bottom: 8px; }
 .tour:not([data-wide]) .tour-legend ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
-.tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px 18px minmax(0, 1fr) auto; gap: 8px; padding: 0 8px; }
+/* A phone: no index column, so the whole name fits ("Living room"); the area in 12 px tabular figures. */
+.tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 6px; padding: 0 6px; }
+.tour:not([data-wide]) .tour-legend-index { display: none; }
 .tour:not([data-wide]) .tour-legend-name { font-size: 13px; }
-.tour:not([data-wide]) .tour-legend-area { font-size: 12px; }
+.tour:not([data-wide]) .tour-legend-area { font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* A tour that can't start: a plain note in the middle. */
 .tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }

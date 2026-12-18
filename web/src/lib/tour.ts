@@ -150,6 +150,58 @@ export function homeBox(layout: HomeLayout): PlanBox {
   return planBox(points());
 }
 
+/** Distance from a plan point to a polygon's edge: positive inside, negative outside. */
+function edgeDistance(x: number, z: number, poly: readonly (readonly [number, number])[]): number {
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) best = Math.min(best, distToSegment([x, z], poly[j]!, poly[i]!));
+  return pointInPolygon([x, z], poly as Point[]) ? best : -best;
+}
+
+/**
+ * A point well inside a polygon (its pole of inaccessibility, to `precision` metres): the room's label goes here, so an
+ * L-shaped room's label sits in the room and not in the room its box covers (docs/TOUR.md "00 Floor plan"). Fewer than
+ * three points: the middle of their box.
+ */
+export function labelPoint(poly: readonly (readonly [number, number])[], precision = 0.02): [number, number] {
+  const b = planBox(poly);
+  const mid: [number, number] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
+  const cell0 = Math.min(b.width, b.depth);
+  if (poly.length < 3 || !(cell0 > 0)) return mid;
+  type Cell = { x: number; z: number; h: number; d: number; max: number };
+  const cell = (x: number, z: number, h: number): Cell => {
+    const d = edgeDistance(x, z, poly);
+    return { x, z, h, d, max: d + h * Math.SQRT2 };
+  };
+  const queue: Cell[] = [];
+  const h0 = cell0 / 2;
+  for (let x = b.minX; x < b.maxX; x += cell0) for (let z = b.minZ; z < b.maxZ; z += cell0) queue.push(cell(x + h0, z + h0, h0));
+  let best = cell(mid[0], mid[1], 0);
+  for (let n = 0; queue.length && n < 4000; n++) {
+    // The cell that might hold the farthest point first (a short list: a plain scan is enough).
+    let k = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i]!.max > queue[k]!.max) k = i;
+    const c = queue.splice(k, 1)[0]!;
+    if (c.d > best.d) best = c;
+    if (c.max - best.d <= precision) continue;
+    const h = c.h / 2;
+    queue.push(cell(c.x - h, c.z - h, h), cell(c.x + h, c.z - h, h), cell(c.x - h, c.z + h, h), cell(c.x + h, c.z + h, h));
+  }
+  return [best.x, best.z];
+}
+
+/** A label's box on screen, px: its middle and size. */
+export interface LabelBox { x: number; y: number; w: number; h: number }
+
+/** Which labels show: each in turn, unless its box overlaps one already shown (a `gap` px apart at least). */
+export function labelsThatFit(boxes: readonly LabelBox[], gap = 2): boolean[] {
+  const placed: LabelBox[] = [];
+  return boxes.map((b) => {
+    const hit = placed.some((p) => Math.abs(p.x - b.x) * 2 < p.w + b.w + gap * 2 && Math.abs(p.y - b.y) * 2 < p.h + b.h + gap * 2);
+    if (!hit) placed.push(b);
+    return !hit;
+  });
+}
+
 /** The ceiling: the tallest wall, a wall with no height counting as the default 2.5 m (`WALL_HEIGHT`). */
 export function ceilingHeight(layout: HomeLayout): number {
   let h = 0;
@@ -606,6 +658,8 @@ export interface BigNumber {
   unit: string;
   /** What it reads once counted: "64", "Off". */
   text: string;
+  /** Where the count starts: 0 unless the scale starts elsewhere (2000 for a colour temperature, as its gauge). */
+  from?: number;
 }
 
 const big = (value: number, decimals: number, unit: string): BigNumber => ({ value, decimals, unit, text: value.toFixed(decimals) });
@@ -668,7 +722,8 @@ export interface TourCard {
 /** Whether a room has what a card kind needs. */
 export function hasCardData(r: RoomFacts, kind: CardKind): boolean {
   switch (kind) {
-    case 'light': return r.light.total > 0;
+    // A room with every lamp off has nothing to chart: it gets the next card with data.
+    case 'light': return r.light.on > 0;
     case 'warmth': return r.light.warmth?.kind === 'kelvin';
     case 'daylight': return !!r.sun && !!r.curve && r.windows > 0;
     case 'size': return true;
@@ -712,8 +767,9 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {})
     case 'light':
       return {
         kind, title: 'Light', tag, topic: 'Light · Lamps',
-        big: l.brightness === null ? word('Off') : big(l.brightness, 0, '%'),
-        caption: l.brightness === null ? 'Every lamp here is off' : 'How bright the lamps that are on are',
+        // Only with a lamp on (hasCardData): the brightness is the mean of the lamps that are on.
+        big: big(l.brightness ?? 0, 0, '%'),
+        caption: 'How bright the lamps that are on are',
         chart: { kind: 'bars', bars: l.bars },
         stats: [{ label: 'Lamps on', value: fmtOnOf(l.on, l.total) }, warmthStat(l), colourStat(l)],
       };
@@ -721,7 +777,7 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {})
       const kelvin = (l.warmth as { kind: 'kelvin'; kelvin: number }).kelvin;
       return {
         kind, title: 'Warmth', tag, topic: 'Light · Warmth',
-        big: big(kelvin, 0, 'K'),
+        big: { ...big(kelvin, 0, 'K'), from: 2000 },
         caption: 'Lower is warmer, like a candle',
         chart: { kind: 'gauge', min: 2000, max: 6500, value: kelvin, t: Math.min(1, Math.max(0, (kelvin - 2000) / 4500)) },
         stats: [

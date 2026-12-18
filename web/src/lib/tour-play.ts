@@ -238,12 +238,18 @@ export type StepView = {
 );
 
 /** Everything the HUD and the card show on step `n`; null when there is no such step. */
+/**
+ * The plan's caps line: a true one. The plan is fitted to the screen, so a "1 : 100" would be made up; the ground grid
+ * under it is 1 m squares (engine/blueprint.ts `gridSegments`).
+ */
+export const PLAN_SCALE = 'One square · 1 m';
+
 export function stepView(f: TourFacts, n: number, fmt: TourFormat = {}): StepView | null {
   const step = f.steps[n];
   if (!step) return null;
   const head = { n, numeral: stepLabel(n), of: `/ ${stepLabel(f.total)}` };
   if (step.kind === 'plan') {
-    return { ...head, kind: 'plan', accent: null, title: 'Floor plan', caps: 'Scale 1 : 100', rows: planRows(f), legend: planLegend(f) };
+    return { ...head, kind: 'plan', accent: null, title: 'Floor plan', caps: PLAN_SCALE, rows: planRows(f), legend: planLegend(f) };
   }
   if (step.kind === 'whole') {
     const home = homeCard(f, fmt);

@@ -1,7 +1,7 @@
 /** lib/tour-shots.ts: the tour's shots as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.17)"). */
 import { describe, expect, it } from 'vitest';
 import {
-  approach, easeInOut, eventProgress, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
+  approach, azimuthDir, bestAzimuth, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
   unfillGlow, wallScale, washAt,
 } from '../src/lib/tour-shots';
 
@@ -85,5 +85,41 @@ describe('the fill-in, the wash and the swing', () => {
   it('rooms are seen a little from each side in turn', () => {
     expect(roomAzimuth(1, 0)).toBeLessThan(1);
     expect(roomAzimuth(1, 1)).toBeGreaterThan(1);
+  });
+});
+
+describe('the angle into a room (docs/TOUR.md "01 … R, one room")', () => {
+  const room: [number, number][] = [[0, 0], [3, 0], [3, 3], [0, 3]];
+  const POLAR = 0.76;
+  it('sees all of an open floor', () => {
+    expect(visibleShare(room, [], POLAR, Math.PI / 4)).toBe(1);
+  });
+  it('a tall wall close to the room on the camera side hides part of it; seen from the other side it does not', () => {
+    // A 2.5 m wall 0.5 m south of the room (z = 3.5), running east-west. The camera to the south (+z) looks over it.
+    const wall = { a: [-1, 3.5] as const, b: [4, 3.5] as const, height: 2.5 };
+    const south = visibleShare(room, [wall], POLAR, 0);
+    const north = visibleShare(room, [wall], POLAR, Math.PI);
+    expect(south).toBeGreaterThan(0);
+    expect(south).toBeLessThan(1);
+    expect(north).toBe(1);
+    // Cut to 1 m, it hides less.
+    expect(visibleShare(room, [{ ...wall, height: 1 }], POLAR, 0)).toBeGreaterThan(south);
+  });
+  it('an L-shaped room counts only its own floor', () => {
+    const l: [number, number][] = [[0, 0], [4, 0], [4, 4], [2, 4], [2, 2], [0, 2]];
+    expect(visibleShare(l, [], POLAR, 0)).toBe(1);
+    expect(visibleShare([[0, 0], [1, 1]], [], POLAR, 0)).toBe(0);
+  });
+  it('tries the tour\'s own swing first, then the four diagonals', () => {
+    const a = roomAzimuths(-0.62, 1);
+    expect(a).toHaveLength(5);
+    expect(a[0]).toBeCloseTo(-0.62 + 0.18);
+    expect(a.slice(1).map((x) => Math.abs(x) / (Math.PI / 4))).toEqual([1, 3, 1, 3]);
+    expect(azimuthDir(0)).toEqual([0, 1]);
+  });
+  it('picks the angle that sees most, keeping the tour\'s own on a near tie', () => {
+    const score = (v: Record<number, number>) => (a: number) => v[a] ?? 0;
+    expect(bestAzimuth([0.1, 1, 2], score({ 0.1: 0.5, 1: 0.9, 2: 0.6 }))).toBe(1);
+    expect(bestAzimuth([0.1, 1, 2], score({ 0.1: 0.9, 1: 0.9 + KEEP_ANGLE / 4, 2: 0.6 }))).toBe(0.1);
   });
 });

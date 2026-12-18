@@ -8,7 +8,7 @@ import demoLayout from '../src/engine/demo-layout.json';
 import { DEMO_SITE, DemoProvider } from '../src/providers/demo';
 import {
   cardFor, cardKindFor, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
-  homeRows, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
+  homeRows, labelPoint, labelsThatFit, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
   roomMarks, roomRows, roomWalls, spokenStep, stepCount, stepCounter, stepLabel, SUN_CURVE_SAMPLES, sunCurve, sunNow, tourFacts,
   tourRooms, tourSteps, usableSite, WALL_MIN_RUN, type RoomFacts,
 } from '../src/lib/tour';
@@ -457,10 +457,11 @@ describe('tourFacts on the demo home', () => {
   it('gives the demo rooms every data card in turn', async () => {
     const { layout: l, home } = await demo();
     const f = tourFacts(l, home, { now: NOON });
-    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'light', 'daylight', 'daylight', 'light']);
+    // The Hallway and the Bathroom have every lamp off: no Light card (nothing to chart), the next kind with data.
+    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'daylight', 'daylight']);
     // Night changes the numbers, not the cards: the sun still has a curve to show.
     const night = tourFacts(l, home, { now: EVENING });
-    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'light', 'daylight', 'daylight', 'light']);
+    expect(night.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'daylight', 'size', 'daylight', 'daylight', 'daylight']);
   });
   it('puts lights that are in no room on the plan in a ring part of their own', async () => {
     const { layout: l, home } = await demo();
@@ -474,7 +475,7 @@ describe('tourFacts on the demo home', () => {
     const f = tourFacts({ ...l, site: undefined }, home, { now: NOON });
     expect(f.sun).toBeNull();
     expect(f.rooms.every((r) => r.facing === null && r.curve === null)).toBe(true);
-    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'light', 'light', 'light', 'light', 'light']);
+    expect(f.rooms.map((r) => cardKindFor(r))).toEqual(['light', 'warmth', 'size', 'size', 'size', 'size', 'size']);
     expect(roomRows(f.rooms[0]!).map((r) => r.label)).toEqual(['Floor area', 'Width × depth']);
   });
   it('works without lamps: the Size card, and Daylight where the sun has windows', async () => {
@@ -500,7 +501,8 @@ describe('cardFor', () => {
     expect([1, 2, 3, 4, 5, 6].map((i) => cardKindFor(r, i))).toEqual(['light', 'warmth', 'daylight', 'light', 'warmth', 'daylight']);
     const off = { ...r, light: lightStats(r.light.bars.map((b) => light(b.id))) }; // lamps, none on
     expect(hasCardData(off, 'warmth')).toBe(false);
-    expect([1, 2, 3].map((i) => cardKindFor(off, i))).toEqual(['light', 'daylight', 'daylight']);
+    expect(hasCardData(off, 'light')).toBe(false);
+    expect([1, 2, 3].map((i) => cardKindFor(off, i))).toEqual(['daylight', 'daylight', 'daylight']);
     const dark = { ...r, sun: null, curve: null };
     expect([1, 2, 3].map((i) => cardKindFor(dark, i))).toEqual(['light', 'warmth', 'light']);
     const none = { ...dark, light: lightStats([]) };
@@ -518,19 +520,19 @@ describe('cardFor', () => {
       { label: 'Colour', value: 'Warm white', swatch: expect.stringMatching(/^#[0-9a-f]{6}$/) },
     ]);
   });
-  it('says Off on a Light card where every lamp is off', async () => {
+  it('gives a room with every lamp off no Light card: the Hallway (no windows) gets Size', async () => {
     const { layout: l, home } = await demo();
     const hall = tourFacts(l, home, { now: NOON }).rooms[3]!;
+    expect(hall.light).toMatchObject({ on: 0, total: 2 });
     const c = cardFor(hall);
-    expect(c.kind).toBe('light');
-    expect(c.big).toMatchObject({ value: null, text: 'Off' });
-    expect(c.caption).toBe('Every lamp here is off');
-    expect(c.stats.map((s) => s.value)).toEqual(['0 of 2', 'Off', 'Off']);
+    expect(c.kind).toBe('size');
+    expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Width', '4.60 m'], ['Depth', '4.40 m'], ['Lamps', '2']]);
   });
   it('fills the Warmth card with a gauge from 2000 to 6500 K', async () => {
     const c = cardFor(await full(), 2);
     expect(c).toMatchObject({ kind: 'warmth', title: 'Warmth', topic: 'Light · Warmth', caption: 'Lower is warmer, like a candle' });
-    expect(c.big).toEqual({ value: 2500, decimals: 0, unit: 'K', text: '2500' });
+    // It counts up from the gauge's 2000 K, not from 0 K.
+    expect(c.big).toEqual({ value: 2500, decimals: 0, unit: 'K', text: '2500', from: 2000 });
     expect(c.chart).toEqual({ kind: 'gauge', min: 2000, max: 6500, value: 2500, t: 500 / 4500 });
     expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Lamps on', '4 of 4'], ['Brightness', '55 %'], ['Colour', 'Warm white']]);
   });
@@ -618,5 +620,43 @@ describe('the HUD, the legend and the whole-home card', () => {
     expect(fmtBox({ width: 5.2, depth: 4.1 })).toBe('5.20 × 4.10 m');
     expect(fmtOnOf(2, 4)).toBe('2 of 4');
     expect(fmtWarmth({ kind: 'kelvin', kelvin: 2700 })).toBe('2700 K');
+  });
+});
+
+describe('plan labels (docs/TOUR.md "00 Floor plan")', () => {
+  const rooms = (demoLayout as unknown as HomeLayout).rooms;
+  const poly = (id: string) => rooms.find((r) => r.id === id)!.polygon;
+  const inside = (p: [number, number], pg: readonly (readonly [number, number])[]) => {
+    let hit = false;
+    for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) {
+      const [xi, zi] = pg[i]!, [xj, zj] = pg[j]!;
+      if ((zi > p[1]) !== (zj > p[1]) && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  it('puts a box room\'s label at its middle', () => {
+    const [x, z] = labelPoint(poly('living'));
+    expect(x).toBeCloseTo(-2.3, 1);
+    expect(z).toBeCloseTo(-1.5, 1);
+  });
+  it('puts the L-shaped hallway\'s label inside the hallway, not in the bathroom its box covers', () => {
+    const p = labelPoint(poly('hall'));
+    expect(inside(p, poly('hall'))).toBe(true);
+    expect(inside(p, poly('bath'))).toBe(false);
+    // Its box middle lies in the bathroom: the reason for this.
+    expect(inside([2.9, 1.6], poly('bath'))).toBe(true);
+  });
+  it('copes with fewer than three points and a flat polygon', () => {
+    expect(labelPoint([[0, 0], [2, 2]])).toEqual([1, 1]);
+    expect(labelPoint([[0, 0], [2, 0], [4, 0]])).toEqual([2, 0]);
+  });
+  it('shows each label unless it overlaps one already shown', () => {
+    expect(labelsThatFit([
+      { x: 100, y: 100, w: 60, h: 30 },
+      { x: 130, y: 110, w: 60, h: 30 }, // overlaps the first
+      { x: 200, y: 100, w: 60, h: 30 }, // clear of the first
+      { x: 165, y: 100, w: 10, h: 10 }, // between: overlaps the third
+    ])).toEqual([true, false, true, false]);
+    expect(labelsThatFit([])).toEqual([]);
   });
 });

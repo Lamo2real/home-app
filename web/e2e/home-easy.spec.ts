@@ -88,9 +88,11 @@ test('Home: the grid, accent room tags and the Tour chip, on navy, with no frame
   expect(await page.evaluate(() => window.__lumen!.house!.view)).toBe('home');
   expect(await page.evaluate(() => window.__lumen!.house!.groundGrid)).toEqual({ shown: true, opacity: 1 });
 
-  // The Tour chip is in the top bar at every size (only the icon on a phone).
+  // The Tour chip is in the top bar at every size, with its word "Tour" on a phone too (plain words, not a bare icon).
   const tour = page.getByRole('button', { name: 'Take a tour of your home' });
   await expect(tour).toBeVisible();
+  await expect(tour.locator('.chip-text')).toBeVisible();
+  await expect(tour).toContainText('Tour');
   const tb = (await tour.boundingBox())!;
   expect(Math.min(tb.width, tb.height)).toBeGreaterThanOrEqual(48);
 

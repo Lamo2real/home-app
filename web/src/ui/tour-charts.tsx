@@ -119,15 +119,19 @@ function Outline({ points, width, depth, accent, w, h }: { points: [number, numb
   );
 }
 
+/** The ring's stroke, px (`--ring-w` in app.css): one strong chart, as on the card's other charts. */
+const RING_W = 7;
+
 /**
- * G4: one ring split into one arc per room, its length that room's lamps; the part that is on is filled in the
- * room's accent, the rest a 1 px line. Lights in no room on the plan are grey.
+ * G4: one ring split into one arc per room, its length that room's lamps, as big as the chart box; the part that is
+ * on is drawn in the room's accent, the rest in that accent at 25 %. Lights in no room on the plan are grey.
  */
 export function HomeRing({ ring, w, h }: { ring: HomeCard['ring'] } & Size) {
   const total = ring.reduce((s, r) => s + r.total, 0);
-  const r = Math.min(w, h) / 2 - 6;
+  const r = Math.max(4, Math.min(w, h) / 2 - RING_W / 2 - 1);
   const cx = w / 2, cy = h / 2;
-  const gap = ring.length > 1 ? 0.06 : 0;
+  // A gap of about 4 px between rooms.
+  const gap = ring.length > 1 ? Math.min(0.2, (4 + RING_W) / r) : 0;
   let a = Math.PI / 2;
   const arcs: { d: string; on: string | null; key: string; grey: boolean }[] = [];
   const arc = (from: number, to: number) => {
@@ -146,7 +150,7 @@ export function HomeRing({ ring, w, h }: { ring: HomeCard['ring'] } & Size) {
     }
   }
   return (
-    <svg className="tc tc-ring" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className="tc tc-ring" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--ring-w' as string]: `${RING_W}px` }}>
       {total === 0 && <circle className="tc-track-thin" cx={cx} cy={cy} r={r} />}
       {arcs.map((p, i) => (
         <g key={p.key} style={{ ['--tc' as string]: p.grey ? 'var(--text-3)' : ring[i]!.accent! }}>

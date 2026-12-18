@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
 import { playSound } from '../lib/sound';
-import { fmtMetres, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
+import { fmtMetres, labelsThatFit, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
   dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
   shotFor, startPlay, stepView, swipeAction, togglePause, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
@@ -53,7 +53,8 @@ export function Tour({ house, failed, quality }: TourEngine) {
   const { w, h } = useWindowSize();
   const wide = isWide(w, h);
   const sizes = wideSizes(w);
-  const chart = wide ? { w: sizes.chart, h: 96 } : DOCK_CHART;
+  // The whole-home ring takes a taller box on a computer: one strong chart (docs/TOUR.md "The whole-home card").
+  const chart = wide ? { w: sizes.chart, h: 96, ring: 136 } : { ...DOCK_CHART, ring: DOCK_CHART.h };
   const facts = useMemo(() => tourFacts(layout, home, { now: new Date(now), pending }), [layout, home, pending, now]);
   const can = facts.steps.length > 0;
   const blocked = failed || (!!house && !can);
@@ -393,7 +394,7 @@ function Hud({ view, vis, walls, barRef, pctRef, reduced }: {
 
 // ---------- the cards ----------
 
-type ChartSize = { w: number; h: number };
+type ChartSize = { w: number; h: number; ring: number };
 
 function RoomCard({ view, vis, chart, reduced }: { view: Extract<StepView, { kind: 'room' }>; vis: 'in' | 'out'; chart: ChartSize; reduced: boolean }) {
   const c = view.card;
@@ -429,7 +430,7 @@ function WholeCard({ view, vis, chart, reduced, onAgain, onDone }: {
           <p className="tour-caption">{c.caption}</p>
         </div>
         <div className="tour-chart" data-draw={vis === 'in' || undefined}>
-          <HomeRing ring={c.ring} w={chart.w} h={chart.h} />
+          <HomeRing ring={c.ring} w={chart.w} h={chart.ring} />
         </div>
       </div>
       <Stats stats={c.stats} />
@@ -459,17 +460,20 @@ function Stats({ stats }: { stats: TourStat[] }) {
 }
 
 /**
- * A number that counts up from 0 in 900 ms (easeOut cubic) when its words come in. It writes its own text each
- * frame (no React render per frame); the final value is what a screen reader gets, from the live region.
+ * A number that counts up from 0 (or its scale's start, `big.from`: 2000 K for warmth) in 900 ms (easeOut cubic)
+ * when its words come in. It writes its own text each frame (no React render per frame); the final value is what a
+ * screen reader gets, from the live region.
  */
 function Count({ big, reduced, run }: { big: BigNumber; reduced: boolean; run: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const done = useRef(false);
+  const from = Math.min(big.from ?? 0, big.value ?? 0);
+  const start = from.toFixed(big.decimals);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (big.value === null || reduced || done.current) { el.textContent = big.text; return; }
-    if (!run) { el.textContent = (0).toFixed(big.decimals); return; }
+    if (!run) { el.textContent = start; return; }
     done.current = true;
     const target = big.value;
     const t0 = performance.now();
@@ -477,16 +481,19 @@ function Count({ big, reduced, run }: { big: BigNumber; reduced: boolean; run: b
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / 900);
       const e = 1 - Math.pow(1 - k, 3);
-      el.textContent = k >= 1 ? big.text : (target * e).toFixed(big.decimals);
+      el.textContent = k >= 1 ? big.text : (from + (target - from) * e).toFixed(big.decimals);
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(raf); el.textContent = big.text; };
-  }, [big.value, big.text, big.decimals, reduced, run]);
-  return <span ref={ref} className="tour-count" aria-hidden="true">{reduced || big.value === null ? big.text : (0).toFixed(big.decimals)}</span>;
+  }, [big.value, big.text, big.decimals, from, start, reduced, run]);
+  return <span ref={ref} className="tour-count" aria-hidden="true">{reduced || big.value === null ? big.text : start}</span>;
 }
 
 // ---------- the plan's dimension lines and room labels ----------
+
+/** A plan label's size, px, from its words: 11 px 600 name over a 10.5 px area (`.tour-room-label` in app.css). */
+const labelSize = (name: string, area: string) => ({ w: Math.max(name.length * 6.6, area.length * 5.8) + 6, h: 30 });
 
 /**
  * The home's width along the bottom and depth along the left (docs/TOUR.md "00 Floor plan"), drawn in HTML over the
@@ -526,12 +533,18 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
       </svg>
     );
   }
+  // A label whose box would overlap one already placed is left out (the legend still lists the room).
+  const fits = labelsThatFit(facts.rooms.map((r) => {
+    const a = anchors[`room:${r.room.id}`];
+    if (!a?.visible) return { x: -1e6, y: -1e6, w: 0, h: 0 };
+    return { x: a.x, y: a.y, ...labelSize(r.room.name, `${r.area.toFixed(1)} m²`) };
+  }));
   return (
     <div className="tour-plan-marks" aria-hidden="true">
       {dims}
-      {facts.rooms.map((r) => {
+      {facts.rooms.map((r, i) => {
         const a = anchors[`room:${r.room.id}`];
-        if (!a?.visible) return null;
+        if (!a?.visible || !fits[i]) return null;
         return (
           <span key={r.room.id} className="tour-room-label" style={{ transform: `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0) translate(-50%, -50%)` }}>
             <span className="tour-room-name">{r.room.name}</span>

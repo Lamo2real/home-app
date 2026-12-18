@@ -7,7 +7,10 @@ import * as THREE from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { BP, BUILDING_GRID, gridFade, gridSegments, GRID_REACH, isBlueprint, PLATE_COLOR, plateAlpha, ringProfile } from '../src/engine/blueprint';
+import {
+  blueprintMaterials, BP, BUILDING_GRID, EDGE_OPACITY, FILL_OPACITY, FLOOR_OPACITY, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, gridFade,
+  gridSegments, GRID_REACH, isBlueprint, PLATE_COLOR, plateAlpha, ringProfile, SOFT_EDGE_OPACITY,
+} from '../src/engine/blueprint';
 import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
 import { DEMO_BUILDING } from '../src/providers/demo';
@@ -430,6 +433,122 @@ describe('house.tour (CONTRACT v1.17)', () => {
     settle();
     expect(allReal(floor('living'))).toBe(true);
     expect(allBlueprint(floor('kitchen'))).toBe(true);
+    h.tour.end();
+    h.dispose();
+  });
+});
+
+describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', () => {
+  const lights = () => {
+    let n = 0;
+    scene().traverse((o) => { if ((o as THREE.Light).isLight) n++; });
+    return n;
+  };
+  const hemi = () => {
+    let out!: THREE.HemisphereLight;
+    scene().traverse((o) => { if ((o as THREE.HemisphereLight).isHemisphereLight) out = o as THREE.HemisphereLight; });
+    return out;
+  };
+  const key = () => scene().getObjectByName('tour-key') as THREE.DirectionalLight;
+
+  it('gives the real parts a soft neutral fill at night, with no light added or taken away; end puts the sky back', async () => {
+    const { h } = await house();
+    const before = lights();
+    const night = hemi().intensity;
+    expect(key().intensity).toBe(0);
+    h.tour.start(INSETS);
+    run(h, { kind: 'room', roomId: 'kitchen' }, { instant: true });
+    expect(lights()).toBe(before);
+    expect(hemi().intensity).toBeGreaterThanOrEqual(0.5);
+    expect(hemi().intensity).toBeGreaterThan(night);
+    expect(key().intensity).toBeGreaterThan(0);
+    expect(key().castShadow).toBe(false);
+    // A sky change during the tour keeps the fill.
+    h.setTimeOfDay('night');
+    settle();
+    expect(hemi().intensity).toBeGreaterThanOrEqual(0.5);
+    h.tour.end();
+    settle();
+    expect(hemi().intensity).toBeCloseTo(night);
+    expect(key().intensity).toBe(0);
+    expect(lights()).toBe(before);
+    h.dispose();
+  });
+
+  it('fades the rest of the home on a room shot, eased with the move; full again on the whole home and after', async () => {
+    const { h } = await house();
+    const b = blueprintMaterials();
+    h.tour.start(INSETS);
+    run(h, { kind: 'rise' }, { instant: true });
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
+    h.tour.show({ kind: 'room', roomId: 'living' });
+    frame(TOUR_MS.room / 2);
+    // Halfway (eased): between full and the focus strength.
+    expect(b.fill.opacity).toBeLessThan(FILL_OPACITY);
+    expect(b.fill.opacity).toBeGreaterThan(FILL_OPACITY * FOCUS_FILL);
+    settle();
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY * FOCUS_FILL);
+    expect(b.floor.opacity).toBeCloseTo(FLOOR_OPACITY * FOCUS_FLOOR);
+    expect(b.edge.opacity).toBeCloseTo(EDGE_OPACITY * FOCUS_EDGE);
+    expect(b.softEdge.opacity).toBeCloseTo(SOFT_EDGE_OPACITY * FOCUS_EDGE);
+    run(h, { kind: 'whole' });
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
+    run(h, { kind: 'room', roomId: 'office' }, { instant: true });
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY * FOCUS_FILL);
+    h.tour.end();
+    expect(b.fill.opacity).toBeCloseTo(FILL_OPACITY);
+    expect(b.edge.opacity).toBeCloseTo(EDGE_OPACITY);
+    h.dispose();
+  });
+
+  it('outlines furniture softly, draws no legs or stems, and shows a plant as one box', async () => {
+    const { h } = await house();
+    const b = blueprintMaterials();
+    h.tour.start(INSETS);
+    run(h, { kind: 'rise' }, { instant: true });
+    const edgesOf = (o: THREE.Object3D) => o.children.find((c) => c.name === 'bp-edges') as THREE.LineSegments | undefined;
+    for (const w of walls()) { const e = edgesOf(w); if (e) expect(e.material).toBe(b.edge); }
+    for (const f of furnitureOf('living')) { const e = edgesOf(f); if (e) expect(e.material).toBe(b.softEdge); }
+    // A dining chair: its legs (thin on two sides) draw nothing; its seat does.
+    const chair = scene().getObjectByName(`furniture:${layout.furniture.find((f) => f.kind === 'chair')!.id}`)!;
+    const parts = meshes(chair);
+    const size = (m: THREE.Mesh) => {
+      m.geometry.computeBoundingBox();
+      return m.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(m.getWorldScale(new THREE.Vector3()));
+    };
+    const legs = parts.filter((m) => { const s = size(m); return [s.x, s.y, s.z].filter((n) => n < 0.06).length >= 2; });
+    expect(legs.length).toBeGreaterThan(0);
+    for (const m of legs) expect(m.visible).toBe(false);
+    expect(parts.some((m) => m.visible)).toBe(true);
+    // A plant: every leaf hidden, one box shown in blueprint, with 12 edges.
+    const plant = scene().getObjectByName(`furniture:${layout.furniture.find((f) => f.kind === 'plant')!.id}`)!;
+    for (const m of meshes(plant)) expect(m.visible).toBe(false);
+    const box = plant.children.find((c) => c.name === 'bp-box') as THREE.Mesh;
+    expect(box.visible).toBe(true);
+    expect(isBlueprint(box.material)).toBe(true);
+    expect(edgesOf(plant)!.geometry.getAttribute('position').count).toBe(24);
+    // Real again: the leaves show, the box hides.
+    run(h, { kind: 'whole' }, { instant: true });
+    expect(box.visible).toBe(false);
+    expect(meshes(plant).every((m) => m.visible)).toBe(true);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('frames a room on its own outline, never closer than a 3.6 m room, from the angle that sees most of its floor', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    for (const r of tourRooms(layout)) {
+      const v = h.tour.viewOf({ kind: 'room', roomId: r.id })!;
+      const xs = r.polygon.map((p) => p[0]), zs = r.polygon.map((p) => p[1]);
+      expect(v.target.x).toBeCloseTo((Math.min(...xs) + Math.max(...xs)) / 2);
+      expect(v.target.z).toBeCloseTo((Math.min(...zs) + Math.max(...zs)) / 2);
+      // One of the tried angles: the tour's own swing or a diagonal.
+      const az = Math.atan2(v.pos.x - v.target.x, v.pos.z - v.target.z);
+      const diag = Math.abs(Math.abs(az) - Math.PI / 4) < 1e-6 || Math.abs(Math.abs(az) - (3 * Math.PI) / 4) < 1e-6;
+      const swing = Math.abs(Math.abs(az + 0.62) - 0.18) < 1e-6 || Math.abs(Math.abs(az - (Math.PI / 2 - 0.62)) - 0.18) < 1e-6;
+      expect(diag || swing).toBe(true);
+    }
     h.tour.end();
     h.dispose();
   });
