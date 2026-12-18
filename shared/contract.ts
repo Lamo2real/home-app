@@ -214,7 +214,7 @@ export type Person = {
   role: 'owner' | 'household' | 'member'; // owner and household share the first home; a member has their own
   you: boolean;
   createdAt: string | null;
-  consent: Consent | null; // v1.17
+  consent?: Consent | null; // v1.17
 };
 export type PeopleResponse = { people: Person[]; subscribers: number }; // v1.17: subscribers = people who ticked
 export type PersonResponse = { person: Person };
