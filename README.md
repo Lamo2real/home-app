@@ -18,6 +18,7 @@ Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=
 | Hue notes | Sources, what is verified, hardware checklist | [docs/HUE.md](docs/HUE.md) |
 | Deploy | Ordered runbook | [docs/DEPLOY.md](docs/DEPLOY.md) |
 | People | The owner adds people; each gets their own home | [docs/PEOPLE.md](docs/PEOPLE.md) |
+| Sign-up | Anyone can sign up; the price is the owner's emails | [docs/SIGNUP.md](docs/SIGNUP.md) |
 | Getting started | A new person sets everything up alone, step by step | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) |
 
 ## Develop

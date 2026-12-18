@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic.alias_generators import to_camel
 from pydantic_core import ErrorDetails
 
+from home_api.consent import exempt
 from home_api.errors import ApiError
 from home_api.homes import OWNER_GROUP, groups_of, home_of
 from home_api.services import Services, get_services
@@ -46,14 +47,25 @@ def check_active(sub: str) -> None:
         raise ApiError(401, "account_off", "This account is turned off.")
 
 
-def home(router: APIGatewayHttpRouter) -> Services:
-    """The services for the signed-in user's own home. Every route that touches a home starts here."""
+def account(router: APIGatewayHttpRouter) -> dict[str, Any]:
+    """The signed-in account, checked only for being on: the routes that must work before the tick (`/api/me`, the
+    consent routes, deleting the account) start here, every route that touches a home starts at `home`."""
     claim = claims(router)
     check_active(str(claim["sub"]))
+    return claim
+
+
+def home(router: APIGatewayHttpRouter) -> Services:
+    """The services for the signed-in user's own home. Every route that touches a home starts here, and so every one
+    of them refuses an account that has not agreed to the emails (docs/SIGNUP.md "The gate")."""
+    claim = account(router)
     try:
-        return get_services().for_home(home_of(claim))
+        home_id = home_of(claim)
     except ValueError as exc:
         raise ApiError(401, "unauthorized", "Sign in first.") from exc
+    if not exempt(claim) and not get_services().consents.allowed(str(claim["sub"])):
+        raise ApiError(403, "consent_required", "Lumen is free in return for our emails. Tick the box to go on.")
+    return get_services().for_home(home_id)
 
 
 def require_owner(router: APIGatewayHttpRouter) -> dict[str, Any]:

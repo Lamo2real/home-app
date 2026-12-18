@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 50
+    condition     = length(aws_apigatewayv2_route.routes) == 55
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -110,8 +110,9 @@ run "plan" {
     condition = toset([for k, r in aws_apigatewayv2_route.routes : k if r.authorization_type == "NONE"]) == toset([
       "GET /api/health", "GET /api/hue/callback",
       "POST /api/snap/session", "POST /api/snap/uploads", "POST /api/snap/photos", "POST /api/snap/progress",
+      "POST /api/unsubscribe",
     ])
-    error_message = "Exactly these unauthenticated routes: health, the Hue callback and the phone camera's four"
+    error_message = "Exactly these unauthenticated routes: health, the Hue callback, the phone camera's four and the unsubscribe link"
   }
   assert {
     condition = alltrue([
@@ -156,8 +157,12 @@ run "plan" {
 
   # ---- Cognito
   assert {
-    condition     = aws_cognito_user_pool.main.admin_create_user_config[0].allow_admin_create_user_only
-    error_message = "No self sign-up"
+    condition     = !aws_cognito_user_pool.main.admin_create_user_config[0].allow_admin_create_user_only
+    error_message = "Anyone may sign up (docs/SIGNUP.md); the API gates every account on the emails tick"
+  }
+  assert {
+    condition     = contains(aws_cognito_user_pool.main.auto_verified_attributes, "email")
+    error_message = "A sign-up must verify its email with a code before the account works"
   }
   assert {
     condition     = aws_cognito_user_pool.main.mfa_configuration == "OPTIONAL"

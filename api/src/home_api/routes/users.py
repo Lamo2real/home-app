@@ -1,7 +1,8 @@
 """`/api/users` (CONTRACT.md v1.16, docs/PEOPLE.md): the owner adds and looks after people. Every route checks the
 owner group on the server first.
 
-- `GET    /api/users`               everyone
+- `GET    /api/users`               everyone, with who agreed to the emails (v1.17)
+- `GET    /api/users/subscribers.csv`  the email list: subscribed people only (v1.17)
 - `POST   /api/users`               add a person (name, email); they get the invite email
 - `PUT    /api/users/{id}`          change the name or email
 - `POST   /api/users/{id}/invite`   send the invite again (only before their first sign-in)
@@ -60,7 +61,21 @@ def _check(person_id: str) -> None:
 @router.get("/api/users")
 def list_users() -> dict[str, Any]:
     caller = _caller()
-    return {"people": people.list_people(get_services(), caller)}
+    everyone = people.list_people(get_services(), caller)
+    return {"people": everyone, "subscribers": len(people.subscribers(everyone))}
+
+
+@router.get("/api/users/subscribers.csv")
+def subscribers_csv() -> Response[str]:
+    """The email list, subscribed people only (CONTRACT.md v1.17). Opened by the web app with the owner's token."""
+    caller = _caller()
+    body = people.subscribers_csv(people.list_people(get_services(), caller))
+    return Response(
+        status_code=200,
+        content_type="text/csv",
+        body=body,
+        headers={"Content-Disposition": 'attachment; filename="lumen-subscribers.csv"'},
+    )
 
 
 @router.post("/api/users")

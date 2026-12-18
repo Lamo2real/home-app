@@ -192,6 +192,17 @@ export type ApiError = { error: { code: string; message: string } };
 export type MeResponse = {
   user: { sub: string; email?: string; owner?: boolean }; // v1.16: owner = may open Settings → People
   hue: { linked: boolean; bridgeId?: string; linkedAt?: string; clientConfigured: boolean };
+  consent?: Consent; // v1.17
+};
+
+/** v1.17. Whether this account may use Lumen (docs/SIGNUP.md). `exempt`: the owner and household, who are never gated. */
+export type ConsentHow = 'signup' | 'retick' | 'stop' | 'link' | 'owner';
+export type Consent = {
+  subscribed: boolean;
+  exempt: boolean;
+  version: string | null; // the wording version they saw; null: never ticked
+  at: string | null;
+  how: ConsentHow | null;
 };
 
 /** v1.16. One account, as Settings → People shows it (docs/PEOPLE.md). `id` is the Cognito username. */
@@ -203,8 +214,9 @@ export type Person = {
   role: 'owner' | 'household' | 'member'; // owner and household share the first home; a member has their own
   you: boolean;
   createdAt: string | null;
+  consent: Consent | null; // v1.17
 };
-export type PeopleResponse = { people: Person[] };
+export type PeopleResponse = { people: Person[]; subscribers: number }; // v1.17: subscribers = people who ticked
 export type PersonResponse = { person: Person };
 
 export type RuntimeConfig = {
