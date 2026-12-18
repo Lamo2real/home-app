@@ -67,6 +67,10 @@ type Props = {
   onSpread?: (axis: 'x' | 'y') => void;
   onCopy?: () => void;
   onSelectSimilar?: () => void;
+  /** Turn on picking many from the one thing picked: each next tap adds or takes away. */
+  onPickMore?: () => void;
+  /** Picking many is on. */
+  picking?: boolean;
 };
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
@@ -136,6 +140,9 @@ export function PlanPanel(p: Props) {
       <>
         {p.onSelectSimilar && sel.type !== 'opening' && (
           <div className="plan-also" role="group" aria-label="Pick more">
+            {p.onPickMore && (
+              <button className="chip plan-also-btn" aria-pressed={!!p.picking} onClick={p.onPickMore}>{p.picking ? 'Tap more to add them' : 'Pick more'}</button>
+            )}
             <button className="chip plan-also-btn" onClick={p.onSelectSimilar}>Pick all like this</button>
           </div>
         )}

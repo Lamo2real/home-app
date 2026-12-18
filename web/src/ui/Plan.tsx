@@ -268,6 +268,13 @@ export function PlanPage() {
     setGroupState(list);
     setAlsoHere([]);
   }, [store]);
+  // Letting go of everything (Esc, the X, a tap on open floor) ends picking many too.
+  const hadPicks = useRef(false);
+  useEffect(() => {
+    const has = !!selection || group.length > 0;
+    if (hadPicks.current && !has) setMany(false);
+    hadPicks.current = has;
+  }, [selection, group.length]);
   // A single pick made anywhere (a tool, the 3D view, undo) ends a group.
   useEffect(() => { if (selection) setGroupState([]); }, [selection]);
   /** What the next action works on: the group, else the one selected thing. */
@@ -536,7 +543,7 @@ export function PlanPage() {
               {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
-          <button className="plan-tool" aria-pressed={many} onClick={() => { setMany((m) => !m); setTool('select'); playSound('success'); }}
+          <button className="plan-tool plan-tool-many" aria-pressed={many} onClick={() => { setMany((m) => !m); setTool('select'); playSound('success'); }}
             aria-label="Pick many" title="Pick many things: tap each one, or drag a box round them">
             <SquareDashedMousePointer size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Many</span>
           </button>
@@ -579,6 +586,7 @@ export function PlanPage() {
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
+        onPickMore={() => { setMany(true); playSound('success'); }} picking={many}
       />
 
       {confirm && <ConfirmDialog what={confirm} onCancel={() => setConfirm(null)} onConfirm={doConfirm} />}

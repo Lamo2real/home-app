@@ -223,6 +223,30 @@ cannot be drawn: non-finite numbers, sizes ≤ 0 or > 50 m, coordinates beyond �
 along its wall: up to the longest wall two such ends allow, about 566 m), rooms with fewer
 than 3 corners, more than 500 walls / 200 rooms / 1000 furniture / 500 fixtures, duplicate ids.
 
+## Many at once
+
+Like draw.io, more than one thing can be picked and changed together (`lib/multi.ts`, docs drawing
+`drawings/plan-many.html`, UI-PLAN-004).
+
+- **Picking.** A mouse drag that starts on the floor (open space or a room that is not picked) draws a
+  dashed box; everything wholly inside it is picked, rooms included. Shift or Cmd click adds a thing or
+  takes it away; Shift with a box adds to what is picked. **Many** in the tool bar (on a computer), or
+  **Pick more** in the panel once one thing is picked (on a phone, where the bar has no room), turns
+  taps into "add or take away" and lets a finger draw the box; on a phone the sheet goes down while
+  picking, and its bar says how many are picked. Letting go of everything turns it off again. Cmd+A picks everything; **Pick all like this** on one thing picks
+  every one of its kind (all chairs, all ceiling lamps, all walls). Esc lets go.
+- **What can be done.** Drag any picked thing to move them all (one undo step); arrow keys nudge them all
+  (1 cm, Shift 10 cm). The panel lists them as chips (tap one to pick just that), and offers **Line these
+  up** (left, centre, right, top, middle, bottom edges, against the box round them all) and **Space these
+  evenly** (across or up and down; three or more; the first and last stay put, the gaps come out equal).
+  Copy, Duplicate and Delete all work on the lot, and so do Cmd+C, Cmd+X, Cmd+V and Delete.
+- **Pasting.** A paste lands 30 cm to the right and down, and each further paste 30 cm more, so copies
+  never sit on top of each other; the first paste after a cut lands where the things were. Pasted rooms
+  get "(copy)" on their name and no Hue room; pasted lamps have no Hue light yet; doors and windows go
+  with their wall. Nothing is added when it would pass the layout's limits.
+- **Order.** Walls and doors are kept by number, so a delete of many takes doors and windows first,
+  then walls, highest number first, then the rest; a door whose wall is picked too goes with the wall.
+
 ## Draw.io and beyond: the gap table (audit 2026-12-18)
 
 The owner asked for "every feature that Draw.io has ... and even more", and "stupid user friendly ...
@@ -234,18 +258,18 @@ order below; the table is updated as each one ships.
 | Area | draw.io feature | Plan today | Status | Plan PR |
 |---|---|---|---|---|
 | Selection | Click to select | one tap picks the top thing; a second tap picks the next one down; "Also here" chips | Have | — |
-| Selection | Marquee (drag a box on empty space) | an empty-space drag pans | Gap | 1 |
-| Selection | Shift / Cmd click to add or remove | one thing at a time (`planSelection` is a single ref) | Gap | 1 |
-| Selection | Select all (Cmd+A), select similar (same kind) | none | Gap | 1 |
-| Editing | Move by drag, arrow keys nudge (1 cm, Shift 10 cm) | every element; one at a time | Part | 1 (many at once) |
+| Selection | Marquee (drag a box on empty space) | a mouse drag on the floor draws a box; with Many or Pick more on, a finger drag does | Have | 1 |
+| Selection | Shift / Cmd click to add or remove | Shift or Cmd click; on a phone, Pick more and tap | Have | 1 |
+| Selection | Select all (Cmd+A), select similar (same kind) | Cmd+A; "Pick all like this" | Have | 1 |
+| Editing | Move by drag, arrow keys nudge (1 cm, Shift 10 cm) | every element, one or many | Have | 1 |
 | Editing | Resize handles | furniture sides and corners, door/window ends, strip ends, wall ends, room corners | Have | — |
 | Editing | Rotate handle | furniture only; lamps and walls by typed degrees | Part | 2 |
-| Editing | Duplicate (Cmd+D) | furniture and lamps | Part | 1 (anything, many) |
-| Editing | Copy, cut, paste (Cmd+C/X/V), paste in place | none | Gap | 1 |
-| Editing | Delete | one thing | Part | 1 (many) |
+| Editing | Duplicate (Cmd+D) | anything but doors and windows, one or many | Have | 1 |
+| Editing | Copy, cut, paste (Cmd+C/X/V), paste in place | Cmd+C/X/V; a paste after a cut lands in place | Have | 1 |
+| Editing | Delete | one or many | Have | 1 |
 | Editing | Multi-level undo / redo, history | 200 steps, one drag = one step | Have | — |
-| Arranging | Align left / centre / right / top / middle / bottom | none | Gap | 1 ("Line these up") |
-| Arranging | Distribute horizontally / vertically | none | Gap | 1 ("Space these evenly") |
+| Arranging | Align left / centre / right / top / middle / bottom | "Line these up" | Have | 1 |
+| Arranging | Distribute horizontally / vertically | "Space these evenly" | Have | 1 |
 | Arranging | Group / ungroup | none | Gap | 3 |
 | Arranging | Lock | none | Gap | 3 |
 | Arranging | Z-order (to front / back) | fixed by kind: rugs, furniture, lamps; overlap picking by "tap again" | Part | 3 (within furniture) |
@@ -271,7 +295,7 @@ order below; the table is updated as each one ships.
 | Beyond | Measuring tape | none | Gap | 4 |
 | Beyond | Doors and windows slide along walls, snap to centre | they slide and stop at neighbours; no centre snap | Part | 4 |
 | Beyond | Smart lamp spots: room centre, along a wall, evenly spaced | none | Gap | 5 |
-| Beyond | One-tap "line these up" and "space these evenly" | none | Gap | 1 |
+| Beyond | One-tap "line these up" and "space these evenly" | in the panel for many | Have | 1 |
 | Beyond | Room templates | "Restore the sample home" only | Gap | 5 |
 | Beyond | Clear hints for overlaps and wall gaps | warnings for crossing outlines, openings that don't fit, things outside rooms | Part | 4 (wall gaps, overlaps) |
 | Simple | Icon + word on every tool | yes | Have | — |

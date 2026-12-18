@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test';
 import { isPhone, layout, openPanel, openPlan, SHOTS, stopsMoving } from './helpers';
 
 // Many at once, like draw.io (docs/LAYOUT-EDITOR.md "Many at once"): drag a box round things, or
-// Shift-click them, or turn on "Pick many" and tap them; then move, line up, space out, copy,
+// Shift-click them, or turn on "Many" (on a phone "Pick more") and tap them; then move, line up, space out, copy,
 // duplicate or delete them all, each as one undo step.
 
 const hit = (id: string) => `[data-hit="furniture"][data-id="${id}"]`;
@@ -14,11 +14,21 @@ async function centre(page: Page, selector: string) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-/** Picks the chairs: Shift-click on a computer, "Pick many" and taps on a phone. */
+/** Picks the chairs: Shift-click on a computer; on a phone, tap one, "Pick more", then tap the rest. */
 async function pick(page: Page, phone: boolean, ids: string[]) {
   if (phone) {
-    await page.getByRole('button', { name: 'Pick many' }).click();
-    for (const id of ids) { const c = await centre(page, hit(id)); await page.touchscreen.tap(c.x, c.y); }
+    for (const [i, id] of ids.entries()) {
+      const c = await centre(page, hit(id));
+      await page.touchscreen.tap(c.x, c.y);
+      // The sheet ignores the browser's late click for a moment after a tap on the plan (Plan.tsx).
+      await page.waitForTimeout(500);
+      if (i === 0) {
+        await openPanel(page);
+        await page.getByRole('button', { name: 'Pick more' }).click();
+        // The sheet goes down so the next taps land on the plan; its bar still names what is picked.
+        await expect(page.locator('.plan-panel')).toHaveAttribute('data-open', 'false');
+      }
+    }
   } else {
     for (const id of ids) {
       const c = await centre(page, hit(id));
@@ -27,8 +37,8 @@ async function pick(page: Page, phone: boolean, ids: string[]) {
       await page.keyboard.up('Shift');
     }
   }
+  await expect(page.locator('.plan-panel h2')).toHaveText(`${ids.length} things picked`);
   await openPanel(page);
-  await expect(page.locator('.plan-panel')).toContainText(`${ids.length} things picked`);
 }
 
 test.beforeEach(async ({ page }) => { await openPlan(page); });
@@ -63,7 +73,7 @@ test('pick three chairs, line them up, space them evenly, delete them, and undo 
 test('duplicate many: the copies are picked and sit a little to the side', async ({ page }, info) => {
   const before = (await layout(page)).furniture.length;
   await pick(page, isPhone(info), ['dining-chair-1', 'dining-chair-2']);
-  await page.locator('.plan-panel').getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await page.locator('.plan-panel').getByRole('button', { name: isPhone(info) ? 'Duplicate these' : 'Duplicate', exact: true }).click();
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before + 2);
   const added = (await layout(page)).furniture.slice(-2);
   expect(added.map((f) => f.kind)).toEqual(['chair', 'chair']);
@@ -74,7 +84,7 @@ test('duplicate many: the copies are picked and sit a little to the side', async
 });
 
 test('a box dragged round the dining table picks the table and its four chairs', async ({ page }, info) => {
-  test.skip(isPhone(info), 'a box is drawn with a mouse; a phone uses "Pick many" and taps');
+  test.skip(isPhone(info), 'a box is drawn with a mouse; a phone uses "Pick more" and taps');
   const table = await centre(page, hit('dining-table'));
   const chair1 = await centre(page, hit('dining-chair-1'));
   const chair4 = await centre(page, hit('dining-chair-4'));
