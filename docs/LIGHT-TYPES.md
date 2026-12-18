@@ -61,7 +61,9 @@ aim across its rail. The Plan (`ui/plan/lamps.tsx`) and the 3D view (`engine/bui
   bulb). Each has its own small icon. Click to place. A wall light snaps to the nearest wall face and turns
   to face into the room: on an outside wall that is always the inside face, whichever side of the wall's
   middle the tap landed; on a wall between two rooms, the face on the side that was tapped. A strip or track is placed by click-drag from start to end, which sets
-  `rotation` and `length`; a plain click places the default length.
+  `rotation` and `length`; a plain click places the default length. Once placed, dragging either end of a selected
+  strip or track changes its length and turn while the other end stays, and both ends snap to corners and walls
+  (docs/LAYOUT-EDITOR.md "Line lamps").
 - **Plan symbols are drawn to scale:** a strip and a track are lines of their real length, a wall light
   is a half-disc against its wall, and a chandelier shows its arms. Shade diameter shows as the circle
   around a lamp that has one.

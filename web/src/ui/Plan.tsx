@@ -1,5 +1,5 @@
 import {
-  AppWindow, BrickWall, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
+  AppWindow, BrickWall, Crosshair, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
@@ -39,6 +39,12 @@ const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
 const SNAP_KEY = 'lumen.plan.snap';
+/** Stick to walls, corners and other things while dragging (docs/LAYOUT-EDITOR.md "Smart snapping"); on unless turned off. */
+const STICK_KEY = 'lumen.plan.stick';
+
+function readStick(): boolean {
+  try { return localStorage.getItem(STICK_KEY) !== 'off'; } catch { return true; }
+}
 
 function readSnap(): number {
   try {
@@ -74,6 +80,7 @@ export function PlanPage() {
   const [alsoHere, setAlsoHere] = useState<ElementRef[]>([]);
   const [category, setCategory] = useState<FurnitureCategory>('living');
   const [snapStep, setSnapStep] = useState<number>(readSnap);
+  const [stick, setStick] = useState<boolean>(readStick);
   const [draft, setDraft] = useState<Draft | null>(null);
   // An unfinished wall or room holds pop-ups back too, like a press-drag does.
   useEffect(() => { setPlanDraft(!!draft); }, [draft]);
@@ -309,6 +316,13 @@ export function PlanPage() {
     if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets()));
   };
 
+  const toggleStick = () => {
+    const on = !stick;
+    setStick(on);
+    playSound('success');
+    try { localStorage.setItem(STICK_KEY, on ? 'on' : 'off'); } catch { /* private mode: not kept */ }
+  };
+
   const changeSnap = (v: number) => {
     setSnapStep(v);
     try { localStorage.setItem(SNAP_KEY, String(v)); } catch { /* private mode: not kept */ }
@@ -403,7 +417,7 @@ export function PlanPage() {
       <h1 className="sr-only">Plan</h1>
       <PlanCanvas
         store={store} layout={layout} view={v} size={size} onView={userView} onSize={setSize}
-        tool={tool} options={options} snapStep={snapStep} selection={selection} onSelect={select}
+        tool={tool} options={options} snapStep={snapStep} stick={stick} selection={selection} onSelect={select}
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
@@ -431,6 +445,10 @@ export function PlanPage() {
               {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
+          <button className="plan-tool" aria-pressed={stick} onClick={toggleStick} aria-label="Stick to walls and corners"
+            title="Drags stick to walls, corners and other things. Hold Alt (Option) to drag freely.">
+            <Crosshair size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Stick</span>
+          </button>
           <button className="plan-tool" onClick={fit} title="Show the whole plan" aria-label="Fit the plan to the screen">
             <Scan size={18} strokeWidth={1.8} /><span className="plan-tool-label">Show all</span>
           </button>

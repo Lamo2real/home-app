@@ -61,11 +61,14 @@ async function tapPlace(page: Page, x: number, y: number): Promise<Fixture> {
 
 async function dragPlace(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<Fixture> {
   const before = new Set((await layout(page)).fixtures.map((f) => f.id));
+  // Alt drags freely, so the length comes from the drag alone (smart snapping: plan-snap.spec.ts).
+  await page.keyboard.down('Alt');
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
   await expect(page.locator('.pl-ghost-line')).toBeAttached();
   await page.mouse.up();
+  await page.keyboard.up('Alt');
   await expect.poll(async () => (await layout(page)).fixtures.length).toBe(before.size + 1);
   return (await layout(page)).fixtures.find((f) => !before.has(f.id))!;
 }
