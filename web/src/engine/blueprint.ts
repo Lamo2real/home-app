@@ -44,7 +44,13 @@ const EDGE_ANGLE = 25;
  * Light added on top. The tour clears the canvas to opaque navy (engine/index.ts), so adding colour never leaves a
  * see-through pixel brighter than its alpha (WebKit draws those in false colours).
  */
-const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false } as const;
+/**
+ * Added light, no depth write: the order faces are drawn in changes nothing, so a two-sided part is drawn in one pass.
+ * (Three draws a see-through two-sided material twice, back then front, and flags it for a new program both times:
+ * with some 350 blueprint parts that was 700 program look-ups a frame, the stall at the start of a move on a slow
+ * machine.)
+ */
+const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, forceSinglePass: true } as const;
 
 /**
  * The tour's screen mask (docs/TOUR.md "Framing"): the blueprint fades out round the HUD, the card and the controls, so
@@ -743,10 +749,14 @@ export function buildBuildingGrid(f: Footprint, y: number): THREE.LineSegments {
 
 // ---------- the ring under the whole home (docs/TOUR.md "Whole home") ----------
 
-/** How bright the ring is at a distance `r` from the middle, for a ring of radius `radius`: a soft band, no hard edge. */
+/**
+ * How bright the ring is at a distance `r` from the middle, for a ring of radius `radius`: a thin soft band with a
+ * narrow falloff, no hard edge. Kept low (peak about 0.6) so it sits under the home like a plinth, never the
+ * brightest thing on screen.
+ */
 export function ringProfile(r: number, radius: number): number {
   const d = (r - radius) / Math.max(0.01, radius);
-  return Math.exp(-((d / 0.035) ** 2)) * 0.9 + Math.exp(-((d / 0.16) ** 2)) * 0.22;
+  return Math.exp(-((d / 0.028) ** 2)) * 0.56 + Math.exp(-((d / 0.09) ** 2)) * 0.1;
 }
 
 /** A flat soft ring of light on the ground (vertex colours, additive: no texture, no glint). */

@@ -4,7 +4,8 @@ import {
   approach, azimuthDir, bestAzimuth, MAX_SWING, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
   unfillGlow, wallScale, washAt, blurAt, BLUR_PX, radiusAt, WASH_PEAK, flightFrames, stallSkip, typicalFrame, FILL_AT, fillStartMs, WASH_HOLD, WASH_END, dollyAmount, dollyAt, DOLLY_BACK, maskStrength,
   MASK_OUT_MS, MASK_IN_MS, WORDS_IN_MS, roundedRectSdf, maskFade, maskFeather, maskAtPoint, insetRects, roomFramePoints, CUT, ROOM_CONTEXT,
-  ROOM_PAD, blockOccluders, ownWallCut, polygonCentre, swingGain, SWING_GAIN, SWING_GAIN_SMALL,
+  ROOM_PAD, blockOccluders, ownWallCut, polygonCentre, swingGain, SWING_GAIN, SWING_GAIN_SMALL, frontWallCut, FRONT_CUT_REACH, pickPolar, LOW_KEEP,
+  roomContext, SNUG_CONTEXT, SNUG_ROOM_M2,
 } from '../src/lib/tour-shots';
 import * as THREE from 'three';
 import { fitDistance } from '../src/engine/camera-fit';
@@ -367,5 +368,36 @@ describe('what hides a room\'s floor', () => {
     const score = (v: Record<number, number>) => (a: number) => v[a] ?? 0;
     expect(bestAzimuth([0.5], score({ 0: 0.8, 0.5: 0.88 }), 0, SWING_GAIN_SMALL)).toBe(0.5);
     expect(bestAzimuth([0.5], score({ 0: 0.8, 0.5: 0.88 }), 0)).toBe(0);
+  });
+});
+
+describe('the home in front of a room on its shot (docs/TOUR.md "01 … R, one room")', () => {
+  // The demo's living room, seen from the south (+z is toward the camera).
+  const living: [number, number][] = [[-5.2, -3.8], [0.6, -3.8], [0.6, 0.8], [-5.2, 0.8]];
+  const c = polygonCentre(living);
+  const south: [number, number] = [0, 1];
+  it('cuts the next rooms\' walls that stand just in front of it, and leaves the ones behind it or far away whole', () => {
+    // The office's west wall runs south from the living room's front wall: it stands in front of it.
+    expect(frontWallCut([-1.2, 0.8], [-1.2, 3.8], living, c, south)).toBe(true);
+    // The same wall seen from the north stands behind the room.
+    expect(frontWallCut([-1.2, 0.8], [-1.2, 3.8], living, c, [0, -1])).toBe(false);
+    // A wall far past the reach, on the camera's side.
+    expect(frontWallCut([-5, 0.8 + FRONT_CUT_REACH + 1], [0, 0.8 + FRONT_CUT_REACH + 1], living, c, south)).toBe(false);
+    // A piece of furniture is a point: a shelf just south of the front wall is cut, one north of the back wall is not.
+    expect(frontWallCut([0.3, 1.2], [0.3, 1.2], living, c, south)).toBe(true);
+    expect(frontWallCut([0.3, -4.2], [0.3, -4.2], living, c, south)).toBe(false);
+    expect(frontWallCut([0, 0], [0, 1], [], c, south)).toBe(false);
+  });
+  it('sees a room low, nearer the 3/4 view, unless that hides too much of its floor', () => {
+    expect(pickPolar([0.92, 0.76], () => 0.8)).toBe(0.92);
+    expect(pickPolar([0.92, 0.76], (p) => (p > 0.9 ? 0.8 * LOW_KEEP : 0.8))).toBe(0.92);
+    expect(pickPolar([0.92, 0.76], (p) => (p > 0.9 ? 0.5 : 0.8))).toBe(0.76);
+    expect(pickPolar([0.5], () => 0)).toBe(0.5);
+  });
+  it('frames a small room with a thinner ring of the home on a computer, and the room alone on a phone', () => {
+    expect(roomContext(26.7, false)).toBe(ROOM_CONTEXT.wide);
+    expect(roomContext(SNUG_ROOM_M2 - 1, false)).toBe(SNUG_CONTEXT);
+    expect(SNUG_CONTEXT).toBeLessThan(ROOM_CONTEXT.wide);
+    expect(roomContext(6, true)).toBe(ROOM_CONTEXT.docked);
   });
 });

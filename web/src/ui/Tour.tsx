@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import type { Anchor, House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
 import { playSound } from '../lib/sound';
 import { WALL_DEFAULTS } from '../lib/layout-edit';
-import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
+import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepLabel, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
   DOCK_CARD_H, dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
   shotFor, startPlay, stepView, swipeAction, togglePause, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
@@ -322,11 +322,11 @@ export function Tour({ house, failed, quality }: TourEngine) {
 
       {showDims && anchors && <PlanMarks anchors={anchors} facts={facts} />}
 
-      <div className="tour-shade" aria-hidden="true" />
+      <div className="tour-shade" data-shade={vis} aria-hidden="true" />
       <p className="sr-only" aria-live="polite">{spoken}</p>
 
       <div className="tour-hud-slot" ref={hudRef}>
-        {view && <Hud view={view} vis={vis} walls={view.kind === 'plan'} barRef={barRef} pctRef={pctRef} reduced={reduced} />}
+        {view && <Hud view={view} vis={vis} walls={view.kind === 'plan'} barRef={barRef} pctRef={pctRef} />}
       </div>
 
       <div className="tour-side" ref={sideRef}>
@@ -401,29 +401,23 @@ export function Tour({ house, failed, quality }: TourEngine) {
  *  from its left edge, px: the flat plan may come up to there (TourInsets `planLeft`). */
 const PLAN_HUD_WORDS = 250;
 
-function Rows({ rows, reduced, run }: { rows: TourStat[]; reduced: boolean; run: boolean }) {
+/** The HUD's stats (area, size, facing) are facts: they show at their final values as they fade in. Only the card's
+ *  big number counts up (docs/TOUR.md "Motion"). */
+function Rows({ rows }: { rows: TourStat[] }) {
   return (
     <dl className="tour-rows">
       {rows.map((r) => (
         <div className="stat" key={r.label}>
           <dt className="stat-label">{r.label}</dt>
-          <dd className="stat-value"><StatValue text={r.value} reduced={reduced} run={run} /></dd>
+          <dd className="stat-value num">{r.value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-/** A stat like "45.5 m²" counts its first number up; words stay as they are. */
-function StatValue({ text, reduced, run }: { text: string; reduced: boolean; run: boolean }) {
-  const m = /^(\d+(?:\.(\d+))?)(.*)$/.exec(text);
-  if (!m || text.includes('×')) return <>{text}</>;
-  const value = Number(m[1]);
-  return <><Count big={{ value, decimals: m[2]?.length ?? 0, unit: '', text: m[1]! }} reduced={reduced} run={run} />{m[3]}</>;
-}
-
-function Hud({ view, vis, walls, barRef, pctRef, reduced }: {
-  view: StepView; vis: 'in' | 'out'; walls: boolean; reduced: boolean;
+function Hud({ view, vis, walls, barRef, pctRef }: {
+  view: StepView; vis: 'in' | 'out'; walls: boolean;
   barRef: React.RefObject<HTMLSpanElement | null>; pctRef: React.RefObject<HTMLSpanElement | null>;
 }) {
   return (
@@ -433,7 +427,7 @@ function Hud({ view, vis, walls, barRef, pctRef, reduced }: {
       </p>
       <h1 className="display-title tour-title">{view.title}</h1>
       <p className="caps tour-caps">{view.caps}</p>
-      <Rows key={view.n} rows={view.rows} reduced={reduced} run={vis === 'in'} />
+      <Rows key={view.n} rows={view.rows} />
       {walls && (
         <div className="tour-walls" aria-hidden="true">
           <div className="tour-walls-head"><span className="stat-label">Walls up</span><span className="stat-value num" ref={pctRef}>0 %</span></div>
@@ -616,9 +610,14 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
     if (!a?.visible) return null;
     const area = `${r.area.toFixed(1)} m²`;
     const box = { x: a.x, y: a.y, ...labelSize(r.room.name, area) };
-    if (!toScreen) return { ...box, name: true };
-    const p = placeLabel(box, r.room.polygon.map(toScreen), { ...labelSize('', area), h: 14 }, LABEL_INSET + wallPx, 48, LABEL_INSET / 2 + wallPx);
-    return p ? { ...p, w: p.name ? box.w : labelSize('', area).w, h: p.name ? box.h : 14 } : null;
+    if (!toScreen) return { ...box, name: true, show: 'both' as const };
+    // Never a bare number: when the name and area don't both fit, the name alone, else the room's index (its legend
+    // number, in its accent) with the area.
+    const alts = [{ w: r.room.name.length * 6.3 + 2, h: 14 }, { w: (stepLabel(r.index).length + 1) * 5.6 + area.length * 5.6 + 2, h: 14 }];
+    const p = placeLabel(box, r.room.polygon.map(toScreen), alts, LABEL_INSET + wallPx, 48, LABEL_INSET / 2 + wallPx);
+    if (!p) return null;
+    const show = p.name ? 'both' as const : p.alt === 0 ? 'name' as const : 'index' as const;
+    return { ...p, show, w: p.name ? box.w : alts[p.alt ?? 0]!.w, h: p.name ? box.h : 14 };
   });
   const fits = labelsThatFit(placed.map((p) => p ?? { x: -1e6, y: -1e6, w: 0, h: 0 }));
   // Each room in its own accent, as its dot in the legend: a faint tint and a thin edge just inside its walls.
@@ -640,8 +639,9 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
         if (!a || !fits[i]) return null;
         return (
           <span key={r.room.id} className="tour-room-label" style={{ transform: `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0) translate(-50%, -50%)` }}>
-            {a.name && <span className="tour-room-name">{r.room.name}</span>}
-            <span className="tour-room-area num">{r.area.toFixed(1)} m²</span>
+            {a.show !== 'index' && <span className="tour-room-name">{r.room.name}</span>}
+            {a.show === 'index' && <span className="tour-room-area num"><span className="tour-room-index" style={{ color: r.accent }}>{stepLabel(r.index)}</span> {r.area.toFixed(1)} m²</span>}
+            {a.show === 'both' && <span className="tour-room-area num">{r.area.toFixed(1)} m²</span>}
           </span>
         );
       })}

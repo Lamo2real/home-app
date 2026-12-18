@@ -44,7 +44,8 @@ Top right, always: `STEP n / N` in small caps (n = 0 shows `PLAN`), N = R+1, and
   anchor is a point well inside the room's outline (its pole of inaccessibility, `labelPoint` in `lib/tour.ts`), so
   an L-shaped room's label sits in the room and not in the room its box covers. Its box keeps 8 px inside the room's
   walls on screen: when it would cross them it slides from the anchor (up to 48 px) to where it fits, else it shows the
-  area alone, then the same 4 px inside, else nothing (`placeLabel`). A label whose box would overlap one already
+  name alone, else the room's index (`03`, in its accent, as in the legend) with the area, then the same 4 px inside,
+  else nothing (`placeLabel`): never a bare number. A label whose box would overlap one already
   placed is left out (`labelsThatFit`); the legend still lists the room.
 - Right: a **Rooms** legend, one row per room: a dot in the room's accent colour, the index `01`, the
   name, the area right-aligned with tabular numbers. A row is a button (48 px tall on phones): it jumps
@@ -54,7 +55,7 @@ Top right, always: `STEP n / N` in small caps (n = 0 shows `PLAN`), N = R+1, and
   read first; it comes up to full strength as the walls rise. Each room on the plan has its legend dot's accent: a
   15 % tint and a 2 px edge just inside its walls (half a wall's thickness and 1.5 px in, `insetPolygon`), so the
   legend and the plan read as one. On a phone the legend is its two columns of 48 px rows alone (6 px round them; its
-  "Rooms" heading is for screen readers only), so the plan gets the height. The shade behind the HUD is off on this step.
+  "Rooms" heading is for screen readers only), so the plan gets the height.
 - The next button says **"Raise the walls"** on this step (title "Raise the walls (→)"), "Next room" after, and
   "End of the tour" (disabled) on the last step.
 
@@ -95,7 +96,8 @@ row of three small stats (label above, value below).
 ### Whole home
 
 The camera pulls back to the whole home (2.4 s) and turns slowly to a 3/4 view. Every room is in its real
-look; a soft ring of light lies on the ground under the home (a flat ring, no glints). The left HUD shows
+look; a soft ring of light lies on the ground under the home (a flat ring, no glints), thin and low (its peak about
+0.6), so it sits under the home like a plinth and is never the brightest thing on screen. The left HUD shows
 the numeral, "Your whole home", the caps line `PLAN · ROOMS · LIGHT`, and Floor area and Rooms again.
 The card is the summary (see "The numbers"). Two buttons under it: **Play again** and **Done**.
 
@@ -131,10 +133,10 @@ starting at `(i − 1) mod 3` and takes the first one that has data:
 | Card | Needs | Big number | Chart | Three stats |
 |---|---|---|---|---|
 | **Light** | at least one lamp on (with every lamp off there is nothing to chart: the room gets the next kind with data) | Brightness `64 %` ("How bright the lamps are now") | bars, one per lamp, height = brightness, filled in the lamp's own colour; an off lamp is an empty outline as tall as a full bar | Lamps on · Warmth · Colour |
-| **Warmth** | a lamp on in colour-temperature mode | `2700 K` ("Lower is warmer, like a candle"), counting up from the gauge's 2000 K | a half-ring gauge from 2000 K to 6500 K with a mark at the value; the arc runs warm amber to cool white | Lamps on · Brightness · Colour |
-| **Daylight** | a site and at least one window on an outside wall | Hours of sun on its windows today `6.0 h` ("Sun on its windows today"): every 10 minutes of the day, the sun counts when it is up and less than 90° round from a window wall's outward bearing. The room's own number, by day and by night | today as one band from midnight to midnight: the hours the sun is up in a faint wash of the accent (22 %), the hours it is on the windows in full accent (they add up to the big number), a thin line and dot at now, 6, 12, 18 under it (`sunDay`), and today's real sunrise and sunset as dashed ticks with their times over the band. On a computer the band is 52 px tall. A room whose windows get 0.0 h today has no Daylight data | Windows · Sun now (`23° up` or `Down`) · Sunset (or Sunrise when it is before sunrise) |
+| **Warmth** | a lamp on in colour-temperature mode | `2700 K` ("Lower is warmer, like a candle"), counting up from the gauge's 2000 K | a half-ring gauge from 2000 K to 6500 K: a dim track all the way, a bright arc (warm amber toward cool white) filled from 2000 K to the value, and a dot and mark at the value | Lamps on · Brightness · Colour |
+| **Daylight** | a site and at least one window on an outside wall | Hours of sun on its windows today `6.0 h` ("Sun on its windows today"): every 10 minutes of the day, the sun counts when it is up and less than 90° round from a window wall's outward bearing. The room's own number, by day and by night | today as one band from midnight to midnight: the hours the sun is up in a faint wash of the accent (22 %), the hours it is on the windows in full accent (they add up to the big number), a thin line and dot at now, 6, 12, 18 just under it (6 px below its ticks; the times, band and hours centred in the chart box together) (`sunDay`), and today's real sunrise and sunset as dashed ticks with their times over the band. On a computer the band is 52 px tall. A room whose windows get 0.0 h today has no Daylight data | Windows · Sun now (`23° up` or `Down`) · Sunset (or Sunrise when it is before sunrise) |
 | **Lamps** (fallback) | lamps, every one off | How many lamps it has, `2` with `lamps` small ("All its lamps are off now"): never a 0 | the room's outline with a dot where each lamp stands (the Light card's bars, each an empty outline, when none is on the plan) | On now (`None`) · Windows · Doors |
-| **Windows** (fallback) | a door or window in its walls | Windows `3` (`windows`), or Doors when it has no window ("Its doors and windows") | the room's outline in its accent with a 10 % fill, as big as the chart box allows (its shape kept; the key beside it when that leaves it bigger, else under it), each window a 5 px white mark and each door a grey one along it | Doors (or Windows) · Outside walls · Lamps |
+| **Windows** (fallback) | a door or window in its walls | Windows `3` (`windows`) ("Its doors and windows"). With no window it is a **Doors** card: title "Doors", caps `DOORS · WALLS`, Doors `4` ("Its doors"), stats Walls · Outside walls · Lamps | the room's outline in its accent with a 10 % fill, as big as the chart box allows (its shape kept; the key beside it when that leaves it bigger, else under it), each window a 5 px white mark and each door a grey one along it; the key lists only the kinds it shows | Doors · Outside walls · Lamps |
 | **Walls** (last) | always | The length all the way round its walls `20.8 m` ("All the way round its walls") | the outline | Corners · Walls · Lamps |
 
 No card's big number repeats a HUD number (its floor area, width or depth). Without data for the first three kinds a
@@ -291,7 +293,7 @@ Same rules as docs/MOTION.md (one-shot, idle costs nothing, entrances never use 
 | Soft blur during a flight (high quality only) | 2.5 px, only round the top speed: none to 20 %, full from 35 to 55 %, gone by 70 % (`blurAt`) | smoothstep |
 | HUD text and card in | 300 ms, 120 ms after the fill starts; out 160 ms before a flight | opacity + blur 6 → 0 px |
 | Screen mask on the blueprint | out over 240 ms as a flight starts, back over 300 ms with the words (`maskStrength`) | ease-out |
-| Numbers count up | 900 ms from 0 (from 2000 K for a colour temperature, where its gauge starts) | `easeOut` (cubic), tabular so nothing shifts |
+| The card's big number counts up | 900 ms from 0 (from 2000 K for a colour temperature, where its gauge starts). The HUD's stats (floor area, size, facing) are facts and show at their final values as they fade in | `easeOut` (cubic), tabular so nothing shifts |
 | Charts draw in | 700 ms: lines by `stroke-dashoffset`, bars and arcs by `clip-path` | `--ease-out` |
 | Step mark fill | the step's hold time | linear |
 | Between Rooms, Scenes and Settings | the existing page entrance (fade up out of soft focus) | unchanged |
@@ -318,9 +320,10 @@ The card is docked at the bottom, full width minus 2 × 12 px, above the control
 number on the left and the chart on the right (chart 150 × 64), then the three stats. Controls
 (Previous, Pause, Next, 48 px) sit at the very bottom above the safe area. On step 0 the legend takes the
 card's place as a two-column list (rows 48 px) with no index column, so a whole name fits ("Living room"); the
-area in 12 px tabular figures. A shade behind the HUD (0.92 navy down to 60 % of its height, then fading) keeps
-its words off bright blueprint lines; on a computer the shade covers the HUD column and ends 24 px past it (the
-camera keeps the shot out of that column). Top left on a computer, a small caps line anchors the screen with real
+area in 12 px tabular figures. On a phone a light shade behind the HUD (0.6 navy down to 55 % of its height, then
+fading) keeps its words off bright blueprint lines; it is there only while the words show, fading out with them
+before a flight and back in with them, so no dark band hangs over a move. A computer has no shade: the camera keeps
+the shot out of the HUD column, and on a room step the screen mask keeps the blueprint off the words. Top left on a computer, a small caps line anchors the screen with real
 data: `YOUR HOME · 7 ROOMS · 79.0 M²`. The camera fits the home into the space between the HUD
 and the card (the same `fitDistance` with those insets).
 
@@ -350,11 +353,14 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   furniture lower to 2 cm, the lamps stop being drawn (their lights stay on: hiding a light would rebuild every shader).
   Furniture under 0.5 m² of floor is left off the flat plan, so the room fills read clean; it comes back as the walls
   rise.
-- **Room**: the camera lands 0.76 rad from straight down (0.5 rad for a room under 8 m² or with furniture over
-  1.5 m tall, so its floor shows past it) near the middle of the room's box, slid on the ground so what is seen (its
+- **Room**: the camera lands low and close, 0.92 rad from straight down (nearer the 3/4 view, as a presentation pushes
+  into a room), when from there it still sees at least 85 % of the floor it sees from higher up (`pickPolar`); else
+  0.76 rad, or 0.5 rad for a room under 8 m² or with furniture over 1.5 m tall, so its floor shows past it. It lands
+  near the middle of the room's box, slid on the ground so what is seen (its
   floor and wall tops) sits in the middle of the free space (`centreOn`, engine/camera-fit.ts), framed on the room's own
   outline and its wall tops (a corner where both walls are cut at the cut's height, `roomFramePoints`). On a computer
-  a ring of the home 0.5 m round its box (clamped to the home) is in the frame too, with 32 px more air than the whole
+  a ring of the home 0.5 m round its box (0.15 m for a room under 12 m², so a small room is not left a third of the
+  space; `roomContext`; clamped to the home) is in the frame too, with 32 px more air than the whole
   home; on a phone the room alone, 12 px into the margin, so it fills the space between the HUD and the card (a
   vitest checks at least 60 % at 390 × 844). The angle is the one that sees most of the room's floor past the walls
   and the furniture in the way (`visibleShare` with `blockOccluders` in `lib/tour-shots.ts`) among where the camera
@@ -362,9 +368,11 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   unless another sees 15 % more of the floor (5 % in a room under 8 m²), and a move never turns more than 60°, so
   going to the next room is a short move, not a swing round the home. The angle is picked once per shot. Every own
   wall that faces the camera at all (dot over 0.05), or that stands between the camera and the room's centre of
-  area (an L's inner leg, `ownWallCut`), is cut to 40 % like the dollhouse along the room's stretch only (the
-  blueprint rest of a split wall is cut as any wall of the home), and every cut eases over about 0.2 s instead of
-  jumping.
+  area (an L's inner leg, `ownWallCut`), is cut to 40 % like the dollhouse along the room's stretch only. The rest of the home is cut as any wall of the
+  home (an outside wall facing the camera), and also wherever it stands within 3 m of the room on the camera's side of
+  its middle (`frontWallCut`): the next rooms' walls that meet its cut front wall, the blueprint rest of a split wall
+  past its corner, and the other rooms' furniture there (a tall shelf behind the front wall), so nothing blueprint
+  stands full height over the real room. Every cut eases over about 0.2 s instead of jumping.
 - **The real room** (the room on a room shot, the whole home at the end): while the tour runs the hemisphere light
   turns neutral and at least 0.72 strong, and a warm key light at 0.9 (no shadow) comes up, so floors, walls and furniture
   read at night with the lamps off. The lamps' warm pools stay on top. The key light is in the scene from the start
@@ -416,6 +424,9 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   median frame is under 100 ms: CI's software GL on a big screen is too slow to judge, and there the link count is the check.
 - **Sky changes wait**: Live's sun steps every 30 s, too little to see. While the tour runs, `setLiveSky` and
   `setTimeOfDay` only keep the newest sky, and `end()` applies it, so reading a step stays at 0 frames.
+- **One pass a part**: the blueprint's two-sided see-through fills are drawn in one pass (`forceSinglePass`; added
+  light, so the order of their faces changes nothing). Three otherwise draws each twice and looks its program up again
+  both times, some 700 look-ups a frame for the demo home: the stall at the start of a move on a slow machine.
 - **The fill-in wash** is one merged mesh per part (one draw, front faces only); a part with more than 12 000
   triangles (a full bookshelf) is washed as its box.
 - **The ring** comes in over the second half of the fly-out, once the camera is high.
