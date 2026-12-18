@@ -120,3 +120,22 @@ test('phone: the open sheet has its own buttons; with the sheet down, the bar sh
   await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: /Make a copy/ }).click();
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(count + 1);
 });
+
+test('a room name is typed on the plan: Name on the bar opens a box right there', async ({ page }, info) => {
+  test.skip(isPhone(info), 'double-click; the phone names rooms in the sheet');
+  const named = async () => (await layout(page)).rooms.find((r) => r.id === 'office')?.name;
+  const office = (await layout(page)).rooms.find((r) => r.id === 'office');
+  test.skip(!office, 'the demo home has an office');
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'office' }));
+  await expect(bar(page).getByRole('button')).toHaveText(['Name', 'Copy', 'Delete', 'More']);
+  await bar(page).getByRole('button', { name: 'Name' }).click();
+  const box = page.getByRole('dialog', { name: 'Room name' });
+  const field = box.getByLabel('Room name');
+  await expect(field).toBeFocused();
+  await field.fill('Study');
+  await field.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect.poll(named).toBe('Study');
+  await page.evaluate(() => window.__lumenStore!.undoLayout());
+  await expect.poll(named).toBe(office!.name);
+});

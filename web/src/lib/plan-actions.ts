@@ -8,7 +8,7 @@ import type { ElementRef } from './layout-edit';
 import type { AlignMode } from './multi';
 
 export type ActionId =
-  | 'turn' | 'duplicate' | 'delete' | 'copy' | 'cut' | 'paste' | 'similar' | 'pick-more'
+  | 'turn' | 'rename' | 'duplicate' | 'delete' | 'copy' | 'cut' | 'paste' | 'similar' | 'pick-more'
   | 'line-up' | `align-${AlignMode}` | 'spread-x' | 'spread-y'
   | 'select-all' | 'fit' | 'keys' | 'more';
 
@@ -65,6 +65,7 @@ export function barActions(l: HomeLayout, sel: ElementRef | null, group: Element
   if (!sel) return [];
   const out: PlanAction[] = [];
   if (canTurn(l, sel)) out.push({ id: 'turn', label: 'Turn' });
+  if (sel.type === 'room') out.push({ id: 'rename', label: 'Name' });
   if (sel.type !== 'opening') out.push({ id: 'duplicate', label: 'Copy' });
   out.push({ id: 'delete', label: 'Delete', danger: true });
   out.push(more);
@@ -102,6 +103,7 @@ export function menuRows(l: HomeLayout, sel: ElementRef | null, group: ElementRe
     );
   } else if (sel) {
     if (canTurn(l, sel)) rows.push({ id: 'turn', label: 'Turn a quarter', keys: 'R' });
+    if (sel.type === 'room') rows.push({ id: 'rename', label: 'Change the name' });
     if (sel.type !== 'opening') rows.push({ id: 'duplicate', label: 'Make a copy', keys: '⌘D' });
     if (sel.type !== 'opening') rows.push({ id: 'copy', label: 'Copy to paste later', keys: '⌘C' }, { id: 'cut', label: 'Cut to paste later', keys: '⌘X' });
     rows.push(paste, { sep: true });
@@ -132,6 +134,7 @@ export const SHORTCUTS: { title: string; rows: { keys: string[]; does: string }[
     rows: [
       { keys: ['←', '↑', '→', '↓'], does: 'Move it 1 cm. With ⇧, 10 cm.' },
       { keys: ['R'], does: 'Turn it a quarter.' },
+      { keys: ['Double-click a room'], does: 'Type its name right there.' },
       { keys: ['⌘', 'D'], does: 'Make a copy.' },
       { keys: ['⌘', 'C'], does: 'Copy, to paste later.' },
       { keys: ['⌘', 'X'], does: 'Cut, to paste later.' },

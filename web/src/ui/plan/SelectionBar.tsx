@@ -5,13 +5,13 @@
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, ClipboardPaste, CopyPlus, Ellipsis, Keyboard, ListChecks, RotateCw, Scan,
-  Scissors, SquareDashedMousePointer, Trash2, X, type LucideIcon,
+  PencilLine, Scissors, SquareDashedMousePointer, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { SHORTCUTS, type ActionId, type MenuRow, type PlanAction } from '../../lib/plan-actions';
 
 const ICONS: Partial<Record<ActionId, LucideIcon>> = {
-  turn: RotateCw, duplicate: CopyPlus, delete: Trash2, more: Ellipsis, copy: ClipboardCopy, cut: Scissors, paste: ClipboardPaste,
+  turn: RotateCw, rename: PencilLine, duplicate: CopyPlus, delete: Trash2, more: Ellipsis, copy: ClipboardCopy, cut: Scissors, paste: ClipboardPaste,
   similar: ListChecks, 'pick-more': SquareDashedMousePointer, 'line-up': AlignStartVertical, 'select-all': SquareDashedMousePointer,
   fit: Scan, keys: Keyboard, 'align-left': AlignStartVertical, 'align-centre': AlignCenterVertical, 'align-right': AlignEndVertical,
   'align-top': AlignStartHorizontal, 'align-middle': AlignCenterHorizontal, 'align-bottom': AlignEndHorizontal,

@@ -26,6 +26,7 @@ describe('the bar next to the selection', () => {
     expect(ids(barActions(L, ceiling, []))).toEqual(['duplicate', 'delete', 'more']);
     expect(ids(barActions(L, door, []))).toEqual(['delete', 'more']);
     expect(canTurn(L, null)).toBe(false);
+    expect(ids(barActions(L, { type: 'room', id: L.rooms[0]!.id }, []))).toEqual(['rename', 'duplicate', 'delete', 'more']);
   });
   it('many picked: line up, copy, delete, more', () => {
     expect(ids(barActions(L, null, [chair, strip]))).toEqual(['line-up', 'duplicate', 'delete', 'more']);

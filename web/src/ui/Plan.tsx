@@ -18,6 +18,7 @@ import {
 import { playSound } from '../lib/sound';
 import { canTurn, quarterTurn, type ActionId } from '../lib/plan-actions';
 import { KeysSheet } from './plan/SelectionBar';
+import { hintText, loadSeen, markPassed, nextHint, saveSeen, type HintId } from '../lib/first-hints';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
 import { useTouch } from './plan/input';
@@ -383,6 +384,13 @@ export function PlanPage() {
     if (ok) playSound('success');
   }, [store]);
   const [keysOpen, setKeysOpen] = useState(false);
+  // First-use tips (docs/LAYOUT-EDITOR.md "First-use tips"): one sentence, once per device.
+  const [seenTips, setSeenTips] = useState<ReadonlySet<HintId>>(loadSeen);
+  const keepSeen = useCallback((n: ReadonlySet<HintId>) => { setSeenTips(n); saveSeen(n); }, []);
+  useEffect(() => {
+    const n = markPassed(seenTips, { picked: !!selection, many: group.length > 1 });
+    if (n !== seenTips) keepSeen(n);
+  }, [selection, group.length, seenTips, keepSeen]);
   const closeKeys = useCallback(() => setKeysOpen(false), []);
 
   const onDuplicate = useCallback(() => {
@@ -401,6 +409,7 @@ export function PlanPage() {
 
   /** What the bar next to the selection and its menu ask for (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
   const onAction = (id: ActionId) => {
+    if (!seenTips.has('bar')) keepSeen(new Set([...seenTips, 'bar']));
     switch (id) {
       case 'turn': onTurn(); return;
       case 'duplicate': onDuplicate(); return;
@@ -515,6 +524,8 @@ export function PlanPage() {
   }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste, onTurn]);
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
+  const emptyPlan = layout.walls.length === 0 && layout.rooms.length === 0;
+  const tip = keysOpen || confirm ? null : nextHint(seenTips, { tool, picked: !!selection, many: group.length > 1, drawing: !!draft || emptyPlan });
   // While a tool is on, a one-line prompt says what the next tap does (touch has no hover preview),
   // with one button: the way out, or the way to finish.
   const verb = touch ? 'Tap' : 'Click';
@@ -604,6 +615,12 @@ export function PlanPage() {
           )}
         </div>
         <NorthCompass store={store} layout={layout} />
+        {tip && !goneNote && !drawing && (
+          <div className="plan-drawing plan-tip glass" data-tip={tip}>
+            <span role="status">{hintText(tip, touch)}</span>
+            <button className="btn small ghost" onClick={() => { keepSeen(new Set([...seenTips, tip])); playSound('success'); }}>Got it</button>
+          </div>
+        )}
         {goneNote && !drawing && (
           <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
         )}

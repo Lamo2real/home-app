@@ -265,6 +265,19 @@ word and is at least 48 px.
   plan, Keys. Each row shows its key. Arrow keys move through it, Esc or a tap outside closes it.
 - **The keys sheet.** `?` (or More → Keys, or "All the keys" in the panel) lists every key in plain
   sentences: picking, changing, moving around. R turns what is picked a quarter.
+- **A room's name on the plan.** Double-click a room's floor, or pick the room and tap **Name** on the
+  bar (More → Change the name), and a box opens right there with the name ready to type; Enter or Done
+  keeps it, Esc leaves it. One undo step.
+
+## First-use tips
+
+Each tool says what a tap does while it is on (the line under the tool bar). On top of that, the first
+time something new shows, one sentence says what to do with it, with **Got it** (`lib/first-hints.ts`):
+the plan itself ("Click a thing to pick it…", or "Tap…" on a phone), the bar next to a picked thing,
+and many picked. One shows at a time, the newest first. A tip counts as seen once the owner does what it
+says (picking a thing passes the first, using the bar passes the second) or taps Got it, and it is kept
+as seen on this device (`lumen.plan.hints`). Nothing shows while a tool is on, something is being drawn,
+or the plan is empty (the empty plan has its own card). Browser tests start with every tip seen.
 
 ## Draw.io and beyond: the gap table (audit 2026-12-18)
 
@@ -296,7 +309,7 @@ order below; the table is updated as each one ships.
 | Walls | Connectors that stay joined when one end moves | wall ends joined at a point move together; a dragged wall carries its joints | Have | — |
 | Walls | Corner and T joins | corners join by end snapping (15 cm); a T is drawn but a wall end on the middle of another wall is not kept on it | Part | 4 |
 | Walls | Split a wall, merge two walls in a line | none | Gap | 4 |
-| In-place | Edit labels in place | wall lengths and room sides are buttons with a box to type; room names only in the panel | Part | 2 |
+| In-place | Edit labels in place | wall lengths and room sides are buttons with a box to type; a room's name: double-click its floor, or Name on the bar | Have | 2 |
 | Canvas | Grid, snap to grid | Snap off / 1 / 5 / 10 cm; grid shown while drawing | Have | — |
 | Canvas | Zoom, pan, fit (Show all) | wheel, pinch, trackpad, Show all | Have | — |
 | Canvas | Rulers | the scale bar only | Gap | 4 |
@@ -319,15 +332,15 @@ order below; the table is updated as each one ships.
 | Beyond | Clear hints for overlaps and wall gaps | warnings for crossing outlines, openings that don't fit, things outside rooms | Part | 4 (wall gaps, overlaps) |
 | Simple | Icon + word on every tool | yes | Have | — |
 | Simple | A floating bar next to the selection with 4–5 actions and More | Turn, Copy, Delete, More (many: Line up, Copy, Delete, More) | Have | 2 |
-| Simple | First-use hint per tool | pills while placing; not per tool | Part | 2 |
+| Simple | First-use hint per tool | each tool's line while it is on, and first-use tips for picking, the bar and many | Have | 2 |
 | Simple | Big visible Undo; everything undoable | Undo in the tool bar; every edit undoable | Have | 2 (bigger on phones) |
 | Simple | Touch-first, 48 px targets, one arrow cursor | yes | Have | — |
 
 **Build order (small PRs from main, each merged green, deployed and checked live on `?demo=1`):**
 1. Many at once: marquee, Shift/Cmd click, select all and similar; move, nudge, delete, duplicate,
    copy, cut and paste many; "Line these up" and "Space these evenly".
-2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`) — shipped; then 2b:
-   first-use hints, rotate handles for lamps, room names typed on the plan.
+2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`), first-use tips,
+   room names typed on the plan. (Lamps turn with Turn and R; a lamp rotate handle moves to step 6.)
 3. Layers (show, hide, lock), lock one thing, group and ungroup, to front / to back.
 4. Walls: split, merge, T joins that stay, walls into a room, wall gap and overlap hints, doors and
    windows snap to a wall's centre, measuring tape, rulers, minimap.

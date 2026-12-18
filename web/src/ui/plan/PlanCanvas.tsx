@@ -6,7 +6,7 @@ import {
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
   removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
-  slideOpening, snap, snapPoint, snapToWallEnds, wallAngle, wallEndsAt, wallJoints, wallLength,
+  slideOpening, snap, snapPoint, snapToWallEnds, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
@@ -16,7 +16,7 @@ import { PlanMenu, SelectionBar } from './SelectionBar';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
-import { CmField } from './fields';
+import { CmField, TextField } from './fields';
 import { isTouchNow } from './input';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop, UnderLayer } from './look';
 import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
@@ -258,6 +258,7 @@ export function PlanCanvas(p: Props) {
   const [editing, setEditing] = useState<
     | { kind: 'edge'; room: string; edge: number; at: Point }
     | { kind: 'wall'; wall: number; at: Point }
+    | { kind: 'name'; room: string; at: Point }
     | null
   >(null);
   /** The focus ring shows only after a key press, never after a click or a tap. */
@@ -990,6 +991,8 @@ export function PlanCanvas(p: Props) {
     // Double-click a room corner to remove it.
     const hit = readHit(e.target);
     if (tool === 'select' && hit?.kind === 'vertex') edit((l) => removeVertex(l, hit.room, hit.index));
+    // Double-click a room's floor to type its name right there.
+    if (tool === 'select' && hit?.kind === 'element' && hit.ref.type === 'room') setEditing({ kind: 'name', room: hit.ref.id, at: localOf(e) });
   };
 
   // ----- drawing -----
@@ -1050,6 +1053,15 @@ export function PlanCanvas(p: Props) {
       return;
     }
     setMenu(null);
+    runAction(id);
+  };
+  /** Naming a room happens on the plan itself; everything else goes to the page. */
+  const runAction = (id: ActionId) => {
+    if (id === 'rename' && sel?.type === 'room') {
+      const b = pickedBox;
+      setEditing({ kind: 'name', room: sel.id, at: b ? [(b.l + b.r) / 2, (b.t + b.b) / 2] : [size.w / 2, size.h / 2] });
+      return;
+    }
     p.onAction?.(id);
   };
   const menuList = menu
@@ -1719,7 +1731,7 @@ export function PlanCanvas(p: Props) {
       )}
       {menu && menuList.length > 0 && (
         <PlanMenu rows={menuList} at={menu.at} canvas={size} onClose={closeMenu} label={menu.kind === 'lineup' ? 'Line up' : 'More'}
-          onAction={(id) => { setMenu(null); p.onAction?.(id); }} />
+          onAction={(id) => { setMenu(null); runAction(id); }} />
       )}
       {editing && <SizeEditor store={store} layout={layout} editing={editing} size={size} wallKeep={p.wallKeep ?? 'a'} onClose={() => setEditing(null)} />}
       {empty && (
@@ -1983,7 +1995,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
 /** A size typed straight on the plan, where it was tapped: one side of a room, or a wall's length. */
 function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   store: Store; layout: HomeLayout; size: Size; wallKeep: 'a' | 'b' | 'mid';
-  editing: { kind: 'edge'; room: string; edge: number; at: Point } | { kind: 'wall'; wall: number; at: Point };
+  editing: { kind: 'edge'; room: string; edge: number; at: Point } | { kind: 'wall'; wall: number; at: Point } | { kind: 'name'; room: string; at: Point };
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -2002,11 +2014,17 @@ function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   });
   useEffect(() => {
     // A mouse click puts the cursor in the box; a finger gets the − and + first (no keyboard popping up).
-    if (!isTouchNow()) ref.current?.querySelector<HTMLInputElement>('input')?.focus();
+    // A name is typed, so its box gets the keyboard on a phone too.
+    if (!isTouchNow() || editing.kind === 'name') ref.current?.querySelector<HTMLInputElement>('input')?.focus();
   }, []);
+  const nameOf = editing.kind === 'name' ? layout.rooms.find((x) => x.id === editing.room) : undefined;
   let label = '', value = 0;
   let apply: (l: HomeLayout, v: number) => HomeLayout;
-  if (editing.kind === 'edge') {
+  if (editing.kind === 'name') {
+    if (!nameOf) return null;
+    label = 'Room name';
+    apply = (l) => l;
+  } else if (editing.kind === 'edge') {
     const r = layout.rooms.find((x) => x.id === editing.room);
     const a = r?.polygon[editing.edge], b = r?.polygon[(editing.edge + 1) % (r?.polygon.length ?? 1)];
     if (!r || !a || !b) return null;
@@ -2028,10 +2046,19 @@ function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   const top = Math.max(8, below + fit.h <= bottom ? below : above >= 8 ? above : bottom - fit.h);
   return (
     <div ref={ref} className="plan-size-edit glass" style={{ left, top, width: W }} role="dialog" aria-label={label}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+        // Enter keeps the name and closes the box (the field has kept it by now).
+        if (e.key === 'Enter' && editing.kind === 'name' && (e.target as HTMLElement).tagName === 'INPUT') { e.stopPropagation(); setTimeout(onClose, 0); playSound('success'); }
+      }}>
       <div className="plan-fields">
-        <CmField label={label} value={value} min={1} max={Math.round(LIMITS.size * 100)}
-          onCommit={(v, o) => { store.editLayout((l) => apply(l, v), o); }} />
+        {editing.kind === 'name' && nameOf ? (
+          <TextField label={label} value={nameOf.name} maxLength={LIMITS.name} emptyError="Give the room a name."
+            onCommit={(v) => { store.editLayout((l) => updateRoom(l, editing.room, { name: v })); }} />
+        ) : (
+          <CmField label={label} value={value} min={1} max={Math.round(LIMITS.size * 100)}
+            onCommit={(v, o) => { store.editLayout((l) => apply(l, v), o); }} />
+        )}
       </div>
       <div className="plan-size-edit-actions">
         <button className="btn small primary" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); playSound('success'); }}>Done</button>
