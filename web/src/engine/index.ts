@@ -162,6 +162,8 @@ export type House = {
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
   readonly drawing: boolean;
+  /** Tests: the ground grid under the home is drawn now, and its strength 0..1 (docs/TOUR.md "The grid backdrop"). */
+  readonly groundGrid: { shown: boolean; opacity: number };
   dispose(): void;
 };
 
@@ -219,7 +221,7 @@ type LampTween = { from: THREE.Color; to: THREE.Color; fromI: number; toI: numbe
 
 export async function createHouse(
   el: HTMLElement,
-  opts: { layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View },
+  opts: { layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View; grid?: boolean },
 ): Promise<House> {
   const quality: Quality = opts.quality ?? 'high';
   // The stencil: window glass marks where the views out of the windows may draw (window-views.ts).
@@ -651,10 +653,13 @@ export async function createHouse(
     updateGrid();
   }
 
-  /** The ground grid shows under the home, fades out with the fly-out to the building, and hides while walking. */
+  /**
+   * The ground grid shows under the home (unless `grid: false`; the tour always has it), fades out with the fly-out to
+   * the building, and hides while walking (docs/TOUR.md "The grid backdrop").
+   */
   function updateGrid() {
     if (!groundGrid) return;
-    groundGrid.visible = !walkState && fade < 0.999;
+    groundGrid.visible = (opts.grid !== false || !!tourRun) && !walkState && fade < 0.999;
     (groundGrid.material as THREE.LineBasicMaterial).opacity = 1 - fade;
   }
 
@@ -2008,6 +2013,9 @@ export async function createHouse(
     },
     get frames() { return frames; },
     get drawing() { return raf !== 0; },
+    get groundGrid() {
+      return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };
+    },
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);

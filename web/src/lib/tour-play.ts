@@ -282,8 +282,12 @@ export function wideSizes(width: number): { gutter: number; hud: number; card: n
   const gutter = width >= 1300 ? 56 : 32;
   const hud = width >= 1300 ? 360 : 300;
   const card = width >= 1728 ? 400 : width >= 1300 ? 360 : 320;
-  return { gutter, hud, card, chart: card - 2 * 20 };
+  // The chart fills the card inside its 20 px padding and its 1 px border (measured on the build, UI-TOUR-001 Rev B).
+  return { gutter, hud, card, chart: card - 2 * (20 + CARD_BORDER) };
 }
+
+/** The card's 1 px line (docs/TOUR.md "The card"). */
+export const CARD_BORDER = 1;
 
 /** The phone card's chart (CHᴾ 150 × 64). */
 export const DOCK_CHART = { w: 150, h: 64 };

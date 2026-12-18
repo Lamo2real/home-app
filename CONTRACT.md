@@ -842,4 +842,7 @@ its furniture and lamps (`roomId`) and its walls (`roomWalls`, lib/tour.ts); par
 go back to blueprint in the first 0.5 s of the move. Blueprint parts swap their meshes' material only; no light is
 ever hidden or added. One shadow pass when a shot is still, none while moving. Reduce motion, or `instant`, makes a
 shot one frame and one 'still' event. The engine draws 0 frames once a shot is still. Home also gets the ground grid
-(1 m cells, 5 m major lines, fading out 12 m from the home), hidden in the building view and while walking.
+(1 m cells, 5 m major lines, fading out 12 m from the home), hidden in the building view and while walking:
+`createHouse(el, { …, grid?: boolean })`, default `true`; `false` leaves it off on Home (the tour still draws it).
+Tests read `house.groundGrid: { shown, opacity }`. The whole building stands on a navy plate (`--bg-raised`, unlit,
+its rim fading out) with a faint 5 m grid round it (25 m major lines, out to 45 m); neither writes depth.

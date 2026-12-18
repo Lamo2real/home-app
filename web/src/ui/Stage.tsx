@@ -1,5 +1,5 @@
 import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
 import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
 import { readStartView } from '../lib/building';
@@ -11,7 +11,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
-import { tourRooms } from '../lib/tour';
+import { layoutRoomAccents, tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
@@ -328,6 +328,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, [touring]);
 
   // ----- derived -----
+  /** Each room tag's dot takes the room's accent, the same colour as in the tour and on Rooms (docs/TOUR.md). */
+  const accents = useMemo(() => layoutRoomAccents(layout), [layout]);
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
@@ -418,8 +420,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             key={r.id} className="room-tag" data-hidden={!!focusRoom}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
+            style={{ '--room': accents.get(r.id) } as CSSProperties}
           >
-            <span className="room-tag-pill">{r.name}</span>
+            <span className="room-tag-pill"><span className="room-tag-dot" aria-hidden="true" />{r.name}</span>
           </button>
         ))}
 

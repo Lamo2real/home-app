@@ -4,7 +4,7 @@ Your apartment as a live 3D model, and every Philips Hue lamp in it. Tap a lamp 
 
 Runs as an installable web app: a bottom tab bar on iPhone, a sidebar on MacBook and large monitors.
 
-Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=1 (simulated lights).
+Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=1 (simulated lights), or http://localhost:5173/tour?demo=1 for the home tour.
 
 ## How it fits together
 
@@ -19,6 +19,7 @@ Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=
 | Deploy | Ordered runbook | [docs/DEPLOY.md](docs/DEPLOY.md) |
 | People | The owner adds people; each gets their own home | [docs/PEOPLE.md](docs/PEOPLE.md) |
 | Getting started | A new person sets everything up alone, step by step | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) |
+| Home tour | Press **Tour** on Home: the plan in blueprint blue, the walls rise, then one room at a time with its real light and sizes; the app wears the same navy and grid | [docs/TOUR.md](docs/TOUR.md) |
 
 ## Develop
 

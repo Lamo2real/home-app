@@ -4,7 +4,7 @@ Lumen shows your home like a calm, well made presentation: a blueprint on a dark
 out of it, then one room at a time in its real colours, with a few honest numbers beside it. This file
 says what the owner sees, how it moves, the look the whole app takes on, and what was left out on
 purpose. Code comments cite it as `docs/TOUR.md "Section"`. The drawing is `docs/drawings/tour.html`
-(UI-TOUR-001).
+(UI-TOUR-001, Rev B: its values are measured on the build).
 
 Not the same thing as the *photo tour* in "Use my own floor plan" (docs/LAYOUT-IMPORT.md). This one is
 the **home tour**; in code it is `tour` (`lib/tour.ts`, `ui/Tour.tsx`), the photo tour keeps
@@ -228,8 +228,15 @@ tabular-nums` (the `.num` class already exists).
 - **Settings**: headings get a caps eyebrow over the bold title; cards are the 1 px card, no shadow.
   Error text and help stay in plain sentence case.
 - **Inspector and sheets**: the 1 px card; the lamp orb keeps its real colour.
-- **Home**: navy background with the ground grid; room tags become a small accent dot and the name in
-  13px 600 on a `--glass` chip; chips get the 1 px line border. The 3D home keeps real materials.
+- **Home**: navy background with the ground grid (the engine's `grid` option, on by default, off while
+  walking); room tags become a 6 px dot in the room's accent (`layoutRoomAccents`, so the same colour as its
+  tour step) and the name in 13px 600 on a `--glass` pill with a 1 px `--line` border (12px and a 5 px dot
+  below 768 wide, where tags crowd; the button round it stays 48 px). Hover brightens the fill and line in
+  200 ms. No backdrop blur on the tags: they move with every camera frame. The 3D home keeps real materials.
+- **The whole building** (docs/BUILDING.md) stands on a navy plate (`--bg-raised`, unlit, so the same navy
+  by day and by night) whose rim fades into the page behind the canvas, with a faint 5 m grid round the
+  building (a major line every 25 m, out to 45 m, at 70 % of the home grid's strength). The photo from
+  above, when there is one, lies on top.
 - **Plan**: unchanged in this work (its picture look is its own design, docs/LAYOUT-EDITOR.md). The
   page around the canvas takes the new tokens.
 
@@ -353,10 +360,12 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
 
 - `web/src/lib/tour.ts`: steps, `ROOM_ACCENTS`, `roomWalls`, room numbers, card choice, sun curve.
 - `web/src/lib/tour-shots.ts`: the shot types, times, the wall level, the cut easing, the fill-in and the wash curve.
-- `web/src/engine/blueprint.ts`: blueprint material, edges, ground grid, ring.
+- `web/src/engine/blueprint.ts`: blueprint material, edges, ground grid, the building's plate and grid, ring.
 - `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.17).
 - `web/src/lib/tour-play.ts`: the autoplay clock, keys and swipe, what each step says, the layout sizes.
 - `web/src/ui/Tour.tsx`, `web/src/ui/tour-charts.tsx`: HUD, card, charts, legend, controls.
 - `web/src/styles/app.css`: tokens, and the sections "tour" and "blueprint look".
+- `web/src/ui/Stage.tsx`: the Tour button and the room tags on Home.
 - Tests: `web/test/tour.test.ts`, `web/test/tour-play.test.ts`, `web/test/tour-shots.test.ts`, `web/test/engine-tour.test.ts`,
-  `web/e2e/tour-engine.spec.ts` (the engine shots alone), `web/e2e/tour.spec.ts`.
+  `web/e2e/tour-engine.spec.ts` (the engine shots alone), `web/e2e/tour.spec.ts`, `web/e2e/home-easy.spec.ts`
+  (Home's grid, room tags and Tour chip, the building on navy, 0 frames idle).

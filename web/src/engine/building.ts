@@ -1,12 +1,13 @@
 /**
  * The building around the home (docs/BUILDING.md "How it is drawn"): a clean massing model, walls with a row of
  * windows on every floor and a roof, the home's own floor as accent glass with the rooms glowing inside, and the
- * ground with its photo from above. A dozen draw calls, no shadows; `setFade` runs the fly-in's fade.
+ * navy ground (docs/TOUR.md "How the pages take it on") with its photo from above. A dozen draw calls, no shadows; `setFade` runs the fly-in's fade.
  */
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
 import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights, enuToPlan, homeMiddle, windowBays, type P2 } from '../lib/building';
+import { buildBuildingGrid, buildPlate } from './blueprint';
 import { disposeObject } from './build';
 
 const ACCENT = '#4d9bff';
@@ -186,12 +187,14 @@ export class BuildingView {
     for (const [x, z] of b.footprint) this.bounds.expandByPoint(new THREE.Vector3(x, h.ground, z)).expandByPoint(new THREE.Vector3(x, h.top, z));
     const size = this.bounds.getSize(new THREE.Vector3());
     this.groundRadius = Math.max(80, Math.hypot(size.x, size.z) * 1.6);
-    const groundMat = fading(new THREE.MeshStandardMaterial({ color: '#8b877c', roughness: 1 }));
-    this.fades.rest.push({ m: groundMat, full: 1 });
-    const ground = add(new THREE.Mesh(new THREE.CircleGeometry(this.groundRadius, 64), groundMat), 'ground');
-    ground.rotation.x = -Math.PI / 2;
+    // The ground is the app's navy (docs/TOUR.md "How the pages take it on"): a plate whose rim fades into the page,
+    // with a faint 5 m grid round the building. Neither writes depth, so the photo from above simply lies on top.
     const mid = this.bounds.getCenter(new THREE.Vector3());
-    ground.position.set(mid.x, h.ground - 0.03, mid.z);
+    const ground = add(buildPlate(this.groundRadius, h.ground - 0.03), 'ground');
+    ground.position.x = mid.x;
+    ground.position.z = mid.z;
+    const grid = add(buildBuildingGrid({ minX: this.bounds.min.x, maxX: this.bounds.max.x, minZ: this.bounds.min.z, maxZ: this.bounds.max.z }, h.ground - 0.025), 'building-grid');
+    for (const o of [ground, grid]) this.fades.rest.push({ m: (o as THREE.Mesh).material as THREE.Material, full: 1 });
     this.home = homeMiddle(rooms);
   }
 

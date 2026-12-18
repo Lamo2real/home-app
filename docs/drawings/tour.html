@@ -60,7 +60,7 @@
   <div class="tb-row tb-id">
     <div class="tb-cell"><div class="big">Home tour</div><div class="scope">Full-window tour over the 3D view · left HUD, right card with bracket corners, step counter, controls, rooms legend · computer 1512 vw and phone 390 vw · sheet 2: the card, the HUD and the charts at 1 : 1</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-TOUR-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A · 2026-12-18</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · 2026-12-18</div></div>
     <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">1 : 2 · 1 : 1</div></div>
@@ -70,7 +70,7 @@
     <div class="lab">Notes: (unless otherwise specified)</div>
     <ol>
       <li>Do not scale the drawing; use the codes and the tables.</li>
-      <li>Units are CSS px at 1×. This is a design drawing (Rev A): values are the intended ones from docs/TOUR.md, to be measured on the build once it exists and the sheet revised.</li>
+      <li>Units are CSS px at 1×. Rev B: every value is measured on the build in demo mode (`/tour?demo=1`, Reduce motion on, settled), computer 1512 × 982 in Chromium and phone 390 × 844 in WebKit with no safe areas. Changes from Rev A: the card is 340 tall, not 336 (its 1 px line and a 6 gap under the big number); the chart is 318 wide, not 320 (inside the padding and the line); the phone card is 186, not 184; the big number is 68 at 1512 vw (the clamp), not 72; HUD stat rows are 40 tall with a 14 gap. Sheet 1 adds the Home room tag (J).</li>
       <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
       <li>Every dimension is a code; derived values are written as formulas with the result.</li>
       <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
@@ -84,11 +84,11 @@
   <div class="tb-row tb-vars">
     <div class="tb-cell"><b>T1</b> · touch-min 48</div>
     <div class="tb-cell"><b>W3</b> · card 360 · 400 ≥ 1728 vw</div>
-    <div class="tb-cell"><b>CW</b> · chart = W3 − 2·P1 = 320</div>
-    <div class="tb-cell"><b>SW</b> · stat column = CW ÷ 3 = 106.7</div>
-    <div class="tb-cell"><b>HC</b> · card = 2·P1 + RT + 3·S4 + M1 + CP + CH + ST = 336</div>
+    <div class="tb-cell"><b>CW</b> · chart = W3 − 2·(P1 + 1) = 318</div>
+    <div class="tb-cell"><b>SW</b> · stat column = CW ÷ 3 = 106</div>
+    <div class="tb-cell"><b>HC</b> · card = 2·(P1 + 1) + RT + 3·S4 + M1 + 6 + CP + CH + ST = 340</div>
     <div class="tb-cell"><b>WP</b> · phone card = 390 − 2·GP = 366</div>
-    <div class="tb-cell"><b>HP</b> · phone card = 2·P2 + RT + 2·S5 + CHᴾ + ST = 184</div>
+    <div class="tb-cell"><b>HP</b> · phone card = 2·(P2 + 1) + RT + 2·S5 + CHᴾ + ST = 186</div>
   </div>
 </div>
 
@@ -219,12 +219,12 @@ title(30, 40, 'Notes', 'The tour over the 3D view · computer and phone');
 notes(30, 72, 392, [
   [0, 'The tour covers the whole window: sidebar, tab bar, scene bar and lamp buttons are hidden. Background: the 3D view on the ground grid (1 m cells, 5 m major), drawn by the engine.'],
   [1, 'Left HUD: numeral N1 in the room accent, "/ N" after it at 0.24 em; title; caps sub-line; three stats stacked (label caps 10.5, value 15). Computer: left G1 56, top HT = 0.22 · 982 = 216, width W2 360.'],
-  [2, 'Card: right G1 56, centred: top = (982 − HC) ÷ 2 = (982 − 336) ÷ 2 = 323. Width W3 360 (400 from 1728 vw). Bracket corners K1 12 long, K2 1.5, K3 4 outside.'],
+  [2, 'Card: right G1 56, centred: top = (982 − HC) ÷ 2 = (982 − 340) ÷ 2 = 321 (measured 320.9). Width W3 360 (400 from 1728 vw). Bracket corners K1 12 long, K2 1.5, K3 4 outside.'],
   [3, 'Step counter and Close: top G2 24, right G2 24. Close T1 48 × 48; the caps text sits S4 16 left of it, centred on it.'],
   [4, 'Controls: Previous, Pause / Play, Next, T1 48 each, gap S6 8: width 3·48 + 2·8 = 160, centred, bottom G3 32. Step marks above them: S3 12 up, 2 tall, one per step, each MK 24 wide, gap 6.'],
   [5, 'Step 0: the rooms legend takes the card’s place (same box, HUG height); dimension lines float over the canvas at projected points. "Walls up" bar under the HUD stats: W2 × 2, label above.'],
   [6, 'Phone 390 × 844: HUD at GP 12, top safe-t + 12; numeral N1ᴾ 56, title 22, the three stats in one row of three. Close at top safe-t + 8, right GP 12.'],
-  [7, 'Phone card docked: x GP 12, width WP 366, height HP 184, bottom S6 8 above the step marks. Big number left, chart CHᴾ 64 tall on the right (150 wide).'],
+  [7, 'Phone card docked: x GP 12, width WP 366, height HP 186, bottom S6 8 above the step marks (74 from the bottom of the window). Big number left, chart CHᴾ 64 tall on the right (150 wide).'],
   [8, 'Phone controls bottom = safe-b + S6 8 = 42 on an iPhone (safe-b 34). Swipe sideways > 40 px on the view: next / previous.'],
   [9, 'The camera fits the home between the HUD and the card (fitDistance with the tour insets), so the room is never under either.'],
 ]);
@@ -238,9 +238,26 @@ table(30, 640, 'Layout codes', [
   ['W3', 'card width', '360 · 400 ≥ 1728'],
   ['GP', 'phone gutter', '12'],
   ['S3 · S4 · S6', 'gaps', '12 · 16 · 8'],
+  ['HS', 'HUD stat row', '40, gap 14'],
+  ['LR', 'legend row', '48 · phone 2 × 166'],
   ['MK', 'step mark', '24 × 2, gap 6'],
   ['T1', 'touch target', '48'],
 ], [70, 130, 120]);
+
+// ---- J · the room tag on Home at 2 : 1 (Rev B, measured)
+{
+  const X = 40, Y = 914, s = 2, w = 120, h = 26;
+  title(X - 10, Y - 26, 'J · Room tag on Home, 2 : 1', 'Glass chip · 1 px line · accent dot · button ≥ T1 48');
+  rect(X, Y, w * s, h * s, (h / 2) * s, 'objf');
+  circ(X + 12 * s, Y + (h / 2) * s, 3 * s, 'objf', { 'stroke-width': 2 });
+  slot(X + 22 * s, Y + 6 * s, 88 * s, 14 * s, 'NAME 13 / 600');
+  dimH(X + 9 * s, X + 15 * s, Y + h * s + 18, Y + h * s, Y + h * s, 'RD 6', { below: true });
+  dimV(Y, Y + h * s, X + w * s + 16, X + w * s, X + w * s, '26', { side: 'r' });
+  txt(X + 120, Y + 72, 'pad 4 · 10 (9 before the dot)', 'nt');
+  txt(X + 120, Y + 86, 'gap 7 · --glass · 1 px --line', 'nt');
+  txt(X + 120, Y + 100, 'pill · hover 200 ms', 'nt');
+  txt(X + 120, Y + 114, 'phone: 12 · dot 5 · pad 3 · 8', 'nt');
+}
 
 // ---- COMPUTER at 1 : 2
 {
@@ -264,7 +281,7 @@ table(30, 640, 'Layout codes', [
   dimH(hx, hx + 360 * s, hy + 196, hy + 180, hy + 180, 'W2 360 (HUG height)', { below: true });
   nb(hx + 150, hy + 20, 1);
   // card
-  const cx = X + (1512 - 56 - 360) * s, cy = Y + 323 * s, cw = 360 * s, ch = 336 * s;
+  const cx = X + (1512 - 56 - 360) * s, cy = Y + 321 * s, cw = 360 * s, ch = 340 * s;
   rect(cx, cy, cw, ch, 1, 'objf'); brackets(cx, cy, cw, ch, 12, 4, 1);
   rect(cx + 10, cy + 12, 2, 8, 0, '', { fill: '#000' }); slot(cx + 16, cy + 11, 60, 10, 'TITLE'); slot(cx + cw - 50, cy + 12, 40, 7, 'TAG');
   slot(cx + 10, cy + 32, 90, 36, 'BIG NUMBER');
@@ -272,7 +289,7 @@ table(30, 640, 'Layout codes', [
   slot(cx + 10, cy + 88, cw - 20, 48, 'CHART');
   for (let i = 0; i < 3; i++) slot(cx + 10 + i * (cw - 20) / 3, cy + 146, (cw - 20) / 3 - 6, 14, 'STAT');
   dimH(cx + cw, X + W, cy - 24, cy, Y + 60, 'G1 56');
-  dimV(cy, cy + ch, cx - 18, cx, cx, 'HC 336', { side: 'l' });
+  dimV(cy, cy + ch, cx - 18, cx, cx, 'HC 340', { side: 'l' });
   dimH(cx, cx + cw, cy + ch + 22, cy + ch, cy + ch, 'W3 360', { below: true });
   nb(cx + cw + 14, cy + 12, 2);
   // step + close
@@ -311,7 +328,7 @@ table(30, 640, 'Layout codes', [
   const by = Y + (844 - sb - 8 - 48) * s, bx = X + (195 - 80) * s;
   ['‹', 'II', '›'].forEach((l, i) => btn(bx + i * 56 * s, by, s, l));
   for (let i = 0; i < 9; i++) rect(X + (195 - 132) * s + i * 30 * s, by - 5, 24 * s, 1, 0, i < 3 ? 'hug' : 'thin');
-  const cx = X + 12 * s, cw = 366 * s, ch = 184 * s, cy = by - 9 - ch;
+  const cx = X + 12 * s, cw = 366 * s, ch = 186 * s, cy = by - 9 - ch;
   rect(cx, cy, cw, ch, 1, 'objf'); brackets(cx, cy, cw, ch, 12, 4, 0.5);
   slot(cx + 8, cy + 8, 60, 9, 'TITLE · TAG');
   slot(cx + 8, cy + 26, 70, 32, 'BIG');
@@ -320,7 +337,7 @@ table(30, 640, 'Layout codes', [
   nb(cx + cw + 12, cy + 10, 7);
   nb(bx + 96, by + 12, 8);
   dimH(cx + cw, X + W, cy - 14, cy, cy, 'GP 12', { dx: 14 });
-  dimV(cy, cy + ch, X + W + 18, X + W, X + W, 'HP 184', { side: 'r' });
+  dimV(cy, cy + ch, X + W + 18, X + W, X + W, 'HP 186', { side: 'r' });
   dimV(by + 24, Y + H, X - 16, X, X, 'safe-b + 8', { side: 'l' });
   dimV(Y, hy, X - 16, X, X, 'safe-t + 12', { side: 'l' });
   dimH(cx, cx + cw, Y + H + 18, Y + H, Y + H, 'WP 366', { below: true });
@@ -357,27 +374,27 @@ table(30, 640, 'Layout codes', [
 begin('s2');
 // ---- the card at 1 : 1
 {
-  const X = 150, Y = 110, W = 360, H = 336, P = 20;
+  const X = 150, Y = 110, W = 360, H = 340, P = 21;
   title(X - 30, 56, 'D · The card, 1 : 1', 'Room step · computer · W3 360');
   rect(X, Y, W, H, 2, 'objf'); brackets(X, Y, W, H, 12, 4, 1);
   let y = Y + P;
   rect(X + P, y + 4, 3, 16, 0, '', { fill: '#000' }); slot(X + P + 10, y + 4, 90, 16, 'TITLE 15 / 700'); slot(X + W - P - 60, y + 7, 60, 10, 'CAPS TAG');
   dimV(y, y + 24, X + W + 22, X + W, X + W, 'RT 24', { side: 'r' });
   y += 24 + 16;
-  slot(X + P, y, 130, 72, 'BIG NUMBER M1'); slot(X + P + 136, y + 44, 30, 22, 'UNIT');
-  dimV(y, y + 72, X + W + 22, X + W, X + W, 'M1 72', { side: 'r' });
-  y += 72;
+  slot(X + P, y, 130, 68, 'BIG NUMBER M1'); slot(X + P + 136, y + 42, 30, 22, 'UNIT');
+  dimV(y, y + 68, X + W + 22, X + W, X + W, 'M1 68 at 1512 vw', { side: 'r' });
+  y += 68 + 6;
   slot(X + P, y, 220, 16, 'CAPTION 13 · plain words');
   dimV(y, y + 16, X + W + 22, X + W, X + W, 'CP 16', { side: 'r' });
   y += 16 + 16;
-  slot(X + P, y, W - 2 * P, 96, 'CHART CW × CH');
+  slot(X + P, y, W - 2 * P, 96, 'CHART CW 318 × CH');
   dimV(y, y + 96, X + W + 22, X + W, X + W, 'CH 96', { side: 'r' });
   y += 96 + 16 + 12;
-  for (let i = 0; i < 3; i++) { slot(X + P + i * 320 / 3, y - 12, 60, 10, 'LABEL 11'); slot(X + P + i * 320 / 3, y + 2, 76, 22, 'VALUE 15'); }
+  for (let i = 0; i < 3; i++) { slot(X + P + i * 318 / 3, y - 12, 60, 10, 'LABEL 11'); slot(X + P + i * 318 / 3, y + 2, 76, 22, 'VALUE 15'); }
   dimV(y - 12, y + 28, X + W + 22, X + W, X + W, 'ST 40', { side: 'r' });
-  dimH(X, X + P, Y - 26, Y, Y, 'P1 20', { dx: -18 });
+  dimH(X, X + P, Y - 26, Y, Y, 'P1 20 + 1', { dx: -18 });
   dimH(X, X + W, Y + H + 26, Y + H, Y + H, 'W3 360', { below: true });
-  dimV(Y, Y + H, X - 28, X, X, 'HC 336', { side: 'l', dx: 0 });
+  dimV(Y, Y + H, X - 28, X, X, 'HC 340', { side: 'l', dx: 0 });
   // bracket detail
   detailRef(X + W, Y, 18, 'DETAIL E', X + W + 40, Y - 36);
   callout(X + P + 1, Y + P + 12, X - 10, Y + 60, 'AB 3 × 16\naccent bar', 'l');
@@ -402,16 +419,16 @@ begin('s2');
   dimV(Y + 14, Y + 98, X + 250, null, null, 'N1 108 at 1512 vw', { side: 'r' });
   let y = Y + 112;
   slot(X, y, 220, 36, 'TITLE 36 / 700'); dimV(y, y + 36, X + 370, X + 360, X + 360, '36', { side: 'r' });
-  y += 44; slot(X, y, 170, 11, 'CAPS 10.5 · 0.16em'); y += 11 + 20;
-  for (let i = 0; i < 3; i++) { slot(X, y, 70, 10, 'LABEL'); slot(X, y + 14, 120, 18, 'VALUE 15'); y += 44; }
-  dimV(y - 44, y, X + 370, X + 360, X + 360, 'row 44', { side: 'r' });
+  y += 44; slot(X, y, 170, 11, 'CAPS 10.5 · 0.16em'); y += 11 + 28;
+  for (let i = 0; i < 3; i++) { slot(X, y, 70, 12, 'LABEL'); slot(X, y + 18, 120, 20, 'VALUE 15'); y += 40 + 14; }
+  dimV(y - 54, y - 14, X + 370, X + 360, X + 360, 'HS 40', { side: 'r' });
   dimH(X, X + 360, y + 14, y, y, 'W2 360', { below: true });
   line(X + 360, Y, X + 360, y, 'phantom');
 }
 // ---- charts at 1 : 1
 {
   const X = 1060, Y = 90;
-  title(X, 56, 'G · The charts, CW 320 × CH 96', 'Drawn in by stroke-dashoffset or clip-path, 700 ms');
+  title(X, 56, 'G · The charts, CW 318 × CH 96', 'Drawn in by stroke-dashoffset or clip-path, 700 ms');
   const box = (y, t) => { rect(X, y, 320, 96, 0, 'thin'); txt(X, y - 6, t, 'vt', { style: 'font-size:10px' }); };
   // G1 bars
   let y = Y + 20; box(y, 'G1 · Light: one bar per lamp');
@@ -441,7 +458,7 @@ begin('s2');
 // ---- legend row and timing
 {
   const X = 150, Y = 600;
-  title(X, Y, 'H · Rooms legend row (step 0)', 'A button · computer 32 tall · phone T1 48');
+  title(X, Y, 'H · Rooms legend row (step 0)', 'A button · T1 48 tall on computer and phone (measured)');
   const ry = Y + 30;
   rect(X, ry, 300, 48, 0, 'slot');
   circ(X + 12, ry + 24, 4, 'objf'); txt(X + 26, ry + 28, '01', 'sl'); slot(X + 50, ry + 17, 120, 14, 'ROOM NAME'); slot(X + 240, ry + 17, 50, 14, 'm² tab');
@@ -464,20 +481,21 @@ begin('s2');
 {
   const X = 620, Y = 800;
   table(X, Y, 'Type', [
-    ['N1', 'numeral', 'clamp(64, 3rem+4vw, 120) / 200'],
+    ['N1', 'numeral', 'clamp(64, 3rem+4vw, 120) / 200 = 108.5'],
     ['N1ᴾ', 'numeral, phone', '56 / 200'],
-    ['M1', 'big number', 'clamp(44, 2rem+2.4vw, 72) / 300'],
+    ['M1', 'big number', 'clamp(44, 2rem+2.4vw, 72) / 300 = 68.3'],
+    ['M1ᴾ', 'big number, phone', '40 / 300 · caption 12'],
     ['TT', 'tour title', 'clamp(24, 1.2rem+1.2vw, 36) / 700'],
     ['CP', 'caps', '10.5 / 600 · 0.16em · ≤ 3 words'],
     ['SV', 'stat label / value', '11 / 500 · 15 / 600 tab'],
   ], [40, 120, 200]);
   table(X + 400, Y, 'Phone card', [
-    ['P2', 'padding', '16'],
+    ['P2', 'padding', '16 + 1 line'],
     ['RT', 'title row', '24'],
     ['S5', 'gaps', '12'],
     ['CHᴾ', 'chart', '150 × 64'],
     ['ST', 'stats', '40'],
-    ['HP', 'height', '2·16 + 24 + 2·12 + 64 + 40 = 184'],
+    ['HP', 'height', '2·17 + 24 + 2·12 + 64 + 40 = 186'],
   ], [40, 90, 220]);
 }
 </script>

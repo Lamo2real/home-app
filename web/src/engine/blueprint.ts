@@ -241,42 +241,86 @@ export function gridFade(d: number, reach = GRID_REACH): number {
 }
 
 /**
- * The grid's line segments: 1 m cells on whole metres, a major line every 5 m, out to GRID_REACH round the footprint.
- * Each line is cut into 1 m pieces so the fade follows the distance from the home. Pure: positions (x, y, z per
- * point, two points a segment) and colours (r, g, b, a per point).
+ * The grid's line segments: `cell`-metre cells on whole multiples of it (1 m under the home), a major line every
+ * `major` metres, out to `reach` round the footprint. Each line is cut into one-cell pieces so the fade follows the
+ * distance from the footprint. Pure: positions (x, y, z per point, two points a segment) and colours (r, g, b, a per
+ * point). `strength` scales the alpha (the building's ground grid is fainter).
  */
-export function gridSegments(f: Footprint, y: number, reach = GRID_REACH) {
-  const x0 = Math.floor(f.minX - reach), x1 = Math.ceil(f.maxX + reach);
-  const z0 = Math.floor(f.minZ - reach), z1 = Math.ceil(f.maxZ + reach);
+export function gridSegments(f: Footprint, y: number, reach = GRID_REACH, cell = 1, major = GRID_MAJOR, strength = 1) {
+  const i0 = Math.floor((f.minX - reach) / cell), i1 = Math.ceil((f.maxX + reach) / cell);
+  const j0 = Math.floor((f.minZ - reach) / cell), j1 = Math.ceil((f.maxZ + reach) / cell);
+  const every = Math.max(1, Math.round(major / cell));
   const pos: number[] = [];
   const col: number[] = [];
-  const point = (x: number, z: number, major: boolean) => {
+  const point = (x: number, z: number, isMajor: boolean) => {
     const k = gridFade(outside(f, x, z), reach);
     pos.push(x, y, z);
-    col.push(GRID_RGB[0], GRID_RGB[1], GRID_RGB[2], k * (major ? GRID_MAJOR_ALPHA : GRID_MINOR_ALPHA));
+    col.push(GRID_RGB[0], GRID_RGB[1], GRID_RGB[2], k * strength * (isMajor ? GRID_MAJOR_ALPHA : GRID_MINOR_ALPHA));
   };
-  const seg = (ax: number, az: number, bx: number, bz: number, major: boolean) => {
+  const seg = (ax: number, az: number, bx: number, bz: number, isMajor: boolean) => {
     // A piece faded out at both ends draws nothing: leave it out.
     if (gridFade(outside(f, ax, az), reach) <= 0 && gridFade(outside(f, bx, bz), reach) <= 0) return;
-    point(ax, az, major); point(bx, bz, major);
+    point(ax, az, isMajor); point(bx, bz, isMajor);
   };
-  for (let x = x0; x <= x1; x++) for (let z = z0; z < z1; z++) seg(x, z, x, z + 1, x % GRID_MAJOR === 0);
-  for (let z = z0; z <= z1; z++) for (let x = x0; x < x1; x++) seg(x, z, x + 1, z, z % GRID_MAJOR === 0);
+  const onMajor = (i: number) => ((i % every) + every) % every === 0;
+  for (let i = i0; i <= i1; i++) for (let j = j0; j < j1; j++) seg(i * cell, j * cell, i * cell, (j + 1) * cell, onMajor(i));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i < i1; i++) seg(i * cell, j * cell, (i + 1) * cell, j * cell, onMajor(j));
   return { positions: new Float32Array(pos), colors: new Float32Array(col) };
 }
 
-/** The ground grid as one LineSegments (built once per layout footprint). Never pickable, casts nothing. */
-export function buildGroundGrid(f: Footprint, y: number): THREE.LineSegments {
-  const { positions, colors } = gridSegments(f, y);
+/** Grid lines as one LineSegments: never pickable, casts nothing, drawn before the rest and writing no depth. */
+function gridLines(segments: ReturnType<typeof gridSegments>, name: string): THREE.LineSegments {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  geo.setAttribute('position', new THREE.BufferAttribute(segments.positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(segments.colors, 4));
   const grid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
-  grid.name = 'ground-grid';
+  grid.name = name;
   grid.userData = { decor: true };
   grid.raycast = () => {};
   grid.renderOrder = -1;
   return grid;
+}
+
+/** The ground grid as one LineSegments (built once per layout footprint). */
+export function buildGroundGrid(f: Footprint, y: number): THREE.LineSegments {
+  return gridLines(gridSegments(f, y), 'ground-grid');
+}
+
+// ---------- the navy plate under the building (docs/TOUR.md "How the pages take it on") ----------
+
+/** `--bg-raised` in app.css: the building stands on a navy plate a shade lighter than the page. */
+export const PLATE_COLOR = '#0a1120';
+/** The building's grid: 5 m cells, a major line every 25 m, fading out this far from the building, a little fainter. */
+export const BUILDING_GRID = { cell: 5, major: 25, reach: 45, strength: 0.7 } as const;
+
+/** How solid the plate is at a distance `r` from its middle: 1 out to 55 % of the radius, then smoothly to 0 at the rim. */
+export function plateAlpha(r: number, radius: number): number {
+  const t = Math.max(0, Math.min(1, (r / Math.max(0.01, radius) - 0.55) / 0.45));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * The plate: a flat navy disc whose rim fades into the page's navy behind the canvas, so the building sits on the same
+ * ground as the home and the tour, with no edge. Unlit (the same navy by day and by night), vertex alpha, no texture.
+ */
+export function buildPlate(radius: number, y: number): THREE.Mesh {
+  const geo = new THREE.RingGeometry(0, radius, 64, 8);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const c = new THREE.Color(PLATE_COLOR);
+  const col = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) col.set([c.r, c.g, c.b, plateAlpha(Math.hypot(pos.getX(i), pos.getZ(i)), radius)], i * 4);
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const plate = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+  plate.position.y = y;
+  plate.renderOrder = -2;
+  return plate;
+}
+
+/** The building's ground grid round its footprint (`BUILDING_GRID`). */
+export function buildBuildingGrid(f: Footprint, y: number): THREE.LineSegments {
+  const g = BUILDING_GRID;
+  return gridLines(gridSegments(f, y, g.reach, g.cell, g.major, g.strength), 'building-grid');
 }
 
 // ---------- the ring under the whole home (docs/TOUR.md "Whole home") ----------

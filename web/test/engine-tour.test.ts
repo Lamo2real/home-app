@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { BP, gridFade, gridSegments, GRID_REACH, isBlueprint, ringProfile } from '../src/engine/blueprint';
+import { BP, BUILDING_GRID, gridFade, gridSegments, GRID_REACH, isBlueprint, PLATE_COLOR, plateAlpha, ringProfile } from '../src/engine/blueprint';
 import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
 import { DEMO_BUILDING } from '../src/providers/demo';
@@ -90,11 +90,11 @@ afterEach(() => {
 
 const layout = demo as unknown as HomeLayout;
 
-async function house(l: HomeLayout = layout, startView?: 'home' | 'building') {
+async function house(l: HomeLayout = layout, startView?: 'home' | 'building', grid?: boolean) {
   const el = document.createElement('div');
   Object.defineProperty(el, 'clientWidth', { value: W });
   Object.defineProperty(el, 'clientHeight', { value: H });
-  const h = await createHouse(el, { layout: l, timeOfDay: 'night', startView });
+  const h = await createHouse(el, { layout: l, timeOfDay: 'night', startView, grid });
   settle();
   const events: TourEvent[] = [];
   h.on('tour', (e) => events.push(e));
@@ -151,6 +151,38 @@ describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole
     expect(at(5, 4)).toBeGreaterThan(at(3, 4) * 1.5);
     expect(at(10 + GRID_REACH, 4)).toBe(0);
     expect(at(10 + 6, 4)).toBeLessThan(at(10, 4));
+  });
+
+  it('the building grid: 5 m cells and a major line every 25 m, fainter, out to 45 m', () => {
+    const g = BUILDING_GRID;
+    const { positions, colors } = gridSegments(home, 0, g.reach, g.cell, g.major, g.strength);
+    for (let i = 0; i < positions.length; i += 3) {
+      expect(positions[i]! % 5).toBeCloseTo(0);
+      expect(positions[i + 2]! % 5).toBeCloseTo(0);
+    }
+    const at = (x: number, z: number) => {
+      for (let i = 0; i < positions.length; i += 3) if (positions[i] === x && positions[i + 2] === z) return colors[(i / 3) * 4 + 3]!;
+      return 0;
+    };
+    const fine = gridSegments(home, 0);
+    const fineAt = (x: number, z: number) => {
+      for (let i = 0; i < fine.positions.length; i += 3) if (fine.positions[i] === x && fine.positions[i + 2] === z) return fine.colors[(i / 3) * 4 + 3]!;
+      return 0;
+    };
+    expect(at(0, 5)).toBeGreaterThan(at(5, 5) * 1.5); // x = 0 is a 25 m line, x = 5 is not
+    expect(at(5, 5)).toBeCloseTo(fineAt(3, 4) * g.strength); // under the home, the minor line at 70 %
+    expect(at(10 + g.reach, 5)).toBe(0);
+    // Far fewer pieces than 1 m cells would need over that reach.
+    expect(positions.length / 6).toBeLessThan(2000);
+  });
+
+  it('the building stands on a navy plate whose rim fades away', () => {
+    expect(PLATE_COLOR).toBe('#0a1120');
+    expect(plateAlpha(0, 80)).toBe(1);
+    expect(plateAlpha(0.55 * 80, 80)).toBe(1);
+    expect(plateAlpha(0.775 * 80, 80)).toBeCloseTo(0.5);
+    expect(plateAlpha(80, 80)).toBe(0);
+    for (let r = 0; r < 80; r += 4) expect(plateAlpha(r + 4, 80)).toBeLessThanOrEqual(plateAlpha(r, 80));
   });
 
   it('the ring is a soft band at its radius, no hard edge', () => {
@@ -399,6 +431,47 @@ describe('house.tour (CONTRACT v1.17)', () => {
     expect(allReal(floor('living'))).toBe(true);
     expect(allBlueprint(floor('kitchen'))).toBe(true);
     h.tour.end();
+    h.dispose();
+  });
+});
+
+describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.17)', () => {
+  const grid = () => scene().getObjectByName('ground-grid')!;
+
+  it('shows under the home by default, hides while walking and comes back after', async () => {
+    const { h } = await house(layout, 'home');
+    expect(grid().visible).toBe(true);
+    expect(h.walk('living')).toBe(true);
+    settle();
+    expect(grid().visible).toBe(false);
+    h.leaveWalk();
+    settle();
+    expect(grid().visible).toBe(true);
+    h.dispose();
+  });
+
+  it('grid: false leaves it off on Home, but the tour still has it', async () => {
+    const { h } = await house(layout, 'home', false);
+    expect(grid().visible).toBe(false);
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    expect(grid().visible).toBe(true);
+    h.tour.end();
+    settle();
+    expect(grid().visible).toBe(false);
+    h.dispose();
+  });
+
+  it('the building view: the home grid fades out, the building has its navy plate and its own grid', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'building');
+    expect(grid().visible).toBe(false);
+    const b = scene().getObjectByName('building')!;
+    const plate = b.getObjectByName('ground') as THREE.Mesh;
+    const mat = plate.material as THREE.MeshBasicMaterial;
+    expect(mat.isMeshBasicMaterial).toBe(true);
+    expect(mat.depthWrite).toBe(false);
+    expect(plate.renderOrder).toBeLessThan(0);
+    expect(b.getObjectByName('building-grid')).toBeTruthy();
     h.dispose();
   });
 });

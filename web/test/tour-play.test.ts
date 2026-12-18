@@ -191,8 +191,8 @@ describe('layout', () => {
     expect(isWide(390, 844)).toBe(false);
   });
   it('sizes the HUD and card per drawing UI-TOUR-001', () => {
-    expect(wideSizes(1512)).toEqual({ gutter: 56, hud: 360, card: 360, chart: 320 });
-    expect(wideSizes(1728)).toMatchObject({ card: 400, chart: 360 });
+    expect(wideSizes(1512)).toEqual({ gutter: 56, hud: 360, card: 360, chart: 318 }); // inside 20 px padding and the 1 px line
+    expect(wideSizes(1728)).toMatchObject({ card: 400, chart: 358 });
     expect(wideSizes(1200)).toMatchObject({ gutter: 32, card: 320 });
   });
   it("the phone's dock fits the card or the two-column legend", () => {

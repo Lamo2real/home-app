@@ -114,7 +114,9 @@ Keeping things in step:
   inside it as a glowing block. The floor heights are counted from your home's floor slab, so the home inside
   never moves.
 - **Ground:** the photo, 3 to 5 tiles across (zoom 18 on a fast device, 17 on the low quality path), at most 25
-  tiles, on a plain disc that reaches past it. Without a photo (demo, offline, tiles failed) the disc alone.
+  tiles, on a navy disc that reaches past it, its rim fading into the page, with a faint 5 m grid round the
+  building (docs/TOUR.md "How the pages take it on"). Without a photo (demo, offline, tiles failed) the navy and
+  the grid alone.
 - **Cheap:** a dozen draw calls, no shadows from the building, the same render on demand. The building is built
   from the layout when the engine starts, so it is in the first frame; the photo arrives after and never holds a
   frame up. The low quality path uses the smaller photo and no anisotropic filtering.

@@ -8,7 +8,7 @@ import demoLayout from '../src/engine/demo-layout.json';
 import { DEMO_SITE, DemoProvider } from '../src/providers/demo';
 import {
   cardFor, cardKindFor, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
-  homeRows, lampShown, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
+  homeRows, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
   roomMarks, roomRows, roomWalls, spokenStep, stepCount, stepCounter, stepLabel, SUN_CURVE_SAMPLES, sunCurve, sunNow, tourFacts,
   tourRooms, tourSteps, usableSite, WALL_MIN_RUN, type RoomFacts,
 } from '../src/lib/tour';
@@ -59,6 +59,30 @@ describe('room accents', () => {
       expect(contrast(a, t['--bg']!)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(a, t['--bg-raised']!)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe('layoutRoomAccents (the room tags on Home)', () => {
+  it('a tour room takes its step colour; a room with no shape follows after them', () => {
+    const layout = {
+      ...(demoLayout as unknown as HomeLayout),
+      rooms: [
+        { id: 'a', name: 'A', archetype: 'living_room', polygon: [[0, 0], [2, 0], [2, 2]] },
+        { id: 'flat', name: 'Flat', archetype: 'other', polygon: [] },
+        { id: 'b', name: 'B', archetype: 'bedroom', polygon: [[0, 0], [2, 0], [2, 2], [0, 2]] },
+      ],
+    } as unknown as HomeLayout;
+    const m = layoutRoomAccents(layout);
+    expect(m.get('a')).toBe(ROOM_ACCENTS[0]);
+    expect(m.get('b')).toBe(ROOM_ACCENTS[1]);
+    expect(m.get('flat')).toBe(ROOM_ACCENTS[2]);
+    expect(layoutRoomAccents(null).size).toBe(0);
+  });
+
+  it('the demo home: the same colours as the tour legend', () => {
+    const layout = demoLayout as unknown as HomeLayout;
+    const m = layoutRoomAccents(layout);
+    tourRooms(layout).forEach((r, i) => expect(m.get(r.id)).toBe(roomAccent(i)));
   });
 });
 

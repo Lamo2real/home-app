@@ -52,6 +52,19 @@ export function tourRooms(layout: HomeLayout | null | undefined): LayoutRoom[] {
   return (layout?.rooms ?? []).filter((r) => (r.polygon?.length ?? 0) >= 3);
 }
 
+/**
+ * The accent of every room on the plan, keyed by layout room id, for the room tags on Home (docs/TOUR.md "How the
+ * pages take it on"): a tour room has its step's colour; a room with no shape follows, after the tour rooms.
+ */
+export function layoutRoomAccents(layout: HomeLayout | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  const rooms = layout?.rooms ?? [];
+  tourRooms(layout).forEach((r, i) => out.set(r.id, roomAccent(i)));
+  let next = out.size;
+  for (const r of rooms) if (!out.has(r.id)) out.set(r.id, roomAccent(next++));
+  return out;
+}
+
 /** How one Hue room is marked across the app: its accent and its 1-based index. */
 export interface RoomMark { accent: string; index: number }
 
