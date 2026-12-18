@@ -279,6 +279,28 @@ says (picking a thing passes the first, using the bar passes the second) or taps
 as seen on this device (`lumen.plan.hints`). Nothing shows while a tool is on, something is being drawn,
 or the plan is empty (the empty plan has its own card). Browser tests start with every tip seen.
 
+## Layers, lock and groups
+
+`lib/arrange.ts`, CONTRACT v1.19.
+
+- **Lock one thing.** Pick it and tap **Lock** in the panel (or More → Lock it, or the L key). A small
+  padlock shows on the plan. A locked thing can still be picked and copied, but it has no handles, a drag
+  on it moves the plan instead, the arrows and Delete do nothing (with the error sound), and its fields
+  in the panel are greyed out under "Locked, so it cannot be moved, changed or deleted." The bar shows
+  only **Unlock** and More. A door or window locks with its wall. Many picked: Lock them / Unlock them,
+  and Line up, Space evenly and Delete leave the locked ones where they are.
+- **Groups.** Pick two or more pieces of furniture or lamps and tap **Group** (⌘G). From then on a tap on
+  any of them picks the whole group, and a drag moves it all. **Ungroup** (⇧⌘G) takes the group apart.
+  In the panel's "N things picked" a chip still picks just one. Groups are kept in the layout
+  (`group` on furniture and lamps); a group of one is no group.
+- **To the front, to the back.** Furniture is drawn in list order and so are lamps: **Front** draws the
+  picked ones over the rest of their kind, **Back** under. Rugs stay under all furniture, and lamps over
+  furniture.
+- **Show and lock** (the panel with nothing picked): one row each for Rooms, Walls, Doors and windows,
+  Furniture and Lamps, with an eye to hide or show it and a padlock to lock the whole kind. Hidden kinds
+  are not drawn; a locked kind is drawn but a tap goes through it to what is under it, and Pick
+  everything leaves it out. This is a choice on this device (`lumen.plan.layers`), not part of the home.
+
 ## Draw.io and beyond: the gap table (audit 2026-12-18)
 
 The owner asked for "every feature that Draw.io has ... and even more", and "stupid user friendly ...
@@ -302,10 +324,10 @@ order below; the table is updated as each one ships.
 | Editing | Multi-level undo / redo, history | 200 steps, one drag = one step | Have | — |
 | Arranging | Align left / centre / right / top / middle / bottom | "Line these up" | Have | 1 |
 | Arranging | Distribute horizontally / vertically | "Space these evenly" | Have | 1 |
-| Arranging | Group / ungroup | none | Gap | 3 |
-| Arranging | Lock | none | Gap | 3 |
-| Arranging | Z-order (to front / back) | fixed by kind: rugs, furniture, lamps; overlap picking by "tap again" | Part | 3 (within furniture) |
-| Arranging | Layers with show / hide / lock | none (walls, rooms, doors and windows, furniture, lamps are always shown) | Gap | 3 |
+| Arranging | Group / ungroup | furniture and lamps; a tap picks the group, a drag moves it (⌘G, ⇧⌘G) | Have | 3 |
+| Arranging | Lock | any one thing, or many (L); a padlock on the plan; no handles, no moving, no delete | Have | 3 |
+| Arranging | Z-order (to front / back) | To the front / To the back within furniture and within lamps; kinds stay in order (rugs, furniture, lamps) | Have | 3 |
+| Arranging | Layers with show / hide / lock | "Show and lock" in the panel: rooms, walls, doors and windows, furniture, lamps; kept on this device | Have | 3 |
 | Walls | Connectors that stay joined when one end moves | wall ends joined at a point move together; a dragged wall carries its joints | Have | — |
 | Walls | Corner and T joins | corners join by end snapping (15 cm); a T is drawn but a wall end on the middle of another wall is not kept on it | Part | 4 |
 | Walls | Split a wall, merge two walls in a line | none | Gap | 4 |
@@ -341,7 +363,7 @@ order below; the table is updated as each one ships.
    copy, cut and paste many; "Line these up" and "Space these evenly".
 2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`), first-use tips,
    room names typed on the plan. (Lamps turn with Turn and R; a lamp rotate handle moves to step 6.)
-3. Layers (show, hide, lock), lock one thing, group and ungroup, to front / to back.
+3. Layers (show, hide, lock), lock one thing, group and ungroup, to front / to back — shipped.
 4. Walls: split, merge, T joins that stay, walls into a room, wall gap and overlap hints, doors and
    windows snap to a wall's centre, measuring tape, rulers, minimap.
 5. The library: search, drag onto the plan, room templates, repeat N, mirror, copy the look, smart lamp spots.

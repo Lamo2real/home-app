@@ -6,11 +6,13 @@
 import type { HomeLayout } from '../../../shared/contract';
 import type { ElementRef } from './layout-edit';
 import type { AlignMode } from './multi';
+import { canGroup, canReorder, inAnyGroup, isLocked } from './arrange';
 
 export type ActionId =
   | 'turn' | 'rename' | 'duplicate' | 'delete' | 'copy' | 'cut' | 'paste' | 'similar' | 'pick-more'
   | 'line-up' | `align-${AlignMode}` | 'spread-x' | 'spread-y'
-  | 'select-all' | 'fit' | 'keys' | 'more';
+  | 'select-all' | 'fit' | 'keys' | 'more'
+  | 'lock' | 'unlock' | 'group' | 'ungroup' | 'front' | 'back';
 
 export interface PlanAction {
   id: ActionId;
@@ -54,6 +56,9 @@ export function quarterTurn(degrees: number | undefined): number {
  */
 export function barActions(l: HomeLayout, sel: ElementRef | null, group: ElementRef[]): PlanAction[] {
   const more: PlanAction = { id: 'more', label: 'More' };
+  const picked = group.length > 1 ? group : sel ? [sel] : [];
+  // All locked: the one thing to do is unlock (More has the rest).
+  if (picked.length && picked.every((r) => isLocked(l, r))) return [{ id: 'unlock', label: 'Unlock' }, more];
   if (group.length > 1) {
     return [
       { id: 'line-up', label: 'Line up' },
@@ -91,6 +96,14 @@ export function menuRows(l: HomeLayout, sel: ElementRef | null, group: ElementRe
   const rows: MenuRow[] = [];
   const many = group.length > 1;
   const paste: PlanAction = { id: 'paste', label: 'Paste', keys: '⌘V', disabled: !canPaste };
+  const picked = many ? group : sel ? [sel] : [];
+  const locked = picked.some((r) => isLocked(l, r));
+  /** Lock, groups and order: the rows that change how things are kept, not where they are. */
+  const keep: MenuRow[] = [];
+  if (picked.length) keep.push(locked ? { id: 'unlock', label: many ? 'Unlock them' : 'Unlock' } : { id: 'lock', label: many ? 'Lock them' : 'Lock it', keys: 'L' });
+  if (many && canGroup(group)) keep.push({ id: 'group', label: 'Group these', keys: '⌘G' });
+  if (inAnyGroup(l, picked)) keep.push({ id: 'ungroup', label: 'Ungroup', keys: '⇧⌘G' });
+  if (canReorder(picked)) keep.push({ id: 'front', label: 'To the front' }, { id: 'back', label: 'To the back' });
   if (many) {
     rows.push(...arrangeRows(group.length), { sep: true });
     rows.push(
@@ -98,6 +111,8 @@ export function menuRows(l: HomeLayout, sel: ElementRef | null, group: ElementRe
       { id: 'copy', label: 'Copy to paste later', keys: '⌘C' },
       { id: 'cut', label: 'Cut to paste later', keys: '⌘X' },
       paste,
+      { sep: true },
+      ...keep,
       { sep: true },
       { id: 'delete', label: `Delete these ${group.length}`, keys: '⌫', danger: true },
     );
@@ -109,7 +124,8 @@ export function menuRows(l: HomeLayout, sel: ElementRef | null, group: ElementRe
     rows.push(paste, { sep: true });
     if (sel.type !== 'opening') rows.push({ id: 'similar', label: 'Pick all like this' });
     rows.push({ id: 'pick-more', label: 'Pick more', keys: '⇧ click' }, { sep: true });
-    rows.push({ id: 'delete', label: 'Delete', keys: '⌫', danger: true });
+    rows.push(...keep, { sep: true });
+    rows.push({ id: 'delete', label: 'Delete', keys: '⌫', danger: true, disabled: locked });
   } else {
     rows.push(paste, { id: 'select-all', label: 'Pick everything', keys: '⌘A' }, { id: 'fit', label: 'Show the whole plan' });
   }
@@ -140,6 +156,9 @@ export const SHORTCUTS: { title: string; rows: { keys: string[]; does: string }[
       { keys: ['⌘', 'X'], does: 'Cut, to paste later.' },
       { keys: ['⌘', 'V'], does: 'Paste.' },
       { keys: ['⌫'], does: 'Delete.' },
+      { keys: ['L'], does: 'Lock it, so it cannot be moved or deleted. L again unlocks it.' },
+      { keys: ['⌘', 'G'], does: 'Group what is picked, so it moves together.' },
+      { keys: ['⌘', '⇧', 'G'], does: 'Ungroup.' },
       { keys: ['⌘', 'Z'], does: 'Undo.' },
       { keys: ['⌘', '⇧', 'Z'], does: 'Redo.' },
     ],

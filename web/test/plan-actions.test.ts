@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
+import { groupThese, setLocked } from '../src/lib/arrange';
 import { arrangeRows, barActions, canTurn, menuRows, placeBar, quarterTurn, SHORTCUTS, type MenuRow, type PlanAction } from '../src/lib/plan-actions';
 
 const L = demo as unknown as HomeLayout;
@@ -55,6 +56,24 @@ describe('the menu', () => {
     const two = arrangeRows(2).filter((r): r is PlanAction => 'id' in r);
     expect(two.find((r) => r.id === 'spread-x')!.disabled).toBe(true);
     expect(two.find((r) => r.id === 'align-left')!.disabled).toBe(false);
+  });
+});
+
+describe('lock, groups and order', () => {
+  it('a locked thing offers Unlock and More only; its menu has Unlock and no Delete', () => {
+    const l = setLocked(L, [chair], true);
+    expect(ids(barActions(l, chair, []))).toEqual(['unlock', 'more']);
+    const rows = menuRows(l, chair, [], false);
+    expect(ids(rows)).toContain('unlock');
+    expect((rows.find((r): r is PlanAction => 'id' in r && r.id === 'delete'))!.disabled).toBe(true);
+  });
+  it('many: lock them, group these, to the front and back; ungroup once grouped', () => {
+    const two = [chair, strip];
+    const got = ids(menuRows(L, null, two, false));
+    for (const id of ['lock', 'group', 'front', 'back']) expect(got).toContain(id);
+    expect(got).not.toContain('ungroup');
+    expect(ids(menuRows(groupThese(L, two, 'g'), null, two, false))).toContain('ungroup');
+    expect(ids(menuRows(L, null, [{ type: 'wall', index: 0 }, { type: 'wall', index: 1 }], false))).not.toContain('group');
   });
 });
 

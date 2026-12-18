@@ -2,7 +2,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, CopyPlus,
 } from 'lucide-react';
-import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Mountain, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, BringToFront, Camera, ChevronDown, ChevronUp, Copy, Eraser, Eye, EyeOff, Group as GroupIcon, Home as HomeIcon, Images, Lightbulb, Lock, LockOpen, Mountain, Plus, SendToBack, Trash2, Ungroup, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
@@ -22,6 +22,8 @@ import { importApiFor } from '../../lib/layoutImport';
 import { refreshWindowViews, useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
 import { refKey, type AlignMode } from '../../lib/multi';
+import { canGroup, canReorder, inAnyGroup, isLocked, LAYERS, toggleLayer, type LayerView } from '../../lib/arrange';
+import type { ActionId } from '../../lib/plan-actions';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { OwnPlanControls } from '../import/OwnPlanControls';
@@ -73,7 +75,61 @@ type Props = {
   picking?: boolean;
   /** Opens the sheet of every key (also the ? key). */
   onShowKeys?: () => void;
+  /** Lock, group and order (docs/LAYOUT-EDITOR.md "Layers, lock and groups"): the same actions as the bar's. */
+  onAction?: (id: ActionId) => void;
+  /** Which kinds of thing are hidden or locked on this device, and how to change that. */
+  layers?: LayerView;
+  onLayers?: (v: LayerView) => void;
 };
+
+/** Lock it, group these, to the front or back: big buttons with words. */
+function KeepRow(p: Props & { refs: ElementRef[] }) {
+  const { layout, refs, onAction } = p;
+  if (!onAction || !refs.length) return null;
+  const locked = refs.some((r) => isLocked(layout, r));
+  const many = refs.length > 1;
+  return (
+    <div className="plan-arrange plan-keep" role="group" aria-label="Keep it">
+      {locked
+        ? <button className="plan-arrange-btn" onClick={() => onAction('unlock')}><LockOpen size={20} aria-hidden="true" /><span>Unlock</span></button>
+        : <button className="plan-arrange-btn" onClick={() => onAction('lock')} aria-label={many ? 'Lock them' : 'Lock it'}><Lock size={20} aria-hidden="true" /><span>Lock</span></button>}
+      {many && canGroup(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('group')} aria-label="Group these"><GroupIcon size={20} aria-hidden="true" /><span>Group</span></button>}
+      {inAnyGroup(layout, refs) && <button className="plan-arrange-btn" onClick={() => onAction('ungroup')}><Ungroup size={20} aria-hidden="true" /><span>Ungroup</span></button>}
+      {canReorder(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('front')} aria-label="To the front"><BringToFront size={20} aria-hidden="true" /><span>Front</span></button>}
+      {canReorder(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('back')} aria-label="To the back"><SendToBack size={20} aria-hidden="true" /><span>Back</span></button>}
+    </div>
+  );
+}
+
+/** Show or hide each kind of thing, and lock a whole kind so a tap goes past it. */
+function LayerRows(p: Props) {
+  const v = p.layers, set = p.onLayers;
+  if (!v || !set) return null;
+  return (
+    <section className="plan-group plan-layers" aria-labelledby="plan-layers-h">
+      <h3 className="plan-group-title" id="plan-layers-h">Show and lock</h3>
+      <ul className="plan-layer-list">
+        {LAYERS.map(({ id, label }) => {
+          const hidden = v.hidden.includes(id), locked = v.locked.includes(id);
+          return (
+            <li key={id} className="plan-layer" data-layer={id} data-hidden={hidden || undefined}>
+              <span className="plan-layer-name">{label}</span>
+              <button className="plan-icon-btn" aria-pressed={!hidden} aria-label={hidden ? `Show ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`}
+                title={hidden ? 'Show' : 'Hide'} onClick={() => set(toggleLayer(v, id, 'hidden'))}>
+                {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              <button className="plan-icon-btn" aria-pressed={locked} aria-label={locked ? `Unlock ${label.toLowerCase()}` : `Lock ${label.toLowerCase()}`}
+                title={locked ? 'Unlock' : 'Lock'} onClick={() => set(toggleLayer(v, id, 'locked'))}>
+                {locked ? <Lock size={18} /> : <LockOpen size={18} />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="field-help">Hidden things are not drawn. Locked ones can be seen, but a tap goes past them.</p>
+    </section>
+  );
+}
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
 const useCommit = (store: Store) =>
@@ -134,6 +190,7 @@ export function PlanPanel(p: Props) {
   const canDuplicate = sel?.type === 'furniture' || sel?.type === 'fixture';
   const selWarnings = sel ? p.warnings.filter((w) => sameRef(w.ref, sel)) : [];
   const others = sel && p.alsoHere.some((r) => sameRef(r, sel)) ? p.alsoHere.filter((r) => !sameRef(r, sel)) : [];
+  const selLocked = !!sel && isLocked(layout, sel);
 
   let body: ReactNode;
   if (many) body = <GroupInspector {...p} group={group} />;
@@ -157,11 +214,15 @@ export function PlanPanel(p: Props) {
           </div>
         )}
         {selWarnings.map((w, i) => <p key={i} className="notice warn plan-warn"><AlertTriangle size={16} /><span>{w.message}</span></p>)}
-        {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
-        {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
-        {sel.type === 'room' && <RoomInspector {...p} id={sel.id} />}
-        {sel.type === 'furniture' && <FurnitureInspector {...p} id={sel.id} />}
-        {sel.type === 'fixture' && <FixtureInspector {...p} id={sel.id} />}
+        {selLocked && <p className="notice plan-locked-note"><Lock size={16} /><span>Locked, so it cannot be moved, changed or deleted. Tap Unlock to change it.</span></p>}
+        <KeepRow {...p} refs={[sel]} />
+        <fieldset className="plan-lockable" disabled={selLocked}>
+          {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
+          {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
+          {sel.type === 'room' && <RoomInspector {...p} id={sel.id} />}
+          {sel.type === 'furniture' && <FurnitureInspector {...p} id={sel.id} />}
+          {sel.type === 'fixture' && <FixtureInspector {...p} id={sel.id} />}
+        </fieldset>
       </>
     );
   } else if (tool === 'furniture') body = <FurniturePicker {...p} />;
@@ -213,9 +274,11 @@ export function PlanPanel(p: Props) {
                 <Copy size={18} />
               </button>
             )}
-            <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
-              <Trash2 size={18} />
-            </button>
+            {!selLocked && (
+              <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
+                <Trash2 size={18} />
+              </button>
+            )}
             <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
           </div>
         ) : (
@@ -266,6 +329,7 @@ function GroupInspector(p: Props & { group: ElementRef[] }) {
         <button className="plan-arrange-btn" onClick={() => p.onSpread?.('y')} disabled={room < 3} aria-label="Space them evenly up and down"><AlignVerticalSpaceAround size={20} aria-hidden="true" /><span>Up and down</span></button>
       </div>
       {room < 3 && <p className="field-help">Pick 3 or more to space them evenly.</p>}
+      <KeepRow {...p} refs={group} />
       <div className="plan-actions">
         <button className="btn" onClick={p.onCopy}><ClipboardCopy size={16} /> Copy</button>
         <button className="btn" onClick={p.onDuplicate}><CopyPlus size={16} /> Duplicate</button>
@@ -949,6 +1013,7 @@ function Overview(p: Props) {
           <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={16} /> Restore the sample home</button>
         </div>
       </section>
+      <LayerRows {...p} />
       {!touch && <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">
         <h3 className="plan-group-title">Keys</h3>
         <dl>

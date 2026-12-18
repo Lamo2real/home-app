@@ -10,7 +10,8 @@ import {
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
-import { boundsOf, refKey, refsInBox, toggleRef, translateMany, unionBounds } from '../../lib/multi';
+import { boundsOf, refKey, refsInBox, translateMany, unionBounds } from '../../lib/multi';
+import { ALL_SHOWN, changeable, groupOf, isLocked, layerOf, lockedRefs, pickable, withGroups, type LayerId, type LayerView } from '../../lib/arrange';
 import { arrangeRows, barActions, menuRows, placeBar, type ActionId } from '../../lib/plan-actions';
 import { PlanMenu, SelectionBar } from './SelectionBar';
 import { playSound } from '../../lib/sound';
@@ -131,6 +132,8 @@ type Props = {
   canPaste?: boolean;
   /** Changes when something over the plan opens or closes (the phone's sheet): what covers the plan is measured again. */
   coverKey?: string;
+  /** Which kinds of thing are hidden or locked on this device (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+  layers?: LayerView;
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
   children?: ReactNode;
@@ -170,6 +173,19 @@ function constrain(from: Point, p: Point, step: number): Point {
   const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
   const l = step > 0 ? snap(len, step) : Math.round(len * 100) / 100;
   return [from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l];
+}
+
+/** The thing a hit belongs to: a handle's owner, or the thing itself. */
+function ownerOf(h: Hit): ElementRef {
+  switch (h.kind) {
+    case 'element': return h.ref;
+    case 'end': case 'wlen': return { type: 'wall', index: h.wall };
+    case 'oend': return { type: 'opening', wall: h.wall, index: h.index };
+    case 'fend': return { type: 'fixture', id: h.id };
+    case 'vertex': case 'edge': return { type: 'room', id: h.room };
+    case 'mid': return { type: 'room', id: h.room };
+    case 'rotate': case 'fside': return { type: 'furniture', id: h.id };
+  }
 }
 
 const readHit = (target: EventTarget | null): Hit | null => {
@@ -266,6 +282,8 @@ export function PlanCanvas(p: Props) {
   const lastTap = useRef<Point | null>(null);
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
+  const layers = p.layers ?? ALL_SHOWN;
+  const lockedNote = () => refuse(`It is locked. Tap Unlock to change it.`);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const low = useMemo(lowEnd, []);
 
@@ -438,10 +456,14 @@ export function PlanCanvas(p: Props) {
           const ref = g.hit?.kind === 'element' ? g.hit.ref : g.hit ? g.stack[0] : undefined;
           if (!ref) { if (!p.many) { p.onSelect(null); p.onAlsoHere?.([]); } return; }
           const base = group.length ? group : selection ? [selection] : [];
-          p.onGroup(toggleRef(base, ref));
+          // A thing in a group comes and goes with the rest of its group.
+          const all = groupOf(l, ref);
+          const had = base.some((b) => sameRef(b, ref));
+          p.onGroup(had ? base.filter((b) => !all.some((r) => sameRef(r, b))) : [...base, ...all.filter((r) => !base.some((b) => sameRef(b, r)))]);
           return;
         }
         if (!g.hit) { p.onSelect(null); p.onAlsoHere?.([]); return; }
+        if (g.hit.kind !== 'element' && isLocked(l, ownerOf(g.hit))) { lockedNote(); return; }
         if (g.hit.kind === 'mid') { setHint('Drag the + to add a corner there.'); return; }
         if (g.hit.kind === 'edge') { setEditing({ kind: 'edge', room: g.hit.room, edge: g.hit.edge, at: [g.sx, g.sy] }); return; }
         if (g.hit.kind === 'wlen') { setEditing({ kind: 'wall', wall: g.hit.wall, at: [g.sx, g.sy] }); return; }
@@ -555,9 +577,23 @@ export function PlanCanvas(p: Props) {
     if (tool === 'select' && onFloor && (!g.touch || p.many) && p.onGroup) return { type: 'box', id: g.id, start: g.plan, add: g.shift || g.meta };
     // Pressing one of many picked things moves them all.
     if (tool === 'select' && g.hit?.kind === 'element' && group.length > 1 && inGroup(g.hit.ref)) {
-      return { type: 'moveMany', id: g.id, key, refs: group, sx: g.sx, sy: g.sy, applied: [0, 0] };
+      const refs = changeable(l, group, layers);
+      if (!refs.length) { lockedNote(); return pan; }
+      return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
     }
     if (tool !== 'select' || !g.hit) return pan;
+    // A locked thing stays where it is: the drag moves the plan instead.
+    if (isLocked(l, ownerOf(g.hit))) { if (g.wasSelected) lockedNote(); return pan; }
+    // One of a group moves the whole group.
+    if (g.hit.kind === 'element') {
+      const mates = groupOf(l, g.hit.ref);
+      if (mates.length > 1) {
+        const refs = changeable(l, mates, layers);
+        if (!refs.length) return pan;
+        p.onGroup?.(mates);
+        return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
+      }
+    }
     const h = g.hit;
     switch (h.kind) {
       case 'end': {
@@ -925,7 +961,8 @@ export function PlanCanvas(p: Props) {
       setPickBox(null);
       if (cancelled) return;
       const end = toPlan(view, ...localOf(e));
-      const found = refsInBox(store.get().layout, [g.start[0], g.start[1], end[0], end[1]], { rooms: true });
+      const lay = store.get().layout;
+      const found = withGroups(lay, refsInBox(lay, [g.start[0], g.start[1], end[0], end[1]], { rooms: true }).filter((r) => pickable(layers, r)));
       const base = g.add ? (group.length ? group : selection ? [selection] : []) : [];
       const list = [...base, ...found.filter((r) => !base.some((b) => sameRef(b, r)))];
       p.onGroup?.(list);
@@ -1325,6 +1362,21 @@ export function PlanCanvas(p: Props) {
   });
 
   // ----- selection overlay and handles -----
+  const shown = (id: LayerId) => !layers.hidden.includes(id);
+  const off = (id: LayerId) => (layers.locked.includes(id) ? 'none' : undefined);
+  // A small padlock on each locked thing that is shown.
+  const lockMarks = lockedRefs(layout).filter((r) => shown(layerOf(r))).map((r) => {
+    const b = boundsOf(layout, r);
+    if (!b) return null;
+    const q = S([b[2], b[1]]);
+    return (
+      <g key={refKey(r)} className="pl-lock" transform={`translate(${q[0] + 2} ${q[1] - 2})`} data-ref={refKey(r)}>
+        <rect x={-7} y={-9} width={14} height={11} rx={2.5} /><path d="M-4 -9 v-3 a4 4 0 0 1 8 0 v3" />
+      </g>
+    );
+  });
+  // A locked thing shows that it is picked, but none of its handles.
+  const selLocked = !!selection && !group.length && isLocked(layout, selection);
   const overlay: ReactNode[] = [];
   if (sel?.type === 'wall' && layout.walls[sel.index]) {
     const w = layout.walls[sel.index]!;
@@ -1703,21 +1755,22 @@ export function PlanCanvas(p: Props) {
         {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
         {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
-        <g>{roomNodes}</g>
-        <g filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>
-        <LightLayer layout={layout} view={view} low={low} />
-        <g>{wallNodes}</g>
-        <g>{dimHits}</g>
-        <g>{openingNodes}</g>
-        <FrontDoorMarks layout={layout} view={view} size={size} />
-        {!low && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
-        <g className="pl-furniture">{furnitureNodes}</g>
-        <g pointerEvents="none">{roomLabels}</g>
-        <g className="pl-lamps">{fixtureNodes}</g>
+        {shown('rooms') && <g data-layer="rooms" pointerEvents={off('rooms')}>{roomNodes}</g>}
+        {shown('furniture') && <g data-layer="furniture" pointerEvents={off('furniture')} filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>}
+        {shown('lamps') && <LightLayer layout={layout} view={view} low={low} />}
+        {shown('walls') && <g data-layer="walls" pointerEvents={off('walls')}>{wallNodes}</g>}
+        {shown('walls') && <g pointerEvents={off('walls')}>{dimHits}</g>}
+        {shown('openings') && <g data-layer="openings" pointerEvents={off('openings')}>{openingNodes}</g>}
+        {shown('openings') && <FrontDoorMarks layout={layout} view={view} size={size} />}
+        {!low && shown('furniture') && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
+        {shown('furniture') && <g className="pl-furniture" data-layer="furniture" pointerEvents={off('furniture')}>{furnitureNodes}</g>}
+        {shown('rooms') && <g pointerEvents="none">{roomLabels}</g>}
+        {shown('lamps') && <g className="pl-lamps" data-layer="lamps" pointerEvents={off('lamps')}>{fixtureNodes}</g>}
+        <g pointerEvents="none">{lockMarks}</g>
         <g pointerEvents="none">{dimNodes}</g>
         <g pointerEvents="none">{guides}</g>
         <g pointerEvents="none">{preview}</g>
-        <g>{overlay}</g>
+        <g className="pl-overlay" data-locked={selLocked || undefined}>{overlay}</g>
       </svg>
       <div className="plan-scale" aria-hidden="true">
         <span className="plan-scale-bar" style={{ width: bar.m * s }} />

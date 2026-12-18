@@ -17,6 +17,7 @@ import {
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
 import { canTurn, quarterTurn, type ActionId } from '../lib/plan-actions';
+import { changeable, groupOf, groupThese, isLocked, loadLayers, pickable, reorder, saveLayers, setLocked, ungroup, type LayerView } from '../lib/arrange';
 import { KeysSheet } from './plan/SelectionBar';
 import { hintText, loadSeen, markPassed, nextHint, saveSeen, type HintId } from '../lib/first-hints';
 import { useApp, useAppStore } from './context';
@@ -263,7 +264,6 @@ export function PlanPage() {
     return () => { for (const type of ['click', 'mousedown', 'mouseup'] as const) document.removeEventListener(type, swallow, true); };
   }, []);
 
-  const select = useCallback((ref: ElementRef | null) => { setGroupState([]); store.setPlanSelection(ref); }, [store]);
   /** Picks many: one becomes the usual selection, none clears it. */
   const pickGroup = useCallback((refs: ElementRef[]) => {
     const list = cleanRefs(store.get().layout, refs);
@@ -272,6 +272,22 @@ export function PlanPage() {
     setGroupState(list);
     setAlsoHere([]);
   }, [store]);
+  /** Picks one thing, or the whole group it is in (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+  const select = useCallback((ref: ElementRef | null) => {
+    const g = ref ? groupOf(store.get().layout, ref) : [];
+    if (g.length > 1) { pickGroup(g); return; }
+    setGroupState([]);
+    store.setPlanSelection(ref);
+  }, [store, pickGroup]);
+  /** Picks just this one, even when it is in a group (the chips in the panel). */
+  const selectOne = useCallback((ref: ElementRef | null) => { setGroupState([]); store.setPlanSelection(ref); }, [store]);
+  // Layers on this device: hidden ones are not drawn, locked ones cannot be picked.
+  const [layers, setLayersState] = useState<LayerView>(loadLayers);
+  const setLayers = useCallback((v: LayerView) => { setLayersState(v); saveLayers(v); playSound('success'); }, []);
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  /** Of what is picked, the ones that may change: a locked thing, or one on a locked layer, stays put. */
+  const free = useCallback((refs: ElementRef[]) => changeable(store.get().layout, refs, layersRef.current), [store]);
   // Letting go of everything (Esc, the X, a tap on open floor) ends picking many too.
   const hadPicks = useRef(false);
   useEffect(() => {
@@ -328,12 +344,16 @@ export function PlanPage() {
   }, [goneNote]);
   const onDelete = useCallback(() => {
     if (group.length) {
-      if (store.editLayout((l) => deleteMany(l, group))) playSound('success');
-      setGroupState([]);
+      const refs = free(group);
+      if (!refs.length) { playSound('error'); return; }
+      if (store.editLayout((l) => deleteMany(l, refs))) playSound('success');
+      // What was locked stays, and stays picked.
+      pickGroup(group.filter((r) => !refs.includes(r)));
       return;
     }
     const sel = store.get().planSelection;
     if (!sel) return;
+    if (isLocked(store.get().layout, sel)) { playSound('error'); return; }
     const room = sel.type === 'room' ? store.get().layout.rooms.find((r) => r.id === sel.id) : null;
     if (store.editLayout((l) => deleteElement(l, sel))) {
       playSound('success');
@@ -356,8 +376,8 @@ export function PlanPage() {
     if (!c) return;
     clip.current = { clip: c, pasted: cut ? -1 : 0 };
     setHasClip(true);
-    if (cut) { if (store.editLayout((l) => deleteMany(l, refs))) playSound('success'); select(null); }
-  }, [picked_, store, select]);
+    if (cut) { if (store.editLayout((l) => deleteMany(l, free(refs)))) playSound('success'); select(null); }
+  }, [picked_, store, select, free]);
   const onPaste = useCallback(() => {
     const c = clip.current;
     if (!c) return;
@@ -365,19 +385,36 @@ export function PlanPage() {
     c.pasted += 1;
     paste(c.clip, c.pasted);
   }, [paste]);
-  const onSelectAll = useCallback(() => { setTool('select'); pickGroup(allRefs(store.get().layout)); }, [pickGroup, store]);
+  const onSelectAll = useCallback(() => { setTool('select'); pickGroup(allRefs(store.get().layout).filter((r) => pickable(layersRef.current, r))); }, [pickGroup, store]);
   const onSelectSimilar = useCallback(() => {
     const sel = store.get().planSelection ?? group[0];
     if (sel) pickGroup(similarRefs(store.get().layout, sel));
   }, [group, pickGroup, store]);
-  const onAlign = useCallback((m: AlignMode) => { if (store.editLayout((l) => alignMany(l, group, m))) playSound('success'); }, [group, store]);
-  const onSpread = useCallback((axis: 'x' | 'y') => { if (store.editLayout((l) => distributeMany(l, group, axis))) playSound('success'); }, [group, store]);
+  const onAlign = useCallback((m: AlignMode) => { if (store.editLayout((l) => alignMany(l, free(group), m))) playSound('success'); }, [group, store, free]);
+  const onSpread = useCallback((axis: 'x' | 'y') => { if (store.editLayout((l) => distributeMany(l, free(group), axis))) playSound('success'); }, [group, store, free]);
+  /** Lock, unlock, group, ungroup, to the front or back (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+  const onKeep = useCallback((id: 'lock' | 'unlock' | 'group' | 'ungroup' | 'front' | 'back') => {
+    const refs = picked_();
+    if (!refs.length) return;
+    const ok = store.editLayout((l) => {
+      switch (id) {
+        case 'lock': return setLocked(l, refs, true);
+        case 'unlock': return setLocked(l, refs, false);
+        case 'group': return groupThese(l, refs, newId('grp'));
+        case 'ungroup': return ungroup(l, refs);
+        case 'front': return reorder(l, free(refs), 'front');
+        case 'back': return reorder(l, free(refs), 'back');
+      }
+    });
+    playSound(ok ? 'success' : 'error');
+  }, [picked_, store, free]);
 
   /** A quarter turn to the right for the picked piece or line lamp. */
   const onTurn = useCallback(() => {
     const l = store.get().layout;
     const sel = store.get().planSelection;
     if (!sel || !canTurn(l, sel)) return;
+    if (isLocked(l, sel)) { playSound('error'); return; }
     const ok = sel.type === 'furniture'
       ? store.editLayout((x) => rotateFurniture(x, sel.id, quarterTurn(l.furniture.find((f) => f.id === sel.id)?.rotation)))
       : sel.type === 'fixture' && store.editLayout((x) => setFixtureRotation(x, sel.id, quarterTurn(l.fixtures.find((f) => f.id === sel.id)?.rotation)));
@@ -424,6 +461,7 @@ export function PlanPage() {
       case 'keys': setKeysOpen(true); return;
       case 'spread-x': onSpread('x'); return;
       case 'spread-y': onSpread('y'); return;
+      case 'lock': case 'unlock': case 'group': case 'ungroup': case 'front': case 'back': onKeep(id); return;
       default:
         if (id.startsWith('align-')) onAlign(id.slice(6) as AlignMode);
     }
@@ -472,13 +510,21 @@ export function PlanPage() {
       if (mod && key === 'c' && !typing && !window.getSelection()?.toString()) { e.preventDefault(); onCopy(); return; }
       if (mod && key === 'x' && !typing) { e.preventDefault(); onCopy(true); return; }
       if (mod && key === 'v' && !typing) { e.preventDefault(); onPaste(); return; }
+      if (mod && key === 'g' && !typing) { e.preventDefault(); onKeep(e.shiftKey ? 'ungroup' : 'group'); return; }
       if (typing || mod || e.altKey) return;
       if (e.key === '?') { e.preventDefault(); setKeysOpen((o) => !o); return; }
       if (key === 'r' && !e.shiftKey && !groupRef.current.length && store.get().planSelection) { e.preventDefault(); onTurn(); return; }
+      if (key === 'l' && !e.shiftKey && (groupRef.current.length || store.get().planSelection)) {
+        e.preventDefault();
+        const refs = groupRef.current.length ? groupRef.current : [store.get().planSelection!];
+        onKeep(refs.some((r) => isLocked(store.get().layout, r)) ? 'unlock' : 'lock');
+        return;
+      }
       if (groupRef.current.length) {
         const g = groupRef.current;
         if (e.key === 'Escape') { e.preventDefault(); setGroupState([]); return; }
         if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onDelete(); return; }
+        const g2 = changeable(store.get().layout, g, layersRef.current);
         const step = e.shiftKey ? 0.1 : 0.01;
         const dd: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
         const d = dd[e.key];
@@ -487,7 +533,8 @@ export function PlanPage() {
         const now = performance.now();
         if (now - nudgeAt.current > 1000) store.endLayoutGesture();
         nudgeAt.current = now;
-        store.editLayout((l) => translateMany(l, g, d[0], d[1]), { coalesceKey: 'nudge-many' });
+        if (!g2.length) { playSound('error'); return; }
+        store.editLayout((l) => translateMany(l, g2, d[0], d[1]), { coalesceKey: 'nudge-many' });
         return;
       }
       const sel = store.get().planSelection;
@@ -513,6 +560,7 @@ export function PlanPage() {
       const dir = dirs[e.key];
       if (!dir) return;
       e.preventDefault();
+      if (isLocked(store.get().layout, sel)) { playSound('error'); return; }
       // A burst of presses on one item is one undo step; a pause starts a new one.
       const now = performance.now();
       if (now - nudgeAt.current > 1000) store.endLayoutGesture();
@@ -521,7 +569,7 @@ export function PlanPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste, onTurn]);
+  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste, onTurn, onKeep]);
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
   const emptyPlan = layout.walls.length === 0 && layout.rooms.length === 0;
@@ -569,7 +617,7 @@ export function PlanPage() {
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
-        group={group} onGroup={pickGroup} many={many} canPaste={hasClip} coverKey={sheetOpen ? 'open' : 'shut'}
+        group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers} coverKey={sheetOpen ? 'open' : 'shut'}
         // On a phone the open sheet has its own buttons: the bar shows when the sheet is down.
         onAction={phone && sheetOpen ? undefined : onAction}
       >
@@ -641,7 +689,7 @@ export function PlanPage() {
         store={store} layout={layout} home={home} selection={selection} tool={tool}
         options={options} onOptions={onOptions}
         category={category} onCategory={setCategory} warnings={warnings}
-        onSelect={select} onDelete={onDelete} onDuplicate={onDuplicate} onConfirm={setConfirm}
+        onSelect={selectOne} onDelete={onDelete} onDuplicate={onDuplicate} onConfirm={setConfirm} layers={layers} onLayers={setLayers} onAction={onAction}
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}

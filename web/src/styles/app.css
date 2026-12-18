@@ -1176,6 +1176,19 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 @media (hover: hover) { .plan-arrange-btn:not(:disabled):hover { background: rgba(255, 236, 214, 0.12); } }
 .plan-arrange-btn svg { color: var(--accent); }
 .plan-actions .btn { flex: 1; height: var(--tap); }
+/* Layers, lock and groups (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+.plan-keep { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.plan-lockable { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plan-lockable:disabled { opacity: 0.55; }
+.plan-locked-note { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.plan-locked-note svg { flex: none; color: var(--accent); margin-top: 2px; }
+.plan-layer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.plan-layer { display: grid; grid-template-columns: minmax(0, 1fr) var(--tap) var(--tap); align-items: center; min-height: var(--tap); }
+.plan-layer[data-hidden] .plan-layer-name { color: var(--text-3); }
+.plan-layer .plan-icon-btn[aria-pressed='true'] { color: var(--text); }
+.pl-overlay[data-locked] :is(.pl-handle, .pl-handle-halo, .pl-hit-area, .pl-rot-stem, .pl-rot-icon, .pl-mid, .pl-pin) { display: none; }
+.pl-lock rect { fill: rgba(29, 26, 23, 0.85); stroke: var(--accent); stroke-width: 1.2; }
+.pl-lock path { fill: none; stroke: var(--accent); stroke-width: 1.6; }
 .plan-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .plan-inline-actions .btn { min-height: var(--tap); font-size: var(--fs-s); padding: 0 14px; }
 .plan-start { display: grid; gap: 8px; }
