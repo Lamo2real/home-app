@@ -712,7 +712,7 @@ Engine (§6), added:
 createHouse(el, { /* …as §6… */ startView?: 'building' | 'home' }); // with a building: where it opens (default 'building')
 house.setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void; // the photo from above, placed by layout.building.origin and site.northDeg (v1.19: layers, widest first)
 type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number }; // metres from site
-house.goInside(roomId?: string): void;             // the fly-in (1.2 s); into one room when given
+house.goInside(roomId?: string): void;             // the fly-in (2 s, two stages); into one room when given
 house.showBuilding(): void;                        // the fly-out, back to the whole building
 readonly view: 'building' | 'home';                // 'home' whenever there is no building
 house.on('view', ({ view }) => {});                // at the start of each flight, and when a building comes or goes

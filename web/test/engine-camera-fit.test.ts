@@ -25,6 +25,10 @@ describe('camera fit', () => {
     const d = fitDistance(camera, 390, 844, center, 0.86, -0.62, guess, pts);
     expect(d).toBeGreaterThan(guess);
     expect(fitDistance(camera, 390, 844, center, 0.86, -0.62, d * 2, pts)).toBe(d * 2);
+    // A far plane nearer than the fit needs never makes the search run away (a big building on a narrow phone).
+    const short = camera.clone();
+    short.far = 5;
+    expect(fitDistance(short, 390, 844, center, 0.86, -0.62, guess, pts)).toBeCloseTo(d, 3);
     // No size yet: the guess stands.
     expect(fitDistance(camera, 0, 0, center, 0.86, -0.62, guess, pts)).toBe(guess);
   });

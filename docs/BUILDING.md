@@ -26,11 +26,21 @@ Choosing a room from the Rooms page while the building shows flies straight into
 
 ## The fly-in
 
-- 1.2 s, `easeInOut` (the engine's camera curve; docs/MOTION.md "Timing": a moment, like a lamp's bloom, not a
-  state change). The camera flies from the building view to the home's own view while the floors above your home
-  fade away first (the first 60 %), then your floor's glass, the floors below and the ground (the last 60 %), so
-  you seem to drop through the roof into your home. Going out runs it backwards: the ground and the floors below
-  come back first, the floors above land last.
+- 2 s on one cubic ease-in-out clock, in two stages (`web/src/lib/flight.ts`), like the owner's reference
+  recording's eased 1.5 to 2.5 s moves. **Stage 1:** the camera dollies from the building view to a point over
+  your home, about 1.3 times the building's height up (never less than 6 m over its top), looking down at your
+  home, which stays in the picture; the distance moves evenly in scale, so the zoom has an even pace. **Stage 2:**
+  only once the floors above have faded below 0.1 does it drop into the home's own view. The path through the
+  three poses is one smooth curve that never overshoots (a monotone cubic per value): no kink and no stop over
+  the home. The fade runs a little ahead going in (`flightFade`): the floors above go first, then your floor's
+  glass, the floors below and the ground. Going out runs it backwards: up over the roof first, the floors above
+  come back only once the camera is over them.
+- **No stray wall:** the part of your floor's wall outside your home's own box fades with the floors above, so no
+  piece of it is left standing beside your home.
+- **No jump:** the home view's zoom-out limit is lifted while the camera flies (kept, it pulled the camera in on
+  the flight's first frame) and set again when it lands.
+- **Another building:** choosing another one, or moving or resizing this one by more than a fifth, while the
+  building view shows frames it afresh.
 - **Never through a wall:** each frame the camera is lifted to at least 6 m over the walls that still show
   (`flightFloor`, `web/src/lib/facade.ts`); outside the outline that floor falls away at 45°, so the path bends
   smoothly over the parapet and never cuts through a wall or the roof.
@@ -119,27 +129,46 @@ Keeping things in step:
 ## How it is drawn
 
 - **Massing:** one opaque volume per part (floors below your home, your floor, floors above), every wall facing
-  out (a courtyard's into the courtyard), so there is no gap and no second box. A flat roof has a 0.9 m parapet
-  with a pale coping and a roof inside it, a little darker along the parapet; pitched roofs are the outline drawn
-  up to a small ridge. A soft contact shadow lies under the building, about 5 m wide.
+  out (a courtyard's into the courtyard), so there is no gap and no second box. With three floors or more the
+  ground floor is 1.3 floors tall (`TALL_GROUND`, `web/src/lib/building.ts`). A flat roof has a 0.9 m parapet with
+  a pale coping; inside it lies **the photo from above itself** (the sharpest layer that covers the whole roof,
+  10 % darker, planar from the photo's east and north edges), so the roof is the real roof seen from above and not
+  a lid over it; without a real photo it is a dark roofing. Either way it is a little darker along the parapet.
+  Pitched roofs are the outline drawn up to a small ridge.
+- **Grounded:** a contact shadow round the foot, 0.48 dark at the wall and gone 5.5 m out (`contactStrip`: bands
+  of a strip, not a picture, so it is as sharp from 300 m as up close). By day the building also lays its sun
+  shadow on the ground, drawn once into a picture: north, as from a midday summer sun 50° up in the south, which
+  is when aerials are flown, so it falls the way the photo's own shadows do (`sunShadowOffset`). It fades out at
+  dusk. Nothing is drawn again while still.
 - **Windows:** drawn by the walls' shader, not a texture: each wall is split into bays about 3 m wide, one window a
-  bay and floor, each with a dark frame, a mullion when wide, a lintel shadow and glass that reflects a little sky.
-  The ground floor is taller-looking shop glass on a plinth, with the entrance in the middle bay of the longest
-  outside wall; walls too short for a window are blank. Edges are anti-aliased at any distance, and far away a
-  wall fades to its average colour, so the grid never shimmers. One table a building says what each window is
-  (`windowTable`, `web/src/lib/facade.ts`), one shader program for every wall.
-- **At night** about 30 % of windows are lit, each at 40 to 100 % and a slightly different warm white, picked by a
-  hash of the window and the building (the same every night). Your floor's windows are always lit.
-- **Your floor:** opaque like the rest, its windows tinted with the accent colour, outlined top and bottom, and your
-  rooms stand inside it as a glowing block. The floor heights are counted from your home's floor slab, so the home
+  bay and floor, each with a dark frame, a mullion when wide, an 8 cm shaded reveal under the head and down one
+  side (the glass sits back in the wall), a light stone sill, and glass that reflects a little sky. The render
+  has a faint joint at every floor and between panels, each panel a shade different. The ground floor is shop
+  glass on a plinth, with the entrance in the middle bay of the long street wall the building view's camera faces;
+  walls too short for a window are blank. Edges are anti-aliased at any distance; along an axis too fine to draw
+  (far away, or a wall seen edge-on) a window turns into its share of the bay, worked out per axis and a little
+  dimmer, so the grid never shimmers and lit windows never smear into bright bars. One table a building says what
+  each window is (`windowTable`, `web/src/lib/facade.ts`), one shader program for every wall.
+- **Your windows:** only the bays at your home (within about one bay of your rooms, `homeColumns`) are yours: glass
+  with 30 % of the accent in it, in an accent-tinted frame, faintly lit by day and always lit at night. The rest of
+  your floor is the neighbours', lit like any other floor. Your floor is outlined top and bottom, and your rooms
+  stand inside it as a glowing block. The floor heights are counted from your home's floor slab, so the home
   inside never moves.
-- **Ground:** two photo layers on a navy plate that reaches past them. A sharp one round the building (60 to 130 m
-  out) at zoom 19 where Esri's own photo is finer than a zoom 18 pixel (city aerials, about 0.3 m and better), else
-  zoom 18; a wide one 420 m out two zooms coarser (17). Esri's source table says how sharp its photo is
-  (`photoZoom`); without an answer, zoom 18. Each layer fades softly into the next and the wide one into the sky,
-  with rounded corners, so there is no hard square edge. Tiles: up to 64 and 49 on a computer, 36 and 25 on a phone,
-  16 each (and a 300 m wide layer) on the low quality path. The 5 m grid shows only without a photo (demo,
-  offline, tiles failed).
+- **At night** about 30 % of windows are lit, each at 40 to 100 % and a slightly different warm white, picked by a
+  hash of the window and the building (the same every night).
+- **At night and blue hour (the Night Blueprint look):** nothing goes black. The ground light is navy, the photo is
+  multiplied toward navy (`#16223f`, 40 % of the photo kept), the roof and parapet keep the navy floor, and a fine
+  light edge runs along the parapet's coping, so the outline still reads.
+- **Ground:** two photo layers on a navy plate that reaches past them. A sharp one **centred on the building**, out
+  to half its diagonal plus 40 m, at zoom 19 where Esri's own photo is finer than a zoom 18 pixel (city aerials,
+  about 0.3 m and better), else zoom 18; when that needs more tiles than it may have it keeps the zoom and covers
+  what fits, never less than the building plus 10 m. A wide one 420 m out, one zoom coarser and never coarser than
+  17 while it fits (`photoLayers`). Esri's source table says how sharp its photo is (`photoZoom`); without an
+  answer, zoom 18. Each layer fades softly into the next and the wide one into the sky, with rounded corners, so
+  there is no hard square edge. Tiles: up to 64 and 49 on a computer, 36 and 25 on a phone, 16 each (zoom 16 and
+  a 300 m wide layer) on the low quality path. The 5 m grid shows only without a photo (offline, tiles failed).
+- **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid navy pill at the bottom left, readable
+  (4.5:1 or better) over any part of the photo.
 - **Cheap:** a dozen draw calls, no shadows from the building (the contact shadow is a picture worked out once),
   the same render on demand: 0 frames while still. The building is built from the layout when the engine starts,
   so it is in the first frame; the photo arrives after and never holds a frame up. The low quality path uses the
@@ -151,7 +180,9 @@ Keeping things in step:
 
 The demo home stands in a made-up six-floor block with a courtyard ("Demo block", not a real place), on the
 third floor up. In the demo, **Find my building** offers that block and a made-up neighbour without asking the
-internet, and the map shows no photo (the demo's place is only a rough area).
+internet, and the map shows no photo (the demo's place is only a rough area). The block stands on a made-up
+street drawn from code (`web/src/lib/demo-ground.ts`, no downloaded picture): paving at its foot, pavements, a road
+with a faint centre line, lawns with trees and a lawn in the courtyard. It is never laid on the roof.
 
 ## Words
 
@@ -169,6 +200,8 @@ internet, and the map shows no photo (the demo's place is only a rough area).
 - `web/src/lib/aerial.ts`: which photo tiles cover an area and where they lie; loads them into one picture; how
   sharp Esri's photo is there and which zoom to ask for; the two layers and their soft edge.
   Tested in `web/test/aerial.test.ts`.
+- `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
+- `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the massing, your floor, the ground. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts` and `web/test/engine-flyin.test.ts`.
 - `web/src/ui/settings/BuildingScreen.tsx`, `web/src/ui/BuildingMap.tsx`: the Settings screen and its map.

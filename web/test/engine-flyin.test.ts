@@ -10,6 +10,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy } from '../src/lib/facade';
+import { FLIGHT_MS } from '../src/lib/flight';
 import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
@@ -149,6 +150,42 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     for (const a of early) for (const k of lampIds(a)) expect(a[k]!.visible, k).toBe(false);
     const last = anchors.at(-1)!;
     expect(lampIds(last).some((k) => last[k]!.visible)).toBe(true);
+    h.dispose();
+  });
+
+  it('goes in in two stages over about 2 s: high over the roof until the floors above have gone, then down', async () => {
+    const h = await house(layout, 'building');
+    const hh = buildingHeights(DEMO_BUILDING);
+    const start = camera().position.clone();
+    const t0 = now;
+    h.goInside();
+    let ended = 0;
+    // The first frame starts where the camera was: the home view's zoom limit does not pull it in at once.
+    frame();
+    expect(camera().position.distanceTo(start)).toBeLessThan(2);
+    for (let i = 0; i < 400 && rafQueue.length; i++) {
+      frame();
+      const cam = camera();
+      // Stage 1 (the first 40 % of the time, while the floors above still show): over the eaves, never at a wall or
+      // the courtyard's ground.
+      if (now - t0 < FLIGHT_MS * 0.4) expect(cam.position.y, `at ${now - t0} ms`).toBeGreaterThanOrEqual(hh.eaves);
+      ended = now - t0;
+    }
+    expect(h.view).toBe('home');
+    expect(ended).toBeGreaterThanOrEqual(FLIGHT_MS - 20);
+    expect(ended).toBeLessThan(FLIGHT_MS + 400);
+    h.dispose();
+  });
+
+  it('frames a building afresh when another one is chosen while the building view shows', async () => {
+    const h = await house(layout, 'building');
+    const before = camera().position.clone();
+    const moved = { ...DEMO_BUILDING, osmId: 'way/2', footprint: DEMO_BUILDING.footprint.map(([x, z]) => [x * 4 + 60, z * 4] as [number, number]), holes: undefined };
+    h.setLayout({ ...layout, building: moved });
+    settle();
+    expect(h.view).toBe('building');
+    const after = camera().position;
+    expect(after.distanceTo(before)).toBeGreaterThan(20);
     h.dispose();
   });
 });

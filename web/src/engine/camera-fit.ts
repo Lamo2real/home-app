@@ -49,6 +49,9 @@ export function fitDistance(
   if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;
+  // Fitting may need to stand further off than the far plane is now (a big building on a narrow phone): never let
+  // the far plane say a point does not fit, or the search runs away to tens of kilometres.
+  fitCam.far = Math.max(camera.far, 1e6);
   fitCam.updateProjectionMatrix();
   const fits = (d: number) => {
     fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
@@ -101,6 +104,9 @@ export function centreOn(
   if (!w || !h || !pts.length || !(dist > 0)) return c;
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;
+  // Fitting may need to stand further off than the far plane is now (a big building on a narrow phone): never let
+  // the far plane say a point does not fit, or the search runs away to tens of kilometres.
+  fitCam.far = Math.max(camera.far, 1e6);
   fitCam.updateProjectionMatrix();
   const ppm = h / (2 * dist * Math.tan((BASE_FOV * Math.PI) / 360));
   const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));

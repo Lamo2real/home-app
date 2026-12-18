@@ -250,10 +250,17 @@ describe('the layout keeps the building in step', () => {
 describe('how it is drawn', () => {
   it('counts the floors from the home slab, so the home never moves', () => {
     const h = buildingHeights({ ...DEMO_BUILDING, floor: 3, levels: 6, levelHeight: 3 });
-    expect(h.ground).toBeCloseTo(-SLAB_M - 9);
+    // Six floors: the ground floor is 1.3 floors tall, so the ground lies 0.9 m lower and the eaves too.
+    expect(h.groundFloor).toBeCloseTo(3.9);
+    expect(h.ground).toBeCloseTo(-SLAB_M - 9.9);
     expect(h.below).toEqual([h.ground, -SLAB_M]);
     expect(h.home).toEqual([-SLAB_M, -SLAB_M + 3]);
-    expect(h.above![1]).toBeCloseTo(h.ground + 18);
+    expect(h.above![1]).toBeCloseTo(h.ground + 18.9);
+    // A home on the ground floor of a tall building has the tall floor; two floors or fewer keep every floor alike.
+    const low = buildingHeights({ ...DEMO_BUILDING, floor: 0, levels: 4, levelHeight: 3 });
+    expect(low.home[1]).toBeCloseTo(-SLAB_M + 3.9);
+    expect(low.eaves).toBeCloseTo(-SLAB_M + 12.9);
+    expect(buildingHeights({ ...DEMO_BUILDING, floor: 1, levels: 2, levelHeight: 3 }).groundFloor).toBe(3);
     expect(h.top).toBe(h.eaves);
     const ground = buildingHeights({ ...DEMO_BUILDING, floor: 0, levels: 1, roof: 'pitched', roofHeight: 2 });
     expect(ground.below).toBeNull();

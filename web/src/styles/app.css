@@ -2286,9 +2286,12 @@ input, textarea { caret-color: var(--accent); }
 .building-home:hover .room-tag-pill { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
 .chip.go-inside { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 /* B2: the credits the photo and the outline ask for, small and quiet, above the scene bar. */
+/* The photo's credit (Esri asks for it to be seen): on a quiet, nearly solid navy pill, so it reads (4.5:1 or
+   better) over any part of the busy photo. */
 .building-credit {
   position: absolute; left: var(--gutter); bottom: calc(var(--above-scenes) + 4px); z-index: 5; margin: 0;
-  font-size: 11px; color: var(--text-3); pointer-events: none; max-width: calc(100% - 2 * var(--gutter));
+  font-size: 11px; line-height: 15px; color: var(--text-2); pointer-events: none; max-width: calc(100% - 2 * var(--gutter));
+  width: fit-content; padding: 3px 10px; border-radius: 10px; background: var(--glass-strong); border: 1px solid var(--line);
 }
 @media (max-width: 479px) { .building-credit { left: var(--gutter-p); } }
 /* B3: Settings → Your building. Steppers and the move pad use 48 px square buttons (rule 5). */

@@ -1,15 +1,16 @@
 /**
  * The building's outside, as pure rules (docs/BUILDING.md "How it is drawn"): which way each wall faces, the window
- * bays along every edge, the entrance, which windows are lit at night, the parapet's inner line, the soft contact
- * shadow on the ground, and the lowest height the camera may fly at over the building. The engine
- * (engine/building.ts) turns these into meshes and one per-window table the wall shader reads.
+ * bays along every edge, the entrance (on the wall the camera first sees), which windows are the home's and which are
+ * lit at night, the parapet's inner line, the soft contact shadow round the building's foot, its shadow from the sun,
+ * and the lowest height the camera may fly at over the building. The engine (engine/building.ts) turns these into
+ * meshes and one per-window table the wall shader reads.
  */
-import { BAY_M, pointInRing, windowBays, type P2 } from './building';
+import { BAY_M, enuToPlan, pointInRing, windowBays, type P2 } from './building';
 
 /** The low wall round a flat roof, metres above the eaves, and its thickness. */
 export const PARAPET_M = 0.9;
 export const PARAPET_T = 0.3;
-/** About this share of the windows is lit at night, each at 40..100 % (the home's own floor is always lit). */
+/** About this share of the windows is lit at night, each at 40..100 % (the home's own windows are always lit). */
 export const LIT_SHARE = 0.3;
 export const LIT_MIN = 0.4;
 
@@ -72,12 +73,16 @@ export type Facade = {
   edges: FacadeEdge[];
   /** Columns in the window table: every edge's bays, and one blank column for an edge too short for a window. */
   columns: number;
-  /** The entrance: the middle bay of the longest street wall, on the ground floor. */
+  /** The entrance: the middle bay of the street wall the camera first sees (else the longest), on the ground floor. */
   entrance: { edge: number; column: number } | null;
 };
 
-/** The walls of an outline and its courtyards, each with its bays laid end to end in one table. */
-export function facadeOf(outline: P2[], holes: P2[][] = []): Facade {
+/**
+ * The walls of an outline and its courtyards, each with its bays laid end to end in one table. `toward`: the way
+ * (x, z) the building view's camera looks from; the entrance goes on the long street wall facing it best (a wall's
+ * length times how square it faces the camera), else on the longest street wall.
+ */
+export function facadeOf(outline: P2[], holes: P2[][] = [], toward?: P2): Facade {
   const rings = [facing(outline, false), ...holes.map((h) => facing(h, true))];
   const edges: FacadeEdge[] = [];
   let u = 0;
@@ -91,9 +96,21 @@ export function facadeOf(outline: P2[], holes: P2[][] = []): Facade {
       u += Math.max(1, bays);
     }
   });
+  const tl = toward ? Math.hypot(toward[0], toward[1]) : 0;
+  const score = (e: FacadeEdge) => {
+    if (!tl) return e.length;
+    const n = edgeNormal(e.a, e.b);
+    return e.length * Math.max(0, (n[0] * toward![0] + n[1] * toward![1]) / tl);
+  };
   let entrance: Facade['entrance'] = null;
   let best = 0;
   edges.forEach((e, i) => {
+    // A door needs a wall of three bays or more; on a smaller building any wall with a window will do.
+    if (e.ring !== 0 || e.bays < 1) return;
+    const sc = score(e) * (e.bays >= 3 ? 1 : 0.25);
+    if (sc > best) { best = sc; entrance = { edge: i, column: e.u0 + Math.floor(e.bays / 2) }; }
+  });
+  if (!entrance) edges.forEach((e, i) => {
     if (e.ring === 0 && e.bays >= 1 && e.length > best) { best = e.length; entrance = { edge: i, column: e.u0 + Math.floor(e.bays / 2) }; }
   });
   return { rings, edges, columns: Math.max(1, u), entrance };
@@ -129,19 +146,43 @@ export function windowTone(column: number, floor: number, seed: number): number 
   return (hash32(seed ^ 0x5bd1e995, column, floor) >>> 8) / 0x1000000;
 }
 
+/** The middle of bay `i` of an edge, on the plan. */
+export function bayMiddle(e: FacadeEdge, i: number): P2 {
+  const t = (i + 0.5) / Math.max(1, e.bays);
+  return [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t];
+}
+
+/**
+ * The window columns that are the home's own: the bays whose middle lies within `margin` metres (about one bay) of
+ * the home's rooms. Only these get the accent glass and are always lit at night; the rest of the home's floor is
+ * the neighbours'.
+ */
+export function homeColumns(f: Facade, rooms: P2[][], margin = BAY_M + 0.5): Set<number> {
+  const out = new Set<number>();
+  const shapes = rooms.filter((r) => r.length >= 3);
+  if (!shapes.length) return out;
+  for (const e of f.edges) for (let i = 0; i < e.bays; i++) {
+    const p = bayMiddle(e, i);
+    if (shapes.some((r) => outsideBy(p, r) <= margin)) out.add(e.u0 + i);
+  }
+  return out;
+}
+
 /**
  * The window table: one RGBA texel per bay and floor. R: how bright it is lit at night (0..255), G: its tone by day,
- * B: what the bay holds (`CELL`), A: 255. Row 0 is the ground floor. Floors from `homeFloor` are always lit.
+ * B: what the bay holds (`CELL`), A: 255 for the home's own windows (on `homeFloor`, in `home` columns), else 0.
+ * Row 0 is the ground floor. The home's windows are always lit; without `home` the whole home floor counts as it.
  */
-export function windowTable(f: Facade, levels: number, seed: number, homeFloor = -1): Uint8Array {
+export function windowTable(f: Facade, levels: number, seed: number, homeFloor = -1, home?: ReadonlySet<number>): Uint8Array {
   const w = f.columns, data = new Uint8Array(w * levels * 4);
   const kind = new Uint8Array(w).fill(CELL.blank);
   for (const e of f.edges) for (let i = 0; i < e.bays; i++) kind[e.u0 + i] = CELL.window;
   for (let floor = 0; floor < levels; floor++) for (let c = 0; c < w; c++) {
     let k: number = kind[c]!;
     if (floor === 0 && k === CELL.window) k = f.entrance?.column === c ? CELL.entrance : CELL.shop;
-    const lit = floor === homeFloor ? 1 : windowLight(c, floor, seed);
-    data.set([Math.round(lit * 255), Math.round(windowTone(c, floor, seed) * 255), k, 255], (floor * w + c) * 4);
+    const mine = floor === homeFloor && (!home || home.has(c));
+    const lit = mine ? 1 : windowLight(c, floor, seed);
+    data.set([Math.round(lit * 255), Math.round(windowTone(c, floor, seed) * 255), k, mine ? 255 : 0], (floor * w + c) * 4);
   }
   return data;
 }
@@ -175,22 +216,47 @@ export function flightFloor(p: P2, outline: P2[], holes: P2[][], top: number, ma
   return top + margin - outsideBy(p, outline, holes);
 }
 
+/** The contact shadow's falloff: (distance out as a share of its reach, darkness as a share of the darkest). */
+export const CONTACT_STEPS: readonly [number, number][] = [[0, 1], [0.12, 0.74], [0.35, 0.36], [0.65, 0.1], [1, 0]];
+
 /**
- * The soft shadow the building lays on the ground round its foot (contact shadow): `size`×`size` alpha values over
- * the square `box` [minX, minZ, maxX, maxZ], darkest (`strength`) under the walls and falling off over `reach` metres.
+ * The soft shadow the building lays on the ground round its foot (contact shadow), as bands of a strip round every
+ * wall: each ring moved out (into the street, or into the courtyard) by a share of `reach` metres, with its darkness
+ * (`strength` at the wall, falling off as CONTACT_STEPS). Resolution-free: sharp at the wall foot from any distance.
+ * Rings as `facing` turns them. Returns plan points (x, z), their alpha, and triangles.
  */
-export function contactShadow(outline: P2[], holes: P2[][], box: [number, number, number, number], size: number, reach = 5, strength = 0.55): Uint8Array {
-  const out = new Uint8Array(size * size);
-  const [x0, z0, x1, z1] = box;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const p: P2 = [x0 + ((i + 0.5) / size) * (x1 - x0), z0 + ((j + 0.5) / size) * (z1 - z0)];
-    const d = outsideBy(p, outline, holes);
-    // A soft knee: dark right at the wall, half-way about a fifth of the reach out, gone at the reach.
-    const k = d <= 0 ? 1 : Math.max(0, 1 - d / reach) ** 2.2;
-    out[j * size + i] = Math.round(255 * strength * k);
+export function contactStrip(rings: P2[][], reach = 5, strength = 0.48): { points: P2[]; alpha: number[]; index: number[] } {
+  const points: P2[] = [], alpha: number[] = [], index: number[] = [];
+  for (const ring of rings) {
+    const n = ring.length;
+    if (n < 3) continue;
+    const base = points.length;
+    for (const [t, k] of CONTACT_STEPS) {
+      for (const p of t === 0 ? ring : offsetRing(ring, t * reach, 2)) { points.push(p); alpha.push(strength * k); }
+    }
+    for (let s = 0; s < CONTACT_STEPS.length - 1; s++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = base + s * n + i, b = base + s * n + j, c = base + (s + 1) * n + j, d = base + (s + 1) * n + i;
+      index.push(a, b, c, a, c, d);
+    }
   }
-  return out;
+  return { points, alpha, index };
 }
+
+/**
+ * Where the sun's shadow of a point `height` metres up falls, as a plan offset (x, z) from its foot. The sun stands
+ * where it most likely stood when the photo from above was taken: due south at about 50° up (a clear midday in the
+ * summer, when aerials are flown), so the shadow matches the photo's own shadows and points north. `northDeg` turns
+ * the plan as Site.northDeg does.
+ */
+export function sunShadowOffset(height: number, northDeg: number, elevationDeg = SHADOW_SUN.elevation, azimuthDeg = SHADOW_SUN.azimuth): P2 {
+  const len = height / Math.tan((elevationDeg * Math.PI) / 180);
+  // The shadow points away from the sun: azimuth + 180°, in east and north.
+  const a = ((azimuthDeg + 180) * Math.PI) / 180;
+  return enuToPlan([Math.sin(a) * len, Math.cos(a) * len], northDeg, [0, 0]);
+}
+/** The sun the photo's shadows are matched to (sunShadowOffset). */
+export const SHADOW_SUN = { elevation: 50, azimuth: 180 } as const;
 
 /** How far a plan point is inside the building from its nearest wall, metres; 0 outside (or in a courtyard). */
 export function insideBy(p: P2, outline: P2[], holes: P2[][] = []): number {

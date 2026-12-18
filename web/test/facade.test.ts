@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { P2 } from '../src/lib/building';
 import {
-  CELL, contactShadow, edgeNormal, facadeOf, facing, flightFloor, insideBy, LIT_MIN, LIT_SHARE, offsetRing, outsideBy, roofShade,
+  CELL, CONTACT_STEPS, contactStrip, edgeNormal, facadeOf, homeColumns, SHADOW_SUN, sunShadowOffset, facing, flightFloor, insideBy, LIT_MIN, LIT_SHARE, offsetRing, outsideBy, roofShade,
   shadeSize, signedArea2, valueNoise, windowLight, windowTable, windowTone, buildingSeed,
 } from '../src/lib/facade';
 
@@ -92,8 +92,49 @@ describe('the window grid', () => {
     expect(at(window.u0, 0)[2]).toBe(CELL.shop);
     const blank = f.edges.find((e) => !e.bays)!;
     for (let floor = 0; floor < levels; floor++) expect(at(blank.u0, floor)[2]).toBe(CELL.blank);
-    for (let c = 0; c < f.columns; c++) expect(at(c, home)[0]).toBe(255);
-    expect(at(0, 0)[3]).toBe(255);
+    for (let c = 0; c < f.columns; c++) { expect(at(c, home)[0]).toBe(255); expect(at(c, home)[3]).toBe(255); }
+    expect(at(0, 0)[3]).toBe(0);
+  });
+
+  it('only the bays at the home (and one bay round it) are the home\'s: accent and always lit; the neighbours vary', () => {
+    // A 60 m long building; the home is 9 m of it at the west end, along the south wall.
+    const f = facadeOf([[0, 0], [60, 0], [60, 12], [0, 12]]);
+    const mine = homeColumns(f, [[[0.3, 0.3], [9, 0.3], [9, 6], [0.3, 6]]]);
+    expect(mine.size).toBeGreaterThan(2);
+    expect(mine.size).toBeLessThan(12);
+    const t = windowTable(f, 5, 11, 2, mine);
+    const at = (c: number, floor: number) => Array.from(t.subarray((floor * f.columns + c) * 4, (floor * f.columns + c) * 4 + 4));
+    let lit = 0, others = 0;
+    for (let c = 0; c < f.columns; c++) {
+      if (mine.has(c)) { expect(at(c, 2)[0]).toBe(255); expect(at(c, 2)[3]).toBe(255); continue; }
+      others++;
+      expect(at(c, 2)[3]).toBe(0);
+      if (at(c, 2)[0]! > 0) lit++;
+    }
+    // The rest of the home's floor is lit like any other floor: about 30 %, not a lit stripe round the building.
+    expect(lit / others).toBeLessThan(0.6);
+    // The bays the home is at are on its own walls: the south wall's west end and the west wall's south end.
+    for (const c of mine) {
+      const e = f.edges.find((e) => c >= e.u0 && c < e.u0 + e.bays)!;
+      const i = c - e.u0;
+      const p = [e.a[0] + (e.b[0] - e.a[0]) * ((i + 0.5) / e.bays), e.a[1] + (e.b[1] - e.a[1]) * ((i + 0.5) / e.bays)];
+      expect(p[0]).toBeLessThan(14);
+      expect(p[1]).toBeLessThan(11);
+    }
+    expect(homeColumns(f, []).size).toBe(0);
+  });
+
+  it('puts the entrance on the long street wall the camera first sees', () => {
+    const ring: P2[] = [[0, 0], [30, 0], [30, 21], [0, 21]];
+    // From the south (+z) the door is on the 30 m wall at z = 21; from the east (+x) on the 21 m wall at x = 30.
+    const south = facadeOf(ring, [], [0, 1]);
+    const e = south.edges[south.entrance!.edge]!;
+    expect(e.a[1]).toBe(21);
+    expect(e.b[1]).toBe(21);
+    const east = facadeOf(ring, [], [1, 0.1]);
+    const e2 = east.edges[east.entrance!.edge]!;
+    expect(e2.a[0]).toBe(30);
+    expect(e2.b[0]).toBe(30);
   });
 });
 
@@ -113,14 +154,33 @@ describe('the ground and the flight', () => {
     expect(flightFloor([80, 5], square, [], 18, 2)).toBeCloseTo(-40);
   });
 
-  it('lays a soft contact shadow: darkest under the walls, gone at its reach', () => {
-    const n = 64, box: [number, number, number, number] = [-10, -15, 30, 25];
-    const a = contactShadow(square, [], box, n, 5, 0.5);
-    const px = (x: number, z: number) => a[Math.floor(((z - box[1]) / 40) * n) * n + Math.floor(((x - box[0]) / 40) * n)]!;
-    expect(px(10, 5)).toBe(Math.round(255 * 0.5));
-    expect(px(21, 5)).toBeGreaterThan(px(23, 5));
-    expect(px(23, 5)).toBeGreaterThan(0);
-    expect(px(-9, -14)).toBe(0);
+  it('lays a soft contact shadow round the foot: darkest at the wall, gone at its reach, into a courtyard too', () => {
+    const rings = facadeOf(square, [court]).rings;
+    const { points, alpha, index } = contactStrip(rings, 5, 0.5);
+    expect(points.length).toBe((4 + 4) * CONTACT_STEPS.length);
+    expect(index.length).toBe(2 * 4 * (CONTACT_STEPS.length - 1) * 2 * 3);
+    // The first band sits on the walls at full strength; the last 5 m out, clear.
+    expect(alpha[0]).toBe(0.5);
+    expect(Math.min(...alpha)).toBe(0);
+    const out = points.filter((_, i) => alpha[i] === 0);
+    // Outside the street walls 5 m out, and inside the courtyard 5 m in from its walls (mitred corners).
+    expect(out.some(([x, z]) => Math.abs(x + 5) < 1e-6 && Math.abs(z + 5) < 1e-6)).toBe(true);
+    for (const p of out.slice(0, 4)) expect(outsideBy(p, square)).toBeGreaterThan(4.9);
+    for (const p of out.slice(4)) expect(Math.abs(p[0] - 10)).toBeLessThan(5.01);
+    // It falls off softly: half-way out it is well under half as dark as at the wall.
+    const mid = CONTACT_STEPS.find(([t]) => t >= 0.35)!;
+    expect(mid[1]).toBeLessThan(0.5);
+  });
+
+  it('casts the sun\'s shadow to the north, as the photo\'s own shadows fall at midday', () => {
+    // North up the plan (-z): the shadow of a 10 m wall falls 10 / tan 50° toward -z.
+    const [x, z] = sunShadowOffset(10, 0);
+    expect(x).toBeCloseTo(0);
+    expect(z).toBeCloseTo(-10 / Math.tan((SHADOW_SUN.elevation * Math.PI) / 180));
+    // North turned 90° clockwise: plan up is west, so the shadow (north) runs toward +x.
+    const [x2, z2] = sunShadowOffset(10, 90);
+    expect(x2).toBeCloseTo(8.39, 1);
+    expect(z2).toBeCloseTo(0);
   });
 
   it('shades the flat roof darker along the parapet, never darker than 0.55, and 1 off the roof', () => {

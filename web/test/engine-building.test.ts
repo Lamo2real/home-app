@@ -74,6 +74,48 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
+  it('lays the sharp photo on the flat roof, where each corner lies on it; never a made-up ground', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1);
+    const canvas = () => document.createElement('canvas');
+    const sharp = { image: canvas(), west: -80, east: 80, south: -80, north: 80 };
+    v.setGround([sharp, { image: canvas(), west: -400, east: 400, south: -400, north: 400 }], 0);
+    expect(v.roofShowsPhoto).toBe(true);
+    const roof = v.root.getObjectByName('roof') as THREE.Mesh;
+    const mat = roof.material as THREE.MeshStandardMaterial;
+    expect(mat.map).toBe((v.root.getObjectByName('ground-photo-1') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material.map);
+    // 10 % darker than the ground.
+    expect(mat.color.r).toBeCloseTo(0.9);
+    // The corner at plan (22, -4) is 22 m east and 4 m north of the origin (north up the plan).
+    const pos = roof.geometry.getAttribute('position') as THREE.BufferAttribute, uv = roof.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const i = Array.from({ length: pos.count }, (_, k) => k).find((k) => Math.abs(pos.getX(k) - 22) < 1e-6 && Math.abs(pos.getZ(k) + 4) < 1e-6)!;
+    expect(uv.getX(i)).toBeCloseTo((22 + 80) / 160);
+    expect(uv.getY(i)).toBeCloseTo((4 + 80) / 160);
+    v.setGround([{ ...sharp, roof: false }], 0);
+    expect(v.roofShowsPhoto).toBe(false);
+    v.setGround(null, 0);
+    expect(v.roofShowsPhoto).toBe(false);
+    v.dispose();
+  });
+
+  it('lays a contact shadow at the wall foot that is seen from far away, and fades the home floor outside the home in the fly-in', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1);
+    const shadow = v.root.getObjectByName('contact-shadow') as THREE.Mesh;
+    const col = shadow.geometry.getAttribute('color') as THREE.BufferAttribute;
+    expect(col.itemSize).toBe(4);
+    let darkest = 0;
+    for (let i = 0; i < col.count; i++) darkest = Math.max(darkest, col.getW(i));
+    expect(darkest).toBeGreaterThanOrEqual(0.4);
+    expect(darkest).toBeLessThanOrEqual(0.5);
+    const fc = ((v.root.getObjectByName('home-floor') as THREE.Mesh).material as THREE.Material).userData.fc as { fcClip: { value: THREE.Vector4 }; fcClipOut: { value: number } };
+    expect(fc.fcClip.value.x).toBeCloseTo(-5.6);
+    expect(fc.fcClip.value.z).toBeCloseTo(5.6);
+    v.setFade(1);
+    expect(fc.fcClipOut.value).toBe(1);
+    v.setFade(0.35);
+    expect(fc.fcClipOut.value).toBe(0);
+    v.dispose();
+  });
+
   it('pins the photo from above at the origin, turned by north', () => {
     const v = new BuildingView({ ...DEMO_BUILDING, origin: [2, 3] }, rooms, 1);
     v.setGround({ image: document.createElement('canvas'), west: -100, east: 100, south: -80, north: 80 }, 90);
@@ -91,7 +133,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
-  it('lights the windows at night; the home\'s floor glows a little even by day', () => {
+  it('lights the windows at night; the ground and roof turn navy, never black, with a light edge on the parapet', () => {
     const v = new BuildingView(DEMO_BUILDING, rooms, 1);
     const fc = (name: string) => ((v.root.getObjectByName(name) as THREE.Mesh).material as THREE.Material).userData.fc as Record<string, { value: number }>;
     v.setGlow(0.9);
@@ -99,8 +141,14 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(fc('above').fcGlow!.value).toBe(0.9);
     expect(fc('above').fcHome!.value).toBe(0);
     expect(fc('home-floor').fcHome!.value).toBe(1);
+    expect(v.nightness).toBe(1);
+    expect(opacity(v, 'roof-edge')).toBeGreaterThan(0.5);
+    // The roof keeps a navy floor at night: its shader lifts it to the navy look (no pure black).
+    const roof = (v.root.getObjectByName('roof') as THREE.Mesh).material as THREE.Material;
+    expect((roof.userData.nv as { nvNight: { value: number } }).nvNight.value).toBe(1);
     v.setGlow(0);
-    expect(fc('home-floor').fcGlow!.value).toBeGreaterThan(0);
+    expect(v.nightness).toBe(0);
+    expect(opacity(v, 'roof-edge')).toBe(0);
     // Every wall shares one shader program: the same function builds it.
     const mat = (name: string) => (v.root.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material;
     expect(mat('above').onBeforeCompile).toBe(mat('below').onBeforeCompile);

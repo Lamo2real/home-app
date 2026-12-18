@@ -25,6 +25,7 @@ import {
 } from './blueprint';
 import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
+import { flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
 import { BASE_FOV, boxCorners, centreOn, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
@@ -190,8 +191,9 @@ export const SKIES: Record<TimeOfDay, Sky> = {
   sunrise: { sun: '#ffb47e', sunIntensity: 1.7, sunDir: [6, 3.2, 4], sky: '#f3c7a1', ground: '#3b2b22', hemi: 0.75, exposure: 1.0, lampGain: 0.7 },
   afternoon: { sun: '#fff3e2', sunIntensity: 2.8, sunDir: [3, 9, 5], sky: '#dde6ec', ground: '#5c4b3c', hemi: 1.1, exposure: 0.95, lampGain: 0.55 },
   sunset: { sun: '#ff9659', sunIntensity: 1.6, sunDir: [-7, 2.6, 3], sky: '#e9a07a', ground: '#2b1f19', hemi: 0.55, exposure: 1.05, lampGain: 0.85 },
-  blue_hour: { sun: '#7389c4', sunIntensity: 0.35, sunDir: [-5, 4, -4], sky: '#4c5e8e', ground: '#16120f', hemi: 0.32, exposure: 1.15, lampGain: 1 },
-  night: { sun: '#8ea2d6', sunIntensity: 0.16, sunDir: [-3, 8, -5], sky: '#26304e', ground: '#0d0b0a', hemi: 0.16, exposure: 1.2, lampGain: 1 },
+  blue_hour: { sun: '#7389c4', sunIntensity: 0.35, sunDir: [-5, 4, -4], sky: '#4c5e8e', ground: '#1a2340', hemi: 0.32, exposure: 1.15, lampGain: 1 },
+  // The ground light at night is navy, never black (the Night Blueprint look, docs/BUILDING.md "At night").
+  night: { sun: '#8ea2d6', sunIntensity: 0.16, sunDir: [-3, 8, -5], sky: '#26304e', ground: '#141c33', hemi: 0.16, exposure: 1.2, lampGain: 1 },
 };
 
 /** Shadow softness of the fixed moods (0 crisp .. 1 soft). */
@@ -250,8 +252,8 @@ const TOUR_BG = '#05080f';
  * The lamps' warm pools stay on top. Only while the tour runs.
  */
 const TOUR_FILL = { sky: '#eef0f4', ground: '#5a4c3e', hemi: 0.72, key: '#ffe9d2', keyIntensity: 0.9 } as const;
-/** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"). */
-const FLY_IN_MS = 1200;
+/** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"): two stages on one eased clock (lib/flight.ts). */
+const FLY_IN_MS = FLIGHT_MS;
 /** How far over the walls that still show the fly-in keeps the camera, metres: the roof never fills the view. */
 const FLY_CLEAR_M = 6;
 
@@ -350,8 +352,16 @@ export async function createHouse(
    */
   let cameraTween: {
     p0: THREE.Vector3; p1: THREE.Vector3; t0v: THREE.Vector3; t1v: THREE.Vector3; t0: number; dur: number;
-    orbit?: { s0: THREE.Spherical; s1: THREE.Spherical }; clear?: boolean;
+    flight?: { a: Pose; via: Pose | null; b: Pose; maxDistance: number }; clear?: boolean;
   } | null = null;
+  /**
+   * Ends the camera's flight. A fly-in or fly-out lifts the zoom-out limit while it flies (the home view's limit is
+   * set before it starts: kept, it would pull the camera in to it on the first frame) and puts it back here.
+   */
+  function endTween() {
+    if (cameraTween?.flight) controls.maxDistance = cameraTween.flight.maxDistance;
+    cameraTween = null;
+  }
   const orbitAt = new THREE.Spherical();
   let anchorsDirty = true;
   let pending = new Set<string>();
@@ -391,12 +401,12 @@ export async function createHouse(
       if (cameraTween) {
         const k = Math.min(1, (now - cameraTween.t0) / cameraTween.dur);
         const e = easeInOut(k);
-        controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
-        const o = cameraTween.orbit;
-        if (o) orbitTo(o.s0, o.s1, e);
+        if (!cameraTween.flight) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
+        const fl = cameraTween.flight;
+        if (fl) poseTo(flightPose(fl.a, fl.via, fl.b, e));
         else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
         if (cameraTween.clear && k < 1) overTheWalls();
-        if (k >= 1) cameraTween = null; else more = true;
+        if (k >= 1) endTween(); else more = true;
         anchorsDirty = true;
       }
       if (controls.update()) { more = true; anchorsDirty = true; }
@@ -437,8 +447,21 @@ export async function createHouse(
     camera.position.setFromSpherical(orbitAt).add(controls.target);
   }
 
+  /** The camera at a flight's pose (lib/flight.ts): its target, then round it. */
+  function poseTo(p: Pose) {
+    controls.target.set(p.target[0], p.target[1], p.target[2]);
+    orbitAt.set(p.radius, p.phi, p.theta);
+    camera.position.setFromSpherical(orbitAt).add(controls.target);
+  }
+
+  /** A camera view as a flight pose round its target. */
+  function poseOf(v: CameraView): Pose {
+    const sph = new THREE.Spherical().setFromVector3(v.pos.clone().sub(v.target));
+    return { target: [v.target.x, v.target.y, v.target.z], radius: Math.max(0.01, sph.radius), phi: sph.phi, theta: sph.theta };
+  }
+
   controls.addEventListener('change', () => { anchorsDirty = true; requestRender(); });
-  controls.addEventListener('start', () => { cameraTween = null; });
+  controls.addEventListener('start', () => { endTween(); });
 
   // ---------- dollhouse cut: outer walls facing the camera drop to half height ----------
 
@@ -652,21 +675,24 @@ export async function createHouse(
     }
   }
 
-  function flyTo(v: CameraView, dur = 750, orbit = false) {
+  /**
+   * Flies the camera to `v`. `flight`: the fly-in or fly-out's two stages (lib/flight.ts), through the pose over the
+   * home (`via`), keeping over the walls that still show.
+   */
+  function flyTo(v: CameraView, dur = 750, flight?: { via: Pose | null }) {
     // Still gliding out of a walk: land it now, so the flight starts from where the camera really is.
     if (poseTween && !walkState) finishGlide();
     if (reducedMotion()) dur = 0;
     if (dur === 0) {
-      camera.position.copy(v.pos); controls.target.copy(v.target); cameraTween = null;
+      camera.position.copy(v.pos); controls.target.copy(v.target); endTween();
       controls.update(); anchorsDirty = true; requestRender(); return;
     }
+    endTween();
     cameraTween = { p0: camera.position.clone(), p1: v.pos, t0v: controls.target.clone(), t1v: v.target, t0: performance.now(), dur };
-    if (orbit) {
+    if (flight) {
       cameraTween.clear = true;
-      cameraTween.orbit = {
-        s0: new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)),
-        s1: new THREE.Spherical().setFromVector3(v.pos.clone().sub(v.target)),
-      };
+      cameraTween.flight = { a: poseOf({ pos: camera.position.clone(), target: controls.target.clone() }), via: flight.via, b: poseOf(v), maxDistance: controls.maxDistance };
+      controls.maxDistance = Infinity;
     }
     requestRender();
   }
@@ -697,7 +723,7 @@ export async function createHouse(
   let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number } | null = null;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
-  let fadeTween: { from: number; to: number; t0: number } | null = null;
+  let fadeTween: { from: number; to: number; t0: number; flight?: boolean } | null = null;
   let groundPhoto: GroundPhoto | readonly GroundPhoto[] | null = null;
   let glow = 0;
   /** The photo from above is seen at a slant: as sharp as the GPU allows on the high path, plain on the low one. */
@@ -722,6 +748,8 @@ export async function createHouse(
     const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
     const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));
     controls.maxDistance = Math.max(40, dist * 1.6, Math.min(450, b.reach * 0.75));
+    // A big building on a narrow phone stands far off: the far plane reaches past it and its ground.
+    if (camera.far < dist + b.reach) { camera.far = dist + b.reach * 1.5; camera.updateProjectionMatrix(); }
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
 
@@ -820,16 +848,18 @@ export async function createHouse(
   function stepFade(now: number): boolean {
     const f = fadeTween!;
     const k = Math.min(1, (now - f.t0) / FLY_IN_MS);
-    applyFade(f.from + (f.to - f.from) * easeInOut(k));
+    // In a flight the fade runs a little ahead going in and a little behind coming out (lib/flight.ts flightFade).
+    const p = f.flight ? (f.to < f.from ? 1 - flightFade(k, true) : flightFade(k, false)) : easeInOut(k);
+    applyFade(f.from + (f.to - f.from) * p);
     anchorsDirty = true;
     if (k < 1) return true;
     fadeTween = null;
     return false;
   }
 
-  function fadeTo(to: number) {
+  function fadeTo(to: number, flight = false) {
     if (reducedMotion()) { fadeTween = null; applyFade(to); return; }
-    fadeTween = { from: fade, to, t0: performance.now() };
+    fadeTween = { from: fade, to, t0: performance.now(), flight };
   }
 
   function setView(v: View) {
@@ -839,7 +869,7 @@ export async function createHouse(
   }
 
   function jumpTo(v: CameraView) {
-    cameraTween = null;
+    endTween();
     camera.position.copy(v.pos);
     controls.target.copy(v.target);
     controls.update();
@@ -850,10 +880,12 @@ export async function createHouse(
     const north = next.site?.northDeg ?? 0;
     if (builtFrom && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
+    const before = building ? building.bounds.clone() : null;
+    const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
     builtFrom = { building: next.building, rooms: next.rooms, north };
     if (building) { scene.remove(building.root); building.dispose(); building = null; }
     if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy);
+      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north);
       building.setGlow(glow);
       if (groundPhoto) building.setGround(groundPhoto, north);
       scene.add(building.root);
@@ -864,6 +896,10 @@ export async function createHouse(
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
       fadeTween = null;
       setView('building');
+      if (framed) jumpTo(buildingCamera());
+    } else if (!first && had && building && view === 'building' && !fadeTween && !walkState && !editMode && !tourRun && (swapped || movedMuch(before, building.bounds))) {
+      // Another building, or this one moved or grown a lot, while the building view shows: frame it afresh, or the
+      // camera stays on where the old one was (inside its roof, say).
       if (framed) jumpTo(buildingCamera());
     } else if (!first && had && !next.building) {
       const out = view === 'building';
@@ -877,21 +913,48 @@ export async function createHouse(
     return true;
   }
 
+  /** Whether a building's box moved or changed size by more than a fifth of its size. */
+  function movedMuch(a: THREE.Box3 | null, b: THREE.Box3): boolean {
+    if (!a) return true;
+    const sa = a.getSize(new THREE.Vector3()), sb = b.getSize(new THREE.Vector3());
+    const d = Math.max(1, Math.hypot(sa.x, sa.z));
+    const shift = a.getCenter(new THREE.Vector3()).sub(b.getCenter(new THREE.Vector3())).setY(0).length();
+    return shift > 0.2 * d || Math.abs(Math.hypot(sb.x, sb.z) - d) > 0.2 * d;
+  }
+
   function goInside(roomId?: string, instant = false) {
     if (view !== 'building' || !building || tourRun) return;
     setView('home');
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
-    fadeTo(0);
-    flyTo(to, FLY_IN_MS, true);
+    fadeTo(0, true);
+    flyTo(to, FLY_IN_MS, { via: overHome(camera.position, to.pos.distanceTo(to.target)) });
+  }
+
+  /**
+   * The pose over the home both flights pass (lib/flight.ts hoverPose): high over the roof, looking down at the home,
+   * from the side of `from` (the camera where the flight starts or ends outside), never nearer than `least` (the
+   * home view's own distance, so the camera never dips in past it and back out).
+   */
+  function overHome(from: THREE.Vector3, least: number): Pose | null {
+    if (!building) return null;
+    const [hx, hz] = building.homeMiddle;
+    const b = model.bounds;
+    const span = b.isEmpty() ? 10 : Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z);
+    const theta = Math.atan2(from.x - hx, from.z - hz);
+    const p = hoverPose([hx, hz], 0, building.bounds.min.y, building.bounds.max.y, span, theta);
+    // Further off at the same angle (so higher) when the home view itself stands further off.
+    if (p.radius < least) p.radius = least;
+    return p;
   }
 
   function showBuilding() {
     if (view === 'building' || !building || walkState || editMode || tourRun) return;
     setView('building');
     building.root.visible = true;
-    fadeTo(1);
-    flyTo(buildingCamera(), FLY_IN_MS, true);
+    fadeTo(1, true);
+    const to = buildingCamera();
+    flyTo(to, FLY_IN_MS, { via: overHome(to.pos, camera.position.distanceTo(controls.target)) });
   }
 
   /** A tap in the building view: on the home's floor (the first thing under it) it goes inside; elsewhere nothing. */
@@ -932,7 +995,7 @@ export async function createHouse(
   }
 
   function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, done?: () => void) {
-    cameraTween = null;
+    endTween();
     if (reducedMotion()) dur = 0;
     if (dur <= 0) {
       camera.position.copy(p1); camera.quaternion.copy(q1); setFov(f1);
@@ -2254,7 +2317,7 @@ export async function createHouse(
     if (walkState) { leaveWalk(); finishGlide(); }
     if (dragging) cancelDrag();
     if (editMode) { editMode = false; canvasDrag = null; }
-    cameraTween = null;
+    endTween();
     fadeTween = null;
     const outline = model.outlineObject;
     tourRun = {
@@ -2603,7 +2666,7 @@ export async function createHouse(
     orbitForTests({ distance, polar, azimuth }) {
       const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
       controls.maxDistance = Math.max(controls.maxDistance, distance);
-      cameraTween = null;
+      endTween();
       camera.position.setFromSpherical(new THREE.Spherical(distance, polar, azimuth ?? s0.theta)).add(controls.target);
       controls.update();
       anchorsDirty = true;

@@ -24,8 +24,11 @@ const TILE_PX = 256;
 /** Metres a tile pixel covers at the equator at zoom 0 (Web Mercator). */
 const PX0_M = 156543.034;
 
-/** A picture on the ground: its edges in metres east (west, east) and north (south, north) of the site. */
-export type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number };
+/**
+ * A picture on the ground: its edges in metres east (west, east) and north (south, north) of the site. `roof`: false
+ * for a made-up ground (the demo), which must not be laid on the roofs; a real photo from above is (by default).
+ */
+export type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number; roof?: boolean };
 export type TileGrid = { z: number; x0: number; x1: number; y0: number; y1: number; west: number; east: number; south: number; north: number };
 
 export const tileUrl = (z: number, x: number, y: number) => IMAGERY_URL.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x));
@@ -39,12 +42,12 @@ const tileLon = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const tileLat = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
 
 /**
- * The tiles covering a square `radius` metres around the site at `zoom`, or the nearest lower zoom that needs no
- * more than `maxTiles`, and where their picture lies.
+ * The tiles covering a square `radius` metres around `center` (metres east and north of the site) at `zoom`, or the
+ * nearest lower zoom that needs no more than `maxTiles`, and where their picture lies (from the site).
  */
-export function tileGrid(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES): TileGrid {
-  const sw = fromEnu([-radius, -radius], site);
-  const ne = fromEnu([radius, radius], site);
+export function tileGrid(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES, center: readonly [number, number] = [0, 0]): TileGrid {
+  const sw = fromEnu([center[0] - radius, center[1] - radius], site);
+  const ne = fromEnu([center[0] + radius, center[1] + radius], site);
   for (let z = zoom; ; z--) {
     const x0 = Math.floor(tileX(sw.lon, z)), x1 = Math.floor(tileX(ne.lon, z));
     const y0 = Math.floor(tileY(ne.lat, z)), y1 = Math.floor(tileY(sw.lat, z));
@@ -67,8 +70,8 @@ function loadTile(url: string): Promise<HTMLImageElement> {
 }
 
 /** The photo around the site in one canvas. Rejects only when no tile loads; a missing tile stays blank. */
-export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES): Promise<GroundPhoto> {
-  const g = tileGrid(site, radius, zoom, maxTiles);
+export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, maxTiles = MAX_TILES, center: readonly [number, number] = [0, 0]): Promise<GroundPhoto> {
+  const g = tileGrid(site, radius, zoom, maxTiles, center);
   const canvas = document.createElement('canvas');
   canvas.width = (g.x1 - g.x0 + 1) * TILE_PX;
   canvas.height = (g.y1 - g.y0 + 1) * TILE_PX;
@@ -138,24 +141,48 @@ export async function findImagerySource(site: Pick<Site, 'lat' | 'lon'>, opts: {
   }
 }
 
-/** One layer of the ground photo: a square `radius` metres round the site at `zoom`, with at most `maxTiles`. */
-export type PhotoLayer = { radius: number; zoom: number; maxTiles: number };
+/**
+ * One layer of the ground photo: a square `radius` metres round `center` (metres east and north of the site) at
+ * `zoom`, with at most `maxTiles`.
+ */
+export type PhotoLayer = { radius: number; zoom: number; maxTiles: number; center: [number, number] };
 /** How far the wide outer layer reaches, metres: past the 300 m oblique view's edge. */
 export const OUTER_RADIUS_M = 420;
+/** The sharp layer reaches this far past the building's corners, metres. */
+export const INNER_MARGIN_M = 40;
+/** The building's extent on the ground: its outline's box in metres east and north of the site. */
+export type BuildingBox = { west: number; east: number; south: number; north: number };
+
+/** How many tiles a square `radius` metres round `center` takes at `zoom` (as tileGrid counts them). */
+export function tilesFor(site: Pick<Site, 'lat' | 'lon'>, radius: number, zoom: number, center: readonly [number, number] = [0, 0]): number {
+  const g = tileGrid(site, radius, zoom, Infinity, center);
+  return (g.x1 - g.x0 + 1) * (g.y1 - g.y0 + 1);
+}
 
 /**
- * The ground photo's two layers: a sharp one round the building (at the zoom Esri's source is worth) and a wide one
- * two zooms coarser under it, out past what a 300 m view sees. A computer asks for more tiles; a small phone less.
- * `span`: how far the building reaches from the site, metres.
+ * The ground photo's two layers (docs/BUILDING.md "How it is drawn"): a sharp one centred on the building, reaching
+ * 40 m past its corners (half its diagonal plus 40 m), at the zoom Esri's source is worth; and a wide one under it,
+ * out past what a 300 m view sees, one zoom coarser (never coarser than 17 while that fits the tiles). A computer asks
+ * for more tiles, a small phone less; the low quality path takes zoom 16 for the wide one. When the sharp layer would
+ * need more tiles than it may have, it keeps its zoom and covers what fits, never less than the building itself.
  */
-export function photoLayers(span: number, zoom: number, device: 'desktop' | 'phone' | 'low'): PhotoLayer[] {
-  const inner = Math.round(Math.min(130, Math.max(60, span * 1.5 + 25)));
+export function photoLayers(site: Pick<Site, 'lat' | 'lon'>, box: BuildingBox, zoom: number, device: 'desktop' | 'phone' | 'low'): [PhotoLayer, PhotoLayer] {
+  const center: [number, number] = [(box.west + box.east) / 2, (box.south + box.north) / 2];
+  const half = Math.hypot(box.east - box.west, box.north - box.south) / 2;
   const z = device === 'low' ? Math.min(zoom, 18) : zoom;
   const tiles = { desktop: [64, 49], phone: [36, 25], low: [16, 16] }[device];
   const outer = device === 'low' ? 300 : OUTER_RADIUS_M;
+  // The sharp layer: as wide as wanted, or narrower at the same zoom when the tiles run out (never under the
+  // building's own half-diagonal plus 10 m); only below that does it drop a zoom (tileGrid).
+  let inner = Math.max(60, half + INNER_MARGIN_M);
+  const least = Math.max(40, half + 10);
+  while (inner > least && tilesFor(site, inner, z, center) > tiles[0]!) inner = Math.max(least, inner - 10);
+  // The wide layer: one zoom coarser, 17 at the least while it fits; else 16. Zoom 16 always on the low path.
+  let outerZ = device === 'low' ? 16 : Math.max(17, z - 1);
+  while (outerZ > 16 && tilesFor(site, outer, outerZ, center) > tiles[1]!) outerZ--;
   return [
-    { radius: inner, zoom: z, maxTiles: tiles[0]! },
-    { radius: outer, zoom: Math.min(17, z - 2), maxTiles: tiles[1]! },
+    { radius: Math.ceil(inner), zoom: z, maxTiles: tiles[0]!, center },
+    { radius: outer, zoom: outerZ, maxTiles: tiles[1]!, center },
   ];
 }
 

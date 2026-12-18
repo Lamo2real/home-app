@@ -1,18 +1,20 @@
 /**
  * The building around the home (docs/BUILDING.md "How it is drawn"): one clean volume per outline, its walls drawn
- * by one facade shader (a crisp window grid in real metres, frames, a taller ground floor with its entrance, about a
- * third of the windows lit at night), a parapet round a flat roof, the home's own floor in the same wall with accent
- * glass and the rooms glowing inside, a soft contact shadow, and the navy ground (docs/TOUR.md "How the pages take
- * it on") with its photo from above fading into the sky at the edge. About fifteen draw calls, one shader for every
- * wall, no shadow pass; `setFade` runs the fly-in's fade.
+ * by one facade shader (a crisp window grid in real metres, frames, reveals and sills, a taller ground floor with its
+ * entrance on the wall you first see, about a third of the windows lit at night), a parapet round a flat roof with the
+ * photo from above laid on it, the home's own windows in accent glass and the rooms glowing inside, a soft contact
+ * shadow and the sun's shadow on the ground, and the navy ground (docs/TOUR.md "How the pages take it on") with its
+ * photo from above fading into the sky at the edge. At night nothing goes black: the ground and roofs keep the navy
+ * (the Night Blueprint look) and the parapet a fine light edge. About twenty draw calls, one shader for every wall, no
+ * shadow pass; `setFade` runs the fly-in's fade.
  */
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
 import { edgeFade, type GroundPhoto } from '../lib/aerial';
-import { buildingHeights, enuToPlan, homeMiddle, type P2 } from '../lib/building';
+import { buildingHeights, enuToPlan, homeMiddle, planToEnu, type P2 } from '../lib/building';
 import {
-  bayWidth, buildingSeed, contactShadow, edgeNormal, facadeOf, offsetRing, PARAPET_M, PARAPET_T, roofShade, shadeSize, windowTable,
-  type Facade,
+  bayWidth, buildingSeed, contactStrip, edgeNormal, facadeOf, homeColumns, offsetRing, PARAPET_M, PARAPET_T, roofShade, shadeSize,
+  sunShadowOffset, windowTable, type Facade,
 } from '../lib/facade';
 import { buildBuildingGrid, buildPlate } from './blueprint';
 import { disposeObject } from './build';
@@ -20,10 +22,15 @@ import { disposeObject } from './build';
 const ACCENT = '#4d9bff';
 /** A light warm render, anthracite frames, a dark bitumen roof behind the parapet, a slate pitched roof. */
 const LOOK = { wall: '#ddd7cb', frame: '#3a3e43', warm: '#ffb769', roof: '#7a7c7e', slate: '#5a5f66', coping: '#cfccc6' } as const;
-/** How far the contact shadow reaches from the walls, metres. */
-const SHADOW_REACH = 5;
-/** Draw order of what lies on the ground (none writes depth): the plate, the photo's layers, the contact shadow. */
-const ORDER = { plate: -3, photo: -2.5, shadow: -2 } as const;
+/** How far the contact shadow reaches from the walls, metres, and how dark it is at the wall's foot. */
+const SHADOW_REACH = 5.5;
+const SHADOW_STRENGTH = 0.48;
+/** The sun's shadow on the ground by day: its darkness, and its colour (a deep navy grey, never pure black). */
+const SUN_SHADOW = { opacity: 0.3, color: '#0d1424' } as const;
+/** The fine light edge along the parapet's top at night. */
+const EDGE = '#b8c7ea';
+/** Draw order of what lies on the ground (none writes depth): the plate, the photo's layers, the shadows. */
+const ORDER = { plate: -3, photo: -2.5, sun: -2.2, shadow: -2 } as const;
 
 // ---------- the facade shader ----------
 
@@ -37,6 +44,9 @@ type FacadeUniforms = {
   fcFrame: { value: THREE.Color };
   fcAccent: { value: THREE.Color };
   fcWarm: { value: THREE.Color };
+  /** The home's box on the plan (min x, min z, max x, max z), and how much of the wall outside it shows (the fly-in). */
+  fcClip: { value: THREE.Vector4 };
+  fcClipOut: { value: number };
 };
 
 const FACADE_HEAD = /* glsl */ `
@@ -48,61 +58,81 @@ uniform vec3 fcWall;
 uniform vec3 fcFrame;
 uniform vec3 fcAccent;
 uniform vec3 fcWarm;
+uniform vec4 fcClip;
+uniform float fcClipOut;
 varying vec4 vFacade;
-struct FacadeLook { vec3 color; float rough; vec3 glow; };
-// A box's coverage of this pixel: r = (x0, y0, x1, y1) metres, w = metres a pixel (soft edges, never a jagged one).
-float fcBox(vec2 p, vec4 r, vec2 w) {
-  vec2 a = smoothstep(r.xy - w, r.xy + w, p) * (1.0 - smoothstep(r.zw - w, r.zw + w, p));
-  return a.x * a.y;
+varying vec2 vFcXZ;
+struct FacadeLook { vec3 color; float rough; vec3 glow; float alpha; };
+// A span's coverage of this pixel along one axis: soft edges (w = metres a pixel), never a jagged one.
+float fcSpan(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
+// A box's coverage, r = (x0, y0, x1, y1) metres. Along an axis too fine to draw (far, or seen edge-on) it is the box's
+// share of the cell instead, worked out per axis: so a wall at a grazing angle averages along it and never shows
+// bars, and a far wall turns to its average colour.
+vec2 fcSize;
+vec2 fcM;
+vec2 fcPx;
+vec2 fcFar;
+float fcArea(vec4 r) {
+  float x = mix(fcSpan(fcM.x, r.x, r.z, fcPx.x), clamp((r.z - r.x) / fcSize.x, 0.0, 1.0), fcFar.x);
+  float y = mix(fcSpan(fcM.y, r.y, r.w, fcPx.y), clamp((r.w - r.y) / fcSize.y, 0.0, 1.0), fcFar.y);
+  return x * y;
 }
 FacadeLook facadeLook() {
   vec2 cell = floor(vFacade.xy);
-  vec2 size = vFacade.zw;
-  vec2 m = (vFacade.xy - cell) * size;
-  vec2 px = max(fwidth(vFacade.xy) * size, vec2(1e-4));
+  fcSize = vFacade.zw;
+  fcM = (vFacade.xy - cell) * fcSize;
+  fcPx = max(fwidth(vFacade.xy) * fcSize, vec2(1e-4));
+  fcFar = smoothstep(vec2(0.3), vec2(0.8), fcPx);
   ivec2 at = clamp(ivec2(cell), ivec2(0), textureSize(fcCells, 0) - 1);
   vec4 c = texelFetch(fcCells, at, 0);
   float kind = floor(c.b * 255.0 + 0.5);
   float lit = c.r, tone = c.g;
-  float W = size.x, H = size.y;
+  // Only the home's own windows (A) take the accent and its light; the rest of its floor is the neighbours'.
+  float hm = fcHome * step(0.5, c.a);
+  float W = fcSize.x, H = fcSize.y;
   float ground = at.y == 0 ? 1.0 : 0.0;
-  vec3 wall = fcWall;
-  // A darker plinth on the ground floor, a faint line at every floor slab above it.
-  wall *= 1.0 - 0.3 * ground * (1.0 - smoothstep(0.5 - px.y, 0.5 + px.y, m.y));
-  wall *= 1.0 - 0.06 * (1.0 - ground) * (1.0 - smoothstep(0.07 - px.y, 0.07 + px.y, m.y));
+  // The render: each bay's panel a shade different, a fine joint at every floor slab and between panels.
+  vec3 wall = fcWall * (0.975 + 0.05 * fract(tone * 7.31));
+  float nearY = 1.0 - fcFar.y;
+  wall *= 1.0 - 0.3 * ground * (1.0 - smoothstep(0.5 - fcPx.y, 0.5 + fcPx.y, fcM.y)) * nearY;
+  wall *= 1.0 - 0.07 * (1.0 - ground) * (1.0 - smoothstep(0.05 - fcPx.y, 0.05 + fcPx.y, fcM.y)) * nearY;
+  wall *= 1.0 - 0.035 * (1.0 - smoothstep(0.03 - fcPx.x, 0.03 + fcPx.x, fcM.x)) * (1.0 - fcFar.x);
   // The opening: a shop window on the ground floor, the door in the entrance bay, a window above.
   vec4 r;
-  if (kind > 2.5) { float w = min(W * 0.74, 2.4); r = vec4((W - w) * 0.5, H * 0.16, (W + w) * 0.5, H * 0.86); }
-  else if (kind > 1.5) { float w = min(W * 0.5, 1.6); r = vec4((W - w) * 0.5, 0.0, (W + w) * 0.5, H * 0.8); }
+  if (kind > 2.5) { float w = min(W * 0.74, 2.4); r = vec4((W - w) * 0.5, H * 0.14, (W + w) * 0.5, H * 0.84); }
+  else if (kind > 1.5) { float w = min(W * 0.5, 1.6); r = vec4((W - w) * 0.5, 0.0, (W + w) * 0.5, H * 0.78); }
   else { float w = min(W * 0.56, 1.7); r = vec4((W - w) * 0.5, H * 0.3, (W + w) * 0.5, H * 0.82); }
   float has = (kind > 0.5 && kind < 1.5) ? 0.0 : 1.0;
   const float ft = 0.07;
-  float open = fcBox(m, r, px) * has;
-  float glass = fcBox(m, r + vec4(ft, ft, -ft, -ft), px) * has;
+  float open = fcArea(r) * has;
+  float glass = fcArea(r + vec4(ft, ft, -ft, -ft)) * has;
   float mid = (r.x + r.z) * 0.5;
-  float mullion = (r.z - r.x) > 1.2 ? fcBox(m, vec4(mid - 0.03, r.y, mid + 0.03, r.w), px) : 0.0;
-  float transom = kind > 1.5 ? fcBox(m, vec4(r.x, r.w - 0.52, r.z, r.w - 0.46), px) : 0.0;
+  float mullion = (r.z - r.x) > 1.2 ? fcArea(vec4(mid - 0.03, r.y, mid + 0.03, r.w)) : 0.0;
+  float transom = kind > 1.5 ? fcArea(vec4(r.x, r.w - 0.52, r.z, r.w - 0.46)) : 0.0;
   glass *= (1.0 - mullion) * (1.0 - transom);
-  // Glass shows the sky, lighter at the top, each window a little different (curtains, blinds); the head's shadow.
-  float sky = clamp((m.y - r.y) / max(r.w - r.y, 0.1), 0.0, 1.0);
+  // The reveal: the glass sits back in the wall, so an 8 cm band under the head and down one side is in shade.
+  float reveal = clamp(fcArea(vec4(r.x + ft, r.w - ft - 0.08, r.z - ft, r.w - ft)) + fcArea(vec4(r.x + ft, r.y + ft, r.x + ft + 0.08, r.w - ft)), 0.0, 1.0);
+  // A light stone sill under every window, a little wider than it.
+  float sill = kind < 0.5 ? fcArea(vec4(r.x - 0.06, r.y - 0.07, r.z + 0.06, r.y)) * (1.0 - open) : 0.0;
+  // Glass shows the sky, lighter at the top, each window a little different (curtains, blinds). The home's own
+  // glass is the same glass with 30 % of the accent in it, in an accent-tinted frame.
+  float sky = clamp((fcM.y - r.y) / max(r.w - r.y, 0.1), 0.0, 1.0);
   vec3 g = mix(vec3(0.045, 0.06, 0.08), vec3(0.3, 0.37, 0.45), 0.25 + 0.4 * tone * tone + 0.35 * sky);
-  g = mix(g, fcAccent * 0.55, fcHome * 0.7);
-  g *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.18, r.w - ft - m.y));
-  vec3 col = mix(mix(wall, fcFrame, open), g, glass);
-  float on = max(lit, fcHome);
-  // Lit windows are warm, some a little whiter; the home's own floor glows in the accent by day, warm with a hint of
-  // it at night.
+  g = mix(g, fcAccent * 0.8, 0.3 * hm);
+  g *= 1.0 - 0.5 * reveal;
+  vec3 frame = mix(fcFrame, fcAccent * 0.45, 0.4 * hm);
+  vec3 col = mix(mix(mix(wall, min(fcWall * 1.12, vec3(1.0)), sill), frame, open), g, glass);
+  // Lit windows are warm, some a little whiter; the home's own glow faintly in the accent by day, warm at night.
   vec3 warm = mix(fcWarm, vec3(1.0, 0.86, 0.68), tone * 0.6) * 1.15;
-  warm = mix(warm, mix(fcAccent, warm, fcNight * 0.7), fcHome);
-  vec3 glow = warm * (on * fcGlow * glass);
+  warm = mix(warm, mix(fcAccent * 0.9, warm, 0.88 * fcNight), hm);
+  float strength = hm > 0.5 ? max(fcGlow, 0.15) : fcGlow;
+  // Where a window is too fine to draw its light is spread over the cell, and a little dimmer: never brighter bars.
+  vec3 glow = warm * (lit * strength * glass) * (1.0 - 0.3 * max(fcFar.x, fcFar.y));
   // At night the walls keep a faint navy, so the building reads against the dark ground.
   glow += vec3(0.010, 0.016, 0.034) * fcNight * (1.0 - glass);
-  // Far away a window is a few pixels: the bay's average colour and light, so nothing shimmers.
-  float area = has * (r.z - r.x) * (r.w - r.y) / max(W * H, 1e-3);
-  float far = smoothstep(0.3, 0.8, max(px.x, px.y));
-  col = mix(col, mix(wall, mix(fcFrame, g, 0.75), area), far);
-  glow = mix(glow, warm * (on * fcGlow * area * 0.75), far);
-  return FacadeLook(col, mix(0.92, 0.3, glass), glow);
+  // In the fly-in, the home's floor outside the home's own box goes with the floors above (no stray wall is left).
+  float inside = step(fcClip.x, vFcXZ.x) * step(vFcXZ.x, fcClip.z) * step(fcClip.y, vFcXZ.y) * step(vFcXZ.y, fcClip.w);
+  return FacadeLook(col, mix(0.92, 0.3, glass), glow, mix(fcClipOut, 1.0, inside));
 }
 `;
 
@@ -110,11 +140,11 @@ FacadeLook facadeLook() {
 function facadeShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, (this.userData as { fc: FacadeUniforms }).fc);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
+    .replace('#include <common>', '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;\nvarying vec2 vFcXZ;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;\nvFcXZ = position.xz;');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${FACADE_HEAD}`)
-    .replace('#include <color_fragment>', '#include <color_fragment>\nFacadeLook fc = facadeLook();\ndiffuseColor.rgb = fc.color;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\nFacadeLook fc = facadeLook();\ndiffuseColor.rgb = fc.color;\ndiffuseColor.a *= fc.alpha;')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fc.rough;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fc.glow;');
 }
@@ -130,15 +160,55 @@ function facadeMaterial(cells: THREE.DataTexture, home: boolean): THREE.MeshStan
     fcFrame: { value: new THREE.Color(LOOK.frame) },
     fcAccent: { value: new THREE.Color(ACCENT) },
     fcWarm: { value: new THREE.Color(LOOK.warm) },
+    fcClip: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
+    fcClipOut: { value: 1 },
   };
   m.userData = { fc };
   m.onBeforeCompile = facadeShader;
   return m;
 }
 
+// ---------- the ground and roofs at night (the Night Blueprint look, docs/BUILDING.md "At night") ----------
+
+/** The navy every surface keeps at night, and how much of the photo still shows through it. */
+const NAVY = '#16223f';
+const NAVY_PHOTO = 0.4;
+
+/** Uniforms of a ground or roof material: how far into the night it is, and the roof's own shading (when it has one). */
+type NightUniforms = { nvNight: { value: number }; nvNavy: { value: THREE.Color }; rfShade?: { value: THREE.Texture } };
+
+/**
+ * The photo and the flat roofs at night: never black. They keep the navy, with 40 % of the photo multiplied toward
+ * it, so the streets and the roof's outline still read. A roof also takes its parapet shading from `rfShade`, over
+ * its own coordinates (attribute shadeUv), whatever its colour map (the photo) is.
+ */
+function nightShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
+  const u = (this.userData as { nv: NightUniforms }).nv;
+  Object.assign(shader.uniforms, u);
+  const roof = !!u.rfShade;
+  if (roof) {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 shadeUv;\nvarying vec2 vShadeUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShadeUv = shadeUv;');
+  }
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\nuniform float nvNight;\nuniform vec3 nvNavy;\n${roof ? 'uniform sampler2D rfShade;\nvarying vec2 vShadeUv;' : ''}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\n${roof ? 'diffuseColor.rgb *= texture2D(rfShade, vShadeUv).r;' : ''}`)
+    .replace('#include <tonemapping_fragment>', `vec3 nvLook = mix(nvNavy, diffuseColor.rgb * nvNavy * 6.0, ${NAVY_PHOTO.toFixed(2)});\ngl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, nvLook), nvNight);\n#include <tonemapping_fragment>`);
+}
+
+function nightMaterial<T extends THREE.MeshStandardMaterial>(m: T, night: { value: number }, shade?: THREE.Texture): T {
+  const nv: NightUniforms = { nvNight: night, nvNavy: { value: new THREE.Color(NAVY) } };
+  if (shade) nv.rfShade = { value: shade };
+  m.userData = { ...m.userData, nv };
+  m.onBeforeCompile = nightShader;
+  m.customProgramCacheKey = () => (shade ? 'lumen-roof' : 'lumen-night');
+  return m;
+}
+
 /** The window table as a texture: one texel per bay and floor, read exactly (no filtering). */
-function cellsTexture(f: Facade, levels: number, seed: number, homeFloor: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(windowTable(f, levels, seed, homeFloor), f.columns, levels);
+function cellsTexture(f: Facade, levels: number, seed: number, homeFloor: number, home: ReadonlySet<number>): THREE.DataTexture {
+  const t = new THREE.DataTexture(windowTable(f, levels, seed, homeFloor, home), f.columns, levels);
   t.magFilter = t.minFilter = THREE.NearestFilter;
   t.generateMipmaps = false;
   t.needsUpdate = true;
@@ -158,19 +228,27 @@ function quad(pos: number[], index: number[], q: THREE.Vector3[], normal: THREE.
 
 /**
  * The walls of every ring between two heights, as one mesh facing out. `facade` per vertex: x the bay column (the
- * window table's), y the floor counted from the ground, z one bay's width and w one floor's height, metres.
+ * window table's), y the floor counted from the ground, z one bay's width and w that floor's height, metres. The
+ * ground floor is `groundFloor` tall, the others `levelHeight`: the walls are split where it ends.
  */
-function wallGeometry(f: Facade, y0: number, y1: number, ground: number, levelHeight: number): THREE.BufferGeometry {
+function wallGeometry(f: Facade, y0: number, y1: number, ground: number, levelHeight: number, groundFloor = levelHeight): THREE.BufferGeometry {
   const pos: number[] = [], fac: number[] = [], index: number[] = [];
-  const v0 = (y0 - ground) / levelHeight, v1 = (y1 - ground) / levelHeight;
-  for (const e of f.edges) {
-    const n = edgeNormal(e.a, e.b);
-    quad(pos, index, [
-      new THREE.Vector3(e.a[0], y0, e.a[1]), new THREE.Vector3(e.b[0], y0, e.b[1]),
-      new THREE.Vector3(e.b[0], y1, e.b[1]), new THREE.Vector3(e.a[0], y1, e.a[1]),
-    ], new THREE.Vector3(n[0], 0, n[1]));
-    const u1 = e.u0 + Math.max(1, e.bays), w = bayWidth(e);
-    fac.push(e.u0, v0, w, levelHeight, u1, v0, w, levelHeight, u1, v1, w, levelHeight, e.u0, v1, w, levelHeight);
+  const g1 = ground + groundFloor;
+  const floorAt = (y: number) => (y <= g1 ? (y - ground) / groundFloor : 1 + (y - g1) / levelHeight);
+  const spans: [number, number, number][] = [];
+  if (y0 < g1 - 1e-6) spans.push([y0, Math.min(y1, g1), groundFloor]);
+  if (y1 > g1 + 1e-6) spans.push([Math.max(y0, g1), y1, levelHeight]);
+  for (const [a0, a1, fh] of spans) {
+    const v0 = floorAt(a0), v1 = floorAt(a1);
+    for (const e of f.edges) {
+      const n = edgeNormal(e.a, e.b);
+      quad(pos, index, [
+        new THREE.Vector3(e.a[0], a0, e.a[1]), new THREE.Vector3(e.b[0], a0, e.b[1]),
+        new THREE.Vector3(e.b[0], a1, e.b[1]), new THREE.Vector3(e.a[0], a1, e.a[1]),
+      ], new THREE.Vector3(n[0], 0, n[1]));
+      const u1 = e.u0 + Math.max(1, e.bays), w = bayWidth(e);
+      fac.push(e.u0, v0, w, fh, u1, v0, w, fh, u1, v1, w, fh, e.u0, v1, w, fh);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -278,16 +356,64 @@ function greyTexture(v: Float32Array, size: number): THREE.DataTexture {
   return t;
 }
 
-/** A flat geometry's uv set to where it lies in the plan square `box` (row 0 at min z, as the shade tables run). */
-function mapToSquare(g: THREE.BufferGeometry, box: [number, number, number, number]): THREE.BufferGeometry {
+/** A flat geometry's `name` uvs set to where it lies in the plan square `box` (row 0 at min z, as the shade tables run). */
+function mapToSquare(g: THREE.BufferGeometry, box: [number, number, number, number], name = 'uv'): THREE.BufferGeometry {
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const uv = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     uv[i * 2] = (pos.getX(i) - box[0]) / (box[2] - box[0]);
     uv[i * 2 + 1] = (pos.getZ(i) - box[1]) / (box[3] - box[1]);
   }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute(name, new THREE.BufferAttribute(uv, 2));
   return g;
+}
+
+/** The contact shadow as a mesh: lib/facade.ts contactStrip's bands, black with their alpha per corner. */
+function contactShadowGeometry(rings: P2[][], y: number): THREE.BufferGeometry {
+  const { points, alpha, index } = contactStrip(rings, SHADOW_REACH, SHADOW_STRENGTH);
+  const pos = new Float32Array(points.length * 3), col = new Float32Array(points.length * 4);
+  points.forEach(([x, z], i) => { pos.set([x, y, z], i * 3); col.set([0, 0, 0, alpha[i]!], i * 4); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  g.setIndex(index);
+  return g;
+}
+
+/**
+ * The sun's shadow on the ground (lib/facade.ts sunShadowOffset), drawn once into a picture: every wall swept along
+ * the shadow, and the outline moved to where its top's shadow falls, filled as one shape so nothing doubles up.
+ * Null without a 2D canvas (tests). `box` is the plan square it covers.
+ */
+function sunShadowTexture(rings: P2[][], offset: P2, box: [number, number, number, number]): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const side = box[2] - box[0];
+  const px = Math.max(128, Math.min(1024, Math.ceil(side / 0.25)));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = px;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ctx.beginPath !== 'function' || typeof ctx.setTransform !== 'function') return null;
+  const k = px / side;
+  // Plan x to the right, plan z down the picture: row 0 is min z, as the plane's uv is set (mapToSquare).
+  ctx.setTransform(k, 0, 0, k, -box[0] * k, -box[1] * k);
+  if ('filter' in ctx) ctx.filter = 'blur(1.5px)';
+  ctx.fillStyle = '#ffffff';
+  const path = (pts: P2[]) => { ctx.moveTo(pts[0]![0], pts[0]![1]); for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]); ctx.closePath(); };
+  for (const ring of rings) for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    ctx.beginPath();
+    path([a, b, [b[0] + offset[0], b[1] + offset[1]], [a[0] + offset[0], a[1] + offset[1]]]);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  for (const ring of rings) path(ring.map((p): P2 => [p[0] + offset[0], p[1] + offset[1]]));
+  ctx.fill('evenodd');
+  ctx.beginPath();
+  for (const ring of rings) path(ring);
+  ctx.fill('evenodd');
+  const t = new THREE.CanvasTexture(canvas);
+  t.flipY = false;
+  return t;
 }
 
 /** The soft fade at a photo's edge (lib/aerial.ts edgeFade), one small texture shared by every layer. */
@@ -306,6 +432,14 @@ const fading = <T extends THREE.Material>(m: T): T => { m.transparent = true; re
 
 /** What the fly-in fades: the floors above go first, then the home's floor, the floors below and the ground. */
 type Fades = { above: THREE.Material[]; rest: { m: THREE.Material; full: number }[] };
+
+/** The way the building view's camera first looks from (engine/index.ts buildingCamera), on the plan. */
+function cameraSide(bounds: { x0: number; x1: number; z0: number; z1: number }, home: P2): P2 {
+  const cx = (bounds.x0 + bounds.x1) / 2, cz = (bounds.z0 + bounds.z1) / 2;
+  const dx = home[0] - cx, dz = home[1] - cz;
+  // From the home's own side; a home in the middle is seen from the home view's angle (azimuth -0.62).
+  return Math.hypot(dx, dz) > 1 ? [dx, dz] : [Math.sin(-0.62), Math.cos(-0.62)];
+}
 
 export class BuildingView {
   readonly root = new THREE.Group();
@@ -326,18 +460,30 @@ export class BuildingView {
   private readonly home: P2;
   private readonly plate: THREE.Mesh;
   private readonly fadeMap: THREE.DataTexture;
+  /** How far into the night it is, 0..1, shared by the photo's and the roof's materials. */
+  private readonly night = { value: 0 };
+  /** The flat roof (null on a pitched one): the photo from above is laid on it. */
+  private readonly flatRoof: THREE.Mesh | null = null;
+  /** The parapet's fine light edge at night, and the sun's shadow by day. */
+  private readonly edge: THREE.LineBasicMaterial;
+  private readonly sunShadow: THREE.MeshBasicMaterial | null = null;
   private photos: THREE.Mesh[] = [];
   /** The faint 5 m grid: on the plain navy only; a photo from above has its own streets. */
   private grid!: THREE.Object3D;
   private photoReach = 0;
 
-  constructor(private readonly building: Building, rooms: LayoutRoom[], private readonly anisotropy: number) {
+  constructor(private readonly building: Building, rooms: LayoutRoom[], private readonly anisotropy: number, northDeg = 0) {
     this.root.name = 'building';
     const b = building;
     const h = this.heights = buildingHeights(b);
-    const f = this.facade = facadeOf(b.footprint, b.holes ?? []);
+    this.home = homeMiddle(rooms);
+    const box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (const [x, z] of b.footprint) { box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x); box.z0 = Math.min(box.z0, z); box.z1 = Math.max(box.z1, z); }
+    // The entrance goes on the street wall the building view's camera first sees.
+    const f = this.facade = facadeOf(b.footprint, b.holes ?? [], cameraSide(box, this.home));
     const rings = f.rings;
-    const cells = cellsTexture(f, b.levels, buildingSeed(b.footprint), b.floor);
+    const roomShapes = rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as P2[]);
+    const cells = cellsTexture(f, b.levels, buildingSeed(b.footprint), b.floor, homeColumns(f, roomShapes));
     this.textures.push(cells);
     const add = <T extends THREE.Object3D>(o: T, name: string): T => {
       o.name = name;
@@ -346,7 +492,7 @@ export class BuildingView {
     };
     const walls = (y0: number, y1: number, m: THREE.MeshStandardMaterial) => {
       this.facades.push(m);
-      return new THREE.Mesh(wallGeometry(f, y0, y1, h.ground, b.levelHeight), m);
+      return new THREE.Mesh(wallGeometry(f, y0, y1, h.ground, b.levelHeight, h.groundFloor), m);
     };
 
     if (h.below) {
@@ -354,12 +500,16 @@ export class BuildingView {
       this.fades.rest.push({ m, full: 1 });
       add(walls(h.below[0], h.below[1], m), 'below');
     }
-    // The home's floor is part of the same wall, opaque: accent glass, lit from inside, outlined top and bottom.
+    // The home's floor is part of the same wall, opaque: its own windows accent glass, lit from inside, the floor
+    // outlined top and bottom. In the fly-in the part outside the home's box goes with the floors above.
     const homeMat = this.homeFacade = facadeMaterial(cells, true);
+    const hb = new THREE.Box2();
+    for (const r of roomShapes) for (const [x, z] of r) hb.expandByPoint(new THREE.Vector2(x, z));
+    if (!hb.isEmpty()) (homeMat.userData as { fc: FacadeUniforms }).fc.fcClip.value.set(hb.min.x - 0.6, hb.min.y - 0.6, hb.max.x + 0.6, hb.max.y + 0.6);
     this.fades.rest.push({ m: homeMat, full: 1 });
     const band = add(walls(h.home[0], h.home[1], homeMat), 'home-floor');
     const line = fading(new THREE.LineBasicMaterial({ color: ACCENT }));
-    this.fades.rest.push({ m: line, full: 1 });
+    this.fades.above.push(line);
     add(new THREE.LineSegments(outline(rings, h.home[0] + 0.02), line), 'home-floor-base');
     add(new THREE.LineSegments(outline(rings, h.home[1] - 0.02), line), 'home-floor-top');
 
@@ -381,6 +531,8 @@ export class BuildingView {
       this.fades.above.push(m);
       add(walls(h.above[0], h.above[1], m), 'above');
     }
+    // The fine light edge along the walls' top at night (the Night Blueprint look): the parapet's coping, or the eaves.
+    this.edge = fading(new THREE.LineBasicMaterial({ color: EDGE, opacity: 0, toneMapped: false }));
     // The roof is above the home even on the top floor: it goes first.
     if (b.roof === 'pitched' && !b.holes?.length) {
       const roofMat = fading(new THREE.MeshStandardMaterial({ color: LOOK.slate, roughness: 0.85, side: THREE.DoubleSide }));
@@ -388,20 +540,25 @@ export class BuildingView {
       const { sides, ridge } = pitchedSides(rings[0]!, h.eaves, h.top);
       add(new THREE.Mesh(sides, roofMat), 'roof');
       add(new THREE.Mesh(capGeometry(ridge, [], h.top), roofMat), 'roof-top');
+      add(new THREE.LineSegments(outline(rings.slice(0, 1), h.eaves + 0.01, 0.02), this.edge), 'roof-edge');
       this.top = h.top;
     } else {
-      // The roof behind the parapet: darker in the corner along it, faint patches of roofing (lib/facade.ts roofShade).
+      // The roof behind the parapet: the photo from above laid on it when there is one (setGround), else a dark
+      // roofing; darker in the corner along the parapet with faint patches either way (lib/facade.ts roofShade).
       const sq = this.square(b.footprint, 0);
       const n = shadeSize(b.footprint.length + (b.holes ?? []).reduce((k, r) => k + r.length, 0));
       const shade = roofShade(b.footprint, b.holes ?? [], sq, n, buildingSeed(b.footprint));
       const shadeTex = greyTexture(shade, n);
       this.textures.push(shadeTex);
-      const roofMat = fading(new THREE.MeshStandardMaterial({ color: LOOK.roof, map: shadeTex, roughness: 0.97 }));
-      const trimMat = fading(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+      const roofMat = nightMaterial(fading(new THREE.MeshStandardMaterial({ color: LOOK.roof, roughness: 0.97 })), this.night, shadeTex);
+      const trimMat = nightMaterial(fading(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), this.night);
       this.fades.above.push(roofMat, trimMat);
-      add(new THREE.Mesh(mapToSquare(capGeometry(b.footprint, b.holes ?? [], h.eaves + 0.03), sq), roofMat), 'roof');
+      const geo = mapToSquare(capGeometry(b.footprint, b.holes ?? [], h.eaves + 0.03), sq, 'shadeUv');
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((geo.getAttribute('position') as THREE.BufferAttribute).count * 2), 2));
+      this.flatRoof = add(new THREE.Mesh(geo, roofMat), 'roof');
       add(new THREE.Mesh(parapetGeometry(rings, h.eaves), trimMat), 'parapet');
       this.top = h.eaves + PARAPET_M;
+      add(new THREE.LineSegments(outline(rings, this.top + 0.01, 0), this.edge), 'roof-edge');
     }
 
     this.bounds = new THREE.Box3();
@@ -410,22 +567,25 @@ export class BuildingView {
     this.groundRadius = Math.max(80, Math.hypot(size.x, size.z) * 1.6);
     const mid = this.bounds.getCenter(new THREE.Vector3());
 
-    // The building's soft shadow on the ground at its foot: dark under the walls, gone 5 m out.
-    const sbox = this.square(b.footprint, SHADOW_REACH);
-    const sq = sbox[2] - sbox[0];
-    const px = shadeSize(b.footprint.length, 160);
-    const shadowTex = alphaTexture(contactShadow(b.footprint, b.holes ?? [], sbox, px, SHADOW_REACH), px);
-    this.textures.push(shadowTex);
-    const shadowMat = fading(new THREE.MeshBasicMaterial({ color: '#000000', alphaMap: shadowTex, depthWrite: false }));
+    // The building's soft shadow on the ground at its foot: 0.48 dark under the walls, gone 5.5 m out. A strip of
+    // bands, not a picture, so it is as sharp at 300 m as up close.
+    const shadowMat = fading(new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, toneMapped: false }));
     this.fades.rest.push({ m: shadowMat, full: 1 });
-    const shadowGeo = new THREE.PlaneGeometry(sq, sq);
-    shadowGeo.rotateX(-Math.PI / 2);
-    // The plane's v runs from the far (min z) edge at the top of the texture: flip so row 0 is min z.
-    const uv = shadowGeo.getAttribute('uv') as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-    const shadow = add(new THREE.Mesh(shadowGeo, shadowMat), 'contact-shadow');
-    shadow.position.set(mid.x, h.ground - 0.01, mid.z);
+    const shadow = add(new THREE.Mesh(contactShadowGeometry(rings, h.ground - 0.01), shadowMat), 'contact-shadow');
     shadow.renderOrder = ORDER.shadow;
+
+    // The sun's shadow by day, the way the photo's own shadows fall (lib/facade.ts sunShadowOffset): drawn once.
+    const off = sunShadowOffset(this.top - h.ground, northDeg);
+    const reach = Math.hypot(off[0], off[1]) + 4;
+    const sbox = this.square(b.footprint, reach);
+    const sunTex = sunShadowTexture(rings, off, sbox);
+    if (sunTex) {
+      this.textures.push(sunTex);
+      const mat = this.sunShadow = fading(new THREE.MeshBasicMaterial({ color: SUN_SHADOW.color, alphaMap: sunTex, depthWrite: false, opacity: 0 }));
+      const geo = mapToSquare(capGeometry([[sbox[0], sbox[1]], [sbox[2], sbox[1]], [sbox[2], sbox[3]], [sbox[0], sbox[3]]], [], h.ground - 0.015), sbox);
+      const sun = add(new THREE.Mesh(geo, mat), 'sun-shadow');
+      sun.renderOrder = ORDER.sun;
+    }
 
     // The ground is the app's navy (docs/TOUR.md "How the pages take it on"): a plate whose rim fades into the page,
     // with a faint 5 m grid round the building. Neither writes depth, so the photo from above simply lies on top.
@@ -438,7 +598,6 @@ export class BuildingView {
     this.grid = grid;
     this.fadeMap = edgeFadeTexture();
     this.textures.push(this.fadeMap);
-    this.home = homeMiddle(rooms);
   }
 
   /** A square round the outline (its middle at the outline's box's), `margin` metres wider on each side. */
@@ -493,7 +652,8 @@ export class BuildingView {
 
   /**
    * The photo from above, pinned at the building's origin and turned by north: a wide layer and a sharp one over it
-   * (any order), each fading into the sky at its edge. Null or none takes it away.
+   * (any order), each fading into the sky at its edge. A real photo is also laid on the flat roof (the sharpest layer
+   * that covers it, 10 % darker), so the roof is the real roof seen from above. Null or none takes it away.
    */
   setGround(photo: GroundPhoto | readonly GroundPhoto[] | null, northDeg: number) {
     for (const mesh of this.photos) {
@@ -507,15 +667,18 @@ export class BuildingView {
     this.photoReach = 0;
     this.plate.scale.set(1, 1, 1);
     this.grid.visible = true;
+    this.roofPhoto(null, null, northDeg);
     const list = (photo === null ? [] : Array.isArray(photo) ? [...photo] : [photo as GroundPhoto])
       .sort((a, b) => (b.east - b.west) * (b.north - b.south) - (a.east - a.west) * (a.north - a.south));
-    if (!list.length) return;
+    if (!list.length) { this.setFade(this.fade); return; }
     const mid = this.bounds.getCenter(new THREE.Vector3());
+    const textures: THREE.Texture[] = [];
     list.forEach((p, i) => {
       const tex = new THREE.CanvasTexture(p.image);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.anisotropy;
-      const mat = fading(new THREE.MeshStandardMaterial({ map: tex, alphaMap: this.fadeMap, roughness: 1, depthWrite: false }));
+      textures.push(tex);
+      const mat = nightMaterial(fading(new THREE.MeshStandardMaterial({ map: tex, alphaMap: this.fadeMap, roughness: 1, depthWrite: false })), this.night);
       this.fades.rest.push({ m: mat, full: 1 });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.east - p.west, p.north - p.south), mat);
       mesh.name = i === 0 ? 'ground-photo' : `ground-photo-${i}`;
@@ -523,13 +686,20 @@ export class BuildingView {
       mesh.rotation.y = (-northDeg * Math.PI) / 180;
       const c = enuToPlan([(p.west + p.east) / 2, (p.south + p.north) / 2], northDeg, this.building.origin);
       mesh.position.set(c[0], this.heights.ground - 0.02, c[1]);
-      // The wide layer first, the sharp one over it; the contact shadow over both.
+      // The wide layer first, the sharp one over it; the shadows over both.
       mesh.renderOrder = ORDER.photo + i * 0.1;
       this.photos.push(mesh);
       this.root.add(mesh);
       const half = Math.max(p.east - p.west, p.north - p.south) / 2;
       this.photoReach = Math.max(this.photoReach, Math.hypot(c[0] - mid.x, c[1] - mid.z) + half);
     });
+    // The roof takes the sharpest real photo that covers all of it (layers run from the widest to the sharpest).
+    const enu = this.building.footprint.map((p) => planToEnu(p, northDeg, this.building.origin));
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i]!;
+      if (p.roof === false) continue;
+      if (enu.every(([e, n]) => edgeFade((e - p.west) / (p.east - p.west), (n - p.south) / (p.north - p.south)) > 0.99)) { this.roofPhoto(p, textures[i]!, northDeg); break; }
+    }
     // The navy reaches past the widest photo, so its faded rim lies on navy, not on nothing.
     const k = Math.max(1, (this.photoReach * 1.15) / this.groundRadius);
     this.plate.scale.set(k, 1, k);
@@ -537,30 +707,69 @@ export class BuildingView {
     this.setFade(this.fade);
   }
 
+  /** Whether the flat roof shows the photo from above now (tests). */
+  get roofShowsPhoto(): boolean { return !!(this.flatRoof?.material as THREE.MeshStandardMaterial | undefined)?.map; }
+
+  /** Lays `photo` (its texture `tex`) on the flat roof by where each corner lies on it; null puts the roofing back. */
+  private roofPhoto(photo: GroundPhoto | null, tex: THREE.Texture | null, northDeg: number) {
+    const roof = this.flatRoof;
+    if (!roof) return;
+    const m = roof.material as THREE.MeshStandardMaterial;
+    const had = !!m.map;
+    if (photo && tex) {
+      const pos = roof.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const uv = roof.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const [e, n] = planToEnu([pos.getX(i), pos.getZ(i)], northDeg, this.building.origin);
+        uv.setXY(i, (e - photo.west) / (photo.east - photo.west), (n - photo.south) / (photo.north - photo.south));
+      }
+      uv.needsUpdate = true;
+      m.map = tex;
+      m.color.setScalar(0.9);
+    } else {
+      m.map = null;
+      m.color.set(LOOK.roof);
+    }
+    if (had !== !!m.map) m.needsUpdate = true;
+  }
+
   private fade = 1;
+  private nightK = 0;
   /** 1: the whole building shows; 0: nothing does. */
   setFade(s: number) {
     this.fade = s;
     const above = smooth(0.4, 1, s), rest = smooth(0, 0.6, s);
     for (const m of this.fades.above) m.opacity = above;
     for (const { m, full } of this.fades.rest) m.opacity = rest * full;
+    // The home's floor outside the home's own box goes with the floors above: no stray piece of wall is left.
+    (this.homeFacade.userData as { fc: FacadeUniforms }).fc.fcClipOut.value = above;
+    this.edge.opacity = above * this.nightK * 0.85;
+    if (this.sunShadow) this.sunShadow.opacity = above * (1 - this.nightK) * SUN_SHADOW.opacity;
     this.root.visible = s > 0.001;
   }
 
-  /** The windows' glow, 0 by day .. 1 at night. The home's own floor glows a little even by day. */
+  /**
+   * The windows' glow, 0 by day .. 0.9 at night (engine/index.ts). The home's own windows glow a little even by day.
+   * The ground and roofs turn navy with it, the parapet's light edge comes up and the sun's shadow goes.
+   */
   setGlow(g: number) {
     for (const m of this.facades) {
       const fc = (m.userData as { fc: FacadeUniforms }).fc;
-      fc.fcGlow.value = m === this.homeFacade ? Math.max(g, 0.35) : g;
+      fc.fcGlow.value = g;
       fc.fcNight.value = g;
     }
+    this.nightK = Math.min(1, Math.max(0, g / 0.9));
+    this.night.value = this.nightK;
+    this.setFade(this.fade);
   }
 
   /** The windows' glow now, for tests. */
   get glow(): number {
-    const other = this.facades.find((m) => m !== this.homeFacade);
-    return other ? (other.userData as { fc: FacadeUniforms }).fc.fcGlow.value : 0;
+    return (this.homeFacade.userData as { fc: FacadeUniforms }).fc.fcGlow.value;
   }
+
+  /** How far into the night the ground and roofs are, 0..1 (tests). */
+  get nightness(): number { return this.night.value; }
 
   dispose() {
     this.setGround(null, 0);

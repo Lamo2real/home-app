@@ -2,7 +2,8 @@ import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } fro
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
-import { readStartView } from '../lib/building';
+import { demoGround } from '../lib/demo-ground';
+import { planToEnu, readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
 import { furnitureLabel, furnitureSize } from '../lib/catalog';
@@ -193,21 +194,32 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
   }, [sunView, timeOfDay, ready]);
   useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
-  // The photo from above, once the first frame is up (never in the demo: its building is made up). Its size
-  // follows the building; a photo that can't load leaves the plain ground (docs/BUILDING.md "How it is drawn").
+  // The photo from above, once the first frame is up. Its sharp layer is centred on the building and reaches past
+  // its corners; a photo that can't load leaves the plain ground (docs/BUILDING.md "How it is drawn"). The demo's
+  // building is made up: it stands on a made-up ground instead (lib/demo-ground.ts), never on a real place's photo.
   const building = layout.building;
-  const photoSpan = building ? Math.round(Math.max(...building.footprint.map(([x, z]) => Math.hypot(x - building.origin[0], z - building.origin[1])))) : 0;
-  const photoKey = ready && building && site && mode !== 'demo' ? `${site.lat},${site.lon},${photoSpan}` : null;
+  const photoBox = useMemo(() => {
+    if (!building || !site) return null;
+    const enu = building.footprint.map((p) => planToEnu(p, site.northDeg, building.origin));
+    const r = (v: number) => Math.round(v);
+    return { west: r(Math.min(...enu.map((p) => p[0]))), east: r(Math.max(...enu.map((p) => p[0]))), south: r(Math.min(...enu.map((p) => p[1]))), north: r(Math.max(...enu.map((p) => p[1]))) };
+  }, [building, site]);
+  const photoKey = ready && building && site && photoBox ? `${mode === 'demo' ? 'demo' : 'photo'},${site.lat},${site.lon},${site.northDeg},${Object.values(photoBox).join(',')}` : null;
   useEffect(() => {
     const h = houseRef.current;
-    if (!h || !photoKey || !site) return;
+    if (!h || !photoKey || !site || !photoBox || !building) return;
+    if (mode === 'demo') {
+      const ground = demoGround(building, site.northDeg);
+      if (ground) h.setGround(ground);
+      return () => { h.setGround(null); };
+    }
     let cancelled = false;
     const device = lowEnd() ? 'low' : matchesNow(PHONE_QUERY) ? 'phone' : 'desktop';
     // Esri says how sharp its own photo is here; the zoom follows (19 where it is finer than about 0.3 m).
     void findImagerySource(site).then(async (source) => {
       if (cancelled) return;
-      const layers = photoLayers(photoSpan, photoZoom(site.lat, source), device);
-      const done = await Promise.allSettled(layers.map((l) => loadGroundPhoto(site, l.radius, l.zoom, l.maxTiles)));
+      const layers = photoLayers(site, photoBox, photoZoom(site.lat, source), device);
+      const done = await Promise.allSettled(layers.map((l) => loadGroundPhoto(site, l.radius, l.zoom, l.maxTiles, l.center)));
       const photos = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
       if (cancelled) return;
       if (!photos.length) { console.warn('The ground photo did not load; the ground stays plain.'); return; }
@@ -215,7 +227,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       setPhotoShown(true);
     });
     return () => { cancelled = true; h.setGround(null); setPhotoShown(false); };
-    // `site` is in the key.
+    // `site` and the building's box are in the key.
   }, [photoKey]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); if (!editMode) setPiece(null); }, [editMode, ready]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
