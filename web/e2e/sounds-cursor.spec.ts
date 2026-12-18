@@ -104,6 +104,8 @@ test.describe('the cursor is always the default arrow', () => {
     // the inspector until the field shows (slow software WebGL on CI makes this race visible).
     const length = page.getByLabel('Length', { exact: true });
     await expect(async () => {
+      // Let go first: the bar next to a picked thing may float over the wall.
+      await page.evaluate(() => window.__lumenStore!.setPlanSelection(null));
       await page.locator('[data-hit="wall"]').first().click({ force: true });
       await openPanel(page);
       await expect(length).toBeVisible({ timeout: 3000 });

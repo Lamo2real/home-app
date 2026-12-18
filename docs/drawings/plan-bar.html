@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-PLAN-005 · Plan: the bar, the menu and the keys · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+  /* this sheet only */
+  .pick { fill: #f6f6f6; stroke: #000; stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .grp { fill: none; stroke: #000; stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .furn { fill: #fff; stroke: #000; stroke-width: 1.1; }
+  .press { fill: #e4e4e4; stroke: none; }
+  .dis { fill: none; stroke: #999; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .danger { fill: #fff; stroke: #000; stroke-width: 2.2; }
+  .kbd { fill: #fff; stroke: #000; stroke-width: 0.8; }
+  .kt { font-size: 9.5px; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Plan: the bar, the menu and the keys</div><div class="scope">Plan · selection bar and its place · bar buttons · More menu and right-click (one, many, floor) · keys sheet · phone</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-PLAN-005</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">SelectionBar.tsx · PlanCanvas.tsx · lib/plan-actions.ts · app.css</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Units are screen CSS px at 1× with root font 16 px (17 px at ≥ 2200 px wide: rem sizes grow).</li>
+      <li>Values from web/src/styles/app.css and the files named in Source; "derived" marks a value worked out from them.</li>
+      <li>Slots are placeholders. HUG = sized by content, FLEX = takes what is left, FILL = parent width. Action words are the real labels.</li>
+      <li>Grayscale only. Heavy 2.2 outline = danger (--danger on screen); light fill = hover or menu open; gray dashed = disabled (opacity .4).</li>
+      <li>The cursor is the default arrow at all times (docs/SOUNDS-AND-CURSOR.md); nothing here changes it.</li>
+      <li>The bar and the menu are .glass: border 1, blur and shadow; the shadow envelope is not drawn.</li>
+      <li>Behaviour and words: docs/LAYOUT-EDITOR.md "The bar, the menu and the keys".</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>BH · BW</b> · button 52 × ≥ 56</div>
+    <div class="tb-cell"><b>HB</b> · bar-h 52 + 2·3 + 2·1 = 60</div>
+    <div class="tb-cell"><b>GP · ED</b> · gap 10 · edge 8</div>
+    <div class="tb-cell"><b>PD</b> · pad 34 furniture · 16 else</div>
+    <div class="tb-cell"><b>MW · MH</b> · menu ≥ 232 · row 48</div>
+    <div class="tb-cell"><b>KW · KL</b> · keys min(680, 100%) · 120 + rest</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-18 | UI component reference</span><span>Plan: the bar, the menu and the keys | 1</span></div>
+
+<script>
+
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 1) {
+  circ(px, py, 1.8, 'objf', { style: 'fill:#000;stroke:none' });
+  line(px, py, ex, ey, 'ldr'); line(ex, ey, ex + 14 * dir, ey, 'ldr');
+  txt(ex + 18 * dir, ey + 3.5, label, 'nt', dir < 0 ? { 'text-anchor': 'end' } : {});
+}
+
+begin('s1');
+
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function breakH(x1, x2, y) { // a break across a column
+  let d = `M${x1 - 4} ${y}`; const n = 8, w = (x2 - x1 + 8) / n;
+  for (let i = 1; i <= n; i++) d += ` L${x1 - 4 + i * w} ${y + (i % 2 ? -4 : 4)}`;
+  el('path', { d, class: 'thin' });
+}
+
+// one bar at scale k; buttons [{n, pressed, danger}] · returns geometry
+function bar(x, y, k, btns) {
+  const BW = 56 * k, BH = 52 * k, pad = 3 * k, gap = 2 * k, B = 1 * k;
+  const w = btns.length * BW + (btns.length - 1) * gap + 2 * pad + 2 * B, h = BH + 2 * pad + 2 * B;
+  rect(x, y, w, h, 12 * k, 'objf', { style: `stroke-width:${k > 1 ? 1.6 : 1.2}` });
+  const pos = [];
+  let bx = x + B + pad; const by = y + B + pad;
+  btns.forEach((b) => {
+    if (b.pressed) rect(bx, by, BW, BH, 8 * k, 'press');
+    rect(bx, by, BW, BH, 8 * k, 'slot');
+    const iy = by + 10 * k;
+    if (b.danger) rect(bx + BW / 2 - 9 * k, iy, 18 * k, 18 * k, 0, 'danger');
+    xbox(bx + BW / 2 - 9 * k, iy, 18 * k, 18 * k);
+    txt(bx + BW / 2, iy + 18 * k + 3 * k + 8.6 * k, b.n, 'sl', { 'text-anchor': 'middle', style: `font-size:${Math.min(9 * k, 15)}px;font-weight:700` });
+    pos.push([bx, by, BW, BH]); bx += BW + gap;
+  });
+  return { w, h, pos };
+}
+
+// a menu at 1:1 · rows: ['i', label, keys, flag] flag 'd' danger, 'x' disabled · ['s'] · ['h', text] · ['b', text]
+function menu(x, y, rows) {
+  const W = 232, cl = x + 1 + 6, cr = x + W - 1 - 6;
+  let yy = y + 1 + 6; const marks = [];
+  rows.forEach((r) => {
+    const t = r[0];
+    if (t === 'i') {
+      const [, label, keys, f] = r;
+      rect(cl, yy, cr - cl, 48, 8, f === 'd' ? 'danger' : f === 'x' ? 'dis' : 'slot');
+      xbox(cl + 12, yy + 15, 18, 18);
+      txt(cl + 40, yy + 28, label, 'tc', f === 'x' ? { style: 'fill:#888' } : {});
+      if (keys) { const kw = 14 + 6.4 * keys.length; rect(cr - 12 - kw, yy + 13.5, kw, 21, 6, f === 'x' ? 'dis' : 'kbd'); txt(cr - 12 - kw / 2, yy + 27.5, keys, 'kt', { 'text-anchor': 'middle', style: f === 'x' ? 'fill:#888' : '' }); }
+      marks.push(['i', yy, 48]); yy += 48;
+    } else if (t === 's') { line(x + 1 + 6 + 6, yy + 4.5, cr - 6, yy + 4.5, 'thin'); marks.push(['s', yy, 9]); yy += 9; }
+    else if (t === 'h') { slot(cl + 12, yy + 10, 120, 14); txt(cl + 14, yy + 21, r[1], 'sl', { style: 'font-weight:700' }); marks.push(['h', yy, 28]); yy += 28; }
+    else if (t === 'b') { breakH(x, x + W, yy + 5); if (r[1]) txt(x + W / 2, yy + 19, r[1], 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' }); marks.push(['b', yy, 22]); yy += 22; }
+  });
+  yy += 6 + 1;
+  rect(x, y, W, yy - y, 12, 'obj', { style: 'stroke-width:1.2' });
+  return { h: yy - y, marks, cl, cr };
+}
+
+// =====================================================================
+// A · The bar over a picked sofa (1:1) and where it goes
+// =====================================================================
+txt(60, 60, 'A · The bar over one picked sofa', 'vt');
+txt(60, 76, 'Scale 1:1 · screen px · PlanCanvas pickedBox + lib/plan-actions placeBar', 'vs');
+{
+  rect(60, 96, 480, 284, 0, 'phantom'); txt(530, 372, 'CANVAS (PART)', 'sl', { 'text-anchor': 'end' });
+  const f = { l: 190, t: 235, r: 390, b: 315 }; // the sofa's screen bounds (schematic size)
+  rect(f.l, f.t, f.r - f.l, f.b - f.t, 8, 'furn', { style: 'stroke-width:1.6' });
+  rect(f.l + 8, f.t + 6, f.r - f.l - 16, 18, 4, 'thin');
+  line(f.l + 100, f.t + 26, f.l + 100, f.b - 8, 'thin');
+  txt(f.l + 100, f.b - 14, 'SOFA · BOUNDS', 'sl', { 'text-anchor': 'middle' });
+  rect(f.l - 4, f.t - 4, f.r - f.l + 8, f.b - f.t + 8, 4, 'ghost');
+  const P = 34, pb = { l: f.l - P, t: f.t - P, r: f.r + P, b: f.b + P };
+  rect(pb.l, pb.t, pb.r - pb.l, pb.b - pb.t, 0, 'env');
+  txt(pb.r - 4, pb.b - 5, 'PICKED BOX', 'sl', { 'text-anchor': 'end' });
+  const cx = (pb.l + pb.r) / 2;
+  const BWID = 4 * 56 + 3 * 2 + 2 * 3 + 2, BHT = 60;
+  const bx = cx - BWID / 2, by = pb.t - 10 - BHT;
+  bar(bx, by, 1, [{ n: 'TURN' }, { n: 'COPY' }, { n: 'DELETE', danger: true }, { n: 'MORE' }]);
+  line(cx, by - 12, cx, f.b + 10, 'cl');
+  // dims
+  dimH(bx, bx + BWID, by - 6 - 6, by, by, 'WB ≥ 238 · HUG (derived)', {});
+  dimV(by, by + BHT, bx + BWID + 26, bx + BWID, bx + BWID, 'HB 60', { side: 'r' });
+  dimV(by + BHT, pb.t, bx + BWID + 26, null, null, 'GP 10', { side: 'r', dy: 2 });
+  dimV(pb.t, f.t, pb.r + 30, pb.r, f.r, 'PD 34', { side: 'r' });
+  dimV(by + BHT, f.t, 92, bx, pb.l, '', {});
+  txt(98, by + BHT + 36, '44 = GP + PD', 'dt'); txt(98, by + BHT + 49, '(derived)', 'dt');
+  dimH(pb.l, f.l, pb.b + 14, pb.b, f.b, 'PD 34', { below: true });
+  callout(f.l - 4, f.b - 10, 214, 366, 'inside PD: outline, rotate handle, size tags', 1);
+
+  // placement rule, three small canvases (schematic)
+  txt(60, 408, 'A2 · Where it goes', 'vt');
+  txt(60, 424, 'Schematic · tried in order · placeBar(box, canvas, bar, cover, gap 10)', 'vs');
+  const cases = [
+    ['1 · ABOVE', 'above = box.t − GP − HB fits', 0],
+    ['2 · BELOW', 'above is covered: under = box.b + GP', 1],
+    ['3 · HIDDEN', 'neither is clear: clear = false', 2],
+  ];
+  cases.forEach(([name, rule, k], i) => {
+    const ox = 60 + i * 164, oy = 440, w = 150, h = 90;
+    rect(ox, oy, w, h, 0, 'obj', { style: 'stroke-width:1' });
+    rect(ox + 8, oy + 8, w - 16, h - 16, 0, 'cl');
+    const box = k === 2 ? [ox + 40, oy + 22, 70, 52] : [ox + 50, oy + 36, 50, 22];
+    if (k === 1) hatch(ox + 4, oy + 4, 110, 26);
+    if (k === 2) { hatch(ox + 4, oy + 4, 120, 20); hatch(ox + 4, oy + h - 14, w - 8, 12); }
+    rect(box[0], box[1], box[2], box[3], 0, 'env');
+    const bw = 48, bh = 12, bxx = box[0] + box[2] / 2 - bw / 2;
+    if (k === 0) rect(bxx, box[1] - 4 - bh, bw, bh, 3, 'hug');
+    if (k === 1) rect(bxx, box[1] + box[3] + 4, bw, bh, 3, 'hug');
+    if (k === 2) { rect(bxx, box[1] - 4 - bh, bw, bh, 3, 'ghost'); line(bxx, box[1] - 16, bxx + bw, box[1] - 4, 'ghost'); }
+    txt(ox, oy + h + 14, name, 'sl', { style: 'font-weight:700' });
+    txt(ox, oy + h + 27, rule, 'nt', { style: 'font-size:9.5px' });
+  });
+  txt(60, 571, 'x = cx − WB ÷ 2, clamped ED 8 in from the sides. Fits = inside the canvas by ED 8 and off', 'nt');
+  txt(60, 584, 'every cover (hatched: tool bar, drawing note, hint, scale, compass, phone sheet; each + 4).', 'nt');
+  txt(60, 597, 'No bar while a thing is dragged or a box drawn, while drawing or sizing, or off the Select tool.', 'nt');
+}
+
+// =====================================================================
+// B · Bar buttons at 2:1
+// =====================================================================
+txt(600, 60, 'B · Bar buttons', 'vt');
+txt(600, 76, 'Scale 2:1 · .plan-selbar (glass) · .plan-selbar-btn · lucide icons 18 · stroke 1.8', 'vs');
+{
+  const k = 2, x = 640, y = 100;
+  const one = bar(x, y, k, [{ n: 'TURN' }, { n: 'COPY' }, { n: 'DELETE', danger: true }, { n: 'MORE' }]);
+  const [b0x, b0y, BW, BH] = one.pos[0];
+  txt(x, y - 8, 'ONE THING · TURN: FURNITURE, STRIP, TRACK · COPY: NOT A DOOR OR WINDOW', 'sl', { style: 'font-weight:700' });
+  dimV(y, y + one.h, x - 30, x, null, 'HB 60', {});
+  dimV(b0y, b0y + BH, x - 12, null, null, 'BH 52', {});
+  dimH(b0x, b0x + BW, y + one.h + 18, y + one.h, y + one.h, 'BW ≥ 56 · HUG', { below: true });
+  const [b1x] = one.pos[1];
+  dimH(x, b0x, y + one.h + 18, y + one.h, null, 'B + SP 1 + 3', { below: true, dx: -34 });
+  // inside one button
+  const ix = one.pos[3][0], icx = ix + BW / 2;
+  const iy = b0y + 10 * k;
+  dimV(b0y, iy, ix + BW + 40, null, null, 'BV 10', { side: 'r' });
+  dimV(iy, iy + 36, ix + BW + 40, null, null, 'BI 18', { side: 'r' });
+  dimV(iy + 36, iy + 42, ix + BW + 40, null, null, 'BG 3', { side: 'r', dy: -2 });
+  dimV(iy + 42, iy + 64, ix + BW + 40, null, null, 'BL 11', { side: 'r', dy: 6 });
+  line(ix + BW + 3, b0y, ix + BW + 45, b0y, 'ext'); line(ix + BW + 3, b0y + BH, ix + BW + 45, b0y + BH, 'ext');
+  callout(x + one.w - 5, y + one.h - 5, x + one.w + 16, y + one.h + 22, 'R1 12', 1);
+  callout(ix + 4, b0y + BH - 4, ix + 30, y + one.h + 30, 'R2 8', 1);
+  callout(one.pos[2][0] + BW / 2 - 18, iy + 4, one.pos[2][0] + 30, y + one.h + 30, 'danger: icon only', -1);
+
+  const y2 = 294;
+  const many = bar(x, y2, k, [{ n: 'LINE UP', pressed: true }, { n: 'COPY' }, { n: 'DELETE', danger: true }, { n: 'MORE' }]);
+  txt(x, y2 - 22, 'MANY PICKED · LINE UP OPENS ONLY THE LINE-UP ROWS (C) · MORE OPENS THE WHOLE MENU', 'sl', { style: 'font-weight:700' });
+  dimH(many.pos[0][0] + BW, many.pos[1][0], y2 - 8, many.pos[0][1], many.pos[1][1], 'SG 2', { dx: 20 });
+  txt(many.pos[0][0] + BW / 2, many.pos[0][1] + 14, 'FILL = MENU OPEN', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' });
+  txt(x + many.w + 14, y2 + 40, 'Light fill: its menu', 'nt'); txt(x + many.w + 14, y2 + 53, 'is open (aria-expanded),', 'nt'); txt(x + many.w + 14, y2 + 66, 'or hover.', 'nt');
+  txt(x + many.w + 14, y2 + 84, 'Copy = Make a copy', 'nt'); txt(x + many.w + 14, y2 + 97, '(⌘D), beside it.', 'nt');
+  txt(x, y2 + many.h + 18, 'Label 11 / 600, line-height 1. BV = (52 − 18 − 3 − 11) ÷ 2 = 10 (derived). A word wider than 40 makes the button HUG.', 'nt');
+}
+
+// =====================================================================
+// C · The menu at 1:1
+// =====================================================================
+txt(600, 452, 'C · The menu: More, or a right-click', 'vt');
+txt(600, 468, 'Scale 1:1 · .plan-menu (glass) · .plan-menu-item · -sep · -heading · kbd.plan-menu-keys', 'vs');
+{
+  const x = 662, y = 486;
+  txt(x, y - 4 + 0, '', 'sl');
+  const m = menu(x, y, [
+    ['i', 'Turn a quarter', 'R'], ['i', 'Make a copy', '⌘D'], ['i', 'Copy to paste later', '⌘C'], ['i', 'Cut to paste later', '⌘X'],
+    ['i', 'Paste', '⌘V', 'x'], ['s'], ['i', 'Pick all like this'], ['i', 'Pick more', '⇧ click'], ['s'],
+    ['i', 'Delete', '⌫', 'd'], ['s'], ['i', 'Keys', '?'],
+  ]);
+  // left chain
+  const X = x - 22;
+  dimV(y, y + 7, X, x, null, '1 + MP 6', { side: 'l', dy: -8 });
+  dimV(y + 7, y + 55, X, null, null, 'MH 48', { side: 'l' });
+  const s1 = m.marks.find((r) => r[0] === 's');
+  dimV(s1[1], s1[1] + 9, X, null, null, 'MS 9', { side: 'l' });
+  dimV(y, y + m.h, X - 46, x, x, `(REF ${m.h}) derived`, {});
+  dimH(x, x + 232, y + m.h + 16, y + m.h, y + m.h, 'MW ≥ 232 · HUG', { below: true });
+  // inside the first row
+  const r0 = y + 7;
+  dimH(m.cl, m.cl + 12, r0 - 0, null, null, '', {});
+  txt(m.cl + 6, r0 + 11, '12', 'dt', { 'text-anchor': 'middle', style: 'font-size:9px' });
+  dimH(m.cl + 30, m.cl + 40, r0 + 44, null, null, '', {});
+  txt(m.cl + 35, r0 + 43, '10', 'dt', { 'text-anchor': 'middle', style: 'font-size:9px' });
+  callout(m.cr - 16, r0 + 15, x + 232 + 14, y + 20, 'KB 21 · r 6', 1);
+  callout(m.cr - 40, r0 + 4 * 48 + 24, x + 232 + 14, r0 + 4 * 48 + 10, 'off: no copy', 1);
+  const dl = m.marks.filter((r) => r[0] === 'i')[7];
+  callout(m.cr - 30, dl[1] + 8, x + 232 + 14, dl[1] - 6, 'danger', 1);
+  txt(x, y - 6, 'ON ONE THING (A SOFA)', 'sl', { style: 'font-weight:700' });
+  txt(x, y + m.h + 44, 'First open row takes focus · ↑ ↓ move · Enter picks · Esc or a tap outside closes.', 'nt', { style: 'font-size:9.5px' });
+
+  // many: the Line up part
+  const x2 = 1010, y2 = 486;
+  txt(x2, y2 - 6, 'ON MANY (2 PICKED) · TOP · = THE LINE UP MENU', 'sl', { style: 'font-weight:700' });
+  const m2 = menu(x2, y2, [
+    ['h', 'LINE THESE UP'], ['i', 'Left edges'], ['i', 'Centres, side to side'], ['b', '+ RIGHT, TOP, MIDDLE, BOTTOM EDGES'],
+    ['h', 'SPACE THESE EVENLY'], ['i', 'Across', null, 'x'], ['i', 'Up and down', null, 'x'], ['s'],
+    ['b', 'THEN COPY · CUT · PASTE · DELETE THESE N · KEYS'],
+  ]);
+  const hh = m2.marks[0];
+  dimV(hh[1], hh[1] + 28, x2 + 200, null, null, 'MG ≈ 28', { side: 'r' });
+  [5, 6].forEach((j) => txt(m2.cr - 12, m2.marks[j][1] + 28, 'OFF < 3', 'sl', { 'text-anchor': 'end', style: 'fill:#888' }));
+
+  // floor
+  const y3 = y2 + m2.h + 26;
+  txt(x2, y3 - 6, 'ON THE FLOOR (RIGHT-CLICK ON NOTHING)', 'sl', { style: 'font-weight:700' });
+  const m3 = menu(x2, y3, [['i', 'Paste', '⌘V'], ['i', 'Pick everything', '⌘A'], ['i', 'Show the whole plan'], ['s'], ['i', 'Keys', '?']]);
+  dimV(y3, y3 + m3.h, x2 + 232 + 18, x2 + 232, x2 + 232, `(REF ${m3.h}) derived`, {});
+}
+
+// =====================================================================
+// D · Keys sheet at 0.7:1
+// =====================================================================
+txt(60, 624, 'D · The keys sheet', 'vt');
+txt(60, 640, 'Scale 0.6:1 · 680 wide · .plan-keysheet in a scrim · ? or More → Keys', 'vs');
+{
+  const k = 0.6, x = 104, y = 664, W = 680 * k;
+  const pl = 20 * k, pt = 18 * k;
+  const cl = x + pl, cw = (680 - 40) * k, colW = 308 * k, cg = 24 * k;
+  const head = y + pt;
+  slot(cl, head + 33.6 / 2 - 8, 70, 16, 'H2 · 17');
+  rect(cl + cw - 48 * k, head, 48 * k, 48 * k, 6 * k, 'hug'); xbox(cl + cw - 24 * k - 9 * k, head + 15 * k, 18 * k, 18 * k);
+  const lead = head + 48 * k + 6 * k;
+  slot(cl, lead, cw, 15 * k, 'LEAD · 13 · WRAPS');
+  const g0 = lead + 15 * k + 10 * k;
+  const groups = [
+    ['PICK', [['Click'], ['⇧', 'Click'], ['Drag'], ['⌘', 'A'], ['Esc']]],
+    ['CHANGE', [['←', '↑', '→', '↓'], ['R'], ['⌘', 'D'], ['⌘', 'C'], ['⌘', 'X'], ['⌘', 'V'], ['⌫'], ['⌘', 'Z'], ['⌘', '⇧', 'Z']]],
+    ['MOVE AROUND', [['Scroll'], ['Alt', 'Drag'], ['?']]],
+  ];
+  const RH = 34 * k, TH = 24 * k;
+  const col = (gx, gy, [title, rows]) => {
+    slot(gx, gy, 70, 10, title);
+    let ry = gy + TH;
+    rows.forEach((keys) => {
+      line(gx, ry, gx + colW, ry, 'thin');
+      let kx = gx;
+      keys.forEach((kk) => { const kw = (kk.length > 2 ? 12 + 6.5 * kk.length : 21) * k; rect(kx, ry + 6 * k, kw, 21 * k, 6 * k * 0 + 3, 'kbd'); txt(kx + kw / 2, ry + 6 * k + 9.6, kk, 'kt', { 'text-anchor': 'middle', style: 'font-size:7.5px' }); kx += kw + 3 * k; });
+      slot(gx + 130 * k, ry + 6 * k + 2, colW - 130 * k, 21 * k - 4, '');
+      ry += RH;
+    });
+    return ry;
+  };
+  const e0 = col(cl, g0, groups[0]);
+  const e1 = col(cl + colW + cg, g0, groups[1]);
+  const g1 = Math.max(e0, e1) + 4 * k;
+  const e2 = col(cl, g1, groups[2]);
+  const H = e2 + 20 * k - y;
+  rect(x, y, W, H, 12 * k, 'obj', { style: 'stroke-width:1.4' });
+  txt(cl + colW + cg + 4, g1 + 56, 'DOES · FS-S 13 · WRAPS (slots)', 'sl');
+  // dims
+  dimH(x, x + W, y - 10, y, y + 0, 'KW = min(680, 100%)', {});
+  dimH(cl, cl + colW, H + y + 14, e2, e2, 'KC 308 (derived)', { below: true });
+  dimH(cl + colW, cl + colW + cg, H + y + 14, e1, e1, '24', { below: true });
+  dimH(x, cl, H + y + 14, y + H, null, '20', { below: true, dx: -10 });
+  dimH(cl + colW + cg, cl + colW + cg + 120 * k, e1 + 14, e1, e1, 'KL 120', { below: true });
+  dimH(cl + colW + cg + 120 * k, cl + colW + cg + 130 * k, g0 + TH + RH + 8, null, null, '', {});
+  txt(cl + colW + cg + 125 * k, g0 + TH + RH + 20, '10', 'dt', { 'text-anchor': 'middle', style: 'font-size:9px' });
+  dimV(g0 + TH, g0 + TH + RH, x - 14, cl, null, 'KH ≥ 34', { side: 'l' });
+  dimV(y, head, x - 14, x, null, '18', { side: 'l', dy: -2 });
+  dimV(g0 - 25 * k, g0, x - 14, null, null, '10', { side: 'l' });
+  dimV(y, y + H, x + W + 16, x + W, x + W, `(REF ${Math.round(H / k)}) derived, one-line rows`, { dy: 0 });
+  callout(cl + cw - 10, head + 6, x + W + 28, head - 22, 'close T1 48 · r 6', 1);
+}
+
+// =====================================================================
+// Right column: variables
+// =====================================================================
+function table(x, y, title, rows) {
+  txt(x, y, title, 'tt'); y += 8;
+  const ws = [46, 196, 132];
+  rows.forEach((r, i) => {
+    let cx = x;
+    r.forEach((c, j) => { rect(cx, y, ws[j], 17, 0, i ? 'tcell' : 'thead'); txt(cx + 5, y + 12, c, 'tc'); cx += ws[j]; });
+    y += 17;
+  });
+  return y + 18;
+}
+let tEnd;
+{
+  let y = 60;
+  y = table(1306, y, 'Bar and its place', [
+    ['Code', 'Variable', 'Value'],
+    ['BH · BW', '.plan-selbar-btn height · min-w', '52 · 56 (HUG above)'],
+    ['BP', 'button pad · radius R2', '0 8 · 8 (radius-m)'],
+    ['BI · BG', 'icon · icon to word gap', '18 · 3'],
+    ['BL', 'word font (line-height 1)', '11 / 600'],
+    ['BV', 'top and bottom in a button', '(52−18−3−11)÷2 = 10'],
+    ['SP · SG', 'bar pad · gap', '3 · 2'],
+    ['B · R1', 'border (.glass) · bar radius', '1 · 12 (radius-l)'],
+    ['HB', 'bar height (derived)', '52 + 2·3 + 2·1 = 60'],
+    ['WB', 'bar width, 4 at min (derived)', '4·56 + 3·2 + 2·3 + 2 = 238'],
+    ['GP · ED', 'gap to box · edge keep', '10 · 8'],
+    ['PD', 'picked box pad', '34 furniture · 16 else'],
+    ['CV', 'each cover, grown', '+ 4 all round'],
+  ]);
+  y = table(1306, y, 'Menu', [
+    ['Code', 'Variable', 'Value'],
+    ['MW · MP', '.plan-menu min-w · pad', '232 · 6'],
+    ['MH', 'item min-height', '48 = T1'],
+    ['MI', 'item pad · gap · icon · font', '0 12 · 10 · 18 · 13'],
+    ['MS', 'separator (derived)', '1 + 2·4 = 9'],
+    ['MG', 'heading pad · font (derived h)', '10 12 4 · 12/600 · ≈ 28'],
+    ['KB', 'key label (derived h)', '11/600 + 2·4 + 2·1 = 21'],
+    ['MO', 'More: under the button', 'left · bottom + 6'],
+    ['MX', 'kept in canvas · max-h', '8 · 100% − 16'],
+  ]);
+  y = table(1306, y, 'Keys sheet', [
+    ['Code', 'Variable', 'Value'],
+    ['KW · KP', 'width · pad', 'min(680, 100%) · 18 20 20'],
+    ['KS', 'scrim pad · max-h', '16 · 100% − 32'],
+    ['KG', 'groups grid · gap', 'minmax(280, 1fr) · 4 24'],
+    ['KC', 'column at 680 (derived)', '(680−40−24)÷2 = 308'],
+    ['KL', 'row grid · gap · pad', '120 + rest · 10 · 6 0'],
+    ['KH', 'one-line row (derived)', '6 + 21 + 6 + 1 = 34'],
+  ]);
+  tEnd = y;
+}
+
+// =====================================================================
+// E · Phone: open sheet = no bar, sheet down = bar
+// =====================================================================
+{
+  const y0 = tEnd + 14;
+  txt(1306, y0, 'E · Phone (< 768 px)', 'vt');
+  txt(1306, y0 + 16, 'Schematic 0.28:1 · 375 × 812 shown', 'vs');
+  const k = 0.28, w = 375 * k, h = 812 * k;
+  [['1 · SHEET OPEN: NO BAR', true], ['2 · SHEET DOWN: BAR', false]].forEach(([name, open], i) => {
+    const px = 1316 + i * 180, py = y0 + 40;
+    rect(px, py, w, h, 10, 'obj', { style: 'stroke-width:1.2' });
+    hatch(px + 10 * k, py + 10 * k, w - 20 * k, 108 * k); // tool bar, two rows
+    const sh = open ? h * 0.48 : 75 * k;
+    rect(px, py + h - sh, w, sh, 0, 'inset');
+    hatch(px, py + h - sh, w, sh);
+    const box = [px + w / 2 - 22, py + h * (open ? 0.36 : 0.5), 44, 22];
+    rect(box[0], box[1], box[2], box[3], 0, 'env');
+    if (open) {
+      rect(px + w / 2 - 33, box[1] - 3 - 17, 66, 17, 4, 'ghost');
+      line(px + w / 2 - 33, box[1] - 20, px + w / 2 + 33, box[1] - 3, 'ghost');
+      txt(px + w / 2, py + h - sh + 18, 'SHEET · OWN BUTTONS', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' });
+    } else {
+      rect(px + w / 2 - 33, box[1] - 3 - 17, 66, 17, 4, 'hug');
+    }
+    txt(px, py - 8, name, 'sl', { style: 'font-weight:700' });
+    if (!open) {
+      dimV(py + h - sh, py + h, px + w + 10, px + w, px + w, 'SH 75', { side: 'r' });
+      dimV(py + 10 * k, py + 10 * k + 108 * k, px + w + 10, px + w - 10 * k, null, '108', { side: 'r' });
+    }
+  });
+  txt(1306, y0 + 40 + h + 16, 'Open sheet covers the spot (height [TBD], by content); the bar', 'nt', { style: 'font-size:9.5px' });
+  txt(1306, y0 + 40 + h + 28, 'is not squeezed in. Measured again 360 ms after the sheet moves.', 'nt', { style: 'font-size:9.5px' });
+}
+
+</script>
+</body>
+</html>

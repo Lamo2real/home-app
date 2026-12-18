@@ -4,7 +4,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
-  deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
+  deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, rotateFurniture, setFixtureRotation, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
   type WallKeep,
 } from '../lib/layout-edit';
 import { furnitureLabel, lampKind } from '../lib/catalog';
@@ -16,6 +16,9 @@ import {
   alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, similarRefs, translateMany, type AlignMode, type Clip,
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
+import { canTurn, quarterTurn, type ActionId } from '../lib/plan-actions';
+import { KeysSheet } from './plan/SelectionBar';
+import { hintText, loadSeen, markPassed, nextHint, saveSeen, type HintId } from '../lib/first-hints';
 import { useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
 import { useTouch } from './plan/input';
@@ -91,6 +94,7 @@ export function PlanPage() {
   const [many, setMany] = useState(false);
   /** What Copy or Cut kept, and how many times it was pasted since (each paste steps further out). */
   const clip = useRef<{ clip: Clip; pasted: number } | null>(null);
+  const [hasClip, setHasClip] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   // An unfinished wall or room holds pop-ups back too, like a press-drag does.
   useEffect(() => { setPlanDraft(!!draft); }, [draft]);
@@ -351,6 +355,7 @@ export function PlanPage() {
     const c = copyRefs(store.get().layout, refs);
     if (!c) return;
     clip.current = { clip: c, pasted: cut ? -1 : 0 };
+    setHasClip(true);
     if (cut) { if (store.editLayout((l) => deleteMany(l, refs))) playSound('success'); select(null); }
   }, [picked_, store, select]);
   const onPaste = useCallback(() => {
@@ -368,6 +373,26 @@ export function PlanPage() {
   const onAlign = useCallback((m: AlignMode) => { if (store.editLayout((l) => alignMany(l, group, m))) playSound('success'); }, [group, store]);
   const onSpread = useCallback((axis: 'x' | 'y') => { if (store.editLayout((l) => distributeMany(l, group, axis))) playSound('success'); }, [group, store]);
 
+  /** A quarter turn to the right for the picked piece or line lamp. */
+  const onTurn = useCallback(() => {
+    const l = store.get().layout;
+    const sel = store.get().planSelection;
+    if (!sel || !canTurn(l, sel)) return;
+    const ok = sel.type === 'furniture'
+      ? store.editLayout((x) => rotateFurniture(x, sel.id, quarterTurn(l.furniture.find((f) => f.id === sel.id)?.rotation)))
+      : sel.type === 'fixture' && store.editLayout((x) => setFixtureRotation(x, sel.id, quarterTurn(l.fixtures.find((f) => f.id === sel.id)?.rotation)));
+    if (ok) playSound('success');
+  }, [store]);
+  const [keysOpen, setKeysOpen] = useState(false);
+  // First-use tips (docs/LAYOUT-EDITOR.md "First-use tips"): one sentence, once per device.
+  const [seenTips, setSeenTips] = useState<ReadonlySet<HintId>>(loadSeen);
+  const keepSeen = useCallback((n: ReadonlySet<HintId>) => { setSeenTips(n); saveSeen(n); }, []);
+  useEffect(() => {
+    const n = markPassed(seenTips, { picked: !!selection, many: group.length > 1 });
+    if (n !== seenTips) keepSeen(n);
+  }, [selection, group.length, seenTips, keepSeen]);
+  const closeKeys = useCallback(() => setKeysOpen(false), []);
+
   const onDuplicate = useCallback(() => {
     if (group.length) { const c = copyRefs(store.get().layout, group); if (c) paste(c, 1); return; }
     const sel = store.get().planSelection;
@@ -381,6 +406,28 @@ export function PlanPage() {
     const id = newId(sel.type === 'furniture' ? 'fu' : 'fx');
     if (store.editLayout((l) => duplicateElement(l, sel, id))) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
   }, [store, group, paste]);
+
+  /** What the bar next to the selection and its menu ask for (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
+  const onAction = (id: ActionId) => {
+    if (!seenTips.has('bar')) keepSeen(new Set([...seenTips, 'bar']));
+    switch (id) {
+      case 'turn': onTurn(); return;
+      case 'duplicate': onDuplicate(); return;
+      case 'delete': onDelete(); return;
+      case 'copy': onCopy(); playSound('success'); return;
+      case 'cut': onCopy(true); return;
+      case 'paste': onPaste(); return;
+      case 'similar': onSelectSimilar(); return;
+      case 'pick-more': setMany(true); playSound('success'); return;
+      case 'select-all': onSelectAll(); return;
+      case 'fit': fit(); return;
+      case 'keys': setKeysOpen(true); return;
+      case 'spread-x': onSpread('x'); return;
+      case 'spread-y': onSpread('y'); return;
+      default:
+        if (id.startsWith('align-')) onAlign(id.slice(6) as AlignMode);
+    }
+  };
 
   const doConfirm = () => {
     if (confirm === 'empty') store.clearLayout();
@@ -426,6 +473,8 @@ export function PlanPage() {
       if (mod && key === 'x' && !typing) { e.preventDefault(); onCopy(true); return; }
       if (mod && key === 'v' && !typing) { e.preventDefault(); onPaste(); return; }
       if (typing || mod || e.altKey) return;
+      if (e.key === '?') { e.preventDefault(); setKeysOpen((o) => !o); return; }
+      if (key === 'r' && !e.shiftKey && !groupRef.current.length && store.get().planSelection) { e.preventDefault(); onTurn(); return; }
       if (groupRef.current.length) {
         const g = groupRef.current;
         if (e.key === 'Escape') { e.preventDefault(); setGroupState([]); return; }
@@ -472,9 +521,11 @@ export function PlanPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste]);
+  }, [confirm, draft, tool, store, setTool, onDelete, onDuplicate, finishWalls, onCreated, options.roomWalls, onSelectAll, onCopy, onPaste, onTurn]);
 
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
+  const emptyPlan = layout.walls.length === 0 && layout.rooms.length === 0;
+  const tip = keysOpen || confirm ? null : nextHint(seenTips, { tool, picked: !!selection, many: group.length > 1, drawing: !!draft || emptyPlan });
   // While a tool is on, a one-line prompt says what the next tap does (touch has no hover preview),
   // with one button: the way out, or the way to finish.
   const verb = touch ? 'Tap' : 'Click';
@@ -518,7 +569,9 @@ export function PlanPage() {
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
-        group={group} onGroup={pickGroup} many={many}
+        group={group} onGroup={pickGroup} many={many} canPaste={hasClip} coverKey={sheetOpen ? 'open' : 'shut'}
+        // On a phone the open sheet has its own buttons: the bar shows when the sheet is down.
+        onAction={phone && sheetOpen ? undefined : onAction}
       >
         <div className="plan-toolbar glass" role="toolbar" aria-label="Plan tools" ref={barRef} data-end={barEnd} onScroll={measureBar}>
           <div className="plan-tools" role="group" aria-label="Tools">
@@ -562,6 +615,12 @@ export function PlanPage() {
           )}
         </div>
         <NorthCompass store={store} layout={layout} />
+        {tip && !goneNote && !drawing && (
+          <div className="plan-drawing plan-tip glass" data-tip={tip}>
+            <span role="status">{hintText(tip, touch)}</span>
+            <button className="btn small ghost" onClick={() => { keepSeen(new Set([...seenTips, tip])); playSound('success'); }}>Got it</button>
+          </div>
+        )}
         {goneNote && !drawing && (
           <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
         )}
@@ -586,10 +645,11 @@ export function PlanPage() {
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
-        onPickMore={() => { setMany(true); playSound('success'); }} picking={many}
+        onPickMore={() => { setMany(true); playSound('success'); }} picking={many} onShowKeys={() => setKeysOpen(true)}
       />
 
       {confirm && <ConfirmDialog what={confirm} onCancel={() => setConfirm(null)} onConfirm={doConfirm} />}
+      {keysOpen && <KeysSheet onClose={closeKeys} />}
     </div>
   );
 }
