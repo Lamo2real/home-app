@@ -1,8 +1,9 @@
 import { Blinds, CircleCheck, Download, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
 import { playSound } from '../lib/sound';
+import { roomMarks } from '../lib/tour';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
@@ -14,6 +15,7 @@ import { PlanPage } from './Plan';
 import { screenFor, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
+import { Tour, type TourEngine } from './Tour';
 import { UpdatePrompt } from './UpdatePrompt';
 import { Indicator, useIndicator, useWave } from './motion';
 import { InstallDone, WelcomeCard } from './Welcome';
@@ -52,6 +54,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const tab = importing ? '/plan' : tabFor(path, TABS.map((t) => t.path));
   const current = getApp ? null : tab;
   const screen = screenFor(path) ?? null;
+  // The home tour (docs/TOUR.md) is part of the Home tab: /tour falls to '/' in tabFor, so a reload lands in it.
+  const touring = path === '/tour';
+  const [engine, setEngine] = useState<TourEngine>({ house: null, failed: false, quality: 'high' });
 
   useEffect(() => { store.select(null); }, [current, store]);
   // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
@@ -59,7 +64,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const [barRef, barBox, barStill] = useIndicator<HTMLElement>(tab);
 
   return (
-    <div className="shell">
+    <div className="shell" data-tour={touring || undefined}>
       <aside className="sidebar" aria-label="Navigation">
         <div className="brand">
           <BrandMark />
@@ -82,7 +87,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       </aside>
 
       <main className="main" data-home={current === '/' || undefined}>
-        <Stage visible={current === '/'} />
+        <Stage visible={current === '/'} touring={touring} onEngine={setEngine} />
+        {touring && <Tour {...engine} />}
         {current === '/rooms' && <RoomsPage />}
         {current === '/plan' && (!importing ? <PlanPage />
           : path === '/plan/photos' ? <RoomPhotosPage /> : path === '/plan/window' ? <WindowViewsPage /> : <ImportPage />)}
@@ -90,8 +96,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}
         {/* Never over a lamp's sheet: the card steps aside while a lamp is chosen and comes back after. */}
-        <WelcomeCard visible={current === '/' && !lampOpen} />
-        <UpdatePrompt hold={current === '/plan'} />
+        <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
+        <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
         {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
         {online && hueBusy && !message && (
@@ -124,6 +130,9 @@ function SideRooms() {
   const focus = useApp((s) => s.focusRoom);
   const state = useApp((s) => s);
   const [wave, startWave] = useWave<string>();
+  const layout = useApp((s) => s.layout);
+  // Each room's accent dot, as on the Rooms cards, in the tour and on the Home room tags.
+  const marks = useMemo(() => roomMarks(layout, home), [layout, home]);
   if (!home) return null;
   return (
     <section className="side-section" aria-label="Rooms">
@@ -139,7 +148,9 @@ function SideRooms() {
                 aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}
                 title={layoutRoom ? undefined : `${r.name} isn’t on your floor plan yet. Match it in Settings, My home.`}
                 aria-describedby={layoutRoom ? undefined : `side-room-why-${r.id}`}>
-                <div className="side-room-name">{r.name}</div>
+                <div className="side-room-name">
+                  <span className="side-room-dot" aria-hidden="true" style={{ ['--room' as string]: marks.get(r.id)?.accent }} />{r.name}
+                </div>
                 <div className="side-room-meta num">
                   <span className="glow-dots" aria-hidden="true">
                     {views.slice(0, 6).map((v, i) => (

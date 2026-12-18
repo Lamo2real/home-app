@@ -1,3 +1,7 @@
+/**
+ * The Rooms and Scenes pages (docs/MODES.md for light modes), in the blueprint look: accent dots, caps indexes and
+ * bracket corners (docs/TOUR.md "How the pages take it on").
+ */
 import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AppScene, Room } from '../../../shared/contract';
@@ -9,10 +13,12 @@ import { matchRooms } from '../lib/placement';
 import { useWave } from './motion';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, intendedHome } from '../lib/scenes';
+import { roomMarks, stepLabel, type RoomMark } from '../lib/tour';
 import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
 import { ConfirmDialog } from './settings/ConfirmDialog';
+import { Eyebrow } from './settings/headings';
 
 // ---------- Rooms ----------
 
@@ -24,12 +30,16 @@ export function RoomsPage() {
   const rooms = home?.rooms ?? [];
   const unassigned = home?.lights.filter((l) => !l.roomId) ?? [];
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
+  // Each room keeps one accent and number everywhere: here, in the tour and on Home (docs/TOUR.md).
+  const layout = useApp((s) => s.layout);
+  const marks = useMemo(() => roomMarks(layout, home), [layout, home]);
 
   return (
     <div className="page">
       <div className="page-inner">
         <header className="page-head">
           <div>
+            <Eyebrow>Your home</Eyebrow>
             <h1 className="page-title">Rooms</h1>
             {home && <p className="page-sub num">{onCount} of {home.lights.length} lights on</p>}
           </div>
@@ -42,7 +52,7 @@ export function RoomsPage() {
         {status === 'unlinked' ? <ConnectHue what="your rooms" /> : !home ? <div className="empty">Loading your lights…</div>
           : !rooms.length && !home.lights.length ? <NoLamps /> : (
           <div className="room-grid">
-            {rooms.map((r) => <RoomPanel key={r.id} room={r} />)}
+            {rooms.map((r) => <RoomPanel key={r.id} room={r} mark={marks.get(r.id)} />)}
             {unassigned.length > 0 && (
               <RoomPanel room={{ id: '__none', name: 'Not in a room', archetype: 'other', lightIds: unassigned.map((l) => l.id) }} />
             )}
@@ -72,7 +82,7 @@ function NoLamps({ room }: { room?: boolean }) {
   );
 }
 
-function RoomPanel({ room }: { room: Room }) {
+function RoomPanel({ room, mark }: { room: Room; mark?: RoomMark }) {
   const store = useAppStore();
   const views = useApp((s) => room.lightIds.map((id) => viewLight(s, id)).filter((v) => !!v));
   const lit = views.filter((v) => v.shown.on && v.light.reachable);
@@ -88,15 +98,23 @@ function RoomPanel({ room }: { room: Room }) {
   const layoutRoomId = useApp((s) => (real && s.home ? matchRooms(s.layout, s.home).get(room.id)?.id ?? null : null));
 
   return (
-    <section className="panel room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined} style={{ ['--lamp' as string]: color }}>
+    <section className="panel room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined}
+      style={{ ['--light' as string]: color, ...(mark ? { ['--room' as string]: mark.accent } : {}) }}>
       <div className="room-panel-head">
         <div>
+          <p className="room-mark caps num" aria-hidden="true">
+            <span className="room-dot" />{mark && <span className="room-index">{stepLabel(mark.index)}</span>}
+          </p>
           <h2 className="room-panel-name" id={`room-${room.id}`}>{room.name}</h2>
           <p className="room-panel-meta num">
-            {anyOn ? `${lit.length} on · ${avg}%` : 'All off'}
+            {anyOn ? `${avg}% bright` : 'All off'}
             {unreachable > 0 && <span className="room-panel-bad"> · {unreachable} not responding</span>}
           </p>
         </div>
+        <p className="room-count">
+          <span className="room-count-n">{lit.length}</span>
+          <span className="room-count-of">of {views.length} on</span>
+        </p>
         {real && (
           <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name}
             onClick={() => { startWave(true); store.setRoomOn(room.id, !anyOn); }} />
@@ -105,7 +123,7 @@ function RoomPanel({ room }: { room: Room }) {
       {real && (
         <input
           className="slider" type="range" min={1} max={100} value={Math.max(1, shownAvg)} aria-label={`${room.name} brightness`}
-          style={{ ['--track' as string]: `linear-gradient(90deg, ${color} 0%, ${color} ${shownAvg}%, rgba(255,236,214,.07) ${shownAvg}%)` }}
+          style={{ ['--track' as string]: `linear-gradient(90deg, ${color} 0%, ${color} ${shownAvg}%, rgba(150,190,255,.07) ${shownAvg}%)` }}
           onChange={(e) => { const b = Number(e.target.value); setDrag(b); store.setRoomBrightness(room.id, b); }}
           onPointerUp={() => setTimeout(() => setDrag(null), 900)}
           onBlur={() => setDrag(null)}
@@ -115,7 +133,7 @@ function RoomPanel({ room }: { room: Room }) {
         {views.map((v, i) => (
           <div className="light-row" key={v.light.id} style={{ ['--i' as string]: Math.min(i, 8) }}>
             <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
-              <span className="mini-orb" data-on={v.shown.on && v.light.reachable} style={{ ['--lamp' as string]: v.color }} />
+              <span className="mini-orb" data-on={v.shown.on && v.light.reachable} style={{ ['--light' as string]: v.color }} />
               <span className="light-row-text">
                 <span className="light-row-name">{v.light.name}</span>
                 <span className="light-row-meta num">
@@ -175,7 +193,7 @@ export function ScenesPage() {
   };
 
   const card = (s: AppScene, meta: string) => (
-    <div key={s.id} className="scene-cell">
+    <div key={s.id} className="scene-cell bracket" data-bracket={active === s.id ? 'on' : 'off'} style={{ ['--sw' as string]: s.swatch }}>
       <button className="scene-card" style={{ ['--sw' as string]: s.swatch }} aria-pressed={active === s.id}
         disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
         <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
@@ -196,6 +214,7 @@ export function ScenesPage() {
       <div className="page-inner">
         <header className="page-head">
           <div>
+            <Eyebrow>Your light</Eyebrow>
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
             <p className="page-sub mode-now" role="status">{activeName ? `Showing now: ${activeName}` : ''}</p>
@@ -332,7 +351,7 @@ export function ScenesPage() {
             {hueScenes.length === 0 ? <p className="section-sub">No Hue scenes {scope ? 'in this room' : 'yet'}.</p> : (
               <div className="scene-grid">
                 {hueScenes.map((s) => (
-                  <button key={s.id} className="scene-card" style={{ ['--sw' as string]: '#8a7a6a' }} onClick={() => store.recallHueScene(s.id)}>
+                  <button key={s.id} className="scene-card" style={{ ['--sw' as string]: '#7a8aa6' }} onClick={() => store.recallHueScene(s.id)}>
                     <span className="scene-card-name">{s.name}</span>
                     <span className="scene-card-meta">{home?.rooms.find((r) => r.id === s.roomId)?.name ?? 'Zone'}</span>
                   </button>

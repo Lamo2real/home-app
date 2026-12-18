@@ -3,10 +3,10 @@
 Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one member, `web/`. The Python API, Terraform, the Tauri desktop app and the scripts each have their own tooling. Node 22 or newer, Python 3.13 (uv), Terraform ~1.15, Rust stable.
 
 ## Top level
-- `CONTRACT.md` — **the contract** (v1 to v1.16). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
+- `CONTRACT.md` — **the contract** (v1 to v1.18). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
 - `shared/contract.ts` — TS types for the contract, imported by web (`../../../shared/contract`). The Python mirror is `api/src/home_api/models.py` (pydantic).
 - `PRODUCT.md` — product purpose, users, principles, accessibility. `README.md` — overview and dev quickstart.
-- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room, first person), WINDOW-VIEWS (photos out of the windows, seen while walking), BUILDING (the building around the home and the fly-in), PEOPLE (the owner adds people; one home each), GETTING-STARTED (the first-run checklist, help and the new-person demo), SIGNUP (anyone can sign up; the emails tick, the gate, the list), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML. Code comments cite these as `docs/X.md "Section"`.
+- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room, first person), WINDOW-VIEWS (photos out of the windows, seen while walking), BUILDING (the building around the home and the fly-in), PEOPLE (the owner adds people; one home each), GETTING-STARTED (the first-run checklist, help and the new-person demo), SIGNUP (anyone can sign up; the emails tick, the gate, the list), TOUR (the home tour at `/tour` and the app-wide blueprint look: tokens, type, grid), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML (`tour.html` is UI-TOUR-001). Code comments cite these as `docs/X.md "Section"`.
 - `.github/workflows/` — `ci.yml` (checks: e2e matrix, static, desktop), `deploy.yml` (calls ci, then deploys), `desktop.yml` (builds the installers).
 - `.claude/launch.json` — dev server preview config `web` (port 5173).
 - `review/`, `web/review/`, `web/test-results/`, `*/dist`, `api/build` — gitignored output (e2e screenshots, traces, builds). Ignore them.
@@ -18,11 +18,12 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 - `src/providers/` — `types.ts` (the `Provider` interface and `ProviderError(code, message, status)`), `hue-api.ts` (the real backend client), `demo.ts` (demo home and site).
 - `src/auth/auth.ts` — in-app Cognito sign-in (direct user-pool API).
 - `src/engine/` — three.js renderer.
-  - `index.ts` (763) — Engine class: public API (CONTRACT §6), sky modes, quality.
+  - `index.ts` (2070) — Engine class: public API (CONTRACT §6), sky modes, quality, the ground grid (`grid` option) and `house.tour` (CONTRACT v1.17).
   - `build.ts` (1158) — meshes for walls, floors, furniture, fixtures and shadow stand-ins.
   - `layout-view.ts` (402) — diffs the layout so only changed parts are rebuilt.
   - `sun.ts` — engine-side Live sun lighting. `window-views.ts` — the photo backdrops outside the windows.
-  - `building.ts` — the building around the home: floors, windows, roof, the photo from above (docs/BUILDING.md).
+  - `building.ts` — the building around the home: floors, windows, roof, the navy ground plate, the photo from above (docs/BUILDING.md).
+  - `blueprint.ts` — the tour's blueprint look: shared unlit materials, edge lines, the ground grid, the building's plate and grid, the ring (docs/TOUR.md).
   - `demo-layout.json` — the demo home.
 - `src/lib/` — pure logic, mostly tested in `web/test`.
   - `layout-edit.ts` (1762) — every pure HomeLayout edit op, validation, geometry, History. Open it for any wall, room, furniture or lamp CRUD.
@@ -33,10 +34,11 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.
   - Photo tour: `shot-planner.ts`, `phone-pairing.ts`, `photo-attempt.ts`, `timeout.ts`.
   - Install and updates: `install.ts` (411), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
+  - Home tour (docs/TOUR.md): `tour.ts` (steps, room accents, room numbers, light and sun, card choice), `tour-shots.ts` (shot times and curves), `tour-play.ts` (autoplay clock, keys, swipe, layout sizes).
   - `snap.ts` — smart snapping on the Plan (corners, ends, wall faces, guides) and stretching a strip by one end (docs/LAYOUT-EDITOR.md "Smart snapping").
   - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `window-views.ts` — views out of the windows: guide, blend, cache (docs/WINDOW-VIEWS.md). `building.ts` — the building from OpenStreetMap (Overpass), metres ↔ plan, placing the home in it. `aerial.ts` — the Esri photo from above (tiles, credits). `people.ts` — People checks and words. `invite.ts` — the invite link. `account.ts` — forget the last account's things. `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
 - `src/ui/` — React components.
-  - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (456) — engine lifecycle and the 3D view. `Pages.tsx` — Rooms and Scenes pages.
+  - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (650) — engine lifecycle, the 3D view and its room tags. `Tour.tsx` and `tour-charts.tsx` — the home tour's HUD, card, charts, legend and controls (docs/TOUR.md). `Pages.tsx` — Rooms and Scenes pages.
   - `Plan.tsx` (504) — the Plan tab container. `Inspector.tsx` — light panel. `GetApp.tsx` (557) — download page.
   - `settings/People.tsx` — Settings → People (docs/PEOPLE.md). `setup/Checklist.tsx` — Settings → Getting started and the Home chip (docs/GETTING-STARTED.md; the pure logic is `lib/setup.ts`). `ModeEditor.tsx` — the light mode editor (docs/MODES.md). `Walk.tsx` — the walk view's dot, hint and phone stick (docs/WALK.md). `BuildingMap.tsx` — the Leaflet map in Settings → Your building.
   - Also: `SignIn`, `Welcome`, `UpdatePrompt`, `TimeOfDayMenu`, `SkyReadout`, `LocationSettings`, `HomeMap` (leaflet), `context.tsx`.
@@ -44,7 +46,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - `ui/import/ImportPage.tsx` (683) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls. Also RoomPhotosPage and WindowViewsPage (`/plan/window`).
   - `ui/settings/` — `routes.ts` (the screen list), `SettingsPage.tsx`, `Screens.tsx` (435, every settings screen and the plain-words error text), `BuildingScreen.tsx` (Your building), `People.tsx` (owner only), `ConfirmDialog.tsx`, `Sounds.tsx`, `headings.tsx`.
   - `ui/snap/SnapPage.tsx` — the phone page at `/snap#code`, with no sign-in.
-- `src/styles/app.css` (1822) — all CSS in one file.
+- `src/styles/app.css` (2600) — all CSS in one file (the tokens, and the sections "blueprint look" and "tour").
 - `public/sw.js` — service worker, stamped by `sw-stamp.ts`. Also manifest, icons, store screenshots. `scripts/icons.mjs` renders the PNG icons.
 - `test/*.test.ts` — vitest with jsdom, one file per module, named after it (`layout-edit.test.ts`, `store-*.test.ts`, `engine-*.test.ts`). `test/fake-provider.ts` holds the shared fakes (`light`, `hueHome`, `FakeHue`, `deferred`); `test/helpers.ts` shared setup (`hueStore`).
 - `e2e/*.spec.ts` — Playwright against `vite build && vite preview` on :4173. Projects: iphone-17 (webkit), macbook-14, macbook-16, monitor-32. **Always import `test` from `e2e/test.ts`**, which refuses any unstubbed call to meethue.com, CloudFront or API Gateway. Shared spec helpers (`homeFor`, `openHome`, `goTo`, `settled`, `jpegSize`, `sounds`, `isPhone`) live in `e2e/helpers.ts` — reuse them instead of copying. Specs save screenshots to `review/`.

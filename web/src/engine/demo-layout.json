@@ -444,10 +444,12 @@
    "kind": "strip",
    "roomId": "living",
    "position": [
-    -5.02,
-    0.9,
-    -1.6
+    -5.07,
+    1.25,
+    -1.0
    ],
+   "rotation": 90,
+   "length": 1.2,
    "hueLightId": "demo-living-tv"
   },
   {

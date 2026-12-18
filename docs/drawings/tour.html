@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-TOUR-001 · Home tour HUD and the blueprint card · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Home tour</div><div class="scope">Full-window tour over the 3D view · left HUD, right card with bracket corners, step counter, controls, rooms legend · computer 1512 vw and phone 390 vw · sheet 2: the card, the HUD and the charts at 1 : 1</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-TOUR-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B · 2026-12-18</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">1 : 2 · 1 : 1</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">docs/TOUR.md · design</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Units are CSS px at 1×. Rev B: every value is measured on the build in demo mode (`/tour?demo=1`, Reduce motion on, settled), computer 1512 × 982 in Chromium and phone 390 × 844 in WebKit with no safe areas. Changes from Rev A: the card is 340 tall, not 336 (its 1 px line and a 6 gap under the big number); the chart is 318 wide, not 320 (inside the padding and the line); the phone card is 186, not 184; the big number is 68 at 1512 vw (the clamp), not 72; HUD stat rows are 40 tall with a 14 gap. Sheet 1 adds the Home room tag (J).</li>
+      <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
+      <li>Every dimension is a code; derived values are written as formulas with the result.</li>
+      <li>HUG = sized by content · FLEX = takes remaining space · FILL = parent width.</li>
+      <li>[TBD] = left to the build; drawn as a proportional schematic.</li>
+      <li>Grayscale only. Line weight, dash and fill tell parts apart. The real colours (navy, blueprint blue, room accents) are tokens in docs/TOUR.md "Colour tokens".</li>
+      <li>Behaviour, words and motion: docs/TOUR.md "Controls", "Motion" and "Phone (390 wide) and computer layouts". Every touch target ≥ T1 48.</li>
+      <li>No streaks, sweeps or glints anywhere; the only transition is the soft blue wash (WA) and, on high quality, a soft blur (BL).</li>
+      <li>One arrow cursor, never changed; the tour never locks the mouse.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>W3</b> · card 360 · 400 ≥ 1728 vw</div>
+    <div class="tb-cell"><b>CW</b> · chart = W3 − 2·(P1 + 1) = 318</div>
+    <div class="tb-cell"><b>SW</b> · stat column = CW ÷ 3 = 106</div>
+    <div class="tb-cell"><b>HC</b> · card = 2·(P1 + 1) + RT + 3·S4 + M1 + 6 + CP + CH + ST = 340</div>
+    <div class="tb-cell"><b>WP</b> · phone card = 390 − 2·GP = 366</div>
+    <div class="tb-cell"><b>HP</b> · phone card = 2·(P2 + 1) + RT + 2·S5 + CHᴾ + ST = 186</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-18 | UI component reference</span><span>Home tour, layouts at 1 : 2 | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-18 | UI component reference</span><span>Home tour, the card, the HUD and the charts at 1 : 1 | 2</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+// horizontal dimension: features at x1,x2 whose edges sit at y ext1Y / ext2Y; dim line at y
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+// vertical dimension
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = dir === 'r' ? ex + 14 : ex - 14;
+  line(ex, ey, sx, ey, 'ldr');
+  const lines = label.split('\n');
+  lines.forEach((l, i) => txt(dir === 'r' ? sx + 4 : sx - 4, ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+// radius callout: corner = outer bbox corner of the rounded shape
+function rad(cx, cy, r, c, label, len = 34) {
+  const sx = c.includes('l') ? 1 : -1, sy = c.includes('t') ? 1 : -1;
+  const ox = cx + sx * r, oy = cy + sy * r; // arc centre
+  const mx = ox - sx * r * Math.SQRT1_2, my = oy - sy * r * Math.SQRT1_2;
+  const lx = mx - sx * len * Math.SQRT1_2, ly = my - sy * len * Math.SQRT1_2;
+  el('line', { x1: lx, y1: ly, x2: mx, y2: my, class: 'dim', 'marker-end': `url(#${AR})` });
+  const tx = lx - sx * 4;
+  txt(tx, ly + (sy > 0 ? -3 : 11), label, 'dt', { 'text-anchor': sx > 0 ? 'end' : 'start' });
+}
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'phantom'); const a = Math.atan2(ly - cy, lx - cx);
+  line(cx + r * Math.cos(a), cy + r * Math.sin(a), lx, ly, 'ldr');
+  txt(lx + (lx > cx ? 4 : -4), ly + 4, label, 'vt', { 'text-anchor': lx > cx ? 'start' : 'end', style: 'font-size:10px' });
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, ttl, rows, w = [40, 128, 112]) {
+  txt(x, y, ttl, 'tt'); y += 6; const W = w[0] + w[1] + w[2];
+  rect(x, y, W, 16, 0, 'thead');
+  ['CODE', 'VARIABLE', 'VALUE'].forEach((h, i) => txt(x + 4 + w.slice(0, i).reduce((a, b) => a + b, 0), y + 11, h, 'tc', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' }));
+  y += 16;
+  for (const r of rows) {
+    rect(x, y, W, 15, 0, 'tcell');
+    let cx = x; r.forEach((c, i) => { if (i) line(cx, y, cx, y + 15, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11, c, 'tc', i === 0 ? { style: 'font-weight:700' } : {}); cx += w[i]; });
+    y += 15;
+  }
+  return y + 20;
+}
+function notes(x, y, w, list, lh = 13) {
+  const cpl = Math.floor((w - 22) / 5.4);
+  for (const [n, t] of list) {
+    const words = t.split(' '); const out = []; let cur = '';
+    for (const wd of words) { if ((cur + ' ' + wd).trim().length > cpl) { out.push(cur.trim()); cur = wd; } else cur += ' ' + wd; }
+    if (cur.trim()) out.push(cur.trim());
+    if (n) nb(x + 7, y - 4, n);
+    out.forEach((l, i) => txt(x + 22, y + i * lh, l, 'nt'));
+    y += out.length * lh + 5;
+  }
+  return y;
+}
+function flag(x, y) { el('path', { d: `M${x},${y - 6} L${x + 6},${y + 4} L${x - 6},${y + 4} z`, fill: '#000' }); }
+
+// bracket corners around a box (K1 long, K2 thick, K3 outside)
+function brackets(x, y, w, h, k = 12, o = 4, s = 1) {
+  const L = k * s, O = o * s, a = { class: 'obj', 'stroke-width': 1.8 };
+  const pts = [[x - O, y - O, 1, 1], [x + w + O, y - O, -1, 1], [x - O, y + h + O, 1, -1], [x + w + O, y + h + O, -1, -1]];
+  for (const [px, py, sx, sy] of pts) el('path', { d: `M${px + sx * L},${py} L${px},${py} L${px},${py + sy * L}`, ...a });
+}
+function btn(x, y, s, label) { rect(x, y, 48 * s, 48 * s, 24 * s, 'objf'); if (label) txt(x + 24 * s, y + 24 * s + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+// a grid backdrop inside a frame
+function grid(x, y, w, h, step) {
+  for (let gx = x + step; gx < x + w; gx += step) line(gx, y, gx, y + h, 'ghost', { 'stroke-dasharray': 'none', 'stroke-width': 0.35 });
+  for (let gy = y + step; gy < y + h; gy += step) line(x, gy, x + w, gy, 'ghost', { 'stroke-dasharray': 'none', 'stroke-width': 0.35 });
+}
+
+/* ===================================================== SHEET 1 · LAYOUTS AT 1 : 2 */
+begin('s1');
+title(30, 40, 'Notes', 'The tour over the 3D view · computer and phone');
+notes(30, 72, 392, [
+  [0, 'The tour covers the whole window: sidebar, tab bar, scene bar and lamp buttons are hidden. Background: the 3D view on the ground grid (1 m cells, 5 m major), drawn by the engine.'],
+  [1, 'Left HUD: numeral N1 in the room accent, "/ N" after it at 0.24 em; title; caps sub-line; three stats stacked (label caps 10.5, value 15). Computer: left G1 56, top HT = 0.22 · 982 = 216, width W2 360.'],
+  [2, 'Card: right G1 56, centred: top = (982 − HC) ÷ 2 = (982 − 340) ÷ 2 = 321 (measured 320.9). Width W3 360 (400 from 1728 vw). Bracket corners K1 12 long, K2 1.5, K3 4 outside.'],
+  [3, 'Step counter and Close: top G2 24, right G2 24. Close T1 48 × 48; the caps text sits S4 16 left of it, centred on it.'],
+  [4, 'Controls: Previous, Pause / Play, Next, T1 48 each, gap S6 8: width 3·48 + 2·8 = 160, centred, bottom G3 32. Step marks above them: S3 12 up, 2 tall, one per step, each MK 24 wide, gap 6.'],
+  [5, 'Step 0: the rooms legend takes the card’s place (same box, HUG height); dimension lines float over the canvas at projected points. "Walls up" bar under the HUD stats: W2 × 2, label above.'],
+  [6, 'Phone 390 × 844: HUD at GP 12, top safe-t + 12; numeral N1ᴾ 56, title 22, the three stats in one row of three. Close at top safe-t + 8, right GP 12.'],
+  [7, 'Phone card docked: x GP 12, width WP 366, height HP 186, bottom S6 8 above the step marks (74 from the bottom of the window). Big number left, chart CHᴾ 64 tall on the right (150 wide).'],
+  [8, 'Phone controls bottom = safe-b + S6 8 = 42 on an iPhone (safe-b 34). Swipe sideways > 40 px on the view: next / previous.'],
+  [9, 'The camera fits the home between the HUD and the card (fitDistance with the tour insets), so the room is never under either.'],
+]);
+
+table(30, 640, 'Layout codes', [
+  ['G1', 'side inset (computer)', '56'],
+  ['G2', 'top-right inset', '24'],
+  ['G3', 'controls bottom', '32'],
+  ['HT', 'HUD top', '0.22 · vh = 216'],
+  ['W2', 'HUD width', '360'],
+  ['W3', 'card width', '360 · 400 ≥ 1728'],
+  ['GP', 'phone gutter', '12'],
+  ['S3 · S4 · S6', 'gaps', '12 · 16 · 8'],
+  ['HS', 'HUD stat row', '40, gap 14'],
+  ['LR', 'legend row', '48 · phone 2 × 166'],
+  ['MK', 'step mark', '24 × 2, gap 6'],
+  ['T1', 'touch target', '48'],
+], [70, 130, 120]);
+
+// ---- J · the room tag on Home at 2 : 1 (Rev B, measured)
+{
+  const X = 40, Y = 914, s = 2, w = 120, h = 26;
+  title(X - 10, Y - 26, 'J · Room tag on Home, 2 : 1', 'Glass chip · 1 px line · accent dot · button ≥ T1 48');
+  rect(X, Y, w * s, h * s, (h / 2) * s, 'objf');
+  circ(X + 12 * s, Y + (h / 2) * s, 3 * s, 'objf', { 'stroke-width': 2 });
+  slot(X + 22 * s, Y + 6 * s, 88 * s, 14 * s, 'NAME 13 / 600');
+  dimH(X + 9 * s, X + 15 * s, Y + h * s + 18, Y + h * s, Y + h * s, 'RD 6', { below: true });
+  dimV(Y, Y + h * s, X + w * s + 16, X + w * s, X + w * s, '26', { side: 'r' });
+  txt(X + 120, Y + 72, 'pad 4 · 10 (9 before the dot)', 'nt');
+  txt(X + 120, Y + 86, 'gap 7 · --glass · 1 px --line', 'nt');
+  txt(X + 120, Y + 100, 'pill · hover 200 ms', 'nt');
+  txt(X + 120, Y + 114, 'phone: 12 · dot 5 · pad 3 · 8', 'nt');
+}
+
+// ---- COMPUTER at 1 : 2
+{
+  const s = 0.5, X = 450, Y = 80, W = 1512 * s, H = 982 * s;
+  title(X, Y - 18, 'A · Computer 1512 × 982', 'Step 3 of 8 · a room · scale 1 : 2');
+  rect(X, Y, W, H, 0, 'obj');
+  grid(X, Y, W, H, 20);
+  // home in the middle (phantom)
+  el('path', { d: `M${X + 250},${Y + 300} L${X + 380},${Y + 230} L${X + 520},${Y + 300} L${X + 390},${Y + 380} Z`, class: 'phantom' });
+  el('path', { d: `M${X + 330},${Y + 300} L${X + 390},${Y + 268} L${X + 450},${Y + 300} L${X + 390},${Y + 336} Z`, class: 'hug' });
+  callout(X + 390, Y + 305, X + 470, Y + 430, 'Room in real materials\nthe rest blueprint lines', 'r');
+  // HUD
+  const hx = X + 56 * s, hy = Y + 216 * s;
+  txt(hx, hy + 50, '03', 'dt', { style: 'font-size:54px;font-weight:200' });
+  txt(hx + 64, hy + 50, '/ 08', 'vs');
+  slot(hx, hy + 62, 150, 18, 'TITLE 700');
+  slot(hx, hy + 86, 110, 8, 'CAPS');
+  for (let i = 0; i < 3; i++) { slot(hx, hy + 104 + i * 24, 60, 6, ''); slot(hx, hy + 112 + i * 24, 90, 10, 'STAT'); }
+  dimH(X, hx, hy - 14, null, hy + 10, 'G1 56');
+  dimV(Y, hy, hx + 170, null, null, 'HT 216', { side: 'r' });
+  dimH(hx, hx + 360 * s, hy + 196, hy + 180, hy + 180, 'W2 360 (HUG height)', { below: true });
+  nb(hx + 150, hy + 20, 1);
+  // card
+  const cx = X + (1512 - 56 - 360) * s, cy = Y + 321 * s, cw = 360 * s, ch = 340 * s;
+  rect(cx, cy, cw, ch, 1, 'objf'); brackets(cx, cy, cw, ch, 12, 4, 1);
+  rect(cx + 10, cy + 12, 2, 8, 0, '', { fill: '#000' }); slot(cx + 16, cy + 11, 60, 10, 'TITLE'); slot(cx + cw - 50, cy + 12, 40, 7, 'TAG');
+  slot(cx + 10, cy + 32, 90, 36, 'BIG NUMBER');
+  slot(cx + 10, cy + 74, 130, 7, 'CAPTION');
+  slot(cx + 10, cy + 88, cw - 20, 48, 'CHART');
+  for (let i = 0; i < 3; i++) slot(cx + 10 + i * (cw - 20) / 3, cy + 146, (cw - 20) / 3 - 6, 14, 'STAT');
+  dimH(cx + cw, X + W, cy - 24, cy, Y + 60, 'G1 56');
+  dimV(cy, cy + ch, cx - 18, cx, cx, 'HC 340', { side: 'l' });
+  dimH(cx, cx + cw, cy + ch + 22, cy + ch, cy + ch, 'W3 360', { below: true });
+  nb(cx + cw + 14, cy + 12, 2);
+  // step + close
+  const clx = X + (1512 - 24 - 48) * s, cly = Y + 24 * s;
+  btn(clx, cly, s, 'X');
+  txt(clx - 8, cly + 16, 'STEP 03 / 08', 'sl', { 'text-anchor': 'end' });
+  dimH(clx + 24, X + W, cly - 4, cly, cly, 'G2 24', { dx: 0 });
+  nb(clx - 90, cly + 13, 3);
+  // controls
+  const bx = X + (756 - 80) * s, by = Y + (982 - 32 - 48) * s;
+  ['‹', 'II', '›'].forEach((l, i) => btn(bx + i * 56 * s, by, s, l));
+  for (let i = 0; i < 9; i++) rect(X + 756 * s - 132 * s + i * 30 * s, by - 7, 24 * s, 1, 0, i < 3 ? 'hug' : 'thin');
+  dimV(by + 48 * s, Y + H, bx - 14, null, null, 'G3 32', { side: 'l' });
+  dimH(bx, bx + 160 * s, by + 40, by + 24, by + 24, '3·48 + 2·8 = 160', { below: true });
+  nb(bx + 100, by - 18, 4);
+}
+
+// ---- PHONE at 1 : 2
+{
+  const s = 0.5, X = 1290, Y = 80, W = 390 * s, H = 844 * s, st = 47, sb = 34;
+  title(X, Y - 18, 'B · Phone 390 × 844', 'Step 3 of 8 · scale 1 : 2');
+  rect(X, Y, W, H, 18, 'obj');
+  grid(X, Y, W, H, 12);
+  hatch(X + 60, Y + 6, 75, 12, 6);
+  const hx = X + 12 * s, hy = Y + (st + 12) * s;
+  txt(hx, hy + 26, '03', 'dt', { style: 'font-size:28px;font-weight:200' });
+  txt(hx + 34, hy + 26, '/ 08', 'vs', { style: 'font-size:7px' });
+  slot(hx, hy + 32, 80, 11, 'TITLE');
+  slot(hx, hy + 47, 60, 5, '');
+  for (let i = 0; i < 3; i++) slot(hx + i * 58, hy + 58, 52, 16, 'STAT');
+  nb(hx - 14, hy + 10, 6);
+  const clx = X + (390 - 12 - 48) * s, cly = Y + (st + 8) * s;
+  btn(clx, cly, s, 'X');
+  txt(clx - 4, cly + 15, 'STEP 03 / 08', 'sl', { 'text-anchor': 'end', style: 'font-size:6.5px' });
+  // controls, marks, card
+  const by = Y + (844 - sb - 8 - 48) * s, bx = X + (195 - 80) * s;
+  ['‹', 'II', '›'].forEach((l, i) => btn(bx + i * 56 * s, by, s, l));
+  for (let i = 0; i < 9; i++) rect(X + (195 - 132) * s + i * 30 * s, by - 5, 24 * s, 1, 0, i < 3 ? 'hug' : 'thin');
+  const cx = X + 12 * s, cw = 366 * s, ch = 186 * s, cy = by - 9 - ch;
+  rect(cx, cy, cw, ch, 1, 'objf'); brackets(cx, cy, cw, ch, 12, 4, 0.5);
+  slot(cx + 8, cy + 8, 60, 9, 'TITLE · TAG');
+  slot(cx + 8, cy + 26, 70, 32, 'BIG');
+  slot(cx + cw - 83, cy + 26, 75, 32, 'CHART 150×64');
+  for (let i = 0; i < 3; i++) slot(cx + 8 + i * 58, cy + 66, 52, 18, 'STAT');
+  nb(cx + cw + 12, cy + 10, 7);
+  nb(bx + 96, by + 12, 8);
+  dimH(cx + cw, X + W, cy - 14, cy, cy, 'GP 12', { dx: 14 });
+  dimV(cy, cy + ch, X + W + 18, X + W, X + W, 'HP 186', { side: 'r' });
+  dimV(by + 24, Y + H, X - 16, X, X, 'safe-b + 8', { side: 'l' });
+  dimV(Y, hy, X - 16, X, X, 'safe-t + 12', { side: 'l' });
+  dimH(cx, cx + cw, Y + H + 18, Y + H, Y + H, 'WP 366', { below: true });
+}
+
+// ---- STEP 0 at 1 : 2 (computer, schematic)
+{
+  const s = 0.5, X = 450, Y = 640, W = 1512 * s * 0.62, H = 982 * s * 0.62;
+  title(X, Y - 18, 'C · Step 0, floor plan (computer, scale 1 : 3.2)', 'Plan from straight above · dimensions · rooms legend');
+  rect(X, Y, W, H, 0, 'obj'); grid(X, Y, W, H, 14);
+  const px = X + 150, py = Y + 60, pw = 170, ph = 125;
+  rect(px, py, pw, ph, 0, 'hug');
+  line(px + 100, py, px + 100, py + ph, 'obj'); line(px, py + 70, px + pw, py + 70, 'obj'); line(px + 50, py + 70, px + 50, py + ph, 'obj');
+  slot(px + 20, py + 25, 56, 16, 'NAME · m²'); slot(px + 110, py + 25, 50, 16, 'NAME · m²');
+  // overall dimension lines (they are drawn by the app in metres)
+  arrowLine(px, py + ph + 18, px + pw, py + ph + 18); txt(px + pw / 2, py + ph + 14, 'width, m (2 dp)', 'sl', { 'text-anchor': 'middle' });
+  arrowLine(px - 18, py, px - 18, py + ph); txt(px - 22, py + ph / 2, 'depth', 'sl', { 'text-anchor': 'end' });
+  txt(X + 18, Y + 48, '00', 'dt', { style: 'font-size:34px;font-weight:200' });
+  slot(X + 18, Y + 56, 80, 10, 'FLOOR PLAN');
+  slot(X + 18, Y + 70, 60, 5, 'ONE SQUARE');
+  for (let i = 0; i < 3; i++) slot(X + 18, Y + 84 + i * 16, 52, 10, 'STAT');
+  slot(X + 18, Y + 140, 100, 4, 'WALLS UP');
+  const lx = X + W - 130;
+  for (let i = 0; i < 7; i++) {
+    const ry = Y + 44 + i * 17;
+    circ(lx + 5, ry + 5, 3, 'objf'); txt(lx + 13, ry + 8, '0' + (i + 1), 'sl'); slot(lx + 30, ry + 1, 50, 9, ''); slot(lx + 90, ry + 1, 26, 9, 'm²');
+  }
+  txt(lx, Y + 34, 'ROOMS', 'sl');
+  callout(lx + 5, Y + 49, lx - 20, Y + 230, 'dot = room accent\nrow = a button, 48 on phone', 'l');
+  nb(lx + 124, Y + 30, 5);
+}
+
+/* ===================================================== SHEET 2 · CARD, HUD, CHARTS AT 1 : 1 */
+begin('s2');
+// ---- the card at 1 : 1
+{
+  const X = 150, Y = 110, W = 360, H = 340, P = 21;
+  title(X - 30, 56, 'D · The card, 1 : 1', 'Room step · computer · W3 360');
+  rect(X, Y, W, H, 2, 'objf'); brackets(X, Y, W, H, 12, 4, 1);
+  let y = Y + P;
+  rect(X + P, y + 4, 3, 16, 0, '', { fill: '#000' }); slot(X + P + 10, y + 4, 90, 16, 'TITLE 15 / 700'); slot(X + W - P - 60, y + 7, 60, 10, 'CAPS TAG');
+  dimV(y, y + 24, X + W + 22, X + W, X + W, 'RT 24', { side: 'r' });
+  y += 24 + 16;
+  slot(X + P, y, 130, 68, 'BIG NUMBER M1'); slot(X + P + 136, y + 42, 30, 22, 'UNIT');
+  dimV(y, y + 68, X + W + 22, X + W, X + W, 'M1 68 at 1512 vw', { side: 'r' });
+  y += 68 + 6;
+  slot(X + P, y, 220, 16, 'CAPTION 13 · plain words');
+  dimV(y, y + 16, X + W + 22, X + W, X + W, 'CP 16', { side: 'r' });
+  y += 16 + 16;
+  slot(X + P, y, W - 2 * P, 96, 'CHART CW 318 × CH');
+  dimV(y, y + 96, X + W + 22, X + W, X + W, 'CH 96', { side: 'r' });
+  y += 96 + 16 + 12;
+  for (let i = 0; i < 3; i++) { slot(X + P + i * 318 / 3, y - 12, 60, 10, 'LABEL 11'); slot(X + P + i * 318 / 3, y + 2, 76, 22, 'VALUE 15'); }
+  dimV(y - 12, y + 28, X + W + 22, X + W, X + W, 'ST 40', { side: 'r' });
+  dimH(X, X + P, Y - 26, Y, Y, 'P1 20 + 1', { dx: -18 });
+  dimH(X, X + W, Y + H + 26, Y + H, Y + H, 'W3 360', { below: true });
+  dimV(Y, Y + H, X - 28, X, X, 'HC 340', { side: 'l', dx: 0 });
+  // bracket detail
+  detailRef(X + W, Y, 18, 'DETAIL E', X + W + 40, Y - 36);
+  callout(X + P + 1, Y + P + 12, X - 10, Y + 60, 'AB 3 × 16\naccent bar', 'l');
+}
+// ---- detail E, bracket corner at 4 : 1
+{
+  const X = 680, Y = 90, s = 4;
+  title(X, 56, 'E · Bracket corner, 4 : 1', 'CSS only · two pseudo elements');
+  rect(X, Y + 16 * s, 40 * s, 30 * s, 0, 'objf');
+  el('path', { d: `M${X + 12 * s - 4 * s},${Y + 12 * s} L${X - 4 * s},${Y + 12 * s} L${X - 4 * s},${Y + 24 * s}`, class: 'obj', 'stroke-width': 1.5 * s, transform: `translate(${0},${0})` });
+  dimH(X - 4 * s, X + 8 * s, Y + 2 * s, Y + 12 * s, Y + 12 * s, 'K1 12');
+  dimV(Y + 12 * s, Y + 16 * s, X - 14 * s, X - 4 * s, X, 'K3 4', { side: 'l' });
+  callout(X - 4 * s, Y + 20 * s, X + 30, Y + 172, 'K2 1.5 thick · --line-strong\n(the room accent in the tour)', 'r');
+  callout(X + 20 * s, Y + 16 * s, X + 190, Y + 40, 'B 1 px --line\nradius 2 in the tour', 'r');
+}
+// ---- the left HUD at 1 : 1
+{
+  const X = 640, Y = 370;
+  title(X, Y - 26, 'F · Left HUD, 1 : 1', 'Computer · W2 360 · HUG height');
+  txt(X, Y + 96, '01', 'dt', { style: 'font-size:108px;font-weight:200' });
+  txt(X + 130, Y + 96, '/ 08', 'vs', { style: 'font-size:22px' });
+  dimV(Y + 14, Y + 98, X + 250, null, null, 'N1 108 at 1512 vw', { side: 'r' });
+  let y = Y + 112;
+  slot(X, y, 220, 36, 'TITLE 36 / 700'); dimV(y, y + 36, X + 370, X + 360, X + 360, '36', { side: 'r' });
+  y += 44; slot(X, y, 170, 11, 'CAPS 10.5 · 0.16em'); y += 11 + 28;
+  for (let i = 0; i < 3; i++) { slot(X, y, 70, 12, 'LABEL'); slot(X, y + 18, 120, 20, 'VALUE 15'); y += 40 + 14; }
+  dimV(y - 54, y - 14, X + 370, X + 360, X + 360, 'HS 40', { side: 'r' });
+  dimH(X, X + 360, y + 14, y, y, 'W2 360', { below: true });
+  line(X + 360, Y, X + 360, y, 'phantom');
+}
+// ---- charts at 1 : 1
+{
+  const X = 1060, Y = 90;
+  title(X, 56, 'G · The charts, CW 318 × CH 96', 'Drawn in by stroke-dashoffset or clip-path, 700 ms');
+  const box = (y, t) => { rect(X, y, 320, 96, 0, 'thin'); txt(X, y - 6, t, 'vt', { style: 'font-size:10px' }); };
+  // G1 bars
+  let y = Y + 20; box(y, 'G1 · Light: one bar per lamp');
+  [70, 40, 88, 2, 55].forEach((v, i) => { const h = v * 0.8; rect(X + 20 + i * 60, y + 88 - h, 36, h, 0, v > 2 ? 'hug' : 'obj'); });
+  callout(X + 218, y + 86, X + 340, y + 70, 'off lamp: outline 2 tall', 'r');
+  callout(X + 38, y + 40, X + 340, y + 20, 'fill = the lamp’s colour\nheight = brightness', 'r');
+  // G2 gauge
+  y += 140; box(y, 'G2 · Warmth: half ring 2000–6500 K');
+  el('path', { d: `M${X + 100},${y + 90} A60,60 0 0 1 ${X + 220},${y + 90}`, class: 'obj', 'stroke-width': 6 });
+  line(X + 133, y + 42, X + 140, y + 52, 'obj'); txt(X + 92, y + 92, '2000', 'sl', { 'text-anchor': 'end' }); txt(X + 228, y + 92, '6500', 'sl');
+  callout(X + 136, y + 47, X + 340, y + 30, 'mark at the value', 'r');
+  // G3 area line
+  y += 140; box(y, 'G3 · Daylight: sun height today');
+  line(X, y + 60, X + 320, y + 60, 'cl');
+  el('path', { d: `M${X},${y + 92} C${X + 80},${y + 92} ${X + 110},${y + 20} ${X + 160},${y + 20} S${X + 240},${y + 92} ${X + 320},${y + 92}`, class: 'obj' });
+  circ(X + 205, y + 36, 4, 'objf');
+  callout(X + 205, y + 36, X + 340, y + 50, 'dot = now', 'r');
+  callout(X + 300, y + 60, X + 340, y + 84, 'horizon; above it filled', 'r');
+  // G4 ring (whole home)
+  y += 140; box(y, 'G4 · Whole home: lamps per room');
+  for (let i = 0; i < 6; i++) {
+    const a0 = -Math.PI / 2 + i * Math.PI / 3 + 0.06, a1 = a0 + Math.PI / 3 - 0.12, r = 38, cx = X + 160, cy = y + 48;
+    el('path', { d: `M${cx + r * Math.cos(a0)},${cy + r * Math.sin(a0)} A${r},${r} 0 0 1 ${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)}`, class: i % 2 ? 'thin' : 'obj', 'stroke-width': i % 2 ? 1 : 6 });
+  }
+  callout(X + 196, y + 40, X + 340, y + 20, 'arc per room = its lamps\nfilled part = on, in its accent', 'r');
+}
+// ---- legend row and timing
+{
+  const X = 150, Y = 600;
+  title(X, Y, 'H · Rooms legend row (step 0)', 'A button · T1 48 tall on computer and phone (measured)');
+  const ry = Y + 30;
+  rect(X, ry, 300, 48, 0, 'slot');
+  circ(X + 12, ry + 24, 4, 'objf'); txt(X + 26, ry + 28, '01', 'sl'); slot(X + 50, ry + 17, 120, 14, 'ROOM NAME'); slot(X + 240, ry + 17, 50, 14, 'm² tab');
+  dimV(ry, ry + 48, X - 14, X, X, 'T1 48', { side: 'l' });
+  dimH(X, X + 12, ry + 62, ry + 48, ry + 48, '12', { below: true });
+  table(X, Y + 140, 'Behaviour · timing', [
+    ['TR', 'walls rise + tilt', '2.4 s easeInOut'],
+    ['TF', 'fly to a room', '2.0 s easeInOut, orbit'],
+    ['TO', 'fly out, whole home', '2.4 s easeInOut, orbit'],
+    ['TL', 'room fills in', '0.8 s after landing'],
+    ['WA', 'blue wash', 'peak 0.22 at 35 %, gone 85 %'],
+    ['BL', 'blur (high only)', '≤ 3 px mid-flight'],
+    ['TH', 'HUD and card in / out', '300 ms in +120 · 160 ms out'],
+    ['TC', 'count up', '900 ms easeOut'],
+    ['TD', 'charts draw', '700 ms ease-out'],
+    ['TP', 'hold to read', 'plan 3.5 s · room 5 s · last: stays'],
+    ['RM', 'reduce motion', 'cuts · hold 6 s · no count'],
+  ], [40, 140, 190]);
+}
+{
+  const X = 620, Y = 800;
+  table(X, Y, 'Type', [
+    ['N1', 'numeral', 'clamp(64, 3rem+4vw, 120) / 200 = 108.5'],
+    ['N1ᴾ', 'numeral, phone', '56 / 200'],
+    ['M1', 'big number', 'clamp(44, 2rem+2.4vw, 72) / 300 = 68.3'],
+    ['M1ᴾ', 'big number, phone', '40 / 300 · caption 12'],
+    ['TT', 'tour title', 'clamp(24, 1.2rem+1.2vw, 36) / 700'],
+    ['CP', 'caps', '10.5 / 600 · 0.16em · ≤ 3 words'],
+    ['SV', 'stat label / value', '11 / 500 · 15 / 600 tab'],
+  ], [40, 120, 200]);
+  table(X + 400, Y, 'Phone card', [
+    ['P2', 'padding', '16 + 1 line'],
+    ['RT', 'title row', '24'],
+    ['S5', 'gaps', '12'],
+    ['CHᴾ', 'chart', '150 × 64'],
+    ['ST', 'stats', '40'],
+    ['HP', 'height', '2·17 + 24 + 2·12 + 64 + 40 = 186'],
+  ], [40, 90, 220]);
+}
+</script>
+</body>
+</html>

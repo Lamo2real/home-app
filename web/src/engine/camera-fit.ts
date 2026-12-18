@@ -22,6 +22,9 @@ export function fitInsets(w: number) {
   return { l: m, r: m, t: top + m, b: bottom + m };
 }
 
+/** Free space round the edges of the canvas, px: what fitDistance keeps the points out of. */
+export type FitInsets = { l: number; r: number; t: number; b: number };
+
 /** The eight corners of a box. */
 export function boxCorners(b: THREE.Box3): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
@@ -34,14 +37,15 @@ const fitV = new THREE.Vector3();
 
 /**
  * The smallest distance (not less than `base`) at which every point projects inside the free area of a `w` x `h`
- * canvas, seen by `camera` (at BASE_FOV) from the given angles round `center`.
+ * canvas, seen by `camera` (at BASE_FOV, with its view offset) from the given angles round `center`. `insets`: the
+ * free area's edges (the Home bars by default; the tour passes its HUD and card, docs/TOUR.md "Phone and computer").
  */
 export function fitDistance(
   camera: THREE.PerspectiveCamera, w: number, h: number,
-  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[],
+  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], insets?: FitInsets,
 ): number {
   if (!w || !h) return base;
-  const ins = fitInsets(w);
+  const ins = insets ?? fitInsets(w);
   if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;

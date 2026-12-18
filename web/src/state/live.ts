@@ -42,6 +42,8 @@ export type LiveView = {
   mood: TimeOfDay;
   /** One line for the readout chip. */
   summary: string;
+  /** The same in fewer words for a narrow screen (below 480 px), so it stays on one line: "Sun down · up 8:41 AM". */
+  short: string;
 };
 
 const CONDITION: Record<SkyCondition, string> = {
@@ -170,8 +172,10 @@ export function liveView(site: Site, sky: SkyResponse | null, now: Date, opts: {
     summary = 'Sun below the horizon all day';
   }
 
+  const short = up ? summary : sunrise ? `Sun down · up ${t(sunrise)}` : 'Sun down all day';
+
   return {
-    sun, compass, up, direct,
+    sun, compass, up, direct, short,
     sunset: today.sunset, sunrise, todaySunrise: today.sunrise,
     engine: { ...light, direction },
     mood: moodFor(sun),

@@ -1,6 +1,6 @@
-import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
-import { createHouse, type Anchor, type House, type View } from '../engine';
+import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
 import { IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT } from '../lib/aerial';
 import { readStartView } from '../lib/building';
 import { setWalkActive } from '../lib/activity';
@@ -11,6 +11,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { activeScene, intendedHome } from '../lib/scenes';
+import { layoutRoomAccents, tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
@@ -23,6 +24,7 @@ import { matchesNow, PHONE_QUERY } from './media';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
+import type { TourEngine } from './Tour';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
@@ -52,8 +54,15 @@ function pillSize(el: HTMLElement): [number, number] {
   return size;
 }
 
-export function Stage({ visible }: { visible: boolean }) {
+/**
+ * `touring`: the home tour (docs/TOUR.md) is on at /tour, over this view: the top bar, the lamp buttons, the room
+ * tags and the scene bar step aside, and the keyboard goes back to the Tour button when it ends. `onEngine` tells
+ * Shell when the engine is ready (or can't be), so it can hand it to the tour.
+ */
+export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
+  const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
+  const tourRef = useRef<HTMLButtonElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const houseRef = useRef<House | null>(null);
   const hotspotRefs = useRef(new Map<string, HTMLElement>());
@@ -108,7 +117,7 @@ export function Stage({ visible }: { visible: boolean }) {
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality: lowEnd() ? 'low' : 'high', startView: readStartView() })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView() })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;
@@ -166,10 +175,11 @@ export function Stage({ visible }: { visible: boolean }) {
         });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
         setReady(true);
+        onEngine?.({ house: h, failed: false, quality });
       })
-      .catch((e) => setFailed(e instanceof Error ? e.message : 'WebGL is not available.'));
+      .catch((e) => { setFailed(e instanceof Error ? e.message : 'WebGL is not available.'); onEngine?.({ house: null, failed: true, quality }); });
     const s0 = () => store.get();
-    return () => { cancelled = true; house?.dispose(); houseRef.current = null; window.__lumen = undefined; };
+    return () => { cancelled = true; house?.dispose(); houseRef.current = null; window.__lumen = undefined; onEngine?.({ house: null, failed: false, quality }); };
     // The engine is made once, on mount.
   }, []);
 
@@ -267,18 +277,29 @@ export function Stage({ visible }: { visible: boolean }) {
       let shown = a.visible;
       if (room && shown && crowdCheck) {
         const [w, h] = pillSize(el);
-        const free = (x: number, y: number) => {
+        const free = (x: number, y: number, overDots: boolean) => {
           const box = { l: x - w / 2 - 2, r: x + w / 2 + 2, t: y - h / 2 - 2, b: y + h / 2 + 2 };
           const clear = !tags.some((o) => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b)
-            && !dots.some((d) => Math.hypot(d.x - Math.max(box.l, Math.min(d.x, box.r)), d.y - Math.max(box.t, Math.min(d.y, box.b))) < 12);
+            && (overDots || !dots.some((d) => Math.hypot(d.x - Math.max(box.l, Math.min(d.x, box.r)), d.y - Math.max(box.t, Math.min(d.y, box.b))) < 12));
           return clear ? box : null;
         };
-        let box = null;
+        // Near first: the label point, then small steps of up to 24 px round it, then a whole tag aside.
         const sx = w / 2 + 4, sy = h + 6;
-        for (const [dx, dy] of [[0, 0], [0, -sy], [0, sy], [-sx, 0], [sx, 0], [-sx, -sy], [sx, -sy], [-sx, sy], [sx, sy]] as const) {
-          box = free(at.x + dx, at.y + dy);
-          if (box) { at = { x: at.x + dx, y: at.y + dy }; break; }
+        const near: (readonly [number, number])[] = [[0, 0]];
+        for (const r of [8, 16, 24]) for (const [ux, uy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) near.push([ux * r, uy * r]);
+        const far = [[0, -sy], [0, sy], [-sx, 0], [sx, 0], [-sx, -sy], [sx, -sy], [-sx, sy], [sx, sy]] as const;
+        let box = null;
+        let over = false;
+        // Clear of lamp dots and other names if it can be; else clear of other names only, drawn above the lamp (a
+        // room's name matters more on Home than one lamp's button, which stays reachable round the name).
+        for (const overDots of [false, true]) {
+          for (const [dx, dy] of [...near, ...far]) {
+            box = free(at.x + dx, at.y + dy, overDots);
+            if (box) { at = { x: at.x + dx, y: at.y + dy }; break; }
+          }
+          if (box) { over = overDots; break; }
         }
+        el.dataset.over = String(over);
         if (box) tags.push(box); else shown = false;
       } else if (shown && el.dataset.fixture && el.dataset.hidden !== 'true') {
         dots.push(at);
@@ -310,7 +331,16 @@ export function Stage({ visible }: { visible: boolean }) {
     return () => { ro.disconnect(); root.removeProperty('--topbar-h'); root.removeProperty('--below-bar'); };
   }, [visible, ready]);
 
+  // Leaving the tour puts the keyboard back on the Tour button (docs/TOUR.md "Controls").
+  const wasTouring = useRef(touring);
+  useEffect(() => {
+    if (wasTouring.current && !touring) requestAnimationFrame(() => tourRef.current?.focus({ preventScroll: true }));
+    wasTouring.current = touring;
+  }, [touring]);
+
   // ----- derived -----
+  /** Each room tag's dot takes the room's accent, the same colour as in the tour and on Rooms (docs/TOUR.md). */
+  const accents = useMemo(() => layoutRoomAccents(layout), [layout]);
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
@@ -343,6 +373,14 @@ export function Stage({ visible }: { visible: boolean }) {
     : mode === 'demo' ? 'A made-up building (demo)'
     : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT].filter(Boolean).join(' · ');
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
+  const canTour = !editMode && !failed && tourRooms(layout).length > 0;
+  /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
+  const tourChip = (
+    <button ref={tourRef} className="chip glass labelled tour-chip" onClick={() => { store.select(null); navigate('/tour'); }}
+      aria-label="Take a tour of your home" title="Take a tour of your home">
+      <Play size={15} strokeWidth={1.8} /><span className="chip-text">Tour</span>
+    </button>
+  );
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
@@ -371,7 +409,7 @@ export function Stage({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -379,7 +417,7 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      {inBuilding && (
+      {inBuilding && !touring && (
         <div className="overlay">
           <button ref={homeButtonRef} className="room-tag building-home" onClick={() => houseRef.current?.goInside()}>
             <span className="room-tag-pill">Your home</span>
@@ -387,14 +425,15 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      <div className="overlay" hidden={!!walking || inBuilding}>
+      <div className="overlay" hidden={!!walking || inBuilding || touring}>
         {!editMode && layout.rooms.map((r) => (
           <button
             key={r.id} className="room-tag" data-hidden={!!focusRoom}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
+            style={{ '--room': accents.get(r.id) } as CSSProperties}
           >
-            <span className="room-tag-pill">{r.name}</span>
+            <span className="room-tag-pill"><span className="room-tag-dot" aria-hidden="true" />{r.name}</span>
           </button>
         ))}
 
@@ -415,7 +454,7 @@ export function Stage({ visible }: { visible: boolean }) {
               data-edit={editMode}
               aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
               aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)}%` : 'off'}` : 'Unlinked lamp'}
-              style={{ ['--lamp' as string]: v?.color ?? '#3a322b', ['--glow' as string]: on ? (v!.shown.brightness / 100).toFixed(2) : '0' }}
+              style={{ ['--light' as string]: v?.color ?? '#1a2438', ['--glow' as string]: on ? (v!.shown.brightness / 100).toFixed(2) : '0' }}
               onPointerDown={(e) => onHotDown(e, f.id)}
               onPointerMove={onHotMove}
               onPointerUp={onHotUp}
@@ -433,7 +472,7 @@ export function Stage({ visible }: { visible: boolean }) {
         })}
       </div>
 
-      <div className="topbar" ref={topbarRef}>
+      <div className="topbar" ref={topbarRef} hidden={touring}>
         {/* Looks like a button, so it is one: it opens the lights settings (how Lumen is connected). */}
         <button className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}
           onClick={() => navigate('/settings/lights')}>
@@ -456,6 +495,7 @@ export function Stage({ visible }: { visible: boolean }) {
             <GetAppChip />
             <span className="spacer" />
             <TimeOfDayMenu view={sunView} />
+            {canTour && tourChip}
             <button className="chip glass labelled go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
               <DoorOpen size={16} strokeWidth={1.8} /><span className="chip-text">Go inside</span>
             </button>
@@ -476,6 +516,8 @@ export function Stage({ visible }: { visible: boolean }) {
             <Footprints size={16} strokeWidth={1.8} /><span className="chip-text">Walk in</span>
           </button>
         )}
+        {/* After the time-of-day pill, so the pill keeps its place (and its menu fits a phone). */}
+        {canTour && tourChip}
         <button
           className="chip glass labelled" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
           title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
@@ -499,12 +541,12 @@ export function Stage({ visible }: { visible: boolean }) {
       )}
       {walking && windowTap && !wallPick && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
 
-      {inBuilding && credit && <p className="building-credit">{credit}</p>}
+      {inBuilding && credit && !touring && <p className="building-credit">{credit}</p>}
 
-      {!selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
+      {!touring && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
       {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. */}
-      {!selectedLight && !(walking && wallPick) && (
+      {!touring && !selectedLight && !(walking && wallPick) && (
         <div className="scenebar-wrap">
           {editMode ? (
             !piece && (
@@ -574,7 +616,7 @@ export function Stage({ visible }: { visible: boolean }) {
         </div>
       )}
 
-      {selectedLight && <Inspector key={selectedLight} lightId={selectedLight} onClose={() => store.select(null)} />}
+      {selectedLight && !touring && <Inspector key={selectedLight} lightId={selectedLight} onClose={() => store.select(null)} />}
       {editMode && piece && <PieceSheet id={piece} onClose={() => { setPiece(null); store.setPlanSelection(null); }} />}
     </div>
   );

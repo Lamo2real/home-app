@@ -45,7 +45,8 @@ export const M = {
   ceramic: std('#f4f2ee', 0.2),
   counterTop: std('#e8e4dc', 0.3),
   cabinet: std('#cfc3b1', 0.7),
-  screen: std('#0c0c0e', 0.25, { metalness: 0.2 }),
+  // Matte: a glossy screen caught each lamp as a hot spot (the owner wants no glints).
+  screen: std('#0c0c0e', 0.92),
   leaf: std('#4f6b3a', 0.85),
   leafDark: std('#3c5530', 0.85),
   pot: std('#a46e4f', 0.9),
@@ -85,6 +86,12 @@ function bookMaterial(color: string) {
 
 export function isSharedMaterial(m: THREE.Material) {
   return SHARED.has(m);
+}
+
+/** Marks a material that lives for the whole app (the tour's blueprint look, engine/blueprint.ts): never freed per edit. */
+export function shareMaterial<T extends THREE.Material>(m: T): T {
+  SHARED.add(m);
+  return m;
 }
 
 /**
@@ -649,12 +656,18 @@ export function knownFurnitureKind(kind: string) {
 }
 
 /** One piece of furniture, placed and turned, tagged for picking. */
+/**
+ * Kinds drawn as one box in the tour's blueprint look (engine/blueprint.ts `isComplex`): their many round, overlapping
+ * pieces add up to bright blurry spots in an additive fill.
+ */
+const BOXED_IN_BLUEPRINT = new Set(['plant']);
+
 export function buildFurnitureItem(f: Furniture): THREE.Object3D {
   const w = sizeOr(f.size?.[0], 0.6), h = sizeOr(f.size?.[1], 0.6), d = sizeOr(f.size?.[2], 0.6);
   // Own keys only: a kind like "constructor" must not reach Object.prototype.
   const obj = knownFurnitureKind(f.kind) ? FURNITURE[f.kind]!(w, h, d) : neutralBox(w, h, d);
   placeFurniture(obj, f);
-  obj.userData = { kind: 'furniture', id: f.id, roomId: f.roomId };
+  obj.userData = { kind: 'furniture', id: f.id, roomId: f.roomId, ...(BOXED_IN_BLUEPRINT.has(f.kind) ? { bpBoxed: true } : {}) };
   obj.name = `furniture:${f.id}`;
   return obj;
 }

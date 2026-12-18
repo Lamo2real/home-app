@@ -39,7 +39,7 @@ test('This device is highlighted and matches the device; other devices have step
   const card = page.getByTestId('getapp-this');
   await expect(card).toContainText(want.line);
   await expect(card).toContainText("You're on this one");
-  await expect(card).toHaveCSS('border-top-color', 'rgb(242, 179, 92)');
+  await expect(card).toHaveCSS('border-top-color', 'rgb(77, 155, 255)');
 
   const tiles = page.locator('.getapp-tile');
   await expect(tiles).toHaveCount(6);

@@ -10,7 +10,7 @@ import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, 
 import { BuildingScreen } from './BuildingScreen';
 import { PeopleScreen } from './People';
 import { SetupScreen, useSetup } from '../setup/Checklist';
-import { SubHeadingLevel } from './headings';
+import { Eyebrow, SCREEN_EYEBROW, SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
@@ -99,6 +99,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
         {(wide || !open) && (
           <header className="page-head">
             <div>
+              <Eyebrow>Your app</Eyebrow>
               <h1 className="page-title">Settings</h1>
               <p className="page-sub">{mode === 'demo' ? 'You are trying the demo home.' : 'Pick what you want to change.'}</p>
             </div>
@@ -139,6 +140,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
                 // same y whether the screen opened by default or by a click (docs/drawings/settings.html M1).
                 <span className="set-back-slot" aria-hidden="true" />
               )}
+              <Eyebrow>{SCREEN_EYEBROW[shown]}</Eyebrow>
               <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(shown)}</Title>
               <SubHeadingLevel value={wide ? 3 : 2}>
                 <Screen id={shown} {...props} />

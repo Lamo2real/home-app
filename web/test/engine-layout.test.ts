@@ -231,6 +231,7 @@ describe('engine furniture', () => {
     expect(knownFurnitureKind(f.kind)).toBe(false);
     const obj = buildFurnitureItem(f);
     expect(obj.userData).toEqual({ kind: 'furniture', id: 'u', roomId: 'a' });
+    expect(buildFurnitureItem({ id: 'p', kind: 'plant', roomId: 'a', position: [0, 0, 0], size: [0.4, 0.9, 0.4] }).userData).toMatchObject({ bpBoxed: true });
     const size = localBounds(obj).getSize(new THREE.Vector3());
     expect(size.x).toBeCloseTo(1.5, 2);
     expect(size.y).toBeCloseTo(1, 2);

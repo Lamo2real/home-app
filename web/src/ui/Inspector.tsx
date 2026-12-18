@@ -52,7 +52,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     <section className="inspector glass" aria-label={`${light.name} controls`} role="dialog"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <div className="insp-head">
-        <div className="lamp-orb" data-on={lit} style={{ ['--lamp' as string]: view.color }}>
+        <div className="lamp-orb" data-on={lit} style={{ ['--light' as string]: view.color }}>
           {ignited > 0 && <span key={ignited} className="orb-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
           <Lightbulb size={20} strokeWidth={1.8} />
         </div>
