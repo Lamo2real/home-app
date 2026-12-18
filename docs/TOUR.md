@@ -130,6 +130,10 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
 
 - **Autoplay** is on when the tour opens. Plan 3.5 s, walls 2.4 s, each room 2.0 s flight + 0.8 s fill
   + 5 s to read, then the next. The whole-home step stays until you leave (nothing loops).
+  The reading time starts only once the camera has landed (the engine's `still`), so a slow phone never moves
+  on before a step was seen; the walls go on to the first room as soon as they are up (`lib/tour-play.ts`).
+- **Computer or phone layout** is chosen by the window, not the device: the computer layout from 1100 × 640
+  (side inset 32 px, HUD 300 px, card 320 px below 1300 wide), the docked phone layout below it.
 - Bottom centre: **Previous**, **Pause / Play**, **Next**, each 48 × 48, with a row of N + 1 thin step
   marks above them. The current mark fills as its time runs out (a plain line growing, no glow).
 - Keys (computer): **→** / **←** next and previous, **Space** pause / play, **Home** / **End** first and
@@ -351,7 +355,8 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
 - `web/src/lib/tour-shots.ts`: the shot types, times, the wall level, the cut easing, the fill-in and the wash curve.
 - `web/src/engine/blueprint.ts`: blueprint material, edges, ground grid, ring.
 - `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.17).
+- `web/src/lib/tour-play.ts`: the autoplay clock, keys and swipe, what each step says, the layout sizes.
 - `web/src/ui/Tour.tsx`, `web/src/ui/tour-charts.tsx`: HUD, card, charts, legend, controls.
 - `web/src/styles/app.css`: tokens, and the sections "tour" and "blueprint look".
-- Tests: `web/test/tour.test.ts`, `web/test/tour-shots.test.ts`, `web/test/engine-tour.test.ts`,
+- Tests: `web/test/tour.test.ts`, `web/test/tour-play.test.ts`, `web/test/tour-shots.test.ts`, `web/test/engine-tour.test.ts`,
   `web/e2e/tour-engine.spec.ts` (the engine shots alone), `web/e2e/tour.spec.ts`.

@@ -202,6 +202,7 @@ p { margin: 0; text-wrap: pretty; }
 /* The open time-of-day menu sits over the sky chip and the cards under the bar. */
 .topbar:has(.tod[data-open='true']) { z-index: 20; }
 .topbar > * { pointer-events: auto; }
+.topbar[hidden] { display: none; }
 .topbar .spacer { flex: 1 0 0px; pointer-events: none; }
 /*
  * Nothing in the bar is ever squeezed or cut off ("Hue B…"): every control hugs its content, and the
@@ -214,6 +215,9 @@ p { margin: 0; text-wrap: pretty; }
 @media (max-width: 479px) {
   .topbar { gap: 8px 6px; padding-left: var(--gutter-p); padding-right: var(--gutter-p); }
   .topbar .chip.status { padding: 0 12px; }
+  /* The Tour chip is its Play icon alone on a phone (its label stays for screen readers), so the bar keeps its rows. */
+  .topbar .tour-chip { width: var(--ctl-h); padding: 0; justify-content: center; }
+  .topbar .tour-chip .chip-text { display: none; }
 }
 
 .glass {
@@ -2415,3 +2419,199 @@ input, textarea { caret-color: var(--accent); }
 /* Settings rows and cards: the 1 px card, no shadow. */
 .set-row-btn, .set-card-inner, .setup-step, .people-list > li { border-radius: var(--radius-xs); }
 .set-row-icon { border-radius: var(--radius-s); }
+
+/* ---------- tour (docs/TOUR.md, drawing UI-TOUR-001) ---------- */
+
+/* The tour fills the window: the sidebar and the tab bar step aside. */
+.shell[data-tour] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.shell[data-tour] .sidebar, .shell[data-tour] .tabbar { display: none; }
+
+.tour {
+  position: absolute; inset: 0; z-index: 15; overflow: hidden; color: var(--text);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  --tour-g: 56px; --tour-hud: 360px; --tour-card: 360px;
+}
+.tour > * { position: absolute; }
+
+/* Words in and out (docs/TOUR.md "Motion"): opacity and blur only, never a transform. */
+.tour [data-vis] { transition: opacity 300ms var(--ease-out), filter 300ms var(--ease-out); }
+.tour [data-vis='out'] { opacity: 0; filter: blur(6px); pointer-events: none; transition-duration: 160ms; }
+
+/* The flight: a soft blue light at the centre, and on high quality a soft blur (washAt in lib/tour-shots.ts). */
+.tour-flight { inset: 0; pointer-events: none; }
+.tour-wash, .tour-blur { position: absolute; inset: 0; opacity: 0; animation: tour-wash linear both; }
+.tour-wash { background: radial-gradient(ellipse 70% 70% at 50% 50%, var(--bp) 0%, rgba(30, 107, 255, 0.55) 40%, rgba(30, 107, 255, 0) 100%); }
+.tour-blur { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation-name: tour-soft; }
+@keyframes tour-wash {
+  0% { opacity: 0; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  35% { opacity: 0.22; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  85%, 100% { opacity: 0; }
+}
+@keyframes tour-soft {
+  0% { opacity: 0; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  35% { opacity: 1; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  85%, 100% { opacity: 0; }
+}
+
+/* ----- the left HUD ----- */
+.tour-hud-slot { pointer-events: none; }
+/* A soft navy shade behind the HUD, so its words read over a bright blueprint (no edge, no glow). */
+.tour-shade { pointer-events: none; }
+.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 160px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.86) 0%, rgba(5, 8, 15, 0.6) 55%, rgba(5, 8, 15, 0) 100%); }
+.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 240px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.88) 0%, rgba(5, 8, 15, 0.6) 60%, rgba(5, 8, 15, 0) 100%); }
+.tour-hud { position: absolute; }
+.tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+.tour-numeral .numeral { color: var(--room, var(--text)); }
+.tour-of { font-size: 20px; font-weight: 400; color: var(--text-3); letter-spacing: 0.02em; }
+.tour-title { margin-top: 12px; }
+.tour-caps { margin-top: 8px; }
+.tour-rows { display: grid; gap: 14px; margin: 28px 0 0; }
+.tour-rows dd, .tour-stats dd { margin: 0; }
+.tour-walls { margin-top: 22px; width: 220px; display: grid; gap: 8px; }
+.tour-walls-head { display: flex; justify-content: space-between; align-items: baseline; }
+.tour-walls-bar { height: 2px; background: var(--line-strong); overflow: hidden; }
+.tour-walls-bar > span { display: block; height: 100%; background: var(--bp-edge); transform: scaleX(0); transform-origin: left; }
+
+/* ----- the right side: the card, or the rooms legend on the plan ----- */
+.tour-side { display: grid; pointer-events: none; }
+.tour-side > * { pointer-events: auto; }
+.tour-card {
+  display: grid; gap: 16px; padding: 20px; border-radius: 2px; min-width: 0;
+  background: color-mix(in srgb, var(--bg-raised) 90%, transparent);
+  --br-len: 12px; --br-w: 1.5px; --br-out: 4px;
+}
+.tour-card .card-head { min-height: 24px; }
+.tour-card-main { display: grid; gap: 16px; min-width: 0; }
+.tour-big { display: grid; gap: 6px; min-width: 0; }
+.tour-big .metric { margin: 0; white-space: nowrap; }
+.tour-caption { font-size: 13px; line-height: 1.25; color: var(--text-2); }
+.tour-chart { min-width: 0; }
+.tour-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tour-stats .stat { align-content: start; }
+.tour-stats .stat-value { overflow-wrap: anywhere; }
+.tour-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 0.05em; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-strong); }
+.tour-note { display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tour-end { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tour-end .btn { min-height: var(--tap); justify-content: center; }
+.tour-whole { --br: var(--accent); --bar: var(--accent); }
+
+.tour-legend-head { padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+.tour-legend ul { list-style: none; margin: 0; padding: 0; }
+.tour-legend-row {
+  display: grid; grid-template-columns: 8px 22px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: var(--tap); padding: 0 12px; text-align: left; border-bottom: 1px solid var(--line);
+  border-radius: 2px; transition: background 0.2s var(--ease-out);
+}
+.tour-legend-row:hover { background: rgba(120, 170, 255, 0.06); }
+.tour-legend-row .room-dot { background: var(--room); }
+.tour-legend-index { color: var(--room); letter-spacing: 0.1em; }
+.tour-legend-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-legend-area { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+
+/* ----- top right and the controls ----- */
+.tour-top { display: flex; align-items: center; gap: 16px; top: calc(24px + var(--safe-t)); right: 24px; }
+.tour-counter { color: var(--text-2); }
+.tour-btn {
+  display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: none; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  color: var(--text); transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+}
+.tour-btn:hover:not(:disabled) { border-color: var(--accent); }
+.tour-btn:focus-visible { border-radius: 50%; }
+.tour-btn:disabled { opacity: 0.35; }
+.tour-controls { left: 0; right: 0; bottom: calc(32px + var(--safe-b)); display: grid; justify-items: center; gap: 12px; pointer-events: none; }
+.tour-controls > * { pointer-events: auto; }
+.tour-marks { display: flex; gap: 6px; }
+.tour-mark { position: relative; width: 24px; height: 2px; border-radius: 1px; background: var(--line-strong); overflow: hidden; }
+.tour-mark[data-state='done'], .tour-mark[data-state='now']:empty { background: var(--text-2); }
+.tour-mark-fill { position: absolute; inset: 0; background: var(--text); transform-origin: left; animation: tour-mark linear both paused; }
+.tour-mark-fill[data-run] { animation-play-state: running; }
+@keyframes tour-mark { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tour-buttons { display: flex; gap: 8px; }
+
+/* ----- the plan's dimension lines and room labels ----- */
+.tour-plan-marks { inset: 0; pointer-events: none; animation: fade 300ms var(--ease-out) both; }
+.tour-dims { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tour-dim { stroke: var(--bp-edge); stroke-opacity: 0.75; stroke-width: 1; }
+.tour-ext { stroke: var(--bp-edge); stroke-opacity: 0.4; stroke-width: 1; }
+.tour-dim-text { fill: var(--text); font: 500 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.tour-room-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; white-space: nowrap; text-shadow: 0 0 6px rgba(3, 16, 48, 0.9); }
+.tour-room-name { font-size: 11px; font-weight: 600; color: #fff; }
+.tour-room-area { font-size: 10.5px; color: #d6e6ff; }
+
+/* ----- the charts (tour-charts.tsx): lines by stroke-dashoffset, bars by clip-path, 700 ms ----- */
+.tc { display: block; overflow: visible; }
+.tc-axis { stroke: var(--line-strong); stroke-width: 1; }
+.tc-off { fill: none; stroke: var(--text-3); stroke-width: 1; }
+.tc-track { fill: none; stroke: var(--line); stroke-width: 6; }
+.tc-arc { fill: none; stroke-width: 6; }
+.tc-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tc-dot { fill: var(--text); }
+.tc-label { fill: var(--text-3); font: 500 10px var(--font); font-variant-numeric: tabular-nums; }
+.tc-horizon { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 6 3 2 3; }
+.tc-fill { fill: var(--tc); fill-opacity: 0.18; }
+.tc-line { fill: none; stroke: var(--tc); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.tc-now { fill: var(--tc); }
+.tc-now-ring { fill: none; stroke: var(--tc); stroke-opacity: 0.45; }
+.tc-track-thin { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.tc-tint { stroke: color-mix(in srgb, var(--tc) 45%, transparent); }
+.tc-on { fill: none; stroke: var(--tc); stroke-width: 6; }
+.tc-draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.tc-grow { clip-path: inset(100% 0 0 0); }
+.tc-late { opacity: 0; }
+.tour-chart[data-draw] .tc-draw { animation: tc-draw 700ms var(--ease-out) both; }
+.tour-chart[data-draw] .tc-grow { animation: tc-grow 700ms var(--ease-out) both; }
+.tour-chart[data-draw] .tc-late { animation: fade 400ms var(--ease-out) 300ms both; }
+@keyframes tc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes tc-grow { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ----- computer (docs/TOUR.md "Phone (390 wide) and computer layouts") ----- */
+.tour[data-wide] .tour-hud-slot { left: var(--tour-g); top: 0; bottom: 0; width: var(--tour-hud); }
+.tour[data-wide] .tour-hud { top: 22%; left: 0; right: 0; }
+.tour[data-wide] .tour-side { right: var(--tour-g); top: 0; bottom: 0; width: var(--tour-card); align-content: center; }
+
+/* ----- phone: the HUD on top, the card docked above the controls ----- */
+.tour:not([data-wide]) .tour-hud-slot { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px); }
+.tour:not([data-wide]) .tour-hud { top: calc(var(--safe-t) + 12px); left: 12px; right: 12px; }
+.tour:not([data-wide]) .tour-numeral .numeral { font-size: 56px; }
+.tour:not([data-wide]) .tour-of { font-size: 13px; }
+.tour:not([data-wide]) .tour-title { font-size: 22px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour:not([data-wide]) .tour-caps { margin-top: 4px; }
+.tour:not([data-wide]) .tour-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.tour:not([data-wide]) .tour-walls { margin-top: 12px; width: min(220px, 60%); }
+.tour:not([data-wide]) .tour-top { top: calc(var(--safe-t) + 8px); right: 12px; gap: 10px; }
+.tour:not([data-wide]) .tour-controls { bottom: calc(8px + var(--safe-b)); gap: 8px; }
+.tour:not([data-wide]) .tour-side {
+  left: 12px; right: 12px; bottom: calc(var(--safe-b) + 8px + var(--tap) + 8px + 2px + 8px);
+  height: var(--dock-h); align-content: end; justify-items: center;
+}
+.tour:not([data-wide]) .tour-side > * { width: 100%; max-width: 560px; }
+.tour:not([data-wide]) .tour-card { padding: 16px; gap: 12px; }
+.tour:not([data-wide]) .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; }
+.tour:not([data-wide]) .tour-big .metric { font-size: 40px; }
+.tour:not([data-wide]) .tour-caption { font-size: 12px; }
+.tour:not([data-wide]) .tour-whole .card-head { display: none; }
+.tour:not([data-wide]) .tour-legend { padding: 12px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
+.tour:not([data-wide]) .tour-legend-head { padding: 0 8px; border: 0; min-height: 24px; line-height: 24px; margin-bottom: 8px; }
+.tour:not([data-wide]) .tour-legend ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px 18px minmax(0, 1fr) auto; gap: 8px; padding: 0 8px; }
+.tour:not([data-wide]) .tour-legend-name { font-size: 13px; }
+.tour:not([data-wide]) .tour-legend-area { font-size: 12px; }
+
+/* A tour that can't start: a plain note in the middle. */
+.tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.tour-blocked > * { position: static; }
+.tour-notice { display: grid; gap: 14px; max-width: 380px; padding: 22px; }
+.tour-notice .btn { min-height: var(--tap); justify-self: start; }
+
+/* Reduce motion: instant cuts, nothing counts or draws in, no wash, no blur (docs/TOUR.md "Motion"). */
+.tour[data-reduced] [data-vis] { transition: none; }
+.tour[data-reduced] .tc-draw { stroke-dasharray: none; stroke-dashoffset: 0; animation: none !important; }
+.tour[data-reduced] .tc-grow { clip-path: none; animation: none !important; }
+.tour[data-reduced] .tc-late { opacity: 1; animation: none !important; }
+.tour[data-reduced] .tour-mark-fill { animation: none; transform: none; }
+.tour[data-reduced] .tour-plan-marks { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tour [data-vis], .tour-legend-row, .tour-btn { transition: none; }
+  .tour .bracket::before, .tour .bracket::after { transition: none; }
+}
