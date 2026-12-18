@@ -572,6 +572,31 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     h.dispose();
   });
 
+  it('a sky change while a step is read draws nothing; the newest one lands when the tour ends', async () => {
+    const { h } = await house();
+    const night = hemi().intensity;
+    h.setTimeOfDay('afternoon');
+    settle();
+    const day = hemi().intensity;
+    expect(day).not.toBeCloseTo(night);
+    h.setTimeOfDay('night');
+    settle();
+    h.tour.start(INSETS);
+    run(h, { kind: 'room', roomId: 'kitchen' }, { instant: true });
+    settle();
+    const f0 = h.frames;
+    // Live's sun clock steps every 30 s: no frame for it during the tour (docs/TOUR.md "Performance").
+    h.setTimeOfDay('sunset');
+    h.setTimeOfDay('afternoon');
+    settle();
+    expect(h.frames).toBe(f0);
+    expect(h.skyMode).toBe('preset');
+    h.tour.end();
+    settle();
+    expect(hemi().intensity).toBeCloseTo(day);
+    h.dispose();
+  });
+
   it('fades the rest of the home on a room shot, eased with the move; full again on the whole home and after', async () => {
     const { h } = await house();
     const b = blueprintMaterials();

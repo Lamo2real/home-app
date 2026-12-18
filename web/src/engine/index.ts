@@ -548,11 +548,13 @@ export async function createHouse(
   }
 
   function setTimeOfDay(t: TimeOfDay) {
+    if (tourRun) { tourRun.sky = () => setTimeOfDay(t); return; }
     applySky(presetSky(t), 'preset');
     windowViews.setNight(nightOf(t), reducedMotion());
   }
 
   function setLiveSky(p: LiveSky) {
+    if (tourRun) { tourRun.sky = () => setLiveSky(p); return; }
     const s = resolveLiveSky(p);
     applySky(s, 'live');
     windowViews.setNight(nightAt((Math.asin(Math.max(-1, Math.min(1, s.direction.y))) * 180) / Math.PI), reducedMotion());
@@ -1480,6 +1482,11 @@ export async function createHouse(
     back?: string | null;
     /** setEditMode while the tour runs, applied when it ends. */
     edit?: boolean;
+    /**
+     * The newest setTimeOfDay or setLiveSky while the tour runs, applied when it ends: Live's sun steps every 30 s,
+     * too little to see, and the tour draws nothing while a step is read (docs/TOUR.md "Performance").
+     */
+    sky?: () => void;
     shot: TourShot | null;
     t0: number;
     instant: boolean;
@@ -2158,6 +2165,7 @@ export async function createHouse(
     anchorsDirty = true;
     if ('back' in r) focusRoom(r.back ?? null, 0);
     if (r.edit !== undefined) house.setEditMode(r.edit);
+    r.sky?.();
     requestRender();
   }
 

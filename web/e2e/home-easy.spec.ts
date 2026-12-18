@@ -108,6 +108,7 @@ test('Home: the grid, accent room tags and the Tour chip, on navy, with no frame
     return {
       name: pill.textContent, dot: d.backgroundColor, dotW: dot.getBoundingClientRect().width, size: p.fontSize, weight: p.fontWeight,
       border: p.borderTopWidth, bg: p.backgroundColor, w: box.width, h: box.height, shown: el.style.visibility !== 'hidden',
+      root: parseFloat(getComputedStyle(document.documentElement).fontSize),
     };
   }));
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
@@ -115,7 +116,8 @@ test('Home: the grid, accent room tags and the Tour chip, on navy, with no frame
   seen.forEach((t, i) => {
     expect(t.dot).toBe(rgb(ROOM_ACCENTS[i % ROOM_ACCENTS.length]!));
     expect(t.dotW).toBeGreaterThanOrEqual(5);
-    expect(t.size).toBe(phone ? '12px' : '13px');
+    // --fs-xs and --fs-s are rem: 12 and 13 px at the usual 16 px root, more on a big screen (17 px from 2200 px wide).
+    expect(parseFloat(t.size)).toBeCloseTo((phone ? 0.75 : 0.8125) * t.root, 3);
     expect(t.weight).toBe('600');
     expect(t.border).toBe('1px');
     expect(t.bg).toBe('rgba(8, 14, 28, 0.76)');

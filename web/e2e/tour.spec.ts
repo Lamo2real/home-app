@@ -27,12 +27,18 @@ async function still(page: Page) {
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 30_000 });
 }
 
-/** Autoplay stays put while the test reads (Pause), so a slow software-WebGL runner never races the clock. */
+/**
+ * Autoplay stays put while the test reads (Pause), so a slow software-WebGL runner never races the clock. A runner
+ * that slow can let the plan's 3.5 s go by before Pause lands (CI's big screens did), so Home then goes back to the
+ * plan; already on it, Home changes nothing.
+ */
 async function pause(page: Page) {
   const b = page.getByRole('button', { name: 'Pause', exact: true });
   await expect(b.or(page.getByRole('button', { name: 'Play', exact: true }))).toBeVisible({ timeout: 30_000 });
   if (await b.isVisible()) await b.click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(counter(page)).toHaveText(/^plan$/i, { timeout: 30_000 });
 }
 
 /** The numbers each step should show, from the page's own layout and lamps. */
