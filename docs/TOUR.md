@@ -97,7 +97,13 @@ Everything comes from the layout, the lamps' state now (`HomeState`) and the sky
 | Light colour | the mean shown colour of the lamps that are on (`viewLight`) | a swatch |
 | Sun now | `sunPosition` at the site, now | `23° up` or "Below the horizon" |
 | Sunrise / sunset | `sunTimes` | `8:41` / `14:47` in the user's clock |
-| Windows | openings of kind `window` on the room's walls | `3` |
+| Windows | openings of kind `window` on the room's walls, counted where their middle runs along the room | `3` |
+
+Details `lib/tour.ts` settles: a wall is **outside** when no other room lies just past it; a room with no outside
+wall has no Facing row. A room's lamps are its lamps on the plan, plus the lights of its Hue room that have no
+lamp anywhere. Lamps that are unreachable count as off. Lamps in plain white (no colour temperature) count for
+Brightness but not for Warmth. The colour is named in a word ("Warm white", "Blue"). Lights in no room on the plan
+get a grey part of their own in the whole-home ring, so the ring adds up to every lamp.
 
 ### Which card a room gets
 
