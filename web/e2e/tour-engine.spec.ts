@@ -127,6 +127,8 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   const median = sorted[Math.floor(sorted.length / 2)]!;
   info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${sorted.at(-1)!.toFixed(0)} ms, ${moves.length} frames` });
   expect(moves.length).toBeGreaterThan(20);
-  expect(sorted.at(-1)!).toBeLessThanOrEqual(2 * median);
+  // Three times the median: on CI's software GL a lit room's frames run up to about 2.1 times the median (more is
+  // drawn), so twice was flaky; a shader built mid-move costs far more, and the link count above catches it anyway.
+  expect(sorted.at(-1)!).toBeLessThanOrEqual(3 * median);
   await page.evaluate(() => window.__lumen!.house!.tour.end());
 });

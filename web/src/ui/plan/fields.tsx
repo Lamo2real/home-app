@@ -42,6 +42,9 @@ export function parseDeg(text: string): Parsed {
   return { ok: true, value: v, note };
 }
 
+/** How long a commit that changes nothing waits before its note is shown. */
+const SETTLE_MS = 120;
+
 type NumberFieldProps = {
   label: string;
   /** Current value in the field's own unit (cm or degrees). */
@@ -72,25 +75,40 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const focusToken = useRef(0);
-  /** What the last commit asked for, to tell the owner when the plan had to change it to fit. */
-  const asked = useRef<{ value: number; note?: string } | null>(null);
-  // Something else changed the value (a drag, undo): show it unless the owner is mid-typing.
-  useEffect(() => { if (draft === null) setError(null); }, [shown, draft]);
-  useEffect(() => {
+  /**
+   * What the last commit asked for, to tell the owner when the plan had to change it to fit. It is read once the
+   * stored value has moved away from `before`, not on the first render after the commit: a render with the old
+   * value can come first (seen in WebKit), and judging that one said "Made it 347 cm" after 3.5 m was stored.
+   * A commit that changes nothing (the same value, or one the plan refuses) is read after `SETTLE_MS`.
+   */
+  const asked = useRef<{ value: number; note?: string; before: string } | null>(null);
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settle = () => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
     const a = asked.current;
     if (!a) return;
     asked.current = null;
-    const stored = Number(shown);
-    if (Number.isFinite(stored) && Math.abs(stored - a.value) > 1e-6) setNote(`Made it ${shown}${unit ? ` ${unit}` : ''} so it fits.`);
+    const now = shownNow.current;
+    const stored = Number(now);
+    if (Number.isFinite(stored) && Math.abs(stored - a.value) > 1e-6) setNote(`Made it ${now}${unit ? ` ${unit}` : ''} so it fits.`);
     else if (a.note) setNote(a.note);
-  });
+  };
+  // Something else changed the value (a drag, undo): show it unless the owner is mid-typing.
+  useEffect(() => { if (draft === null) setError(null); }, [shown, draft]);
+  useEffect(() => { if (asked.current && shown !== asked.current.before) settle(); });
+  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
 
   const commit = (text: string, opts: CommitOpts = {}) => {
     const p = parse(text);
     if (!p.ok) { setError(p.error); playSound('error'); return false; }
     setError(null);
     setDraft(null);
-    asked.current = { value: p.value, note: p.note };
+    asked.current = { value: p.value, note: p.note, before: shown };
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(settle, SETTLE_MS);
     if (String(p.value) !== shown || opts.coalesceKey) onCommit(p.value, opts);
     return true;
   };
@@ -111,6 +129,7 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
     if (!v.ok) { setError(v.error); playSound('error'); return; }
     setError(null);
     setNote(null);
+    asked.current = null;
     setDraft(null);
     onCommit(v.value, { coalesceKey: `field-${id}-${focusToken.current}` });
   };
@@ -162,7 +181,7 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
             value={draft ?? shown} disabled={disabled}
             aria-invalid={!!error} aria-describedby={[error ? errId : '', note && !error ? noteId : '', help ? helpId : ''].filter(Boolean).join(' ') || undefined}
             onFocus={(e) => { focusToken.current++; e.currentTarget.select(); }}
-            onChange={(e) => { setDraft(e.target.value); setError(null); setNote(null); }}
+            onChange={(e) => { asked.current = null; setDraft(e.target.value); setError(null); setNote(null); }}
             onBlur={() => { if (draft !== null) commit(draft); }}
             onKeyDown={onKey}
           />
