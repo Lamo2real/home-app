@@ -2,26 +2,35 @@
 import { describe, expect, it } from 'vitest';
 import {
   approach, azimuthDir, bestAzimuth, MAX_SWING, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
-  unfillGlow, wallScale, washAt,
+  unfillGlow, wallScale, washAt, FILL_AT, fillStartMs, WASH_HOLD, WASH_END, dollyAmount, dollyAt, DOLLY_BACK, maskStrength,
+  MASK_OUT_MS, MASK_IN_MS, WORDS_IN_MS, roundedRectSdf, maskFade, maskFeather, MASK_OUTSIDE, roomFramePoints, CUT, ROOM_CONTEXT,
+  ROOM_PAD, blockOccluders, ownWallCut, polygonCentre, swingGain, SWING_GAIN, SWING_GAIN_SMALL,
 } from '../src/lib/tour-shots';
+import * as THREE from 'three';
+import { fitDistance } from '../src/engine/camera-fit';
 
 describe('shotTime', () => {
-  it('a room moves for 2.0 s, fills for 0.8 s, then is still', () => {
+  it('a room moves for 2.0 s and fills for 0.8 s from 85 % of the move, as the camera lands, then is still', () => {
     expect(shotTime('room', 0)).toEqual({ phase: 'moving', move: 0, fill: 0, unfill: 0 });
     expect(shotTime('room', 1000)).toMatchObject({ phase: 'moving', move: 0.5, fill: 0 });
     expect(shotTime('room', 250).unfill).toBe(0.5);
-    expect(shotTime('room', 2400)).toMatchObject({ phase: 'filling', move: 1, fill: 0.5 });
-    expect(shotTime('room', 2800)).toMatchObject({ phase: 'still', fill: 1 });
-    expect(shotMs('room')).toBe(2800);
+    expect(FILL_AT).toBe(0.85);
+    expect(fillStartMs('room')).toBe(1700);
+    // Filling while the camera still lands.
+    expect(shotTime('room', 1800)).toMatchObject({ phase: 'filling', move: 0.9, fill: 0.125 });
+    expect(shotTime('room', 2100)).toMatchObject({ phase: 'filling', move: 1, fill: 0.5 });
+    expect(shotTime('room', 2500)).toMatchObject({ phase: 'still', fill: 1 });
+    expect(shotMs('room')).toBe(2500);
   });
 
   it('the rise and the plan only move; the whole home moves 2.4 s then fills', () => {
     expect(shotTime('rise', 1200)).toMatchObject({ phase: 'moving', move: 0.5 });
     expect(shotTime('rise', TOUR_MS.rise).phase).toBe('still');
     expect(shotTime('plan', TOUR_MS.plan).phase).toBe('still');
-    expect(shotTime('whole', 2400).phase).toBe('filling');
+    expect(shotTime('whole', 2100).phase).toBe('filling');
+    expect(shotTime('rise', TOUR_MS.rise - 1).phase).toBe('moving');
     expect(shotMs('rise')).toBe(2400);
-    expect(shotMs('whole')).toBe(3200);
+    expect(shotMs('whole')).toBe(0.85 * 2400 + 800);
   });
 
   it('instant, or a time that is no number, is already still; a time before the start counts as 0', () => {
@@ -32,7 +41,7 @@ describe('shotTime', () => {
 
   it('the event progress is eased while moving and linear while filling', () => {
     expect(eventProgress(shotTime('rise', 600))).toBeCloseTo(easeInOut(0.25));
-    expect(eventProgress(shotTime('room', 2200))).toBeCloseTo(0.25);
+    expect(eventProgress(shotTime('room', 1900))).toBeCloseTo(0.25);
     expect(eventProgress(shotTime('room', 9999))).toBe(1);
     expect(easeInOut(0)).toBe(0);
     expect(easeInOut(0.5)).toBe(0.5);
@@ -76,15 +85,16 @@ describe('the fill-in, the wash and the swing', () => {
     expect(unfillGlow(1)).toBe(FILL_PEAK);
   });
 
-  it('the wash rises to 0.22 by 35 % and is gone by 85 %', () => {
+  it('the wash rises to 0.42 by 30 %, holds for a quarter of the move, and is gone by 80 %, before the fill', () => {
     expect(washAt(0)).toBe(0);
     expect(washAt(0.3)).toBeCloseTo(0.42);
-    // Held over the middle 40 % of the move.
     expect(washAt(0.5)).toBeCloseTo(0.42);
-    expect(washAt(0.7)).toBeCloseTo(0.42);
-    expect(washAt(0.8)).toBeGreaterThan(0);
-    expect(washAt(0.8)).toBeLessThan(0.42);
-    expect(washAt(0.9)).toBe(0);
+    expect(washAt(0.55)).toBeCloseTo(0.42);
+    expect(WASH_HOLD[1] - WASH_HOLD[0]).toBeCloseTo(0.25);
+    expect(washAt(0.7)).toBeGreaterThan(0);
+    expect(washAt(0.7)).toBeLessThan(0.42);
+    expect(washAt(0.8)).toBe(0);
+    expect(WASH_END).toBeLessThan(FILL_AT);
     expect(washAt(1)).toBe(0);
   });
 
@@ -143,5 +153,145 @@ describe('the angle into a room (docs/TOUR.md "01 … R, one room")', () => {
       const got = bestAzimuth([0.1, 1, 2, -1, -2.5], (x) => Math.cos(x - 2), c);
       expect(Math.abs(got - c)).toBeLessThanOrEqual(MAX_SWING + 1e-9);
     }
+  });
+});
+
+describe('the flight into a room is a dolly (docs/TOUR.md "Motion")', () => {
+  it('pulls back about 30 % and up at its middle, then pushes in, starting and landing on the path', () => {
+    const r = 10, phi = 0.76;
+    expect(dollyAmount(r, r)).toBe(1);
+    expect(dollyAmount(r, 2 * r)).toBe(0);
+    expect(dollyAmount(r, r * 1.2)).toBeGreaterThan(0.5);
+    expect(dollyAmount(0, r)).toBe(0);
+    expect(dollyAt(r, r, phi, phi, 0).radius).toBeCloseTo(r);
+    expect(dollyAt(r, r, phi, phi, 1).radius).toBeCloseTo(r);
+    const mid = dollyAt(r, r, phi, phi, 0.5);
+    expect(mid.radius).toBeCloseTo(r * (1 + DOLLY_BACK));
+    expect(mid.phi).toBeLessThan(phi);
+    expect(dollyAt(r, r, phi, phi, 1).phi).toBeCloseTo(phi);
+    // Out in the first half, in in the second.
+    expect(dollyAt(r, r, phi, phi, 0.25).radius).toBeGreaterThan(r);
+    expect(dollyAt(r, r, phi, phi, 0.25).radius).toBeLessThan(mid.radius);
+    // From far away (the risen walls), no hump: a straight fly in.
+    expect(dollyAt(20, 8, phi, phi, 0.5, dollyAmount(20, 8)).radius).toBeCloseTo(Math.sqrt(20 * 8));
+  });
+});
+
+describe('the screen mask (docs/TOUR.md "One focus")', () => {
+  it('is out while the camera flies and the words are gone, and comes up with the words', () => {
+    // From a room to a room: full, then out within MASK_OUT_MS, out while flying, up after the words come in.
+    expect(maskStrength('room', 0, 1, 1)).toBe(1);
+    expect(maskStrength('room', MASK_OUT_MS, 1, 1)).toBe(0);
+    expect(maskStrength('room', 1000, 1, 1)).toBe(0);
+    expect(maskStrength('room', fillStartMs('room') + WORDS_IN_MS, 1, 1)).toBe(0);
+    expect(maskStrength('room', fillStartMs('room') + WORDS_IN_MS + MASK_IN_MS / 2, 1, 1)).toBeGreaterThan(0.5);
+    expect(maskStrength('room', fillStartMs('room') + WORDS_IN_MS + MASK_IN_MS, 1, 1)).toBe(1);
+    // To the whole home it stays out; instant is at once where it goes.
+    expect(maskStrength('whole', 3000, 1, 0)).toBe(0);
+    expect(maskStrength('room', 10, 0, 1, true)).toBe(1);
+  });
+  it('is a rounded rectangle with a wide, soft feather: no straight cut and no corner', () => {
+    expect(roundedRectSdf(0, 0, 100, 50, 20)).toBeLessThan(0);
+    expect(roundedRectSdf(100, 0, 100, 50, 20)).toBeCloseTo(0);
+    expect(roundedRectSdf(110, 0, 100, 50, 20)).toBeCloseTo(10);
+    // The corner is round: the box's corner point lies outside the shape.
+    expect(roundedRectSdf(100, 50, 100, 50, 20)).toBeCloseTo(20 * Math.SQRT2 - 20);
+    expect(maskFeather(300)).toBe(160);
+    expect(maskFeather(540)).toBe(180);
+    expect(maskFeather(2000)).toBe(200);
+    const f = 180;
+    expect(maskFade(MASK_OUTSIDE * f, f)).toBe(0); // well under the HUD
+    expect(maskFade(-(1 - MASK_OUTSIDE) * f, f)).toBe(1); // well inside the free space
+    // Smooth across: every step of 10 px changes it by less than a tenth.
+    for (let d = -f; d < f; d += 10) expect(Math.abs(maskFade(d, f) - maskFade(d + 10, f))).toBeLessThan(0.1);
+    expect(maskFade(1000, f, 0)).toBe(1); // strength 0: nothing fades
+  });
+});
+
+describe('framing a room on a phone (docs/TOUR.md "Framing")', () => {
+  // The docked phone layout at 390 × 844 as the build measures it: the HUD down to 246 px, the card and the controls
+  // from 582 px. The tour fits into the rest with its 24 px margin (engine/index.ts tourFitInsets).
+  const W = 390, H = 844, TOP = 246, BOTTOM = 262, MARGIN = 24;
+  const living: [number, number][] = [[-5.2, -3.8], [0.6, -3.8], [0.6, 0.8], [-5.2, 0.8]];
+  const kitchen: [number, number][] = [[3.0, -3.8], [5.2, -3.8], [5.2, -0.6], [3.0, -0.6]];
+  const hall: [number, number][] = [[0.6, -0.6], [5.2, -0.6], [5.2, 3.8], [3.8, 3.8], [3.8, 0.8], [0.6, 0.8]];
+  function projectedShare(poly: [number, number][], polar: number, azimuth: number) {
+    const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
+    const ins = { l: MARGIN, r: MARGIN, t: TOP + MARGIN, b: BOTTOM + MARGIN };
+    const pad = ROOM_PAD.docked;
+    cam.setViewOffset(W, H, (ins.r - ins.l) / 2, (ins.b - ins.t) / 2, W, H);
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    const c = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
+    const pts = roomFramePoints(poly, 2.5, azimuth, ROOM_CONTEXT.docked).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const fit = { l: ins.l + pad, r: ins.r + pad, t: ins.t + pad, b: ins.b + pad };
+    const d = fitDistance(cam, W, H, c, polar, azimuth, 1, pts, fit);
+    cam.position.setFromSphericalCoords(d, polar, azimuth).add(c);
+    cam.lookAt(c);
+    cam.updateMatrixWorld();
+    const scr = pts.map((p) => { const q = p.clone().project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H] as const; });
+    const sx = scr.map((p) => p[0]), sy = scr.map((p) => p[1]);
+    const freeW = W, freeH = H - TOP - BOTTOM;
+    return { w: (Math.max(...sx) - Math.min(...sx)) / freeW, h: (Math.max(...sy) - Math.min(...sy)) / freeH, top: Math.min(...sy), bottom: Math.max(...sy) };
+  }
+  it('fills at least 60 % of the free space between the HUD and the card, and stays between them', () => {
+    for (const [poly, polar] of [[living, 0.76], [kitchen, 0.5], [hall, 0.76]] as const) {
+      for (const az of [-0.62, Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4]) {
+        const s = projectedShare(poly as [number, number][], polar, az);
+        expect(Math.max(s.w, s.h)).toBeGreaterThanOrEqual(0.6);
+        expect(s.top).toBeGreaterThanOrEqual(TOP);
+        expect(s.bottom).toBeLessThanOrEqual(H - BOTTOM);
+      }
+    }
+  });
+  it('frames the room alone on a phone, and a ring of the home round it on a computer', () => {
+    expect(ROOM_CONTEXT.docked).toBe(0);
+    const phone = roomFramePoints(living, 2.5, 0, ROOM_CONTEXT.docked);
+    expect(phone).toHaveLength(8);
+    const desk = roomFramePoints(living, 2.5, 0, ROOM_CONTEXT.wide, [-5.2, -3.8, 5.2, 3.8]);
+    expect(desk).toHaveLength(12);
+    // Clamped to the home: the ring never reaches past its walls.
+    expect(Math.min(...desk.map((p) => p[0]))).toBeCloseTo(-5.2);
+    // A corner is low only where both of its walls face the camera: from the south only the south wall does.
+    expect(phone.filter((p) => p[1] > 0).every((p) => p[1] === 2.5)).toBe(true);
+    // From the south-east diagonal, the south-east corner joins two walls that face the camera: cut.
+    const se = roomFramePoints(living, 2.5, Math.PI / 4, 0);
+    const corner = se.find((p) => p[0] === 0.6 && p[2] === 0.8 && p[1] > 0)!;
+    expect(corner[1]).toBeCloseTo(CUT * 2.5);
+  });
+});
+
+describe('what hides a room\'s floor', () => {
+  it('turns furniture into walls round its footprint, at its height; low pieces hide nothing', () => {
+    const o = blockOccluders([{ x: 1, z: 1, w: 2, d: 1, h: 1.9 }, { x: 0, z: 0, w: 3, d: 2, h: 0.01 }]);
+    expect(o).toHaveLength(4);
+    expect(o.every((e) => e.height === 1.9)).toBe(true);
+    const turned = blockOccluders([{ x: 0, z: 0, w: 2, d: 1, h: 1, rotation: 90 }]);
+    const xs = turned.flatMap((e) => [e.a[0], e.b[0]]);
+    expect(Math.max(...xs)).toBeCloseTo(0.5);
+    // A tall cupboard between the camera and the floor hides part of it.
+    const room: [number, number][] = [[0, 0], [3, 0], [3, 3], [0, 3]];
+    const tall = blockOccluders([{ x: 1.5, z: 2.6, w: 3, d: 0.6, h: 2 }]);
+    expect(visibleShare(room, tall, 0.76, 0)).toBeLessThan(visibleShare(room, tall, 0.76, Math.PI));
+  });
+  it('cuts a wall of the room between the camera and its middle, even when its outside faces away (an L\'s inner leg)', () => {
+    const hall: [number, number][] = [[0.6, -0.6], [5.2, -0.6], [5.2, 3.8], [3.8, 3.8], [3.8, 0.8], [0.6, 0.8]];
+    const c = polygonCentre(hall);
+    expect(c[0]).toBeCloseTo((6.44 * 2.9 + 4.2 * 4.5) / 10.64, 2);
+    expect(c[1]).toBeCloseTo((6.44 * 0.1 + 4.2 * 2.3) / 10.64, 2);
+    // The inner leg along z = 0.8 (x 0.6 to 3.8): its outside faces +z, so from the south it is cut.
+    expect(ownWallCut([0, 1], [2.2, 0.8], c, [0, 1])).toBe(true);
+    // The inner leg along x = 3.8 (z 0.8 to 3.8): its outside faces -x. From the east it faces away and lies past the
+    // room's middle: it stays whole.
+    expect(ownWallCut([-1, 0], [3.8, 2.3], c, [1, 0])).toBe(false);
+    // From the south-east its outside still faces away, but it stands between the camera and the room's middle: cut.
+    expect(ownWallCut([-1, 0], [3.8, 2.3], c, [Math.SQRT1_2, Math.SQRT1_2])).toBe(true);
+    expect(ownWallCut([1, 0], [5.2, 1.6], c, [-1, 0])).toBe(false); // the far wall stays whole
+  });
+  it('turns away from the current angle in a small room for less', () => {
+    expect(swingGain(7)).toBe(SWING_GAIN_SMALL);
+    expect(swingGain(12)).toBe(SWING_GAIN);
+    const score = (v: Record<number, number>) => (a: number) => v[a] ?? 0;
+    expect(bestAzimuth([0.5], score({ 0: 0.8, 0.5: 0.88 }), 0, SWING_GAIN_SMALL)).toBe(0.5);
+    expect(bestAzimuth([0.5], score({ 0: 0.8, 0.5: 0.88 }), 0)).toBe(0);
   });
 });

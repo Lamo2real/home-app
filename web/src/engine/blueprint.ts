@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { shareMaterial } from './build';
 import type { TourPart } from './layout-view';
+import { MASK_OUTSIDE, maskFade, roundedRectSdf } from '../lib/tour-shots';
 
 /** `--bp`, `--bp-edge` and `--accent` in app.css (docs/TOUR.md "Colour tokens"). */
 export const BP = { fill: '#1e6bff', edge: '#6fb6ff', ring: '#4d9bff' } as const;
@@ -73,24 +74,31 @@ export function setBlueprintMask(m: { w: number; h: number; pr: number; left: nu
   mask.bpMaskOn.value = 1;
 }
 
-/** The mask's strength at a drawing-buffer pixel (tests; the shader does the same). */
+/** The mask's strength at a drawing-buffer pixel (tests; the shader does the same, lib/tour-shots.ts maskFade). */
 export function maskAt(x: number, y: number): number {
   if (!mask.bpMaskOn.value) return 1;
   const r = mask.bpMaskRect.value, f = mask.bpMaskFeather.value;
-  const d = Math.min(x - r.x, r.z - x, y - r.y, r.w - y);
-  const t = Math.max(0, Math.min(1, d / f));
-  return 1 - mask.bpMaskK.value * (1 - t * t * (3 - 2 * t));
+  const hw = Math.max(0, (r.z - r.x) / 2), hh = Math.max(0, (r.w - r.y) / 2);
+  const d = roundedRectSdf(x - (r.x + r.z) / 2, y - (r.y + r.w) / 2, hw, hh, f);
+  return maskFade(d, f, mask.bpMaskK.value);
 }
 
+/**
+ * The fade toward the HUD, the card and the controls: a rounded rectangle (corner radius = the feather) round the free
+ * space, smoothstep across the feather, MASK_OUTSIDE of it past the edge. No straight cut shows.
+ */
 function maskShader(shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, mask);
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', 'uniform vec4 bpMaskRect;\nuniform float bpMaskFeather;\nuniform float bpMaskOn;\nuniform float bpMaskK;\nvoid main() {')
     .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-  if (bpMaskOn > 0.5) {
-    vec2 p = gl_FragCoord.xy;
-    float d = min(min(p.x - bpMaskRect.x, bpMaskRect.z - p.x), min(p.y - bpMaskRect.y, bpMaskRect.w - p.y));
-    gl_FragColor.a *= 1.0 - bpMaskK * (1.0 - smoothstep(0.0, bpMaskFeather, d));
+  if (bpMaskOn > 0.5 && bpMaskK > 0.0) {
+    vec2 hs = max(vec2(0.0), (bpMaskRect.zw - bpMaskRect.xy) * 0.5);
+    float rr = min(bpMaskFeather, min(hs.x, hs.y));
+    vec2 q = abs(gl_FragCoord.xy - (bpMaskRect.xy + bpMaskRect.zw) * 0.5) - hs + rr;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
+    float t = smoothstep(0.0, 1.0, clamp((${MASK_OUTSIDE.toFixed(3)} * bpMaskFeather - d) / bpMaskFeather, 0.0, 1.0));
+    gl_FragColor.a *= 1.0 - bpMaskK * (1.0 - t);
   }`);
 }
 

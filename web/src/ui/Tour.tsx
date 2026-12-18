@@ -5,7 +5,7 @@
  *
  * Thin on purpose: the clock, the keys, the swipe and what each step says are lib/tour-play.ts; every number is
  * lib/tour.ts. Motion (docs/TOUR.md "Motion"): the HUD and card leave in 160 ms before a flight and come in 120 ms
- * after landing, by opacity and blur only; numbers count up 900 ms; charts draw in 700 ms; a soft blue wash (and on
+ * after the room starts to fill, by opacity and blur only; numbers count up 900 ms; charts draw in 700 ms; a soft blue wash (and on
  * high quality a soft blur) covers each flight. All of it is DOM and CSS: while a step is read the engine draws 0
  * frames. Reduce motion: instant cuts, nothing counts or draws in, no wash.
  */
@@ -13,9 +13,10 @@ import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
 import { playSound } from '../lib/sound';
-import { fmtArea, fmtMetres, labelsThatFit, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
+import { WALL_DEFAULTS } from '../lib/layout-edit';
+import { fmtArea, fmtMetres, labelsThatFit, placeLabel, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
-  dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
+  DOCK_CARD_H, dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
   shotFor, startPlay, stepView, swipeAction, togglePause, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
 } from '../lib/tour-play';
 import { moveMs, shotMs } from '../lib/tour-shots';
@@ -154,7 +155,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
 
   const shotKey = `${play.step}|${play.beat}|${round}`;
   /** On the flat plan, Next raises the walls; everywhere else it goes to the next room. */
-  const nextLabel = play.step === 0 && play.beat === 'plan' ? 'Raise the walls' : 'Next room';
+  const nextLabel = play.step === 0 && play.beat === 'plan' ? 'Raise the walls' : play.step >= facts.total ? 'End of the tour' : 'Next room';
   useEffect(() => {
     if (!started) return;
     const shot = shotFor(facts, play.step, play.beat);
@@ -273,7 +274,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
     <div ref={rootRef} className="tour" data-wide={wide || undefined} data-reduced={reduced || undefined}
       data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
-        ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--tour-g' as string]: `${sizes.gutter}px`,
+        ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--dock-card-h' as string]: `${DOCK_CARD_H}px`, ['--tour-g' as string]: `${sizes.gutter}px`,
         ['--tour-hud' as string]: `${sizes.hud}px`, ['--tour-card' as string]: `${sizes.card}px`,
       }}
       onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { down.current = null; }}>
@@ -520,7 +521,9 @@ function Count({ big, reduced, run }: { big: BigNumber; reduced: boolean; run: b
 // ---------- the plan's dimension lines and room labels ----------
 
 /** A plan label's size, px, from its words: 11 px 600 name over a 10.5 px area (`.tour-room-label` in app.css). */
-const labelSize = (name: string, area: string) => ({ w: Math.max(name.length * 6.6, area.length * 5.8) + 6, h: 30 });
+/** Room labels keep this far inside the room's walls on the plan, px. */
+const LABEL_INSET = 8;
+const labelSize = (name: string, area: string) => ({ w: Math.max(name.length * 6.3, area.length * 5.6) + 2, h: 28 });
 
 /**
  * The home's width along the bottom and depth along the left (docs/TOUR.md "00 Floor plan"), drawn in HTML over the
@@ -560,21 +563,36 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
       </svg>
     );
   }
-  // A label whose box would overlap one already placed is left out (the legend still lists the room).
-  const fits = labelsThatFit(facts.rooms.map((r) => {
+  // On the plan (straight above, its up the screen's up) a plan point lands between the home box's four corners.
+  const toScreen = nw && ne && sw && facts.home.width > 0 && facts.home.depth > 0
+    ? ([x, z]: readonly [number, number]): [number, number] => {
+      const u = (x - facts.home.minX) / facts.home.width, v = (z - facts.home.minZ) / facts.home.depth;
+      return [nw.x + u * (ne.x - nw.x) + v * (sw.x - nw.x), nw.y + u * (ne.y - nw.y) + v * (sw.y - nw.y)];
+    }
+    : null;
+  // Half a wall's thickness on screen: the room's outline runs down the middle of its walls.
+  const wallPx = nw && ne && facts.home.width > 0 ? (Math.hypot(ne.x - nw.x, ne.y - nw.y) / facts.home.width) * (WALL_DEFAULTS.thickness / 2) : 0;
+  // Each label sits 8 px inside its room's walls, nudged along from its anchor if it has to be, or shows only the area;
+  // one whose box would overlap one already placed is left out (the legend still lists the room).
+  const placed = facts.rooms.map((r) => {
     const a = anchors[`room:${r.room.id}`];
-    if (!a?.visible) return { x: -1e6, y: -1e6, w: 0, h: 0 };
-    return { x: a.x, y: a.y, ...labelSize(r.room.name, `${r.area.toFixed(1)} m²`) };
-  }));
+    if (!a?.visible) return null;
+    const area = `${r.area.toFixed(1)} m²`;
+    const box = { x: a.x, y: a.y, ...labelSize(r.room.name, area) };
+    if (!toScreen) return { ...box, name: true };
+    const p = placeLabel(box, r.room.polygon.map(toScreen), { ...labelSize('', area), h: 14 }, LABEL_INSET + wallPx, 48, LABEL_INSET / 2 + wallPx);
+    return p ? { ...p, w: p.name ? box.w : labelSize('', area).w, h: p.name ? box.h : 14 } : null;
+  });
+  const fits = labelsThatFit(placed.map((p) => p ?? { x: -1e6, y: -1e6, w: 0, h: 0 }));
   return (
     <div className="tour-plan-marks" aria-hidden="true">
       {dims}
       {facts.rooms.map((r, i) => {
-        const a = anchors[`room:${r.room.id}`];
-        if (!a?.visible || !fits[i]) return null;
+        const a = placed[i];
+        if (!a || !fits[i]) return null;
         return (
           <span key={r.room.id} className="tour-room-label" style={{ transform: `translate3d(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px, 0) translate(-50%, -50%)` }}>
-            <span className="tour-room-name">{r.room.name}</span>
+            {a.name && <span className="tour-room-name">{r.room.name}</span>}
             <span className="tour-room-area num">{r.area.toFixed(1)} m²</span>
           </span>
         );

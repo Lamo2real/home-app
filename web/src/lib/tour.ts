@@ -202,6 +202,40 @@ export function labelsThatFit(boxes: readonly LabelBox[], gap = 2): boolean[] {
   });
 }
 
+/** Whether a label's box, grown by `inset` px on every side, lies wholly inside a polygon on screen (no edge crosses it). */
+export function boxInside(b: LabelBox, poly: readonly (readonly [number, number])[], inset = 0): boolean {
+  if (poly.length < 3) return false;
+  const x0 = b.x - b.w / 2 - inset, x1 = b.x + b.w / 2 + inset, y0 = b.y - b.h / 2 - inset, y1 = b.y + b.h / 2 + inset;
+  const corners: Point[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  if (!corners.every((c) => pointInPolygon(c, poly as Point[]))) return false;
+  // No corner of the room pokes into it (an L's inner corner), and so no edge crosses it.
+  return !poly.some(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1);
+}
+
+/**
+ * Where a room's label goes on the plan (docs/TOUR.md "00 Floor plan"): at its anchor when its box sits `inset` px
+ * inside the room's outline on screen; else the nearest spot, within `reach` px, where it does; else its area alone
+ * (`small`, a smaller box) there or nearby; then both again `tight` px inside; else nowhere (null). `name` false: only
+ * the area shows.
+ */
+export function placeLabel(
+  b: LabelBox, poly: readonly (readonly [number, number])[], small: { w: number; h: number }, inset = 8, reach = 48, tight = inset / 2,
+): { x: number; y: number; name: boolean } | null {
+  const tries: [number, number][] = [[0, 0]];
+  for (let r = 4; r <= reach; r += 4) {
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; tries.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]); }
+  }
+  // A small room on a phone: then the same with a tighter gap (`tight`), still clear of the walls.
+  for (const gap of [inset, tight]) {
+    for (const [w, h, name] of [[b.w, b.h, true], [small.w, small.h, false]] as const) {
+      for (const [dx, dy] of tries) {
+        if (boxInside({ x: b.x + dx, y: b.y + dy, w, h }, poly, gap)) return { x: b.x + dx, y: b.y + dy, name };
+      }
+    }
+  }
+  return null;
+}
+
 /** The ceiling: the tallest wall, a wall with no height counting as the default 2.5 m (`WALL_HEIGHT`). */
 export function ceilingHeight(layout: HomeLayout): number {
   let h = 0;
@@ -583,6 +617,63 @@ export function sunWindowHours(walls: readonly RoomWall[], site: Site, samples: 
   return Math.round(((n * SUN_STEP_MIN) / 60) * 10) / 10;
 }
 
+/** A stretch of the day, 0..1 from midnight to midnight. */
+export type DayRun = [number, number];
+
+/** Runs of samples (every SUN_STEP_MIN minutes from midnight) where `hit` holds, as parts of the day. */
+function runsOf(n: number, hit: (i: number) => boolean): DayRun[] {
+  const out: DayRun[] = [];
+  let from = -1;
+  for (let i = 0; i <= n; i++) {
+    const on = i < n && hit(i);
+    if (on && from < 0) from = i;
+    if (!on && from >= 0) { out.push([from / n, i / n]); from = -1; }
+  }
+  return out;
+}
+
+/**
+ * Today, as the Daylight card draws it (docs/TOUR.md "Which card a room gets"): when the sun is up, and when it is on
+ * the room's windows (the same test as sunWindowHours), as runs through the day.
+ */
+export interface SunDay { up: DayRun[]; windows: DayRun[] }
+
+export function sunDay(walls: readonly RoomWall[], site: Site, samples: readonly { altitudeDeg: number; azimuthDeg: number }[]): SunDay {
+  const bearings = walls.filter((w) => w.outside && w.windows > 0).map((w) => (planBearing(w.outward, site.northDeg) * Math.PI) / 180);
+  const n = samples.length;
+  const up = (i: number) => samples[i]!.altitudeDeg > 0;
+  const lit = (i: number) => up(i) && bearings.some((b) => Math.cos((samples[i]!.azimuthDeg * Math.PI) / 180 - b) > 1e-9);
+  return { up: runsOf(n, up), windows: runsOf(n, lit) };
+}
+
+/** A door or window on the room's outline, as the Windows card draws it: metres from the room box's corner. */
+export interface RoomOpening { kind: 'door' | 'window'; a: [number, number]; b: [number, number] }
+
+/** The doors and windows in a room's own walls (their middle along the room), from its box's corner (`box`). */
+export function roomOpenings(walls: readonly RoomWall[], box: Pick<PlanBox, 'minX' | 'minZ'>): RoomOpening[] {
+  const out: RoomOpening[] = [];
+  for (const w of walls) {
+    const { a, b } = w.wall;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!(len > 0)) continue;
+    const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len] as const;
+    for (const o of w.wall.openings ?? []) {
+      if (!w.spans.some(([s0, s1]) => o.at >= s0 && o.at <= s1)) continue;
+      const half = Math.max(0, o.width) / 2;
+      const at = (t: number): [number, number] => [a[0] + u[0] * t - box.minX, a[1] + u[1] * t - box.minZ];
+      out.push({ kind: o.kind, a: at(Math.max(0, o.at - half)), b: at(Math.min(len, o.at + half)) });
+    }
+  }
+  return out;
+}
+
+/** The length all the way round a polygon, metres. */
+export function perimeter(poly: readonly (readonly [number, number])[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i]!, q = poly[(i + 1) % poly.length]!; s += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+  return s;
+}
+
 // ---------- everything about one room ----------
 
 /** Every real number about one room in the tour. */
@@ -595,6 +686,10 @@ export interface RoomFacts {
   box: PlanBox;
   walls: RoomWall[];
   windows: number;
+  /** Doors in its walls (their middle along the room). */
+  doors: number;
+  /** Its doors and windows, drawn on the Windows card's outline. */
+  openings: RoomOpening[];
   /** Null with no site or no outside wall: the row is left out. */
   facing: Facing | null;
   /** Lamps in the room: its lamps on the plan, plus lights of its Hue room that have none. */
@@ -605,6 +700,8 @@ export interface RoomFacts {
   curve: SunCurve | null;
   /** Hours today the sun is up on the side of a window of this room (sunWindowHours); null with no site or window. */
   sunHours: number | null;
+  /** When the sun is up today and when it is on this room's windows; null with no site. */
+  day: SunDay | null;
 }
 
 /** Everything the tour shows, worked out once per layout, lamp state and minute. */
@@ -643,12 +740,16 @@ export function tourFacts(layout: HomeLayout, home: HomeState | null | undefined
     for (const l of lights) inRooms.add(l.id);
     const placed = layout.fixtures.filter((f) => f.roomId === room.id).length;
     const unplaced = lights.filter((l) => !layout.fixtures.some((f) => f.roomId === room.id && f.hueLightId === l.id)).length;
+    const box = planBox(room.polygon);
+    const openings = roomOpenings(walls, box);
     return {
       room, index: i + 1, accent: roomAccent(i),
-      area: floorArea(room.polygon), box: planBox(room.polygon),
-      walls, windows: walls.reduce((s, w) => s + w.windows, 0), facing: roomFacing(walls, site),
+      area: floorArea(room.polygon), box,
+      walls, windows: walls.reduce((s, w) => s + w.windows, 0), doors: openings.filter((o) => o.kind === 'door').length, openings,
+      facing: roomFacing(walls, site),
       lamps: placed + unplaced, light: lightStats(lights, pending), sun, curve,
       sunHours: site ? sunWindowHours(walls, site, samples) : null,
+      day: site ? sunDay(walls, site, samples) : null,
     };
   });
   const all = home?.lights ?? [];
@@ -726,18 +827,24 @@ export function planLegend(f: TourFacts): LegendRow[] {
 
 // ---------- the room card (docs/TOUR.md "Which card a room gets") ----------
 
-export type CardKind = 'light' | 'warmth' | 'daylight' | 'size';
+export type CardKind = 'light' | 'warmth' | 'daylight' | 'lamps' | 'openings' | 'size';
 
-/** The order the three data cards turn through; Size is the fallback. */
+/** The order the three data cards turn through. */
 export const CARD_TURN: readonly CardKind[] = ['light', 'warmth', 'daylight'];
+/**
+ * The cards a room falls back to without data for those, taking turns (docs/TOUR.md "Which card a room gets"): its
+ * lamps when they are all off, its windows and doors; Size (the walls all the way round) last of all.
+ */
+export const CARD_FALLBACK: readonly CardKind[] = ['lamps', 'openings'];
 
 export type CardChart =
   | { kind: 'bars'; bars: LampBar[] }
   /** `t` is where the value sits on 2000..6500 K, 0..1. */
   | { kind: 'gauge'; min: number; max: number; value: number; t: number }
-  | { kind: 'sun'; curve: SunCurve }
-  /** The outline in metres from the box's corner, with its box. */
-  | { kind: 'outline'; points: [number, number][]; width: number; depth: number };
+  /** Today as a band, midnight to midnight: the sun up, the sun on the windows, and now (0..1). */
+  | { kind: 'sun'; day: SunDay; nowT: number; sunrise: number | null; sunset: number | null }
+  /** The outline in metres from the box's corner, with its box, and its doors and windows marked. */
+  | { kind: 'outline'; points: [number, number][]; width: number; depth: number; openings: RoomOpening[] };
 
 export interface TourCard {
   kind: CardKind;
@@ -759,12 +866,18 @@ export function hasCardData(r: RoomFacts, kind: CardKind): boolean {
     case 'light': return r.light.on > 0;
     case 'warmth': return r.light.warmth?.kind === 'kelvin';
     // No sun on its windows today (0.0 h) is no number to lead with: the room gets the next card with data.
-    case 'daylight': return !!r.sun && !!r.curve && r.windows > 0 && r.sunHours !== null && r.sunHours >= 0.05;
+    case 'daylight': return !!r.sun && !!r.curve && !!r.day && r.windows > 0 && r.sunHours !== null && r.sunHours >= 0.05;
+    // Its lamps, every one off (with one on, the Light card shows them).
+    case 'lamps': return r.light.total > 0 && r.light.on === 0;
+    case 'openings': return r.openings.length > 0;
     case 'size': return true;
   }
 }
 
-/** The kinds room `i` (1-based) may get, best first: the turn starting at (i − 1) mod 3 with data, then Size. */
+/**
+ * The kinds room `i` (1-based) may get, best first: the turn starting at (i − 1) mod 3 with data, then the fallbacks
+ * with data, taking turns by `i` (odd: lamps first, even: windows and doors), then Size.
+ */
 function cardKinds(r: RoomFacts, i: number): CardKind[] {
   const start = ((Math.trunc(i) - 1) % 3 + 3) % 3;
   const out: CardKind[] = [];
@@ -772,6 +885,8 @@ function cardKinds(r: RoomFacts, i: number): CardKind[] {
     const kind = CARD_TURN[(start + k) % 3]!;
     if (hasCardData(r, kind)) out.push(kind);
   }
+  const odd = Math.abs(Math.trunc(i)) % 2 === 1;
+  for (const kind of odd ? CARD_FALLBACK : [...CARD_FALLBACK].reverse()) if (hasCardData(r, kind)) out.push(kind);
   out.push('size');
   return out;
 }
@@ -795,7 +910,10 @@ function bigFor(r: RoomFacts, kind: CardKind): BigNumber {
     case 'light': return big(l.brightness ?? 0, 0, '%');
     case 'warmth': return l.warmth?.kind === 'kelvin' ? { ...big(l.warmth.kelvin, 0, 'K'), from: 2000 } : word('Off');
     case 'daylight': return big(r.sunHours ?? 0, 1, 'h');
-    case 'size': return big(Math.round(r.area * 10) / 10, 1, 'm²');
+    // Never a number the HUD already shows (its floor area, its width and depth).
+    case 'lamps': return big(l.on, 0, `of ${l.total} on`);
+    case 'openings': return r.windows > 0 ? big(r.windows, 0, r.windows === 1 ? 'window' : 'windows') : big(r.doors, 0, r.doors === 1 ? 'door' : 'doors');
+    case 'size': return big(Math.round(perimeter(r.room.polygon) * 10) / 10, 1, 'm');
   }
 }
 
@@ -859,8 +977,11 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
         kind, title: 'Daylight', tag, topic: 'Daylight · Windows',
         // The room's own number, by day and by night: how long the sun is on its windows' side today.
         big: bigNow,
-        caption: 'How long the sun is on its windows today',
-        chart: { kind: 'sun', curve: r.curve! },
+        caption: 'Sun on its windows today',
+        chart: {
+          kind: 'sun', day: r.day!, nowT: r.curve!.nowT,
+          sunrise: r.day!.up[0]?.[0] ?? null, sunset: r.day!.up.at(-1)?.[1] ?? null,
+        },
         stats: [
           { label: 'Windows', value: String(r.windows) },
           { label: 'Sun now', value: sun.up ? `${Math.max(0, Math.round(sun.altitudeDeg))}° up` : 'Down' },
@@ -868,19 +989,50 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
         ],
       };
     }
+    case 'lamps':
+      return {
+        kind, title: 'Lamps', tag, topic: 'Lamps · Off',
+        big: bigNow,
+        caption: l.total === 1 ? 'Its lamp is off now' : 'All its lamps are off now',
+        chart: { kind: 'bars', bars: l.bars },
+        stats: [
+          { label: 'Lamps', value: String(l.total) },
+          { label: 'Windows', value: String(r.windows) },
+          { label: 'Doors', value: String(r.doors) },
+        ],
+      };
+    case 'openings':
+      return {
+        kind, title: 'Windows', tag, topic: 'Windows · Doors',
+        big: bigNow,
+        caption: 'Its doors and windows',
+        chart: outlineChart(r),
+        stats: [
+          { label: r.windows > 0 ? 'Doors' : 'Windows', value: String(r.windows > 0 ? r.doors : r.windows) },
+          { label: 'Outside walls', value: String(r.walls.filter((w) => w.outside).length) },
+          { label: 'Lamps', value: String(r.lamps) },
+        ],
+      };
     case 'size':
       return {
-        kind, title: 'Size', tag, topic: 'Floor · Size',
+        kind, title: 'Walls', tag, topic: 'Walls · Corners',
         big: bigNow,
-        caption: 'The size of the floor',
-        chart: { kind: 'outline', points: r.room.polygon.map(([x, z]) => [x - r.box.minX, z - r.box.minZ]), width: r.box.width, depth: r.box.depth },
+        caption: 'All the way round its walls',
+        chart: outlineChart(r),
         stats: [
-          { label: 'Width', value: fmtMetres(r.box.width) },
-          { label: 'Depth', value: fmtMetres(r.box.depth) },
+          { label: 'Corners', value: String(r.room.polygon.length) },
+          { label: 'Walls', value: String(r.walls.length) },
           { label: 'Lamps', value: String(r.lamps) },
         ],
       };
   }
+}
+
+function outlineChart(r: RoomFacts): CardChart {
+  return {
+    kind: 'outline', points: r.room.polygon.map(([x, z]) => [x - r.box.minX, z - r.box.minZ]), width: r.box.width, depth: r.box.depth,
+    openings: r.openings,
+  };
 }
 
 // ---------- the whole home (docs/TOUR.md "The whole-home card") ----------
@@ -938,7 +1090,7 @@ export function homeCard(f: TourFacts, fmt: TourFormat = {}): HomeCard {
   return {
     title: 'Your whole home', tag: 'Home', topic: 'Plan · Rooms · Light',
     big: big(l.on, 0, ''), of: l.total,
-    caption: 'Lamps on in your home right now',
+    caption: 'Lamps on right now',
     ring: f.ring, ...(() => { const key = ringKey(f); return { key, most: mostOn(key) }; })(), stats,
   };
 }

@@ -95,7 +95,8 @@ test('opens from the Tour button, shows the plan with real numbers, and Esc give
   if (!isPhone(info)) await expect(page.locator('.tour-room-label')).toHaveCount(7);
   const labels = await page.locator('.tour-room-label').evaluateAll((els) => els.map((e) => {
     const r = e.getBoundingClientRect();
-    return { name: e.querySelector('.tour-room-name')!.textContent, l: r.left, r: r.right, t: r.top, b: r.bottom };
+    // A small room on a phone shows its area alone, so it stays inside its walls (lib/tour.ts placeLabel).
+    return { name: (e.querySelector('.tour-room-name') ?? e).textContent, l: r.left, r: r.right, t: r.top, b: r.bottom };
   }));
   expect(labels.length).toBeGreaterThanOrEqual(5);
   for (const a of labels) for (const b of labels) {
@@ -144,6 +145,10 @@ test('/tour?demo=1 opens straight in; keys step through it and read 0 frames whi
   await expect(counter(page)).toHaveText('Step 08 / 08');
   await expectStep(page, 8);
   await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
+  // The last step: Next says the tour has ended, and does nothing.
+  const end = page.getByRole('button', { name: 'End of the tour' });
+  await expect(end).toBeDisabled();
+  await expect(end).toHaveAttribute('title', 'End of the tour (→)');
   await page.screenshot({ path: `${SHOTS}/tour-whole-${info.project.name}.png` });
   await page.keyboard.press('Home');
   await expect(counter(page)).toHaveText('Plan');

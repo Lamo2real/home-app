@@ -33,7 +33,7 @@ export const TOUR_MS = {
   room: 2000,
   /** Fly out to the whole home. */
   whole: 2400,
-  /** A room (or, on the whole-home shot, the rest of the home) fills in after landing (the wash eases out). */
+  /** A room (or, on the whole-home shot, the rest of the home) fills in as the camera lands (from FILL_AT of the move). */
   fill: 800,
   /** A room that was real goes back to blueprint at the start of the next flight. */
   unfill: 500,
@@ -52,29 +52,43 @@ export type ShotTime = {
   phase: TourPhase;
   /** How far through the move, 0..1, linear in time. */
   move: number;
-  /** How far through the fill, 0..1, linear (0 until the move ends). */
+  /** How far through the fill, 0..1, linear (0 until the fill starts, at FILL_AT of the move). */
   fill: number;
   /** How far the room that was real has gone back to blueprint, 0..1 (the first `unfill` ms of the move). */
   unfill: number;
 };
 
 const clamp01 = (n: number) => (n > 0 ? (n < 1 ? n : 1) : 0);
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
-/** Where a shot is `elapsed` ms after it was asked for. Instant: already still. */
+/**
+ * The part of a filling shot's move at which the fill starts (docs/TOUR.md "Motion"): the room fills in as the camera
+ * arrives, not after it has stopped.
+ */
+export const FILL_AT = 0.85;
+
+/** When the fill starts, ms into the shot (the end of the move for a shot that does not fill). */
+export const fillStartMs = (kind: TourShot['kind']): number => (shotFills(kind) ? FILL_AT * moveMs(kind) : moveMs(kind));
+
+/** The whole shot, ms: until the camera has landed and the fill is done. */
+export const shotMs = (kind: TourShot['kind']): number =>
+  shotFills(kind) ? Math.max(moveMs(kind), fillStartMs(kind) + TOUR_MS.fill) : moveMs(kind);
+
+/**
+ * Where a shot is `elapsed` ms after it was asked for. 'moving' until the fill starts (at FILL_AT of the move), then
+ * 'filling' while the camera lands and the room fills in, then 'still'. Instant: already still.
+ */
 export function shotTime(kind: TourShot['kind'], elapsed: number, instant = false): ShotTime {
   if (instant || !Number.isFinite(elapsed)) return { phase: 'still', move: 1, fill: 1, unfill: 1 };
   const t = Math.max(0, elapsed);
   const mv = moveMs(kind);
   const move = clamp01(t / mv);
   const unfill = clamp01(t / TOUR_MS.unfill);
-  if (t < mv) return { phase: 'moving', move, fill: 0, unfill };
-  if (!shotFills(kind)) return { phase: 'still', move: 1, fill: 1, unfill: 1 };
-  const fill = clamp01((t - mv) / TOUR_MS.fill);
-  return { phase: fill < 1 ? 'filling' : 'still', move: 1, fill, unfill: 1 };
+  const at = fillStartMs(kind);
+  if (t < at) return { phase: 'moving', move, fill: 0, unfill };
+  if (t >= shotMs(kind)) return { phase: 'still', move: 1, fill: 1, unfill: 1 };
+  return { phase: 'filling', move, fill: clamp01((t - at) / TOUR_MS.fill), unfill };
 }
-
-/** The whole shot, ms: move plus fill. */
-export const shotMs = (kind: TourShot['kind']): number => moveMs(kind) + (shotFills(kind) ? TOUR_MS.fill : 0);
 
 /** Cubic ease in and out: camera moves and the wall rise. */
 export const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -114,19 +128,18 @@ export function approach(current: number, target: number, dtMs: number, tau = CU
  * a tint toward blueprint blue, never a flash (docs/TOUR.md "Motion").
  */
 export const FILL_PEAK = 0.35;
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 export const fillGlow = (fill: number): number => FILL_PEAK * (1 - easeOutCubic(clamp01(fill)));
 export const unfillGlow = (unfill: number): number => FILL_PEAK * clamp01(unfill);
 
 /** The wash's strength at its peak, and the part of the flight it holds there (docs/TOUR.md "Motion"). */
 export const WASH_PEAK = 0.42;
-export const WASH_HOLD: readonly [number, number] = [0.3, 0.7];
-/** The wash is gone by this part of the flight. */
-export const WASH_END = 0.9;
+export const WASH_HOLD: readonly [number, number] = [0.3, 0.55];
+/** The wash is gone by this part of the flight, just before the room starts to fill (FILL_AT). */
+export const WASH_END = 0.8;
 
 /**
- * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to WASH_PEAK by 30 %, holds it over the
- * middle 40 % of the move, gone by 90 %, with an ease-out on each side. `move` is linear time 0..1. The engine does not
+ * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to WASH_PEAK by 30 %, holds it for a
+ * quarter of the move (to 55 %), gone by 80 %, with an ease-out on each side. `move` is linear time 0..1. The engine does not
  * draw it; the tour UI does, in CSS (the keyframes "tour-wash" in app.css follow these numbers).
  */
 export function washAt(move: number): number {
@@ -137,6 +150,127 @@ export function washAt(move: number): number {
   if (t <= b) return WASH_PEAK;
   if (t >= WASH_END) return 0;
   return WASH_PEAK * (1 - out((t - b) / (WASH_END - b)));
+}
+
+// ---------- the flight: a dolly, and the screen mask (docs/TOUR.md "Motion") ----------
+
+/** How far a short flight pulls back at its middle: 30 % further than the straight path. */
+export const DOLLY_BACK = 0.3;
+/** How much higher it looks down at its middle, rad (less from straight down). */
+export const DOLLY_UP = 0.12;
+
+/**
+ * How much of the dolly a flight gets, 0..1: all of it between two shots at about the same distance (room to room, a
+ * short pan otherwise), none when the camera already flies a long way in or out (the risen walls to the first room).
+ */
+export function dollyAmount(r0: number, r1: number): number {
+  if (!(r0 > 0) || !(r1 > 0)) return 0;
+  return clamp01(1 - Math.abs(Math.log(r1 / r0)) / Math.log(2));
+}
+
+/**
+ * The camera's distance and angle down at `e` (0..1, eased) of a flight from (r0, phi0) to (r1, phi1): a geometric path
+ * in distance with a rise of DOLLY_BACK × `amount` at the middle (sin-shaped, so it starts and lands on the straight
+ * path with no kink), and DOLLY_UP less from straight down: it pulls back and up, then pushes into the new room.
+ */
+export function dollyAt(r0: number, r1: number, phi0: number, phi1: number, e: number, amount = dollyAmount(r0, r1)): { radius: number; phi: number } {
+  const k = clamp01(e);
+  const hump = Math.sin(Math.PI * k) * clamp01(amount);
+  const base = r0 > 0 && r1 > 0 ? r0 * Math.pow(r1 / r0, k) : r0 + (r1 - r0) * k;
+  const phi = phi0 + (phi1 - phi0) * k - DOLLY_UP * hump;
+  return { radius: base * (1 + DOLLY_BACK * hump), phi: Math.max(0.002, phi) };
+}
+
+/** The screen mask fades out over this long at the start of a move, and in over this long once the words come in, ms. */
+export const MASK_OUT_MS = 240;
+export const MASK_IN_MS = 300;
+/** The words come in this long after the fill starts (Tour.tsx IN_DELAY_MS). */
+export const WORDS_IN_MS = 120;
+
+/**
+ * How strong the screen mask is `elapsed` ms into a shot (0 none, 1 full): it follows the words. From `from`, it fades
+ * out at the start of the move (the words have left), stays out while the camera flies, and comes up to `to` over
+ * MASK_IN_MS as the words come back in, WORDS_IN_MS after the fill starts. So no cut edge shows while the home moves.
+ */
+export function maskStrength(kind: TourShot['kind'], elapsed: number, from: number, to: number, instant = false): number {
+  if (instant || !Number.isFinite(elapsed)) return to;
+  const t = Math.max(0, elapsed);
+  const back = fillStartMs(kind) + (shotFills(kind) ? WORDS_IN_MS : 0);
+  if (t < back) return from * (1 - easeOutCubic(clamp01(t / MASK_OUT_MS)));
+  return to * easeOutCubic(clamp01((t - back) / MASK_IN_MS));
+}
+
+/**
+ * A rounded rectangle's signed distance (negative inside): the mask's shape, so its corners are round, not cut. `x`, `y`
+ * from the rectangle's middle; `hw`, `hh` its half sizes; `r` the corner radius.
+ */
+export function roundedRectSdf(x: number, y: number, hw: number, hh: number, r: number): number {
+  const rr = Math.max(0, Math.min(r, hw, hh));
+  const qx = Math.abs(x) - hw + rr, qy = Math.abs(y) - hh + rr;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+}
+
+/** The mask's feather, px: wide (at least 160, at most 200, a third of the free space's short side between). */
+export const maskFeather = (freeShort: number): number => Math.max(160, Math.min(200, (Number.isFinite(freeShort) ? freeShort : 0) / 3));
+/** The share of the feather that lies past the free space's edge, under the HUD and the card (the rest is inside). */
+export const MASK_OUTSIDE = 0.35;
+
+/**
+ * The mask at a point, 0 (blueprint gone) to 1 (full): smoothstep across the feather, centred a little inside the
+ * rounded edge of the free space. `d` is roundedRectSdf of the free space (corner radius = the feather).
+ */
+export function maskFade(d: number, feather: number, k = 1): number {
+  const f = Math.max(1, feather);
+  const t = clamp01((MASK_OUTSIDE * f - d) / f);
+  return 1 - clamp01(k) * (1 - t * t * (3 - 2 * t));
+}
+
+// ---------- framing a room (docs/TOUR.md "Framing") ----------
+
+/** Room shot: a thin ring of the home round the room on a computer, metres; none on a phone, where the room alone fills the space. */
+export const ROOM_CONTEXT = { wide: 0.5, docked: 0 } as const;
+/** Room shot: px of air round the room beyond the tour's margin; on a phone a little less than none (the cut walls' tops may touch the margin). */
+export const ROOM_PAD = { wide: 32, docked: -12 } as const;
+/** A wall cut by the dollhouse stands at this part of its height. */
+export const CUT = 0.4;
+
+/**
+ * The points a room shot (or the whole home, with `context` 0) is framed on, metres (x, y, z): the outline on the floor
+ * and the wall tops over it, a corner only CUT high where both walls meeting there face the camera (the dollhouse cuts
+ * them), and on a computer the corners of a ring of the home `context` round its box, clamped to `home` (min x, min z,
+ * max x, max z). `azimuth`: where the camera is.
+ */
+export function roomFramePoints(
+  poly: readonly (readonly [number, number])[], top: number, azimuth: number, context: number,
+  home?: readonly [number, number, number, number],
+): [number, number, number][] {
+  const n = poly.length;
+  if (!n) return [];
+  const [dx, dz] = azimuthDir(azimuth);
+  let area2 = 0;
+  for (let i = 0; i < n; i++) { const [x0, z0] = poly[i]!, [x1, z1] = poly[(i + 1) % n]!; area2 += x0 * z1 - x1 * z0; }
+  const sgn = area2 >= 0 ? 1 : -1;
+  // Whether edge i (from point i to i + 1) faces the camera.
+  const faces = poly.map((p, i) => {
+    const q = poly[(i + 1) % n]!;
+    const ex = q[0] - p[0], ez = q[1] - p[1];
+    const len = Math.hypot(ex, ez) || 1;
+    return (sgn * (ez * dx - ex * dz)) / len > OWN_CUT_DOT;
+  });
+  const out: [number, number, number][] = [];
+  poly.forEach(([x, z], i) => {
+    const low = faces[i]! && faces[(i - 1 + n) % n]!;
+    out.push([x, 0, z], [x, (low ? CUT : 1) * top, z]);
+  });
+  if (context > 0) {
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    const lo = (v: number, m: number | undefined) => (m === undefined ? v : Math.max(m, v));
+    const hi = (v: number, m: number | undefined) => (m === undefined ? v : Math.min(m, v));
+    const x0 = lo(Math.min(...xs) - context, home?.[0]), x1 = hi(Math.max(...xs) + context, home?.[2]);
+    const z0 = lo(Math.min(...zs) - context, home?.[1]), z1 = hi(Math.max(...zs) + context, home?.[3]);
+    out.push([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]);
+  }
+  return out;
 }
 
 /** Rooms take turns being seen a little from the left, a little from the right: the camera swings between them. */
@@ -211,16 +345,70 @@ export const KEEP_ANGLE = 0.06;
 export const MAX_SWING = Math.PI / 3;
 /** Another angle is taken over the nearest one only when it sees at least this much more of the floor (15 %). */
 export const SWING_GAIN = 0.15;
+/** In a small room (under SMALL_ROOM_M2) less is enough (5 %): its walls and furniture hide more of the floor. */
+export const SWING_GAIN_SMALL = 0.05;
+export const SMALL_ROOM_M2 = 8;
+export const swingGain = (area: number): number => (area < SMALL_ROOM_M2 ? SWING_GAIN_SMALL : SWING_GAIN);
+
+/** A piece of furniture on the plan: its middle, its size along its own axes, how tall, its turn (degrees, as the layout). */
+export interface Block { x: number; z: number; w: number; d: number; h: number; rotation?: number }
+
+/**
+ * Furniture as walls in the way (visibleShare): the four sides of each piece's footprint, at its height. Low pieces (a
+ * rug, under 0.3 m) hide nothing worth counting and are left out.
+ */
+export function blockOccluders(blocks: readonly Block[]): Occluder[] {
+  const out: Occluder[] = [];
+  for (const b of blocks) {
+    if (!(b.h >= 0.3) || !(b.w > 0) || !(b.d > 0)) continue;
+    const a = ((b.rotation ?? 0) * Math.PI) / 180;
+    const c = Math.cos(a), s = Math.sin(a);
+    // three.js turns about +y: x' = x cos + z sin, z' = -x sin + z cos.
+    const at = (u: number, v: number): [number, number] => [b.x + u * c + v * s, b.z - u * s + v * c];
+    const p = [at(-b.w / 2, -b.d / 2), at(b.w / 2, -b.d / 2), at(b.w / 2, b.d / 2), at(-b.w / 2, b.d / 2)];
+    for (let i = 0; i < 4; i++) out.push({ a: p[i]!, b: p[(i + 1) % 4]!, height: b.h });
+  }
+  return out;
+}
+
+/**
+ * Whether a room's own wall is cut on a room shot seen from `dir` (the way to the camera on the plan): when its outside
+ * turns at all toward the camera, or when it stands between the camera and the room's middle (the inner leg of an
+ * L-shaped room, whose outside faces away). `mid`: the middle of its stretch along the room; `centre`: the room's.
+ */
+export function ownWallCut(outward: readonly [number, number], mid: readonly [number, number], centre: readonly [number, number], dir: readonly [number, number]): boolean {
+  if (outward[0] * dir[0] + outward[1] * dir[1] > OWN_CUT_DOT) return true;
+  return (mid[0] - centre[0]) * dir[0] + (mid[1] - centre[1]) * dir[1] > OWN_CUT_BETWEEN;
+}
+/** A wall of the room is on the camera's side when its outward side turns at all toward it. */
+export const OWN_CUT_DOT = 0.05;
+/** Or when its middle lies this far (m) past the room's middle toward the camera. */
+export const OWN_CUT_BETWEEN = 0.3;
+
+/** A polygon's centre of area on the plan (the mean of its points when it has none). */
+export function polygonCentre(poly: readonly (readonly [number, number])[]): [number, number] {
+  let a = 0, cx = 0, cz = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i]!, [x1, z1] = poly[(i + 1) % poly.length]!;
+    const k = x0 * z1 - x1 * z0;
+    a += k; cx += (x0 + x1) * k; cz += (z0 + z1) * k;
+  }
+  if (Math.abs(a) < 1e-9) {
+    const n = Math.max(1, poly.length);
+    return [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n];
+  }
+  return [cx / (3 * a), cz / (3 * a)];
+}
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * The best of `candidates` by `score` (visible floor share), less KEEP_ANGLE for each turn of π away from the first.
  * `current`: where the camera is now. Then the current angle (or the candidate nearest it) is kept unless another one
- * no more than MAX_SWING away sees SWING_GAIN more of the floor, and the turn is never more than MAX_SWING, so the
+ * no more than MAX_SWING away sees `gain` (SWING_GAIN, or SWING_GAIN_SMALL in a small room) more of the floor, and the turn is never more than MAX_SWING, so the
  * flight to a neighbouring room is a short push, not a swing round the home.
  */
-export function bestAzimuth(candidates: readonly number[], score: (azimuth: number) => number, current?: number): number {
+export function bestAzimuth(candidates: readonly number[], score: (azimuth: number) => number, current?: number, gain = SWING_GAIN): number {
   if (current !== undefined && Number.isFinite(current) && candidates.length) {
     const turn = (a: number) => Math.abs(wrapAngle(a - current));
     const near = [current, ...candidates].filter((a) => turn(a) <= MAX_SWING + 1e-9).sort((p, q) => turn(p) - turn(q));
@@ -229,7 +417,7 @@ export function bestAzimuth(candidates: readonly number[], score: (azimuth: numb
     const keep = bestScore;
     for (const a of near) {
       const v = scored.get(a)!;
-      if (v >= keep * (1 + SWING_GAIN) + 1e-9 && v > bestScore + 1e-9) { best = a; bestScore = v; }
+      if (v >= keep * (1 + gain) + 1e-9 && v > bestScore + 1e-9) { best = a; bestScore = v; }
     }
     return current + Math.max(-MAX_SWING, Math.min(MAX_SWING, wrapAngle(best - current)));
   }

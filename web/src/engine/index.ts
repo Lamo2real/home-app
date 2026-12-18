@@ -14,8 +14,9 @@ import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
 import { homeBox, labelPoint, roomWalls, tourRooms, WALL_REACH } from '../lib/tour';
 import {
-  easeInOut as tourEase, azimuthDir, bestAzimuth, eventProgress, fillGlow, roomAzimuths, shotLevel, shotTime, unfillGlow,
-  visibleShare, wallScale, approach, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
+  easeInOut as tourEase, azimuthDir, bestAzimuth, blockOccluders, CUT, dollyAmount, dollyAt, eventProgress, fillGlow, maskFeather,
+  maskStrength, ownWallCut, polygonCentre, ROOM_CONTEXT, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
+  swingGain, unfillGlow, visibleShare, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import {
@@ -213,16 +214,8 @@ const PLAN_POLAR = 0.002;
  *  walls hide less of its floor. */
 const ROOM_POLAR = 0.76;
 const SMALL_ROOM_POLAR = 0.5;
-/** A room smaller than this is a small room, m². */
-const SMALL_ROOM_M2 = 8;
-/** Room shot: the home round the room in view too, this far past its box (clamped to the home), metres. */
-const ROOM_CONTEXT = 0.5;
-/** Room shot: a wall of the room is on the camera's side (and cut) when its outward side turns at all toward it. */
-const OWN_CUT_DOT = 0.05;
 /** Plan shot: px kept free round the plan for its dimension lines and their labels (Tour.tsx PlanMarks). */
 const PLAN_DIM_PX = 16;
-/** Room shot: a little more air round the room than round the whole home, px, so it never touches the HUD or card. */
-const ROOM_PAD_PX = 32;
 /** Plan shot: furniture smaller than this on the floor is left off the flat plan, so the room fills read clean, m². */
 export const PLAN_SMALL_M2 = 0.5;
 /** Plan shot: the dimension labels sit this far out from the plan's edge, px (Tour.tsx PlanMarks), so at least this
@@ -230,8 +223,6 @@ export const PLAN_SMALL_M2 = 0.5;
 const PLAN_DIM_REACH = 52;
 /** Space kept clear between the framed home and the tour's HUD and card, px. */
 const TOUR_MARGIN = 24;
-/** The blueprint fades out over this many px toward the HUD, the card and the controls (blueprint.ts setBlueprintMask). */
-const MASK_FEATHER = 96;
 /** `--bg` in app.css: the tour's background. */
 const TOUR_BG = '#05080f';
 /**
@@ -1492,6 +1483,8 @@ export async function createHouse(
     instant: boolean;
     settled: boolean;
     cam: { s0: THREE.Spherical; s1: THREE.Spherical; t0v: THREE.Vector3; t1v: THREE.Vector3 } | null;
+    /** How much of the dolly this flight gets (lib/tour-shots.ts dollyAmount): room to room only. */
+    dolly: number;
     /** How tall the walls stand: 0 the plan's 2 cm, 1 full (before the cut). */
     level0: number; level1: number; level: number;
     /** The rooms that are real once the shot is still ('all' on the whole home), and their walls: by index, the span
@@ -1501,7 +1494,11 @@ export async function createHouse(
     /** On a room shot: the angle it is seen from, picked once when the shot starts (from where the camera was). */
     azimuth: number | null;
     /** On a room shot: that room's walls and which way is out of it, so the walls between you and it are cut too. */
-    roomCut: Map<number, [number, number]>;
+    roomCut: Map<number, OwnWall>;
+    /** On a room shot: the room's centre of area (a wall between it and the camera is cut too). */
+    roomCentre: [number, number];
+    /** The screen mask's strength: from, to, and now (it follows the words, lib/tour-shots.ts maskStrength). */
+    mask0: number; mask1: number; mask: number;
     /** Parts that fill in after landing, and parts going back to blueprint at the start of the move. */
     filling: TourPart[]; unfilling: TourPart[]; fillStarted: boolean;
     ring0: number; ring1: number;
@@ -1517,6 +1514,26 @@ export async function createHouse(
     pending: { shot: TourShot; o?: { instant?: boolean } } | null;
   };
   let tourRun: TourRun | null = null;
+  /** A room's own wall on a room shot: which way is out of the room, and the middle of its stretch along the room. */
+  type OwnWall = { out: [number, number]; mid: [number, number] };
+  /** A room's own walls and its centre, for the cut (lib/tour-shots.ts ownWallCut). */
+  function roomCutOf(roomId: string): { cut: Map<number, OwnWall>; centre: [number, number] } {
+    const room = tourRooms(model.layout).find((x) => x.id === roomId);
+    const cut = new Map<number, OwnWall>();
+    for (const w of roomWalls(model.layout, roomId)) {
+      const len = Math.hypot(w.wall.b[0] - w.wall.a[0], w.wall.b[1] - w.wall.a[1]) || 1;
+      const t0 = Math.min(...w.spans.map((x) => x[0])), t1 = Math.max(...w.spans.map((x) => x[1]));
+      const tm = (t0 + t1) / 2 / len;
+      cut.set(w.index, { out: w.outward, mid: [w.wall.a[0] + (w.wall.b[0] - w.wall.a[0]) * tm, w.wall.a[1] + (w.wall.b[1] - w.wall.a[1]) * tm] });
+    }
+    return { cut, centre: room ? polygonCentre(room.polygon) : [0, 0] };
+  }
+  /** The furniture of a room as blocks on the plan (lib/tour-shots.ts blockOccluders). */
+  function roomBlocks(roomId: string): Block[] {
+    return model.layout.furniture.filter((f) => f.roomId === roomId && f.size).map((f) => ({
+      x: f.position[0], z: f.position[2], w: f.size![0], d: f.size![2], h: f.size![1] + Math.max(0, f.position[1] ?? 0), rotation: f.rotation,
+    }));
+  }
   /** The blueprint's strength on the rest of the home: fill, edges, floors (blueprint.ts setBlueprintStrength), and how
    *  much it fades toward the HUD, the card and the controls (setBlueprintMask: on a room shot, where it spills past them). */
   type Focus = [number, number, number, number];
@@ -1636,7 +1653,7 @@ export async function createHouse(
     const i = tourRun?.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
     const n = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0);
     const free = Math.min(w - n(i.left) - n(i.right), h - n(i.top) - n(i.bottom));
-    const feather = Math.max(16, Math.min(MASK_FEATHER, free * 0.16));
+    const feather = maskFeather(free);
     setBlueprintMask({ w, h, pr: renderer.getPixelRatio(), left: n(i.left), right: n(i.right), top: n(i.top), bottom: n(i.bottom), feather });
   }
 
@@ -1651,6 +1668,12 @@ export async function createHouse(
     const roomy = w - ins.l - ins.r >= 40 && h - ins.t - ins.b >= 40;
     const dist = roomy ? fitDistance(camera, w, h, center, polar, azimuth, first * 0.3, pts, ins) : first;
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
+  }
+
+  /** The phone layout: the HUD on top and the card docked at the bottom, nothing at the sides. */
+  function tourDocked(): boolean {
+    const i = tourRun?.insets;
+    return !!i && !(i.left > 0) && !(i.right > 0);
   }
 
   /** The home's 3/4 angles for the free space (a tall free space turns the home's long side up the screen). */
@@ -1668,7 +1691,7 @@ export async function createHouse(
    * Every wall as it stands on a room shot seen from `azimuth`: the room's own walls between it and the camera, and the
    * outer walls facing the camera, cut to 0.4 of their height (as applyLevel cuts them); the rest full height.
    */
-  function occluders(roomCut: Map<number, [number, number]>, azimuth: number): Occluder[] {
+  function occluders(roomCut: Map<number, OwnWall>, centre: [number, number], azimuth: number, blocks: Occluder[] = []): Occluder[] {
     const [dx, dz] = azimuthDir(azimuth);
     const out: Occluder[] = [];
     for (const wg of model.walls?.children ?? []) {
@@ -1676,11 +1699,11 @@ export async function createHouse(
       const w = u.wall ? model.layout.walls[u.index ?? -1] : undefined;
       if (!w) continue;
       const own = roomCut.get(u.index!);
-      const facing = own ? own[0] * dx + own[1] * dz > OWN_CUT_DOT : !!u.exterior && u.nx! * dx + u.nz! * dz > 0.3;
+      const facing = own ? ownWallCut(own.out, own.mid, centre, [dx, dz]) : !!u.exterior && u.nx! * dx + u.nz! * dz > 0.3;
       const h = Number.isFinite(w.height) && w.height! > 0 ? w.height! : WALL_HEIGHT;
-      out.push({ a: w.a, b: w.b, height: (facing ? 0.4 : 1) * h });
+      out.push({ a: w.a, b: w.b, height: (facing ? CUT : 1) * h });
     }
-    return out;
+    return out.concat(blocks);
   }
 
   /** Where a shot's camera lands (docs/TOUR.md "What the owner sees"). */
@@ -1719,35 +1742,50 @@ export async function createHouse(
       const box = roomBox(poly);
       let area2 = 0;
       poly.forEach(([x, z], k) => { const [x2, z2] = poly[(k + 1) % poly.length]!; area2 += x * z2 - x2 * z; });
-      const polar = Math.abs(area2) / 2 < SMALL_ROOM_M2 ? SMALL_ROOM_POLAR : ROOM_POLAR;
-      // The room's own outline, floor and wall tops, and a thin ring of the home round it (ROOM_CONTEXT, clamped to the
-      // home): the camera flies in until the room takes most of the free space.
-      const top = Math.max(WALL_HEIGHT, ...roomWalls(model.layout, shot.roomId).map((w) => w.wall.height ?? 0));
-      const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
-      const grow = (a: number, b: number, lo: number, hi: number) =>
-        [Math.max(lo, a - ROOM_CONTEXT), Math.min(hi, b + ROOM_CONTEXT)] as const;
-      const [x0, x1] = grow(Math.min(...xs), Math.max(...xs), b.min.x, b.max.x);
-      const [z0, z1] = grow(Math.min(...zs), Math.max(...zs), b.min.z, b.max.z);
-      const pts = [
-        ...poly.flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, top, z)]),
-        ...[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z)),
-      ];
-      // From the angle that sees most of its floor past its own walls (and the cut ones), and no more than a short turn
-      // from where the camera is (docs/TOUR.md "01 … R, one room"). Picked once per shot, so the framing holds still.
+      const area = Math.abs(area2) / 2;
+      const polar = area < SMALL_ROOM_M2 ? SMALL_ROOM_POLAR : ROOM_POLAR;
+      // From the angle that sees most of its floor past its own walls (and the cut ones) and its furniture, and no more
+      // than a short turn from where the camera is (docs/TOUR.md "01 … R, one room"). Picked once per shot, so the
+      // framing holds still.
       const r = tourRun;
       let azimuth = r && r.shot === shot && r.azimuth !== null ? r.azimuth : null;
       if (azimuth === null) {
-        const cut = new Map(roomWalls(model.layout, shot.roomId).map((w) => [w.index, w.outward] as const));
+        const { cut, centre } = roomCutOf(shot.roomId);
+        const blocks = blockOccluders(roomBlocks(shot.roomId));
         const from = camera.position.clone().sub(controls.target);
         const now = from.x * from.x + from.z * from.z > 1e-6 ? Math.atan2(from.x, from.z) : undefined;
-        azimuth = bestAzimuth(roomAzimuths(tourAngles().azimuth, i), (a) => visibleShare(poly, occluders(cut, a), polar, a), now);
+        azimuth = bestAzimuth(roomAzimuths(tourAngles().azimuth, i), (a) => visibleShare(poly, occluders(cut, centre, a, blocks), polar, a), now, swingGain(area));
       }
-      const p = ROOM_PAD_PX;
+      // The room's own outline, floor and wall tops (cut ones lower), and on a computer a thin ring of the home round
+      // it; on a phone the room alone, so it fills the space between the HUD and the card (docs/TOUR.md "Framing").
+      const docked = tourDocked();
+      const top = Math.max(WALL_HEIGHT, ...roomWalls(model.layout, shot.roomId).map((w) => w.wall.height ?? 0));
+      const pts = roomFramePoints(poly, top, azimuth, docked ? ROOM_CONTEXT.docked : ROOM_CONTEXT.wide, [b.min.x, b.min.z, b.max.x, b.max.z])
+        .map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const p = docked ? ROOM_PAD.docked : ROOM_PAD.wide;
       return tourFit(new THREE.Vector3(box.x, 0, box.z), polar, azimuth, box.span + 0.6, pts, { l: p, r: p, t: p, b: p });
     }
     // The walls risen and the whole home: framed on the home's box, floor to wall tops, nothing round it.
+    // Its footprint and the wall tops over it, the corner nearest the camera at the dollhouse cut's height: no air round
+    // it, so the risen home is the hero of the screen (docs/TOUR.md "Framing").
     const { polar, azimuth } = tourAngles();
-    return tourFit(center, polar, azimuth, Math.hypot(size.x, size.z) * 0.8, boxCorners(b));
+    const foot: [number, number][] = [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]];
+    const pts = roomFramePoints(foot, b.max.y, azimuth, 0).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const span = Math.hypot(size.x, size.z) * 0.8;
+    // The risen walls are still the plan's step: its short HUD words leave the HUD column's right part free, so the
+    // home may come up to `planLeft`, as the flat plan does. Slide it left by half of that and fit again.
+    const i0 = tourRun?.insets;
+    const gain = shot.kind === 'rise' && i0 && Number.isFinite(i0.planLeft) && i0.planLeft! < i0.left ? i0.left - Math.max(0, i0.planLeft!) : 0;
+    if (gain <= 0) return tourFit(center, polar, azimuth, span, pts);
+    const pad = { l: -gain };
+    const first = tourFit(center, polar, azimuth, span, pts, pad);
+    const { h } = canvasSize();
+    const ppm = h / (2 * first.pos.distanceTo(first.target) * Math.tan((camera.fov * Math.PI) / 360));
+    if (!(ppm > 0) || !Number.isFinite(ppm)) return first;
+    // The screen's right on the ground for this azimuth (three.js spherical: the camera at (sin, cos) from the target).
+    // Looking further right moves the home left on screen.
+    const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));
+    return tourFit(center.clone().addScaledVector(right, gain / 2 / ppm), polar, azimuth, span, pts, pad);
   }
 
   /**
@@ -1764,8 +1802,8 @@ export async function createHouse(
       const u = wg.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number; index?: number };
       if (!u.wall) continue;
       const own = r.roomCut.get(u.index ?? -1);
-      const facing = own ? own[0] * camDir.x + own[1] * camDir.z > OWN_CUT_DOT : !!u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3;
-      const target = level && facing ? 0.4 : 1;
+      const facing = own ? ownWallCut(own.out, own.mid, r.roomCentre, [camDir.x, camDir.z]) : !!u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3;
+      const target = level && facing ? CUT : 1;
       const cur = r.cut.get(wg);
       const next = cur === undefined || dt === null ? target : approach(cur, target, dt);
       r.cut.set(wg, next);
@@ -1776,7 +1814,7 @@ export async function createHouse(
       // A split wall: the blueprint rest is cut as any wall of the home is, not as the room's own wall.
       const ghost = wallGhost(wg);
       if (ghost) {
-        const gTarget = level && !!u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
+        const gTarget = level && !!u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? CUT : 1;
         const gCur = r.cut.get(ghost);
         const gNext = gCur === undefined || dt === null ? gTarget : approach(gCur, gTarget, dt);
         r.cut.set(ghost, gNext);
@@ -1830,7 +1868,11 @@ export async function createHouse(
     const f = (i: 0 | 1 | 2 | 3) => r.focus0[i] + (r.focus1[i] - r.focus0[i]) * e;
     r.focus = [f(0), f(1), f(2), f(3)];
     setBlueprintStrength(r.focus[0], r.focus[1], r.focus[2]);
-    setBlueprintMaskStrength(r.focus[3]);
+  }
+
+  function setMask(r: TourRun, k: number) {
+    r.mask = k;
+    setBlueprintMaskStrength(k);
   }
 
   function emitTour(r: TourRun, phase: TourPhase, progress: number) {
@@ -1861,6 +1903,7 @@ export async function createHouse(
     for (const p of model.tourParts()) applyPartLook(p, lookFor(r, p));
     setRing(r.ring1);
     setFocus(r, 1);
+    setMask(r, r.mask1);
     ground.visible = r.real === 'all';
     // One shadow pass now the room has filled in, not during the flight (docs/TOUR.md "Performance"); the plan and the
     // risen walls are all blueprint, which casts none.
@@ -1893,7 +1936,14 @@ export async function createHouse(
     const e = easeInOut(st.move);
     if (r.cam) {
       controls.target.lerpVectors(r.cam.t0v, r.cam.t1v, e);
-      orbitTo(r.cam.s0, r.cam.s1, e);
+      if (r.dolly > 0) {
+        // A flight to a room at about the same distance: a dolly that pulls back and up, then pushes into the room.
+        const d = dollyAt(r.cam.s0.radius, r.cam.s1.radius, r.cam.s0.phi, r.cam.s1.phi, e, r.dolly);
+        orbitAt.radius = d.radius;
+        orbitAt.phi = d.phi;
+        orbitAt.theta = r.cam.s0.theta + Math.atan2(Math.sin(r.cam.s1.theta - r.cam.s0.theta), Math.cos(r.cam.s1.theta - r.cam.s0.theta)) * e;
+        camera.position.setFromSpherical(orbitAt).add(controls.target);
+      } else orbitTo(r.cam.s0, r.cam.s1, e);
     }
     camera.lookAt(controls.target);
     r.level = r.level0 + (r.level1 - r.level0) * e;
@@ -1920,6 +1970,7 @@ export async function createHouse(
     const re = r.ring1 > r.ring0 ? Math.max(0, (e - 0.5) / 0.5) : Math.min(1, e / 0.5);
     setRing(r.ring0 + (r.ring1 - r.ring0) * re);
     setFocus(r, e);
+    setMask(r, maskStrength(shot.kind, now - r.t0, r.mask0, r.mask1));
     anchorsDirty = true;
     emitTour(r, st.phase, eventProgress(st));
     return true;
@@ -1961,7 +2012,9 @@ export async function createHouse(
     r.filling = parts.filter((p) => isRealPart(p, real, walls) && (lookOf(p) !== 'real' || moved(p)));
     r.real = real;
     r.realWalls = walls;
-    r.roomCut = new Map(shot.kind === 'room' ? roomWalls(model.layout, shot.roomId).map((w) => [w.index, w.outward] as const) : []);
+    const own = shot.kind === 'room' ? roomCutOf(shot.roomId) : null;
+    r.roomCut = own?.cut ?? new Map();
+    r.roomCentre = own?.centre ?? [0, 0];
     r.fillStarted = false;
     // Small furniture leaves the plan, and comes back as the walls rise, at once (no fade).
     for (const p of parts) {
@@ -1973,7 +2026,10 @@ export async function createHouse(
     r.ring1 = shot.kind === 'whole' ? 1 : 0;
     r.focus0 = [...r.focus];
     r.focus1 = shot.kind === 'room' ? [FOCUS_FILL, FOCUS_EDGE, FOCUS_FLOOR, 1] : [1, 1, 1, 0];
-    if (r.instant) setFocus(r, 1);
+    r.mask0 = r.mask;
+    r.mask1 = shot.kind === 'room' ? 1 : 0;
+    r.dolly = shot.kind === 'room' && !r.instant ? dollyAmount(r.cam.s0.radius, r.cam.s1.radius) : 0;
+    if (r.instant) { setFocus(r, 1); setMask(r, r.mask1); }
     if (r.ring1 > 0) ensureRing();
     ground.visible = false;
     for (const p of r.unfilling) setGlow(p, true);
@@ -1998,7 +2054,7 @@ export async function createHouse(
         ground: ground.visible, fov: camera.fov,
       },
       shot: null, t0: 0, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
-      real: 'all', realWalls: null, azimuth: null, roomCut: new Map(), filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
+      real: 'all', realWalls: null, azimuth: null, roomCut: new Map(), roomCentre: [0, 0], mask0: 0, mask1: 0, mask: 0, dolly: 0, filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
       focus0: [1, 1, 1, 0], focus1: [1, 1, 1, 0], focus: [1, 1, 1, 0],
       cut: new WeakMap(), lampsShown: true, last: 0, phase: null, warming: false, pending: null,
     };
@@ -2073,8 +2129,15 @@ export async function createHouse(
     // walls (their clipped real half, wash and blueprint rest), and the blueprint. Three's own compile() leaves out the
     // clipped materials' shaders (it does not set the clipping state per material), so each look is drawn for real, into
     // one pixel, with nothing culled (docs/TOUR.md "Performance").
+    // The lamps' glow planes (pools on the floor, washes, halos) show only for a lamp that is on: when the tour opens
+    // before the lamps' state has come in (straight to /tour) they are all hidden, and their shader would be built in
+    // the middle of the first room's fill. So they are drawn too, in black (they add nothing), then put back.
+    const glowsWere: [THREE.Mesh, boolean][] = [];
     const looks: (() => void)[] = [
-      () => { for (const p of parts) { applyPartLook(p, 'real'); setGlow(p, true); } },
+      () => {
+        for (const p of parts) { applyPartLook(p, 'real'); setGlow(p, true); }
+        for (const v of views.values()) for (const g of [v.pool, ...v.glows]) { if (g) { glowsWere.push([g, g.visible]); g.visible = true; } }
+      },
       () => { for (const p of walls) { setWallSpan(p, half(p), edgesFor(p)); setGlow(p, true); } },
       () => { for (const p of parts) { setGlow(p, false); applyPartLook(p, 'blueprint'); } },
     ];
@@ -2097,6 +2160,7 @@ export async function createHouse(
       renderer.setScissor(box);
       for (const o of culled) o.frustumCulled = true;
     }
+    for (const [g, was] of glowsWere) g.visible = was;
     for (const p of walls) { setGlow(p, false); setWallSpan(p, null); }
     for (const p of parts) setGlow(p, false);
     if (tourRun) tourRun.lampsShown = lampsWere;
@@ -2126,7 +2190,7 @@ export async function createHouse(
     const r = tourRun!;
     finishFades(r);
     r.realWalls = wallsOf(r.real);
-    if (r.shot?.kind === 'room') r.roomCut = new Map(roomWalls(model.layout, r.shot.roomId).map((w) => [w.index, w.outward] as const));
+    if (r.shot?.kind === 'room') { const own = roomCutOf(r.shot.roomId); r.roomCut = own.cut; r.roomCentre = own.centre; }
     for (const p of model.tourParts()) { partEdges(p, edgesFor(p)); applyPartLook(p, lookFor(r, p)); }
     if (structure && ring) ensureRing();
     r.cut = new WeakMap();

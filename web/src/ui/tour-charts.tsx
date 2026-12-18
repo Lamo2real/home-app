@@ -1,7 +1,7 @@
 /**
  * The tour card's charts, G1–G4 on drawing UI-TOUR-001 (docs/TOUR.md "Which card a room gets", "The whole-home
- * card"): one bar per lamp, the warmth half ring, today's sun height, the rooms' lamps ring, and the room's outline
- * for the Size card. Plain SVG sized in CSS px. They draw in once (docs/TOUR.md "Motion"): lines by
+ * card"): one bar per lamp, the warmth half ring, today's sun on the windows as a band, the rooms' lamps ring, and the
+ * room's outline with its doors and windows. Plain SVG sized in CSS px. They draw in once (docs/TOUR.md "Motion"): lines by
  * `stroke-dashoffset` (`pathLength` 1), bars by `clip-path`, 700 ms; with Reduce motion they are simply there (CSS).
  * Every value comes from lib/tour.ts; nothing here is made up.
  */
@@ -13,8 +13,8 @@ export function TourChart({ chart, accent, w, h }: { chart: CardChart; accent: s
   switch (chart.kind) {
     case 'bars': return <Bars bars={chart.bars} w={w} h={h} />;
     case 'gauge': return <Gauge t={chart.t} min={chart.min} max={chart.max} w={w} h={h} />;
-    case 'sun': return <SunLine curve={chart.curve} accent={accent} w={w} h={h} />;
-    case 'outline': return <Outline points={chart.points} width={chart.width} depth={chart.depth} accent={accent} w={w} h={h} />;
+    case 'sun': return <SunBand chart={chart} accent={accent} w={w} h={h} />;
+    case 'outline': return <Outline points={chart.points} width={chart.width} depth={chart.depth} openings={chart.openings} accent={accent} w={w} h={h} />;
   }
 }
 
@@ -27,7 +27,7 @@ export function barLabel(name: string, chars: number): string {
 
 /**
  * G1: one thin bar per lamp with air between them, its height its brightness, filled in its own colour (an off lamp
- * is a 2 px outline), over a faint 100 % guide and 50 % ticks, each named under its bar in small caps.
+ * is an empty outline as tall as a full bar), over a faint 100 % guide and 50 % ticks, each named under its bar in small caps.
  */
 function Bars({ bars, w, h }: { bars: Extract<CardChart, { kind: 'bars' }>['bars'] } & Size) {
   const n = Math.max(1, bars.length);
@@ -53,7 +53,7 @@ function Bars({ bars, w, h }: { bars: Extract<CardChart, { kind: 'bars' }>['bars
       <g className="tc-grow">
         {bars.map((b, i) => {
           const x = i * slot + (slot - bw) / 2;
-          if (!b.on) return <rect key={b.id} className="tc-off" x={x + 0.5} y={base - 2.5} width={bw - 1} height={2} rx={0.5} />;
+          if (!b.on) return <rect key={b.id} className="tc-off" x={x + 0.5} y={y(100) + 0.5} width={bw - 1} height={full - 1} rx={1} />;
           const bh = Math.max(3, (b.brightness / 100) * full);
           return <rect key={b.id} x={x} y={base - bh} width={bw} height={bh} rx={1} fill={b.color} />;
         })}
@@ -102,53 +102,62 @@ function Gauge({ t, min, max, w, h }: { t: number; min: number; max: number } & 
   );
 }
 
-/** G3: today's sun height, midnight to midnight, the part above the horizon filled, a tick at sunrise and sunset, a dot at now. */
-function SunLine({ curve, accent, w, h }: { curve: Extract<CardChart, { kind: 'sun' }>['curve']; accent: string } & Size) {
-  const pad = 5;
-  const hi = Math.max(curve.maxAlt, 10);
-  const lo = Math.min(curve.minAlt, -10);
-  const y = (alt: number) => pad + (hi - alt) / (hi - lo) * (h - 2 * pad);
-  const x = (t: number) => t * w;
-  const pts = curve.points.map((p) => `${x(p.t).toFixed(1)},${y(p.alt).toFixed(1)}`);
-  const line = `M${pts.join(' L')}`;
-  const horizon = y(0);
-  const area = `${line} L${w},${h} L0,${h} Z`;
-  const id = 'tc-above';
-  // Where the sun crosses the horizon today (sunrise and sunset), between two samples.
-  const ticks: number[] = [];
-  curve.points.forEach((p, i) => {
-    const q = curve.points[i + 1];
-    if (q && (p.alt < 0) !== (q.alt < 0)) ticks.push(p.t + (q.t - p.t) * (p.alt / (p.alt - q.alt)));
-  });
+/**
+ * G3: today, midnight to midnight, as one band: the hours the sun is up in a faint wash of the room's colour, the hours
+ * it is on the room's windows in full colour (the card's big number), a mark at now, and the hours 6, 12 and 18 under it.
+ */
+function SunBand({ chart, accent, w, h }: { chart: Extract<CardChart, { kind: 'sun' }>; accent: string } & Size) {
+  const labels = h >= 80 ? 16 : 13;
+  const bandH = Math.min(h >= 80 ? 40 : 26, h - labels - 8);
+  const y0 = Math.max(6, (h - labels - bandH) / 2 + 2);
+  const x = (t: number) => Math.max(0, Math.min(1, t)) * w;
+  const run = ([a, b]: [number, number], cls: string) => (
+    <rect key={`${cls}${a}`} className={cls} x={x(a)} y={y0} width={Math.max(1, x(b) - x(a))} height={bandH} />
+  );
+  const now = x(chart.nowT);
   return (
     <svg className="tc tc-sun" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--tc' as string]: accent }}>
-      <defs><clipPath id={id}><rect x={0} y={0} width={w} height={Math.max(0, horizon)} /></clipPath></defs>
-      <line className="tc-horizon" x1={0} x2={w} y1={horizon} y2={horizon} />
-      <path className="tc-fill tc-late" d={area} clipPath={`url(#${id})`} />
-      <path className="tc-draw tc-line" d={line} pathLength={1} />
+      <rect className="tc-band" x={0.5} y={y0 + 0.5} width={w - 1} height={bandH - 1} rx={1} />
+      <g className="tc-wipe">
+        {chart.day.up.map((r) => run(r, 'tc-up'))}
+        {chart.day.windows.map((r) => run(r, 'tc-lit'))}
+      </g>
+      {[0.25, 0.5, 0.75].map((t) => (
+        <g key={t}>
+          <line className="tc-guide" x1={x(t)} x2={x(t)} y1={y0 + bandH} y2={y0 + bandH + 4} />
+          <text className="tc-label" x={x(t)} y={h - 1} textAnchor="middle">{t * 24}</text>
+        </g>
+      ))}
       <g className="tc-late">
-        {ticks.map((t) => <line key={t} className="tc-tick" x1={x(t)} x2={x(t)} y1={horizon - 5} y2={horizon + 5} />)}
-        <circle className="tc-now-ring" cx={x(curve.nowT)} cy={y(curve.nowAlt)} r={6} />
-        <circle className="tc-now" cx={x(curve.nowT)} cy={y(curve.nowAlt)} r={3} />
+        <line className="tc-now-line" x1={now} x2={now} y1={y0 - 4} y2={y0 + bandH + 4} />
+        <circle className="tc-now" cx={now} cy={y0 - 4} r={3} />
       </g>
     </svg>
   );
 }
 
-/** Size: the room's outline, small, in its accent, with its width and depth. */
-function Outline({ points, width, depth, accent, w, h }: { points: [number, number][]; width: number; depth: number; accent: string } & Size) {
-  const lab = 14;
-  const k = Math.min((w - 2 * lab - 8) / Math.max(width, 0.01), (h - lab - 4) / Math.max(depth, 0.01));
-  const ox = Math.max(lab + 2, (w - width * k) / 2), oy = 2;
-  // The depth sits beside the outline's left edge, as the width sits under its bottom edge.
-  const dx = ox - 8;
-  const d = `M${points.map(([px, pz]) => `${(ox + px * k).toFixed(1)},${(oy + pz * k).toFixed(1)}`).join(' L')} Z`;
+/** The room's outline, small, in its accent, its windows marked in white and its doors in grey. */
+function Outline({ points, width, depth, openings, accent, w, h }: {
+  points: [number, number][]; width: number; depth: number; openings: Extract<CardChart, { kind: 'outline' }>['openings']; accent: string;
+} & Size) {
+  const key = 14;
+  const k = Math.min((w - 8) / Math.max(width, 0.01), (h - key - 6) / Math.max(depth, 0.01));
+  const ox = (w - width * k) / 2, oy = 3;
+  const at = ([px, pz]: [number, number]) => [(ox + px * k).toFixed(1), (oy + pz * k).toFixed(1)] as const;
+  const d = `M${points.map((p) => at(p).join(',')).join(' L')} Z`;
+  const has = (kind: 'door' | 'window') => openings.some((o) => o.kind === kind);
   return (
     <svg className="tc tc-outline" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--tc' as string]: accent }}>
       <path className="tc-draw tc-line" d={d} pathLength={1} />
-      <text className="tc-label" x={ox + (width * k) / 2} y={h - 1} textAnchor="middle">{width.toFixed(2)} m</text>
-      <text className="tc-label" x={dx} y={oy + (depth * k) / 2} textAnchor="middle"
-        transform={`rotate(-90 ${dx} ${oy + (depth * k) / 2})`}>{depth.toFixed(2)} m</text>
+      <g className="tc-late">
+        {openings.map((o, i) => {
+          const [x1, y1] = at(o.a), [x2, y2] = at(o.b);
+          return <line key={i} className={o.kind === 'window' ? 'tc-window' : 'tc-door'} x1={x1} y1={y1} x2={x2} y2={y2} />;
+        })}
+        {has('window') && <><line className="tc-window" x1={0} x2={10} y1={h - 4} y2={h - 4} /><text className="tc-label" x={14} y={h - 1}>Window</text></>}
+        {has('door') && <><line className="tc-door" x1={has('window') ? 62 : 0} x2={has('window') ? 72 : 10} y1={h - 4} y2={h - 4} />
+          <text className="tc-label" x={has('window') ? 76 : 14} y={h - 1}>Door</text></>}
+      </g>
     </svg>
   );
 }

@@ -140,3 +140,37 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   expect(sorted.at(-1)!).toBeLessThanOrEqual(Math.max(3 * median, 100));
   await page.evaluate(() => window.__lumen!.house!.tour.end());
 });
+
+test('straight to /tour: no shader is built from the first still view to the end of the first room', async ({ page }) => {
+  // Opened directly, the tour starts before Home has drawn a lamp: the lamps' glow planes must be built by start() too
+  // (docs/TOUR.md "Performance"). As a first visit opens: on the whole building (docs/BUILDING.md), not inside.
+  await page.addInitScript(() => {
+    localStorage.setItem('lumen.startView', 'building');
+    const w = window as unknown as { __links: number };
+    w.__links = 0;
+    for (const P of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const link = P.prototype.linkProgram;
+      P.prototype.linkProgram = function (this: WebGLRenderingContext, p: WebGLProgram) { w.__links++; return link.call(this, p); };
+    }
+  });
+  await page.goto('/tour?demo=1');
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await pause.or(page.getByRole('button', { name: 'Play', exact: true })).waitFor({ timeout: 30_000 });
+  if (await pause.isVisible()) await pause.click();
+  await page.waitForFunction(() => document.querySelector('.tour-hud')?.getAttribute('data-vis') === 'in', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => !!window.__lumen?.house && !window.__lumen.house.drawing, undefined, { timeout: 60_000 });
+  const linksAt = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
+  const before = await linksAt();
+  await page.evaluate(() => {
+    window.__tourEvents = [];
+    window.__lumen!.house!.on('tour', (e) => window.__tourEvents!.push(e));
+  });
+  // Raise the walls, then on to the first room, and wait until it has filled in and is still.
+  await page.locator('body').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => window.__tourEvents!.some((e) => e.shot.kind === 'rise' && e.phase === 'still'), undefined, { timeout: 60_000 });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => window.__tourEvents!.some((e) => e.shot.kind === 'room' && e.phase === 'still') && !window.__lumen!.house!.drawing,
+    undefined, { timeout: 60_000 });
+  expect(await linksAt()).toBe(before);
+});

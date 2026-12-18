@@ -207,17 +207,22 @@ describe('the ground grid and the ring (docs/TOUR.md "The grid backdrop", "Whole
 describe('the screen mask and the plan\'s furniture (docs/TOUR.md "Framing", "00 Floor plan")', () => {
   it('fades the blueprint to nothing at the HUD, card and controls, and not at all inside the free space', () => {
     // A 1000 × 600 canvas at pixel ratio 2; the HUD takes 300 px on the left, the card 250 on the right, the controls
-    // 100 at the bottom; a 40 px fade.
+    // 100 at the bottom; a 40 px fade, a little of it past the edge (MASK_OUTSIDE), round at the corners.
     setBlueprintMask({ w: 1000, h: 600, pr: 2, left: 300, right: 250, top: 0, bottom: 100, feather: 40 });
     setBlueprintMaskStrength(1);
-    expect(maskAt(2 * 300, 2 * 300)).toBe(0); // on the HUD's edge
-    expect(maskAt(2 * 100, 2 * 300)).toBe(0); // under the HUD
+    const edge = maskAt(2 * 300, 2 * 300);
+    expect(edge).toBeGreaterThan(0); // on the HUD's edge: part way, no cut
+    expect(edge).toBeLessThan(0.5);
+    expect(maskAt(2 * 280, 2 * 300)).toBe(0); // under the HUD
+    expect(maskAt(2 * 100, 2 * 300)).toBe(0);
     expect(maskAt(2 * 900, 2 * 300)).toBe(0); // under the card
     expect(maskAt(2 * 500, 2 * 50)).toBe(0); // under the controls (y from the bottom)
     expect(maskAt(2 * 500, 2 * 300)).toBe(1); // well inside
     const mid = maskAt(2 * 320, 2 * 300);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
+    // Round corners: 30 px in from both edges near a corner is fainter than 30 px in from one edge.
+    expect(maskAt(2 * 330, 2 * 130)).toBeLessThan(maskAt(2 * 330, 2 * 300));
     // Eased in with a room shot: at 0 it does nothing.
     setBlueprintMaskStrength(0);
     expect(maskAt(2 * 100, 2 * 300)).toBe(1);
@@ -246,6 +251,52 @@ describe('house.tour (CONTRACT v1.18)', () => {
     // Then the home is all blueprint, before any shot.
     expect(allBlueprint(floor('living'))).toBe(true);
     expect(h.walk('living')).toBe(false);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('start: draws the lamps\' glow planes too, even before the lamps\' state is in (straight to /tour)', async () => {
+    const { h } = await house();
+    const glows: THREE.Mesh[] = [];
+    scene().traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && o.userData.decor && o.userData.glow !== undefined) glows.push(m); });
+    expect(glows.length).toBeGreaterThan(0);
+    for (const g of glows) g.visible = false;
+    const seen = new Set<THREE.Object3D>();
+    const real = THREE.WebGLRenderer.prototype.render;
+    compiles.length = 0;
+    const spy = vi.spyOn(THREE.WebGLRenderer.prototype, 'render').mockImplementation(function (this: THREE.WebGLRenderer, sc: THREE.Object3D, cam: THREE.Camera) {
+      for (const g of glows) if (g.visible) seen.add(g);
+      return real.call(this, sc as THREE.Scene, cam);
+    });
+    h.tour.start(INSETS);
+    spy.mockRestore();
+    expect(seen.size).toBe(glows.length);
+    // And put back as they were.
+    expect(glows.every((g) => !g.visible)).toBe(true);
+    h.tour.end();
+    h.dispose();
+  });
+
+  it('room to room: a dolly that pulls back and up at the middle; the screen mask is out while it flies', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    run(h, { kind: 'room', roomId: 'dining' });
+    expect(maskAt(2, 2)).toBe(0); // still on a room: the mask is in (the corner of the canvas is under it)
+    const d0 = camera().position.distanceTo(h.tour.viewOf({ kind: 'room', roomId: 'dining' })!.target);
+    const next: TourShot = { kind: 'room', roomId: 'kitchen' };
+    h.tour.show(next);
+    frame(TOUR_MS.room / 2);
+    const v = h.tour.viewOf(next)!;
+    const d1 = v.pos.distanceTo(v.target);
+    // Where the camera looks on the floor now, and how far it is from there.
+    const dir = target(camera());
+    const look = camera().position.clone().add(dir.multiplyScalar(camera().position.y / -dir.y));
+    expect(camera().position.distanceTo(look)).toBeGreaterThan(Math.max(d0, d1) * 1.1);
+    expect(maskAt(2, 2)).toBe(1); // mid-flight: no mask, so no cut edge shows on the moving home
+    settle();
+    expect(maskAt(2, 2)).toBe(0);
     h.tour.end();
     h.dispose();
   });
