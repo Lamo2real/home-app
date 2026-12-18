@@ -277,18 +277,29 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       let shown = a.visible;
       if (room && shown && crowdCheck) {
         const [w, h] = pillSize(el);
-        const free = (x: number, y: number) => {
+        const free = (x: number, y: number, overDots: boolean) => {
           const box = { l: x - w / 2 - 2, r: x + w / 2 + 2, t: y - h / 2 - 2, b: y + h / 2 + 2 };
           const clear = !tags.some((o) => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b)
-            && !dots.some((d) => Math.hypot(d.x - Math.max(box.l, Math.min(d.x, box.r)), d.y - Math.max(box.t, Math.min(d.y, box.b))) < 12);
+            && (overDots || !dots.some((d) => Math.hypot(d.x - Math.max(box.l, Math.min(d.x, box.r)), d.y - Math.max(box.t, Math.min(d.y, box.b))) < 12));
           return clear ? box : null;
         };
-        let box = null;
+        // Near first: the label point, then small steps of up to 24 px round it, then a whole tag aside.
         const sx = w / 2 + 4, sy = h + 6;
-        for (const [dx, dy] of [[0, 0], [0, -sy], [0, sy], [-sx, 0], [sx, 0], [-sx, -sy], [sx, -sy], [-sx, sy], [sx, sy]] as const) {
-          box = free(at.x + dx, at.y + dy);
-          if (box) { at = { x: at.x + dx, y: at.y + dy }; break; }
+        const near: (readonly [number, number])[] = [[0, 0]];
+        for (const r of [8, 16, 24]) for (const [ux, uy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) near.push([ux * r, uy * r]);
+        const far = [[0, -sy], [0, sy], [-sx, 0], [sx, 0], [-sx, -sy], [sx, -sy], [-sx, sy], [sx, sy]] as const;
+        let box = null;
+        let over = false;
+        // Clear of lamp dots and other names if it can be; else clear of other names only, drawn above the lamp (a
+        // room's name matters more on Home than one lamp's button, which stays reachable round the name).
+        for (const overDots of [false, true]) {
+          for (const [dx, dy] of [...near, ...far]) {
+            box = free(at.x + dx, at.y + dy, overDots);
+            if (box) { at = { x: at.x + dx, y: at.y + dy }; break; }
+          }
+          if (box) { over = overDots; break; }
         }
+        el.dataset.over = String(over);
         if (box) tags.push(box); else shown = false;
       } else if (shown && el.dataset.fixture && el.dataset.hidden !== 'true') {
         dots.push(at);

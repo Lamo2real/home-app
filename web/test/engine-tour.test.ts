@@ -43,7 +43,7 @@ vi.mock('three', async (importOriginal) => {
   return { ...real, WebGLRenderer: FakeRenderer };
 });
 
-const { createHouse } = await import('../src/engine');
+const { createHouse, PLAN_SMALL_M2 } = await import('../src/engine');
 type House = Awaited<ReturnType<typeof createHouse>>;
 
 // ---------- time and frames under the test's control ----------
@@ -224,7 +224,13 @@ describe('house.tour (CONTRACT v1.17)', () => {
       expect(allBlueprint(w)).toBe(true);
     }
     for (const r of tourRooms(layout)) expect(allBlueprint(floor(r.id))).toBe(true);
-    for (const f of furnitureOf('living')) expect(allBlueprint(f)).toBe(true);
+    // Furniture in blueprint; a piece smaller than PLAN_SMALL_M2 is left off the flat plan.
+    let small = 0;
+    for (const f of furnitureOf('living')) {
+      const s = new THREE.Box3().setFromObject(f).getSize(new THREE.Vector3());
+      if (s.x * s.z < PLAN_SMALL_M2) { small++; expect(meshes(f).every((m) => !m.visible)).toBe(true); } else expect(allBlueprint(f)).toBe(true);
+    }
+    expect(small).toBeLessThan(furnitureOf('living').length);
     // Lamps: no mesh drawn on the plan, but their lights stay (a change in lights would rebuild every shader).
     let lights = 0;
     scene().traverse((o) => {
@@ -311,6 +317,51 @@ describe('house.tour (CONTRACT v1.17)', () => {
     expect(allReal(floor('kitchen'))).toBe(true);
     const kitchen = new Set(roomWalls(layout, 'kitchen').map((w) => w.index));
     for (const i of mine) expect(kitchen.has(i) ? allReal(wallAt(i)) : allBlueprint(wallAt(i))).toBe(true);
+    h.dispose();
+  });
+
+  it('room: a long outside wall turns real only along that room (kitchen: wall 0 from x = 3.0 to 5.2)', async () => {
+    const { h } = await house();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    run(h, { kind: 'room', roomId: 'dining' });
+    // Dining to Kitchen: wall 0 goes back to blueprint as the camera leaves, and fills in again along the kitchen.
+    h.tour.show({ kind: 'room', roomId: 'kitchen' });
+    frame(TOUR_MS.unfill + 50);
+    frame(TOUR_MS.room / 4);
+    expect(allBlueprint(wallAt(0))).toBe(true);
+    settle();
+    const wall = wallAt(0);
+    expect(allReal(wall)).toBe(true);
+    const kept = (planes: THREE.Plane[], union: boolean, x: number) => {
+      const pt = new THREE.Vector3(x, 1, -3.8);
+      const d = planes.map((q) => q.distanceToPoint(pt));
+      return union ? d.some((n) => n >= 0) : d.every((n) => n >= 0);
+    };
+    for (const m of meshes(wall)) {
+      const mat = m.material as THREE.Material;
+      expect(mat.clippingPlanes).toHaveLength(2);
+      expect(mat.clipIntersection).toBe(false);
+      for (const x of [3.05, 4, 5.15]) expect(kept(mat.clippingPlanes!, false, x)).toBe(true);
+      for (const x of [-5, 0, 2.95]) expect(kept(mat.clippingPlanes!, false, x)).toBe(false);
+    }
+    // The rest of the wall is the blueprint copy, clipped the other way.
+    const ghost = wall.getObjectByName('bp-ghost')!;
+    expect(ghost.visible).toBe(true);
+    const g = ghost.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh;
+    const gm = g.material as THREE.MeshBasicMaterial;
+    expect(gm.clipIntersection).toBe(true);
+    for (const x of [-5, 0, 2.95]) expect(kept(gm.clippingPlanes!, true, x)).toBe(true);
+    for (const x of [3.05, 4, 5.15]) expect(kept(gm.clippingPlanes!, true, x)).toBe(false);
+    // The blueprint rest follows the blueprint's strength.
+    expect(gm.opacity).toBeCloseTo(blueprintMaterials().fill.opacity);
+    // The whole home: every wall whole again.
+    run(h, { kind: 'whole' });
+    for (const m of meshes(wall)) expect((m.material as THREE.Material).clippingPlanes ?? []).toHaveLength(0);
+    expect(ghost.visible).toBe(false);
+    h.tour.end();
+    for (const m of meshes(wall)) expect((m.material as THREE.Material).clippingPlanes ?? []).toHaveLength(0);
     h.dispose();
   });
 
@@ -535,19 +586,38 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     h.dispose();
   });
 
-  it('frames a room on its own outline, never closer than a 3.6 m room, from the angle that sees most of its floor', async () => {
+  it('frames a room in the middle of the free space with the home round it, turning 60° at most from room to room', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    run(h, { kind: 'rise' }, { instant: true });
+    const azimuthOf = (c: THREE.PerspectiveCamera, t: THREE.Vector3) => Math.atan2(c.position.x - t.x, c.position.z - t.z);
+    const lookAt = () => camera().position.clone().add(target(camera()).multiplyScalar(camera().position.y / -target(camera()).y));
+    let before = azimuthOf(camera(), lookAt());
     for (const r of tourRooms(layout)) {
-      const v = h.tour.viewOf({ kind: 'room', roomId: r.id })!;
+      const shot: TourShot = { kind: 'room', roomId: r.id };
+      run(h, shot);
+      const v = h.tour.viewOf(shot)!;
+      expect(camera().position.distanceTo(v.pos)).toBeLessThan(1e-6);
       const xs = r.polygon.map((p) => p[0]), zs = r.polygon.map((p) => p[1]);
-      expect(v.target.x).toBeCloseTo((Math.min(...xs) + Math.max(...xs)) / 2);
-      expect(v.target.z).toBeCloseTo((Math.min(...zs) + Math.max(...zs)) / 2);
-      // One of the tried angles: the tour's own swing or a diagonal.
-      const az = Math.atan2(v.pos.x - v.target.x, v.pos.z - v.target.z);
-      const diag = Math.abs(Math.abs(az) - Math.PI / 4) < 1e-6 || Math.abs(Math.abs(az) - (3 * Math.PI) / 4) < 1e-6;
-      const swing = Math.abs(Math.abs(az + 0.62) - 0.18) < 1e-6 || Math.abs(Math.abs(az - (Math.PI / 2 - 0.62)) - 0.18) < 1e-6;
-      expect(diag || swing).toBe(true);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+      expect(v.target.x).toBeCloseTo(cx);
+      expect(v.target.z).toBeCloseTo(cz);
+      // A short turn from the room before, never a swing round the home.
+      const az = azimuthOf(camera(), v.target);
+      expect(Math.abs(Math.atan2(Math.sin(az - before), Math.cos(az - before)))).toBeLessThanOrEqual(Math.PI / 3 + 1e-6);
+      before = az;
+      // The room's middle sits within 10 % of the free space's middle.
+      const cam = camera();
+      cam.updateMatrixWorld();
+      const p = new THREE.Vector3(cx, 0, cz).project(cam);
+      const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
+      const fx = (INSETS.left + W - INSETS.right) / 2, fy = (INSETS.top + H - INSETS.bottom) / 2;
+      expect(Math.abs(x - fx)).toBeLessThan(0.1 * (W - INSETS.left - INSETS.right));
+      expect(Math.abs(y - fy)).toBeLessThan(0.1 * (H - INSETS.top - INSETS.bottom));
+      // Never closer than a 4.5 m room: the smallest room still leaves the home round it in view.
+      const span = new THREE.Vector3(cx - 2.25, 0, cz).project(cam).distanceTo(new THREE.Vector3(cx + 2.25, 0, cz).project(cam));
+      expect(span).toBeLessThan(2);
     }
     h.tour.end();
     h.dispose();

@@ -7,7 +7,7 @@ import type { HomeLayout, HomeState, LayoutRoom, Light, LightTarget, Room, Site,
 import demoLayout from '../src/engine/demo-layout.json';
 import { DEMO_SITE, DemoProvider } from '../src/providers/demo';
 import {
-  cardFor, cardKindFor, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
+  cardFor, cardKindFor, roomCards, sunSamples, sunWindowHours, type RoomWall, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
   homeRows, labelPoint, labelsThatFit, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
   roomMarks, roomRows, roomWalls, spokenStep, stepCount, stepCounter, stepLabel, SUN_CURVE_SAMPLES, sunCurve, sunNow, tourFacts,
   tourRooms, tourSteps, usableSite, WALL_MIN_RUN, type RoomFacts,
@@ -536,23 +536,51 @@ describe('cardFor', () => {
     expect(c.chart).toEqual({ kind: 'gauge', min: 2000, max: 6500, value: 2500, t: 500 / 4500 });
     expect(c.stats.map((s) => [s.label, s.value])).toEqual([['Lamps on', '4 of 4'], ['Brightness', '55 %'], ['Colour', 'Warm white']]);
   });
-  it('fills the Daylight card from the sun now, by day and by night', async () => {
+  it('fills the Daylight card with the hours of sun on the room\'s windows, by day and by night', async () => {
     const { layout: l, home } = await demo();
     const kitchen = tourFacts(l, home, { now: NOON }).rooms[2]!;
     const day = cardFor(kitchen, 3, { clock: utcClock });
     expect(day).toMatchObject({ kind: 'daylight', title: 'Daylight', tag: 'Room 03', topic: 'Daylight · Windows' });
-    expect(day.big.unit).toBe('° up');
-    expect(day.big.value).toBe(Math.round(kitchen.sun!.altitudeDeg));
+    expect(day.big).toMatchObject({ unit: 'h', decimals: 1, value: kitchen.sunHours });
+    expect(day.caption).toBe('How long the sun is on its windows today');
     expect(day.chart.kind).toBe('sun');
     expect(day.stats).toEqual([
-      { label: 'Windows', value: '2' }, { label: 'Facing', value: 'West' }, { label: 'Sunset', value: utcClock(kitchen.sun!.sunset!) },
+      { label: 'Windows', value: '2' },
+      { label: 'Sun now', value: `${Math.round(kitchen.sun!.altitudeDeg)}° up` },
+      { label: 'Sunset', value: utcClock(kitchen.sun!.sunset!) },
     ]);
-    const night = cardFor(tourFacts(l, home, { now: EVENING }).rooms[2]!, 3, { clock: utcClock });
-    expect(night.big).toMatchObject({ value: null, text: 'Down' });
-    expect(night.caption).toBe('The sun is below the horizon');
+    // The same day's hours by night: the number belongs to the room, not to the moment.
+    const nightKitchen = tourFacts(l, home, { now: EVENING }).rooms[2]!;
+    const night = cardFor(nightKitchen, 3, { clock: utcClock });
+    expect(night.big.value).toBe(kitchen.sunHours);
+    expect(night.stats[1]).toEqual({ label: 'Sun now', value: 'Down' });
     expect(night.stats[2]!.label).toBe('Sunrise');
     const polar = cardFor({ ...kitchen, sun: sunNow({ lat: 78.2, lon: 15.6, northDeg: 0 }, NOON) }, 3);
     expect(polar.stats[2]).toEqual({ label: 'Sun', value: 'Down all day' });
+  });
+  it('counts the sun on a window wall only while it is up and on that side', () => {
+    const site = { lat: 0, lon: 0, northDeg: 0 };
+    const wall = (outward: [number, number], windows = 1) => ({ outside: true, windows, outward }) as unknown as RoomWall;
+    // Up all day long at the equator: about 12 h in all, split between east (morning) and west (afternoon).
+    const samples = sunSamples(site, new Date('2026-03-20T12:00:00Z'));
+    const east = sunWindowHours([wall([1, 0])], site, samples)!;
+    const west = sunWindowHours([wall([-1, 0])], site, samples)!;
+    expect(east + west).toBeGreaterThan(11.5);
+    expect(east + west).toBeLessThan(12.7);
+    expect(sunWindowHours([wall([1, 0]), wall([-1, 0])], site, samples)).toBeCloseTo(east + west, 0);
+    expect(sunWindowHours([wall([1, 0], 0)], site, samples)).toBeNull();
+  });
+  it('with the sun down, no more than 2 rooms get the same card, and no two in a row share kind and number', async () => {
+    const { layout: l, home } = await demo();
+    for (const now of [EVENING, NOON]) {
+      const f = tourFacts(l, home, { now });
+      const cards = roomCards(f.rooms, { clock: utcClock });
+      const text = cards.map((c) => `${c.title} ${c.big.text}${c.big.unit}`);
+      const counts = new Map<string, number>();
+      for (const t of text) counts.set(t, (counts.get(t) ?? 0) + 1);
+      expect(Math.max(...counts.values())).toBeLessThanOrEqual(2);
+      for (let i = 1; i < text.length; i++) expect(text[i]).not.toBe(text[i - 1]);
+    }
   });
   it('falls back to the Size card with the room\'s outline', async () => {
     const { layout: l } = await demo();

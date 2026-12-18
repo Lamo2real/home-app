@@ -18,24 +18,49 @@ export function TourChart({ chart, accent, w, h }: { chart: CardChart; accent: s
   }
 }
 
-/** G1: one bar per lamp, its height its brightness, filled in its own colour; an off lamp is a 2 px outline. */
+/** A lamp's short name for under its bar: its first word in caps, cut to fit `chars`; its first letter when tight. */
+export function barLabel(name: string, chars: number): string {
+  const word = (name.trim().split(/[\s-]+/)[0] ?? '').toUpperCase();
+  if (!word) return '';
+  return chars < 3 ? word.charAt(0) : word.slice(0, Math.floor(chars));
+}
+
+/**
+ * G1: one thin bar per lamp with air between them, its height its brightness, filled in its own colour (an off lamp
+ * is a 2 px outline), over a faint 100 % guide and 50 % ticks, each named under its bar in small caps.
+ */
 function Bars({ bars, w, h }: { bars: Extract<CardChart, { kind: 'bars' }>['bars'] } & Size) {
   const n = Math.max(1, bars.length);
-  const gap = n > 8 ? 4 : 8;
-  const bw = Math.min(28, (w - gap * (n - 1)) / n);
-  const x0 = (w - (bw * n + gap * (n - 1))) / 2;
-  const base = h - 1;
+  const slot = w / n;
+  const bw = Math.max(4, Math.min(16, slot * 0.38));
+  const labelH = h >= 80 ? 18 : 13;
+  const top = h >= 80 ? 12 : 4;
+  const base = h - labelH;
+  const full = base - top;
+  const y = (pct: number) => base - (pct / 100) * full;
+  // About 7 px a letter at 10.5 px caps with their spacing.
+  const chars = (slot - 6) / 7;
   return (
     <svg className="tc tc-bars" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <line className="tc-guide" x1={0} x2={w} y1={y(100) + 0.5} y2={y(100) + 0.5} />
+      <line className="tc-guide" x1={0} x2={6} y1={y(50) + 0.5} y2={y(50) + 0.5} />
+      <line className="tc-guide" x1={w - 6} x2={w} y1={y(50) + 0.5} y2={y(50) + 0.5} />
+      {h >= 80 && <>
+        <text className="tc-label" x={w} y={y(100) - 4} textAnchor="end">100 %</text>
+        <text className="tc-label" x={10} y={y(50) + 3.5}>50</text>
+      </>}
       <line className="tc-axis" x1={0} x2={w} y1={base + 0.5} y2={base + 0.5} />
       <g className="tc-grow">
         {bars.map((b, i) => {
-          const x = x0 + i * (bw + gap);
+          const x = i * slot + (slot - bw) / 2;
           if (!b.on) return <rect key={b.id} className="tc-off" x={x + 0.5} y={base - 2.5} width={bw - 1} height={2} rx={0.5} />;
-          const bh = Math.max(3, (b.brightness / 100) * (h - 6));
+          const bh = Math.max(3, (b.brightness / 100) * full);
           return <rect key={b.id} x={x} y={base - bh} width={bw} height={bh} rx={1} fill={b.color} />;
         })}
       </g>
+      {bars.map((b, i) => (
+        <text key={b.id} className="tc-bar-label" x={i * slot + slot / 2} y={h - 2} textAnchor="middle">{barLabel(b.name, chars)}</text>
+      ))}
     </svg>
   );
 }
@@ -106,15 +131,17 @@ function SunLine({ curve, accent, w, h }: { curve: Extract<CardChart, { kind: 's
 /** Size: the room's outline, small, in its accent, with its width and depth. */
 function Outline({ points, width, depth, accent, w, h }: { points: [number, number][]; width: number; depth: number; accent: string } & Size) {
   const lab = 14;
-  const k = Math.min((w - lab - 8) / Math.max(width, 0.01), (h - lab - 4) / Math.max(depth, 0.01));
-  const ox = lab + (w - lab - width * k) / 2, oy = 2;
+  const k = Math.min((w - 2 * lab - 8) / Math.max(width, 0.01), (h - lab - 4) / Math.max(depth, 0.01));
+  const ox = Math.max(lab + 2, (w - width * k) / 2), oy = 2;
+  // The depth sits beside the outline's left edge, as the width sits under its bottom edge.
+  const dx = ox - 8;
   const d = `M${points.map(([px, pz]) => `${(ox + px * k).toFixed(1)},${(oy + pz * k).toFixed(1)}`).join(' L')} Z`;
   return (
     <svg className="tc tc-outline" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ ['--tc' as string]: accent }}>
       <path className="tc-draw tc-line" d={d} pathLength={1} />
       <text className="tc-label" x={ox + (width * k) / 2} y={h - 1} textAnchor="middle">{width.toFixed(2)} m</text>
-      <text className="tc-label" x={lab - 4} y={oy + (depth * k) / 2} textAnchor="middle"
-        transform={`rotate(-90 ${lab - 4} ${oy + (depth * k) / 2})`}>{depth.toFixed(2)} m</text>
+      <text className="tc-label" x={dx} y={oy + (depth * k) / 2} textAnchor="middle"
+        transform={`rotate(-90 ${dx} ${oy + (depth * k) / 2})`}>{depth.toFixed(2)} m</text>
     </svg>
   );
 }

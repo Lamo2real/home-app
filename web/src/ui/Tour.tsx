@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
 import { playSound } from '../lib/sound';
-import { fmtMetres, labelsThatFit, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
+import { fmtArea, fmtMetres, labelsThatFit, spokenStep, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
   dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
   shotFor, startPlay, stepView, swipeAction, togglePause, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
@@ -312,6 +312,12 @@ export function Tour({ house, failed, quality }: TourEngine) {
             onAgain={() => { setPlay((s) => restart(s, clockNow())); setRound((r) => r + 1); }} onDone={leave} />
         )}
       </div>
+
+      {wide && (
+        <p className="caps tour-eyebrow" aria-hidden="true">
+          <span className="tour-eyebrow-mark" />Your home · {rooms} {rooms === 1 ? 'room' : 'rooms'} · {fmtArea(facts.area)}
+        </p>
+      )}
 
       <div className="tour-top" ref={topRef}>
         <p className="caps tour-counter num" aria-hidden="true">{stepCounter(play.step, facts.total)}</p>

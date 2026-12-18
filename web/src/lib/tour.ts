@@ -554,6 +554,35 @@ export function sunCurve(site: Site, now: Date, samples = SUN_CURVE_SAMPLES): Su
   };
 }
 
+/** How often sunWindowHours looks at the sun, minutes. */
+export const SUN_STEP_MIN = 10;
+
+/** The sun every SUN_STEP_MIN minutes through the day `now` is in, in the device's clock. */
+export function sunSamples(site: Site, now: Date): { altitudeDeg: number; azimuthDeg: number }[] {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const out: { altitudeDeg: number; azimuthDeg: number }[] = [];
+  for (let t = start; t < end; t += SUN_STEP_MIN * 60_000) out.push(sunPosition(new Date(t), site.lat, site.lon));
+  return out;
+}
+
+/**
+ * How many hours today the sun is up on the outside of at least one of the room's window walls: above the horizon and
+ * less than 90° round from the wall's outward bearing. Real geometry, no weather and no neighbours: the most sun the
+ * windows can get today. Null with no outside wall that has a window.
+ */
+export function sunWindowHours(walls: readonly RoomWall[], site: Site, samples: readonly { altitudeDeg: number; azimuthDeg: number }[]): number | null {
+  const bearings = walls.filter((w) => w.outside && w.windows > 0).map((w) => (planBearing(w.outward, site.northDeg) * Math.PI) / 180);
+  if (!bearings.length) return null;
+  let n = 0;
+  for (const s of samples) {
+    if (s.altitudeDeg <= 0) continue;
+    const az = (s.azimuthDeg * Math.PI) / 180;
+    if (bearings.some((b) => Math.cos(az - b) > 1e-9)) n++;
+  }
+  return Math.round(((n * SUN_STEP_MIN) / 60) * 10) / 10;
+}
+
 // ---------- everything about one room ----------
 
 /** Every real number about one room in the tour. */
@@ -574,6 +603,8 @@ export interface RoomFacts {
   /** Shared by every room: null with no usable site. */
   sun: SunNow | null;
   curve: SunCurve | null;
+  /** Hours today the sun is up on the side of a window of this room (sunWindowHours); null with no site or window. */
+  sunHours: number | null;
 }
 
 /** Everything the tour shows, worked out once per layout, lamp state and minute. */
@@ -604,6 +635,7 @@ export function tourFacts(layout: HomeLayout, home: HomeState | null | undefined
   const site = usableSite(layout.site) ? layout.site : null;
   const sun = site ? sunNow(site, now) : null;
   const curve = site ? sunCurve(site, now) : null;
+  const samples = site ? sunSamples(site, now) : [];
   const inRooms = new Set<string>();
   const rooms = tourRooms(layout).map((room, i): RoomFacts => {
     const walls = roomWalls(layout, room.id);
@@ -616,6 +648,7 @@ export function tourFacts(layout: HomeLayout, home: HomeState | null | undefined
       area: floorArea(room.polygon), box: planBox(room.polygon),
       walls, windows: walls.reduce((s, w) => s + w.windows, 0), facing: roomFacing(walls, site),
       lamps: placed + unplaced, light: lightStats(lights, pending), sun, curve,
+      sunHours: site ? sunWindowHours(walls, site, samples) : null,
     };
   });
   const all = home?.lights ?? [];
@@ -725,19 +758,51 @@ export function hasCardData(r: RoomFacts, kind: CardKind): boolean {
     // A room with every lamp off has nothing to chart: it gets the next card with data.
     case 'light': return r.light.on > 0;
     case 'warmth': return r.light.warmth?.kind === 'kelvin';
-    case 'daylight': return !!r.sun && !!r.curve && r.windows > 0;
+    case 'daylight': return !!r.sun && !!r.curve && r.windows > 0 && r.sunHours !== null;
     case 'size': return true;
   }
 }
 
-/** The kind of card room `i` (1-based) gets: the turn starting at (i − 1) mod 3, the first with data, else Size. */
-export function cardKindFor(r: RoomFacts, i: number = r.index): CardKind {
+/** The kinds room `i` (1-based) may get, best first: the turn starting at (i − 1) mod 3 with data, then Size. */
+function cardKinds(r: RoomFacts, i: number): CardKind[] {
   const start = ((Math.trunc(i) - 1) % 3 + 3) % 3;
+  const out: CardKind[] = [];
   for (let k = 0; k < 3; k++) {
     const kind = CARD_TURN[(start + k) % 3]!;
-    if (hasCardData(r, kind)) return kind;
+    if (hasCardData(r, kind)) out.push(kind);
   }
-  return 'size';
+  out.push('size');
+  return out;
+}
+
+/**
+ * The kind of card room `i` (1-based) gets: the turn starting at (i − 1) mod 3, the first with data, else Size.
+ * `prev`: the card of the step before; a kind that would show the same kind and big number again is skipped.
+ */
+export function cardKindFor(r: RoomFacts, i: number = r.index, prev?: Pick<TourCard, 'kind' | 'big'> | null): CardKind {
+  const kinds = cardKinds(r, i);
+  if (!prev) return kinds[0]!;
+  const same = (k: CardKind) => k === prev.kind && bigFor(r, k).text === prev.big.text && bigFor(r, k).unit === prev.big.unit;
+  return kinds.find((k) => !same(k)) ?? kinds[0]!;
+}
+
+/** "3.5 h" of sun on the windows, "55 %", "2500 K", "12.0 m²": the big number of each kind. */
+function bigFor(r: RoomFacts, kind: CardKind): BigNumber {
+  const l = r.light;
+  switch (kind) {
+    // Only with a lamp on (hasCardData): the brightness is the mean of the lamps that are on.
+    case 'light': return big(l.brightness ?? 0, 0, '%');
+    case 'warmth': return l.warmth?.kind === 'kelvin' ? { ...big(l.warmth.kelvin, 0, 'K'), from: 2000 } : word('Off');
+    case 'daylight': return big(r.sunHours ?? 0, 1, 'h');
+    case 'size': return big(Math.round(r.area * 10) / 10, 1, 'm²');
+  }
+}
+
+/** The cards of every room in tour order, each one knowing the card before it (cardKindFor `prev`). */
+export function roomCards(rooms: readonly RoomFacts[], fmt: TourFormat = {}): TourCard[] {
+  const out: TourCard[] = [];
+  for (const r of rooms) out.push(cardFor(r, r.index, fmt, out.at(-1) ?? null));
+  return out;
 }
 
 /** How a time is written: the device's clock by default (state/live.ts `clock`). */
@@ -757,18 +822,18 @@ function sunEventStat(sun: SunNow, time: (d: Date) => string): TourStat {
   return { label: sun.next.kind === 'sunset' ? 'Sunset' : 'Sunrise', value: time(sun.next.at) };
 }
 
-/** The card of room `r`, the `i`-th room of the tour (1-based, its own index by default). */
-export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {}): TourCard {
+/** The card of room `r`, the `i`-th room of the tour (1-based, its own index by default); `prev` as cardKindFor. */
+export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {}, prev: Pick<TourCard, 'kind' | 'big'> | null = null): TourCard {
   const time = fmt.clock ?? ((d: Date) => clock(d));
-  const kind = cardKindFor(r, i);
+  const kind = cardKindFor(r, i, prev);
   const tag = `Room ${stepLabel(r.index)}`;
   const l = r.light;
+  const bigNow = bigFor(r, kind);
   switch (kind) {
     case 'light':
       return {
         kind, title: 'Light', tag, topic: 'Light · Lamps',
-        // Only with a lamp on (hasCardData): the brightness is the mean of the lamps that are on.
-        big: big(l.brightness ?? 0, 0, '%'),
+        big: bigNow,
         caption: 'How bright the lamps that are on are',
         chart: { kind: 'bars', bars: l.bars },
         stats: [{ label: 'Lamps on', value: fmtOnOf(l.on, l.total) }, warmthStat(l), colourStat(l)],
@@ -777,7 +842,7 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {})
       const kelvin = (l.warmth as { kind: 'kelvin'; kelvin: number }).kelvin;
       return {
         kind, title: 'Warmth', tag, topic: 'Light · Warmth',
-        big: { ...big(kelvin, 0, 'K'), from: 2000 },
+        big: bigNow,
         caption: 'Lower is warmer, like a candle',
         chart: { kind: 'gauge', min: 2000, max: 6500, value: kelvin, t: Math.min(1, Math.max(0, (kelvin - 2000) / 4500)) },
         stats: [
@@ -791,12 +856,13 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {})
       const sun = r.sun!;
       return {
         kind, title: 'Daylight', tag, topic: 'Daylight · Windows',
-        big: sun.up ? big(Math.max(0, Math.round(sun.altitudeDeg)), 0, '° up') : word('Down'),
-        caption: sun.up ? 'How high the sun is in the sky now' : 'The sun is below the horizon',
+        // The room's own number, by day and by night: how long the sun is on its windows' side today.
+        big: bigNow,
+        caption: 'How long the sun is on its windows today',
         chart: { kind: 'sun', curve: r.curve! },
         stats: [
           { label: 'Windows', value: String(r.windows) },
-          { label: 'Facing', value: r.facing?.name ?? '—' },
+          { label: 'Sun now', value: sun.up ? `${Math.max(0, Math.round(sun.altitudeDeg))}° up` : 'Down' },
           sunEventStat(sun, time),
         ],
       };
@@ -804,7 +870,7 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {})
     case 'size':
       return {
         kind, title: 'Size', tag, topic: 'Floor · Size',
-        big: big(Math.round(r.area * 10) / 10, 1, 'm²'),
+        big: bigNow,
         caption: 'The size of the floor',
         chart: { kind: 'outline', points: r.room.polygon.map(([x, z]) => [x - r.box.minX, z - r.box.minZ]), width: r.box.width, depth: r.box.depth },
         stats: [

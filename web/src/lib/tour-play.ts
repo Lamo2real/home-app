@@ -15,7 +15,7 @@
  */
 import type { TourShot } from './tour-shots';
 import {
-  cardFor, homeCard, homeRows, planLegend, planRows, roomRows, stepLabel,
+  homeCard, roomCards, homeRows, planLegend, planRows, roomRows, stepLabel,
   type HomeCard, type LegendRow, type TourCard, type TourFacts, type TourFormat, type TourStat,
 } from './tour';
 
@@ -256,7 +256,8 @@ export function stepView(f: TourFacts, n: number, fmt: TourFormat = {}): StepVie
     return { ...head, kind: 'whole', accent: null, title: home.title, caps: home.topic, rows: homeRows(f), home };
   }
   const r = f.rooms[step.index - 1]!;
-  const card = cardFor(r, step.index, fmt);
+  // Each card knows the one before it, so two steps in a row never show the same kind and number.
+  const card = roomCards(f.rooms.slice(0, step.index), fmt).at(-1)!;
   return { ...head, kind: 'room', roomId: r.room.id, accent: r.accent, title: r.room.name, caps: card.topic, rows: roomRows(r), card };
 }
 

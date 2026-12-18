@@ -29,7 +29,7 @@ export const TOUR_MS = {
   room: 2000,
   /** Fly out to the whole home. */
   whole: 2400,
-  /** A room (or, on the whole-home shot, the rest of the home) fills in after landing. Linear. */
+  /** A room (or, on the whole-home shot, the rest of the home) fills in after landing (the wash eases out). */
   fill: 800,
   /** A room that was real goes back to blueprint at the start of the next flight. */
   unfill: 500,
@@ -105,9 +105,13 @@ export function approach(current: number, target: number, dtMs: number, tau = CU
   return Math.abs(next - target) < 1e-3 ? target : next;
 }
 
-/** The strength of the blue overlay on parts filling in (1 → 0) or going back to blueprint (0 → 1). */
-export const FILL_PEAK = 0.7;
-export const fillGlow = (fill: number): number => FILL_PEAK * (1 - clamp01(fill));
+/**
+ * The strength of the blue wash on parts filling in (peak → 0, eased out) or going back to blueprint (0 → peak). Soft:
+ * a tint toward blueprint blue, never a flash (docs/TOUR.md "Motion").
+ */
+export const FILL_PEAK = 0.35;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+export const fillGlow = (fill: number): number => FILL_PEAK * (1 - easeOutCubic(clamp01(fill)));
 export const unfillGlow = (unfill: number): number => FILL_PEAK * clamp01(unfill);
 
 /**
@@ -190,8 +194,32 @@ export function roomAzimuths(base: number, index: number): number[] {
 /** A little preference for the tour's own angle, so a room that is seen just as well either way keeps it. */
 export const KEEP_ANGLE = 0.06;
 
-/** The best of `candidates` by `score` (visible floor share), less KEEP_ANGLE for each turn of π away from the first. */
-export function bestAzimuth(candidates: readonly number[], score: (azimuth: number) => number): number {
+/** A move to the next room turns the camera round the home by at most this much, radians (60°). */
+export const MAX_SWING = Math.PI / 3;
+/** Another angle is taken over the nearest one only when it sees at least this much more of the floor (15 %). */
+export const SWING_GAIN = 0.15;
+
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * The best of `candidates` by `score` (visible floor share), less KEEP_ANGLE for each turn of π away from the first.
+ * `current`: where the camera is now. Then the current angle (or the candidate nearest it) is kept unless another one
+ * no more than MAX_SWING away sees SWING_GAIN more of the floor, and the turn is never more than MAX_SWING, so the
+ * flight to a neighbouring room is a short push, not a swing round the home.
+ */
+export function bestAzimuth(candidates: readonly number[], score: (azimuth: number) => number, current?: number): number {
+  if (current !== undefined && Number.isFinite(current) && candidates.length) {
+    const turn = (a: number) => Math.abs(wrapAngle(a - current));
+    const near = [current, ...candidates].filter((a) => turn(a) <= MAX_SWING + 1e-9).sort((p, q) => turn(p) - turn(q));
+    const scored = new Map(near.map((a) => [a, score(a)] as const));
+    let best = near[0]!, bestScore = scored.get(best)!;
+    const keep = bestScore;
+    for (const a of near) {
+      const v = scored.get(a)!;
+      if (v >= keep * (1 + SWING_GAIN) + 1e-9 && v > bestScore + 1e-9) { best = a; bestScore = v; }
+    }
+    return current + Math.max(-MAX_SWING, Math.min(MAX_SWING, wrapAngle(best - current)));
+  }
   const first = candidates[0]!;
   let best = first, bestScore = -Infinity;
   for (const a of candidates) {

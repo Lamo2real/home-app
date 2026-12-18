@@ -319,6 +319,7 @@ p { margin: 0; text-wrap: pretty; }
 .hotspot:hover .hotspot-label, .hotspot:focus-visible .hotspot-label, .stage[data-focus='true'] .hotspot-label { opacity: 1; }
 @keyframes pulse { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
 
+.room-tag[data-over='true'] { z-index: 3; }
 .room-tag {
   /* The button is a full 48 px tap target (T1); the small pill inside is what shows. */
   position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
@@ -2463,7 +2464,7 @@ input, textarea { caret-color: var(--accent); }
 /* A soft navy shade behind the HUD, so its words read over a bright blueprint (no edge, no glow). */
 .tour-shade { pointer-events: none; }
 /* The shade keeps the HUD's words on navy, never on a bright blueprint line (AA contrast): dense behind the HUD, then soft. */
-.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 240px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) calc(var(--tour-g) + var(--tour-hud) - 40px), rgba(5, 8, 15, 0) 100%); }
+.tour[data-wide] .tour-shade { left: 0; top: 0; bottom: 0; width: calc(var(--tour-g) + var(--tour-hud) + 24px); background: linear-gradient(90deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) calc(100% - 184px), rgba(5, 8, 15, 0) 100%); }
 .tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px + 96px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.92) 0%, rgba(5, 8, 15, 0.92) 60%, rgba(5, 8, 15, 0) 100%); }
 .tour-hud { position: absolute; }
 .tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
@@ -2517,6 +2518,9 @@ input, textarea { caret-color: var(--accent); }
 /* ----- top right and the controls ----- */
 .tour-top { display: flex; align-items: center; gap: 16px; top: calc(24px + var(--safe-t)); right: 24px; }
 .tour-counter { color: var(--text-2); }
+/* A small caps line top left that anchors the screen, as the counter does top right (real data only). */
+.tour-eyebrow { top: calc(24px + var(--safe-t)); left: var(--tour-g); height: 48px; display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text-3); pointer-events: none; }
+.tour-eyebrow-mark { width: 8px; height: 8px; border: 1px solid var(--bp-edge); transform: rotate(45deg); }
 .tour-btn {
   display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: none; border-radius: 50%;
   border: 1px solid var(--line-strong); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
@@ -2548,6 +2552,8 @@ input, textarea { caret-color: var(--accent); }
 /* ----- the charts (tour-charts.tsx): lines by stroke-dashoffset, bars by clip-path, 700 ms ----- */
 .tc { display: block; overflow: visible; }
 .tc-axis { stroke: var(--line-strong); stroke-width: 1; }
+.tc-guide { stroke: var(--line); stroke-width: 1; }
+.tc-bar-label { fill: var(--text-3); font: 600 10.5px var(--font); letter-spacing: 0.06em; }
 .tc-off { fill: none; stroke: var(--text-3); stroke-width: 1; }
 .tc-track { fill: none; stroke: var(--line); stroke-width: 6; }
 .tc-arc { fill: none; stroke-width: 6; }

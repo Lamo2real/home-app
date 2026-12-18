@@ -1,7 +1,7 @@
 /** lib/tour-shots.ts: the tour's shots as time (docs/TOUR.md "Motion", "Engine API (CONTRACT v1.17)"). */
 import { describe, expect, it } from 'vitest';
 import {
-  approach, azimuthDir, bestAzimuth, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
+  approach, azimuthDir, bestAzimuth, MAX_SWING, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
   unfillGlow, wallScale, washAt,
 } from '../src/lib/tour-shots';
 
@@ -69,6 +69,9 @@ describe('the fill-in, the wash and the swing', () => {
   it('the overlay fades out as a room fills in, and up as one goes back to blueprint', () => {
     expect(fillGlow(0)).toBe(FILL_PEAK);
     expect(fillGlow(1)).toBe(0);
+    // Soft (a tint, not a flash) and eased out: most of it gone by half way.
+    expect(FILL_PEAK).toBeLessThanOrEqual(0.35);
+    expect(fillGlow(0.5)).toBeLessThan(FILL_PEAK * 0.2);
     expect(unfillGlow(0)).toBe(0);
     expect(unfillGlow(1)).toBe(FILL_PEAK);
   });
@@ -121,5 +124,21 @@ describe('the angle into a room (docs/TOUR.md "01 … R, one room")', () => {
     const score = (v: Record<number, number>) => (a: number) => v[a] ?? 0;
     expect(bestAzimuth([0.1, 1, 2], score({ 0.1: 0.5, 1: 0.9, 2: 0.6 }))).toBe(1);
     expect(bestAzimuth([0.1, 1, 2], score({ 0.1: 0.9, 1: 0.9 + KEEP_ANGLE / 4, 2: 0.6 }))).toBe(0.1);
+  });
+  it('from where the camera is: keeps that angle unless another sees 15 % more, and turns 60° at most', () => {
+    const score = (v: Record<number, number>) => (a: number) => v[a] ?? 0;
+    // 0.5 sees 10 % more than where the camera is: not enough to turn.
+    expect(bestAzimuth([0.5, 2], score({ 0: 0.8, 0.5: 0.88, 2: 1 }), 0)).toBe(0);
+    // 0.5 sees 25 % more: turn to it. 2 sees even more, but is more than 60° away.
+    expect(bestAzimuth([0.5, 2], score({ 0: 0.8, 0.5: 1, 2: 1 }), 0)).toBe(0.5);
+    // Across the ±π seam: 3.0 to -3.0 is a turn of 0.28, not 6.
+    const a = bestAzimuth([-3], score({ 3: 0.5, [-3]: 0.9 }), 3);
+    expect(Math.abs(a - 3)).toBeLessThan(MAX_SWING + 1e-9);
+    expect(Math.cos(a - -3)).toBeCloseTo(1);
+    // Every answer is within MAX_SWING of where the camera is.
+    for (let c = -3; c <= 3; c += 0.5) {
+      const got = bestAzimuth([0.1, 1, 2, -1, -2.5], (x) => Math.cos(x - 2), c);
+      expect(Math.abs(got - c)).toBeLessThanOrEqual(MAX_SWING + 1e-9);
+    }
   });
 });

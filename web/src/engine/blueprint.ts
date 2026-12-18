@@ -15,6 +15,9 @@ import type { TourPart } from './layout-view';
 /** `--bp`, `--bp-edge` and `--accent` in app.css (docs/TOUR.md "Colour tokens"). */
 export const BP = { fill: '#1e6bff', edge: '#6fb6ff', ring: '#4d9bff' } as const;
 
+/** The fill-in wash's colour: `--bp` at about 60 % of its value. */
+export const GLOW_TINT = '#123f99';
+
 /** Opacity of the blueprint fill on walls, furniture and lamps, and on floors (which read as the plan's blue). */
 export const FILL_OPACITY = 0.14;
 export const FLOOR_OPACITY = 0.42;
@@ -58,8 +61,11 @@ export function blueprintMaterials() {
   const edge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: EDGE_OPACITY, ...additive }));
   // The same shader as `edge`: only its opacity differs.
   const softEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: SOFT_EDGE_OPACITY, ...additive }));
+  // The fill-in wash tints toward a darker blueprint blue (normal blending, not added light), so a light material turns
+  // a soft blue, never a near-white flash (docs/TOUR.md "Motion": no glints).
   const glowFill = shareMaterial(new THREE.MeshBasicMaterial({
-    color: BP.fill, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...additive,
+    color: GLOW_TINT, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    transparent: true, depthWrite: false, toneMapped: false,
   }));
   const glowEdge = shareMaterial(new THREE.LineBasicMaterial({ color: BP.edge, opacity: 0, ...additive }));
   mats = { fill, floor, edge, softEdge, glowFill, glowEdge };
@@ -78,6 +84,7 @@ export function setBlueprintStrength(fill: number, edge: number, floor = fill) {
   b.floor.opacity = FLOOR_OPACITY * k(floor);
   b.edge.opacity = EDGE_OPACITY * k(edge);
   b.softEdge.opacity = SOFT_EDGE_OPACITY * k(edge);
+  syncClipped();
 }
 
 /** The edge material of a part: walls and floors draw strong lines, furniture and lamps soft ones. */
@@ -250,6 +257,8 @@ function save(m: THREE.Mesh): Saved {
 export function setLook(part: TourPart, look: Look, edges: boolean): boolean {
   const cur = (part.obj.userData.bpLook as Look | undefined) ?? 'real';
   if (cur === look) return false;
+  // A wall split by setWallSpan is whole again before its look changes (the saved materials are its own).
+  setWallSpan(part, null);
   part.obj.userData.bpLook = look;
   const b = blueprintMaterials();
   const fill = part.kind === 'floor' ? b.floor : b.fill;
@@ -293,12 +302,16 @@ export const lookOf = (part: TourPart): Look => (part.obj.userData.bpLook as Loo
 export function setGlow(part: TourPart, on: boolean) {
   const b = blueprintMaterials();
   part.obj.userData.bpGlow = on;
+  // A split wall glows only where it is real.
+  const st = spanState(part);
+  const glowFill = st?.span ? st.glowFill : b.glowFill;
+  const glowEdge = st?.span ? st.glowEdge : b.glowEdge;
   for (const m of meshesOf(part.obj)) {
     if (isGlow(m) || isGlass(m)) continue;
     let o = m.userData.bpOverlay as THREE.Mesh | undefined;
     if (!o) {
       if (!on) continue;
-      o = new THREE.Mesh(m.geometry, b.glowFill);
+      o = new THREE.Mesh(m.geometry, glowFill);
       o.name = 'bp-glow';
       o.userData = { decor: true, bpOwn: true };
       o.raycast = () => {};
@@ -306,11 +319,12 @@ export function setGlow(part: TourPart, on: boolean) {
       m.add(o);
       m.userData.bpOverlay = o;
     }
+    o.material = glowFill;
     o.visible = on && m.visible;
   }
   const lines = partEdges(part, false);
   if (lines) {
-    if (on) { lines.material = b.glowEdge; lines.visible = true; }
+    if (on) { lines.material = glowEdge; lines.visible = true; }
     else { lines.material = edgeMaterialFor(part.kind); lines.visible = lookOf(part) === 'blueprint' && lines.visible; }
   }
 }
@@ -319,7 +333,157 @@ export function setGlow(part: TourPart, on: boolean) {
 export function setGlowStrength(k: number) {
   const b = blueprintMaterials();
   b.glowFill.opacity = Math.max(0, Math.min(1, k));
-  b.glowEdge.opacity = EDGE_OPACITY * Math.max(0, Math.min(1, k / 0.7));
+  b.glowEdge.opacity = EDGE_OPACITY * Math.max(0, Math.min(1, k / GLOW_EDGE_FULL));
+  syncClipped();
+}
+
+/** The overlay strength at which the edges of a part filling in are fully lit. */
+const GLOW_EDGE_FULL = 0.35;
+
+// ---------- part of a wall real (docs/TOUR.md "01 … R, one room") ----------
+
+/**
+ * A wall's real span: metres along it from its `a` end (the wall's own x). Outside it the wall stays blueprint, so an
+ * outside wall that runs the length of the home turns real only along the room being shown.
+ */
+export type WallSpan = readonly [number, number];
+
+type SpanState = {
+  span: WallSpan | null;
+  /** Keep x in [t0, t1] (both must hold), and keep x outside it (either may hold). World space. */
+  inPlanes: THREE.Plane[]; outPlanes: THREE.Plane[];
+  /** Clipped copies of the wall's own materials, by material: kept for the next span (nothing compiles again). */
+  inMats: Map<THREE.Material, THREE.Material>;
+  /** The blueprint copy of the wall outside the span: its own scale, so the dollhouse cut can differ. */
+  ghost: THREE.Group | null;
+  outFill: THREE.MeshBasicMaterial; outEdge: THREE.LineBasicMaterial;
+  glowFill: THREE.MeshBasicMaterial; glowEdge: THREE.LineBasicMaterial;
+};
+
+/** Every clipped copy of a blueprint material, by the material: their opacity follows it. */
+const clippedCopies = new Map<THREE.Material, Set<THREE.Material>>();
+
+function clippedCopy<T extends THREE.Material>(base: T, planes: THREE.Plane[], union: boolean): T {
+  const c = base.clone() as T;
+  c.clippingPlanes = planes;
+  c.clipIntersection = union;
+  let set = clippedCopies.get(base);
+  if (!set) { set = new Set(); clippedCopies.set(base, set); }
+  set.add(c);
+  const own = set;
+  c.addEventListener('dispose', () => own.delete(c));
+  return c;
+}
+
+function syncClipped() {
+  for (const [base, set] of clippedCopies) for (const c of set) c.opacity = base.opacity;
+}
+
+const spanState = (part: TourPart) => part.obj.userData.bpSpan as SpanState | undefined;
+
+/** The real span of a wall now; null when it is whole (or not split). */
+export const wallSpanOf = (part: TourPart): WallSpan | null => spanState(part)?.span ?? null;
+
+/** The blueprint copy outside a split wall's span (to scale on its own); null when the wall is not split. */
+export function wallGhost(wall: THREE.Object3D): THREE.Object3D | null {
+  const st = wall.userData.bpSpan as SpanState | undefined;
+  return st?.span && st.ghost ? st.ghost : null;
+}
+
+const sameSpan = (a: WallSpan | null, b: WallSpan | null) =>
+  a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6);
+
+function placePlanes(st: SpanState, wall: THREE.Object3D, [t0, t1]: WallSpan) {
+  wall.updateWorldMatrix(true, false);
+  const o = new THREE.Vector3().setFromMatrixPosition(wall.matrixWorld);
+  const ax = new THREE.Vector3().setFromMatrixColumn(wall.matrixWorld, 0).normalize();
+  const d = ax.dot(o);
+  // Three keeps what is on a plane's positive side: x ≥ t0 and x ≤ t1 inside; x ≤ t0 or x ≥ t1 outside.
+  st.inPlanes[0]!.set(ax, -d - t0);
+  st.inPlanes[1]!.set(ax.clone().negate(), d + t1);
+  st.outPlanes[0]!.set(ax.clone().negate(), d + t0);
+  st.outPlanes[1]!.set(ax, -d - t1);
+}
+
+function newSpanState(): SpanState {
+  const b = blueprintMaterials();
+  const inPlanes = [new THREE.Plane(), new THREE.Plane()];
+  const outPlanes = [new THREE.Plane(), new THREE.Plane()];
+  return {
+    span: null, inPlanes, outPlanes, inMats: new Map(), ghost: null,
+    outFill: clippedCopy(b.fill, outPlanes, true), outEdge: clippedCopy(b.edge, outPlanes, true),
+    glowFill: clippedCopy(b.glowFill, inPlanes, false), glowEdge: clippedCopy(b.glowEdge, inPlanes, false),
+  };
+}
+
+/** The blueprint copy of a wall: its meshes (not glass, not glows) and its edge lines, sharing their geometry. */
+function buildGhost(part: TourPart, st: SpanState, edges: boolean): THREE.Group {
+  const wall = part.obj;
+  const ghost = new THREE.Group();
+  ghost.name = 'bp-ghost';
+  ghost.userData = { decor: true, bpOwn: true };
+  wall.updateWorldMatrix(true, true);
+  const inv = wall.matrixWorld.clone().invert();
+  for (const m of meshesOf(wall)) {
+    if (isGlow(m) || isGlass(m)) continue;
+    const g = new THREE.Mesh(m.geometry, st.outFill);
+    new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld).decompose(g.position, g.quaternion, g.scale);
+    g.userData = { decor: true, bpOwn: true };
+    g.raycast = () => {};
+    g.renderOrder = 3;
+    ghost.add(g);
+  }
+  const lines = partEdges(part, edges);
+  if (lines) {
+    const l = new THREE.LineSegments(lines.geometry, st.outEdge);
+    l.userData = { decor: true, bpOwn: true };
+    l.raycast = () => {};
+    l.renderOrder = 4;
+    ghost.add(l);
+  }
+  wall.add(ghost);
+  return ghost;
+}
+
+/**
+ * Makes a real wall real only along `span` and blueprint outside it (clipping planes along the wall: strength and
+ * planes only, so nothing compiles after the tour's first compile). `null` makes it whole again. Only a wall in the
+ * real look is split. Returns whether anything changed.
+ */
+export function setWallSpan(part: TourPart, span: WallSpan | null, edges = true): boolean {
+  if (part.kind !== 'wall') return false;
+  let st = spanState(part);
+  if (sameSpan(st?.span ?? null, span)) return false;
+  if (!span) {
+    for (const m of meshesOf(part.obj)) {
+      const orig = m.userData.bpSpanMat as THREE.Material | undefined;
+      if (orig) { m.material = orig; delete m.userData.bpSpanMat; }
+    }
+    if (st) { st.span = null; if (st.ghost) st.ghost.visible = false; }
+    setGlowMaterials(part);
+    return true;
+  }
+  if (lookOf(part) !== 'real') return false;
+  if (!st) { st = newSpanState(); part.obj.userData.bpSpan = st; }
+  st.span = [span[0], span[1]];
+  placePlanes(st, part.obj, span);
+  for (const m of meshesOf(part.obj)) {
+    if (isGlow(m) || Array.isArray(m.material)) continue;
+    const orig = (m.userData.bpSpanMat as THREE.Material | undefined) ?? m.material;
+    m.userData.bpSpanMat = orig;
+    let c = st.inMats.get(orig);
+    if (!c) { c = orig.clone(); c.clippingPlanes = st.inPlanes; c.clipIntersection = false; st.inMats.set(orig, c); }
+    m.material = c;
+  }
+  st.ghost ??= buildGhost(part, st, edges);
+  st.ghost.visible = true;
+  setGlowMaterials(part);
+  return true;
+}
+
+/** A glowing part's overlays take the material that fits its span now. */
+function setGlowMaterials(part: TourPart) {
+  if (part.obj.userData.bpGlow) setGlow(part, true);
 }
 
 // ---------- the ground grid (docs/TOUR.md "The grid backdrop") ----------
