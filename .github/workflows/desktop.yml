@@ -68,7 +68,9 @@ jobs:
 
       - name: Install Linux build libraries
         if: runner.os == 'Linux'
+        # As in ci.yml: the runner's Microsoft package list is not needed and has broken before.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
