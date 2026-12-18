@@ -151,6 +151,7 @@ class LayoutRoom(_In):
     polygon: Annotated[list[Point2], Field(min_length=3, max_length=MAX_ROOM_CORNERS)]
     hue_room_id: LayoutId | None = None
     floor: Literal["wood", "tile", "carpet", "stone"] | None = None
+    locked: bool | None = None  # v1.19
 
 
 class Opening(_In):
@@ -168,6 +169,7 @@ class Wall(_In):
     height: Size | None = None
     thickness: Size | None = None
     openings: Annotated[list[Opening], Field(max_length=MAX_OPENINGS_PER_WALL)] | None = None
+    locked: bool | None = None  # v1.19
 
 
 # docs/LIGHT-TYPES.md "Fields" (CONTRACT v1.5): which optional fields each kind of light uses, and their ranges.
@@ -208,6 +210,8 @@ class Fixture(_In):
     arms: Annotated[int, Field(ge=3, le=16, strict=True)] | None = None
     heads: Annotated[int, Field(ge=1, le=8, strict=True)] | None = None
     shade: Shade | None = None  # absent: the kind's built-in shade; null: no shade
+    locked: bool | None = None  # v1.19
+    group: LayoutId | None = None  # v1.19: picked and moved together
 
     @model_validator(mode="after")
     def _fields_fit_kind(self) -> Fixture:
@@ -235,6 +239,8 @@ class Furniture(_In):
     position: Point3
     rotation: Angle | None = None
     size: tuple[Size, Size, Size] | None = None
+    locked: bool | None = None  # v1.19
+    group: LayoutId | None = None  # v1.19: picked and moved together
 
 
 # docs/LIVE-SUN.md "Where the home is": the home's location, kept to 4 decimals (~10 m). Strict floats so a

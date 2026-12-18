@@ -90,11 +90,14 @@ export type LayoutRoom = {
   polygon: [number, number][];
   hueRoomId?: string;
   floor?: 'wood' | 'tile' | 'carpet' | 'stone';
+  /** v1.19: picked but not moved, resized or deleted until unlocked. */
+  locked?: boolean;
 };
 
 /** `id` (v1.12): every window has one, unique in the layout; its views are kept under it (docs/WINDOW-VIEWS.md). */
 export type Opening = { id?: string; at: number; width: number; kind: 'door' | 'window'; sill?: number; head?: number };
-export type Wall = { a: [number, number]; b: [number, number]; height?: number; thickness?: number; openings?: Opening[] };
+/** `locked` (v1.19): not moved, resized or deleted until unlocked. */
+export type Wall = { a: [number, number]; b: [number, number]; height?: number; thickness?: number; openings?: Opening[]; locked?: boolean };
 
 export type FixtureKind =
   | 'ceiling' | 'pendant' | 'wall' | 'chandelier' | 'floor_lamp' | 'table_lamp'
@@ -126,6 +129,10 @@ export type Fixture = {
   heads?: number;
   /** pendant, wall, chandelier, floor_lamp, table_lamp. Absent: the kind's default shade; null: no shade. */
   shade?: Shade | null;
+  /** v1.19: not moved, turned or deleted until unlocked. */
+  locked?: boolean;
+  /** v1.19: things with the same group (1..64 chars) are picked and moved together. */
+  group?: string;
 };
 
 export type Furniture = {
@@ -135,6 +142,10 @@ export type Furniture = {
   position: [number, number, number];
   rotation?: number;
   size?: [number, number, number];
+  /** v1.19: not moved, resized, turned or deleted until unlocked. */
+  locked?: boolean;
+  /** v1.19: things with the same group (1..64 chars) are picked and moved together. */
+  group?: string;
 };
 
 export type HomeLayout = {
