@@ -213,6 +213,35 @@ export function boxInside(b: LabelBox, poly: readonly (readonly [number, number]
 }
 
 /**
+ * A polygon moved in by `d` on every side (mitred corners; a corner sharper than about 30° is capped at 3 d), in any
+ * units, either winding. For the plan's room tints (Tour.tsx PlanMarks): each room's outline runs down the middle of
+ * its walls, so its tint starts half a wall in.
+ */
+export function insetPolygon(poly: readonly (readonly [number, number])[], d: number): [number, number][] {
+  const n = poly.length;
+  if (n < 3 || !(d > 0)) return poly.map(([x, y]) => [x, y]);
+  let a2 = 0;
+  for (let i = 0; i < n; i++) { const [x0, y0] = poly[i]!, [x1, y1] = poly[(i + 1) % n]!; a2 += x0 * y1 - x1 * y0; }
+  const s = a2 >= 0 ? 1 : -1;
+  // Each edge's inward normal.
+  const norm = poly.map((p, i) => {
+    const q = poly[(i + 1) % n]!;
+    const ex = q[0] - p[0], ey = q[1] - p[1];
+    const len = Math.hypot(ex, ey) || 1;
+    return [(-ey / len) * s, (ex / len) * s] as const;
+  });
+  return poly.map(([x, y], i) => {
+    const a = norm[(i - 1 + n) % n]!, b = norm[i]!;
+    // The mitre: (a + b) / (1 + a·b) is 1 from both edges' lines; capped at 3 for a very sharp corner.
+    const den = 1 + a[0] * b[0] + a[1] * b[1];
+    let mx = den > 1e-6 ? (a[0] + b[0]) / den : b[0], my = den > 1e-6 ? (a[1] + b[1]) / den : b[1];
+    const len = Math.hypot(mx, my);
+    if (len > 3) { mx = (mx / len) * 3; my = (my / len) * 3; }
+    return [x + mx * d, y + my * d];
+  });
+}
+
+/**
  * Where a room's label goes on the plan (docs/TOUR.md "00 Floor plan"): at its anchor when its box sits `inset` px
  * inside the room's outline on screen; else the nearest spot, within `reach` px, where it does; else its area alone
  * (`small`, a smaller box) there or nearby; then both again `tight` px inside; else nowhere (null). `name` false: only
@@ -564,6 +593,9 @@ export interface SunCurve {
   nowAlt: number;
   maxAlt: number;
   minAlt: number;
+  /** The day's local midnights, ms (a `t` is the time start + t · (end − start)). */
+  start: number;
+  end: number;
 }
 
 /** Samples in the sun curve: every 15 minutes, both midnights included. */
@@ -585,6 +617,8 @@ export function sunCurve(site: Site, now: Date, samples = SUN_CURVE_SAMPLES): Su
     nowAlt: sunPosition(now, site.lat, site.lon).altitudeDeg,
     maxAlt: Math.max(...alts),
     minAlt: Math.min(...alts),
+    start,
+    end,
   };
 }
 
@@ -694,6 +728,8 @@ export interface RoomFacts {
   facing: Facing | null;
   /** Lamps in the room: its lamps on the plan, plus lights of its Hue room that have none. */
   lamps: number;
+  /** Where its lamps on the plan stand, metres from its box's corner (the Lamps card marks them on the outline). */
+  spots: [number, number][];
   light: LightStats;
   /** Shared by every room: null with no usable site. */
   sun: SunNow | null;
@@ -748,6 +784,9 @@ export function tourFacts(layout: HomeLayout, home: HomeState | null | undefined
       walls, windows: walls.reduce((s, w) => s + w.windows, 0), doors: openings.filter((o) => o.kind === 'door').length, openings,
       facing: roomFacing(walls, site),
       lamps: placed + unplaced, light: lightStats(lights, pending), sun, curve,
+      spots: layout.fixtures.filter((f) => f.roomId === room.id && Array.isArray(f.position))
+        .map((f): [number, number] => [f.position[0] - box.minX, f.position[2] - box.minZ])
+        .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z)),
       sunHours: site ? sunWindowHours(walls, site, samples) : null,
       day: site ? sunDay(walls, site, samples) : null,
     };
@@ -842,9 +881,13 @@ export type CardChart =
   /** `t` is where the value sits on 2000..6500 K, 0..1. */
   | { kind: 'gauge'; min: number; max: number; value: number; t: number }
   /** Today as a band, midnight to midnight: the sun up, the sun on the windows, and now (0..1). */
-  | { kind: 'sun'; day: SunDay; nowT: number; sunrise: number | null; sunset: number | null }
+  | {
+    kind: 'sun'; day: SunDay; nowT: number; sunrise: number | null; sunset: number | null;
+    /** Sunrise and sunset in the device's clock ("8:52"), marked on the band; null when the sun does not rise or set. */
+    sunriseText: string | null; sunsetText: string | null;
+  }
   /** The outline in metres from the box's corner, with its box, and its doors and windows marked. */
-  | { kind: 'outline'; points: [number, number][]; width: number; depth: number; openings: RoomOpening[] };
+  | { kind: 'outline'; points: [number, number][]; width: number; depth: number; openings: RoomOpening[]; lamps?: [number, number][] };
 
 export interface TourCard {
   kind: CardKind;
@@ -911,7 +954,8 @@ function bigFor(r: RoomFacts, kind: CardKind): BigNumber {
     case 'warmth': return l.warmth?.kind === 'kelvin' ? { ...big(l.warmth.kelvin, 0, 'K'), from: 2000 } : word('Off');
     case 'daylight': return big(r.sunHours ?? 0, 1, 'h');
     // Never a number the HUD already shows (its floor area, its width and depth).
-    case 'lamps': return big(l.on, 0, `of ${l.total} on`);
+    // Every lamp is off here (hasCardData): it leads with how many there are, never with a 0.
+    case 'lamps': return big(l.total, 0, l.total === 1 ? 'lamp' : 'lamps');
     case 'openings': return r.windows > 0 ? big(r.windows, 0, r.windows === 1 ? 'window' : 'windows') : big(r.doors, 0, r.doors === 1 ? 'door' : 'doors');
     case 'size': return big(Math.round(perimeter(r.room.polygon) * 10) / 10, 1, 'm');
   }
@@ -978,10 +1022,15 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
         // The room's own number, by day and by night: how long the sun is on its windows' side today.
         big: bigNow,
         caption: 'Sun on its windows today',
-        chart: {
-          kind: 'sun', day: r.day!, nowT: r.curve!.nowT,
-          sunrise: r.day!.up[0]?.[0] ?? null, sunset: r.day!.up.at(-1)?.[1] ?? null,
-        },
+        chart: (() => {
+          // The band's sunrise and sunset are today's real ones (the Sunset stat's time too), marked where they fall.
+          const c = r.curve!;
+          const tOf = (d: Date | null) => (d && c.end > c.start ? Math.min(1, Math.max(0, (d.getTime() - c.start) / (c.end - c.start))) : null);
+          return {
+            kind: 'sun' as const, day: r.day!, nowT: c.nowT, sunrise: tOf(sun.sunrise), sunset: tOf(sun.sunset),
+            sunriseText: sun.sunrise ? time(sun.sunrise) : null, sunsetText: sun.sunset ? time(sun.sunset) : null,
+          };
+        })(),
         stats: [
           { label: 'Windows', value: String(r.windows) },
           { label: 'Sun now', value: sun.up ? `${Math.max(0, Math.round(sun.altitudeDeg))}° up` : 'Down' },
@@ -994,9 +1043,10 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
         kind, title: 'Lamps', tag, topic: 'Lamps · Off',
         big: bigNow,
         caption: l.total === 1 ? 'Its lamp is off now' : 'All its lamps are off now',
-        chart: { kind: 'bars', bars: l.bars },
+        // Where its lamps stand in it, on its outline; the lamps' bars when none of them is on the plan.
+        chart: r.spots.length ? { ...outlineChart(r), lamps: r.spots } : { kind: 'bars', bars: l.bars },
         stats: [
-          { label: 'Lamps', value: String(l.total) },
+          { label: 'On now', value: 'None' },
           { label: 'Windows', value: String(r.windows) },
           { label: 'Doors', value: String(r.doors) },
         ],
@@ -1028,7 +1078,7 @@ export function cardFor(r: RoomFacts, i: number = r.index, fmt: TourFormat = {},
   }
 }
 
-function outlineChart(r: RoomFacts): CardChart {
+function outlineChart(r: RoomFacts): Extract<CardChart, { kind: 'outline' }> {
   return {
     kind: 'outline', points: r.room.polygon.map(([x, z]) => [x - r.box.minX, z - r.box.minZ]), width: r.box.width, depth: r.box.depth,
     openings: r.openings,

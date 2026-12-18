@@ -10,7 +10,7 @@ import {
   cardFor, cardKindFor, roomCards, sunSamples, sunWindowHours, type RoomWall, ceilingHeight, floorArea, fmtArea, fmtBox, fmtMetres, fmtOnOf, fmtWarmth, hasCardData, homeBox, homeCard,
   homeRows, labelPoint, labelsThatFit, boxInside, placeLabel, perimeter, sunDay, lampShown, layoutRoomAccents, lightStats, planBearing, planBox, planLegend, planRows, ROOM_ACCENTS, roomAccent, roomFacing, roomLights,
   roomMarks, roomRows, roomWalls, spokenStep, stepCount, stepCounter, stepLabel, SUN_CURVE_SAMPLES, sunCurve, sunNow, tourFacts,
-  tourRooms, tourSteps, usableSite, WALL_MIN_RUN, type RoomFacts,
+  tourRooms, tourSteps, usableSite, WALL_MIN_RUN, insetPolygon, type RoomFacts,
 } from '../src/lib/tour';
 import { viewLight } from '../src/ui/context';
 import { hueHome, light } from './fake-provider';
@@ -546,9 +546,14 @@ describe('cardFor', () => {
     expect(c.chart.kind === 'outline' && c.chart.openings.map((o) => o.kind)).toEqual(['door', 'door', 'door', 'door']);
     const bath = cardFor(f.rooms[6]!, 7, {}, { kind: 'openings', big: c.big });
     expect(bath).toMatchObject({ kind: 'lamps', title: 'Lamps', topic: 'Lamps · Off', caption: 'Its lamp is off now' });
-    expect(bath.big).toEqual({ value: 0, decimals: 0, unit: 'of 1 on', text: '0' });
-    expect(bath.chart.kind === 'bars' && bath.chart.bars.map((b) => b.on)).toEqual([false]);
-    expect(bath.stats.map((s) => [s.label, s.value])).toEqual([['Lamps', '1'], ['Windows', '1'], ['Doors', '1']]);
+    // It leads with how many lamps there are, never with a 0, and marks where they stand on its outline.
+    expect(bath.big).toEqual({ value: 1, decimals: 0, unit: 'lamp', text: '1' });
+    expect(bath.chart.kind).toBe('outline');
+    const spots = bath.chart.kind === 'outline' ? bath.chart.lamps ?? [] : [];
+    expect(spots).toHaveLength(1);
+    const bx = f.rooms[6]!.box;
+    for (const [x, z] of spots) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(bx.width); expect(z).toBeGreaterThanOrEqual(0); expect(z).toBeLessThanOrEqual(bx.depth); }
+    expect(bath.stats.map((s) => [s.label, s.value])).toEqual([['On now', 'None'], ['Windows', '1'], ['Doors', '1']]);
     for (const card of roomCards(f.rooms)) {
       const r = f.rooms.find((x) => card.tag.endsWith(String(x.index).padStart(2, '0')))!;
       expect(card.big.text).not.toBe(r.area.toFixed(1));
@@ -576,6 +581,11 @@ describe('cardFor', () => {
       expect(lit).toBeCloseTo(kitchen.sunHours!, 1);
       expect(day.chart.day.up.length).toBeGreaterThan(0);
       expect(day.chart.nowT).toBeGreaterThan(0);
+      // Today's real sunrise and sunset are marked on the band, at their times (the Sunset stat's time too).
+      expect(day.chart.sunriseText).toBe(utcClock(kitchen.sun!.sunrise!));
+      expect(day.chart.sunsetText).toBe(utcClock(kitchen.sun!.sunset!));
+      expect(day.chart.sunrise!).toBeLessThan(day.chart.sunset!);
+      expect(day.chart.sunrise!).toBeCloseTo(day.chart.day.up[0]![0], 1);
     }
     expect(day.stats).toEqual([
       { label: 'Windows', value: '2' },
@@ -804,5 +814,26 @@ describe('a room\'s doors and windows, its walls all round, and its sun today', 
     expect(hours(d.up)).toBeGreaterThan(hours(d.windows));
     expect(hours(d.up)).toBeLessThan(12.7);
     expect(sunDay([], site, samples).windows).toEqual([]);
+  });
+});
+
+describe('insetPolygon (the plan\'s room tints)', () => {
+  it('moves a square in on every side, either winding', () => {
+    const sq: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    expect(insetPolygon(sq, 1).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))])).toEqual([[1, 1], [9, 1], [9, 9], [1, 9]]);
+    const back = [...sq].reverse();
+    expect(insetPolygon(back, 1).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))])).toEqual([[1, 9], [9, 9], [9, 1], [1, 1]]);
+  });
+  it('keeps an L-shaped room\'s inner corner a wall\'s half in from both legs', () => {
+    const l: [number, number][] = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]];
+    const p = insetPolygon(l, 0.5);
+    expect(p[3]![0]).toBeCloseTo(1.5);
+    expect(p[3]![1]).toBeCloseTo(1.5);
+    expect(p[0]![0]).toBeCloseTo(0.5);
+    expect(p[0]![1]).toBeCloseTo(0.5);
+  });
+  it('leaves a shape with nothing to move as it is', () => {
+    expect(insetPolygon([[0, 0], [1, 1]], 1)).toEqual([[0, 0], [1, 1]]);
+    expect(insetPolygon([[0, 0], [1, 0], [1, 1]], 0)).toEqual([[0, 0], [1, 0], [1, 1]]);
   });
 });

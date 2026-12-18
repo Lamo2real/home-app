@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   approach, azimuthDir, bestAzimuth, MAX_SWING, easeInOut, eventProgress, KEEP_ANGLE, roomAzimuths, visibleShare, fillGlow, FILL_PEAK, PLAN_WALL, roomAzimuth, shotLevel, shotMs, shotTime, TOUR_MS,
-  unfillGlow, wallScale, washAt, FILL_AT, fillStartMs, WASH_HOLD, WASH_END, dollyAmount, dollyAt, DOLLY_BACK, maskStrength,
-  MASK_OUT_MS, MASK_IN_MS, WORDS_IN_MS, roundedRectSdf, maskFade, maskFeather, MASK_OUTSIDE, roomFramePoints, CUT, ROOM_CONTEXT,
+  unfillGlow, wallScale, washAt, blurAt, BLUR_PX, radiusAt, WASH_PEAK, flightFrames, stallSkip, typicalFrame, FILL_AT, fillStartMs, WASH_HOLD, WASH_END, dollyAmount, dollyAt, DOLLY_BACK, maskStrength,
+  MASK_OUT_MS, MASK_IN_MS, WORDS_IN_MS, roundedRectSdf, maskFade, maskFeather, maskAtPoint, insetRects, roomFramePoints, CUT, ROOM_CONTEXT,
   ROOM_PAD, blockOccluders, ownWallCut, polygonCentre, swingGain, SWING_GAIN, SWING_GAIN_SMALL,
 } from '../src/lib/tour-shots';
 import * as THREE from 'three';
@@ -85,17 +85,78 @@ describe('the fill-in, the wash and the swing', () => {
     expect(unfillGlow(1)).toBe(FILL_PEAK);
   });
 
-  it('the wash rises to 0.42 by 30 %, holds for a quarter of the move, and is gone by 80 %, before the fill', () => {
+  it('the wash is light: up to 0.25 by 35 %, held to 55 % round the top speed, and gone by 80 %, before the fill', () => {
     expect(washAt(0)).toBe(0);
-    expect(washAt(0.3)).toBeCloseTo(0.42);
-    expect(washAt(0.5)).toBeCloseTo(0.42);
-    expect(washAt(0.55)).toBeCloseTo(0.42);
-    expect(WASH_HOLD[1] - WASH_HOLD[0]).toBeCloseTo(0.25);
+    expect(WASH_PEAK).toBeLessThanOrEqual(0.25);
+    expect(washAt(0.35)).toBeCloseTo(0.25);
+    expect(washAt(0.5)).toBeCloseTo(0.25);
+    expect(washAt(0.55)).toBeCloseTo(0.25);
+    expect(WASH_HOLD).toEqual([0.35, 0.55]);
     expect(washAt(0.7)).toBeGreaterThan(0);
-    expect(washAt(0.7)).toBeLessThan(0.42);
+    expect(washAt(0.7)).toBeLessThan(0.25);
     expect(washAt(0.8)).toBe(0);
     expect(WASH_END).toBeLessThan(FILL_AT);
     expect(washAt(1)).toBe(0);
+  });
+
+  it('the blur is brief and soft: none at the start and the landing, at most 2.5 px, full only from 35 to 55 %', () => {
+    expect(BLUR_PX).toBeLessThanOrEqual(3);
+    expect(blurAt(0)).toBe(0);
+    expect(blurAt(0.2)).toBe(0);
+    expect(blurAt(0.3)).toBeGreaterThan(0);
+    expect(blurAt(0.3)).toBeLessThan(BLUR_PX);
+    expect(blurAt(0.35)).toBeCloseTo(BLUR_PX);
+    expect(blurAt(0.5)).toBeCloseTo(BLUR_PX);
+    expect(blurAt(0.6)).toBeLessThan(BLUR_PX);
+    expect(blurAt(0.7)).toBe(0);
+    expect(blurAt(1)).toBe(0);
+  });
+
+  it('the flight keyframes follow washAt and blurAt, from 0 to 1, and end clear', () => {
+    const { wash, blur } = flightFrames();
+    expect(wash[0]).toEqual({ offset: 0, opacity: 0 });
+    expect(wash.at(-1)).toEqual({ offset: 1, opacity: 0 });
+    expect(Math.max(...wash.map((f) => f.opacity))).toBeCloseTo(WASH_PEAK);
+    expect(Math.max(...blur.map((f) => f.opacity))).toBeCloseTo(1);
+    expect(blur.filter((f) => f.opacity > 0.99).map((f) => f.offset)).toEqual([0.35, 0.4, 0.45, 0.5, 0.55]);
+    expect(blur.at(-1)!.opacity).toBe(0);
+  });
+
+  it('a stall mid-move is left out of the move\'s clock, so the camera never jumps; ordinary frames count in full', () => {
+    expect(stallSkip(17, 16.7)).toBe(0);
+    expect(stallSkip(45, 16.7)).toBe(0); // under 50 ms
+    expect(stallSkip(109, 8.3)).toBeCloseTo(109 - 8.3);
+    expect(stallSkip(420, 80)).toBe(340);
+    expect(stallSkip(200, 80)).toBe(0); // a slow renderer's ordinary frame (under 3 of them)
+    expect(stallSkip(0, 16)).toBe(0);
+    // The typical frame follows ordinary frames and ignores a stall.
+    // A slow renderer: its own pace soon becomes the typical one; only its first frame or two count as stalls.
+    let t = 16.7, skipped = 0;
+    for (let i = 0; i < 40; i++) { skipped += stallSkip(80, t) > 0 ? 1 : 0; t = typicalFrame(t, 80); }
+    expect(t).toBeCloseTo(80, 0);
+    expect(skipped).toBe(1);
+    // Even at 3 s a frame, only the first is skipped.
+    let slow = 16.7, slowSkipped = 0;
+    for (let i = 0; i < 10; i++) { slowSkipped += stallSkip(3000, slow) > 0 ? 1 : 0; slow = typicalFrame(slow, 3000); }
+    expect(slowSkipped).toBe(1);
+    // After a stall, ordinary frames bring it back.
+    let back = typicalFrame(t, 420);
+    for (let i = 0; i < 40; i++) back = typicalFrame(back, 80);
+    expect(back).toBeCloseTo(80, 0);
+    expect(typicalFrame(0, 30)).toBe(30);
+  });
+
+  it('the push-in is even in log space: the distance halves its way (geometrically) at half time, with no crammed end', () => {
+    expect(radiusAt(32, 8, 0)).toBeCloseTo(32);
+    expect(radiusAt(32, 8, 1)).toBeCloseTo(8);
+    expect(radiusAt(32, 8, 0.5)).toBeCloseTo(16);
+    // At 60 % of the time more than half of the (log) way is gone; the cubic left only 35 % of it then.
+    const share = (t: number) => Math.log(radiusAt(32, 8, t) / 32) / Math.log(8 / 32);
+    expect(share(0.6)).toBeGreaterThan(0.6);
+    expect(share(0.3)).toBeGreaterThan(0.18);
+    // The last 0.6 s of a 2 s flight takes less than half the way.
+    expect(1 - share(0.7)).toBeLessThan(0.25);
+    for (let t = 0.05; t < 1; t += 0.05) expect(radiusAt(32, 8, t)).toBeLessThan(radiusAt(32, 8, t - 0.05));
   });
 
   it('rooms are seen a little from each side in turn', () => {
@@ -190,21 +251,34 @@ describe('the screen mask (docs/TOUR.md "One focus")', () => {
     expect(maskStrength('whole', 3000, 1, 0)).toBe(0);
     expect(maskStrength('room', 10, 0, 1, true)).toBe(1);
   });
-  it('is a rounded rectangle with a wide, soft feather: no straight cut and no corner', () => {
+  it('is a union of rounded boxes, each grown by a soft feather: no straight cut and no corner', () => {
     expect(roundedRectSdf(0, 0, 100, 50, 20)).toBeLessThan(0);
     expect(roundedRectSdf(100, 0, 100, 50, 20)).toBeCloseTo(0);
     expect(roundedRectSdf(110, 0, 100, 50, 20)).toBeCloseTo(10);
     // The corner is round: the box's corner point lies outside the shape.
     expect(roundedRectSdf(100, 50, 100, 50, 20)).toBeCloseTo(20 * Math.SQRT2 - 20);
-    expect(maskFeather(300)).toBe(160);
-    expect(maskFeather(540)).toBe(180);
-    expect(maskFeather(2000)).toBe(200);
-    const f = 180;
-    expect(maskFade(MASK_OUTSIDE * f, f)).toBe(0); // well under the HUD
-    expect(maskFade(-(1 - MASK_OUTSIDE) * f, f)).toBe(1); // well inside the free space
+    expect(maskFeather(300)).toBe(96);
+    expect(maskFeather(540)).toBe(135);
+    expect(maskFeather(2000)).toBe(160);
+    const f = 120;
+    expect(maskFade(0, f)).toBe(0); // on a box's edge
+    expect(maskFade(-30, f)).toBe(0); // inside it
+    expect(maskFade(f, f)).toBe(1); // a feather away
     // Smooth across: every step of 10 px changes it by less than a tenth.
-    for (let d = -f; d < f; d += 10) expect(Math.abs(maskFade(d, f) - maskFade(d + 10, f))).toBeLessThan(0.1);
-    expect(maskFade(1000, f, 0)).toBe(1); // strength 0: nothing fades
+    for (let d = 0; d < f; d += 10) expect(Math.abs(maskFade(d, f) - maskFade(d + 10, f))).toBeLessThan(0.15);
+    expect(maskFade(-1000, f, 0)).toBe(1); // strength 0: nothing fades
+    // The nearest box counts; no boxes, no mask.
+    const boxes = [{ x: 0, y: 0, w: 100, h: 100 }, { x: 400, y: 0, w: 100, h: 100 }];
+    expect(maskAtPoint(50, 50, boxes, f)).toBe(0);
+    expect(maskAtPoint(450, 50, boxes, f)).toBe(0);
+    expect(maskAtPoint(250, 50, boxes, f)).toBe(1);
+    expect(maskAtPoint(250, 50, [], f)).toBe(1);
+    // Without boxes from the UI, the insets as strips along the sides that have one.
+    expect(insetRects(1000, 600, { top: 0, right: 300, bottom: 0, left: 0 })).toHaveLength(1);
+    const strips = insetRects(1000, 600, { top: 90, right: 300, bottom: 120, left: 300 });
+    expect(strips).toHaveLength(4);
+    expect(maskAtPoint(500, 300, strips, f)).toBe(1);
+    expect(maskAtPoint(100, 300, strips, f)).toBe(0);
   });
 });
 

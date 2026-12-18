@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { shareMaterial } from './build';
 import type { TourPart } from './layout-view';
-import { MASK_OUTSIDE, maskFade, roundedRectSdf } from '../lib/tour-shots';
+import { MASK_CORNER, MAX_MASK_RECTS, maskAtPoint, type MaskRect } from '../lib/tour-shots';
 
 /** `--bp`, `--bp-edge` and `--accent` in app.css (docs/TOUR.md "Colour tokens"). */
 export const BP = { fill: '#1e6bff', edge: '#6fb6ff', ring: '#4d9bff' } as const;
@@ -47,57 +47,75 @@ const EDGE_ANGLE = 25;
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false } as const;
 
 /**
- * The tour's screen mask (docs/TOUR.md "Framing"): the blueprint fades out toward the HUD, the card and the controls,
- * so they always sit on clean navy. `rect` is the free space in drawing-buffer pixels (x0, y0, x1, y1, from the bottom
- * left, as gl_FragCoord), `feather` how far inside it the fade starts; `on` 0 turns it off (Home). Uniforms only: moving
- * it compiles nothing.
+ * The tour's screen mask (docs/TOUR.md "Framing"): the blueprint fades out round the HUD, the card and the controls, so
+ * they always sit on clean navy, and runs to the screen's edges everywhere else. `bpMaskRects` are those boxes in
+ * drawing-buffer pixels (x0, y0, x1, y1, from the bottom left, as gl_FragCoord; an unused one lies far off screen),
+ * `feather` how far past them the blueprint comes back; `on` 0 turns it off (Home). Uniforms only: moving it compiles
+ * nothing.
  */
+const FAR = -1e6;
 const mask = {
-  bpMaskRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  bpMaskRects: { value: Array.from({ length: MAX_MASK_RECTS }, () => new THREE.Vector4(FAR, FAR, FAR + 1, FAR + 1)) },
   bpMaskFeather: { value: 1 },
+  /** MASK_CORNER in drawing-buffer pixels. */
+  bpMaskCorner: { value: MASK_CORNER },
   bpMaskOn: { value: 0 },
   /** 0..1: how much of the fade shows (eased in with a room shot's move). */
   bpMaskK: { value: 0 },
 };
+/** The boxes as given (CSS px) and the view's height and pixel ratio, for maskAt. */
+let maskCss: { rects: MaskRect[]; h: number; pr: number } = { rects: [], h: 0, pr: 1 };
 
 /** How much the mask fades the blueprint, 0 (not at all) to 1; uniforms only. */
 export function setBlueprintMaskStrength(k: number) {
   mask.bpMaskK.value = Math.max(0, Math.min(1, k));
 }
 
-/** Sets the mask to the free space (CSS px insets of a w × h canvas at pixel ratio `pr`), or turns it off (null). */
-export function setBlueprintMask(m: { w: number; h: number; pr: number; left: number; right: number; top: number; bottom: number; feather: number } | null) {
-  if (!m || !(m.w > 0) || !(m.h > 0)) { mask.bpMaskOn.value = 0; mask.bpMaskK.value = 0; return; }
+/**
+ * Sets the mask to the boxes the blueprint fades from (CSS px of a w × h canvas at pixel ratio `pr`; at most
+ * MAX_MASK_RECTS), or turns it off (null).
+ */
+export function setBlueprintMask(m: { w: number; h: number; pr: number; rects: readonly MaskRect[]; feather: number } | null) {
+  if (!m || !(m.w > 0) || !(m.h > 0)) { mask.bpMaskOn.value = 0; mask.bpMaskK.value = 0; maskCss = { rects: [], h: 0, pr: 1 }; return; }
   const k = m.pr > 0 ? m.pr : 1;
-  mask.bpMaskRect.value.set(m.left * k, m.bottom * k, (m.w - m.right) * k, (m.h - m.top) * k);
+  const rects = m.rects.filter((r) => [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0).slice(0, MAX_MASK_RECTS);
+  mask.bpMaskRects.value.forEach((v, i) => {
+    const r = rects[i];
+    if (!r) v.set(FAR, FAR, FAR + 1, FAR + 1);
+    else v.set(r.x * k, (m.h - r.y - r.h) * k, (r.x + r.w) * k, (m.h - r.y) * k);
+  });
   mask.bpMaskFeather.value = Math.max(1, m.feather * k);
+  mask.bpMaskCorner.value = MASK_CORNER * k;
   mask.bpMaskOn.value = 1;
+  maskCss = { rects, h: m.h, pr: k };
 }
 
-/** The mask's strength at a drawing-buffer pixel (tests; the shader does the same, lib/tour-shots.ts maskFade). */
+/** The mask's strength at a drawing-buffer pixel (tests; the shader does the same, lib/tour-shots.ts maskAtPoint). */
 export function maskAt(x: number, y: number): number {
   if (!mask.bpMaskOn.value) return 1;
-  const r = mask.bpMaskRect.value, f = mask.bpMaskFeather.value;
-  const hw = Math.max(0, (r.z - r.x) / 2), hh = Math.max(0, (r.w - r.y) / 2);
-  const d = roundedRectSdf(x - (r.x + r.z) / 2, y - (r.y + r.w) / 2, hw, hh, f);
-  return maskFade(d, f, mask.bpMaskK.value);
+  const k = maskCss.pr;
+  return maskAtPoint(x / k, maskCss.h - y / k, maskCss.rects, mask.bpMaskFeather.value / k, mask.bpMaskK.value);
 }
 
 /**
- * The fade toward the HUD, the card and the controls: a rounded rectangle (corner radius = the feather) round the free
- * space, smoothstep across the feather, MASK_OUTSIDE of it past the edge. No straight cut shows.
+ * The fade round the HUD, the card and the controls: the nearest box's distance (each a rounded rectangle, corner
+ * MASK_CORNER), smoothstep from 0 on its edge to full a feather away. No straight cut shows, and no blob.
  */
 function maskShader(shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, mask);
   shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', 'uniform vec4 bpMaskRect;\nuniform float bpMaskFeather;\nuniform float bpMaskOn;\nuniform float bpMaskK;\nvoid main() {')
+    .replace('void main() {', `uniform vec4 bpMaskRects[${MAX_MASK_RECTS}];\nuniform float bpMaskFeather;\nuniform float bpMaskCorner;\nuniform float bpMaskOn;\nuniform float bpMaskK;\nvoid main() {`)
     .replace('#include <opaque_fragment>', `#include <opaque_fragment>
   if (bpMaskOn > 0.5 && bpMaskK > 0.0) {
-    vec2 hs = max(vec2(0.0), (bpMaskRect.zw - bpMaskRect.xy) * 0.5);
-    float rr = min(bpMaskFeather, min(hs.x, hs.y));
-    vec2 q = abs(gl_FragCoord.xy - (bpMaskRect.xy + bpMaskRect.zw) * 0.5) - hs + rr;
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
-    float t = smoothstep(0.0, 1.0, clamp((${MASK_OUTSIDE.toFixed(3)} * bpMaskFeather - d) / bpMaskFeather, 0.0, 1.0));
+    float d = 1e9;
+    for (int i = 0; i < ${MAX_MASK_RECTS}; i++) {
+      vec4 r = bpMaskRects[i];
+      vec2 hs = max(vec2(0.0), (r.zw - r.xy) * 0.5);
+      float rr = min(bpMaskCorner, min(hs.x, hs.y));
+      vec2 q = abs(gl_FragCoord.xy - (r.xy + r.zw) * 0.5) - hs + rr;
+      d = min(d, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr);
+    }
+    float t = smoothstep(0.0, 1.0, clamp(d / bpMaskFeather, 0.0, 1.0));
     gl_FragColor.a *= 1.0 - bpMaskK * (1.0 - t);
   }`);
 }
@@ -156,7 +174,7 @@ export function setBlueprintStrength(fill: number, edge: number, floor = fill) {
 /** How strong furniture and lamps are against the walls' fill: PLAN_FURNITURE on the flat plan, 1 once the walls are up. */
 let furnitureK = 1;
 /** On the flat plan furniture draws at this share of the fill, so the rooms read as flat fills with crisp edges. */
-export const PLAN_FURNITURE = 0.4;
+export const PLAN_FURNITURE = 0.25;
 /** Sets furniture's share of the fill (0..1); opacity only. */
 export function setFurnitureStrength(k: number) {
   furnitureK = Math.max(0, Math.min(1, k));

@@ -868,6 +868,8 @@ type TourShot =
   | { kind: 'whole' };                        // fly out (2.4 s), the rest fills in (0.8 s), the ring shows
 house.tour.start(insets: { top: number; right: number; bottom: number; left: number; planLeft?: number }): void;
 // CSS px the HUD and card cover; planLeft (optional): a smaller left inset for the plan shot only
+house.tour.setMask(rects: { x: number; y: number; w: number; h: number }[] | null): void;
+// the boxes (CSS px from the canvas's top left, at most 6) the blueprint fades from on a room shot; null: the insets
 house.tour.show(shot: TourShot, opts?: { instant?: boolean }): void;
 house.tour.end(): void;                       // back to the camera, view and look from before start()
 readonly house.tour.running: boolean;
@@ -876,7 +878,8 @@ house.tour.viewOf(shot): { pos, target } | null;  // where a shot's camera lands
 house.on('tour', ({ shot, phase: 'moving' | 'filling' | 'still', progress }) => {});
 // every frame of a move or a fill, once when still; progress 0..1, eased while moving, linear while filling, 1 when still
 house.on('anchors', …)  // while the tour runs, also 'tour:nw' | 'tour:ne' | 'tour:se' | 'tour:sw': the corners of the
-                        // home's box on the plan (lib/tour.ts homeBox) at floor level, for the dimension lines
+                        // home's box on the plan (lib/tour.ts homeBox) at floor level, for the dimension lines;
+                        // an anchor that does not project to a finite point is { x: 0, y: 0, visible: false }
 ```
 
 Rules: while the tour runs the orbit controls are off and taps on the canvas do nothing, the building is hidden,

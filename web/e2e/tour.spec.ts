@@ -11,6 +11,18 @@ import type { HomeLayout, HomeState } from '../../shared/contract';
 import { tourFacts } from '../src/lib/tour';
 import { stepView } from '../src/lib/tour-play';
 
+// No console errors anywhere in the tour (an SVG attribute fed NaN logs one per element).
+const errors = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const list: string[] = [];
+  errors.set(page, list);
+  page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()); });
+  page.on('pageerror', (e) => list.push(String(e)));
+});
+test.afterEach(({ page }) => {
+  expect(errors.get(page) ?? []).toEqual([]);
+});
+
 const tourButton = (page: Page) => page.getByRole('button', { name: 'Take a tour of your home' });
 const hud = (page: Page) => page.locator('.tour-hud');
 const counter = (page: Page) => page.locator('.tour-counter');

@@ -197,7 +197,7 @@ describe('layout', () => {
   });
   it("the phone's dock fits the card or the two-column legend", () => {
     expect(dockHeight(1)).toBe(DOCK_CARD_H);
-    expect(dockHeight(7)).toBe(2 * 12 + 24 + 8 + 4 * 48);
+    expect(dockHeight(7)).toBe(2 * 6 + 4 * 48);
   });
 });
 

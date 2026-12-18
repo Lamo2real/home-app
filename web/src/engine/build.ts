@@ -70,6 +70,40 @@ export const M = {
   shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
 };
 
+/**
+ * A tile floor's pattern: 30 cm squares with a thin grey grout line and a faint step in tone from tile to tile, so a
+ * tiled floor (a bathroom, a kitchen) reads as tiles and not as one flat colour. Made from numbers: no image file.
+ * Floor UVs are plan metres (ExtrudeGeometry's caps), so `repeat` is tiles per metre.
+ */
+export const TILE_M = 0.3;
+function tileTexture(): THREE.DataTexture {
+  const N = 64, tiles = 2, grout = 2;
+  const data = new Uint8Array(N * N * 4);
+  const cell = N / tiles;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const gx = x % cell, gy = y % cell;
+      const line = gx < grout || gy < grout;
+      // Each of the 2 × 2 tiles a little lighter or darker (a checker of ±4 %).
+      const tone = ((Math.floor(x / cell) + Math.floor(y / cell)) % 2 === 0 ? 1 : 0.96);
+      const v = Math.round(255 * (line ? 0.7 : tone));
+      const i = (y * N + x) * 4;
+      data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / (tiles * TILE_M), 1 / (tiles * TILE_M));
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+M.tile.map = tileTexture();
+
 const FLOOR: Record<NonNullable<LayoutRoom['floor']>, THREE.Material> = {
   wood: M.wood, tile: M.tile, carpet: M.carpet, stone: M.stone,
 };

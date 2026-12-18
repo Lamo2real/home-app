@@ -90,6 +90,30 @@ export function shotTime(kind: TourShot['kind'], elapsed: number, instant = fals
   return { phase: 'filling', move, fill: clamp01((t - at) / TOUR_MS.fill), unfill };
 }
 
+/** A frame longer than this many typical frames (and 50 ms) is a stall: the move's clock skips it (stallSkip). */
+export const STALL_RATIO = 3;
+
+/**
+ * How much of a frame's time the move's clock leaves out, ms: on a stall (a frame over STALL_RATIO typical ones, the
+ * renderer busy with something), all but one typical frame, so the camera goes on from where it was and never jumps;
+ * otherwise nothing. `typical`: the move's frame time so far (typicalFrame).
+ */
+export function stallSkip(dt: number, typical: number): number {
+  if (!(dt > 0) || !(typical > 0)) return 0;
+  return dt > Math.max(50, STALL_RATIO * typical) ? dt - typical : 0;
+}
+
+/**
+ * The typical frame time after one more frame of `dt` ms: a running mean, a fifth of the new frame and half of a
+ * stall, so a slow renderer's own pace (CI's software GL takes up to 3 s a frame) is its typical one from its second
+ * frame on, and ordinary frames bring it back down after a stall.
+ */
+export function typicalFrame(typical: number, dt: number): number {
+  if (!(dt > 0)) return typical;
+  if (!(typical > 0)) return dt;
+  return typical + (dt - typical) * (stallSkip(dt, typical) > 0 ? 0.5 : 0.2);
+}
+
 /** Cubic ease in and out: camera moves and the wall rise. */
 export const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -131,16 +155,19 @@ export const FILL_PEAK = 0.35;
 export const fillGlow = (fill: number): number => FILL_PEAK * (1 - easeOutCubic(clamp01(fill)));
 export const unfillGlow = (unfill: number): number => FILL_PEAK * clamp01(unfill);
 
-/** The wash's strength at its peak, and the part of the flight it holds there (docs/TOUR.md "Motion"). */
-export const WASH_PEAK = 0.42;
-export const WASH_HOLD: readonly [number, number] = [0.3, 0.55];
+/**
+ * The wash's strength at its peak, and the part of the flight it holds there (docs/TOUR.md "Motion"): light, only round
+ * the camera's top speed (an ease-in-out move is fastest at its middle), so the move itself stays easy to follow.
+ */
+export const WASH_PEAK = 0.25;
+export const WASH_HOLD: readonly [number, number] = [0.35, 0.55];
 /** The wash is gone by this part of the flight, just before the room starts to fill (FILL_AT). */
 export const WASH_END = 0.8;
 
 /**
- * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to WASH_PEAK by 30 %, holds it for a
- * quarter of the move (to 55 %), gone by 80 %, with an ease-out on each side. `move` is linear time 0..1. The engine does not
- * draw it; the tour UI does, in CSS (the keyframes "tour-wash" in app.css follow these numbers).
+ * The blue wash over the view during a flight (docs/TOUR.md "Motion"): rises to WASH_PEAK by 35 %, holds it to 55 %,
+ * gone by 80 %, with an ease-out on each side. `move` is linear time 0..1. The engine does not draw it; the tour UI does,
+ * in CSS (the keyframes "tour-wash" in app.css follow these numbers).
  */
 export function washAt(move: number): number {
   const t = clamp01(move);
@@ -150,6 +177,53 @@ export function washAt(move: number): number {
   if (t <= b) return WASH_PEAK;
   if (t >= WASH_END) return 0;
   return WASH_PEAK * (1 - out((t - b) / (WASH_END - b)));
+}
+
+/** The soft blur's most, px (high quality only), and where it starts, is full, and is gone, as parts of the flight. */
+export const BLUR_PX = 2.5;
+export const BLUR_AT: readonly [number, number, number, number] = [0.2, 0.35, 0.55, 0.7];
+
+/**
+ * The soft blur during a flight, px (the keyframes "tour-soft" in app.css follow these numbers): none for the first
+ * fifth, up to BLUR_PX at 35 %, held to 55 % (round the top speed), gone by 70 %. The start and the landing are sharp.
+ */
+export function blurAt(move: number): number {
+  const t = clamp01(move);
+  const [a, b, c, d] = BLUR_AT;
+  const smooth = (k: number) => k * k * (3 - 2 * k);
+  if (t <= a || t >= d) return 0;
+  if (t < b) return BLUR_PX * smooth((t - a) / (b - a));
+  if (t <= c) return BLUR_PX;
+  return BLUR_PX * (1 - smooth((t - c) / (d - c)));
+}
+
+/**
+ * The wash and the blur as Web Animations keyframes (the tour UI plays them on layers that stay on screen, so a flight
+ * mounts nothing): opacity of the wash layer (washAt) and of the blur layer (blurAt over BLUR_PX), every 5 %.
+ */
+export function flightFrames(): { wash: { offset: number; opacity: number }[]; blur: { offset: number; opacity: number }[] } {
+  const wash: { offset: number; opacity: number }[] = [];
+  const blur: { offset: number; opacity: number }[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    wash.push({ offset: t, opacity: Number(washAt(t).toFixed(4)) });
+    blur.push({ offset: t, opacity: Number((blurAt(t) / BLUR_PX).toFixed(4)) });
+  }
+  return { wash, blur };
+}
+
+/**
+ * How far the camera has gone in distance at `t` (0..1, linear time) of a flight in or out: a sine ease in and out,
+ * gentler than the cubic the target and angles use, so the home grows (or shrinks) evenly and the arrival is not
+ * crammed into the last moments. Used in log space (distance = d0 · (d1 / d0)^k), where equal steps look equal.
+ */
+export const radiusEase = (t: number): number => (1 - Math.cos(Math.PI * clamp01(t))) / 2;
+
+/** The camera's distance at `t` (linear time) of a flight from `r0` to `r1`: even in log space (radiusEase). */
+export function radiusAt(r0: number, r1: number, t: number): number {
+  const k = radiusEase(t);
+  if (!(r0 > 0) || !(r1 > 0)) return r0 + (r1 - r0) * k;
+  return r0 * Math.pow(r1 / r0, k);
 }
 
 // ---------- the flight: a dolly, and the screen mask (docs/TOUR.md "Motion") ----------
@@ -210,19 +284,53 @@ export function roundedRectSdf(x: number, y: number, hw: number, hh: number, r: 
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
 }
 
-/** The mask's feather, px: wide (at least 160, at most 200, a third of the free space's short side between). */
-export const maskFeather = (freeShort: number): number => Math.max(160, Math.min(200, (Number.isFinite(freeShort) ? freeShort : 0) / 3));
-/** The share of the feather that lies past the free space's edge, under the HUD and the card (the rest is inside). */
-export const MASK_OUTSIDE = 0.35;
+/** A box on screen the blueprint fades away from (the HUD, the card, the controls), CSS px from the top left. */
+export type MaskRect = { x: number; y: number; w: number; h: number };
+/** At most this many boxes in the mask (the shader's array). */
+export const MAX_MASK_RECTS = 6;
+/** Each box's corner radius in the mask, px: the fade round it is round, never a straight cut at a corner. */
+export const MASK_CORNER = 24;
+
+/** The mask's feather, px: how far past a box the blueprint takes to come back (a quarter of the free space's short side, 96 to 160). */
+export const maskFeather = (freeShort: number): number => Math.max(96, Math.min(160, (Number.isFinite(freeShort) ? freeShort : 0) / 4));
 
 /**
- * The mask at a point, 0 (blueprint gone) to 1 (full): smoothstep across the feather, centred a little inside the
- * rounded edge of the free space. `d` is roundedRectSdf of the free space (corner radius = the feather).
+ * The boxes to fade from when the UI has sent none: the insets as strips along the edges of a `w` × `h` view (only the
+ * sides that have one).
+ */
+export function insetRects(w: number, h: number, i: { top: number; right: number; bottom: number; left: number }): MaskRect[] {
+  const n = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0);
+  const out: MaskRect[] = [];
+  if (n(i.left)) out.push({ x: -MASK_CORNER, y: -MASK_CORNER, w: n(i.left) + MASK_CORNER, h: h + 2 * MASK_CORNER });
+  if (n(i.right)) out.push({ x: w - n(i.right), y: -MASK_CORNER, w: n(i.right) + MASK_CORNER, h: h + 2 * MASK_CORNER });
+  if (n(i.top)) out.push({ x: -MASK_CORNER, y: -MASK_CORNER, w: w + 2 * MASK_CORNER, h: n(i.top) + MASK_CORNER });
+  if (n(i.bottom)) out.push({ x: -MASK_CORNER, y: h - n(i.bottom), w: w + 2 * MASK_CORNER, h: n(i.bottom) + MASK_CORNER });
+  return out;
+}
+
+/** Distance from a point to a box (rounded by MASK_CORNER), px: negative inside, 0 on its edge. */
+export const rectSdf = (x: number, y: number, r: MaskRect, corner = MASK_CORNER): number =>
+  roundedRectSdf(x - (r.x + r.w / 2), y - (r.y + r.h / 2), Math.max(0, r.w / 2), Math.max(0, r.h / 2), corner);
+
+/**
+ * The mask for a distance `d` from the nearest box, 0 (blueprint gone) to 1 (full): 0 on and inside the box,
+ * smoothstep back to full over the feather. `k` how much of it shows (0: none).
  */
 export function maskFade(d: number, feather: number, k = 1): number {
-  const f = Math.max(1, feather);
-  const t = clamp01((MASK_OUTSIDE * f - d) / f);
+  const t = clamp01(d / Math.max(1, feather));
   return 1 - clamp01(k) * (1 - t * t * (3 - 2 * t));
+}
+
+/**
+ * The mask at a point (CSS px from the top left): a union of the boxes, each grown by the feather, so the blueprint
+ * fades only round the HUD, the card and the controls, and runs to the screen's edges everywhere else (no blob round
+ * the room). No boxes: 1.
+ */
+export function maskAtPoint(x: number, y: number, rects: readonly MaskRect[], feather: number, k = 1): number {
+  if (!rects.length) return 1;
+  let d = Infinity;
+  for (const r of rects) d = Math.min(d, rectSdf(x, y, r));
+  return maskFade(d, feather, k);
 }
 
 // ---------- framing a room (docs/TOUR.md "Framing") ----------

@@ -16,7 +16,7 @@ import { homeBox, labelPoint, roomWalls, tourRooms, WALL_REACH } from '../lib/to
 import {
   easeInOut as tourEase, azimuthDir, bestAzimuth, blockOccluders, CUT, dollyAmount, dollyAt, eventProgress, fillGlow, maskFeather,
   maskStrength, ownWallCut, polygonCentre, ROOM_CONTEXT, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
-  swingGain, unfillGlow, visibleShare, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
+  swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import {
@@ -24,7 +24,7 @@ import {
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
 } from './blueprint';
 import { BuildingView } from './building';
-import { BASE_FOV, boxCorners, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WindowViewLayer } from './window-views';
@@ -32,7 +32,7 @@ import { WindowViewLayer } from './window-views';
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
 export type { GroundPhoto } from '../lib/aerial';
-export type { TourEvent, TourInsets, TourPhase, TourShot } from '../lib/tour-shots';
+export type { MaskRect, TourEvent, TourInsets, TourPhase, TourShot } from '../lib/tour-shots';
 
 export type Quality = 'high' | 'low';
 /** The whole building around the home, or the home itself (docs/BUILDING.md). */
@@ -80,6 +80,11 @@ export type TourControl = {
    * while it runs, it only takes new insets and frames the shot again.
    */
   start(insets: TourInsets): void;
+  /**
+   * The boxes on screen (CSS px from the canvas's top left) the blueprint fades away from: the HUD, the card, the
+   * controls. Uniforms only; null goes back to the insets. At most MAX_MASK_RECTS.
+   */
+  setMask(rects: readonly MaskRect[] | null): void;
   /** Moves to a shot (instant: one frame; so is every shot when Reduce motion is on). Nothing before start(). */
   show(shot: TourShot, opts?: { instant?: boolean }): void;
   /** Back to the camera, view and look from before start(), and to a room focusRoom named meanwhile. */
@@ -214,6 +219,8 @@ const PLAN_POLAR = 0.002;
  *  walls hide less of its floor. */
 const ROOM_POLAR = 0.76;
 const SMALL_ROOM_POLAR = 0.5;
+/** Furniture taller than this, metres, makes a room's shot look down from higher up (SMALL_ROOM_POLAR). */
+const TALL_FURNITURE_M = 1.5;
 /** Plan shot: px kept free round the plan for its dimension lines and their labels (Tour.tsx PlanMarks). */
 const PLAN_DIM_PX = 16;
 /** Plan shot: furniture smaller than this on the floor is left off the flat plan, so the room fills read clean, m². */
@@ -223,6 +230,10 @@ export const PLAN_SMALL_M2 = 0.5;
 const PLAN_DIM_REACH = 52;
 /** Space kept clear between the framed home and the tour's HUD and card, px. */
 const TOUR_MARGIN = 24;
+/** TourRun.t0 before a move's first frame (tourFrame): that frame draws the start, the clock starts after it. */
+const WARM_FRAME = -2;
+/** The corner of the canvas the tour's looks are drawn into once at start (compileTour), px (drawing buffer). */
+const PREWARM_PX = [192, 128] as const;
 /** `--bg` in app.css: the tour's background. */
 const TOUR_BG = '#05080f';
 /**
@@ -1160,6 +1171,8 @@ export async function createHouse(
       v3.copy(p).project(camera);
       const x = (v3.x * 0.5 + 0.5) * w;
       const y = (-v3.y * 0.5 + 0.5) * h;
+      // A camera framed before the canvas had a size projects to NaN: such an anchor is not drawn (no NaN reaches an SVG).
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 0, y: 0, visible: false };
       return { x, y, visible: v3.z < 1 && x > -20 && y > -20 && x < w + 20 && y < h + 20 };
     };
     for (const [id, v] of views) out[id] = project(v.source);
@@ -1468,6 +1481,8 @@ export async function createHouse(
 
   type TourRun = {
     insets: TourInsets;
+    /** The boxes the blueprint fades from (TourControl.setMask), CSS px; null: the insets as strips. */
+    rects: MaskRect[] | null;
     saved: { pos: THREE.Vector3; target: THREE.Vector3; fade: number; controls: boolean; ground: boolean; fov: number };
     /** focusRoom while the tour runs: where the camera goes when it ends (left out: nowhere new). */
     back?: string | null;
@@ -1480,6 +1495,8 @@ export async function createHouse(
     sky?: () => void;
     shot: TourShot | null;
     t0: number;
+    /** The tour's typical frame time so far, ms (lib/tour-shots.ts typicalFrame). */
+    typical: number;
     instant: boolean;
     settled: boolean;
     cam: { s0: THREE.Spherical; s1: THREE.Spherical; t0v: THREE.Vector3; t1v: THREE.Vector3 } | null;
@@ -1649,24 +1666,57 @@ export async function createHouse(
     const ins = tourFitInsets();
     if (!w || !h) return;
     camera.setViewOffset(w, h, (ins.r - ins.l) / 2, (ins.b - ins.t) / 2, w, h);
-    // The blueprint fades out toward the HUD, the card and the controls, so they sit on clean navy.
-    const i = tourRun?.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    applyTourMask();
+  }
+
+  /**
+   * The blueprint fades out round the HUD, the card and the controls (the boxes the UI sent with setMask, or the insets
+   * as strips), so they sit on clean navy; everywhere else it runs to the screen's edges.
+   */
+  function applyTourMask() {
+    const { w, h } = canvasSize();
+    if (!w || !h || !tourRun) return;
+    const i = tourRun.insets;
     const n = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0);
     const free = Math.min(w - n(i.left) - n(i.right), h - n(i.top) - n(i.bottom));
-    const feather = maskFeather(free);
-    setBlueprintMask({ w, h, pr: renderer.getPixelRatio(), left: n(i.left), right: n(i.right), top: n(i.top), bottom: n(i.bottom), feather });
+    const rects = tourRun.rects ?? insetRects(w, h, i);
+    setBlueprintMask({ w, h, pr: renderer.getPixelRatio(), rects, feather: maskFeather(free) });
+  }
+
+  function tourSetMask(rects: readonly MaskRect[] | null) {
+    const r = tourRun;
+    if (!r || disposed) return;
+    const next = rects ? rects.map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h })) : null;
+    const key = (v: MaskRect[] | null) => (v ? v.map((x) => [x.x, x.y, x.w, x.h].map(Math.round).join(',')).join(';') : '');
+    if (key(next) === key(r.rects)) return;
+    r.rects = next;
+    applyTourMask();
+    // Seen only where the mask shows: a still view draws the one frame it needs, a moving one picks it up anyway.
+    if (r.mask > 0 && r.settled) requestRender();
   }
 
   /** A view round `center` from these angles, as close as it can be with every point inside the free space. */
   function tourFit(
     center: THREE.Vector3, polar: number, azimuth: number, span: number, pts: THREE.Vector3[], pad: Partial<FitInsets> = {},
+    centre = false,
   ): CameraView {
     const { w, h } = canvasSize();
     const i0 = tourFitInsets();
     const ins = { l: i0.l + (pad.l ?? 0), r: i0.r + (pad.r ?? 0), t: i0.t + (pad.t ?? 0), b: i0.b + (pad.b ?? 0) };
-    const first = viewFor(camera.aspect, center, span, polar, azimuth).pos.distanceTo(center);
-    const roomy = w - ins.l - ins.r >= 40 && h - ins.t - ins.b >= 40;
-    const dist = roomy ? fitDistance(camera, w, h, center, polar, azimuth, first * 0.3, pts, ins) : first;
+    // Before the canvas has a size (the stage is still going fullscreen) the aspect is NaN: frame for a square, and the
+    // first resize frames the shot again (reframeTour).
+    const aspect = Number.isFinite(camera.aspect) && camera.aspect > 0 ? camera.aspect : 1;
+    let first = viewFor(aspect, center, span, polar, azimuth).pos.distanceTo(center);
+    if (!Number.isFinite(first) || first <= 0) first = Math.max(1, span) * 2;
+    const roomy = w > 0 && h > 0 && w - ins.l - ins.r >= 40 && h - ins.t - ins.b >= 40;
+    const fit = roomy ? fitDistance(camera, w, h, center, polar, azimuth, first * 0.3, pts, ins) : first;
+    let dist = Number.isFinite(fit) && fit > 0 ? fit : first;
+    // A room: what is seen (floor and wall tops) sits in the middle of the free space, not its floor's middle.
+    if (centre && roomy) {
+      const c = centreOn(camera, w, h, center, polar, azimuth, dist, pts, ins);
+      const d2 = fitDistance(camera, w, h, c, polar, azimuth, first * 0.3, pts, ins);
+      if (Number.isFinite(d2) && d2 > 0 && Number.isFinite(c.x) && Number.isFinite(c.z)) { center = c; dist = d2; }
+    }
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
   }
 
@@ -1743,7 +1793,10 @@ export async function createHouse(
       let area2 = 0;
       poly.forEach(([x, z], k) => { const [x2, z2] = poly[(k + 1) % poly.length]!; area2 += x * z2 - x2 * z; });
       const area = Math.abs(area2) / 2;
-      const polar = area < SMALL_ROOM_M2 ? SMALL_ROOM_POLAR : ROOM_POLAR;
+      // A small room, or one with tall furniture (cupboards, shelves over TALL_FURNITURE_M), is seen from higher up, so
+      // its floor shows past them.
+      const tall = roomBlocks(shot.roomId).some((f) => f.h > TALL_FURNITURE_M);
+      const polar = area < SMALL_ROOM_M2 || tall ? SMALL_ROOM_POLAR : ROOM_POLAR;
       // From the angle that sees most of its floor past its own walls (and the cut ones) and its furniture, and no more
       // than a short turn from where the camera is (docs/TOUR.md "01 … R, one room"). Picked once per shot, so the
       // framing holds still.
@@ -1763,7 +1816,7 @@ export async function createHouse(
       const pts = roomFramePoints(poly, top, azimuth, docked ? ROOM_CONTEXT.docked : ROOM_CONTEXT.wide, [b.min.x, b.min.z, b.max.x, b.max.z])
         .map(([x, y, z]) => new THREE.Vector3(x, y, z));
       const p = docked ? ROOM_PAD.docked : ROOM_PAD.wide;
-      return tourFit(new THREE.Vector3(box.x, 0, box.z), polar, azimuth, box.span + 0.6, pts, { l: p, r: p, t: p, b: p });
+      return tourFit(new THREE.Vector3(box.x, 0, box.z), polar, azimuth, box.span + 0.6, pts, { l: p, r: p, t: p, b: p }, true);
     }
     // The walls risen and the whole home: framed on the home's box, floor to wall tops, nothing round it.
     // Its footprint and the wall tops over it, the corner nearest the camera at the dollhouse cut's height: no air round
@@ -1771,6 +1824,15 @@ export async function createHouse(
     const { polar, azimuth } = tourAngles();
     const foot: [number, number][] = [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]];
     const pts = roomFramePoints(foot, b.max.y, azimuth, 0).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    // On a phone the whole home's ring is framed too (its bright part, 90 % of its radius), so the card never cuts it
+    // and the home keeps its margins at the screen's sides.
+    if (shot.kind === 'whole' && tourDocked()) {
+      const rr = (Math.hypot(size.x, size.z) / 2 + 0.6) * 0.9;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        pts.push(new THREE.Vector3(center.x + Math.cos(a) * rr, 0, center.z + Math.sin(a) * rr));
+      }
+    }
     const span = Math.hypot(size.x, size.z) * 0.8;
     // The risen walls are still the plan's step: its short HUD words leave the HUD column's right part free, so the
     // home may come up to `planLeft`, as the flat plan does. Slide it left by half of that and fit again.
@@ -1918,8 +1980,15 @@ export async function createHouse(
     // The first frame after a pause counts as one ordinary frame, so the cut never jumps. Up to 250 ms a frame counts in
     // full (the cut's ease is exponential, so a long step is still smooth): a slow renderer settles in a few frames,
     // not in a dozen (CI's software GL takes 1 to 3 s a frame on a big screen).
-    const dt = r.last ? Math.min(250, Math.max(0, now - r.last)) : 16;
+    const raw = r.last ? Math.max(0, now - r.last) : 0;
+    const dt = r.last ? Math.min(250, raw) : 16;
     r.last = now;
+    // A stall mid-move (the renderer busy, a slow software renderer's first frame of a fill) does not jump the camera:
+    // the move's clock leaves it out and goes on from where it was (lib/tour-shots.ts stallSkip).
+    if (r.shot && !r.settled && r.t0 >= 0 && raw > 0) {
+      r.t0 += stallSkip(raw, r.typical);
+      r.typical = typicalFrame(r.typical, raw);
+    }
     const shot = r.shot;
     if (!shot || r.settled) {
       const easing = applyLevel(r, dt);
@@ -1927,7 +1996,13 @@ export async function createHouse(
       if (easing) anchorsDirty = true;
       return easing;
     }
-    const st = shotTime(shot.kind, now - r.t0, r.instant);
+    // The first frame of a move draws where it starts (the look swaps of tourShow land on a camera that has not moved
+    // yet); the move's clock starts on the frame after, so a slow first frame never shows as a jump.
+    const warm = r.t0 === WARM_FRAME;
+    if (warm) r.t0 = -1;
+    else if (r.t0 < 0) r.t0 = now - Math.min(dt, 17);
+    const elapsed = r.t0 < 0 ? 0 : now - r.t0;
+    const st = shotTime(shot.kind, elapsed, r.instant);
     if (st.phase === 'still') {
       settleShot(r);
       emitTour(r, 'still', 1);
@@ -1943,7 +2018,13 @@ export async function createHouse(
         orbitAt.phi = d.phi;
         orbitAt.theta = r.cam.s0.theta + Math.atan2(Math.sin(r.cam.s1.theta - r.cam.s0.theta), Math.cos(r.cam.s1.theta - r.cam.s0.theta)) * e;
         camera.position.setFromSpherical(orbitAt).add(controls.target);
-      } else orbitTo(r.cam.s0, r.cam.s1, e);
+      } else {
+        // The target and the angles ease in and out; the distance goes evenly in log space (radiusAt), so the push-in
+        // to the first room (or the fly-out) is a steady glide and not crammed into the last moments.
+        orbitTo(r.cam.s0, r.cam.s1, e);
+        orbitAt.radius = radiusAt(r.cam.s0.radius, r.cam.s1.radius, st.move);
+        camera.position.setFromSpherical(orbitAt).add(controls.target);
+      }
     }
     camera.lookAt(controls.target);
     r.level = r.level0 + (r.level1 - r.level0) * e;
@@ -1970,7 +2051,7 @@ export async function createHouse(
     const re = r.ring1 > r.ring0 ? Math.max(0, (e - 0.5) / 0.5) : Math.min(1, e / 0.5);
     setRing(r.ring0 + (r.ring1 - r.ring0) * re);
     setFocus(r, e);
-    setMask(r, maskStrength(shot.kind, now - r.t0, r.mask0, r.mask1));
+    setMask(r, maskStrength(shot.kind, elapsed, r.mask0, r.mask1));
     anchorsDirty = true;
     emitTour(r, st.phase, eventProgress(st));
     return true;
@@ -1989,7 +2070,10 @@ export async function createHouse(
     // The room's angle as picked from where the camera is now: kept for every reframe of this shot.
     r.azimuth = shot.kind === 'room' ? new THREE.Spherical().setFromVector3(v.pos.clone().sub(v.target)).theta : null;
     r.instant = !!o?.instant || reducedMotion();
-    r.t0 = performance.now();
+    // The move's clock starts after its first drawn frame (tourFrame), not here: the work done between the ask and that
+    // frame (the screen changing round it, the look swaps) never shows as a jump at the start of the move.
+    r.t0 = WARM_FRAME;
+    r.typical = r.typical > 0 ? r.typical : 16.7;
     r.last = 0;
     r.settled = false;
     r.phase = null;
@@ -2048,12 +2132,12 @@ export async function createHouse(
     fadeTween = null;
     const outline = model.outlineObject;
     tourRun = {
-      insets: { ...insets },
+      insets: { ...insets }, rects: null,
       saved: {
         pos: camera.position.clone(), target: controls.target.clone(), fade, controls: controls.enabled,
         ground: ground.visible, fov: camera.fov,
       },
-      shot: null, t0: 0, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
+      shot: null, t0: 0, typical: 16.7, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
       real: 'all', realWalls: null, azimuth: null, roomCut: new Map(), roomCentre: [0, 0], mask0: 0, mask1: 0, mask: 0, dolly: 0, filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
       focus0: [1, 1, 1, 0], focus1: [1, 1, 1, 0], focus: [1, 1, 1, 0],
       cut: new WeakMap(), lampsShown: true, last: 0, phase: null, warming: false, pending: null,
@@ -2133,8 +2217,11 @@ export async function createHouse(
     // before the lamps' state has come in (straight to /tour) they are all hidden, and their shader would be built in
     // the middle of the first room's fill. So they are drawn too, in black (they add nothing), then put back.
     const glowsWere: [THREE.Mesh, boolean][] = [];
+    // The whole home's real look stands on the ground (settleShot): the ground is drawn with it, ring and all.
+    const groundWas = ground.visible;
     const looks: (() => void)[] = [
       () => {
+        ground.visible = true;
         for (const p of parts) { applyPartLook(p, 'real'); setGlow(p, true); }
         for (const v of views.values()) for (const g of [v.pool, ...v.glows]) { if (g) { glowsWere.push([g, g.visible]); g.visible = true; } }
       },
@@ -2145,27 +2232,53 @@ export async function createHouse(
     scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     const scissor = renderer.getScissorTest();
     const box = renderer.getScissor(new THREE.Vector4());
+    const view = renderer.getViewport?.(new THREE.Vector4());
     try {
+      // A small corner of the canvas, with the whole view squeezed into it, so every part covers some pixels: a
+      // software renderer (SwiftShader) builds a shader's pixel code only when it draws a pixel with it, and a stall on
+      // the first frame of a fill is just that. The frame is cleared to the tour's navy after (nothing of it shows).
       renderer.setScissorTest(true);
-      renderer.setScissor(0, 0, 1, 1);
-      for (const look of looks) {
+      renderer.setViewport?.(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
+      renderer.setScissor(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
+      for (const [i, look] of looks.entries()) {
         look();
+        // Every texture of the real look goes up to the GPU now (with its mipmaps), not on the frame a room fills in.
+        if (i === 0) uploadTextures();
         renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       }
     } catch (e) {
       console.warn('Lumen: could not prepare the tour', e);
     } finally {
-      renderer.setScissorTest(scissor);
+      if (view) renderer.setViewport?.(view);
       renderer.setScissor(box);
+      renderer.setScissorTest(false);
+      // The canvas shows plain navy until the first real frame of the tour.
+      renderer.clear?.();
+      renderer.setScissorTest(scissor);
       for (const o of culled) o.frustumCulled = true;
     }
     for (const [g, was] of glowsWere) g.visible = was;
+    ground.visible = groundWas;
     for (const p of walls) { setGlow(p, false); setWallSpan(p, null); }
     for (const p of parts) setGlow(p, false);
     if (tourRun) tourRun.lampsShown = lampsWere;
     parts.forEach((p, i) => applyPartLook(p, before[i]!));
     setRing(k);
+  }
+
+  /** Every texture the scene's materials use, uploaded once (three skips one already on the GPU). */
+  function uploadTextures() {
+    const seen = new Set<THREE.Texture>();
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || !o.visible) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        for (const v of Object.values(mat as unknown as Record<string, unknown>)) {
+          if (v instanceof THREE.Texture && !seen.has(v) && v.image) { seen.add(v); renderer.initTexture?.(v); }
+        }
+      }
+    });
   }
 
   /** The canvas or the insets changed: frame the shot again (at once when it is still, as a new end when moving). */
@@ -2369,6 +2482,7 @@ export async function createHouse(
     },
     tour: {
       start: tourStart,
+      setMask: tourSetMask,
       show: tourShow,
       end: tourEnd,
       get running() { return !!tourRun; },

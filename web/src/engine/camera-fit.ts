@@ -87,3 +87,41 @@ export function roomBox(polygon: readonly (readonly [number, number])[]) {
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0, z1 - z0) };
 }
+
+/**
+ * Where to look so the points' box on screen sits in the middle of the free area (docs/TOUR.md "Framing"): a room's
+ * wall tops lean away from the camera, so its floor's middle is not the middle of what is seen. Slides `center` on the
+ * ground (two passes) at distance `dist` from the given angles; the canvas and insets as fitDistance.
+ */
+export function centreOn(
+  camera: THREE.PerspectiveCamera, w: number, h: number,
+  center: THREE.Vector3, polar: number, azimuth: number, dist: number, pts: THREE.Vector3[], insets: FitInsets,
+): THREE.Vector3 {
+  const c = center.clone();
+  if (!w || !h || !pts.length || !(dist > 0)) return c;
+  fitCam.copy(camera);
+  fitCam.fov = BASE_FOV;
+  fitCam.updateProjectionMatrix();
+  const ppm = h / (2 * dist * Math.tan((BASE_FOV * Math.PI) / 360));
+  const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));
+  // The way the camera looks, along the ground (from the camera toward the target).
+  const ahead = new THREE.Vector3(-Math.sin(azimuth), 0, -Math.cos(azimuth));
+  const down = Math.max(0.2, Math.cos(polar));
+  const fx = (insets.l + w - insets.r) / 2, fy = (insets.t + h - insets.b) / 2;
+  for (let pass = 0; pass < 2; pass++) {
+    fitCam.position.setFromSphericalCoords(dist, polar, azimuth).add(c);
+    fitCam.lookAt(c);
+    fitCam.updateMatrixWorld();
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) {
+      fitV.copy(p).project(fitCam);
+      const x = (fitV.x * 0.5 + 0.5) * w, y = (-fitV.y * 0.5 + 0.5) * h;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const dx = (x0 + x1) / 2 - fx, dy = (y0 + y1) / 2 - fy;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return center.clone();
+    // Right on screen is `right` on the ground; up on screen is `ahead`, foreshortened by how steeply it looks down.
+    c.addScaledVector(right, dx / ppm).addScaledVector(ahead, -dy / (ppm * down));
+  }
+  return c;
+}

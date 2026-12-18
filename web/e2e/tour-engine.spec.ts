@@ -106,26 +106,38 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   const linksAt = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
   const before = await linksAt();
   await page.evaluate(() => {
-    const w = window as unknown as { __moves: number[]; __phase: string };
+    const w = window as unknown as { __moves: number[]; __where: string[]; __phase: string; __at: string };
     w.__moves = [];
+    w.__where = [];
     w.__phase = '';
+    w.__at = '';
     let last = 0;
-    window.__lumen!.house!.on('tour', (e) => { if (e.phase !== 'moving') { w.__phase = e.phase; } else if (w.__phase !== 'moving') { w.__phase = 'moving'; last = 0; } });
+    let progress = 0;
+    window.__lumen!.house!.on('tour', (e) => {
+      w.__at = `${e.shot.kind}${e.shot.kind === 'room' ? ` ${e.shot.roomId}` : ''} ${e.phase} ${e.progress.toFixed(2)}`;
+      progress = e.progress;
+      if (e.phase !== 'moving') { w.__phase = e.phase; } else if (w.__phase !== 'moving') { w.__phase = 'moving'; last = 0; }
+    });
     window.__lumen!.house!.on('frame', () => {
       const t = performance.now();
-      // Frame to frame inside one move only (the first frame of a move follows a still, idle step).
-      if (w.__phase === 'moving' && last) w.__moves.push(t - last);
-      last = w.__phase === 'moving' ? t : 0;
+      // Frame to frame inside one move, once the camera moves: a move's first frame draws where it starts (after a
+      // still, idle step), and its clock starts after it (docs/TOUR.md "Motion").
+      if (w.__phase === 'moving' && last) { w.__moves.push(t - last); w.__where.push(w.__at); }
+      last = w.__phase === 'moving' && progress > 0 ? t : 0;
     });
   });
   for (const shot of [{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'living' }] as TourShot[]) await show(page, shot);
   expect(await linksAt()).toBe(before);
   for (const shot of [{ kind: 'room', roomId: 'dining' }, { kind: 'room', roomId: 'kitchen' }, { kind: 'whole' }] as TourShot[]) await show(page, shot);
   expect(await linksAt()).toBe(before);
-  const moves = await page.evaluate(() => (window as unknown as { __moves: number[] }).__moves);
+  const { moves, where } = await page.evaluate(() => {
+    const w = window as unknown as { __moves: number[]; __where: string[] };
+    return { moves: w.__moves, where: w.__where };
+  });
   const sorted = [...moves].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
-  info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${sorted.at(-1)!.toFixed(0)} ms, ${moves.length} frames` });
+  const worst = moves.indexOf(sorted.at(-1)!);
+  info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${sorted.at(-1)!.toFixed(0)} ms (${where[worst]}), ${moves.length} frames` });
   // Frame pacing can only be judged on a renderer that draws a move in enough frames: CI's software GL on a big screen
   // takes 0.3 to 1 s a frame (under 20 frames in all), where the link count above is the whole check.
   if (median > 100) {
@@ -137,11 +149,11 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   // Three times the median, and never less than 100 ms: on software GL a lit room's frames run up to about 2.1 times
   // the median (more is drawn), and in WebKit the median is the 17 ms of the screen, where one late frame is 67 ms.
   // A shader built mid-move costs far more, and the link count above catches it anyway.
-  expect(sorted.at(-1)!).toBeLessThanOrEqual(Math.max(3 * median, 100));
+  expect(sorted.at(-1)!, `the worst frame, at ${where[worst]}`).toBeLessThanOrEqual(Math.max(3 * median, 100));
   await page.evaluate(() => window.__lumen!.house!.tour.end());
 });
 
-test('straight to /tour: no shader is built from the first still view to the end of the first room', async ({ page }) => {
+test('straight to /tour: no shader is built from the first still view to the whole home, still', async ({ page }) => {
   // Opened directly, the tour starts before Home has drawn a lamp: the lamps' glow planes must be built by start() too
   // (docs/TOUR.md "Performance"). As a first visit opens: on the whole building (docs/BUILDING.md), not inside.
   await page.addInitScript(() => {
@@ -171,6 +183,14 @@ test('straight to /tour: no shader is built from the first still view to the end
   await page.waitForFunction(() => window.__tourEvents!.some((e) => e.shot.kind === 'rise' && e.phase === 'still'), undefined, { timeout: 60_000 });
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => window.__tourEvents!.some((e) => e.shot.kind === 'room' && e.phase === 'still') && !window.__lumen!.house!.drawing,
+    undefined, { timeout: 60_000 });
+  expect(await linksAt()).toBe(before);
+  // On to the next room, then the fly-out to the whole home on its ring and the ground, until it is still.
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => window.__tourEvents!.filter((e) => e.shot.kind === 'room' && e.phase === 'still').length >= 2 && !window.__lumen!.house!.drawing,
+    undefined, { timeout: 60_000 });
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => window.__tourEvents!.some((e) => e.shot.kind === 'whole' && e.phase === 'still') && !window.__lumen!.house!.drawing,
     undefined, { timeout: 60_000 });
   expect(await linksAt()).toBe(before);
 });
