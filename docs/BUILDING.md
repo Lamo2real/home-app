@@ -184,7 +184,7 @@ Keeping things in step:
 
 ### How it is built
 
-`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (26,000 triangles). Walls are cut round
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (31,000 triangles). Walls are cut round
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
@@ -209,7 +209,7 @@ European city house:
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
 | `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
-| `home` | Which body your home is in, and which windows are yours. Your floor is the one saved in the app, never the file's |
+| `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
 (square, slanted, pointed or round) and balconies (out from the wall or sunk into it, with bars, a metal sheet or a wall in
@@ -230,15 +230,23 @@ repository: the app gets it at run time (`house.setHouse`, CONTRACT v1.24). Only
 `auto.ts` makes a believable house from what the map knows: outline, courtyards, floors and kind of roof. A number made
 from the outline picks the rest, so a house looks the same every time and its neighbours look different: old plaster with
 stone round the windows, brick, or a newer rendered block; shops on the ground floor of some; a small house with a tiled
-roof; a tower with big plain windows. The front door is on the street wall the first view looks at. A big block (700 windows
+roof; a tower with big plain windows. An old street front of four floors or more is dressed by the same number: bay windows
+one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
+newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
 or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable
 house of that size, not your house.
 
 ### The demo house
 
-`demo-house.ts`: a made-up corner house of about 1900 on the demo building's outline. Ochre plaster with cream stone round
-the windows, cut blocks and shops at the bottom, an arched front door under an iron balcony, bay windows with copper tops, a
-dark sheet-metal roof with dormers, and a plain yard behind a gate. It is nobody's real house.
+`demo-house.ts`: a made-up block of about 1900 round a courtyard, on the demo building's outline. On the main street stands
+the front house: ochre plaster with cream stone round the windows, cut blocks and shops at the bottom, an arched front door
+under an iron balcony, bay windows with copper tops, a dark sheet-metal roof with dormers. The demo home is behind it, on
+the third floor of a six-floor wing at the back of the yard. Its living side looks across the yard at the lower front house and the
+sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
+real house.
+
+The yard (`building.ts`, the mesh `ground-yard`): slabs along the walls, gravel and a round lawn, for every building with a
+courtyard, until a real photo from above shows it. The grain of the three is made in the shader and melts away with distance.
 
 ### Materials
 
@@ -290,7 +298,7 @@ pictures are put in again, one a frame; until they are back the materials are pl
 
 ## Demo
 
-The demo home stands in a made-up six-floor block with a courtyard ("Demo block", not a real place), on the third floor up,
+The demo home stands in a made-up six-floor block round a courtyard ("Demo block", not a real place), on the third floor up,
 and wears the demo house above (`Stage.tsx` gives it to the engine; without it, or after another building was picked, the
 house is worked out from the outline). In the demo, **Find my building** offers that block and a made-up neighbour without asking
 the internet, and the map shows no photo (the demo's place is only a rough area). The block stands on a made-up street
@@ -309,8 +317,7 @@ is never laid on the roof.
 - `web/src/lib/building.ts`: pure rules. The Overpass query and its answer, metres around a point, outline to plan,
   turning and moving, the camera's start view, `cleanBuilding`. Tested in `web/test/building.test.ts`.
 - `web/src/lib/house-spec.ts`: the HouseSpec, its checks, where the house stands. Tested in `web/test/house-spec.test.ts`.
-- `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. (Its rules
-  for the first, plain look of the building, such as `windowTable` and `roofShade`, are not used by it any more.) Tested in
+- `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. Tested in
   `web/test/facade.test.ts`.
 - `web/src/lib/aerial.ts`: which photo tiles cover an area and where they lie; loads them into one picture; how
   sharp Esri's photo is there and which zoom to ask for; the two layers and their soft edge.

@@ -3,11 +3,13 @@
  * OpenStreetMap knows, its outline, courtyards, floors and kind of roof. Everything else is chosen by a number made
  * from the outline, so a house looks the same every time and its neighbours look different: old plaster with stone
  * round the windows, brick, or a newer rendered block; a small house with a tiled roof; a tower with big plain windows.
+ * An old street front gets what such fronts have: bay windows one in from its ends or one in its middle, a balcony over
+ * the door, stones at its corners, arches under the cornice, dormers in a pitched roof. A newer one has balconies in columns.
  */
 import type { Building } from '../../../../shared/contract';
 import { buildingHeights, pointInRing, SLAB_M, windowBays, type P2 } from '../../lib/building';
 import { buildingSeed, facadeOf, hash32, PARAPET_M, PARAPET_T } from '../../lib/facade';
-import { EAVES_M, houseArea2, houseEdges, HOUSE_VERSION, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
+import { EAVES_M, houseArea2, houseEdges, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
 import { roofRoom } from './build';
 
 /** The material on top of a flat roof: the photo from above may be laid on it. */
@@ -54,21 +56,33 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   // One column of windows per bay, but never more than the graphics card should draw.
   const columns = edges.reduce((n, e) => n + windowBays(e.length), 0), every = Math.max(1, Math.ceil((columns * b.levels) / 1500)), rich = columns * b.levels < 700 && old;
   const lh = b.levelHeight, sill = small || old ? 0.8 : 0.7, high = Math.min(old ? 1.72 : 1.5, lh - 1.15), wide = old ? 1.2 : tower ? 1.9 : 1.55;
-  const around = rich ? { material: 'trim', width: 0.13, out: 0.045 } : undefined, windowsill = { material: rich ? 'trim' : 'cap', out: 0.07, height: rich ? 0.09 : 0.05 };
+  const around = rich ? { material: 'trim', width: 0.13, out: 0.045 } : small ? { material: 'trim', width: 0.1, out: 0.025 } : undefined, windowsill = { material: rich ? 'trim' : 'cap', out: 0.07, height: rich ? 0.09 : 0.05 };
   const main: HouseWindow = { kind: 'window', width: wide, height: high, parts: 2, colour: style.sash, reveal: 0.15, sill: windowsill, ...(old || small ? { transom: round2(high * 0.68) } : {}), ...(around ? { surround: around } : {}) };
   const gf = h.groundFloor, lowSill = b.levels > 2 ? 1.15 : 0.85, lowHigh = Math.max(0.8, Math.min(1.75, gf - lowSill - 0.75));
   const doorHigh = Math.min(old ? 2.75 : 2.4, gf - 0.45);
   const types: Record<string, HouseWindow> = {
     main, slim: { ...main, width: 0.8, parts: 1 },
     first: rich ? { ...main, surround: { material: 'trim', width: 0.15, out: 0.06, top: pick(4, 2) ? 'hood' : 'gable' } } : main,
-    low: { kind: 'window', width: Math.min(wide, 1.25), height: lowHigh, parts: 2, colour: style.sash, reveal: 0.2, sill: windowsill, ...(old ? { transom: round2(lowHigh * 0.68) } : {}) },
+    low: { kind: 'window', width: Math.min(wide, 1.25), height: lowHigh, parts: 2, colour: style.sash, reveal: 0.2, sill: windowsill, ...(old ? { transom: round2(lowHigh * 0.68) } : {}), ...(small ? { surround: around } : {}) },
     lowslim: { kind: 'window', width: 0.75, height: lowHigh, parts: 1, colour: style.sash, reveal: 0.2, sill: windowsill },
     shop: { kind: 'shop', width: 2.1, height: Math.max(1.4, gf - 1.45), parts: 2, transom: round2(Math.max(1.4, gf - 1.45) * 0.74), colour: '#2f3b37', reveal: 0.25, sill: { material: 'base', out: 0.05, height: 0.1 } },
-    door: { kind: 'door', width: 1.55, height: doorHigh, parts: 2, transom: round2(doorHigh - 0.55), bars: [1, 3], colour: old ? '#4b3322' : '#2f3b3f', reveal: 0.3, surround: { material: 'trim', width: 0.2, out: 0.08, ...(rich ? { top: 'hood' as const } : {}) } },
+    door: { kind: 'door', width: 1.55, height: doorHigh, parts: 2, transom: round2(doorHigh - 0.55), bars: [1, 3], colour: old ? '#4b3322' : '#2f3b3f', reveal: 0.3, surround: { material: 'trim', width: 0.2, out: 0.08, ...(rich || small ? { top: 'hood' as const } : {}) } },
+  };
+  // What an old front is dressed with: bay windows (two, or one in the middle), a balcony over the door, arches at the top.
+  const dressed = rich && b.levels >= 4, bays = dressed ? pick(7, 5) : 0, arches = dressed && pick(8, 2) > 0, topFloor = floors.length - 1, tall = round2(high + sill - 0.1);
+  if (arches) types.top = { ...main, head: 'segment', rise: 0.16 };
+  types.french = { ...main, height: tall, transom: round2(tall * 0.76), ...(around ? { surround: { ...around, top: 'hood' as const } } : {}) };
+  const slant = Math.hypot(0.55, 0.75), bayTop = topFloor > 1 ? round2(floors[topFloor - 1]! + sill + high + 0.32) : 0;
+  const bay = (x: number, W: number): HouseBay => {
+    const middle = W - 1.1, name = `bay${Math.round(middle * 100)}`, zs = floors.slice(1, topFloor).map((v) => round2(v + sill));
+    types[name] = { ...main, width: round2(Math.min(1.7, middle - 0.36)), surround: { material: 'trim', width: 0.09, out: 0.03 } };
+    types.bayside = { ...main, width: 0.58, parts: 1, surround: { material: 'trim', width: 0.08, out: 0.03 } };
+    const face = (window: string, wide: number): HouseFace => ({ walls: [{ to: round2(zs[0]! - 0.12), material: 'trim' }, { material: 'wall' }], panels: zs.slice(1).map((v) => ({ x: [0.1, round2(wide - 0.1)], z: [round2(v - 0.72), round2(v - 0.14)], material: 'trim' })), windows: [{ window, x: [round2(wide / 2)], z: zs }] });
+    return { x: [round2(x - W / 2), round2(x + W / 2)], z: [round2(line + 0.06), bayTop], out: 0.75, shape: 'canted', cant: 0.55, faces: [face('bayside', slant), face(name, middle), face('bayside', slant)], foot: { material: 'trim', down: 0.55 }, roof: { material: 'bay', rise: 0.5 } };
   };
   // Pictures only for what is used.
   const fronts = edges.map((e, i): HouseFront => {
-    const n = windowBays(e.length), w = n ? e.length / n : 0, out: HouseGrid[] = [];
+    const n = windowBays(e.length), w = n ? e.length / n : 0, out: HouseGrid[] = [], front: Pick<HouseFront, 'bays' | 'balconies'> = {};
     const xs = Array.from({ length: n }, (_, k) => round2((k + 0.5) * w)).filter((_, k) => k % every === Math.floor(every / 2) % Math.max(1, Math.min(every, n)));
     const fits = (t: string) => { const q = types[t]!, need = q.width + 2 * (q.surround?.width ?? 0.06) + 0.3; return w >= need; };
     if (xs.length) {
@@ -76,9 +90,26 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
       const inStreet = e.ring === 0, dx = i === doorEdge ? round2((Math.floor(n / 2) + 0.5) * w) : null;
       if (t && upper.length) {
         const first = t === 'main' && inStreet && rich && fits('first') && lh > sill + high + 0.55;
-        if (first) out.push({ window: 'first', x: xs, z: upper.slice(0, 1) });
-        const rest = first ? upper.slice(1) : upper;
-        if (rest.length) out.push({ window: t, x: xs, z: rest });
+        // Bay windows: never so wide that they touch the windows beside them, and none over the door.
+        const W = round2(Math.min(3.1, 2 * w - wide - 0.7)), spots = !bays || !inStreet || t !== 'main' || n < 5 || W < 2.3 || every > 1 ? [] : bays < 4 && n >= 6 ? [1, n - 2] : n % 2 ? [(n - 1) / 2] : [];
+        const at = spots.map((k) => xs[k]!).filter((x) => dx === null || Math.abs(x - dx) > W / 2 + 0.6);
+        front.bays = at.map((x) => bay(x, W));
+        // A balcony over the front door; in a newer house a column of them at every third window.
+        const over = dressed && dx !== null && t === 'main' && !at.some((x) => Math.abs(x - dx) < W) ? xs.filter((x) => Math.abs(x - dx) < 0.1) : [];
+        const stack = !old && !small && t === 'main' && n >= 4 && w > 2.6 && every === 1 ? xs.filter((_, k) => k % 3 === 1) : [];
+        front.balconies = [
+          ...over.map((x) => ({ x: [round2(x - 1.2), round2(x + 1.2)] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
+          ...stack.map((x) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z: floors.slice(1).map((v) => round2(v + 0.02)), out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } })),
+        ];
+        // Every floor's windows, then rows that are alike as one grid.
+        const rows = new Map<string, HouseGrid>();
+        const put = (window: string, x: number[], z: number) => { const key = `${window} ${x}`, was = rows.get(key); if (!x.length) return; if (was) was.z.push(z); else rows.set(key, { window, x, z: [z] }); };
+        upper.forEach((z, i) => {
+          const top = i === upper.length - 1, tallHere = i === 0 ? [...over, ...stack] : stack;
+          put(first && i === 0 ? 'first' : top && arches && inStreet && t === 'main' ? 'top' : t, xs.filter((x) => !tallHere.includes(x) && (top || !at.includes(x))), z);
+          put('french', tallHere, round2(z - sill + 0.1));
+        });
+        out.push(...rows.values());
       }
       const ground = xs.filter((x) => dx === null || Math.abs(x - dx) > 0.1), shop = shops && inStreet && e.length > 9 && w >= 2.6;
       const low = shop ? 'shop' : fits('low') ? 'low' : fits('lowslim') ? 'lowslim' : null;
@@ -86,15 +117,23 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
       if (dx !== null && w >= 1.9) out.push({ window: 'door', x: [dx], z: [0.03] });
     }
     const plain = e.ring > 0;
-    return { edges: [i], walls: small ? [{ to: 0.45, material: 'base' }, { material: 'wall' }] : b.levels > 1 ? [{ to: plain ? 0.6 : round2(line - 0.27), material: 'base' }, { material: 'wall' }] : [{ to: 0.45, material: 'base' }, { material: 'wall' }], ...(out.length ? { windows: out } : {}) };
+    return { edges: [i], walls: small ? [{ to: 0.45, material: 'base' }, { material: 'wall' }] : b.levels > 1 ? [{ to: plain ? 0.6 : round2(line - 0.27), material: 'base' }, { material: 'wall' }] : [{ to: 0.45, material: 'base' }, { material: 'wall' }], ...(out.length ? { windows: out } : {}), ...(front.bays?.length ? { bays: front.bays } : {}), ...(front.balconies?.length ? { balconies: front.balconies } : {}) };
   });
 
   const all = edges.map((_, i) => i), streets = all.filter((i) => edges[i]!.ring === 0), trims: HouseTrim[] = [];
   if (b.levels > 1 && !small) trims.push({ z: round2(line - 0.3), profile: old ? [[0, 0], [0.06, 0.05], [0.06, 0.17], [0.13, 0.24], [0.13, 0.3], [0, 0.35]] : [[0, 0], [0.03, 0], [0.03, 0.12], [0, 0.14]], material: 'trim', edges: streets });
+  // A thin line under the top floor's windows.
+  if (dressed && topFloor > 1 && pick(9, 2)) trims.push({ z: round2(floors[topFloor]! + sill - 0.24), profile: [[0, 0], [0.05, 0.03], [0.05, 0.1], [0, 0.13]], material: 'trim', edges: streets, round: true });
   const flat = !(b.roof === 'pitched' && !holes.length);
   if (old) trims.push({ z: round2(top - 0.42), profile: [[0, 0], [0.05, 0.05], [0.05, 0.16], [0.2, 0.3], [0.3, 0.36], [0.3, 0.46], [0, 0.52]], material: 'trim', edges: streets, ...(rich ? { blocks: { every: 0.6, width: 0.17, height: 0.14, out: 0.2, z: 0.14, material: 'trim' } } : {}) });
   const rise = z(h.top) - top, deep = flat ? 0 : roofRoom([outline], () => true, Math.max(1, rise / Math.tan((34 * Math.PI) / 180)));
-  const roofTile: HouseMaterial = small || pick(5, 2) ? { kind: 'tiles', colour: ['#8f5642', '#7d4a3b', '#5a5450'][pick(6, 3)]! } : { kind: 'seam', colour: ['#3d4246', '#5b5f60', '#6f8f80'][pick(6, 3)]! };
+  const roofTile: HouseMaterial = small || pick(5, 2) ? { kind: 'tiles', colour: ['#8f5642', '#7d4a3b', '#5a5450'][pick(6, 3)]! } : { kind: 'seam', colour: ['#454340', '#5f5c57', '#7f9384'][pick(6, 3)]! };
+
+  // A plain oblong under a pitched roof has a gable at each end, as most have; anything else a roof that slopes on every side.
+  const gables = !flat && edges.length === 4 && pick(10, 4) > 0 ? (edges[0]!.length >= edges[1]!.length ? [0, 2] : [1, 3]) : null;
+  const pitch = !flat && b.levels >= 3 && old && deep > 3.2 ? all.filter((i) => (gables?.includes(i) ?? true) && edges[i]!.length > 8) : [];
+  if (pitch.length) types.dormer = { kind: 'window', width: 0.95, height: 1.1, parts: 2, colour: style.sash, reveal: 0.06 };
+  const dormers = pitch.map((i) => { const e = edges[i]!, n = windowBays(e.length); return { edge: i, x: Array.from({ length: n }, (_, k) => round2(((k + 0.5) * e.length) / n)).filter((x, k) => k % 2 === 1 && x > 3 && x < e.length - 3), z: round2(top + 0.75), window: 'dormer', width: 1.35, height: 1.35, back: 0.75, deep: 2.6, material: 'cap', roof: 'slope', top: (pick(11, 2) ? 'gable' : 'flat') as 'gable' | 'flat' }; }).filter((d) => d.x.length);
 
   const things: NonNullable<HouseSpec['bodies'][number]['things']> = [];
   // A few chimneys and boxes on the roof's middle, well inside the walls. A real house's flat roof stays bare: its
@@ -109,7 +148,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     return found;
   };
   if (!flat || !b.osmId) spots(small ? 1 : Math.min(8, 2 + Math.round(area / 160)), small ? 1.6 : 2.4).forEach((at, i) => things.push(
-    old || small ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap' }
+    old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
   return {
@@ -118,14 +157,15 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     ground: 0,
     materials: {
       wall: style.wall, base: small ? { kind: 'ashlar', colour: '#8f8a82' } : style.base, trim: style.trim,
-      lid: { kind: 'felt', colour: '#5d5b57' }, slope: roofTile, cap: { kind: 'plain', colour: old ? '#54585a' : '#7b7d7e', rough: 0.55 },
+      lid: { kind: 'felt', colour: '#5d5b57' }, slope: roofTile, cap: { kind: 'plain', colour: old ? '#5f5b54' : '#7d7a74', rough: 0.8 }, bay: { kind: 'seam', colour: pick(12, 2) ? '#87988a' : '#625e57', rough: 0.8 }, iron: { kind: 'plain', colour: '#24272a', rough: 0.5 },
       chimney: { kind: 'brick', colour: '#86584a', joint: '#a0968a' },
+      balcony: { kind: 'plain', colour: style.old ? '#24272a' : ['#8d9a94', '#b9b1a2', '#6b5647'][pick(13, 3)]!, rough: 0.7 },
     },
     windows: types,
     bodies: [{
-      name: 'house', outline, ...(holes.length ? { holes } : {}), foot: -0.6, top, floors, fronts, ...(trims.length ? { trims } : {}),
+      name: 'house', outline, ...(holes.length ? { holes } : {}), foot: -0.6, top, floors, fronts, ...(trims.length ? { trims } : {}), ...(dressed && pick(14, 3) ? { quoins: [{ edges: streets.filter((i) => edges[i]!.length > 4), material: 'trim', z: [round2(line + 0.06), round2(top - 0.46)], long: 0.6, short: 0.38, height: 0.38, out: 0.03 }] } : {}),
       roof: flat ? { material: 'lid', parapet: { height: PARAPET_M, thick: PARAPET_T, material: 'wall', cap: 'cap' } }
-        : { material: 'lid', slopes: [{ in: round2(Math.max(0.5, deep * 0.985)), up: round2(rise - EAVES_M), material: 'slope' }], eaves: 0.35 },
+        : { material: 'lid', slopes: [{ in: round2(Math.max(0.5, deep * 0.985)), up: round2(rise - EAVES_M), material: 'slope' }], eaves: 0.35, ...(gables ? { edges: gables, gable: 'wall' } : {}), ...(dormers.length ? { dormers } : {}) },
       ...(things.length ? { things } : {}),
     }],
     home: { body: 0, floor: b.floor },

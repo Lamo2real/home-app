@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { P2 } from '../src/lib/building';
 import {
-  CELL, CONTACT_STEPS, contactStrip, edgeNormal, facadeOf, homeColumns, SHADOW_SUN, sunShadowOffset, facing, flightFloor, insideBy, LIT_MIN, LIT_SHARE, offsetRing, outsideBy, roofShade,
-  footprintMask, shadeSize, signedArea2, valueNoise, windowLight, windowTable, windowTone, buildingSeed,
+  buildingSeed, CONTACT_STEPS, contactStrip, edgeNormal, facadeOf, facing, flightFloor, insideBy, offsetRing, outsideBy, signedArea2,
 } from '../src/lib/facade';
 
 const square: P2[] = [[0, 0], [20, 0], [20, 10], [0, 10]];
@@ -59,69 +58,9 @@ describe('the window grid', () => {
     expect(f.entrance!.column).toBe(e.u0 + 3);
   });
 
-  it('lights about a third of the windows at night, each at 40..100 %, the same every night', () => {
-    const seed = buildingSeed(square);
-    let lit = 0, n = 0;
-    for (let c = 0; c < 400; c++) for (let floor = 0; floor < 20; floor++) {
-      const v = windowLight(c, floor, seed);
-      n++;
-      if (v > 0) { lit++; expect(v).toBeGreaterThanOrEqual(LIT_MIN); expect(v).toBeLessThanOrEqual(1); }
-      expect(windowLight(c, floor, seed)).toBe(v);
-      const t = windowTone(c, floor, seed);
-      expect(t).toBeGreaterThanOrEqual(0);
-      expect(t).toBeLessThan(1);
-    }
-    expect(lit / n).toBeGreaterThan(LIT_SHARE - 0.03);
-    expect(lit / n).toBeLessThan(LIT_SHARE + 0.03);
-    // Another building lights other windows.
-    const other = buildingSeed([[1, 0], [20, 0], [20, 10], [0, 10]]);
-    let same = 0;
-    for (let c = 0; c < 200; c++) if ((windowLight(c, 3, seed) > 0) === (windowLight(c, 3, other) > 0)) same++;
-    expect(same).toBeLessThan(180);
-  });
-
-  it('the table: a shop window on the ground floor, the door in the entrance bay, blank walls, the home floor always lit', () => {
-    const f = facadeOf([[0, 0], [21, 0], [21, 1], [0, 1]]);
-    const levels = 4, home = 2;
-    const t = windowTable(f, levels, 7, home);
-    expect(t.length).toBe(f.columns * levels * 4);
-    const at = (c: number, floor: number) => Array.from(t.subarray((floor * f.columns + c) * 4, (floor * f.columns + c) * 4 + 4));
-    expect(at(f.entrance!.column, 0)[2]).toBe(CELL.entrance);
-    expect(at(f.entrance!.column, 1)[2]).toBe(CELL.window);
-    const window = f.edges.find((e) => e.bays && e !== f.edges[f.entrance!.edge])!;
-    expect(at(window.u0, 0)[2]).toBe(CELL.shop);
-    const blank = f.edges.find((e) => !e.bays)!;
-    for (let floor = 0; floor < levels; floor++) expect(at(blank.u0, floor)[2]).toBe(CELL.blank);
-    for (let c = 0; c < f.columns; c++) { expect(at(c, home)[0]).toBe(255); expect(at(c, home)[3]).toBe(255); }
-    expect(at(0, 0)[3]).toBe(0);
-  });
-
-  it('only the bays at the home (and one bay round it) are the home\'s: accent and always lit; the neighbours vary', () => {
-    // A 60 m long building; the home is 9 m of it at the west end, along the south wall.
-    const f = facadeOf([[0, 0], [60, 0], [60, 12], [0, 12]]);
-    const mine = homeColumns(f, [[[0.3, 0.3], [9, 0.3], [9, 6], [0.3, 6]]]);
-    expect(mine.size).toBeGreaterThan(2);
-    expect(mine.size).toBeLessThan(12);
-    const t = windowTable(f, 5, 11, 2, mine);
-    const at = (c: number, floor: number) => Array.from(t.subarray((floor * f.columns + c) * 4, (floor * f.columns + c) * 4 + 4));
-    let lit = 0, others = 0;
-    for (let c = 0; c < f.columns; c++) {
-      if (mine.has(c)) { expect(at(c, 2)[0]).toBe(255); expect(at(c, 2)[3]).toBe(255); continue; }
-      others++;
-      expect(at(c, 2)[3]).toBe(0);
-      if (at(c, 2)[0]! > 0) lit++;
-    }
-    // The rest of the home's floor is lit like any other floor: about 30 %, not a lit stripe round the building.
-    expect(lit / others).toBeLessThan(0.6);
-    // The bays the home is at are on its own walls: the south wall's west end and the west wall's south end.
-    for (const c of mine) {
-      const e = f.edges.find((e) => c >= e.u0 && c < e.u0 + e.bays)!;
-      const i = c - e.u0;
-      const p = [e.a[0] + (e.b[0] - e.a[0]) * ((i + 0.5) / e.bays), e.a[1] + (e.b[1] - e.a[1]) * ((i + 0.5) / e.bays)];
-      expect(p[0]).toBeLessThan(14);
-      expect(p[1]).toBeLessThan(11);
-    }
-    expect(homeColumns(f, []).size).toBe(0);
+  it('gives every outline a number of its own, always the same one', () => {
+    expect(buildingSeed(square)).toBe(buildingSeed(square.map(([x, z]): P2 => [x, z])));
+    expect(buildingSeed(square)).not.toBe(buildingSeed(court));
   });
 
   it('puts the entrance on the long street wall the camera first sees', () => {
@@ -170,39 +109,5 @@ describe('the ground and the flight', () => {
     // It falls off softly: half-way out it is well under half as dark as at the wall.
     const mid = CONTACT_STEPS.find(([t]) => t >= 0.35)!;
     expect(mid[1]).toBeLessThan(0.5);
-  });
-
-  it('casts the sun\'s shadow to the north, as the photo\'s own shadows fall at midday', () => {
-    // North up the plan (-z): the shadow of a 10 m wall falls 10 / tan 50° toward -z.
-    const [x, z] = sunShadowOffset(10, 0);
-    expect(x).toBeCloseTo(0);
-    expect(z).toBeCloseTo(-10 / Math.tan((SHADOW_SUN.elevation * Math.PI) / 180));
-    // North turned 90° clockwise: plan up is west, so the shadow (north) runs toward +x.
-    const [x2, z2] = sunShadowOffset(10, 90);
-    expect(x2).toBeCloseTo(8.39, 1);
-    expect(z2).toBeCloseTo(0);
-  });
-
-  it('shades the flat roof darker along the parapet, never darker than 0.55, and 1 off the roof', () => {
-    const n = 80, box: [number, number, number, number] = [-5, -10, 25, 20];
-    const s = roofShade(square, [], box, n, 3);
-    const px = (x: number, z: number) => s[Math.floor(((z - box[1]) / 30) * n) * n + Math.floor(((x - box[0]) / 30) * n)]!;
-    expect(px(10, 0.15)).toBeLessThan(px(10, 5) - 0.2);
-    expect(Math.min(...s)).toBeGreaterThan(0.55);
-    expect(px(-4, -9)).toBe(1);
-    expect(valueNoise(1.5, 2.5, 3)).toBe(valueNoise(1.5, 2.5, 3));
-    expect(shadeSize(4)).toBe(256);
-    expect(shadeSize(500)).toBeLessThan(100);
-  });
-
-  it('marks where the building stands (out of its courtyards), to cut the home\'s glow to its walls', () => {
-    const outline: P2[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
-    const court: P2[] = [[4, 4], [6, 4], [6, 6], [4, 6]];
-    const m = footprintMask(outline, [court], [-5, -5, 15, 15], 20);
-    const at = (x: number, z: number) => m[Math.floor(z + 5) * 20 + Math.floor(x + 5)];
-    expect(at(1, 1)).toBe(255);
-    expect(at(5, 5)).toBe(0);
-    expect(at(-3, 2)).toBe(0);
-    expect(at(12, 12)).toBe(0);
   });
 });

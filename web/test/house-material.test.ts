@@ -26,7 +26,8 @@ describe('the shaders', () => {
   it.each<[string, THREE.Material, string[], string[]]>([
     ['walls', wallMaterial(u), ['vHsMat = hsMat.x', 'hsSink(transformed.y)', 'attribute vec4 hsMat', 'if (hsOut > 0.5 && (hsMat.z > 1.5 || hsHidden(hsMat.w))) transformed = vec3(0.0, -1e4, 0.0);', 'uniform uint hsBehind[8];'], ['hsSurface();\ndiffuseColor.rgb = hsColour;', 'float roughnessFactor = hsRough;', 'float metalnessFactor = hsMetal;', 'normal = normalize(mix(hsBumped(normal)', 'reflectedLight.indirectDiffuse *= hsOpen;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;', `uniform vec4 hsMatA[HS_MATS];`]],
     ['openings', paneMaterial(u), ['vHwAt = hsWin; vHwInfo = hsInfo;', 'hsSink(transformed.y)', 'attribute vec4 hsWin', 'if (hsOut > 0.5 && hsInfo.w > 1.5) transformed = vec3(0.0, -1e4, 0.0);'], ['hw = hwLook();\ndiffuseColor.rgb = hw.colour;', 'float roughnessFactor = hw.rough;', 'totalEmissiveRadiance += hw.glow;', 'material.specularColor *= 1.0 - hw.glass;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;']],
-    ['ground', groundMaterial(u, { color: '#777777' }, true), ['vHsP = (modelMatrix'], ['diffuseColor.rgb *= 0.78', 'hsStreet(vHsP, vHsN)', '#if 0 && ( NUM_POINT_LIGHTS > 0 )']],
+    ['ground', groundMaterial(u, { color: '#777777' }, 'ground'), ['vHsP = (modelMatrix'], ['diffuseColor.rgb *= 0.78', 'hsStreet(vHsP, vHsN)', '#if 0 && ( NUM_POINT_LIGHTS > 0 )']],
+    ['yard', groundMaterial(u, { vertexColors: true }, 'yard'), ['vHsP = (modelMatrix', 'vHsKind = hsKind'], ['flat varying float vHsKind', 'hsStreet(vHsP, vHsN)', '#if 0 && ( NUM_POINT_LIGHTS > 0 )']],
   ])('has every change of the %s in it', (_, m, vertex, fragment) => {
     const s = patched(m, 'standard');
     for (const t of vertex) expect(s.vertexShader).toContain(t);

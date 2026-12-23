@@ -28,7 +28,7 @@ const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: 
   ashlar: { tile: [3.2, 3.2], rough: 0.82, relief: 1, stain: 0.7 },
   rustic: { tile: [2.6, 2.6], rough: 0.93, relief: 1, stain: 0.5 },
   granite: { tile: [1.1, 1.1], rough: 0.5, relief: 0.5, stain: 0.3, grain: 0.45 },
-  tiles: { tile: [1.9, 2.8], rough: 0.72, relief: 1, stain: 0.7 },
+  tiles: { tile: [1.3, 1.92], rough: 0.72, relief: 1, stain: 0.7 },
   seam: { tile: [2.4, 2.4], rough: 0.46, relief: 1, stain: 0.6 },
   felt: { tile: [2.2, 2.2], rough: 0.92, relief: 0.8, stain: 0.8 },
 };
@@ -121,6 +121,8 @@ vec3 hsSky(vec3 n) {
   #endif
   return e;
 }
+// What a surface throws back of the sky's light (albedo c), less blue than the sky: half of it has been on a wall or the street before.
+vec3 hsMild(vec3 light, vec3 c) { vec3 a = max(c, vec3(0.004)), e = light / a; return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.95), 0.6) * a; }
 // What a mirror shows looking up along r.
 vec3 hsSkyAt(vec3 r) {
   vec3 c = vec3(0.0);
@@ -434,6 +436,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = hsMild(reflectedLight.indirectSpecular, vec3(1.0));
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
       .replace('#include <opaque_fragment>', FADED);
@@ -463,6 +466,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);
 reflectedLight.indirectDiffuse *= 0.8 * hw.open; reflectedLight.indirectSpecular *= 0.7;
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN) * 0.8;`)
       .replace('#include <opaque_fragment>', FADED);
@@ -492,26 +496,39 @@ if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hs
   return m;
 }
 
+/** A yard's ground (engine/building.ts): slabs with joints, gravel, grass, each with a grain that melts away before it could flicker. */
+const YARD = /* glsl */ `
+{
+  vec2 at = vHsP.xz; float px = max(fwidth(at.x), fwidth(at.y)), near = 1.0 - smoothstep(0.004, 0.03, px), mid = 1.0 - smoothstep(0.03, 0.2, px);
+  float fine = hsNoise(at * 47.0) - 0.5, rough = hsNoise(at * 11.0 + 7.0) - 0.5, slow = hsNoise(at * 0.7 + 3.0) - 0.5;
+  if (vHsKind < 0.5) {
+    vec2 c = at / vec2(0.7, 0.5); c.x += 0.5 * mod(floor(c.y), 2.0); vec2 f = abs(fract(c) - 0.5) * vec2(0.7, 0.5); float joint = min(0.35 - f.x, 0.25 - f.y);
+    diffuseColor.rgb *= (0.9 + 0.2 * hsHash2(floor(c)) * mid + 0.1) * (1.0 + 0.14 * rough * mid + 0.12 * slow) * (1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.012 + px, joint)) * mid);
+  } else if (vHsKind < 1.5) diffuseColor.rgb *= 1.0 + 0.55 * fine * near + 0.2 * rough * mid + 0.16 * slow;
+  else diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.08, 0.8), clamp(0.5 + 1.4 * slow, 0.0, 1.0)) * (1.0 + 0.7 * fine * near + 0.4 * rough * mid);
+}`;
+
 /**
- * What lies on the ground round the house, the photo from above or plain worn paving (`plain`), lit by the same sun, sky
+ * What lies on the ground round the house, the photo from above, plain worn paving or a yard (`kind`), lit by the same sun, sky
  * and street lamps. It writes no depth, so its layers lie on each other in the order they are drawn.
  */
-export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialParameters, plain = false): THREE.MeshStandardMaterial {
+export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialParameters, kind: 'photo' | 'ground' | 'yard' = 'photo'): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false, ...o });
-  m.name = plain ? 'house-ground' : 'house-photo';
+  m.name = `house-${kind}`;
+  const yard = kind === 'yard';
   m.userData = { lit: true };
   m.defines = { ...m.defines, ...OUTSIDE };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = vec3(0.0, 1.0, 0.0);');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;${yard ? ' attribute float hsKind; flat varying float vHsKind;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = vec3(0.0, 1.0, 0.0);${yard ? ' vHsKind = hsKind;' : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}${yard ? '\nflat varying float vHsKind;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${yard ? YARD : kind === 'ground' ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
   };
   m.customProgramCacheKey = () => m.name;
   return m;

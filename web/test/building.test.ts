@@ -242,7 +242,7 @@ describe('the layout keeps the building in step', () => {
     const [block, neighbour] = demoBuildings(DEMO_SITE);
     expect(block!.name).toBe('Demo block');
     expect(neighbour!.levels).toBeNull();
-    const again = buildingFrom(block!, { northDeg: DEMO_SITE.northDeg, at: [0, 0], levels: 6, floor: 3 });
+    const again = buildingFrom(block!, { northDeg: DEMO_SITE.northDeg, at: [...DEMO_BUILDING.origin], levels: 6, floor: 3 });
     again.footprint.forEach((p, i) => near(p, DEMO_BUILDING.footprint[i]!, 1e-2));
   });
 });

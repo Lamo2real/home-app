@@ -1055,7 +1055,8 @@ export async function createHouse(
     const size = b.bounds.getSize(new THREE.Vector3());
     const [hx, hz] = b.homeMiddle;
     const off = Math.hypot(hx - center.x, hz - center.z);
-    const azimuth = off > 1 ? Math.atan2(hx - center.x, hz - center.z) : homeAngles().azimuth;
+    const seen = b.seenFrom;
+    const azimuth = seen ? Math.atan2(seen[0], seen[1]) : off > 1 ? Math.atan2(hx - center.x, hz - center.z) : homeAngles().azimuth;
     const polar = 0.98;
     const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
     const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));

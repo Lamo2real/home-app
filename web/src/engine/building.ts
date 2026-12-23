@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
 import { edgeFade, type GroundPhoto } from '../lib/aerial';
 import { enuToPlan, homeMiddle, planToEnu, type P2 } from '../lib/building';
-import { contactStrip, outsideBy } from '../lib/facade';
+import { contactStrip, facing, insideBy, offsetRing, outsideBy } from '../lib/facade';
 import { fadeParts } from '../lib/flight';
 import { housePlace, seatHouse, type HouseSpec } from '../lib/house-spec';
 import { plateAlpha } from './blueprint';
@@ -30,7 +30,7 @@ const GROUND = '#85817a';
  * Draw order of what lies on the ground (none writes depth): the ground, the photo's layers, the shadow. All after the
  * house (house/index.ts), so nothing on the ground shows through it while the fly-in fades it.
  */
-const ORDER = { plate: -0.9, photo: -0.8, shadow: -0.4 } as const;
+const ORDER = { plate: -0.9, photo: -0.8, yard: -0.5, shadow: -0.4 } as const;
 /** How bright a lit room and the street lamps are, in the units of the sun's and the sky's light. */
 const ROOM_LIGHT = 1.5;
 const STREET_LIGHT = 30;
@@ -63,6 +63,45 @@ function groundGeometry(radius: number): THREE.BufferGeometry {
   const pos = g.getAttribute('position') as THREE.BufferAttribute, col = new Float32Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) col.set([1, 1, 1, plateAlpha(Math.hypot(pos.getX(i), pos.getZ(i)), radius)], i * 4);
   g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  return g;
+}
+
+/** What a yard is laid with: slabs along the walls, fine gravel inside them, a round lawn in its widest part, and that lawn's kerb. */
+const YARD = { slabs: '#8f897d', gravel: '#a3977f', lawn: '#646b48', kerb: '#aaa396' } as const;
+/** The yards' ground as one mesh, lying in layers from the walls inwards. Null for a house without a yard. */
+function yardGeometry(yards: P2[][]): THREE.BufferGeometry | null {
+  const pos: number[] = [], col: number[] = [], kinds: number[] = [], index: number[] = [], c = new THREE.Color();
+  // `kind`: 0 slabs, 1 gravel, 2 grass (house/material.ts).
+  const lay = (ring: P2[], colour: string, kind: number) => {
+    const k = pos.length / 3;
+    c.set(colour);
+    for (const [x, z] of ring) { pos.push(x, 0, z); col.push(c.r, c.g, c.b); kinds.push(kind); }
+    // Counter-clockwise seen from above, whichever way the ring goes round.
+    for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+      const [a, b, d] = [ring[p!]!, ring[q!]!, ring[r!]!], up = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) < 0;
+      index.push(k + p!, k + (up ? q! : r!), k + (up ? r! : q!));
+    }
+  };
+  for (const yard of yards) {
+    if (yard.length < 3) continue;
+    const ring = facing(yard, true), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = Math.max(...zs) - z0;
+    let most = 0, mid: P2 = [0, 0];
+    for (let i = 1; i < 40; i++) for (let j = 1; j < 40; j++) { const p: P2 = [x0 + (w * i) / 40, z0 + (d * j) / 40], far = insideBy(p, ring); if (far > most + 1e-6) { most = far; mid = p; } }
+    lay(ring, YARD.slabs, 0);
+    // The slabs' inner edge, unless the yard is too narrow somewhere and it would cross itself.
+    const inner = offsetRing(ring, 1.25, 1.5);
+    if (inner.every((p, i) => { const q = inner[(i + 1) % inner.length]!, a = ring[i]!, b = ring[(i + 1) % ring.length]!; return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0 && insideBy(p, ring) > 1; })) lay(inner, YARD.gravel, 1);
+    const round = (r: number): P2[] => Array.from({ length: 48 }, (_, i) => [mid[0] + r * Math.cos((i / 24) * Math.PI), mid[1] + r * Math.sin((i / 24) * Math.PI)]);
+    const r = Math.min(3.2, most - 2.6);
+    if (r > 1) { lay(round(r + 0.14), YARD.kerb, 1); lay(round(r), YARD.lawn, 2); }
+  }
+  if (!index.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('hsKind', new THREE.Float32BufferAttribute(kinds, 1));
+  g.setIndex(index);
   return g;
 }
 
@@ -108,6 +147,8 @@ export class BuildingView {
   readonly house: HouseModel;
   /** Whether the house is the home's own HouseSpec (not one worked out from the outline). */
   readonly ownHouse: boolean;
+  /** The way on the plan (x, z) to look at the house from at first, when the house itself says so (HouseSpec home.seen). */
+  readonly seenFrom: P2 | null = null;
   /** Tells the fly-in to leave the open house and the ground standing under the home, instead of taking them away. */
   stays = false;
   /**
@@ -131,6 +172,8 @@ export class BuildingView {
   private readonly tallest: number;
   private readonly plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** The yards' ground, until a real photo from above shows them. */
+  private readonly yard: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly fadeMap = edgeFadeTexture();
   private readonly lid: number;
   private photos: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
@@ -150,7 +193,9 @@ export class BuildingView {
     this.lid = own ? -1 : Object.keys(spec.materials).indexOf(ROOF_LID);
     const shapes = rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as P2[]).filter((r) => r.length > 2);
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
-    const house = this.house = new HouseModel(spec, seat ?? housePlace(spec, northDeg, building.origin), { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house });
+    const place = seat ?? housePlace(spec, northDeg, building.origin), seen = spec.home.seen;
+    if (seen && Math.hypot(...seen) > 1e-6) this.seenFrom = [place.x[0] * seen[0] + place.y[0] * seen[1], place.x[1] * seen[0] + place.y[1] * seen[1]];
+    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }
@@ -169,12 +214,21 @@ export class BuildingView {
     this.shadow.name = 'contact-shadow';
     this.shadow.renderOrder = ORDER.shadow;
     this.root.add(this.shadow);
-    this.plate = new THREE.Mesh(groundGeometry(this.groundRadius), groundMaterial(house.uniforms, { color: GROUND, vertexColors: true }, true));
+    this.plate = new THREE.Mesh(groundGeometry(this.groundRadius), groundMaterial(house.uniforms, { color: GROUND, vertexColors: true }, 'ground'));
     this.plate.name = 'ground';
     this.plate.position.set(mid.x, h.ground - 0.03, mid.z);
     this.plate.renderOrder = ORDER.plate;
     this.plate.receiveShadow = true;
     this.root.add(this.plate);
+    const yard = yardGeometry((building.holes ?? []) as P2[][]);
+    if (yard) {
+      this.yard = new THREE.Mesh(yard, groundMaterial(house.uniforms, { vertexColors: true }, 'yard'));
+      this.yard.name = 'ground-yard';
+      this.yard.position.y = h.ground - 0.012;
+      this.yard.renderOrder = ORDER.yard;
+      this.yard.receiveShadow = true;
+      this.root.add(this.yard);
+    }
   }
 
   /**
@@ -232,6 +286,7 @@ export class BuildingView {
     if (this.lid >= 0) this.house.setPhoto(null, this.lid);
     const list = (photo === null ? [] : Array.isArray(photo) ? [...photo] : [photo as GroundPhoto])
       .sort((a, b) => (b.east - b.west) * (b.north - b.south) - (a.east - a.west) * (a.north - a.south));
+    if (this.yard) this.yard.visible = list.every((p) => p.roof === false);
     if (!list.length) { this.setFade(this.fade); return; }
     const mid = this.bounds.getCenter(new THREE.Vector3());
     list.forEach((p, i) => {
@@ -290,6 +345,7 @@ export class BuildingView {
     this.shadow.material.opacity = rest;
     for (const m of this.photos) m.material.opacity = this.stays ? 1 : p.photo;
     this.plate.material.opacity = this.stays ? 1 : p.plate;
+    if (this.yard) this.yard.material.opacity = rest;
     this.root.visible = this.stays || s > 0.001;
     this.shadowCut = this.root.visible ? cast : null;
   }

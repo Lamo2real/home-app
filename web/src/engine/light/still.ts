@@ -467,8 +467,8 @@ export class StillView {
   /** One picture: the camera, the sun or one piece of the sky, one lamp of each kind; then into the sum. */
   private one(i: number) {
     const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
-    const [w, h] = this.each;
-    camera.setViewOffset(...nudged(this.frame, w, h, r2(i, 0) - 0.5, r2(i, 1) - 0.5));
+    const [w, h] = this.each, ax = r2(i, 0) - 0.5, ay = r2(i, 1) - 0.5;
+    camera.setViewOffset(...nudged(this.frame, w, h, ax, ay));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
     const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
     const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_HOUSE, demoHouse } from '../src/engine/house/demo-house';
 import { autoHouse } from '../src/engine/house/auto';
 import { buildingHeights } from '../src/lib/building';
-import { bayLine, bayWalls, cleanHouse, HOUSE_LIMITS, houseBlock, houseEdges, houseHeights, houseHoles, housePlace, housePoint, seatHouse, type HouseBay, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
+import { bayLine, bayWalls, cleanHouse, HOUSE_LIMITS, houseArea2, houseBlock, houseEdges, houseHeights, houseHoles, housePlace, housePoint, seatHouse, type HouseBay, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
 
 /** A plain house of 10 x 8 m on two floors, with one window in its first wall. */
@@ -88,7 +88,7 @@ describe('checking a HouseSpec', () => {
 
 describe('a house\'s parts', () => {
   it('counts the outline\'s walls first, then the courtyard\'s, each with its outside on the right', () => {
-    const e = houseEdges(DEMO_HOUSE.bodies[0]!);
+    const e = houseEdges({ outline: [[-12, -22], [22, -22], [22, 4], [-12, 4]], holes: [[[0, -8], [12, -8], [12, -16], [0, -16]]] });
     expect(e.map((x) => x.ring)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
     // Two metres to the right of an outline's wall is outside the outline; of a courtyard's wall inside the courtyard.
     for (const { a, b, length, ring } of e) {
@@ -120,7 +120,13 @@ describe('where a house stands', () => {
 
   it('has the demo\'s house on the demo\'s building, floor for floor', () => {
     // The demo's north lies down its plan.
-    expect(at(DEMO_HOUSE, DEMO_BUILDING, 180)).toEqual([[-12, 22], [22, 22], [22, -4], [-12, -4]]);
+    expect(at(DEMO_HOUSE, DEMO_BUILDING, 180)).toEqual([[-5.4, 4], [16.8, 4], [16.8, -14], [8.8, -14], [8.8, 0.4], [5.4, 0.4], [5.4, -4], [-5.4, -4]]);
+    // All of it together fills the building's outline, and leaves its yard free.
+    const place = seatHouse(DEMO_HOUSE, DEMO_BUILDING, 180)!, all = DEMO_HOUSE.bodies.flatMap((q) => q.outline.map((p) => housePoint(place, p))), box = (r: readonly (readonly number[])[]) => [0, 1].flatMap((k) => [Math.min(...r.map((p) => p[k]!)), Math.max(...r.map((p) => p[k]!))]);
+    box(all).forEach((v, i) => expect(v).toBeCloseTo(box(DEMO_BUILDING.footprint)[i]!, 6));
+    const area = (r: readonly (readonly number[])[]) => Math.abs(houseArea2(r as HousePoint[])) / 2;
+    expect(DEMO_HOUSE.bodies.reduce((n, q) => n + area(q.outline), 0) + area(DEMO_BUILDING.holes![0]!)).toBeCloseTo(area(DEMO_BUILDING.footprint), 4);
+    expect(houseBlock(DEMO_HOUSE)).toHaveLength(3);
     const h = houseHeights(DEMO_HOUSE), b = buildingHeights(DEMO_BUILDING);
     expect(h.ground).toBeCloseTo(b.ground, 6);
     expect(h.home[1] - h.home[0]).toBeCloseTo(b.home[1] - b.home[0], 6);

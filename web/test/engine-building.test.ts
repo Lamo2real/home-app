@@ -5,8 +5,8 @@ import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { buildingHeights } from '../src/lib/building';
-import { PARAPET_M } from '../src/lib/facade';
-import { DEMO_BUILDING } from '../src/providers/demo';
+import { outsideBy, PARAPET_M } from '../src/lib/facade';
+import { DEMO_BUILDING, demoHomeLayout } from '../src/providers/demo';
 
 const rooms: LayoutRoom[] = [
   { id: 'a', name: 'A', archetype: 'living_room', polygon: [[-5, -3], [0, -3], [0, 3], [-5, 3]] },
@@ -42,7 +42,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(y1).toBeCloseTo(DEMO_BUILDING.levelHeight);
     const front = v.facadeToward(new THREE.Vector3(0, 30, -80));
     expect(front.toArray()).toEqual([0, (y0 + y1) / 2, -4]);
-    expect(v.facadeToward(new THREE.Vector3(0, 30, 80)).z).toBe(8); // the courtyard side
+    expect(v.facadeToward(new THREE.Vector3(0, 30, 80)).z).toBe(4); // the back street's side
     expect(v.facadeToward(new THREE.Vector3(0, 30, 0)).toArray()).toEqual([0, (y0 + y1) / 2, 0]);
     expect(v.pickables.map((o) => o.name).sort()).toEqual(['home-floor', 'home-floor-windows']);
     // Each piece stands on its own floors: nothing of one hangs in another by more than a sill or a moulding.
@@ -64,12 +64,10 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
         const n = new THREE.Vector3().fromBufferAttribute(nor, index.getX(i));
         // The corners run counter-clockwise seen from outside: what WebGL calls the front.
         expect(b.clone().sub(a).cross(c.clone().sub(a)).dot(n)).toBeGreaterThan(0);
-        const x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3;
-        const yard = x > -0.5 && x < 12.5 && z > 7.5 && z < 16.5;
-        const away = yard ? [6 - x, 12 - z] : [x - 5, z - 9];
-        // Towards the middle of the courtyard, or away from the middle of the house.
-        if (Math.abs(n.x) > 0.9) expect(n.x * away[0]!, `window at ${x},${z}`).toBeGreaterThan(0);
-        if (Math.abs(n.z) > 0.9) expect(n.z * away[1]!, `window at ${x},${z}`).toBeGreaterThan(0);
+        const x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3, out = (d: number) => outsideBy([x + n.x * d, z + n.z * d], DEMO_BUILDING.footprint, DEMO_BUILDING.holes);
+        // A metre before it is the street or the courtyard; a metre behind it the house.
+        expect(out(1), `window at ${x},${z}`).toBeGreaterThan(0.3);
+        expect(out(-1), `window at ${x},${z}`).toBe(0);
         seen++;
       }
     }
@@ -153,16 +151,16 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(marked('home-floor-windows', 'hsInfo', 3)).toBe(true);
     expect(marked('below', 'hsMat', 2)).toBe(false);
     // Of the walls you are behind only odd edges would show, so they are left out too, wherever you walk: standing in the
-    // front room (the front is at z -4, the yard from z 8 on), and out in the yard. Edges: the street 0, the yard 4 to 7.
+    // home's wing (the yard is at z -4, the back street at z 4), and out in the yard. Edges: the streets 0 to 3, the yard 4 to 11.
     const eye = new THREE.PerspectiveCamera(), hidden = (x: number, z: number) => {
       eye.position.set(x, 1.6, z); eye.updateMatrixWorld();
       mesh(v, 'home-floor').onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), eye, mesh(v, 'home-floor').geometry, mesh(v, 'home-floor').material, null as unknown as THREE.Group);
-      return Array.from({ length: 8 }, (_, i) => i).filter((i) => (u.hsBehind.value[(i + 1) >> 5]! >> ((i + 1) & 31)) & 1);
+      return Array.from({ length: 12 }, (_, i) => i).filter((i) => (u.hsBehind.value[(i + 1) >> 5]! >> ((i + 1) & 31)) & 1);
     };
-    const front = hidden(-3, -2), yard = hidden(6, 12);
+    const front = hidden(-3, -2), yard = hidden(0, -9);
     expect(front).toContain(0);
-    expect(front.filter((i) => i > 3)).toHaveLength(2); // the yard's near side and its left one; the other two face you
-    expect(yard).toEqual([0, 1, 2, 3]);
+    expect(front.filter((i) => i > 3)).toHaveLength(3); // the wing's own three sides; the ones across the yard face you
+    expect(yard).toEqual([0, 1, 2, 3, 7, 9]); // the wing's two ends turn their backs to where you stand
     // From above it is open again, and without `stays` there is nothing to look out of.
     v.lookOut = false;
     v.setFade(0);
@@ -192,16 +190,16 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.setGround([sharp, { image: canvas(), west: -400, east: 400, south: -400, north: 400 }], 0);
     expect(v.roofShowsPhoto).toBe(true);
     expect(u.hsPhoto.value).toBe(mesh(v, 'ground-photo-1').material.map);
-    // The corner at plan (22, -4) is 22 m east and 4 m north of the origin (north up the plan).
+    // The corner at plan (16.8, -22) is 22 m east and 4 m north of the origin (north up the plan).
     const at = (w: THREE.Vector4, x: number, z: number) => w.x * x + w.y * z + w.z;
-    expect(at(u.hsPhotoU.value, 22, -4)).toBeCloseTo((22 + 80) / 160);
-    expect(at(u.hsPhotoV.value, 22, -4)).toBeCloseTo((4 + 80) / 160);
+    expect(at(u.hsPhotoU.value, 16.8, -22)).toBeCloseTo((22 + 80) / 160);
+    expect(at(u.hsPhotoV.value, 16.8, -22)).toBeCloseTo((4 + 80) / 160);
     // Only the roof's own flat top takes it.
     expect(u.hsMatD.value.filter((m) => m.z > 0)).toHaveLength(1);
     // Turned: with north to the right of the plan the same corner lies 22 m north and 4 m west.
     v.setGround(sharp, 90);
-    expect(at(u.hsPhotoU.value, 22, -4)).toBeCloseTo((-4 + 80) / 160);
-    expect(at(u.hsPhotoV.value, 22, -4)).toBeCloseTo((22 + 80) / 160);
+    expect(at(u.hsPhotoU.value, 16.8, -22)).toBeCloseTo((-4 + 80) / 160);
+    expect(at(u.hsPhotoV.value, 16.8, -22)).toBeCloseTo((22 + 80) / 160);
     v.setGround([{ ...sharp, roof: false }], 0);
     expect(v.roofShowsPhoto).toBe(false);
     // A photo that does not cover the whole roof is not laid on it.
@@ -239,8 +237,9 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     for (const o of [{}, { house: DEMO_HOUSE }]) {
       const v = new BuildingView(DEMO_BUILDING, rooms, 1, 180, o), at = homeWindows(v);
       expect(at.length).toBeGreaterThanOrEqual(2);
-      // The rooms lie behind the front from x -5 to 5.
-      for (const [x, z] of at) { expect(x).toBeGreaterThan(-6); expect(x).toBeLessThan(6); expect(z).toBeLessThan(-3); }
+      // The rooms lie behind the walls of the wing, from x -5 to 5 and z -3 to 3.
+      for (const [x, z] of at) { expect(Math.abs(x)).toBeLessThan(6); expect(Math.abs(z)).toBeLessThan(4.1); }
+      expect(at.some(([, z]) => z < -3)).toBe(true);
       expect(mesh(v, 'below-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q > 0)).toBe(false);
       expect(mesh(v, 'above-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q > 0)).toBe(false);
       v.dispose();
@@ -249,6 +248,44 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const none = new BuildingView(DEMO_BUILDING, [], 1);
     expect(homeWindows(none)).toEqual([]);
     none.dispose();
+  });
+
+  it('has an opening before every window of the demo home, as wide, as high and in the same place', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, 180, { house: DEMO_HOUSE }), g = mesh(v, 'home-floor-windows').geometry, pos = g.getAttribute('position'), info = g.getAttribute('hsInfo');
+    const holes = Array.from({ length: pos.count / 4 }, (_, i) => new THREE.Box3().setFromPoints([0, 1, 2, 3].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i * 4 + k)))).filter((_, i) => info.getW(i * 4) & 1);
+    let n = 0;
+    for (const w of home.walls) for (const o of w.openings ?? []) {
+      if (o.kind !== 'window') continue;
+      const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), u = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l], x = w.a[0] + u[0]! * o.at, z = w.a[1] + u[1]! * o.at;
+      const same = holes.filter((b) => { const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return Math.abs((c.x - x) * u[0]! + (c.z - z) * u[1]!) < 0.05 && Math.abs((c.x - x) * u[1]! - (c.z - z) * u[0]!) < 0.4 && Math.abs(Math.hypot(s.x, s.z) - o.width) < 0.05 && Math.abs(b.min.y - (o.sill ?? 0.45)) < 0.1 && Math.abs(b.max.y - (o.head ?? 2.15)) < 0.1; });
+      expect(same, o.id).toHaveLength(1);
+      n++;
+    }
+    expect(n).toBe(10);
+    // And no other window is taken for the home's.
+    expect(holes).toHaveLength(n);
+    v.dispose();
+  });
+
+  it('lays a yard inside the walls until a real photo shows it, and says where to look at the home from', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1, 180, { house: DEMO_HOUSE }), yard = mesh(v, 'ground-yard'), pos = yard.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) expect(outsideBy([pos.getX(i), pos.getZ(i)], DEMO_BUILDING.footprint, DEMO_BUILDING.holes)).toBeGreaterThanOrEqual(0);
+    yard.geometry.computeBoundingBox();
+    expect(yard.geometry.boundingBox!.min.z).toBeCloseTo(-14, 5);
+    // It faces up.
+    const index = yard.geometry.getIndex()!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, index.getX(i));
+    for (let i = 0; i < index.count; i += 3) expect(at(i + 1).sub(at(i)).cross(at(i + 2).sub(at(i))).y).toBeGreaterThanOrEqual(0);
+    const photo = { image: document.createElement('canvas'), west: -80, east: 80, south: -80, north: 80 };
+    v.setGround({ ...photo, roof: false }, 180);
+    expect(yard.visible).toBe(true);
+    v.setGround(photo, 180);
+    expect(yard.visible).toBe(false);
+    v.setGround(null, 0);
+    expect(yard.visible).toBe(true);
+    // Over the lower front house, from the main street's side (up the plan).
+    expect(v.seenFrom![1]).toBeLessThan(-0.9);
+    expect(new BuildingView(DEMO_BUILDING, rooms, 1).seenFrom).toBeNull();
+    v.dispose();
   });
 
   it('pins the photo from above at the origin, turned by north', () => {
@@ -284,7 +321,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     // Eight lamps stand round the house on the pavement, outside its walls, over the ground.
     for (const l of u.hsLamps.value) {
       expect(l.y).toBeCloseTo(v.bounds.min.y + 7);
-      expect(l.x < -12 || l.x > 22 || l.z < -4 || l.z > 22).toBe(true);
+      expect(outsideBy([l.x, l.z], DEMO_BUILDING.footprint)).toBeGreaterThan(1);
     }
     // A street's own lamps take their place, and keep shining.
     v.setLamps([[1, 2, 3]]);
@@ -384,7 +421,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const far = { ...DEMO_BUILDING, holes: undefined, footprint: DEMO_BUILDING.footprint.map(([x, z]) => [x + 60, z] as [number, number]) };
     const other = new BuildingView(far, rooms, 1, 180, { house: DEMO_HOUSE });
     expect(other.ownHouse).toBe(false);
-    expect(other.bounds.min.x).toBeCloseTo(48);
+    expect(other.bounds.min.x).toBeCloseTo(60 - 17.2);
     other.dispose();
     // A floor the house does not have: its top floor.
     const high = new BuildingView({ ...DEMO_BUILDING, levels: 30, floor: 25 }, rooms, 1, 180, { house: DEMO_HOUSE });
