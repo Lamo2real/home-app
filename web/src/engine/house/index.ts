@@ -20,24 +20,30 @@ export class HouseModel {
   readonly rings: HouseMesh['rings'];
   readonly windows: number;
   readonly triangles: number;
+  /** The top of the highest thing on the roof. */
+  readonly tallest: number;
   /** The home's floor: its walls and its windows. */
   readonly homeFloor: THREE.Mesh[] = [];
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
 
-  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean } = {}) {
+  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean } = {}) {
     this.root.name = 'house';
-    const built = buildHouse(spec, place), materials = materialList(spec);
+    const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
     this.heights = built.heights;
     this.rings = built.rings;
     this.windows = built.windows;
     this.triangles = built.triangles;
+    this.tallest = built.tallest;
     this.pictures = new HousePictures(materials.map((m) => m.kind), !!o.small, o.anisotropy ?? 1);
     this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
+    this.uniforms.hsTop.value = built.tallest;
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = shadowMaterial(this.uniforms);
     const add = (piece: Piece, geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = name;
       mesh.castShadow = mesh.receiveShadow = true;
+      // From the top down: while the fly-in fades it, the cut's lid hides what is under it.
+      mesh.renderOrder = -1 - 0.1 * PIECES.indexOf(piece);
       mesh.customDepthMaterial = shadow;
       mesh.onBeforeRender = (renderer) => this.pictures.upload(renderer as THREE.WebGLRenderer);
       this.meshes.push({ piece, mesh });
@@ -54,10 +60,20 @@ export class HouseModel {
     this.pictures.load();
   }
 
-  /** Cuts the house off at height y: everything above is pressed flat onto it. `lid`: 0 the roof, 1 a plain cut. */
-  setCut(y: number, lid = 0) {
+  /**
+   * Cuts the house off at height y: everything above is pressed flat onto it. `lid`: 0 the roof, 1 a plain cut.
+   * `shadow`: where its shadow is cut.
+   */
+  setCut(y: number, lid = 0, shadow = y) {
     this.uniforms.hsCut.value = y;
+    this.uniforms.hsShadowCut.value = shadow;
     this.uniforms.hsLid.value = lid;
+  }
+
+  /** How much of it shows, 0..1: below 1 it is see-through, for the last moment of the fly-in. */
+  setOpacity(k: number) {
+    this.uniforms.hsFade.value = k;
+    for (const { mesh } of this.meshes) (mesh.material as THREE.Material).transparent = k < 1;
   }
 
   /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps. */

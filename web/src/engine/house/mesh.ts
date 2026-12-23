@@ -66,7 +66,7 @@ export class Solid {
 }
 
 /** What fills one opening: its type's number, a number of its own, when its lamp comes on, whose it is. */
-export type PaneInfo = { type: number; seed: number; rank: number; home: boolean; side: number };
+export type PaneInfo = { type: number; seed: number; rank: number; home: boolean };
 
 /** Glass, doors and gates: each corner knows where it is in its opening (metres from the bottom left) and how big that is. */
 export class Panes {

@@ -475,9 +475,12 @@ export function housePlace(spec: Pick<HouseSpec, 'frame'>, northDeg = 0, origin:
 /** A point of the spec's outlines on the plan (x, z). */
 export const housePoint = (p: HousePlace, [x, y]: readonly [number, number]): HousePoint => [p.at[0] + p.x[0] * x + p.y[0] * y, p.at[1] + p.x[1] * x + p.y[1] * y];
 
+/** How thick a roof that reaches out over the walls is at its edge, metres. */
+export const EAVES_M = 0.1;
+
 /** The roof's highest point over a body's walls. */
 export const roofRise = (r: HouseRoof): number => {
-  let z = 0, most = 0;
+  let z = r.eaves ? EAVES_M : 0, most = z;
   for (const s of r.slopes ?? []) { z += s.up; most = Math.max(most, z); }
   return Math.max(most, r.parapet?.height ?? 0);
 };
@@ -487,4 +490,15 @@ export function houseHeights(spec: HouseSpec): { zero: number; ground: number; h
   const b = spec.bodies[spec.home.body]!, zero = b.floors[spec.home.floor]!;
   const next = b.floors[spec.home.floor + 1] ?? Math.max(b.top, zero + 2.4);
   return { zero, ground: spec.ground - zero, home: [0, next - zero], eaves: b.top - zero, top: b.top + roofRise(b.roof) - zero };
+}
+
+/**
+ * Whether the house was made for this building: its middle lies in the building's outline (or just beside it, for a map
+ * that is a little off). A home whose owner picks another building gets that building, not this house.
+ */
+export function houseFits(spec: HouseSpec, building: { footprint: readonly (readonly [number, number])[]; origin?: readonly [number, number] }, northDeg = 0): boolean {
+  const place = housePlace(spec, northDeg, [building.origin?.[0] ?? 0, building.origin?.[1] ?? 0]);
+  const box = (r: readonly (readonly [number, number])[]) => [0, 1].map((k) => [Math.min(...r.map((p) => p[k]!)), Math.max(...r.map((p) => p[k]!))] as HouseSpan) as [HouseSpan, HouseSpan];
+  const h = box(spec.bodies[spec.home.body]!.outline.map((p) => housePoint(place, p))), b = box(building.footprint);
+  return [0, 1].every((k) => { const m = (h[k]![0] + h[k]![1]) / 2; return m > b[k]![0] - 4 && m < b[k]![1] + 4; });
 }

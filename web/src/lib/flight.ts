@@ -106,16 +106,17 @@ export function flightFade(e: number, inward: boolean): number {
 }
 
 /**
- * How each part of the building shows at fade `s` (1: the whole building, 0: none): each part's opacity runs from 0 at
- * its first number to 1 at its second. The floors above and the roof go first and quickly (a short see-through
- * moment while the camera is still far); then the photo from above goes to the navy ground under it, the home's floor
- * and shadows after it, and the navy last, so the ground never passes through a flat grey.
+ * What still stands of the building at fade `s` (1: the whole building, 0: none), each part from 0 at its first number
+ * to 1 at its second. The house is cut from the top down: `above` is how much of what is over the home still stands,
+ * `home` how much of the home's own floor. Once the home stands open the rest fades out under it: the photo from above
+ * (into the plain ground), the floors below, and the ground last.
  */
 export const FADE_PARTS = {
-  above: [0.72, 0.97],
-  photo: [0.45, 0.8],
-  rest: [0.04, 0.55],
-  plate: [0, 0.4],
+  above: [0.45, 1],
+  home: [0.2, 0.6],
+  photo: [0.05, 0.2],
+  rest: [0, 0.16],
+  plate: [0, 0.05],
 } as const;
 
 const smoothstep = (a: number, b: number, s: number) => {
@@ -123,8 +124,8 @@ const smoothstep = (a: number, b: number, s: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** The parts' opacities at fade `s` (FADE_PARTS). */
-export function fadeParts(s: number): { above: number; photo: number; rest: number; plate: number } {
+/** The parts at fade `s` (FADE_PARTS). */
+export function fadeParts(s: number): { above: number; home: number; photo: number; rest: number; plate: number } {
   const p = FADE_PARTS;
-  return { above: smoothstep(p.above[0], p.above[1], s), photo: smoothstep(p.photo[0], p.photo[1], s), rest: smoothstep(p.rest[0], p.rest[1], s), plate: smoothstep(p.plate[0], p.plate[1], s) };
+  return { above: smoothstep(p.above[0], p.above[1], s), home: smoothstep(p.home[0], p.home[1], s), photo: smoothstep(p.photo[0], p.photo[1], s), rest: smoothstep(p.rest[0], p.rest[1], s), plate: smoothstep(p.plate[0], p.plate[1], s) };
 }

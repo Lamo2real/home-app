@@ -17,8 +17,8 @@ import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
-/** A picture's size on the wall, metres, and how rough the material is, unless the house says otherwise. */
-const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: number; stain: number }> = {
+/** A picture's size on the wall, metres, and how rough the material is, unless the house says otherwise; how strong its relief, its weather and its tone's own light and dark are. */
+const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: number; stain: number; grain?: number }> = {
   plain: { tile: [2, 2], rough: 0.62, relief: 0, stain: 0.25 },
   plaster: { tile: [2, 2], rough: 0.92, relief: 0.9, stain: 1 },
   render: { tile: [2, 2], rough: 0.94, relief: 1, stain: 1 },
@@ -26,7 +26,7 @@ const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: 
   blocks: { tile: [2.4, 1.8], rough: 0.9, relief: 1, stain: 0.9 },
   ashlar: { tile: [3.2, 3.2], rough: 0.82, relief: 1, stain: 0.7 },
   rustic: { tile: [2.6, 2.6], rough: 0.93, relief: 1, stain: 0.5 },
-  granite: { tile: [1.1, 1.1], rough: 0.5, relief: 0.5, stain: 0.3 },
+  granite: { tile: [1.1, 1.1], rough: 0.5, relief: 0.5, stain: 0.3, grain: 0.45 },
   tiles: { tile: [1.9, 2.8], rough: 0.72, relief: 1, stain: 0.7 },
   seam: { tile: [2.4, 2.4], rough: 0.46, relief: 1, stain: 0.6 },
   felt: { tile: [2.2, 2.2], rough: 0.92, relief: 0.8, stain: 0.8 },
@@ -46,7 +46,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     k.set(m.joint ?? m.colour);
     b[i]!.set(k.r, k.g, k.b, m.kind === 'brick' ? 1 : 0);
     c[i]!.set(1 / tile[0], 1 / tile[1], m.rough ?? o.rough, m.metal ?? 0);
-    d[i]!.set(o.relief, o.stain, 0, 0);
+    d[i]!.set(o.relief, o.stain, 0, o.grain ?? 1);
   });
   const w = v4(windows.length), x = v4(windows.length), y = v4(windows.length);
   windows.forEach((t, i) => {
@@ -61,7 +61,9 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hwA: { value: w }, hwB: { value: x }, hwC: { value: y },
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
     /** All above this height is pressed flat onto it. */
-    hsCut: { value: 1e6 },
+    hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsTop: { value: 0 },
+    /** How much of the house shows, 0..1. */
+    hsFade: { value: 1 },
     /** 1: the lid is an architect's plain cut (dark walls, pale floor) instead of the roof. */
     hsLid: { value: 0 },
     hsGround: { value: ground },
@@ -72,29 +74,32 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** Metres to the houses across the street, and how high they stand. */
     hsAcross: { value: new THREE.Vector2(20, 17) },
     /** The photo from above on a flat roof: plan x and z to the picture's u and v; w of `hsPhotoU` is 1 while there is one. */
-    hsPhoto: { value: null as THREE.Texture | null }, hsPhotoU: { value: new THREE.Vector4() }, hsPhotoV: { value: new THREE.Vector4() },
+    hsPhoto: { value: null as THREE.Texture | null }, hsPhotoU: { value: new THREE.Vector4(0, 0, 0, 0) }, hsPhotoV: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
 }
 
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround;
+uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 float hsHash2(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
 float hsNoise(vec2 v) { vec2 i = floor(v), f = fract(v); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsHash2(i), hsHash2(i + vec2(1.0, 0.0)), f.x), mix(hsHash2(i + vec2(0.0, 1.0)), hsHash2(i + 1.0), f.x), f.y); }
-// Street lamps as light that falls on a surface at p facing n.
+// Street lamps as light that falls on a surface at p facing n: straight from the lamps, and back up from the lit street;
+// above it all a town's night sky, which is never black.
 vec3 hsStreet(vec3 p, vec3 n) {
-  float e = 0.0;
+  float e = 0.0, all = 0.0;
   for (int i = 0; i < ${LAMPS}; i++) {
     vec4 l = hsLamps[i];
     if (l.w <= 0.0) continue;
     vec3 v = l.xyz - p; float inv = inversesqrt(dot(v, v) + 0.6); vec3 d = v * inv;
-    e += l.w * max(0.0, dot(n, d)) * smoothstep(-0.15, 0.55, d.y) * inv * inv;
+    e += l.w * max(0.0, dot(n, d)) * smoothstep(-0.62, 0.5, d.y) * inv * inv; all += l.w;
   }
-  return hsLampTint * e;
+  all /= ${LAMPS}.0;
+  float high = max(p.y - hsGround, 0.0) / 9.0;
+  return hsLampTint * (e + all * 0.0075 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0022, 0.0024, 0.0031) * (0.75 + 0.5 * n.y);
 }
 // The sky's light on a surface facing n (in the world), whatever makes it here: the light map, the hemisphere light, or both.
 vec3 hsSky(vec3 n) {
@@ -132,14 +137,15 @@ uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
 uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;
-vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsRelief1;
+vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
 void hsSurface() {
-  int i = int(vHsMat + 0.5);
+  // The cut's own band of wall (house/build.ts CUT) has no material.
+  bool cut = vHsMat > 254.5; int i = cut ? 0 : int(vHsMat + 0.5);
   vec4 A = hsMatA[i], B = hsMatB[i], C = hsMatC[i], D = hsMatD[i];
   int layer = int(max(A.w, 0.0) + 0.5);
   float on = A.w < -0.5 ? 0.0 : hsReady[layer];
   vec3 at = vec3(vHsUv.x * C.x, -vHsUv.y * C.y, float(layer));
-  vec3 tone = mix(vec3(1.0), texture(hsTone, at).rgb * 2.5, on);
+  vec3 tone = mix(vec3(1.0), texture(hsTone, at).rgb * 2.5, on * D.w);
   vec3 rel = mix(vec3(0.5, 0.5, 1.0 - B.w), texture(hsRelief, at).rgb, on);
   vec3 c = A.rgb * tone;
   // Brick: blue is the joint. Everything else: blue is how open a hollow is to the sky.
@@ -154,14 +160,16 @@ void hsSurface() {
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
   hsRough = clamp(C.z + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
   hsMetal = C.w;
-  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on, 1.0);
+  vec2 wide = max(abs(dFdx(vHsUv)), abs(dFdy(vHsUv)));
+  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, max(wide.x, wide.y))), 1.0);
   hsOpen = vHsShade;
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
-  // Pressed flat onto the cut: the roof as it is, or an architect's section (walls dark, floors pale).
-  float lid = step(hsCut + 1e-3, vHsY) * hsLid;
-  vec3 cut = mix(vec3(0.050, 0.047, 0.044), vec3(0.40, 0.375, 0.34) * (0.94 + 0.1 * patches), smoothstep(0.3, 0.6, up));
-  c = mix(c, cut, lid); hsRough = mix(hsRough, 0.95, lid); hsBump.xy *= 1.0 - lid; hsOpen = mix(hsOpen, 1.0, lid); hsMetal *= 1.0 - lid;
+  // Pressed flat onto the cut: the roof as it is, or, near the home, the bare floor (hsLid) inside the cut walls' band.
+  hsFlat = cut ? 1.0 : step(hsCut + 1e-3, vHsY) * hsLid;
+  float grit = 0.9 + 0.12 * hsNoise(vHsP.xz * 0.7) + 0.1 * (hsNoise(vHsP.xz * 9.0) - 0.5);
+  c = mix(c, (cut ? vec3(0.20, 0.172, 0.150) : vec3(0.36, 0.345, 0.32)) * grit, hsFlat);
+  hsRough = mix(hsRough, 0.95, hsFlat); hsBump.xy *= 1.0 - hsFlat; hsOpen = mix(hsOpen, 1.0, hsFlat); hsMetal *= 1.0 - hsFlat;
   hsColour = c;
 }
 // The relief's normal in the surface's own directions, from how its picture lies on the screen.
@@ -327,9 +335,10 @@ Hw hw;
 `;
 
 const VERTEX_HEAD = /* glsl */ `
-uniform float hsCut;
+uniform float hsCut; uniform float hsTop;
 varying vec3 vHsP; varying vec3 vHsN;
-float hsSink(float y) { return y <= hsCut ? y : hsCut + (y - hsCut) * 0.004; }
+// What stands over the cut lies just under it, the highest on top.
+float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.004; }
 `;
 const VERTEX_BODY = /* glsl */ `
 vHsP = position; vHsN = normal;
@@ -341,36 +350,35 @@ const outside = (): string => THREE.ShaderChunk.lights_fragment_begin
   .replace('#if ( NUM_POINT_LIGHTS > 0 )', '#if 0 && ( NUM_POINT_LIGHTS > 0 )')
   .replace('#if ( NUM_SPOT_LIGHTS > 0 )', '#if 0 && ( NUM_SPOT_LIGHTS > 0 )');
 
-type Shader = THREE.WebGLProgramParametersWithUniforms;
 const counts = (src: string, u: HouseUniforms) => src.replace(/HS_MAT_COUNT/g, String(u.hsMatA.value.length)).replace(/HS_WIN_COUNT/g, String(u.hwA.value.length)).replace(/HS_LAYERS/g, String(u.hsReady.value.length));
 
-/** Keeps what another part of the engine adds to every standard material (haze, exposure): the prototype's own hook. */
-function shared(this: THREE.Material, shader: Shader, renderer: THREE.WebGLRenderer) {
-  const own = (THREE.MeshStandardMaterial.prototype as unknown as { onBeforeCompile?: (s: Shader, r: THREE.WebGLRenderer) => void }).onBeforeCompile;
-  own?.call(this, shader, renderer);
-}
+/** Said on every material here: it is outdoors, and it lights itself from the scene (engine/light reads this). */
+const OUTSIDE = { LT_OUTSIDE: '' };
+/** Opaque unless the last moment of the fly-in fades it (HouseModel.setOpacity): one shader either way. */
+const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
 
 /** The walls, mouldings and roofs. */
 export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   m.name = 'house-walls';
-  m.userData = { house: u };
-  m.onBeforeCompile = function (this: THREE.Material, s, renderer) {
-    shared.call(this, s, renderer);
+  m.userData = { lit: true };
+  m.defines = { ...m.defines, ...OUTSIDE };
+  m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsMat; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5 && hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhsSurface();\ndiffuseColor.rgb = hsColour;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hsRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hsMetal;')
-      .replace('#include <normal_fragment_maps>', 'normal = hsBumped(normal);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`);
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
+      .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-walls HS_MAT_COUNT HS_LAYERS', u);
   return m;
@@ -380,9 +388,9 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
 export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.name = 'house-panes';
-  m.userData = { house: u };
-  m.onBeforeCompile = function (this: THREE.Material, s, renderer) {
-    shared.call(this, s, renderer);
+  m.userData = { lit: true };
+  m.defines = { ...m.defines, ...OUTSIDE };
+  m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsWin; attribute vec4 hsInfo; varying vec4 vHwAt; flat varying vec4 vHwInfo;`)
@@ -396,19 +404,44 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= 0.8 * hw.open; reflectedLight.indirectSpecular *= 0.7;
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN) * 0.8;`);
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN) * 0.8;`)
+      .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-panes HS_WIN_COUNT', u);
   return m;
 }
 
-/** The house in the sun's shadow map: cut at the same height. */
+/** The house in the sun's shadow map, with a cut of its own. */
 export function shadowMaterial(u: HouseUniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
-    s.uniforms.hsCut = u.hsCut;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hsCut;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = transformed.y <= hsCut ? transformed.y : hsCut + (transformed.y - hsCut) * 0.004;');
+    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.004;');
   };
   m.customProgramCacheKey = () => 'house-shadow';
+  return m;
+}
+
+/**
+ * What lies on the ground round the house, the photo from above or plain worn paving (`plain`), lit by the same sun, sky
+ * and street lamps. It writes no depth, so its layers lie on each other in the order they are drawn.
+ */
+export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialParameters, plain = false): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false, ...o });
+  m.name = plain ? 'house-ground' : 'house-photo';
+  m.userData = { lit: true };
+  m.defines = { ...m.defines, ...OUTSIDE };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = vec3(0.0, 1.0, 0.0);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
+      .replace('#include <lights_fragment_begin>', outside())
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
+  };
+  m.customProgramCacheKey = () => m.name;
   return m;
 }

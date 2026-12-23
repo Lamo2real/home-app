@@ -30,6 +30,7 @@ import { flightEase, flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } f
 import { compileAndWait, type Compiler } from './compile-wait';
 import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
+import type { HouseSpec } from '../lib/house-spec';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
@@ -173,6 +174,8 @@ export type House = {
   readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null } | null;
   /** The photo from above under the building (docs/BUILDING.md): one picture or layers of it; null takes it away. */
   setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void;
+  /** What the home's house really looks like (lib/house-spec.ts); null: worked out from the building's outline. */
+  setHouse(spec: HouseSpec | null): void;
   /** The fly-in from the whole building into the home (into one room when given). */
   goInside(roomId?: string): void;
   /** The fly-out from the home to the whole building. */
@@ -283,7 +286,7 @@ type LampTween = { from: THREE.Color; to: THREE.Color; fromI: number; toI: numbe
 
 export async function createHouse(
   el: HTMLElement,
-  opts: { layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View; grid?: boolean; walkCamera?: WalkCamera },
+  opts: { layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View; grid?: boolean; walkCamera?: WalkCamera; house?: HouseSpec | null },
 ): Promise<House> {
   const quality: Quality = opts.quality ?? 'high';
   // The stencil: window glass marks where the views out of the windows may draw (window-views.ts).
@@ -577,7 +580,9 @@ export async function createHouse(
 
   /** Fits the sun's shadow box tightly around the home, the light along the sun from its centre. */
   function fitShadow() {
-    const fit = fitSunShadow(model.bounds, currentSky.direction, ground.position.y);
+    // While the building shows, the shadow takes it in too, down to its ground.
+    const out = building?.root.visible ? building.bounds : null;
+    const fit = fitSunShadow(out ? model.bounds.clone().union(out) : model.bounds, currentSky.direction, out ? out.min.y : ground.position.y);
     sun.position.copy(fit.position);
     sun.target.position.copy(fit.target);
     sun.updateMatrixWorld();
@@ -753,7 +758,9 @@ export async function createHouse(
   // ---------- the building around the home (docs/BUILDING.md) ----------
 
   let building: BuildingView | null = null;
-  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number } | null = null;
+  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null } | null = null;
+  let houseSpec: HouseSpec | null = opts.house ?? null;
+  let shadowCut: number | null = null;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
   let fadeTween: { from: number; to: number; t0: number; flight?: boolean } | null = null;
@@ -806,10 +813,13 @@ export async function createHouse(
   function applyFade(s: number) {
     fade = s;
     building?.setFade(s);
-    const whole = !!building && s >= 0.999;
+    // The home is drawn once the cut has come down to it: until then the house hides it.
+    const whole = !!building && s > 0.001 && building.cutAt > model.bounds.max.y + 0.25;
     world.visible = !whole;
     ground.visible = !whole;
     updateGrid();
+    const cut = building?.shadowCut ?? null;
+    if (cut !== shadowCut) { shadowCut = cut; fitShadow(); renderer.shadowMap.needsUpdate = true; }
   }
 
   /**
@@ -934,14 +944,15 @@ export async function createHouse(
   /** Brings the building in step with the layout: rebuilt when it, the rooms or north change. True when it was. */
   function syncBuilding(next: HomeLayout): boolean {
     const north = next.site?.northDeg ?? 0;
-    if (builtFrom && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north) return false;
+    if (builtFrom && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
-    builtFrom = { building: next.building, rooms: next.rooms, north };
+    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec };
     if (building) { scene.remove(building.root); building.dispose(); building = null; }
+    shadowCut = null;
     if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north);
+      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', onChange: requestRender });
       building.setGlow(glow);
       if (groundPhoto) building.setGround(groundPhoto, north);
       scene.add(building.root);
@@ -2800,6 +2811,11 @@ export async function createHouse(
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));
       requestRender();
+    },
+    setHouse(spec) {
+      if (spec === houseSpec) return;
+      houseSpec = spec;
+      if (syncBuilding(model.layout)) requestRender();
     },
     goInside: (roomId) => goInside(roomId),
     showBuilding,
