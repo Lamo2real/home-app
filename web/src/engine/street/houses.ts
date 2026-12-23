@@ -38,13 +38,15 @@ vec3 stRoom(vec2 o, vec3 d, vec2 lo2, vec2 hi2, float s1, float s2, float s3, ve
   vec3 alb = mix(mix(vec3(0.72, 0.69, 0.62), mix(vec3(0.42, 0.5, 0.5), vec3(0.62, 0.46, 0.36), s3), 0.5 * step(0.5, s2)), vec3(0.8, 0.79, 0.77), level);
   alb = mix(alb, vec3(0.3, 0.19, 0.11), down);
   vec2 b = (q.xy - lo.xy) / (hi.xy - lo.xy);
-  alb = mix(alb, mix(vec3(0.12, 0.15, 0.2), vec3(0.45, 0.28, 0.13), s3), back * 0.85 * stSpan(b.x, 0.12 + 0.4 * s1, 0.34 + 0.4 * s1, 0.01) * stSpan(b.y, 0.45, 0.7, 0.01));
-  alb = mix(alb, vec3(0.18, 0.12, 0.08), back * 0.85 * stSpan(b.x, 0.6 - 0.5 * s2, 0.95 - 0.5 * s2, 0.01) * step(b.y, 0.2 + 0.35 * s3));
+  alb = mix(alb, mix(vec3(0.12, 0.15, 0.2), vec3(0.45, 0.28, 0.13), s3), back * 0.6 * stSpan(b.x, 0.12 + 0.4 * s1, 0.26 + 0.4 * s1, 0.012) * stSpan(b.y, 0.5, 0.68, 0.012));
+  alb = mix(alb, vec3(0.18, 0.12, 0.08), back * 0.75 * stSpan(b.x, 0.6 - 0.5 * s2, 0.95 - 0.5 * s2, 0.03) * smoothstep(0.24 + 0.35 * s3, 0.16 + 0.35 * s3, b.y));
   vec3 e = min(q - lo, hi - q); float corner = min(min(e.x + 1e3 * side, e.y + 1e3 * level), e.z + 1e3 * back), ao = 0.5 + 0.5 * smoothstep(0.0, 0.6, corner);
   vec3 at = vec3(mix(lo.x, hi.x, 0.35 + 0.3 * s2), hi.y - 0.55, hi.z * (0.35 + 0.2 * s3)), v = at - q;
   vec3 c = alb * ao * (dayC * (0.03 + 0.55 / (1.6 + 1.3 * q.z * q.z)) + lamp * (0.22 + 1.3 / (0.8 + dot(v, v))));
   float along = clamp(dot(at - ro, d) / dot(d, d), 0.0, t);
-  return c + lamp * 1.8 * smoothstep(0.2, 0.13, length(ro + d * along - at)) * step(0.3, s1);
+  // Its shade is a soft light with a glow round it, never a white disc.
+  float off = length(ro + d * along - at);
+  return c + lamp * (1.2 * exp(-off * off * 42.0) + 0.03 / (0.05 + off * off));
 }
 `;
 
@@ -173,10 +175,15 @@ const WALL_COLOR = /* glsl */ `
       frame = mix(clamp(frame, 0.0, 1.0), 0.28, away);
       float pane = 1.0 - frame, glass = open * onGlass * pane;
       // ---- light in the window at night: about a third are lit in the evening
-      float lit = step(1.0 - stShare, stH2(cell + 5.7)) * (0.5 + 0.7 * s4); if (kind > 0.5) lit = kind > 1.5 ? 0.45 : step(0.25, stH2(vec2(seed * 41.0, floor(col / 3.0)))) * 0.95 + 0.05;
+      float lit = step(1.0 - stShare, stH2(cell + 5.7)) * (0.3 + 0.9 * s4 * s4 + 0.2 * s1); if (kind > 0.5) lit = kind > 1.5 ? 0.45 : step(0.25, stH2(vec2(seed * 41.0, floor(col / 3.0)))) * 0.95 + 0.05;
       vec3 warm = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.78, 0.52), s3 * s3); if (kind > 0.5 && kind < 1.5) warm = vec3(1.0, 0.76, 0.5);
+      // From a lit room at night the eye is set wider than in the street: lit windows stand well out of the dark, and stay warm.
+      vec3 look_ = vec3(1.0);
+      #ifdef LT_LIT
+      look_ = mix(look_, vec3(3.0, 2.1, 1.35), ltHome.w);
+      #endif
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
-      vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK, day = (stHaze + stZenith) * 0.75 + stAcross;
+      vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
       vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day);
       // Curtains, a net or a blind just behind the glass.
