@@ -6,8 +6,9 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 
-export function Photo({ of, light, className = '', children }: { of: PhotoOf; light?: string; className?: string; children?: ReactNode }) {
-  const url = useHomePhoto(of);
+/** `ask`: false while the card is out of sight, so no picture is taken for it. */
+export function Photo({ of, light, ask = true, className = '', children }: { of: PhotoOf; light?: string; ask?: boolean; className?: string; children?: ReactNode }) {
+  const url = useHomePhoto(of, ask);
   // A new picture fades in over the old one, which goes once it is covered.
   const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
   if (url !== pair.top) setPair({ top: url, under: url && pair.ready ? pair.top : pair.under, ready: false });

@@ -162,7 +162,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     if (askedPhotos().length) later();
   });
   const stopAsked = onAsked(later);
-  const stopForget = onForget(() => { drop(); ready.forEach((u) => URL.revokeObjectURL(u)); ready.clear(); shows.clear(); });
+  // Signed out: the page is on its way out, so nothing is taken any more, and what is half done is neither shown nor kept.
+  const stopForget = onForget(() => { stopped = true; drop(); ready.forEach((u) => URL.revokeObjectURL(u)); ready.clear(); shows.clear(); });
   const touch = (e: Event) => { lastTouch = performance.now(); if (e.type === 'pointerdown') held = true; else if (e.type === 'pointerup' || e.type === 'pointercancel') held = false; };
   const events = ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'touchmove', 'scroll'] as const;
   for (const e of events) window.addEventListener(e, touch, { capture: true, passive: true });

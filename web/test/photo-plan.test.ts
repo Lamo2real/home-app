@@ -63,6 +63,19 @@ describe('a scene', () => {
   it('in the room you picked', () => {
     expect(photoSpec('scene:low', input({ picked: { roomId: 'b', hueRoomId: 'hb' } }))!.roomId).toBe('b');
   });
+  it('on Scenes, in the room its card names, whatever room is picked on Home; the whole home is the living room', () => {
+    const picked = { roomId: 'a', hueRoomId: 'ha' };
+    const s = photoSpec(photoName({ kind: 'scene', id: 'low', room: 'b' }), input({ picked }))!;
+    expect(s.roomId).toBe('b');
+    expect([...s.lamps.keys()]).not.toContain('one'); // the scene changes that room only
+    expect(photoSpec(photoName({ kind: 'idea', id: SUGGESTIONS[0]!.key, room: 'b' }), input({ picked }))!.roomId).toBe('b');
+    const whole = photoSpec(photoName({ kind: 'scene', id: 'low', room: null }), input({ picked: { roomId: 'b', hueRoomId: 'hb' } }))!;
+    expect(whole.roomId).toBe('a');
+    expect(whole.key).toBe(photoSpec('scene:low', input())!.key); // the same picture as on Home, taken once
+  });
+  it('a room that is not on the plan has no picture: its cards stay plain instead of showing another room', () => {
+    expect(photoSpec(photoName({ kind: 'scene', id: 'low', room: '__none' }), input())).toBeNull();
+  });
   it('one that is gone has no picture, an idea has one', () => {
     expect(photoSpec('scene:nothing', input())).toBeNull();
     const idea = photoSpec(`idea:${SUGGESTIONS[0]!.key}`, input())!;

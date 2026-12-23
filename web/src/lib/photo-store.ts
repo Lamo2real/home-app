@@ -3,15 +3,20 @@
  * picture each shows now. The cards ask; ui/look/photos.ts makes them.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { PHOTO_DB } from './photo-cache';
+import { forgetKept } from './photo-cache';
 
 /** What a picture shows: a scene or an idea for one (always after dark), or a room as its lamps and the sky are now. */
-export type PhotoOf = { kind: 'scene' | 'idea' | 'room'; id: string };
+export type PhotoOf = {
+  kind: 'scene' | 'idea' | 'room'; id: string;
+  /** A scene or an idea: the room of the layout it is shown in. Null: the whole home's. Left out: the room picked on Home. */
+  room?: string | null;
+};
 
 const urls = new Map<string, string>();
 const asked = new Map<string, number>();
 const seeing = new Set<() => void>(), asking = new Set<() => void>(), forgetting = new Set<() => void>();
-export const photoName = (of: PhotoOf) => `${of.kind}:${of.id}`;
+/** 'scene:movie', in a room 'scene@kitchen:movie', for the whole home 'scene@:movie'. Read by photoSpec in photo-plan.ts. */
+export const photoName = (of: PhotoOf) => `${of.kind}${of.room === undefined ? '' : `@${encodeURIComponent(of.room ?? '')}`}:${of.id}`;
 
 export function setPhoto(name: string, url: string | null): void {
   if ((urls.get(name) ?? null) === url) return;
@@ -31,10 +36,10 @@ export function askPhoto(name: string): () => void {
 }
 const subscribe = (f: () => void) => { seeing.add(f); return () => { seeing.delete(f); }; };
 
-/** The picture's address, or null until it is ready. */
-export function useHomePhoto(of: PhotoOf): string | null {
+/** The picture's address, or null until it is ready. `ask`: the card is on the screen, so its picture may be taken. */
+export function useHomePhoto(of: PhotoOf, ask = true): string | null {
   const name = photoName(of);
-  useEffect(() => askPhoto(name), [name]);
+  useEffect(() => (ask ? askPhoto(name) : undefined), [name, ask]);
   return useSyncExternalStore(subscribe, () => photoShown(name), () => null);
 }
 
@@ -43,6 +48,6 @@ export function forgetPhotos(): void {
   forgetting.forEach((f) => f());
   urls.clear();
   seeing.forEach((f) => f());
-  try { indexedDB.deleteDatabase(PHOTO_DB); } catch { /* nothing is kept there */ }
+  forgetKept();
 }
 export function onForget(f: () => void): () => void { forgetting.add(f); return () => { forgetting.delete(f); }; }

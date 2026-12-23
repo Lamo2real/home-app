@@ -42,9 +42,19 @@ async function visit<T>(mode: IDBTransactionMode, go: (s: IDBObjectStore) => IDB
   } catch { return null; } finally { db.close(); }
 }
 
+/** Goes up when everything is forgotten: a photograph on its way in by then is not kept. */
+let life = 0;
+
+/** Deletes every photograph from this device. */
+export function forgetKept(): void {
+  life++;
+  try { indexedDB.deleteDatabase(PHOTO_DB); } catch { /* nothing is kept there */ }
+}
+
 export async function readPhoto(key: string): Promise<Blob | null> {
+  const mine = life;
   const r = (await visit<Row>('readonly', (s) => s.get(key))) ?? null;
-  if (!r?.data) return null;
+  if (!r?.data || life !== mine) return null;
   void visit('readwrite', (s) => s.put({ ...r, at: Date.now() }));
   return new Blob([r.data], { type: 'image/jpeg' });
 }
@@ -55,7 +65,9 @@ let kept = 0;
 
 export async function keepPhoto(key: string, photo: Blob): Promise<void> {
   let data: ArrayBuffer;
+  const mine = life;
   try { data = await photo.arrayBuffer(); } catch { return; } // it shows now; it is only not there next time
+  if (life !== mine) return;
   await visit('readwrite', (s) => s.put({ key, data, size: data.byteLength, at: Date.now() } satisfies Row));
   if (kept++ % COUNT_EVERY) return;
   const rows = await visit<Row[]>('readonly', (s) => s.getAll());

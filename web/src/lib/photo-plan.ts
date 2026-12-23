@@ -10,6 +10,7 @@ import { suggestionScene, SUGGESTIONS } from './modes';
 import { cast, lampPoint, photoWorld, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
 import { skyStep, type SkyIn } from './photo-sky';
 import { inPicture, photoSpot, pictureRay, type PhotoSpot } from './photo-spot';
+import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
@@ -92,9 +93,14 @@ export type PlanInput = {
   size: string;
 };
 
-/** What the photograph called `name` shows now ('scene:<id>', 'idea:<key>', 'room:<id>'), or null when there is nothing to show. */
+/** A room of the layout and the Hue room it stands for. */
+const inRoom = (l: HomeLayout, h: HomeState, roomId: string) => ({ roomId, hueRoomId: [...matchRooms(l, h)].find(([, r]) => r.id === roomId)?.[0] ?? null });
+
+/** What the photograph called `name` (photoName in photo-store.ts) shows now, or null when there is nothing to show. */
 export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
-  const cut = name.indexOf(':'), kind = name.slice(0, cut), id = name.slice(cut + 1);
+  const cut = name.indexOf(':'), id = name.slice(cut + 1), [kind, room] = name.slice(0, cut).split('@');
+  // The room the card names, the whole home (''), or else the one picked on Home.
+  const into = room === undefined ? s.picked : room ? inRoom(s.layout, s.home, decodeURIComponent(room)) : null;
   const lamps = new Map<string, LampShown>();
   let roomId: string | null, sky: ReturnType<typeof skyStep>;
   if (kind === 'room') {
@@ -105,10 +111,10 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
     const idea = kind === 'idea' ? SUGGESTIONS.find((x) => x.key === id) : undefined;
     const scene = idea ? suggestionScene(idea, s.home, s.layout, 'idea') : kind === 'scene' ? s.scenes.find((x) => x.id === id) : undefined;
     if (!scene) return null;
-    roomId = s.picked?.roomId ?? mainRoom(s.layout);
+    roomId = into?.roomId ?? mainRoom(s.layout);
     sky = skyStep({ altitude: -20, dir: [0, 1, 0], direct: 0 });
     const by = new Map(s.home.lights.map((l) => [l.id, l]));
-    for (const [lid, t] of planScene(scene, s.home, s.picked?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
+    for (const [lid, t] of planScene(scene, s.home, into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
   }
   const view = roomId ? roomView(s.layout, roomId) : null;
   if (!roomId || !view) return null;

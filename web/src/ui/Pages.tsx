@@ -121,6 +121,9 @@ function RoomPanel({ room }: { room: Room }) {
 
 type Editing = { draft: ModeDraft; saved: boolean };
 
+/** No room of the plan is called this: the card stays plain. */
+const NOT_ON_PLAN = '__none';
+
 export function ScenesPage() {
   const store = useAppStore();
   const home = useApp((s) => s.home);
@@ -144,6 +147,8 @@ export function ScenesPage() {
   const activeName = scenes.find((s) => s.id === active)?.name;
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
   const scopeName = scope ? home?.rooms.find((r) => r.id === scope)?.name : 'Whole home';
+  // The photographs show the room picked here, or the living room for the whole home. A room that is not on the plan has none.
+  const photoRoom = useMemo(() => (scope ? (home && matchRooms(layout, home).get(scope)?.id) ?? NOT_ON_PLAN : null), [scope, layout, home]);
   // Scenes need lamps to act on; without them every card would silently do nothing.
   const hasLights = !!home && (scope ? home.lights.some((l) => l.roomId === scope) : home.lights.length > 0);
   const ideas = openSuggestions(custom);
@@ -159,7 +164,7 @@ export function ScenesPage() {
   const card = (s: AppScene, meta: string) => (
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} />
+        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={s.swatch} />
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
@@ -240,7 +245,7 @@ export function ScenesPage() {
                     await store.saveCustomScene(suggestionScene(idea, home, layout));
                     setAdding(null);
                   }}>
-                  <Photo of={{ kind: 'idea', id: idea.key }} light={suggestionScene(idea, home, layout).swatch}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
+                  <Photo of={{ kind: 'idea', id: idea.key, room: photoRoom }} light={suggestionScene(idea, home, layout).swatch}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
                   <span className="scene-card-text">
                     <span className="scene-card-name">{idea.name}</span>
                     <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>

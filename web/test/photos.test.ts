@@ -93,6 +93,20 @@ describe('the photograph maker', () => {
     expect(keepPhoto).not.toHaveBeenCalled();
   });
 
+  it('signed out while a photograph is being printed: it is neither shown nor kept, and no other is taken', async () => {
+    let hand: (b: Blob) => void = () => {};
+    const { sittings } = await begin({ print: () => new Promise<Blob>((ok) => { hand = ok; }) as unknown as Blob });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sittings).toMatchObject([{ prints: 1 }]);
+    forgetPhotos();
+    hand(new Blob(['x'], { type: 'image/jpeg' }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(photoShown(CARD)).toBeNull();
+    expect(keepPhoto).not.toHaveBeenCalled();
+    expect(sittings).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {
     const { sittings } = await begin({ print: () => null });
     await vi.advanceTimersByTimeAsync(60_000);

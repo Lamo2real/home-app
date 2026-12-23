@@ -693,7 +693,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
-                  <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} />
+                  <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={visible} />
                   <span className="scene-chip-name">{s.name}</span>
                 </button>
               ))}
