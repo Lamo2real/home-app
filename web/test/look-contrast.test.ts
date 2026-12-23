@@ -84,3 +84,12 @@ it('the page is as tall as the phone says it is: taller, and one launch in ten o
   expect(stylesheet('base')).toContain('html, body, #root { height: 100%; }');
   for (const f of ['light', 'base', 'shell', 'app']) expect(stylesheet(f), f).not.toMatch(/\b(?:html|body|#root)\b[^{}]*\{[^}]*height:\s*\d+(?:l|s|d)?vh/);
 });
+
+it('nothing slides without end on the import pages, and a question is solid', () => {
+  const s = stylesheet('import');
+  expect(s).toContain('imp-fill');
+  expect(s.match(/animation:[^;}]*imp-fill[^;}]*/)![0]).not.toMatch(/infinite|alternate/);
+  expect(s).not.toMatch(/imp-slide/);
+  // The plate's own colour, with no way through it, lies under its shading.
+  expect(stylesheet('settings')).toMatch(/\.confirm \{[^}]*background: var\(--mat-plate\), var\(--plate\)/);
+});

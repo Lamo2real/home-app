@@ -18,10 +18,10 @@ import { bootStore } from './helpers';
 const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
-  it('has the nine rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help']);
+  it('has the ten rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help', 'Credits']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
-      ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help'],
+      ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help', '/settings/credits'],
     );
   });
 
@@ -46,17 +46,17 @@ describe('Settings routes', () => {
   });
 
   it('hides Get the app once Lumen is installed', () => {
-    expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'building', 'app', 'me', 'help']);
-    expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'building', 'me', 'help']);
+    expect(visibleScreens(false)).toEqual(['lights', 'home', 'sun', 'building', 'app', 'me', 'help', 'credits']);
+    expect(visibleScreens(true)).toEqual(['lights', 'home', 'sun', 'building', 'me', 'help', 'credits']);
   });
 
   it('shows People to the owner only', () => {
     expect(visibleScreens(true)).not.toContain('people');
-    expect(visibleScreens(true, true)).toEqual(['lights', 'home', 'sun', 'building', 'people', 'me', 'help']);
+    expect(visibleScreens(true, true)).toEqual(['lights', 'home', 'sun', 'building', 'people', 'me', 'help', 'credits']);
   });
 
   it('shows Getting started only for real homes and the new person’s demo', () => {
-    expect(visibleScreens(false, false, true)).toEqual(['start', 'lights', 'home', 'sun', 'building', 'app', 'me', 'help']);
+    expect(visibleScreens(false, false, true)).toEqual(['start', 'lights', 'home', 'sun', 'building', 'app', 'me', 'help', 'credits']);
     expect(visibleScreens(false)).not.toContain('start');
   });
 
@@ -217,7 +217,7 @@ describe('Settings list and screens', () => {
     await render(() => createElement(SettingsPage, { screen: null, email: 'me@example.com', onSignOut: () => {} }), await hueStore());
     expect(el.querySelector('h1')!.textContent).toBe('Settings');
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
-    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help']);
+    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help', 'Credits']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
     expect(rows[0]!.textContent).toContain('of 6 done');
     expect(rows[1]!.textContent).toContain('Connected · 2 lights');

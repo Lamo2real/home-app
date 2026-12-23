@@ -65,11 +65,12 @@
 .imp-progress strong { font-size: var(--fs-l); }
 .imp-progress p { margin: 0; color: var(--ink-2); max-width: 42ch; }
 .imp-progress .imp-actions { justify-content: center; }
-/* Something is being worked on: a blue bead goes along a slot, there and back. */
+/* Something is being worked on: blue fills the slot once, in the longest time it usually takes, and stops just short of the
+   end until the work is done. It never goes round and round. With Reduce Motion it fills in a few plain steps. */
 .imp-progress-bar { width: min(320px, 100%); height: 16px; border-radius: 8px; background: var(--mat-channel); box-shadow: var(--cut-rim), var(--cut); overflow: hidden; margin-bottom: 8px; }
-.imp-progress-bar span { display: block; width: 28%; height: 100%; border-radius: 8px; background: linear-gradient(180deg, var(--enamel-lit), var(--enamel)); animation: imp-slide 1.8s ease-in-out infinite alternate; }
-@keyframes imp-slide { to { transform: translateX(257%); } }
-@media (prefers-reduced-motion: reduce) { .imp-progress-bar span { animation: none; width: 100%; opacity: 0.6; } }
+.imp-progress-bar span { display: block; height: 100%; border-radius: 8px; background: linear-gradient(180deg, var(--enamel-lit), var(--enamel)); translate: -6%; animation: imp-fill 60s cubic-bezier(0.2, 0.5, 0.5, 1) both; }
+@keyframes imp-fill { from { translate: -94%; } }
+@media (prefers-reduced-motion: reduce) { .imp-progress .imp-progress-bar span { animation-duration: 60s !important; animation-timing-function: steps(6, jump-none); } }
 
 /* What Lumen found, on the paper. */
 .imp-prop-room { fill: rgba(31, 79, 168, 0.12); stroke: rgba(31, 79, 168, 0.6); }

@@ -35,6 +35,10 @@ cd api && uv run pytest     # API tests
 
 Every pull request runs the **Check** workflow (web unit and browser tests, API, scripts, Terraform). Pushes to `main` deploy through **Deploy**, which runs the same Check first and deploys only if it passes, through GitHub OIDC; no AWS keys are stored in GitHub. Sign-in is Lumen's own screen against Cognito (no hosted login page). Owner setup, the `awslab` MFA profile and connecting the bridge: [docs/DEPLOY.md](docs/DEPLOY.md).
 
+## Credits
+
+The surfaces, skies, furniture, maps and code Lumen is made with, and who made them: [CREDITS.md](CREDITS.md). The app shows the same list in Settings, Credits.
+
 ## Status
 
 - The home model starts as a demo apartment; draw or edit your own in **Plan** ([docs/LAYOUT-EDITOR.md](docs/LAYOUT-EDITOR.md)) or build it from your floor plan and photos ([docs/LAYOUT-IMPORT.md](docs/LAYOUT-IMPORT.md)).

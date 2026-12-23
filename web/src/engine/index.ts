@@ -35,7 +35,7 @@ import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
 import { flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -885,8 +885,7 @@ export async function createHouse(
   /** The home's own angles: portrait screens turn it so its long side runs up the screen. */
   function homeAngles() {
     const size = model.bounds.getSize(new THREE.Vector3());
-    const portrait = camera.aspect < 0.9;
-    return { portrait, azimuth: portrait === (size.x >= size.z) ? -0.62 + Math.PI / 2 : -0.62, polar: portrait ? 0.78 : 0.86 };
+    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1);
   }
 
   function homeView() {
@@ -894,14 +893,14 @@ export async function createHouse(
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     center.y = 0;
-    const { portrait, azimuth, polar } = homeAngles();
+    const { portrait, azimuth, polar, near } = homeAngles();
     const v = viewFor(camera.aspect, center, Math.hypot(size.x, size.z) * (portrait ? 0.86 : 0.8), polar, azimuth);
     // The whole home and every lamp must be on screen and clear of the bars (a phone in portrait
     // crops the turned footprint otherwise): move back until they all project inside.
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center), pts);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }

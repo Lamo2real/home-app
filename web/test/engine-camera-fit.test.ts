@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, homeStance, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -73,5 +73,34 @@ describe('camera fit', () => {
     expect(c.y).toBe(0);
     // No size: as it was.
     expect(centreOn(camera, 0, 0, floorMid, polar, az, d, pts, ins)).toEqual(floorMid);
+  });
+});
+
+describe('homeStance', () => {
+  const size = { x: 10.6, z: 7.8 };
+  /** How much of the free height and width the home fills. */
+  const fills = (w: number, h: number, st: { polar: number; azimuth: number; near: number }) => {
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, w / h), mid = new THREE.Vector3(), ins = fitInsets(w, h);
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-size.x / 2, 0, -size.z / 2), new THREE.Vector3(size.x / 2, 1.35, size.z / 2)));
+    const base = viewFor(w / h, mid, Math.hypot(size.x, size.z) * 0.86, st.polar, st.azimuth).pos.length() * st.near;
+    const at = fitHome(camera, w, h, mid, st.polar, st.azimuth, base, pts);
+    camera.position.setFromSphericalCoords(at.dist, st.polar, st.azimuth).add(at.center);
+    camera.lookAt(at.center);
+    camera.updateMatrixWorld();
+    const q = pts.map((p) => p.clone().project(camera)), ys = q.map((p) => (0.5 - p.y / 2) * h), xs = q.map((p) => (p.x / 2 + 0.5) * w);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(ins.t - 1);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(h - ins.b + 1);
+    return { tall: (Math.max(...ys) - Math.min(...ys)) / (h - ins.t - ins.b), wide: (Math.max(...xs) - Math.min(...xs)) / (w - ins.l - ins.r) };
+  };
+  it('on a tall phone the home fills the free height, much more than it did', () => {
+    const now = fills(402, 790, homeStance(size, 402, 790)), old = fills(402, 790, { polar: 0.78, azimuth: -0.62 + Math.PI / 2, near: 1 });
+    expect(old.tall).toBeLessThan(0.66);
+    expect(now.tall).toBeGreaterThan(0.8);
+    expect(now.wide).toBeGreaterThan(0.9);
+  });
+  it('a short phone and a computer keep the view they had, and the long side runs up an upright screen', () => {
+    expect(homeStance(size, 375, 583)).toEqual({ portrait: true, azimuth: -0.62 + Math.PI / 2, polar: 0.78, near: 1 });
+    expect(homeStance(size, 1512, 982)).toEqual({ portrait: false, azimuth: -0.62, polar: 0.86, near: 1 });
+    expect(homeStance({ x: 7, z: 11 }, 402, 790).azimuth).toBeCloseTo(-0.3, 5);
   });
 });

@@ -15,6 +15,7 @@ const ROWS = [
   { id: 'people', name: 'People' }, // the owner's row; the demo shows it too
   { id: 'me', name: 'Me' },
   { id: 'help', name: 'Help' },
+  { id: 'credits', name: 'Credits' },
 ] as const;
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
@@ -124,7 +125,7 @@ test('screenshots and target sizes with a connected home', async ({ page }, info
     if (id === 'home') await expect(page.getByRole('combobox').first()).toBeVisible();
     expect(await smallTargets(page), name).toEqual([]);
     await noOverflow(page, name);
-    if (id === 'lights' || id === 'sun' || id === 'help') {
+    if (id === 'lights' || id === 'sun' || id === 'help' || id === 'credits') {
       await page.locator('.settings-page').evaluate((el) => el.scrollTo(0, 0));
       await page.screenshot({ path: `${SHOTS}/settings-${info.project.name}-${id}.png` });
     }
