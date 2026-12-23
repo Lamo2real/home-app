@@ -46,11 +46,11 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const ready = new Map<string, string>();
   /** What each card shows, by key. */
   const shows = new Map<string, string>();
-  let session: { id: string; out: boolean; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
+  let session: { id: string; out: boolean; layout: unknown; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
   let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0, busy = 0, misses = 0;
 
-  const drop = () => { session?.s.close(); session = null; };
+  const drop = (next = false) => { session?.s.close(next); session = null; };
   const remember = (key: string, photo: Blob) => {
     const url = URL.createObjectURL(photo);
     ready.set(key, url);
@@ -117,7 +117,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const layout = store.get().layout, view = roomView(layout, spec.roomId);
     if (!view) return true;
     const id = `${layoutKey(layout)}.${spec.roomId}`, out = street();
-    if (session?.id !== id || session.out !== out || session.s.over) { drop(); session = { id, out, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care }) }; }
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care }) }; }
     const mine = session, sky = photoSky(spec.sky);
     if (!(await work(mine.s, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] })))) return false;
     if (session !== mine || stopped) return false;

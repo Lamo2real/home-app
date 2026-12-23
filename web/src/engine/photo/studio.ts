@@ -22,7 +22,8 @@ export type PhotoSession = {
   print(light: PhotoLight): Promise<Blob | null>;
   /** The graphics were lost since it was opened, and its layers with them: open another. */
   readonly over: boolean;
-  close(): void;
+  /** `next`: another room of the same home comes right after: the copy of the home and its shaders are handed on. */
+  close(next?: boolean): void;
 };
 /**
  * What a home brings in only after its first picture: the pictures of its surfaces, the models of its furniture. `begin`
@@ -68,6 +69,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   // A phone takes the graphics from an app that was away. When they come back, what was drawn before is gone.
   let life = 0;
   renderer.domElement.addEventListener('webglcontextlost', () => { life++; });
+  /** The copy of the home the last session left for the next one. */
+  let spare: { layout: HomeModel['layout']; life: number; set: PhotoSet } | null = null;
   const clear = new THREE.Color();
   const own = <T>(go: () => T): T => {
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
@@ -85,6 +88,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const rnd = dice(1234567), shake = dice(7654321);
     const layers = new Map<string, THREE.WebGLRenderTarget>();
     const has = new Set<string>();
+    const layout = home().layout;
     let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, closed = false, sunAt = '', outAt = '', outLift = 0;
 
     const cam = new THREE.PerspectiveCamera(spot.fov, PHOTO_ASPECT, 0.05, 120);
@@ -292,7 +296,10 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       *draw(want) {
         if (over() || !able()) return;
         if (!set) {
-          set = yield* buildSet(home(), world.top);
+          const left = spare;
+          spare = null;
+          if (left && left.layout === layout && left.life === life) set = left.set;
+          else { left?.set.dispose(); set = yield* buildSet(home(), world.top); }
           set.scene.add(dir, dir.target, bulb, beam, beam.target, all);
           set.scene.updateMatrixWorld(true);
           dark = darkroom(renderer);
@@ -340,8 +347,11 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },
-      close() {
+      close(next = false) {
+        if (closed) return;
         closed = true;
+        if (next && set && born === life) { set.scene.remove(dir, dir.target, bulb, beam, beam.target, all); spare?.set.dispose(); spare = { layout, life, set }; set = null; }
+        else { spare?.set.dispose(); spare = null; }
         layers.forEach((l) => l.dispose()); layers.clear();
         tmp?.dispose(); geo?.dispose(); dark?.dispose(); set?.dispose();
         for (const l of [dir, bulb, beam]) l.dispose();

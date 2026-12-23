@@ -32,7 +32,7 @@ const look = (page: Page, sel: string) => page.locator(sel).first().evaluate(asy
   return { r: r / n, b: b / n, mean, spread: Math.sqrt(Math.max(0, sq / n - mean * mean)) };
 });
 
-test('Scenes: every card shows the living room in that light, taken here, and then nothing is drawn', async ({ page }, info) => {
+test('Scenes: every card shows the home in that light, taken here, and then nothing is drawn', async ({ page }, info) => {
   test.setTimeout(LONG * 2);
   const errors = watchErrors(page), sent: string[] = [];
   page.on('request', (r) => { if (r.method() !== 'GET' && !r.url().startsWith('blob:')) sent.push(r.url()); });
