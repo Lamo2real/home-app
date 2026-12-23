@@ -178,9 +178,12 @@ def test_a_change_on_another_device_wins_over_a_save_that_is_running(
     assert read(USER) is None and keys(aws) == [] and mine["id"]
 
 
+@pytest.mark.parametrize("had_one", [False, True])
 def test_two_saves_at_once_leave_one_whole_pack(
-    svc: Services, aws: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    svc: Services, aws: dict[str, Any], monkeypatch: pytest.MonkeyPatch, had_one: bool
 ) -> None:
+    if had_one:
+        add(aws)  # both saves then replace a pack instead of writing the first one
     sent = []
     for name in ("a.webp", "b.webp"):
         data, files = as_json([name]), {name: webp()}
