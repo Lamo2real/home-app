@@ -362,7 +362,8 @@ export async function createHouse(
   const windowViews = new WindowViewLayer(opts.layout, loadViewTexture, quality === 'high' ? 2048 : 1024, () => requestRender());
   scene.add(windowViews.root);
   /** You while walking, and the camera behind you. */
-  const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender());
+  const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender(),
+    (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene));
   scene.add(walkRig.root);
 
   // ---------- render on demand ----------

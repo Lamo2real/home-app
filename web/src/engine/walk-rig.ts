@@ -77,8 +77,11 @@ export class WalkRig {
   private last = 0;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  /** `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. */
-  constructor(private eyes: WalkCamera, private readonly reduced: () => boolean, private readonly changed: () => void) {
+  /** `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. `prepare`: gets the graphics chip ready to draw this. */
+  constructor(
+    private eyes: WalkCamera, private readonly reduced: () => boolean, private readonly changed: () => void,
+    private readonly prepare: (o: THREE.Object3D) => Promise<unknown> = async () => {},
+  ) {
     this.root.name = 'walk';
     this.root.visible = false;
     this.root.add(this.shade);
@@ -209,12 +212,19 @@ export class WalkRig {
     this.shade.material.dispose();
   }
 
-  /** The figure is made the first time someone walks seen from behind. One that can't be loaded is left out: you still walk. */
+  /**
+   * The figure is made the first time someone walks seen from behind, and comes in once it can be drawn without holding up
+   * the camera on its way. One that can't be loaded is left out: you still walk.
+   */
   private dress() {
     if (this.avatar) return;
     const a = this.avatar = makeAvatar();
     this.root.add(a.object);
-    a.load().then(() => { if (this.avatar === a) { this.ready = true; this.changed(); } }, (e: unknown) => console.warn('The figure did not load.', e));
+    a.load().then(async () => {
+      this.fade(); // its materials as they will be drawn
+      await this.prepare(this.root);
+      if (this.avatar === a) { this.ready = true; this.changed(); }
+    }).catch((e: unknown) => console.warn('The figure did not load.', e));
   }
 
   private pose() {

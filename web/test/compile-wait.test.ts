@@ -55,6 +55,12 @@ describe('building the shaders ahead of the fly-in', () => {
     expect(done).toBe(false);
   });
 
+  it('builds a part of the home (your figure) for the lights of the whole', async () => {
+    const compile = vi.fn(() => new Set<THREE.Material>()), part = new THREE.Group(), camera = new THREE.PerspectiveCamera(), home = new THREE.Scene();
+    await expect(compileAndWait({ compile }, part, camera, () => true, home)).resolves.toBe(true);
+    expect(compile).toHaveBeenCalledWith(part, camera, home);
+  });
+
   it('resolves false, never rejects, when building throws', async () => {
     const r = { compile: () => { throw new Error('lost context'); } };
     vi.spyOn(console, 'warn').mockImplementation(() => {});

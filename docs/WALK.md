@@ -111,7 +111,8 @@ shadow falls where the sun falls: it is drawn again only while you stand in the 
 ## The figure
 
 A grown-up of 1.75 m, hair included, in a jumper, trousers and socks, built from code: no download, and nobody in particular. It has
-18 bones, about 31,000 triangles and 6 materials, and is made the first time someone walks seen from behind.
+18 bones, about 31,000 triangles and 6 materials, and is made the first time someone walks seen from behind. It comes in
+once the graphics chip is ready to draw it, so it never holds up the camera on its way to you.
 
 - Four states: standing, walking, running and turning on the spot. Its legs move by the ground it covers, so a foot on
   the floor never slides: a left and a right step together are 1.4 m at walking speed and 2.1 m running, as a real

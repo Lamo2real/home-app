@@ -10,7 +10,7 @@ type Program = { isReady?: () => boolean };
 type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
 /** What this needs of a WebGLRenderer (a test stands in its own). */
 export type Compiler = {
-  compile(scene: THREE.Object3D, camera: THREE.Camera): Set<THREE.Material> | void;
+  compile(scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> | void;
   properties?: Props;
 };
 
@@ -22,11 +22,12 @@ export const GIVE_UP_MS = 8000;
 /**
  * Builds `scene`'s shaders for `camera` now, then resolves true once the GPU has finished them all (or there was
  * nothing to wait for), false when `current()` turned false first (a newer build) or it took too long. Never rejects.
+ * `lit`: the scene whose lights it stands in, when `scene` is only a part of it (your figure, docs/WALK.md).
  */
-export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean): Promise<boolean> {
+export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene): Promise<boolean> {
   let left: Set<THREE.Material>;
   try {
-    left = new Set(renderer.compile(scene, camera) ?? []);
+    left = new Set(renderer.compile(scene, camera, lit) ?? []);
   } catch (e) {
     console.warn('Lumen: could not prepare the home view', e);
     return Promise.resolve(false);
