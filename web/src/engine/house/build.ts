@@ -11,7 +11,7 @@ import {
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
 import { hash32 } from '../../lib/facade';
-import { cross, Panes, Solid, unit, Wall, type V3 } from './mesh';
+import { cross, dot, Panes, Solid, sub, unit, Wall, type V3 } from './mesh';
 
 export const PIECES = ['below', 'home', 'above', 'roof'] as const;
 export type Piece = (typeof PIECES)[number];
@@ -232,10 +232,11 @@ class Builder {
     for (let i = 0; i < a.length - 1; i++) {
       const p = [w.at(a[i]![0], za, a[i]![1]), w.at(a[i + 1]![0], za, a[i + 1]![1]), w.at(b[i + 1]![0], zb, b[i + 1]![1]), w.at(b[i]![0], zb, b[i]![1])] as V3[];
       const e = Math.hypot(a[i + 1]![0] - a[i]![0], a[i + 1]![1] - a[i]![1]), h = Math.hypot(zb - za, (a[i]![1] + a[i + 1]![1] - b[i]![1] - b[i + 1]![1]) / 2);
-      // Across its two diagonals: right for a strip that twists, and for one that ends in a point.
-      let n = unit(cross([p[2]![0] - p[0]![0], p[2]![1] - p[0]![1], p[2]![2] - p[0]![2]], [p[3]![0] - p[1]![0], p[3]![1] - p[1]![1], p[3]![2] - p[1]![2]]));
-      if (n[1] * up < 0) n = [-n[0], -n[1], -n[2]];
-      s.face(p, [[run, 0], [run + e, 0], [run + e, h], [run, h]], m, shade, n);
+      const uv: HousePoint[] = [[run, 0], [run + e, 0], [run + e, h], [run, h]], turned = (n: V3): V3 => (n[1] * up < 0 ? [-n[0], -n[1], -n[2]] : n);
+      const way = (i0: number, i1: number, i2: number) => cross(sub(p[i1]!, p[i0]!), sub(p[i2]!, p[i0]!)), one = way(0, 1, 2), two = way(0, 2, 3), bent = Math.hypot(...one) > 1e-6 && Math.hypot(...two) > 1e-6 && dot(unit(one), unit(two)) < 0.98;
+      // A strip that twists is two flat triangles, as a roofer would fold it.
+      if (bent) for (const [t, n] of [[[0, 1, 2], one], [[0, 2, 3], two]] as const) s.face(t.map((k) => p[k]!), t.map((k) => uv[k]!), m, shade, turned(unit(n)));
+      else s.face(p, uv, m, shade, turned(unit(cross(sub(p[2]!, p[0]!), sub(p[3]!, p[1]!)))));
       run += e;
     }
   }
@@ -328,33 +329,49 @@ class Builder {
           if (line[last - 1]![1] === 0) q[last] = [end(i + 1, o, b), o];
           return q;
         });
-        let from = w.shift;
-        for (let j = 0; j < last; j++) {
-          const p = line[j]!, q = line[j + 1]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), u: HousePoint = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
-          const along = (r: HousePoint) => from + (r[0] - p[0]) * u[0] + (r[1] - p[1]) * u[1];
-          let run = t.z;
-          for (let k = 0; k < t.profile.length - 1; k++) {
-            const [o0, u0] = t.profile[k]!, [o1, u1] = t.profile[k + 1]!, l = Math.hypot(o1 - o0, u1 - u0);
-            if (l < 1e-4) continue;
-            const c = [moved[k]![j]!, moved[k]![j + 1]!, moved[k + 1]![j + 1]!, moved[k + 1]![j]!], z = [u0, u0, u1, u1], out = (u1 - u0) / l;
-            const n3 = w.way(-u[1] * out, -(o1 - o0) / l, u[0] * out), shade = n3[1] < -0.3 ? 0.55 : n3[1] > 0.3 ? 1 : 0.95;
-            s.face(c.map((r, h) => w.at(r[0], t.z + z[h]!, r[1])), c.map((r, h) => [along(r), run + (h > 1 ? l : 0)]), m, shade, n3);
-            run += l;
-          }
-          const c = t.blocks;
-          if (c) {
-            const wall = last > 1 ? w.between(p, q) : w, x0 = j || a ? 0 : 0.02, x1 = len - (j < last - 1 || b ? 0 : 0.02), k = Math.round((x1 - x0) / c.every), step = (x1 - x0) / Math.max(1, k), cm = this.m(c.material);
-            for (let h = 0; h < Math.max(k, x1 - x0 > c.width * 1.5 ? 1 : 0); h++) { const x = x0 + (h + 0.5) * step; this.box(s, wall, x - c.width / 2, x + c.width / 2, t.z + c.z, t.z + c.z + c.height, 0, c.out, cm, { shade: 0.8 }); }
-          }
-          from += len;
-        }
-        for (const [x, side, open] of [[0, -1, !a], [w.length, 1, !b]] as const) if (open) {
-          // Its end, where it stops at a corner. A profile has hollows, so this is cut into triangles that fit it.
+        // A door or a gate goes through it, and so does what frames it.
+        const low = Math.min(...t.profile.map(([, u]) => u)) + t.z, high = Math.max(...t.profile.map(([, u]) => u)) + t.z, front = body.fronts.find((f) => f.edges.includes(start + i));
+        const gaps = front ? houseHoles(front, this.spec.windows).filter((h) => h.z[0] < high - 0.01 && h.z[1] > low + 0.01).map((h) => { const r = this.spec.windows[h.window]!.surround?.width ?? 0; return [h.x[0] - r, h.x[1] + r] as HousePoint; }) : [];
+        const cap = (x: number, side: number) => {
+          // Its end, where it stops. A profile has hollows, so this is cut into triangles that fit it.
           const p = ([[0, t.profile[0]![1]], ...t.profile, [0, t.profile.at(-1)![1]]] as HousePoint[]).filter((q, k, l) => !k || Math.hypot(q[0] - l[k - 1]![0], q[1] - l[k - 1]![1]) > 1e-4);
           for (const tri of THREE.ShapeUtils.triangulateShape(p.map(([o, u]) => new THREE.Vector2(o, u)), []) as number[][]) {
             const c = tri.map((k) => p[k]!);
             s.face(c.map(([o, u]) => w.at(x, t.z + u, o)), c.map(([o, u]) => [o, t.z + u]), m, 0.8, w.way(side, 0, 0));
           }
+        };
+        if (!a) cap(0, -1);
+        if (!b) cap(w.length, 1);
+        let from = w.shift;
+        for (let j = 0; j < last; j++) {
+          const p = line[j]!, q = line[j + 1]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), u: HousePoint = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+          const along = (r: HousePoint) => from + (r[0] - p[0]) * u[0] + (r[1] - p[1]) * u[1];
+          // The stretches of it between the gaps; a gap's edge is straight whatever the profile.
+          let parts: [number | null, number | null][] = [[null, null]];
+          if (p[1] === 0 && q[1] === 0) for (const [g0, g1] of gaps) parts = parts.flatMap(([c, d]): [number | null, number | null][] => {
+            const c0 = c ?? p[0], d0 = d ?? q[0];
+            return g1 <= c0 || g0 >= d0 ? [[c, d]] : [...(g0 > c0 + 0.01 ? [[c, g0] as [number | null, number]] : []), ...(g1 < d0 - 0.01 ? [[g1, d] as [number, number | null]] : [])];
+          });
+          for (const [c0, d0] of parts) {
+            if (c0 !== null) cap(c0, -1);
+            if (d0 !== null) cap(d0, 1);
+            let run = t.z;
+            for (let k = 0; k < t.profile.length - 1; k++) {
+              const [o0, u0] = t.profile[k]!, [o1, u1] = t.profile[k + 1]!, l = Math.hypot(o1 - o0, u1 - u0);
+              if (l < 1e-4) continue;
+              const left = (h: number, o: number): HousePoint => (c0 === null ? moved[h]![j]! : [c0, o]), right = (h: number, o: number): HousePoint => (d0 === null ? moved[h]![j + 1]! : [d0, o]);
+              const c = [left(k, o0), right(k, o0), right(k + 1, o1), left(k + 1, o1)], z = [u0, u0, u1, u1], out = (u1 - u0) / l;
+              const n3 = w.way(-u[1] * out, -(o1 - o0) / l, u[0] * out), shade = n3[1] < -0.3 ? 0.55 : n3[1] > 0.3 ? 1 : 0.95;
+              s.face(c.map((r, h) => w.at(r[0], t.z + z[h]!, r[1])), c.map((r, h) => [along(r), run + (h > 1 ? l : 0)]), m, shade, n3);
+              run += l;
+            }
+            const c = t.blocks;
+            if (c) {
+              const wall = last > 1 ? w.between(p, q) : w, x0 = c0 === null ? (j || a ? 0 : 0.02) : c0 - p[0], x1 = d0 === null ? len - (j < last - 1 || b ? 0 : 0.02) : d0 - p[0], k = Math.round((x1 - x0) / c.every), step = (x1 - x0) / Math.max(1, k), cm = this.m(c.material);
+              for (let h = 0; h < Math.max(k, x1 - x0 > c.width * 1.5 ? 1 : 0); h++) { const x = x0 + (h + 0.5) * step; this.box(s, wall, x - c.width / 2, x + c.width / 2, t.z + c.z, t.z + c.z + c.height, 0, c.out, cm, { shade: 0.8 }); }
+            }
+          }
+          from += len;
         }
       }
       first += n;

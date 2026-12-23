@@ -43,8 +43,7 @@ describe('a house from its spec', () => {
   it('turns every triangle the way it says it faces', () => {
     for (const s of all(build(DEMO_HOUSE))) for (const t of triangles(s)) if (t.area > 1e-3) {
       const facing = t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2];
-      // The strips under a bay twist a little, and share one way each.
-      if (facing < 0.6) throw new Error(`a triangle at ${t.p[0].map((v) => v.toFixed(2)).join()} is wound ${t.way.map((v) => v.toFixed(2)).join()} but says ${t.said.map((v) => v.toFixed(2)).join()}`);
+      if (facing < 0.95) throw new Error(`a triangle at ${t.p[0].map((v) => v.toFixed(2)).join()} is wound ${t.way.map((v) => v.toFixed(2)).join()} but says ${t.said.map((v) => v.toFixed(2)).join()}`);
     }
   });
 
@@ -123,6 +122,15 @@ describe('a house from its spec', () => {
     near(reach(true), { front: 0.9, right: 10.1, left: -0.1 });
     near(reach([0]), { front: 0.9 });
     near(reach([1]), { front: 0.1 });
+  });
+
+  it('lets a door through a moulding, with what frames it', () => {
+    const s = plain({ trims: [{ z: 0.4, profile: [[0.06, -0.4], [0.06, 0], [0, 0.05]], material: 'trim', edges: [0] }] });
+    s.windows.d = { kind: 'door', width: 1, height: 2.2, surround: { material: 'trim', width: 0.2, out: 0.1 } };
+    s.bodies[0]!.fronts[0]!.windows = [{ window: 'd', x: [4], z: [0] }, { window: 'w', x: [2, 6], z: [0.8] }];
+    const m = build(s), p = [...triangles(m.solid.below)].filter((t) => m.solid.below.mat[t.first * 3] === 2 && t.said[2] > 0.99 && t.p.every((q) => Math.abs(q[2] - 0.06) < 1e-6));
+    expect(p.reduce((n, t) => n + t.area, 0)).toBeCloseTo((10 - 1.4) * 0.4, 6);
+    for (const t of p) { const x = (t.p[0][0] + t.p[1][0] + t.p[2][0]) / 3; expect(x < 3.3 || x > 4.7).toBe(true); }
   });
 
   it('stops a roof\'s slopes before they meet, over a narrow wing and round a courtyard', () => {

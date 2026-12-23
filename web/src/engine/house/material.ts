@@ -222,15 +222,20 @@ vec3 hwRoom(vec2 o, vec3 d, vec2 S, vec4 r, float low, float deep, vec3 day, vec
   float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
   float back = step(t3.z, min(t3.x, t3.y)), side = step(t3.x, min(t3.y, t3.z)), level = 1.0 - max(back, side), floor_ = level * step(d.y, 0.0);
   vec3 paint = mix(vec3(0.74, 0.71, 0.65), mix(vec3(0.42, 0.5, 0.5), vec3(0.62, 0.46, 0.36), r.z), 0.75 * step(0.6, r.y));
+  paint = mix(paint, mix(vec3(0.4, 0.33, 0.25), mix(vec3(0.24, 0.29, 0.27), vec3(0.5, 0.46, 0.4), step(0.66, r.z)), step(0.33, r.z)), shop);
   vec3 alb = mix(mix(paint, vec3(0.82), level), mix(vec3(0.32, 0.2, 0.115), vec3(0.45, 0.33, 0.21), r.x), floor_);
   // Furniture: a cupboard or shelf against the wall, a sofa's back, a picture. A room is never empty.
   vec2 b = back > 0.5 ? vec2(q.x - lo.x, q.y + low) : vec2(q.z + 2.0 * r.z, q.y + low);
   float id = floor(b.x * 0.62 + r.x * 3.0), h1 = hsHash(id + r.y * 91.0), h2 = hsHash(id + 7.0 + r.z * 57.0), fx = fract(b.x * 0.62 + r.x * 3.0), wall_ = 1.0 - level;
-  float tall = h1 < 0.3 ? 1.9 : h1 < 0.75 ? 0.8 : 0.0;
+  float tall = mix(h1 < 0.3 ? 1.9 : h1 < 0.75 ? 0.8 : 0.0, h1 < 0.7 ? 2.15 : 0.95, shop);
   float thing = wall_ * step(0.08, fx) * step(fx, 0.86) * step(b.y, tall);
   vec3 wood = mix(vec3(0.16, 0.1, 0.065), mix(vec3(0.42, 0.4, 0.37), vec3(0.17, 0.21, 0.25), step(0.5, h2)), step(0.35, h2));
   float shelf = tall > 1.5 ? step(0.5, fract(b.y * 2.6)) * 0.35 * step(0.3, hsHash(floor(b.x * 9.0) + floor(b.y * 2.6) * 7.0)) : 0.0;
-  alb = mix(alb, wood * (1.0 + 2.0 * shelf), thing * 0.92);
+  // A shop's shelves are full: goods in every colour.
+  float good = hsHash(floor(b.x * 7.0) + floor(b.y * 2.6) * 13.0 + r.x * 37.0);
+  vec3 goods = mix(mix(vec3(0.5, 0.2, 0.12), vec3(0.62, 0.55, 0.4), step(0.35, good)), vec3(0.16, 0.27, 0.3), step(0.72, good)) * step(0.28, fract(b.y * 2.6)) * step(0.12, fract(b.x * 7.0));
+  wood = mix(wood * (1.0 + 2.0 * shelf), wood * 0.5 + goods * 0.8, shop * step(1.5, tall));
+  alb = mix(alb, wood, thing * 0.92);
   float pic = wall_ * step(0.25, fx) * step(fx, 0.62) * step(1.35, b.y) * step(b.y, 1.85) * step(tall, 1.0) * step(0.45, h2);
   alb = mix(alb, mix(vec3(0.1, 0.16, 0.22), vec3(0.55, 0.34, 0.14), h1), 0.85 * pic);
   vec3 e = min(q - lo, hi - q); float corner = min(min(e.x + 1e3 * side, e.y + 1e3 * level), e.z + 1e3 * back), ao = 0.5 + 0.5 * smoothstep(0.0, 0.6, corner);
