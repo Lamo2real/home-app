@@ -8,7 +8,9 @@ const box = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e,
 const house = (w: number, s: number, e: number, n: number) => ({ outline: box(w, s, e, n), eaves: 18, wall: { look: 'plaster' }, windows: { style: 'cross', floors: 5 } });
 // The home in the middle; one house south of it, one north, one far to the side.
 const spec = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(-12, -40, 12, -24), house(-12, 24, 12, 40), house(60, -40, 80, -24)] }).spec;
-const gone = (c: Clearing) => [...(c.texture.image.data as Uint8Array)];
+/** South, north, side: the reader keeps the houses in an order of its own. */
+const ORDER = [[-12, -40], [-12, 24], [60, -40]].map(([e, n]) => spec.houses.findIndex((h) => h.outline.some((p) => p[0] === e && p[1] === n)));
+const gone = (c: Clearing) => ORDER.map((i) => (c.texture.image.data as Uint8Array)[i]);
 /** The eye 80 m south of the home, 45 m up: z is south. */
 const SOUTH = new THREE.Vector3(0, 45, 80), HIGH = new THREE.Vector3(0, 200, 20);
 
