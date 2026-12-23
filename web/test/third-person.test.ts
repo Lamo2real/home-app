@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
-  animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
-  shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
+  aimAt, animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
 } from '../src/lib/third-person';
 import { isFree, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
@@ -564,7 +564,79 @@ describe('the camera behind you', () => {
   });
 });
 
+describe('the lens', () => {
+  it('narrower from behind you on a wide screen, as wide as your own eyes on a tall one and in a tight corner', () => {
+    expect(lensFor(DESKTOP, THIRD.arm)).toBe(52);
+    expect(lensFor(2.4, THIRD.openUp)).toBe(52);
+    expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(70, 0);
+    expect(lensFor(1, THIRD.arm)).toBeCloseTo(60);
+    expect(lensFor(DESKTOP, 0)).toBe(WALK.fov);
+    expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(60);
+    // More room behind you, a narrower lens; never a jump.
+    for (let arm = 0; arm < 2.2; arm += 0.05) {
+      const d = lensFor(DESKTOP, arm) - lensFor(DESKTOP, arm + 0.05);
+      expect(d).toBeGreaterThanOrEqual(0);
+      expect(d).toBeLessThan(1.3);
+    }
+  });
+
+  it('settles with the camera, and is your own eyes’ in first person', () => {
+    expect(settled([3, 3], UP).lens).toBe(52);
+    let r = settled([3, 3], UP);
+    for (let i = 0; i < 90; i++) {
+      const n = moveRig(world, ground, r, [3, 3], UP, 0, { camera: 'first', aspect: DESKTOP, dt: 1 / 60 });
+      expect(Math.abs(n.lens - r.lens)).toBeLessThan(1);
+      r = n;
+    }
+    expect(r.lens).toBe(WALK.fov);
+    expect(r.still).toBe(true);
+  });
+});
+
+describe('coming to rest', () => {
+  it('wherever you stand and look, it draws nothing more within two and a half seconds', () => {
+    const layout = demo as unknown as HomeLayout, w = cameraWorld(layout), g = walkWorld(layout);
+    // The living room, the bath, the dining place, the bedroom, the office, the hall, and three doors.
+    for (const [x, z] of [[-3, -0.1], [2.8, 2.2], [2.7, -0.9], [-2.5, 1.4], [0.3, 1.6], [4, 0.2], [2.8, 0.7], [-0.1, 0.8], [0.6, 0.1]] as Point[]) {
+      expect(isFree(g, [x, z]), `${x}, ${z}`).toBe(true);
+      for (let k = 0; k < 16; k++) {
+        const yaw = (k / 16) * 2 * Math.PI;
+        // From looking the other way: the camera has to come round, and in or out.
+        let r = settled([x, z], yaw + 2.4, 0.1, k % 2 ? DESKTOP : PHONE, w, g), n = 0;
+        do r = moveRig(w, g, r, [x, z], yaw, -0.2, { camera: 'third', aspect: k % 2 ? DESKTOP : PHONE, dt: 1 / 60 });
+        while (!r.still && ++n < 600);
+        expect(n, `at ${x}, ${z} looking ${yaw.toFixed(2)}`).toBeLessThan(150);
+        // And it stays there.
+        const again = moveRig(w, g, r, [x, z], yaw, -0.2, { camera: 'third', aspect: k % 2 ? DESKTOP : PHONE, dt: 1 / 60 });
+        expect(cameraAt(again, yaw, -0.2)).toEqual(cameraAt(r, yaw, -0.2));
+      }
+    }
+  });
+});
+
 describe('aiming past yourself', () => {
+  it('looks so that a thing is under the dot from behind you as with your own eyes', () => {
+    const me: Point = [3, 3];
+    for (const p of [[2, 1.4, 1], [5.2, 2.3, 2], [3, 0.5, 5]] as Vec3[]) {
+      for (const side of [0, 0.4, -0.25]) {
+        const { yaw, pitch } = aimAt(me, side, p), [dx, dy, dz] = backwards(yaw, pitch);
+        const o: Vec3 = [me[0] + Math.cos(yaw) * side, WALK.eye, me[1] - Math.sin(yaw) * side];
+        const t = -((p[0] - o[0]) * dx + (p[1] - o[1]) * dy + (p[2] - o[2]) * dz);
+        expect(t).toBeGreaterThan(0);
+        expect(Math.hypot(o[0] - dx * t - p[0], o[1] - dy * t - p[1], o[2] - dz * t - p[2])).toBeLessThan(1e-9);
+      }
+    }
+    // Something right beside you: still an answer.
+    expect(Number.isFinite(aimAt(me, 0.4, [3.1, 1.6, 3]).yaw)).toBe(true);
+  });
+
+  it('knows which side of a wall you are on, whichever way it was drawn', () => {
+    const w = { a: [0, 2] as Point, b: [6, 2] as Point };
+    expect(sameSide(w, [1, 1], [5, 0])).toBe(true);
+    expect(sameSide(w, [1, 1], [1, 3])).toBe(false);
+    expect(sameSide({ a: w.b, b: w.a }, [1, 1], [1, 3])).toBe(false);
+  });
+
   const me: Point = [3, 3];
   const r = settled(me, UP);
 

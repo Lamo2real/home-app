@@ -42,11 +42,16 @@ export const THIRD = {
   /** Nearer than this your figure is not drawn (it would fill the view); it is drawn again a little further out, m. */
   hide: 0.5,
   show: 0.62,
-  /** 1/s: in when something comes between, back out when it has gone, over to the other shoulder, and after you. */
+  /** The lens, degrees up and down, on a wide screen and on a tall one: narrower than your own eyes' (WALK.fov), so you are not small in a far-off room. */
+  lens: [52, 70],
+  /** With less room than this behind you the lens opens towards your own eyes' again, m: a tight corner still shows the room. */
+  openUp: 1.2,
+  /** 1/s: in when something comes between, back out when it has gone, over to the other shoulder, after you, and the lens. */
   pullIn: 18,
   easeOut: 4.5,
   swap: 8,
   follow: 16,
+  zoom: 9,
 } as const;
 
 /** What moving the camera a metre sideways must gain, m of arm: so it never goes to and fro between two places that are as good. */
@@ -334,6 +339,9 @@ export type Rig = {
   sideV: number;
   arm: number;
   armV: number;
+  /** Its lens, degrees up and down, and how fast that changes. */
+  lens: number;
+  lensV: number;
   /** The way it looked last, to tell how fast you turn. */
   yaw: number;
   /** Your figure is drawn: the camera is far enough from it. */
@@ -344,10 +352,18 @@ export type Rig = {
 
 /** Your own eyes: the camera sits in the figure's head. */
 export const ownEyes = (at: Point, yaw = 0): Rig =>
-  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, yaw, seen: false, still: false });
+  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, lens: WALK.fov, lensV: 0, yaw, seen: false, still: false });
 
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
+
+/** The lens for a screen of this shape with this much room behind you, degrees up and down. */
+export function lensFor(aspect: number, arm: number): number {
+  const [wide, tall] = THIRD.lens;
+  const far = wide + (tall - wide) * clamp((1.4 - (finite(aspect) ? aspect : 1)) / 0.9, 0, 1);
+  const k = clamp(arm / THIRD.openUp, 0, 1);
+  return WALK.fov + (far - WALK.fov) * k * k * (3 - 2 * k);
+}
 
 /**
  * Where the camera wants to be: as far back as it can and well past your shoulder, the right one when both are as good.
@@ -427,10 +443,12 @@ export function moveRig(
   if (Math.abs(side) > room) { side = Math.sign(side) * room; sideV = 0; }
   const most = armAt(w, eye, side, yaw, pitch);
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
+  const zoom = lensFor(o.aspect, to.arm);
+  const [lens, lensV] = o.instant ? [zoom, 0] : ease(r.lens, r.lensV, zoom, THIRD.zoom, dt, 0.05);
   return {
-    me, eye, eyeV, side, sideV, arm, armV, yaw,
+    me, eye, eyeV, side, sideV, arm, armV, lens, lensV, yaw,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
-    still: !moves && eye[0] === me[0] && eye[1] === me[1] && side === to.side && arm === to.arm,
+    still: !moves && eye[0] === me[0] && eye[1] === me[1] && side === to.side && arm === to.arm && lens === zoom,
   };
 }
 
@@ -438,6 +456,19 @@ export function moveRig(
 export function cameraAt(r: Rig, yaw: number, pitch: number): Vec3 {
   const o = beside(r.eye, yaw, r.side), d = backwards(yaw, pitch);
   return [o[0] + d[0] * r.arm, o[1] + d[1] * r.arm, o[2] + d[2] * r.arm];
+}
+
+/** The way to look so the dot, `side` metres to the right of your eye, is on `p`. For the moment you change over: what you aim at stays under it. */
+export function aimAt(eye: Point, side: number, p: Vec3): { yaw: number; pitch: number } {
+  const far = Math.max(distance([p[0], p[2]], eye), Math.abs(side) + 0.05);
+  const yaw = Math.atan2(eye[0] - p[0], eye[1] - p[2]) + Math.asin(side / far);
+  return { yaw, pitch: Math.atan2(p[1] - WALK.eye, Math.sqrt(far * far - side * side)) };
+}
+
+/** Whether two places are on the same side of a wall's line: only the side of a wall that faces you is yours to measure, not one only the camera sees. */
+export function sameSide(w: { a: Point; b: Point }, p: Point, q: Point): boolean {
+  const side = (r: Point) => (w.b[0] - w.a[0]) * (r[1] - w.a[1]) - (w.b[1] - w.a[1]) * (r[0] - w.a[0]);
+  return side(p) * side(q) > 0;
 }
 
 /**
