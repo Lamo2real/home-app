@@ -62,15 +62,20 @@ const SIDES = [1, 0.6, 0.3] as const;
 const SWAY = 0.07;
 /** Room kept beside the camera on top of the margin, m, so a small turn in a doorway doesn't bring it in. */
 const SLACK = 0.1;
+/** The line to the camera may come this much nearer to a thing than you already are, m. */
+const GRAZE = 0.015;
+/** Walking, it needs that room where you will be in this many seconds as well: it is behind your head before you go through a door. */
+const SOON = [0.13, 0.26, 0.4] as const;
 /** While you turn or walk the camera also looks this far ahead, s, and comes in by a share of what it will find: before a door post is in the way, not after. */
 const AHEAD = [[0.12, 0.9], [0.24, 0.5]] as const;
 /** It looks no further round than this, radians (one flick of the mouse is not a turn that goes on). */
 const AHEAD_TURN = 0.45;
 /**
- * A quick turn: it looks at what will be behind it over the next `time` seconds (at most `turn` radians on, every `step` of
- * them), and comes in evenly when it would otherwise have to move faster than `speed`, m/s, once it is there.
+ * A quick turn, or a slanting walk through a door: it looks at what will be behind it over the next `time` seconds (at most
+ * `turn` radians on), every `step` radians and `walk` metres, and comes in evenly when it would otherwise have to move faster
+ * than `speed`, m/s, once it is there.
  */
-const RUSH = { speed: 6, time: 0.25, turn: 1.2, step: 0.07 } as const;
+const RUSH = { speed: 6, time: 0.25, turn: 1.2, step: 0.07, walk: 0.06 } as const;
 /** Half the width of the lane between the camera and you, m: about your shoulders. */
 const LANE = 0.3;
 /** Movement is worked out in steps no longer than 1/120 s, whatever the frame rate. */
@@ -196,7 +201,7 @@ export function headLook(heading: number, yaw: number, pitch: number): { yaw: nu
 // ---------- the camera behind you ----------
 
 /** Something the camera can't go through: a footprint, from y0 up to y1. */
-export type Block = Footprint & { y0: number; y1: number };
+export type Block = Footprint & { y0: number; y1: number; /** How round its corners are, m: a lamp's shade is all round. */ round?: number };
 /** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block), furniture and lamp shades (one between you would hide you); and the ceiling. */
 export type CameraWorld = { solid: Block[]; top: number };
 
@@ -254,7 +259,7 @@ function lampBlock(f: Fixture): Block | null {
   const r = (finite(shade?.diameter) ? shade!.diameter : 0.1) / 2, h = finite(shade?.height) ? shade!.height : 0.1;
   const box = (y0: number, y1: number, half = r, out = 0): Block => {
     const a = rotation * DEG;
-    return { c: [x! + Math.sin(a) * out, z! + Math.cos(a) * out], hw: half, hd: half, cos: 1, sin: 0, y0: y! + y0, y1: y! + y1 };
+    return { c: [x! + Math.sin(a) * out, z! + Math.cos(a) * out], hw: half, hd: half, cos: 1, sin: 0, y0: y! + y0, y1: y! + y1, round: half };
   };
   switch (f.kind) {
     case 'floor_lamp': return box(1.3, 1.3 + Math.max(h, 0.25));
@@ -266,26 +271,41 @@ function lampBlock(f: Fixture): Block | null {
   }
 }
 
-/** How far from `o` along `d` a block grown by the margin begins (by less when `o` is already nearer than that), up to `max`: `max` when the line misses it, or starts inside. */
+type Span = readonly [from: number, to: number];
+/** When something at `p`, going `u` a metre of the way, is within `h` of the middle: the part of `s`, or null. */
+function within(p: number, u: number, h: number, s: Span): Span | null {
+  if (Math.abs(u) < 1e-9) return Math.abs(p) < h ? s : null;
+  const a = Math.sign(u) * h, from = Math.max(s[0], (-a - p) / u), to = Math.min(s[1], (a - p) / u);
+  return from < to ? [from, to] : null;
+}
+/** The same for a round post of radius `r`, in plan. */
+function inPost(x: number, z: number, u: number, v: number, r: number, s: Span): Span | null {
+  const a = u * u + v * v, h = x * u + z * v, k = h * h - a * (x * x + z * z - r * r);
+  if (a < 1e-9 || k <= 0) return null;
+  const q = Math.sqrt(k), from = Math.max(s[0], (-h - q) / a), to = Math.min(s[1], (q - h) / a);
+  return from < to ? [from, to] : null;
+}
+
+/**
+ * How far from `o` along `d` it comes nearer to a block than the margin, up to `max`: `max` when it never does, or starts
+ * inside. The distance is the true one, round the corners: past a door post there is more room than past the square round it.
+ * Where `o` itself is nearer already, the line may come GRAZE nearer still, so passing a corner does not hold it up.
+ */
 function upTo(b: Block, o: Vec3, d: Vec3, max: number): number {
   const dx = o[0] - b.c[0], dz = o[2] - b.c[1];
   if (Math.hypot(dx, dz) > b.hw + b.hd + THIRD.margin * 2 + max) return max;
-  const at: Vec3 = [dx * b.cos - dz * b.sin, o[1] - (b.y0 + b.y1) / 2, dx * b.sin + dz * b.cos];
-  const v: Vec3 = [d[0] * b.cos - d[2] * b.sin, d[1], d[0] * b.sin + d[2] * b.cos];
-  const half: Vec3 = [b.hw, (b.y1 - b.y0) / 2, b.hd];
-  const out = Math.max(Math.abs(at[0]) - half[0], Math.abs(at[1]) - half[1], Math.abs(at[2]) - half[2]);
+  const x = dx * b.cos - dz * b.sin, y = o[1] - (b.y0 + b.y1) / 2, z = dx * b.sin + dz * b.cos;
+  const u = d[0] * b.cos - d[2] * b.sin, v = d[0] * b.sin + d[2] * b.cos;
+  const r = b.round ?? 0, hw = b.hw - r, hd = b.hd - r, hy = (b.y1 - b.y0) / 2;
+  const qx = Math.abs(x) - hw, qz = Math.abs(z) - hd;
+  const out = Math.max(Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r, Math.abs(y) - hy);
   if (out <= 0) return max;
-  const grow = Math.min(THIRD.margin, out - 1e-6);
-  let t0 = 0, t1 = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const p = at[i]!, u = v[i]!, h = half[i]! + grow;
-    if (Math.abs(u) < 1e-9) { if (Math.abs(p) >= h) return max; continue; }
-    const s = Math.sign(u) * h;
-    t0 = Math.max(t0, (-s - p) / u);
-    t1 = Math.min(t1, (s - p) / u);
-    if (t0 >= t1) return max;
-  }
-  return Math.min(t0, max);
+  const gap = Math.min(THIRD.margin, Math.max(out - GRAZE, out / 2)), high = within(y, d[1], hy + gap, [0, max]);
+  const box = (h: number, k: number) => { const s = high && within(x, u, h, high); return s && within(z, v, k, s); };
+  if (!box(hw + r + gap, hd + r + gap)) return max; // most of them
+  // Grown by the gap it is two boxes, one the longer way and one the wider, and a round post at each corner.
+  const posts = [[hw, hd], [hw, -hd], [-hw, hd], [-hw, -hd]].map(([cx, cz]) => inPost(x - cx!, z - cz!, u, v, r + gap, high!));
+  return Math.min(max, ...[box(hw + r + gap, hd), box(hw, hd + r + gap), ...posts].map((s) => s ? s[0] : max));
 }
 
 /** How far from `o` along `d` the way is free, up to `max`, m. */
@@ -367,13 +387,13 @@ export function lensFor(aspect: number, arm: number): number {
 /**
  * Where the camera wants to be: as far back as it can and well past your shoulder, the right one when both are as good.
  * With a wall beside you it looks past the other shoulder; through a door it comes in closer behind you. `reach` says how
- * far back it can be at a place beside you, looking this way.
+ * far back it can be at a place beside you, looking this way. `way`: where you are, and where you will be very soon.
  */
-function wanted(w: CameraWorld, eye: Point, yaw: number, aspect: number, now: number, reach: (side: number, yaw: number) => number) {
+function wanted(w: CameraWorld, way: readonly Point[], yaw: number, aspect: number, now: number, reach: (side: number, yaw: number) => number) {
   const most = shoulderFor(aspect);
   let side = 0, good = -Infinity;
   for (const s of [1, -1] as const) {
-    const room = clamp(roomBeside(w, eye, yaw, s, most + SLACK) - SLACK, 0, most);
+    const room = clamp(Math.min(...way.map((p) => roomBeside(w, p, yaw, s, most + SLACK))) - SLACK, 0, most);
     for (const share of SIDES) {
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
@@ -432,14 +452,20 @@ export function moveRig(
     }
     return arm;
   };
-  const to = third ? wanted(w, eye, yaw, o.aspect, r.side, reach) : { side: 0, arm: 0 };
+  const way: Point[] = [eye];
+  if (eyeV[0] || eyeV[1]) for (const t of SOON) way.push([eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t]);
+  const to = third ? wanted(w, way, yaw, o.aspect, r.side, reach) : { side: 0, arm: 0 };
   // On its way to the other shoulder it still has to get past what is behind this one.
   const back = third && !o.instant ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
   let [side, sideV] = o.instant ? [to.side, 0] : ease(r.side, r.sideV, to.side, THIRD.swap, dt);
-  let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, r.armV, back, back < r.arm ? THIRD.pullIn : THIRD.easeOut, dt);
-  // A quick turn brings a door post along: come in from now on, just fast enough to be in front of it in time.
+  // In, but not a step further than it has to: with the speed it came at it would swing on, past your face.
+  const inwards = back < r.arm;
+  let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards ? THIRD.pullIn : THIRD.easeOut, dt);
+  if (inwards && arm < back) { arm = back; armV = 0; }
+  // A door post on its way: come in from now on, just fast enough to be in front of it in time.
   if (moves && dt) {
-    const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6)), n = Math.ceil((spin * time) / RUSH.step);
+    const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6));
+    const n = Math.ceil(time * Math.max(spin / RUSH.step, Math.hypot(...eyeV) / RUSH.walk));
     let speed = 0;
     for (let i = 1; i <= n; i++) {
       const t = (time * i) / n;

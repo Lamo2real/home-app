@@ -88,16 +88,17 @@ Walls, doors and furniture stop you exactly as they do with your own eyes.
 
 - With nothing in the way it is 2.2 m behind your eyes and looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen), so the dot in the middle is never on your own head. With a wall on that
-  side it looks past the left one. In a doorway it comes in behind your head.
+  side it looks past the left one. Walking up to a door it moves behind your head before the frame is beside you.
 - You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
   camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture or a lamp's shade, and none of them is
-  ever between it and you: it keeps 0.2 m from all of them and stays 0.7 m off the floor. A door is open to it, a window
-  is not.
+  ever between it and you: it keeps 0.2 m from all of them, round their corners too, and stays 0.7 m off the floor. A
+  door is open to it, a window is not.
 - It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a
   second), so a door post you pass does not make it jump. While you turn or walk it looks a quarter of a second ahead,
-  and comes in before something is in the way, not after. When you turn quickly with the mouse it comes in just as fast
-  as it takes to be there in time, in even steps, never all at once.
+  and comes in before something is in the way, not after. When you turn quickly with the mouse, or walk through a door at
+  a slant, it comes in just as fast as it takes to be there in time, in even steps, never all at once, and no further
+  than it has to.
 - In a small room, or with your back to a wall, there is no room for it: it comes in to your own eyes. Nearer than
   0.34 m you are not drawn, and you are again from 0.42 m.
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
-  aimAt, animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  aimAt, animOf, armAt, backwards, cameraAt, cameraWorld, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
   sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
 } from '../src/lib/third-person';
 import { isFree, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
@@ -54,12 +54,12 @@ function walk(from: Figure, input: WalkInput, yaw: number, seconds: number, fps:
 const settled = (me: Point, yaw: number, pitch = 0, aspect = DESKTOP, w: CameraWorld = world, g = ground, from: Rig = ownEyes(me)) =>
   moveRig(w, g, from, me, yaw, pitch, { camera: 'third', aspect, dt: 0, instant: true });
 
-/** Inside a block, or nearer to it than `gap`. */
+/** Inside a block, or nearer to it than `gap`: the true distance, round its corners (a lamp's shade is all round). */
 function touches(b: Block, p: Vec3, gap = 0): boolean {
-  const dx = p[0] - b.c[0], dz = p[2] - b.c[1];
-  const x = Math.abs(dx * b.cos - dz * b.sin) - b.hw, z = Math.abs(dx * b.sin + dz * b.cos) - b.hd;
-  const y = Math.max(b.y0 - p[1], p[1] - b.y1);
-  return Math.max(x, y, z) < gap;
+  const dx = p[0] - b.c[0], dz = p[2] - b.c[1], r = b.round ?? 0;
+  const x = Math.abs(dx * b.cos - dz * b.sin) - (b.hw - r), z = Math.abs(dx * b.sin + dz * b.cos) - (b.hd - r);
+  const flat = Math.hypot(Math.max(x, 0), Math.max(z, 0)) + Math.min(Math.max(x, z), 0) - r;
+  return Math.max(flat, b.y0 - p[1], p[1] - b.y1) < gap;
 }
 /** Nothing solid stands on the line from your eyes to the camera (looked at every centimetre). */
 function clearLine(w: CameraWorld, me: Point, cam: Vec3): boolean {
@@ -491,6 +491,68 @@ describe('the camera behind you', () => {
       }
       expect(least).toBeLessThan(1.05); // it had to come in, more than a metre
       expect(Math.max(...steps)).toBeLessThan(most);
+    }
+  });
+
+  it('passes a corner and a round lamp by their true distance: not held up by the square round them', () => {
+    const post: Block = { c: [0, 0], hw: 0.1, hd: 1, cos: 1, sin: 0, y0: 0, y1: 2.5 }, shade: Block = { c: [0, 0], hw: 0.2, hd: 0.2, cos: 1, sin: 0, y0: 1.4, y1: 1.8, round: 0.2 };
+    const k = Math.SQRT1_2;
+    /** The line back that goes by, `gap` metres from the post's corner or the lamp's shade, starting a metre before it. */
+    const byPost = (gap: number) => armAt({ solid: [post], top: Infinity }, [0.1 + k * (gap + 1), 1 + k * (gap - 1)], 0, -Math.PI / 4, 0);
+    const byLamp = (gap: number) => armAt({ solid: [shade], top: Infinity }, [k * (0.2 + gap - 1), -k * (0.2 + gap + 1)], 0, Math.PI / 4, 0);
+    for (const by of [byPost, byLamp]) {
+      expect(by(THIRD.margin + 0.02)).toBe(THIRD.arm);
+      expect(by(THIRD.margin - 0.01)).toBeLessThan(1);
+    }
+    // Right beside a corner already, a line that only grazes it is free; one that goes at it is not.
+    const beside = (yaw: number) => armAt({ solid: [post], top: Infinity }, [0.1 + 0.15, 1.05], 0, yaw, 0);
+    expect(beside(-0.05)).toBe(THIRD.arm);
+    expect(beside(Math.PI + 0.4)).toBeLessThan(0.1);
+  });
+
+  /** Walks from point to point through the demo home, the mouse turning at most `speed` radians a second (up to speed in a tenth of one): how the camera went. */
+  function stroll(way: Point[], speed: number, aspect: number, run = false) {
+    const layout = demo as unknown as HomeLayout, w = cameraWorld(layout), g = walkWorld(layout), dt = 1 / 60;
+    const towards = (a: Point, b: Point) => Math.atan2(a[0] - b[0], a[1] - b[1]);
+    let f = standAt(way[0]!, towards(way[0]!, way[1]!)), yaw = f.heading, spin = 0, frames = 0;
+    let r = settled(f.pos, yaw, THIRD.pitch, aspect, w, g);
+    const went = { least: r.arm, in: 0, aside: 0 };
+    for (const to of way.slice(1)) while (Math.hypot(to[0] - f.pos[0], to[1] - f.pos[1]) > 0.12) {
+      if (++frames > 2400) throw new Error(`stuck on the way to ${to}`);
+      const off = turnBetween(yaw, towards(f.pos, to)), want = Math.max(-speed, Math.min(speed, off / dt));
+      spin += Math.max(-speed * 10 * dt, Math.min(speed * 10 * dt, want - spin));
+      yaw += spin * dt;
+      f = moveFigure(g, f, { forward: Math.cos(off - spin * dt), right: -Math.sin(off - spin * dt), run }, yaw, dt);
+      const n = moveRig(w, g, r, f.pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt });
+      went.in = Math.max(went.in, r.arm - n.arm);
+      went.aside = Math.max(went.aside, Math.abs(n.side - r.side));
+      went.least = Math.min(went.least, n.arm);
+      r = n;
+    }
+    return went;
+  }
+
+  it('straight through a narrow door it is behind your head before the frame is beside you: it hops neither aside nor in', () => {
+    // In and out of the bathroom (a door of 0.8 m), a little off its middle.
+    for (const x of [2.72, 2.8, 2.88]) for (const aspect of [DESKTOP, PHONE]) for (const run of [false, true]) {
+      for (const way of [[[x, 2.2], [x, 0.2]], [[x, -0.2], [x, 1.9]]] as Point[][]) {
+        const went = stroll(way, 3, aspect, run);
+        expect(went.in).toBeLessThan(0.2);
+        expect(went.aside).toBeLessThan(0.06);
+      }
+    }
+  });
+
+  it('through the doors of a home, slanting and round corners: you stay in the picture, never on past your face, in even steps', () => {
+    const ways: Point[][] = [
+      [[-0.4, -0.9], [0.2, 0.1], [2.8, 0.1], [2.8, 2.2], [2.8, 0.1], [0.1, 0.1], [-0.1, 0], [-0.1, 1.5], [0.6, 2.2]],
+      [[-1.05, -0.6], [0.3, 0.1], [2.2, 0.2], [2.75, 0.6], [2.9, 2]],
+      [[2.9, 2], [2.8, 0.2], [2.2, -0.4], [1.4, -1], [2.2, -0.4], [2.7, 0.2]],
+    ];
+    for (const way of ways) for (const aspect of [DESKTOP, PHONE]) for (const speed of [WALK.turn, 3, 6]) {
+      const went = stroll(way, speed, aspect);
+      expect(went.least).toBeGreaterThan(0.25);
+      expect(went.in).toBeLessThan(0.5);
     }
   });
 
