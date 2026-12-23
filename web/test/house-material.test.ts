@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groundMaterial, houseUniforms, paneMaterial, shadowMaterial, wallMaterial } from '../src/engine/house/material';
 import { HousePictures, PICTURED, pictureUrl } from '../src/engine/house/pictures';
+import { drawPlain } from '../src/engine/light/no-card';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { HOUSE_KINDS } from '../src/lib/house-spec';
 
@@ -41,6 +42,28 @@ describe('the shaders', () => {
       expect(all.length).toBeGreaterThan(1);
       expect(all.filter((n, i) => all.indexOf(n) !== i)).toEqual([]);
     }
+  });
+
+  it('without a graphics card keeps the cut, the fade and what is left out, in flat colours', () => {
+    drawPlain(true);
+    try {
+      const walls = patched(wallMaterial(u), 'lambert'), panes = patched(paneMaterial(u), 'lambert'), ground = patched(groundMaterial(u, { color: '#777777' }, 'ground'), 'lambert');
+      for (const s of [walls, panes]) {
+        expect(s.vertexShader).toContain('hsSink(transformed.y)');
+        expect(s.vertexShader).toContain('if (hsOut > 0.5 && ');
+        expect(s.fragmentShader).toContain('gl_FragColor.a = hsFade;');
+        expect(s.uniforms.hsCut).toBe(u.hsCut);
+        expect(s.fragmentShader).not.toMatch(/HS_MAT_COUNT|HS_WIN_COUNT|hsStreet|hwLook|hsSurface/);
+      }
+      // The cut opens over the home's rooms here too, and what stood out of the walls goes.
+      expect(walls.fragmentShader).toContain('texelFetch(ltPlanMap');
+      expect(walls.fragmentShader).not.toContain('LT_LIT');
+      expect(walls.fragmentShader).toContain('vHsOver > 0.999');
+      expect(walls.fragmentShader).toContain('normal = normalize(mix(normal,');
+      expect(panes.fragmentShader).toContain('totalEmissiveRadiance += hwOn');
+      for (const s of [walls, panes, ground]) expect(s.fragmentShader).toContain('#if 0 && ( NUM_POINT_LIGHTS > 0 )');
+      expect(wallMaterial(u).shadowSide).toBe(THREE.DoubleSide);
+    } finally { drawPlain(false); }
   });
 
   it('shows a yard behind a gate: paving, and across it a house with windows, some lit at night', () => {

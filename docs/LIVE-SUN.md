@@ -208,8 +208,24 @@ still for long. The browser keeps them for the next visit.
 `pace.ts` watches the time between frames while the view moves. When the middle one of 20 is over 26 ms, the picture is
 drawn with fewer points (three quarters, then 62 %, then half), then with half the shadow map and a shorter still view. A
 step that does not help is taken back and stays so: then it is not the drawing that takes the time. Standing still counts
-for nothing. A browser with no graphics card starts at the lowest step and has no still view. The tour is never stepped
+for nothing. A browser with no graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
+
+## Without a graphics card
+A remote desktop or a test machine works every point out on the processor. With the full look the first picture took over a
+minute there and each moving one several seconds. So such a browser gets a plain drawing, about as quick as before the new light:
+
+- **One answer** (`light/no-card.ts`), known before any shader is built, for the light, the rooms' pictures, the street and the
+  wall photographs. The renderer's name says it. Where the name is hidden (Safari's "Apple GPU"), Apple's own chips are known by a
+  kind of packed picture only they read. Only an unknown machine that hides its name does a small sum against the clock: three runs,
+  the best one counts, over 25 ms means no graphics card. No iPhone, iPad or Mac with an Apple chip ever does the sum.
+- **The light** is three.js's own: the sun, a soft light from above and the lamps, with the sky's plain numbers from `sun.ts`,
+  as on the tour. One colour stands for the sky. There is no light map, no contact shadow, no still view and nothing to warm up.
+- **The house and the ground** have flat colours (`house/material.ts` `plainly`). The cut, the fade, the open rooms, what is
+  left out when you look out, and the shadows are the same as ever. Street lamps do not light the walls.
+- **The demo's ground** is painted straight into memory (`lib/demo-ground.ts`): its soft shadows alone took half a minute.
+
+To try it, start Chromium with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
 
 ## Joining the light
 
