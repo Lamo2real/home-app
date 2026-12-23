@@ -2,14 +2,31 @@
  * The sky (docs/LIVE-SUN.md "The skies"): one prepared sky is the picture behind everything, the soft light from every side
  * and what glass mirrors. Its picture is turned so its sun stands where the light really comes from, and brought to the
  * mood's strength; the ground's own colour fills the half below the horizon, so walls take a warm bounce from the street.
- * The light is made once per change of sky, never per frame. Until a picture has come (or when it never does), the same
- * sky is painted from a small table of its colours (skies.ts).
+ * The light is made once per change of sky, when the next picture is drawn, never per frame. Until a photograph has come (or
+ * when it never does), the same sky is painted from a small table of its colours (skies.ts); it is asked for once the first
+ * picture is on the screen. A phone gets a smaller map of the light, and holds only the sky that shows.
  */
 import * as THREE from 'three';
 import { UltraHDRLoader } from 'three/examples/jsm/loaders/UltraHDRLoader.js';
 import { lum, type Mood, type Rgb, type SkyName } from './moods';
+import { smallScreen } from './pace';
 import { lt } from './shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from './skies';
+
+/** The sides of the cube the light map is made of: on a big screen (three.js's own size), and on a phone (a quarter of the memory). */
+const MAP_SIDE = 256, MAP_SIDE_PHONE = 128;
+
+/** three.js's maker of light maps, with a cube of our own size: from a scene it knows only the big one. */
+class LightMaker extends THREE.PMREMGenerator {
+  constructor(renderer: THREE.WebGLRenderer, side: number) {
+    super(renderer);
+    const own = this as unknown as { _setSize(n: number): void }, was = own._setSize;
+    own._setSize = (n) => was.call(this, Math.min(n, side));
+  }
+
+  /** Gives back what it only works with; three.js makes that again for the next map. */
+  tidy() { (this as unknown as { _pingPongRenderTarget: THREE.WebGLRenderTarget | null })._pingPongRenderTarget?.dispose(); }
+}
 
 /** The sun in the soft light is cut at this: it shines by itself, with its own shadows. */
 const SUN_CUT = 4;
@@ -134,17 +151,27 @@ export class SkyView {
   private readonly envScene = new THREE.Scene();
   private readonly envMat: THREE.ShaderMaterial;
   private readonly blank = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
-  private pmrem: THREE.PMREMGenerator | null = null;
+  private pmrem: LightMaker | null = null;
   private env: THREE.WebGLRenderTarget | null = null;
+  /** The map no longer fits the sky: it is made again just before the next picture. */
+  private due = false;
+  /** A picture has been on the screen: from now on the photographs may come, and take the page's time. */
+  private seen: boolean;
+  private readonly side: number;
+  private readonly small: boolean;
   private aside = false;
   private showing: SkyName | null = null;
   private gone = false;
 
   constructor(
-    private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly small: boolean,
+    private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, small: boolean,
     /** A picture came for the sky that shows. */
     private readonly came: () => void, private readonly load: SkyLoader = loadSky,
   ) {
+    const phone = smallScreen();
+    this.small = small || phone;
+    this.side = phone ? MAP_SIDE_PHONE : MAP_SIDE;
+    this.seen = !this.real;
     const own = {
       tSky: { value: null }, tSharp: { value: null }, uSharp: { value: 0 }, uYaw: { value: 0 }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uMoon: { value: 0 },
       uGround: { value: new THREE.Color() }, uCity: { value: new THREE.Color() },
@@ -154,12 +181,22 @@ export class SkyView {
       side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped,
     });
     this.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), material({ uClamp: { value: 12 }, uHeight: { value: 60 }, uSeen: { value: 1 }, tLight: { value: null } }, true));
-    // It reads the light map as three.js's own materials do: made of cube sides of 256.
-    this.dome.material.defines = { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / 768, CUBEUV_TEXEL_HEIGHT: 1 / 1024, CUBEUV_MAX_MIP: '8.0' };
+    // It reads the light map as three.js's own materials do: made of cube sides of this size.
+    this.dome.material.defines = {
+      ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / (3 * this.side), CUBEUV_TEXEL_HEIGHT: 1 / (4 * this.side), CUBEUV_MAX_MIP: `${Math.log2(this.side)}.0`,
+    };
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1000;
     this.dome.raycast = () => {};
+    // The sky is the first thing drawn in every picture: the map is made here, once, however often the sky was set before.
+    this.dome.onBeforeRender = () => { if (this.due) this.make(); };
+    // (What is drawn into a corner to get things ready is not on the screen yet.)
+    this.dome.onAfterRender = () => {
+      if (this.seen || this.renderer.getScissorTest()) return;
+      this.seen = true;
+      setTimeout(() => { if (!this.gone && this.showing) this.ask(this.showing); });
+    };
     // What the light comes from: the same sky with its sun cut away, the ground sooner, no exposure.
     this.envMat = material({ uClamp: { value: SUN_CUT }, uHeight: { value: 4 }, uSeen: { value: 0 }, uSharp: { value: 0 } }, false);
     this.envScene.add(new THREE.Mesh(this.dome.geometry, this.envMat));
@@ -174,6 +211,8 @@ export class SkyView {
   set(mood: Mood, sun: THREE.Vector3) {
     const u = this.dome.material.uniforms, name = mood.sky, p = SKY_PICTURES[name];
     this.showing = name;
+    // Only the sky that shows stays on the graphics card; three.js sends another one up again when it is wanted.
+    for (const kept of [this.pictures, this.sharp]) for (const [n, t] of kept) if (n !== name) t.dispose();
     const picture = this.picture(name);
     u.tSky!.value = picture;
     const sharp = this.sharp.get(name), seen = !!sharp && this.ready.has(sharp);
@@ -206,17 +245,33 @@ export class SkyView {
     this.light();
   }
 
-  /** The map of light, made again from the sky as it stands (a new sky, or a graphics card that lost it). */
+  /** A graphics card to make the map on: a stand-in renderer (tests) has none. */
+  private get real() { return typeof this.renderer.setRenderTarget === 'function' && typeof this.renderer.getContext === 'function'; }
+
+  /** The map of light is to be made again from the sky as it stands (a new sky, or a graphics card that lost it). */
   light() {
-    // A stand-in renderer (tests) has no graphics card to make it on.
-    if (typeof this.renderer.setRenderTarget !== 'function' || typeof this.renderer.getContext !== 'function') { this.made++; return; }
-    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
-    const old = this.env;
-    this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
-    old?.dispose();
-    this.setAside(this.aside);
-    this.dome.material.uniforms.tLight!.value = this.env.texture;
     this.made++;
+    if (!this.real) return;
+    this.due = true;
+    if (this.env) return;
+    // An empty one of the same size until then, so the shaders are built for it.
+    const map = new THREE.WebGLRenderTarget(3 * this.side, 4 * this.side, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
+    map.texture.mapping = THREE.CubeUVReflectionMapping;
+    this.put(map);
+  }
+
+  private make() {
+    this.due = false;
+    this.pmrem ??= new LightMaker(this.renderer, this.side);
+    this.put(this.pmrem.fromScene(this.envScene, 0, 0.1, 10));
+    this.pmrem.tidy();
+  }
+
+  private put(map: THREE.WebGLRenderTarget) {
+    this.env?.dispose();
+    this.env = map;
+    this.setAside(this.aside);
+    this.dome.material.uniforms.tLight!.value = map.texture;
   }
 
   /** On: the scene is drawn without the map (home-light.ts `old`). */
@@ -238,19 +293,23 @@ export class SkyView {
   private picture(name: SkyName): THREE.DataTexture {
     const have = this.pictures.get(name);
     if (have) return have;
-    if (!this.asked.has(name)) {
-      this.asked.add(name);
-      this.load(name, this.small).then((t) => {
-        if (this.gone) { t.dispose(); return; }
-        this.pictures.set(name, t);
-        this.painted.get(name)?.dispose();
-        this.painted.delete(name);
-        if (this.showing === name) this.came();
-      }).catch(() => { /* the painted sky stays */ });
-    }
+    if (this.seen) this.ask(name);
     let t = this.painted.get(name);
     if (!t) { t = paintedSky(name); this.painted.set(name, t); }
     return t;
+  }
+
+  /** Fetches a sky's photograph, once. */
+  private ask(name: SkyName) {
+    if (this.asked.has(name)) return;
+    this.asked.add(name);
+    this.load(name, this.small).then((t) => {
+      if (this.gone) { t.dispose(); return; }
+      this.pictures.set(name, t);
+      this.painted.get(name)?.dispose();
+      this.painted.delete(name);
+      if (this.showing === name) this.came();
+    }).catch(() => { /* the painted sky stays */ });
   }
 
   /** The sky itself will be looked at (through a window, or from low down): its sharp picture is fetched, once. */
@@ -265,7 +324,9 @@ export class SkyView {
       t.image = img;
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = THREE.RepeatWrapping;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
+      // On a phone it is always seen larger than it is: no smaller copies of it.
+      t.generateMipmaps = !this.small;
+      t.minFilter = this.small ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       t.needsUpdate = true;
       this.ready.add(t);

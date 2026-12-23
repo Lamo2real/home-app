@@ -78,3 +78,12 @@ export class Pace {
 
 /** Whether a browser draws without a graphics card (its renderer's name): the plainest picture is slow enough then. */
 export const softwareDrawn = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+
+/**
+ * A phone, however quick it is: a page that holds too much graphics memory is closed by the phone, so there the light makes do with
+ * smaller maps and pictures (docs/LIVE-SUN.md "Graphics memory"). By the screen's shorter side, so it stays one when it is turned.
+ */
+export function smallScreen(): boolean {
+  const s = typeof screen === 'undefined' ? null : screen, side = s ? Math.min(s.width, s.height) : 0;
+  return side > 0 && side < 600;
+}

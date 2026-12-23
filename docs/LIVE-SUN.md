@@ -180,7 +180,24 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.
 
+## Graphics memory
+
+A phone closes a page that holds too much of it, so on a phone (the screen's shorter side under 600 px, `smallScreen` in `pace.ts`)
+the light keeps to about 40 MB, the sun's shadow map and the still view's working pictures included:
+
+- The still view's average has 1.1 million points at most, and each picture that goes into it 65 % of its width and height.
+  Every picture is taken a little aside and put back in its place, so together they fill the finer points.
+- Shadow maps: the sun's 1024, a lamp's 512 (spot) and 192 a side (all round). On every device their depth has 16 bits: it
+  only sorts, the shadow itself is kept in full.
+- The map of the sky's light is made of cube sides of 128 instead of 256, from the small set of pictures.
+
+On every device only the sky that shows stays on the graphics card, and the working pictures go when the view has moved for 0.7 s.
+
 ## A first visit
+
+The first picture comes first. The sky's light is made once, when that picture is drawn, from the painted sky; the photograph is
+asked for after it. What the fly-in cuts is built for its cutting plane from the start (`compile-wait.ts`), not twice.
+
 
 The graphics card builds its own code for a shader when something is first drawn with it. `warm.ts` draws one thing with each
 new shader into a corner nobody sees, one after another, before a new kind of picture is shown, so the page never stands

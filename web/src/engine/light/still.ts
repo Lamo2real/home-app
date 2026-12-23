@@ -16,6 +16,7 @@ import { SHADOW_LAYER } from '../build';
 import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
 import type { Mood } from './moods';
+import { smallScreen } from './pace';
 import type { RoomShape } from './rooms';
 import { lt, put } from './shared';
 import type { SkyView } from './sky';
@@ -70,10 +71,27 @@ export function nudged(f: Frame | null, w: number, h: number, dx: number, dy: nu
   return [f ? f.fullWidth * kx : w, f ? f.fullHeight * ky : h, (f?.offsetX ?? 0) * kx + dx, (f?.offsetY ?? 0) * ky + dy, w, h];
 }
 
+/** All of them go when the view has moved for this long. */
+const MOVING_MS = 700;
 /** Bigger than this and the working pictures would take too much memory: no still view, pixels. */
 const MAX_PIXELS = 9_500_000;
+/**
+ * A phone's working pictures (docs/LIVE-SUN.md "Graphics memory"). The average has this many pixels at most. Each picture has this share of its width
+ * and height: every one is taken a little aside, so together they fill the average's finer pixels.
+ */
+const PHONE_PIXELS = 1_100_000, PHONE_SHARE = 0.65;
 
 const HALF = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } as const;
+
+/** A light's shadow map with half of three.js's depth: that only sorts what is drawn into it, the shadow itself is kept in full in the colour. */
+export function slimShadow(light: THREE.PointLight | THREE.SpotLight | THREE.DirectionalLight) {
+  const { shadow } = light, size = shadow.mapSize.clone().multiply(shadow.getFrameExtents());
+  if (shadow.map) return;
+  shadow.map = new THREE.WebGLRenderTarget(size.x, size.y, {
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedShortType),
+  });
+  shadow.camera.updateProjectionMatrix();
+}
 
 const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
@@ -110,19 +128,26 @@ export class StillView {
   private perStep = 2;
   private slow = 0;
   private rest = 0;
+  private readonly phone = smallScreen();
   private readonly size = new THREE.Vector2();
+  /** How large the average is, and each picture that goes into it. */
+  private whole: [number, number] = [0, 0];
+  private each: [number, number] = [0, 0];
+  /** The working pictures are about to go, because the view moves. */
+  private leaving = false;
   /** Where the picture is framed off the middle, as a share of the canvas (Home's room view beside its card). */
   private frame: Frame | null = null;
 
   constructor(private readonly h: StillHost, public total: number, private readonly tooSlow: () => void) {
     this.add = new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, n: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
+      uniforms: { t: { value: null }, n: { value: 0 }, aside: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, vertexShader: FULL,
       // One very bright picture never leaves a speck, and a bright lamp keeps its colour. The sum has 10 bits: after n pictures it rounds each new one to n / 1024
       // of itself, always the same way on a plain wall, and rings would appear. A little noise of that size evens it out.
-      fragmentShader: `uniform sampler2D t; uniform float n; varying vec2 vUv; ${HASH}
+      fragmentShader: `uniform sampler2D t; uniform float n; uniform vec2 aside; varying vec2 vUv; ${HASH}
         void main() {
-          vec4 c = texture2D(t, vUv);
+          // Each picture was taken a little aside: it is put back in its place, so coarser ones add up to a fine one.
+          vec4 c = texture2D(t, vUv + aside);
           c.rgb *= min(1.0, 24.0 / max(1e-3, max(c.r, max(c.g, c.b))));
           vec3 r = vec3(hash(gl_FragCoord.xy + n), hash(gl_FragCoord.yx + n * 1.7), hash(gl_FragCoord.xy * 1.3 + n * 2.3));
           gl_FragColor = vec4(c.rgb * (1.0 + (r - 0.5) * n / 1024.0), min(c.a, 1.0));
@@ -143,8 +168,8 @@ export class StillView {
         }`,
     });
     this.point.castShadow = this.spot.castShadow = true;
-    this.point.shadow.mapSize.setScalar(512);
-    this.spot.shadow.mapSize.setScalar(1024);
+    this.point.shadow.mapSize.setScalar(this.phone ? 192 : 512);
+    this.spot.shadow.mapSize.setScalar(this.phone ? 512 : 1024);
     this.point.shadow.bias = -0.004; this.point.shadow.normalBias = 0.02; this.point.shadow.radius = 2;
     this.spot.shadow.bias = -0.0008; this.spot.shadow.normalBias = 0.03; this.spot.shadow.radius = 5;
     for (const l of [this.point, this.spot]) { l.visible = false; l.name = 'still-lamp'; l.shadow.camera.layers.enable(SHADOW_LAYER); l.shadow.camera.near = 0.05; }
@@ -161,15 +186,13 @@ export class StillView {
     const from = quiet && this.done && this.sum ? this.n : 0;
     this.stop();
     const { renderer } = this.h;
-    renderer.getDrawingBufferSize(this.size);
+    this.measure();
     const { x: w, y: h } = this.size;
     if (!w || !h || w * h > MAX_PIXELS) return;
-    const fits = (t: { width?: number; height?: number; image?: { width: number; height: number } } | null) =>
-      !!t && (t.width ?? t.image?.width) === w && (t.height ?? t.image?.height) === h;
-    const kept = from > 0 && fits(this.sum);
-    if (!fits(this.sum)) this.free();
+    const fits = this.fits(), kept = from > 0 && fits;
+    if (!fits || (this.plain && (this.plain.image.width !== w || this.plain.image.height !== h))) this.free();
     this.target();
-    this.sum ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: false });
+    this.sum ??= new THREE.WebGLRenderTarget(...this.whole, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
     renderer.setRenderTarget(null);
     if (kept) this.draw(from, 1);
@@ -183,23 +206,42 @@ export class StillView {
   /** The finished picture once more, as it stands (the tab came back): nothing is worked out again. False without one. */
   redraw(): boolean {
     if (!this.done || !this.sum) return false;
-    this.h.renderer.getDrawingBufferSize(this.size);
-    if (this.sum.width !== this.size.x || this.sum.height !== this.size.y) return false;
+    this.measure();
+    if (!this.fits()) return false;
     this.draw(this.n, 1);
     return true;
   }
 
+  /** The canvas's size now, and what the average and each picture get of it. */
+  private measure() {
+    this.h.renderer.getDrawingBufferSize(this.size);
+    const { x, y } = this.size, k = this.phone ? Math.min(1, Math.sqrt(PHONE_PIXELS / Math.max(1, x * y))) : 1, share = this.phone ? PHONE_SHARE : 1;
+    this.whole = [Math.round(x * k), Math.round(y * k)];
+    this.each = [Math.round(x * k * share), Math.round(y * k * share)];
+  }
+  private fits() { return this.sum?.width === this.whole[0] && this.sum.height === this.whole[1]; }
+
   /** Something changed: the picture that was being made, or was finished, no longer holds. */
   drop() {
-    this.stop();
+    this.halt();
     this.done = false;
     this.n = 0;
+    // While the view goes on moving nobody needs its working pictures.
+    if (this.leaving || !(this.sum || this.sample)) return;
+    if (this.rest) clearTimeout(this.rest);
+    this.leaving = true;
+    this.rest = window.setTimeout(() => { this.rest = 0; this.leaving = false; this.free(); }, MOVING_MS);
   }
 
   /** Back to the plain view's own lights. Safe to call at any time. */
   stop() {
-    this.turn++;
     if (this.rest) { clearTimeout(this.rest); this.rest = 0; }
+    this.leaving = false;
+    this.halt();
+  }
+
+  private halt() {
+    this.turn++;
     if (this.fence) { this.gl.deleteSync(this.fence); this.fence = null; }
     this.restore?.();
     this.restore = null;
@@ -253,8 +295,8 @@ export class StillView {
 
   /** The picture that each one is drawn into. */
   private target() {
-    const { x: w, y: h } = this.size;
-    this.sample ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: true, stencilBuffer: true });
+    this.sample ??= new THREE.WebGLRenderTarget(...this.each, { ...HALF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, stencilBuffer: true });
+    slimShadow(this.point); slimShadow(this.spot);
   }
 
   /** A few pictures more, and the average so far. True while there is more to do. */
@@ -425,7 +467,7 @@ export class StillView {
   /** One picture: the camera, the sun or one piece of the sky, one lamp of each kind; then into the sum. */
   private one(i: number) {
     const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
-    const { x: w, y: h } = this.size;
+    const [w, h] = this.each;
     camera.setViewOffset(...nudged(this.frame, w, h, r2(i, 0) - 0.5, r2(i, 1) - 0.5));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
     const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
@@ -475,6 +517,7 @@ export class StillView {
     const auto = renderer.autoClear;
     renderer.autoClear = false;
     this.add.uniforms.t!.value = this.sample!.texture; this.add.uniforms.n!.value = i;
+    (this.add.uniforms.aside!.value as THREE.Vector2).set(-ax / w, ay / h);
     this.quad.material = this.add;
     this.quad.render(renderer);
     renderer.autoClear = auto;
@@ -484,6 +527,7 @@ export class StillView {
   private giveBack() {
     this.sample?.dispose(); this.plain?.dispose();
     this.sample = this.plain = null;
+    for (const { shadow } of [this.point, this.spot]) { shadow.map?.dispose(); shadow.map = null; }
   }
 
   private free() { this.giveBack(); this.sum?.dispose(); this.sum = null; }

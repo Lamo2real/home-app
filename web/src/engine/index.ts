@@ -40,6 +40,8 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
+import { smallScreen } from './light/pace';
+import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
 import { WalkOutline } from './walk-outline';
@@ -390,8 +392,9 @@ export async function createHouse(
   scene.add(tourKey, tourKey.target);
   const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
-  const shadowMapSize = quality === 'high' ? 2048 : 1024;
+  const shadowMapSize = quality === 'high' && !smallScreen() ? 2048 : 1024;
   sun.shadow.mapSize.setScalar(shadowMapSize);
+  slimShadow(sun);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 2;
@@ -508,18 +511,25 @@ export async function createHouse(
   /** Nothing moves by itself: a still picture may be made. */
   const atRest = () => !poseTween && !cameraTween && !fadeTween && !tweens.size && !anchorsDirty && (!tourRun || (showsHome(tourRun) && tourRun.settled));
 
+  /** What came while the first picture was being built (the photo of the ground): its shaders, built alongside. */
+  let late: Promise<unknown> | null = null;
+  /** Has the shaders of all that shows built in the background. */
+  function firstShaders() {
+    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
+    const aside = scene.children.filter((o) => !o.visible);
+    for (const o of aside) scene.remove(o);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
+    for (const o of aside) scene.add(o);
+    return built;
+  }
+
   /**
    * The first picture's shaders, built in the background and then drawn with once, one after another (light/warm.ts); then it
    * is drawn. The page stays quick meanwhile, and nothing half done shows.
    */
   function buildFirst() {
     hold = 'building';
-    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
-    const aside = scene.children.filter((o) => !o.visible);
-    for (const o of aside) scene.remove(o);
-    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
-    for (const o of aside) scene.add(o);
-    void built.then(() => light.warmer.all(() => {
+    void firstShaders().then(() => late).then(() => light.warmer.all(() => {
       // Cut a little: what only the cut shows is drawn with too.
       if (building && fade === 1) light.surfaces.slice(0.97);
       const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
@@ -782,6 +792,7 @@ export async function createHouse(
       sun.shadow.mapSize.setScalar(side);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
+      slimShadow(sun);
     }
     sun.position.copy(fit.position);
     sun.target.position.copy(fit.target);
@@ -3331,6 +3342,7 @@ export async function createHouse(
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
       street.setPhotos(photo ? [photo].flat() : []);
       light.dress(photo, model.layout.site?.northDeg ?? 0);
+      if (hold === 'building') late = firstShaders();
       fitFar();
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));
