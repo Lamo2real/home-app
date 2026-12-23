@@ -117,12 +117,15 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
   // The note takes the hint's place at once (the "?" still shows the hint).
   useEffect(() => { if (freed) setHint(false); }, [freed]);
 
+  /** The settings card is open: on a phone it lies over the lamp's name, which would shine through its words. */
+  const card = settings && stick && !sheet;
+
   return (
     <>
       <div className="walk-dot" data-aim={!!aim && !near} aria-hidden="true" />
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
-        {aim && (
+        {aim && !card && (
           <p className="walk-aim glass">
             <span className="walk-aim-name">{aim.name}</span>
             <span className="walk-aim-state">
@@ -154,7 +157,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
           {aim.on ? <LightbulbOff size={26} strokeWidth={1.7} aria-hidden="true" /> : <Lightbulb size={26} strokeWidth={1.7} aria-hidden="true" />}
         </button>
       )}
-      {settings && stick && !sheet && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)} />}
+      {card && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)} />}
       {stick && (
         // Clicked, it lets go of the keyboard: Enter is the lamp's under the dot again.
         <button className="chip glass labelled walk-view" onClick={(e) => { if (e.detail) e.currentTarget.blur(); house?.setWalkCamera(third ? 'first' : 'third'); }}

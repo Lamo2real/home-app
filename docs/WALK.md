@@ -158,7 +158,10 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 `web/scripts/person.mjs` makes it.
 
 - **He walks by your steps, not by a recording** (`web/src/lib/gait.ts`, on his own legs). A foot that is down stays
-  where it is to within a centimetre, at every speed, round bends and turning on the spot. A left and a right step
+  where it is to within a centimetre, at every speed, round bends and turning on the spot. So it does when he sets off
+  (the foot with less weight goes first) and when he stops: then each foot steps to its place beside the other, one after
+  the other, within about half a second. With his feet far apart he stands a few centimetres lower. In a quick turn a
+  foot goes round on its ball, heel up, and that stays within 2.5 cm. A left and a right step
   together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.

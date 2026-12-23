@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
 import { canTouch, handAt, REACH } from '../lib/gait';
 import {
-  aimAt, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
+  aimAt, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, setsOff, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
@@ -198,7 +198,7 @@ export class WalkRig {
 
   /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
   step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
-    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos, before = this.eyes === 'third' ? this.fig.phase : this.stride;
+    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos, before = this.eyes !== 'third' ? this.stride : standsStill(this.fig) ? setsOff(this.fig.phase) : this.fig.phase;
     let { yaw, pitch } = o;
     if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, calm);
     else {

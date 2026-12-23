@@ -131,6 +131,14 @@ describe('the small map', () => {
 
 describe('Walk settings', () => {
   const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('Walk settings')); };
+  it('while the card is open no lamp is named: on a phone its name would shine through the card', async () => {
+    coarse = true;
+    await open({ aim: LAMP });
+    expect(el.querySelector('.walk-settings')).not.toBeNull();
+    expect(el.querySelector('.walk-aim')).toBeNull();
+    await click(button('Close'));
+    expect(words()).toBe('On · tap to turn off');
+  });
   const row = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('[role=switch]')].find((b) => b.textContent!.startsWith(name))!;
 
   it('opens with the keyboard on Close; Escape shuts it and does not leave the walk', async () => {

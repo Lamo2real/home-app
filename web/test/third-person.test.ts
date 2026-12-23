@@ -143,7 +143,8 @@ describe('how you move', () => {
       const f = path(fps);
       expect(Math.hypot(f.pos[0] - sharp.pos[0], f.pos[1] - sharp.pos[1])).toBeLessThan(0.02);
       expect(Math.abs(turnBetween(f.heading, sharp.heading))).toBeLessThan(0.01);
-      expect(Math.abs(f.phase - sharp.phase)).toBeLessThan(0.03);
+      const strides = f.phase - sharp.phase;
+      expect(Math.abs(strides - Math.round(strides))).toBeLessThan(0.03); // 0.998 and 0.001 are next to each other
     }
   });
 

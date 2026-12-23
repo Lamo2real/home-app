@@ -76,6 +76,44 @@ describe('the person', () => {
     expect(low).toBeGreaterThan(-0.005);
   });
 
+  // In a home you start and stop all the time: a foot steps to its place then too, it is not pulled over the floor.
+  const W: WalkInput = { forward: 1, right: 0 }, NONE: WalkInput = { forward: 0, right: 0 }, BACK: WalkInput = { forward: -1, right: 0 };
+  it.each([
+    ['setting off and stopping', [[W, 70], [NONE, 60]]], ['a short press', [[W, 9], [NONE, 60]]], ['three short presses', [[W, 10], [NONE, 9], [W, 10], [NONE, 9], [W, 10], [NONE, 60]]],
+    ['setting off to the side', [[{ forward: 0, right: 1 }, 60], [NONE, 60]]], ['turning round and walking back', [[W, 50], [BACK, 80], [NONE, 70]]],
+    ['running off and stopping', [[{ ...W, run: true }, 70], [NONE, 70]]], ['half a turn on the spot, from rest to rest', [[{ ...NONE, turn: 1 }, 60, Math.PI], [NONE, 100]]],
+  ] as [string, [WalkInput, number, number?][]][])('%s: no sole on the floor slides a centimetre, no foot jumps, and then he stands', async (_, parts) => {
+    const turns = parts.some(([w]) => w.right || w.forward < 0), a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name)), feet = () => ['foot_l', 'foot_r'].map((n) => bone(a.object, n));
+    for (const stop of [0, 7, 14, 21]) { // let go at another moment of the stride
+      let f: Figure = standAt([0, 0], 0), yaw = 0, slide = 0, low = 0, high = 0, leap = 0, swing = 0, busy = true;
+      const from: (THREE.Vector3 | null)[] = [], toes: (THREE.Vector3 | null)[] = [];
+      a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(10);
+      let was = feet();
+      parts.forEach(([input, frames, by = 0], n) => {
+        const many = frames + (n === parts.length - 2 && frames > 30 ? stop : 0);
+        for (let i = 0; i < many; i++) {
+          yaw += by / many; f = moveFigure(open, f, input, yaw, 1 / 60); a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); busy = a.tick(1 / 60);
+          const all = points(sole, 9), lowest = Math.min(...all.map((p) => p.y)), now = feet();
+          low = Math.min(low, lowest);
+          if (!input.run && !(parts[n - 1]?.[0].run && i < 9)) high = Math.max(high, lowest); // running, both feet leave the floor for a moment
+          leap = Math.max(leap, ...now.map((p, k) => p.distanceTo(was[k]!)));
+          was = now;
+          // Turning as he goes, a foot goes round on its ball: then that is what stays, and the toes swing a little.
+          const stay = turns ? ['ball_l', 'ball_r'].map((n) => bone(a.object, n)) : all;
+          stay.forEach((p, k) => { if (p.y > (turns ? 0.02 : 0.004)) { from[k] = null; return; } from[k] ??= p; slide = Math.max(slide, Math.hypot(p.x - from[k]!.x, p.z - from[k]!.z)); });
+          if (turns) all.forEach((p, k) => { if (p.y > 0.004) { toes[k] = null; return; } toes[k] ??= p; swing = Math.max(swing, Math.hypot(p.x - toes[k]!.x, p.z - toes[k]!.z)); });
+        }
+      });
+      const say = `let go ${stop} frames later`;
+      expect(slide, say).toBeLessThan(turns ? 0.025 : 0.01);
+      expect(swing, say).toBeLessThan(0.06);
+      expect(low, say).toBeGreaterThan(-0.006);
+      expect(high, `${say}: a foot is always on the floor`).toBeLessThan(0.012);
+      expect(leap, say).toBeLessThan(0.16);
+      expect(busy, `${say}: he stands still`).toBe(false);
+    }
+  });
+
   it('looks where you look with his head, a little with his shoulders, and his feet stay', async () => {
     const a = await person(), way = (n: string) => new THREE.Vector3(0, 0, 1).applyQuaternion(a.object.getObjectByName(n)!.getWorldQuaternion(new THREE.Quaternion()));
     const at = (yaw: number) => { a.setPose(pose({ look: { yaw, pitch: 0 } })); a.tick(10); return { head: way('Head'), chest: way('spine_03'), feet: ['foot_l', 'foot_r'].map((n) => bone(a.object, n)) }; };

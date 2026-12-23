@@ -140,6 +140,9 @@ export const strideLength = (speed: number) => 0.7 + 0.5 * clamp(speed, 0, 5);
 /** Turning on the spot takes small steps: one full stride of them turns you this far, radians. A foot stays put under you for 0.6 of it, and a hip turns no further than half of that each way. */
 export const TURN_STRIDE = 1.7;
 
+/** From a standstill you set off in the middle of a step, one foot under you and the other on its way: the one that would have gone next. */
+export const setsOff = (phase: number) => (phase >= 0.3 && phase < 0.8 ? 0.75 : 0.25);
+
 /** What the body does at this speed over the floor and this turn. The state it is in holds on a little, so it never flickers. */
 export function animOf(was: Anim, speed: number, turn: number): Anim {
   if (speed > (was === 'run' ? 1.9 : 2.2)) return 'run';
@@ -175,7 +178,8 @@ export function moveFigure(world: WalkWorld, f: Figure, input: WalkInput, yaw: n
   let [x, z] = f.pos;
   let [vx, vz] = instant ? [dx * top, dz * top] : f.vel;
   let off = instant ? 0 : turnBetween(want, f.heading), turn = instant ? 0 : f.turn;
-  let phase = f.phase, walked = 0;
+  const rests = !f.speed && !f.turn, from = rests ? setsOff(f.phase) : f.phase;
+  let phase = from, walked = 0;
   const n = Math.ceil(t * STEPS_PER_S), h = t / n;
   for (let i = 0; i < n; i++) {
     const was = off;
@@ -204,7 +208,7 @@ export function moveFigure(world: WalkWorld, f: Figure, input: WalkInput, yaw: n
   if (Math.hypot(vx, vz) < 1e-6) { vx = 0; vz = 0; }
   if (Math.abs(off) < 0.004 && Math.abs(turn) < 0.04) { off = 0; turn = 0; }
   const speed = walked / t;
-  return { pos: [x, z], vel: [vx, vz], heading: want + off, want, turn, speed, phase: phase % 1, anim: animOf(f.anim, speed, turn) };
+  return { pos: [x, z], vel: [vx, vz], heading: want + off, want, turn, speed, phase: phase === from ? f.phase : phase % 1, anim: animOf(f.anim, speed, turn) };
 }
 
 /** You stand still, turned the way you want: nothing left to draw. */
