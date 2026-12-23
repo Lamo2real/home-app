@@ -41,6 +41,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('boots the demo home with no errors and no horizontal scroll', async ({ page }, info) => {
+  // The first page has all its files: the reload would cut off those still on their way, and they would count as failed.
+  await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
   const errors = watchErrors(page, { failedRequests: true });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();

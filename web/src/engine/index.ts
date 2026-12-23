@@ -20,7 +20,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
-import { roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
+import { roomSkyOn, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -2516,6 +2516,7 @@ export async function createHouse(
     applyTourOffset();
     camera.lookAt(controls.target);
     applyLevel(tourRun, null);
+    if (!rooms.plain) roomSkyOn(); // straight to /tour: what shiny things show is part of what is compiled now
     compileTour();
     // The tour opens in blueprint (the screen changes round it at the same moment), so its first move draws the light
     // blueprint and not the whole real home under a wash.

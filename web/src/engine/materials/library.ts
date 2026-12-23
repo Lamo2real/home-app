@@ -369,7 +369,7 @@ function wearSky(m: THREE.MeshStandardMaterial, weight: number) {
 }
 
 /** Turned on after the first frame: its one-time work must not hold that up. */
-function roomSkyOn() {
+export function roomSkyOn() {
   if (on || off) return;
   on = true;
   for (const [m, w] of shiny) wearSky(m, w);
