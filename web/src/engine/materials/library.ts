@@ -21,6 +21,8 @@ export type RoomHost = {
   anisotropy: number;
   /** Nothing comes in: a machine without a graphics card keeps the plain look (docs/MATERIALS.md "Two sizes"). */
   plain?: boolean;
+  /** Whether the scene has surroundings of its own (`scene.environment`): shiny things show those then. */
+  lit(): boolean;
   /** Hands one picture to the GPU, outside a frame. */
   upload(t: THREE.Texture): void;
   /** Something new to show; `rebuild` when furniture models came in and their pieces must be built again. */
@@ -112,7 +114,7 @@ export const follow = (f: Follower) => { followers.push(f); };
 /** Starts bringing in what the drawn home uses, and shiny things get their sky. Called once its first frame is on screen. */
 export function startRooms(h: RoomHost) {
   if (h.plain) return;
-  roomSkyOn();
+  roomSkyOn(h);
   host = h;
   for (const p of pictures.values()) if (p.wanted) void want(p);
   for (const f of followers) f.start();
@@ -329,7 +331,7 @@ export function mirrorRoom(): THREE.DataTexture {
 /**
  * A soft made-up room to reflect (docs/MATERIALS.md "The sky in shiny things"): light from above and from two broad
  * windows, darker below. Without it steel, chrome and glaze are black where no lamp stands in them. Made of numbers.
- * It stays gentle until the light lane's own surroundings come in (`sceneSky`).
+ * It is gentle, and gives way to the scene's own surroundings once there are any (`RoomHost.lit`).
  */
 export const ROOM_SKY = { day: 0.3, night: 0.15 };
 const shiny = new Map<THREE.MeshStandardMaterial, number>();
@@ -369,8 +371,10 @@ function wearSky(m: THREE.MeshStandardMaterial, weight: number) {
 }
 
 /** Turned on after the first frame: its one-time work must not hold that up. */
-export function roomSkyOn() {
-  if (on || off) return;
+export function roomSkyOn(h: RoomHost) {
+  if (h.plain || off) return;
+  if (h.lit()) return sceneSky();
+  if (on) return;
   on = true;
   for (const [m, w] of shiny) wearSky(m, w);
 }
@@ -381,8 +385,8 @@ export function setRoomSky(dark: number) {
   if (on && !off) for (const [m, w] of shiny) m.envMapIntensity = level * w;
 }
 
-/** The scene has surroundings of its own (`scene.environment`): these materials take those, as every other does. */
-export function sceneSky() {
+/** These materials take the scene's surroundings, as every other does. */
+function sceneSky() {
   off = true;
   for (const m of shiny.keys()) if (m.envMap) { m.envMap = null; m.envMapIntensity = 1; m.needsUpdate = true; }
 }

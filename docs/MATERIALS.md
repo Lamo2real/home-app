@@ -117,7 +117,8 @@ two and a half times as long to draw. There nothing comes in: the plain colours 
 Steel, chrome, brass and glaze need something to show. Until the home has surroundings of its own they show a soft
 made-up room (`makeSky`): light from above and from two windows. It is gentle: 0.3 by day, 0.15 at night.
 
-`sceneSky()` hands them over to the scene's own surroundings (`scene.environment`). Call it once that is set.
+When the scene has surroundings of its own (`scene.environment`) before the first frame is drawn, shiny things show those
+and the made room is never built (`RoomHost.lit`).
 
 A mirror shows a soft picture of a room that is not there, in the light of the wall it hangs on (`mirrorRoom`). A true
 reflection would draw the home twice.

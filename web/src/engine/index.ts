@@ -839,6 +839,7 @@ export async function createHouse(
   /** The rooms' pictures and furniture models come in once the first frame is on screen (docs/MATERIALS.md "Loading"). */
   const rooms: RoomHost = {
     ...roomsFit(renderer, quality === 'low'),
+    lit: () => !!scene.environment,
     upload: (t) => renderer.initTexture(t),
     changed: (rebuild) => {
       if (disposed) return;
@@ -2516,7 +2517,7 @@ export async function createHouse(
     applyTourOffset();
     camera.lookAt(controls.target);
     applyLevel(tourRun, null);
-    if (!rooms.plain) roomSkyOn(); // straight to /tour: what shiny things show is part of what is compiled now
+    roomSkyOn(rooms); // straight to /tour: what shiny things show is part of what is compiled now
     compileTour();
     // The tour opens in blueprint (the screen changes round it at the same moment), so its first move draws the light
     // blueprint and not the whole real home under a wash.

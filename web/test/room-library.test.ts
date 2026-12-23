@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { haveModel, modelMeshes, resetModelsForTests } from '../src/engine/furniture/models';
 import { M, disposeObject } from '../src/engine/materials/palette';
-import { ROOM_SKY, resetRoomsForTests, roomPictures, roomsFit, roomsLoading, sceneSky, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
+import { ROOM_SKY, resetRoomsForTests, roomPictures, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
 import { unzipped } from './files';
 
 let asked: string[] = [], missing: (url: string) => boolean, host: RoomHost & { uploads: THREE.Texture[]; news: boolean[] };
@@ -23,7 +23,7 @@ beforeEach(() => {
     return { ok: true, blob: async () => ({ url }), arrayBuffer: async () => unzipped(url.replace('/assets/', '')).buffer };
   });
   const uploads: THREE.Texture[] = [], news: boolean[] = [];
-  host = { small: false, anisotropy: 16, upload: (t) => { uploads.push(t); }, changed: (r) => { news.push(r); }, uploads, news };
+  host = { small: false, anisotropy: 16, lit: () => false, upload: (t) => { uploads.push(t); }, changed: (r) => { news.push(r); }, uploads, news };
 });
 afterEach(() => { stopRooms(host); vi.unstubAllGlobals(); });
 const settled = () => vi.waitFor(() => expect(roomsLoading()).toBe(false), { timeout: 4000 });
@@ -92,7 +92,9 @@ describe('the rooms’ pictures', () => {
     setRoomSky(1);
     expect(M.ceramic.envMapIntensity).toBeCloseTo(ROOM_SKY.night);
     expect((M.ceramic.envMap as THREE.DataTexture).type).toBe(THREE.HalfFloatType); // a phone cannot smooth 32-bit ones
-    sceneSky();
+    stopRooms(host);
+    startRooms({ ...host, lit: () => true });
+    setRoomSky(0.5);
     expect(M.ceramic.envMap).toBeNull();
     expect(M.ceramic.envMapIntensity).toBe(1);
   });
