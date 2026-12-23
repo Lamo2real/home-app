@@ -2766,9 +2766,9 @@ export async function createHouse(
   const onContextLost = (e: Event) => {
     e.preventDefault();
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    stopRooms(rooms); // the pictures went with it: let go of now, while there is nothing left to free
   };
   const onContextRestored = () => {
+    stopRooms(rooms); // the pictures went with it
     startRooms(rooms);
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
