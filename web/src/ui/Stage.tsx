@@ -4,6 +4,7 @@ import { createHouse, type Anchor, type House, type Quality, type View } from '.
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
+import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
 import { furnitureLabel, furnitureSize } from '../lib/catalog';
@@ -77,7 +78,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [piece, setPiece] = useState<string | null>(null);
   /** Walking inside a room (docs/WALK.md): the room you are in. */
   const [walking, setWalking] = useState<{ roomId: string | null } | null>(null);
-  /** Leaving puts the keyboard back on "Walk in", where it was. */
+  /** Leaving puts the keyboard back on "Walk in", where it was: the room view's own, or the top bar's. */
   const walkInRef = useRef<HTMLButtonElement>(null);
   const walkingRef = useRef(false);
   const [aimId, setAimId] = useState<string | null>(null);
@@ -120,7 +121,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView() })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera() })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;
@@ -142,6 +143,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           if (e.roomId && store.get().focusRoom !== e.roomId) store.setFocusRoom(e.roomId);
           if (store.get().selection) store.select(null);
         });
+        h.on('walkcamera', (e) => rememberWalkCamera(e.camera));
         h.on('aim', (e) => setAimId(e.fixtureId));
         h.on('wall', (e) => {
           const spot = h.walkSpot;

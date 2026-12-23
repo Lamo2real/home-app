@@ -1,9 +1,10 @@
 /**
  * Walking inside a room (docs/WALK.md): the dot in the middle that names the lamp you look at,
- * the hint (and on a computer the note when the mouse is free), and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
+ * the hint (and on a computer the note when the mouse is free), the button between your own eyes and the camera behind you,
+ * and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
  * The engine does the walking; this only shows and forwards.
  */
-import { HelpCircle, Mountain, X } from 'lucide-react';
+import { Eye, HelpCircle, Mountain, PersonStanding, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { House, WalkMouse } from '../engine';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
@@ -21,7 +22,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet }: {
   /** The lamp under the dot: its name, whether it is (or is being turned) on, and whether Hue can reach it; null when none. */
   aim: { name: string; on: boolean; reachable: boolean; pending: boolean } | null;
   coarse: boolean;
-  /** The phone's stick shows (not while a wall's sheet covers its place). */
+  /** The phone's stick and the camera button show (not while a wall's sheet covers their place). */
   stick: boolean;
   /** A wall's sheet or a window's card is open: it has the mouse, so no note asks for a click on the view. */
   sheet: boolean;
@@ -43,11 +44,26 @@ export function WalkHud({ house, aim, coarse, stick, sheet }: {
   }, [house]);
   const locks = !coarse && !!mouse?.supported;
 
+  // Whose eyes: a camera behind you, or your own. Changed here or with the V key; `said` is read out once it changed.
+  const [camera, setCamera] = useState(() => house?.walkCamera ?? 'third');
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!house) return;
+    setCamera(house.walkCamera);
+    const off = house.on('walkcamera', (e) => {
+      setCamera(e.camera);
+      setSaid(e.camera === 'third' ? 'You see yourself from behind.' : 'You see through your own eyes.');
+    });
+    return () => { off(); };
+  }, [house]);
+  const third = camera === 'third';
+  const vKey = third ? 'V to see through your own eyes.' : 'V to see yourself from behind.';
+
   const words = coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
-      ? 'Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees the mouse; Esc again to leave.'
-      : 'Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to leave.';
+      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
+      : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. ${vKey} Esc to leave.`;
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (the "?" still shows the hint).
@@ -77,6 +93,15 @@ export function WalkHud({ house, aim, coarse, stick, sheet }: {
           </button>
         </>
       )}
+      {stick && (
+        // Clicked, it lets go of the keyboard: Enter is the lamp's under the dot again.
+        <button className="chip glass labelled walk-view" onClick={(e) => { if (e.detail) e.currentTarget.blur(); house?.setWalkCamera(third ? 'first' : 'third'); }}
+          aria-label={third ? 'See through my eyes' : 'See me from behind'} title={`${third ? 'See through my eyes' : 'See me from behind'}${coarse ? '' : ' (V)'}`}>
+          {third ? <Eye size={18} strokeWidth={1.8} aria-hidden="true" /> : <PersonStanding size={18} strokeWidth={1.8} aria-hidden="true" />}
+          <span className="chip-text">{third ? 'My eyes' : 'From behind'}</span>
+        </button>
+      )}
+      <p className="sr-only" role="status">{said}</p>
       {coarse && stick && <Stick house={house} />}
     </>
   );

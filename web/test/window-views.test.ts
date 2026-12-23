@@ -265,6 +265,22 @@ describe('the backdrop layer (engine)', () => {
     l.dispose();
   });
 
+  it('the camera behind you may be in another room: its windows show too, and stay while you do, so nothing loads twice', async () => {
+    const { l, load, loads } = layer();
+    l.setViews([all()]);
+    l.setRoom('b', 'a'); // you just stepped through the door, the camera is still in the living room
+    l.setShown(true);
+    loads.splice(0).forEach((x) => x.done(new THREE.Texture()));
+    await settle();
+    expect(l.stats).toMatchObject({ drawn: 1, loaded: 3 });
+    const n = load.mock.calls.length;
+    for (const camera of ['b', null, 'a', null, 'b']) { l.setRoom('b', camera); expect(l.stats.loaded).toBe(3); }
+    expect(load.mock.calls.length).toBe(n);
+    l.setRoom('c', 'c'); // on into the next room
+    expect(l.stats).toMatchObject({ drawn: 0, loaded: 0 });
+    l.dispose();
+  });
+
   it('a photo that arrives after the walk ended is freed at once', async () => {
     const { l, loads } = layer();
     l.setViews([all()]);

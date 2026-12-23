@@ -1,0 +1,227 @@
+/**
+ * You while walking (docs/WALK.md "Seen from behind"): where you stand and where the camera is, kept from frame to frame.
+ * lib/third-person.ts works both out. Here they get a body (avatar.ts), a soft patch of shade under its feet, a fade when
+ * the camera comes too near, and a hold on what you aim at while the camera changes over.
+ *
+ * The engine (index.ts) asks for a step, takes the view and draws. Through your own eyes there is no figure, and walking
+ * is lib/walk.ts `step`, as it was before there was one. The root goes in the scene but not in its pickable world, so no
+ * ray ever meets the figure.
+ */
+import * as THREE from 'three';
+import type { HomeLayout } from '../../../shared/contract';
+import {
+  aimAt, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, standAt, standsStill, THIRD, turnBetween,
+  type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
+} from '../lib/third-person';
+import { distance, type Point } from '../lib/layout-edit';
+import { clampPitch, pushOut, step, type WalkInput, type WalkWorld } from '../lib/walk';
+import { makeAvatar, type Avatar } from './avatar';
+
+/** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
+export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch: number; aspect: number; dt: number };
+/** Tests: whose eyes, where you stand and what you do, the camera and its place beside and behind you, and how much of the figure is drawn (0..1). */
+export type WalkFigure = {
+  camera: WalkCamera; pos: Point; heading: number; speed: number; anim: Anim;
+  eye: Vec3; side: number; arm: number; shown: number; still: boolean;
+};
+
+/** The figure comes and goes in this long, s. */
+const FADE_S = 0.14;
+/** What you aim at stays under the dot only when it is at least this far from you, m: nearer, the view would swing round for it. */
+const HOLD_FROM = 1.2;
+/** You look a little down when you walk in with your own eyes, radians. */
+const OWN_PITCH = -0.06;
+/** The patch of shade under the feet: m across and along, m over the floor (over a rug and the lamps' pools of light), and how dark. */
+const SHADE = { w: 0.62, d: 0.5, y: 0.018, dark: 0.42 } as const;
+
+const sameBody = (a: Figure, b: Figure | null) =>
+  !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
+
+/** A soft round patch: dark in the middle, nothing at the edge. */
+function makeShade(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+  const N = 32, data = new Uint8Array(N * N * 4);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const r2 = ((i + 0.5) / N - 0.5) ** 2 * 4 + ((j + 0.5) / N - 0.5) ** 2 * 4;
+    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 2);
+  }
+  const map = new THREE.DataTexture(data, N, N);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(SHADE.w, SHADE.d), new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1; // after the floor's pools of light
+  return m;
+}
+
+export class WalkRig {
+  /** Goes in the scene, outside the pickable world. */
+  readonly root = new THREE.Group();
+  /** The figure moved, came or went in the sun in the last tick: the home's shadow has to be drawn again. */
+  castsNew = false;
+  private sunny = false;
+  private layout: HomeLayout | null = null;
+  private home: CameraWorld = { solid: [], top: Infinity };
+  private fig: Figure = standAt([0, 0], 0);
+  private rig: Rig = ownEyes([0, 0]);
+  private look: readonly [yaw: number, pitch: number] = [0, 0];
+  /** The place under the dot when the camera began to change over: it stays there until you look or walk elsewhere. */
+  private hold: Vec3 | null = null;
+  private on = false;
+  private avatar: Avatar | null = null;
+  private readonly shade = makeShade();
+  private ready = false;
+  /** How much of the figure is drawn, 0..1, and what its materials have now. */
+  private shown = 0;
+  private faded = -1;
+  private drawn: Figure | null = null;
+  private last = 0;
+  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  /** `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. */
+  constructor(private eyes: WalkCamera, private readonly reduced: () => boolean, private readonly changed: () => void) {
+    this.root.name = 'walk';
+    this.root.visible = false;
+    this.root.add(this.shade);
+  }
+
+  get camera(): WalkCamera { return this.eyes; }
+  /** Where you stand. */
+  get pos(): Point { return this.fig.pos; }
+  /** How far up or down you look when you walk in. */
+  get startPitch(): number { return this.eyes === 'third' ? THIRD.pitch : OWN_PITCH; }
+
+  /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. */
+  enter(layout: HomeLayout, world: WalkWorld, pos: Point, yaw: number, pitch: number, aspect: number, fades = true) {
+    this.on = true;
+    this.layout = layout;
+    this.home = cameraWorld(layout);
+    this.fig = standAt(pos, yaw);
+    this.look = [yaw, pitch];
+    this.hold = null;
+    this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
+    this.shown = fades ? 0 : 1;
+    if (this.eyes === 'third') this.dress();
+    this.avatar?.setPose(this.pose());
+    this.avatar?.tick(10); // standing, not on its way to it
+  }
+
+  /** The plan changed while you walk: you stay put, out of anything new. */
+  setLayout(layout: HomeLayout, world: WalkWorld) {
+    this.layout = layout;
+    this.home = cameraWorld(layout);
+    this.fig = { ...this.fig, pos: pushOut(world, this.fig.pos) };
+  }
+
+  /** Whose eyes from now on. `aim` is the place under the dot now, if there is one: it stays there. */
+  setCamera(c: WalkCamera, aim: Vec3 | null = null) {
+    this.eyes = c;
+    this.hold = this.on && aim && distance([aim[0], aim[2]], this.fig.pos) > HOLD_FROM ? aim : null;
+    if (this.on && c === 'third') this.dress();
+  }
+
+  /** You stop walking: the figure goes, the camera is the engine's again. */
+  leave() { this.on = false; this.hold = null; }
+
+  /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
+  step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
+    const { world, input, dt, aspect } = o, instant = this.reduced(), was = this.fig.pos;
+    let { yaw, pitch } = o;
+    if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, instant);
+    else {
+      const pos = step(world, was, yaw, input, dt), k = dt > 0 ? 1 / Math.min(dt, 0.1) : 0;
+      // The speed is kept for the moment you step out of your eyes: you walk on.
+      this.fig = { ...standAt(pos, yaw), vel: [(pos[0] - was[0]) * k, (pos[1] - was[1]) * k] };
+    }
+    if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
+    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant }); };
+    move();
+    if (this.hold) {
+      const a = aimAt(this.rig.eye, this.rig.side, this.hold);
+      yaw += turnBetween(yaw, a.yaw);
+      pitch = clampPitch(a.pitch);
+      if (instant) move(); // its place for the way you look now
+      if (this.rig.still) this.hold = null;
+    }
+    this.look = [yaw, pitch];
+    return { yaw, pitch, more: !!this.hold || !this.rig.still || (this.eyes === 'third' && !standsStill(this.fig)) };
+  }
+
+  /** The camera now, for the way you look. */
+  view(yaw: number, pitch: number): { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } {
+    return {
+      pos: new THREE.Vector3(...cameraAt(this.rig, yaw, pitch)),
+      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch, yaw, 0)),
+      fov: this.rig.lens,
+    };
+  }
+
+  /** How far the camera is behind you, m. */
+  get arm(): number { return this.rig.arm; }
+
+  /** Something seen here is between the camera and you: aiming goes past it. */
+  between(p: THREE.Vector3): boolean {
+    return this.rig.arm > 0 && inBetween(this.rig, this.look[0], this.look[1], [p.x, p.y, p.z]);
+  }
+
+  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. True while something still moves. */
+  tick(now: number, sun: THREE.Vector3 | null): boolean {
+    this.castsNew = false;
+    if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }
+    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0, quick = this.reduced();
+    const want = this.on && this.ready && this.rig.seen ? 1 : 0, was = this.shown;
+    this.shown = quick ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S);
+    this.root.visible = this.shown > 0;
+    let moves = false;
+    if (this.root.visible) {
+      this.avatar.setPose(this.pose());
+      moves = this.avatar.tick(quick ? 10 : dt);
+      this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
+      this.shade.rotation.z = this.fig.heading;
+    }
+    if (this.shown !== this.faded) this.fade();
+    if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
+      const sunny = !!sun && this.shown > 0 && inSun(this.layout!, this.fig.pos, [sun.x, sun.y, sun.z]);
+      this.castsNew = sunny || this.sunny; // once more when you step out of it
+      this.sunny = sunny;
+    }
+    this.drawn = this.fig;
+    const more = moves || this.shown !== want;
+    this.last = more || !standsStill(this.fig) ? now : 0;
+    return more;
+  }
+
+  get figure(): WalkFigure | null {
+    if (!this.on) return null;
+    const { pos, heading, speed, anim } = this.fig, { side, arm, still } = this.rig;
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, shown: this.shown, still };
+  }
+
+  dispose() {
+    this.avatar?.dispose();
+    this.avatar = null;
+    this.shade.geometry.dispose();
+    this.shade.material.map?.dispose();
+    this.shade.material.dispose();
+  }
+
+  /** The figure is made the first time someone walks seen from behind. One that can't be loaded is left out: you still walk. */
+  private dress() {
+    if (this.avatar) return;
+    const a = this.avatar = makeAvatar();
+    this.root.add(a.object);
+    a.load().then(() => { if (this.avatar === a) { this.ready = true; this.changed(); } }, (e: unknown) => console.warn('The figure did not load.', e));
+  }
+
+  private pose() {
+    return { ...this.fig, look: headLook(this.fig.heading, ...this.look) };
+  }
+
+  private fade() {
+    this.faded = this.shown;
+    this.shade.material.opacity = this.shown * SHADE.dark;
+    this.avatar?.object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) x.opacity = this.shown;
+    });
+  }
+}

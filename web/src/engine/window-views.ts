@@ -114,8 +114,9 @@ export class WindowViewLayer {
   private layout: HomeLayout;
   private views: WindowViews[] = [];
   private shown = false;
-  /** The room you stand in: only its windows' photos are loaded and drawn. */
+  /** The room you stand in, and the one the camera behind you is in: only their windows' photos are loaded and drawn. */
   private room: string | null = null;
+  private also: string | null = null;
   private night = 0;
   private target = 0;
   private fade: { from: number; t0: number | null } | null = null;
@@ -139,10 +140,15 @@ export class WindowViewLayer {
     this.request();
   }
 
-  /** The room you stand in now; the photos of the windows of the room you left are freed. */
-  setRoom(roomId: string | null) {
-    if (roomId === this.room) return;
+  /**
+   * The room you stand in now, and the one the camera is in. Another one than yours it looked from stays with yours, so a
+   * camera going in and out of a doorway loads nothing twice; the photos of a room you left are freed.
+   */
+  setRoom(roomId: string | null, camera: string | null = null) {
+    const also = camera && camera !== roomId ? camera : roomId === this.room ? this.also : null;
+    if (roomId === this.room && also === this.also) return;
     this.room = roomId;
+    this.also = also;
     this.rebuild();
   }
 
@@ -242,12 +248,12 @@ export class WindowViewLayer {
     return out;
   }
 
-  /** The backdrops of the windows of the room you stand in. */
+  /** The backdrops of the windows of the room you stand in (and of the camera's). */
   private here(): Backdrop[] {
     return [...this.backdrops.values()].filter((b) => this.isHere(b));
   }
 
-  private isHere(b: Backdrop) { return b.roomId !== null && b.roomId === this.room; }
+  private isHere(b: Backdrop) { return b.roomId !== null && (b.roomId === this.room || b.roomId === this.also); }
 
   private neededTimes(): WindowViewTime[] {
     const out: WindowViewTime[] = [];

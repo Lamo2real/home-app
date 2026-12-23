@@ -2290,7 +2290,13 @@ input, textarea { caret-color: var(--accent); }
   font-size: var(--fs-s); color: var(--text); text-align: center; line-height: 1.45;
   animation: walk-aim-in 0.3s var(--ease-glide) backwards;
 }
-.walk-help { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 6; }
+/* From behind, or through your own eyes, and the "?" under it. On a phone it is by the right thumb, across from the stick. */
+.walk-view { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 6; height: var(--tap); }
+.walk-help { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + var(--tap) + 8px); z-index: 6; }
+@media (pointer: coarse) {
+  .walk-view { top: auto; bottom: calc(12px + 60px + 20px + var(--safe-b)); right: max(var(--gutter-p), env(safe-area-inset-right)); }
+  .walk-help { top: calc(var(--below-bar) + 8px); }
+}
 @media (max-width: 479px) { .walk-help { right: var(--gutter-p); } }
 /* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */
 .walk-stick {
