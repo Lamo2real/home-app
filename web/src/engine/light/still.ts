@@ -57,8 +57,8 @@ type Lamp = {
   aim?: THREE.Vector3; angle?: number; penumbra?: number;
 };
 
-/** Standing in a room its windows are what lights it: how much more they give than a wall outside gets. */
-const WINDOW_KEY = 1.9;
+/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
+const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
 
 /** The page's own work in one frame, ms at most. */
 const FRAME_MS = 7;
@@ -424,10 +424,11 @@ export class StillView {
       } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
+    const key = WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * lt.ltHaze.value[3]!;
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
         spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.3, penumbra: 1, color: sky.wallSky.clone(),
-        intensity: (w.w * w.h * WINDOW_KEY) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
+        intensity: (w.w * w.h * key) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
       });
     }
     this.point.intensity = this.spot.intensity = 0;

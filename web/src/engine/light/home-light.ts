@@ -73,9 +73,9 @@ const EYE = 9;
  */
 const LEAST = { night: 0.28, day: 1.4 } as const;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
-const WINDOWED = 0.72, WHITE_TILES = 1.35;
+const WINDOWED = 0.3, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 6;
+const PATCH_MOST = 9.5;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;

@@ -68,7 +68,7 @@ vec3 ltRound(int i) {
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
   vec3 to = ltRoomFrom[i].xyz - ltW;
   float d = length(to);
-  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.6 * smoothstep(0.1, 1.5, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w);
+  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w);
 }
 // The light that comes round in the room this spot is in; below zero in no room.
 vec3 ltRoomLight() {
@@ -85,7 +85,7 @@ float ltCorner() {
   if (ltSpace.x < 0.0) return 1.0;
   vec4 b = ltRoomBox[int(ltSpace.x)];
   vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
-  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.2 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.22 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
+  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
   c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
   #ifdef LT_SHEER
     c *= 1.0 + 0.7 * ltInside.y;
