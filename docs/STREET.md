@@ -106,6 +106,7 @@ is flat.
 else comes from flat maps seen from above, worked out in the browser:
 
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree.
+  Houses are one cell smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
   real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
