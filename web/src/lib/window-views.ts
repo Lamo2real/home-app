@@ -139,7 +139,7 @@ export function windowShots(frame: WindowFrame, angles: readonly WindowViewAngle
  * BACKDROP.hides metres on. Each photo covers BACKDROP.half degrees either side of where it points; where two meet they
  * blend over BACKDROP.blend degrees. The photos' horizon is at eye height.
  */
-export const BACKDROP = { radius: 18, hides: 6, span: 95, half: 35, blend: 10 } as const;
+export const BACKDROP = { radius: 20, hides: 6, span: 95, half: 35, blend: 10 } as const;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

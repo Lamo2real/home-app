@@ -84,7 +84,7 @@
     <div class="tb-cell"><b>WC</b> · walk card = min(320, 100vw − 32)</div>
     <div class="tb-cell"><b>BC</b> · card bottom = 12 + 60 + 20 + safe-b = 92</div>
     <div class="tb-cell"><b>G3</b> · steps = 3 columns ≥ 720 vw</div>
-    <div class="tb-cell"><b>R</b> · backdrop radius 18 m</div>
+    <div class="tb-cell"><b>R</b> · backdrop radius 20 m</div>
     <div class="tb-cell"><b>A</b> · span ±95°, photo ±35°</div>
     <div class="tb-cell"><b>TF</b> · day ↔ night fade 0.9 s</div>
   </div>
@@ -302,14 +302,14 @@ title(470, 700, 'Backdrop · plan', 'Scale 16 px = 1 m · top down · out is up'
   // where the photos are taken, and where the camera behind you is when you stand there
   circ(BX, BY + 0.7 * m, 2.6, '', { fill: '#000' }); line(BX - 3, BY + 0.7 * m, BX - 46, BY + 24, 'ldr'); txt(BX - 50, BY + 27, 'STAND 0.6 M IN', 'sl', { 'text-anchor': 'end' });
   circ(BX + 6, BY + 2.9 * m, 2.6, 'obj'); line(BX + 3, BY + 2.9 * m, BX - 46, BY + 52, 'ldr'); txt(BX - 50, BY + 55, 'THE CAMERA BEHIND YOU, 2.2 M', 'sl', { 'text-anchor': 'end' });
-  const R = 18 * m, HF = 6 * m, deg = d => (d * Math.PI) / 180;
+  const R = 20 * m, HF = 6 * m, deg = d => (d * Math.PI) / 180;
   const at = (d, r = R) => [BX + Math.sin(deg(d)) * r, BY - Math.cos(deg(d)) * r];
   const arc = (a, b, cls, r = R) => { const [x1, y1] = at(a, r), [x2, y2] = at(b, r); el('path', { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: cls }); };
   arc(-95, 95, 'obj');
   arc(-95, 95, 'phantom', HF);
   for (const d of [-95, -35, -25, 25, 35, 95]) { const [x, y] = at(d); line(BX, BY, x, y, d === -95 || d === 95 ? 'thin' : 'ghost'); }
   for (const [d, lab] of [[-60, 'LEFT'], [0, 'FRONT'], [60, 'RIGHT']]) { const [x, y] = at(d); line(BX, BY, x, y, 'cl'); txt(x, y - 8, lab, 'vt', { 'text-anchor': d < 0 ? 'end' : d > 0 ? 'start' : 'middle', style: 'font-size:10px' }); }
-  dimV(BY - R, BY, BX - 4, null, null, 'R 18 m', { side: 'l', dy: -30 });
+  dimV(BY - R, BY, BX - 4, null, null, 'R 20 m', { side: 'l', dy: -30 });
   const [hx, hy] = at(47, HF); txt(hx + 6, hy + 2, 'HF 6 m', 'dt');
   const [lx, ly] = at(-95); txt(lx - 6, ly - 6, '−95°', 'dt', { 'text-anchor': 'end' });
   const [rx, ry] = at(95); txt(rx + 6, ry - 6, '+95°', 'dt');
@@ -323,7 +323,7 @@ title(470, 700, 'Backdrop · plan', 'Scale 16 px = 1 m · top down · out is up'
 {
   let x = 30, y = 640;
   y = table(x, y, 'Backdrop · 3D', [
-    ['R', 'radius', '18 m'],
+    ['R', 'radius', '20 m'],
     ['HF', 'hides from', '6 m'],
     ['A', 'span', '±95°'],
     ['AH', 'one photo', '±35° about its angle'],

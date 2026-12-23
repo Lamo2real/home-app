@@ -171,6 +171,20 @@ describe('where you start', () => {
     expect(Math.abs(Math.cos(s.yaw))).toBeLessThan(1e-9); // looking along x
   });
 
+  it('in the sample home you can walk from the living room to every other room: nothing stands in a doorway', () => {
+    const home = demo as unknown as HomeLayout, w = walkWorld(home), seen = new Set<string>(), rooms = new Set<string>();
+    const todo: [number, number][] = [startSpot(w, 'living')!.pos.map((v) => Math.round(v * 20)) as [number, number]];
+    while (todo.length) {
+      const [x, z] = todo.pop()!, at: Point = [x / 20, z / 20];
+      if (seen.has(`${x},${z}`) || Math.hypot(...at) > 8 || !isFree(w, at)) continue;
+      seen.add(`${x},${z}`);
+      const room = walkRoomAt(w, at);
+      if (room) rooms.add(room);
+      todo.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]);
+    }
+    expect([...rooms].sort()).toEqual(home.rooms.map((r) => r.id).sort());
+  });
+
   it('in an L-shaped room, whose middle is in another one, you start in it with room all round, not in one of its doorways', () => {
     const w = walkWorld(demo as unknown as HomeLayout);
     const s = startSpot(w, 'hall')!; // its box has its middle in the bath; the nearest free spot is the bath's doorway
