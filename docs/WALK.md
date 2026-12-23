@@ -3,7 +3,7 @@
 Walk about in your own home, the way you would in a game, and see how the lamps light it. You see yourself from behind;
 one key or button shows it through your own eyes instead. Code comments cite this file as `docs/WALK.md`.
 
-**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet; sheet 3 seen from behind: the camera on its arm from the side and from above, where it goes with less room, its button, the figure) and the motion film `docs/drawings/walk-motion.html` (your own eyes only).
+**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet; sheet 3 seen from behind: the camera on its arm from the side and from above, where it goes with less room, its button, the figure; sheet 4 like in a game: walls that open, what to press, the line round a lamp, the small map, Walk settings) and the motion film `docs/drawings/walk-motion.html` (your own eyes only).
 
 ## Getting in
 
