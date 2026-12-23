@@ -64,8 +64,10 @@ describe('walls', () => {
     const { model, run } = dressed();
     expect(run(BATH, 100)).toBe(true);
     // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it.
-    const half = shown(model, 5).filter((p) => p.from >= 1.2).map((p) => p.m.material as THREE.MeshStandardMaterial);
-    expect(half.length).toBeGreaterThan(3);
+    const parts = shown(model, 5).filter((p) => p.from >= 1.2), half = parts.map((p) => p.m.material as THREE.MeshStandardMaterial);
+    // All of it: the wall with its dark top (one mesh), its tiles, and the frame, lintel and skirting in one.
+    expect(half).toHaveLength(3);
+    expect(Math.max(...parts.map((p) => new THREE.Box3().setFromObject(p.m).max.y))).toBeCloseTo(2.512, 3);
     for (const m of half) { expect(m.transparent).toBe(true); expect(m.alphaHash).toBe(false); expect(m.depthWrite).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); }
     expect(run(BATH, 150)).toBe(false);
     expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
@@ -140,7 +142,7 @@ describe('the whole of it', () => {
     const { model, open, run } = dressed();
     run(BATH, 400);
     const gone = meshes(model.walls!.children.find((w) => w.userData.index === 5)!).filter((m) => !m.visible && open.isOpen(m));
-    expect(gone.length).toBeGreaterThan(3);
+    expect(gone.length).toBeGreaterThanOrEqual(3); // the wall, its tiles, its frame and skirting
     expect(open.isOpen(meshes(model.objectFor({ kind: 'furniture', id: 'bath-toilet' })!)[0]!)).toBe(true);
     expect(open.isOpen(meshes(model.objectFor({ kind: 'furniture', id: 'bath-tub' })!)[0]!)).toBe(false);
     expect(open.isOpen(null)).toBe(false);

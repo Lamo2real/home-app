@@ -375,11 +375,13 @@ describe('what the dot and a tap reach', () => {
 });
 
 describe('the figure and the sun', () => {
+  /** The sample home with a wide window low in the west, so a broad patch of evening sun lies on open floor. */
+  const layout: HomeLayout = { ...demo as unknown as HomeLayout, walls: (demo as unknown as HomeLayout).walls.map((w) => ({ ...w, ...(w.openings ? { openings: w.openings.map((o) => (o.id === 'win-10' ? { ...o, at: 5.4, width: 1.6 } : o)) } : {}) })) };
   /** Toward the sun as the engine draws it: a mood's own stands where it lights a wall you see (docs/LIVE-SUN.md "The moods"). */
   let sun: Vec3 = [0, 1, 0];
   const lit = (p: readonly [number, number]) => inSun(layout, [...p], sun);
   async function findSun() {
-    const { h } = await house({ timeOfDay: 'sunset' });
+    const { h } = await house({ timeOfDay: 'sunset', layout });
     settle();
     const s = renders.at(-1)!.scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
     sun = s.position.clone().sub(s.target.position).normalize().toArray() as Vec3;
@@ -387,7 +389,7 @@ describe('the figure and the sun', () => {
   }
   /** Walks sideways (left) from a place, and says for every drawn frame whether you stood in the sun and the shadow was drawn again. */
   async function walkLeft(at: [number, number], timeOfDay: TimeOfDay, camera: WalkCamera = 'third') {
-    const { h } = await walking(at, WEST, THIRD.pitch, { timeOfDay, walkCamera: camera });
+    const { h } = await walking(at, WEST, THIRD.pitch, { timeOfDay, walkCamera: camera, layout });
     const out: { lit: boolean; shadow: boolean }[] = [];
     key('KeyA');
     for (let i = 0; i < 90; i++) {

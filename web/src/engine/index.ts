@@ -1620,6 +1620,7 @@ export async function createHouse(
     walkOpen.warm = true;
     warmFor = key;
     if (!light.still?.redraw()) renderer.render(scene, camera); // the finished picture stays finished
+    lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 
   /** The whole scene and the line round a lamp once into a small corner of the canvas, nothing left out. The caller draws the picture again at once. */

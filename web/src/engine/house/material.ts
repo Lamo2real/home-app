@@ -436,7 +436,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = hsMild(reflectedLight.indirectSpecular, vec3(1.0));
+reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
       .replace('#include <opaque_fragment>', FADED);

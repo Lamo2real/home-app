@@ -91,7 +91,7 @@ export const DEMO_HOUSE: HouseSpec = {
   windows: {
     grand: { kind: 'window', width: 1.2, height: 2, parts: 2, transom: 1.38, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' }, sill: { material: 'cream', out: 0.12, height: 0.12 } },
     // The yard house: as wide as the home's own windows (engine/demo-layout.json).
-    w18: flat(1.8, 1.7, 3), w16: flat(1.6, 1.7, 2), w14: flat(1.4, 1.7, 2), w12: flat(1.2, 1.7, 2), kitchen: flat(1, 1.05, 2), side: flat(0.9, 1.05, 1), bath: flat(0.7, 0.75, 1),
+    w18: flat(1.8, 1.7, 3), w16: flat(1.6, 1.7, 2), w14: flat(1.4, 1.7, 2), w12: flat(1.2, 1.7, 2), w11: flat(1.1, 1.7, 2), w10: flat(1, 1.7, 2), kitchen: flat(1, 1.05, 2), side: flat(0.9, 1.05, 1), bath: flat(0.7, 0.75, 1),
     h18: flat(1.8, 1.7, 3, true), h14: flat(1.4, 1.7, 2, true), h12: flat(1.2, 1.7, 2, true),
     stairs: flat(1.1, 1.6, 2), archway: { kind: 'gate', width: 2.8, height: 2.65, head: 'segment', rise: 0.4, colour: '#1d2322', reveal: 0.4, frame: 0.07, surround: { material: 'cream', width: 0.2, out: 0.06, top: 'key' } },
     arched: { kind: 'window', width: 1.15, height: 1.55, head: 'segment', rise: 0.16, parts: 2, transom: 1.02, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.13, out: 0.04 }, sill: { material: 'cream', out: 0.08, height: 0.09 } },
@@ -134,8 +134,8 @@ export const DEMO_HOUSE: HouseSpec = {
         // Stairs: their windows sit between the floors.
         { edges: [4], walls: yardWalls, windows: [{ window: 'stairs', x: [1.7], z: on(1.05) }, { window: 'yarddoor', x: [1.7], z: [0.05] }] },
         { edges: [5], walls: yardWalls, windows: [{ window: 'side', x: [2.7], z: [1.45, ...on(HIGH)] }] },
-        { edges: [6], walls: yardWalls, windows: [{ window: 'kitchen', x: [1.4], z: [1.45, ...on(HIGH)] }, { window: 'w14', x: [3.6], z: [1.2, ...on(LOW)] }, { window: 'w16', x: [6.7], z: [1.2, ...on(LOW)] }, { window: 'w18', x: [9], z: [1.2, ...on(LOW)] }] },
-        { edges: [7], walls: yardWalls, windows: [{ window: 'w16', x: [2.4], z: [1.2, ...on(LOW)] }, { window: 'w12', x: [6.3], z: on(LOW) }] },
+        { edges: [6], walls: yardWalls, windows: [{ window: 'kitchen', x: [1.2], z: [1.45, ...on(HIGH)] }, { window: 'w14', x: [3.6], z: [1.2, ...on(LOW)] }, { window: 'w16', x: [6.7], z: [1.2, ...on(LOW)] }, { window: 'w18', x: [9], z: [1.2, ...on(LOW)] }] },
+        { edges: [7], walls: yardWalls, windows: [{ window: 'w10', x: [4.15], z: [1.2, ...on(LOW)] }, { window: 'w11', x: [6.95], z: on(LOW) }] },
       ],
       trims: [cornice(TOP, [0, 1]), course(16.09, 0.24, 0.5, [2, 3, 4, 5, 6, 7], 'slab'), course(3.94, 0.17, 0.32, [0, 1]), course(3.8, 0.07, 0.16, [3, 4, 5, 6, 7]), plinth([0, 1])],
       quoins: [{ edges: [0, 1], material: 'cream', z: [4.34, 15.84], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
