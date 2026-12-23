@@ -82,6 +82,36 @@ describe('the figure', () => {
     }
   });
 
+  it('has a face and hair that hold up from close by: nothing stands off the face, and the hairline has no steps', () => {
+    // As it is built, before any bone moves it: socks and the whites of the eyes, skin, hair with brows and pupils, lips.
+    const [, , whites, skin, dark, lips] = meshes(makeAvatar()).map((m) => new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    const ray = new THREE.Raycaster();
+    const reach = (m: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => { ray.set(from, to); return ray.intersectObject(m)[0]?.distance ?? Infinity; };
+    for (const part of [whites!, dark!, lips!]) {
+      const at = part.geometry.getAttribute('position');
+      let seen = 0;
+      for (let i = 0; i < at.count; i++) {
+        const p = new THREE.Vector3().fromBufferAttribute(at, i);
+        if (Math.abs(p.y - AVATAR_EYE + (part === lips ? 0.07 : 0)) > 0.04 || p.z > -0.05) continue;
+        seen++;
+        expect(1 + p.z - reach(skin!, new THREE.Vector3(p.x, p.y, -1), new THREE.Vector3(0, 0, 1)), `${p.toArray().map((v) => v.toFixed(3))}`).toBeGreaterThan(-0.008);
+      }
+      expect(seen).toBeGreaterThan(20);
+    }
+    /** How high the hair begins, `a` degrees round from straight ahead. */
+    const edge = (a: number) => {
+      const out = new THREE.Vector3(Math.sin((a * Math.PI) / 180), 0, -Math.cos((a * Math.PI) / 180));
+      let low = AVATAR_EYE - 0.1, high = AVATAR_EYE + 0.02;
+      for (let i = 0; i < 8; i++) {
+        const y = (low + high) / 2, from = out.clone().multiplyScalar(0.4).setY(y), to = out.clone().negate();
+        if (reach(dark!, from, to) < reach(skin!, from, to)) high = y; else low = y;
+      }
+      return high;
+    };
+    const line = Array.from({ length: 24 }, (_, i) => edge(110 + i * 3)); // behind the ear to the nape
+    for (let i = 1; i < line.length - 1; i++) expect(Math.abs(line[i]! - (line[i - 1]! + line[i + 1]!) / 2), `${110 + i * 3} degrees round`).toBeLessThan(0.003);
+  });
+
   it('stays light enough for a phone', () => {
     const list = meshes(makeAvatar());
     expect(list.length).toBeLessThanOrEqual(6);

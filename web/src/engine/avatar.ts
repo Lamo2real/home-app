@@ -89,6 +89,16 @@ function lump(at: P3, size: P3, turn = 0): THREE.BufferGeometry {
   return g;
 }
 
+/** Lays a piece round the front of the head, which is `w` to each side and `d` deep there: straight, its ends would stand off the face. */
+function laid(g: THREE.BufferGeometry, w: number, d: number): THREE.BufferGeometry {
+  const p = g.attributes.position!, front = (x: number) => d * (1 - Math.min(1, Math.abs(x) / w) ** 2.1) ** (1 / 2.1);
+  let mid = 0;
+  for (let i = 0; i < p.count; i++) mid += p.getX(i) / p.count;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + front(mid) - front(p.getX(i)));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** The same shape for the other side of the body. */
 function mirrored(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const m = g.clone().scale(-1, 1, 1), i = m.index!;
@@ -189,19 +199,20 @@ const HAIRLINE = [[0, 0.148], [36, 0.143], [60, 0.122], [77, 0.07], [88, 0.092],
 const hair: Shape = (p) => {
   const a = Math.abs(Math.atan2(p.x, -p.z)) / DEG, i = Math.max(1, HAIRLINE.findIndex(([d]) => d >= a));
   const [d0, h0] = HAIRLINE[i - 1]!, [d1, h1] = HAIRLINE[i]!, line = h0 + (h1 - h0) * smooth((a - d0) / (d1 - d0));
-  const over = smooth((p.y - line) / 0.018), high = smooth((p.y - 0.05) / 0.13);
+  // Up through the skin at an even slope: the edge falls on the line, also between two rows of points.
+  const over = clamp((p.y - line) / 0.016, -1, 1), high = smooth((p.y - 0.05) / 0.13);
   const swirl = Math.atan2(p.x, -p.z) + 7 * p.y;
   const locks = (0.0021 * Math.sin(swirl * 13) + 0.0011 * Math.sin(swirl * 29 + 40 * p.y)) * smooth((p.y - line) / 0.06) * (1 - 0.8 * smooth((p.y - 0.17) / 0.03));
-  const out = over ? over * (0.004 + 0.007 * smooth((p.y - line) / 0.08) + 0.013 * high + locks) : -0.004;
+  const out = over * (0.004 + (over > 0 ? 0.007 * smooth((p.y - line) / 0.08) + 0.013 * high + locks : 0));
   const y = Math.max(0, p.y - 0.09), z = p.z - 0.008, r = Math.hypot(p.x, y, z) || 1;
   p.x += (p.x / r) * out; p.y += (y / r) * out; p.z += (z / r) * out;
 };
 /** Eyes that look ahead under their lids, and brows. */
 const sockets = (part: 'white' | 'lid' | 'dark') => [1, -1].flatMap((s) => {
-  const x = s * 0.0305;
-  if (part === 'white') return [lump([x, EYE, -0.0737], [0.0235, 0.0115, 0.011])];
-  if (part === 'lid') return [lump([x, EYE + 0.0048, -0.0744], [0.029, 0.0075, 0.0125])];
-  return [lump([x, EYE - 0.0008, -0.0779], [0.0098, 0.0092, 0.0036]), lump([x + s * 0.002, EYE + 0.0225, -0.0843], [0.03, 0.005, 0.0075], -s * 0.02)];
+  const x = s * 0.0305, on = (at: P3, size: P3, turn = 0) => laid(lump(at, size, turn), 0.072, 0.088);
+  if (part === 'white') return [on([x, EYE, -0.0737], [0.0235, 0.0115, 0.011])];
+  if (part === 'lid') return [on([x, EYE + 0.0048, -0.0744], [0.029, 0.0075, 0.0125])];
+  return [on([x, EYE - 0.0008, -0.0779], [0.0098, 0.0092, 0.0036]), on([x + s * 0.002, EYE + 0.0225, -0.0797], [0.03, 0.005, 0.0075], -s * 0.02)];
 });
 const ears = () => [1, -1].flatMap((s) => [lump([s * 0.0745, 0.068, 0.01], [0.013, 0.054, 0.032], -s * 0.17), lump([s * 0.0795, 0.071, 0.014], [0.009, 0.046, 0.018], -s * 0.17)]);
 
@@ -310,7 +321,7 @@ class BuiltFigure implements Avatar {
         ...hand().flatMap((g) => both(g, (i) => [armBone(i) + 2, armBone(i) + 2, 0])),
       ], cloth('#c4957a', 0.7), skeleton),
       skin(skull(loft(HEAD, { around: 64, per: 3, shape: hair }), ...sockets('dark')), cloth('#45342a', 0.75), skeleton),
-      skin(skull(lump([0, 0.0165, -0.0895], [0.04, 0.0095, 0.008])), cloth('#aa6a5b', 0.7), skeleton),
+      skin(skull(laid(lump([0, 0.0165, -0.0895], [0.04, 0.0095, 0.008]), 0.057, 0.072)), cloth('#aa6a5b', 0.7), skeleton),
     );
     this.apply();
   }
