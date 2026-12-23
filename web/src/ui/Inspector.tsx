@@ -6,7 +6,7 @@ import { AlertTriangle, MapPin, Move, X } from 'lucide-react';
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToXy } from '../lib/color';
 import { REASONS, describeShown, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
-import { BEADS, isBead } from './look/words';
+import { BEADS, isBead, placeWord, warmthWord } from './look/words';
 import { doneOnce, useIgnite } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 
@@ -57,6 +57,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   return (
     <section className="inspector plate near" aria-label={`${light.name} controls`} role="dialog"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <span className="sheet-handle" aria-hidden="true" />
       <div className="insp-head">
         <span className="insp-lamp">
           {ignited > 0 && <span key={ignited} className="orb-bloom" aria-hidden="true" style={own} onAnimationEnd={doneOnce} />}
@@ -70,6 +71,10 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
             {waiting ? 'Waiting for the lamp' : view.state === 'failed' ? 'Not confirmed' : describeShown(view)}
           </p>
         </div>
+        <button className="btn icon insp-x" onClick={onClose} aria-label="Close" title="Close"><X size={20} aria-hidden="true" /></button>
+      </div>
+      <div className="field-head insp-power">
+        <span>{shown.on ? 'On' : 'Off'}</span>
         <button
           className="switch" role="switch" aria-checked={shown.on} aria-label={light.name} data-waiting={waiting || undefined} style={own}
           onClick={() => store.toggleLight(light.id)} disabled={!light.reachable}
@@ -99,7 +104,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 
       {light.supports.ct && (
         <div className="field">
-          <div className="field-head"><span>Warmth</span><output className="value">{shown.xy && drag.kelvin === undefined ? 'Colour' : `${Math.round(kelvin / 100) * 100} K`}</output></div>
+          <div className="field-head"><span>Warmth</span><output className="value">{shown.xy && drag.kelvin === undefined ? 'Colour' : <>{warmthWord(kelvin)} <small>{Math.round(kelvin / 100) * 100} K</small></>}</output></div>
           <input
             className="slider" type="range" min={kMin} max={kMax} step={50} value={k} data-all=""
             aria-label="Colour temperature" disabled={!light.reachable}
@@ -132,20 +137,16 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 
       {fixture && (
         <div className="insp-place">
-          <span className="insp-height num">{Math.round(fixture.position[1] * 100)} cm above the floor</span>
+          <span className="insp-height num">{placeWord(Math.round(fixture.position[1] * 100))}</span>
           <button className="btn" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>
             <MapPin size={18} aria-hidden="true" /> Change where it is
           </button>
         </div>
       )}
 
-      <div className="insp-foot">
+      <div className="insp-foot" data-quiet={!editMode || undefined}>
         <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
-        {editMode ? (
-          <span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span>
-        ) : (
-          <button className="btn ghost" onClick={onClose}><X size={18} aria-hidden="true" /> Close</button>
-        )}
+        {editMode && <span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span>}
       </div>
     </section>
   );

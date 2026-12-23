@@ -1,5 +1,6 @@
 import { expect, test } from './test';
 import { isPhone, settled, SHOTS } from './helpers';
+import { placeWord } from '../src/ui/look/words';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
 // sheet leads to where the lamp is, and nothing sits on top of that sheet.
@@ -27,7 +28,7 @@ test('a lamp’s sheet: the welcome card steps aside, and "Change where it is" o
   const sheet = page.getByRole('dialog', { name: /controls$/ });
   await expect(sheet).toBeVisible();
   await expect(card).toHaveCount(0);
-  await expect(sheet).toContainText(`${Math.round(f.position[1] * 100)} cm above the floor`);
+  await expect(sheet).toContainText(placeWord(Math.round(f.position[1] * 100)));
   await sheet.getByRole('button', { name: 'Change where it is' }).click();
   await expect(page).toHaveURL(/\/plan$/);
   expect(await page.evaluate(() => window.__lumenStore!.get().planSelection)).toEqual({ type: 'fixture', id: f.id });

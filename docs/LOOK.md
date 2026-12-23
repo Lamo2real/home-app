@@ -112,12 +112,14 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
   scenes by name, the sky at the right.
 - A room's name is a small plate. Press it to go to the room.
 
-### Names never cover a lamp
+### A name stands in its own room
 
-`look/places.ts`. The lamps are placed first. Then each name takes the nearest free place round its room: 18 px or more
-from every lamp's middle, not on another name, not under a key, the shelf or a panel, and nearer to its own room than to
-any other. A name with no free place steps out until there is one. While the home turns, a name keeps its place as long
-as it can, so names do not jump.
+`lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
+room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
+first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
+as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+the home, with a thin line to its room. While the home turns, a name keeps its place as long as it can, so names do not
+jump. A lamp that is on is a ball; one that is off is a small dot, so the lamp itself shows.
 
 ### The home makes room
 
