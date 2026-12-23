@@ -4,11 +4,13 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Fixture, Furniture, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
 import { windowStencil } from './window-views';
 import {
   FIXTURE_RANGES, SHADE_COLOR, SHADE_STYLES, chandelierRadius, lampKind, lengthRange, resolveFixture, type ResolvedFixture,
 } from '../lib/catalog';
+import { doorsOf, doorsOut, OUTSIDE_WALL } from '../lib/walk';
 
 export const WALL_HEIGHT = 2.5;
 /**
@@ -267,7 +269,7 @@ export function buildWalls(walls: Wall[]) {
     const len = Math.hypot(bx - ax, bz - az);
     const t = finite(w.thickness) && w.thickness > 0 ? w.thickness : 0.12;
     const h = wallHeight(w);
-    const exterior = t >= 0.18;
+    const exterior = t >= OUTSIDE_WALL;
     const angle = Math.atan2(-(bz - az), bx - ax);
     const wall = new THREE.Group();
     wall.position.set(ax, 0, az);
@@ -419,6 +421,49 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
     m.raycast = () => {};
     m.name = `ceiling:${room.id}`;
     group.add(m);
+  }
+  return group;
+}
+
+/**
+ * The doors that lead out of the home, shut (docs/WALK.md "Moving"): there is no floor behind them. Shown only while you
+ * walk, as the ceilings are. A solid one keeps the sun out, one of glass lets it in as a window does. Never picked.
+ */
+export function buildShutDoors(layout: HomeLayout) {
+  const group = new THREE.Group(), shut = doorsOut(layout);
+  group.name = 'shut-doors';
+  for (const w of layout.walls) for (const o of doorsOf(w)) {
+    const kind = shut.get(o);
+    if (!kind) continue;
+    const door = new THREE.Group(), solid = kind === 'solid';
+    door.position.set(w.a[0], 0, w.a[1]);
+    door.rotation.y = Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]);
+    /** Boxes of one material, one draw: each its size, and its place from the middle of the doorway's floor to its own foot. */
+    const add = (mat: THREE.Material, boxes: [wide: number, tall: number, deep: number, x: number, y: number, z?: number][]) => {
+      const m = mesh(mergeGeometries(boxes.map(([wide, tall, deep, x, y, z = 0]) => new THREE.BoxGeometry(wide, tall, deep).translate(o.at + x, y + tall / 2, z)))!, mat, solid);
+      m.raycast = () => {};
+      door.add(m);
+    };
+    const edge = 0.05, high = Math.min(o.head ?? 2.1, wallHeight(w)), wide = o.width - 2 * edge, tall = high - edge;
+    // A wide one has two leaves, that open from the middle.
+    const leaves = o.width > 1.3 ? [-1, 1].map((s) => ({ wide: wide / 2 - 0.002, x: (s * wide) / 4, lock: -s })) : [{ wide, x: 0, lock: 1 }];
+    const wood: Parameters<typeof add>[1] = [[edge, high, 0.1, (edge - o.width) / 2, 0], [edge, high, 0.1, (o.width - edge) / 2, 0], [wide, edge, 0.1, 0, tall]];
+    if (solid) add(M.ceiling, leaves.map((l) => [l.wide, tall, 0.045, l.x, 0])); // painted white
+    else {
+      const rim = 0.09, foot = 0.22;
+      for (const l of leaves) {
+        for (const s of [-1, 1]) wood.push([rim, tall, 0.05, l.x + (s * (l.wide - rim)) / 2, 0]);
+        wood.push([l.wide - 2 * rim, rim, 0.05, l.x, tall - rim], [l.wide - 2 * rim, foot, 0.05, l.x, 0]);
+      }
+      add(M.showerGlass, leaves.map((l) => [l.wide - 2 * rim, tall - rim - foot, 0.012, l.x, foot]));
+    }
+    add(M.woodLight, wood);
+    // The handles, on both faces.
+    add(M.metal, leaves.flatMap((l) => [-1, 1].flatMap((s): Parameters<typeof add>[1] => {
+      const at = (off: number) => l.x + l.lock * (l.wide / 2 - off);
+      return [[0.05, 0.16, 0.01, at(0.045), 0.96, s * 0.03], [0.02, 0.02, 0.05, at(0.045), 1.05, s * 0.05], [0.13, 0.02, 0.018, at(0.1), 1.05, s * 0.075]];
+    })));
+    group.add(door);
   }
   return group;
 }

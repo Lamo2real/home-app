@@ -19,7 +19,7 @@ import {
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
-import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -1100,7 +1100,7 @@ export async function createHouse(
     fullWalls();
     updateGrid();
     windowViews.setShown(true);
-    if (ceiling) ceiling.visible = true;
+    rebuildCeiling();
     model.shadowRoof = true;
     renderer.shadowMap.needsUpdate = true;
     glideToYou(walkState, s.pos, 900);
@@ -1123,7 +1123,7 @@ export async function createHouse(
     freeMouse();
     emitMouse();
     windowViews.setShown(false);
-    if (ceiling) ceiling.visible = false;
+    rebuildCeiling();
     model.shadowRoof = skyMode === 'live';
     renderer.shadowMap.needsUpdate = true;
     if (ws.aim) emit('aim', { fixtureId: null });
@@ -1385,13 +1385,14 @@ export async function createHouse(
   window.addEventListener('blur', clearKeys);
 
   let ceiling: THREE.Group | null = null;
+  /** What closes the home while you walk, and is there only then: the ceilings, and the doors that lead out of it. */
   function rebuildCeiling() {
-    if (ceiling) { world.remove(ceiling); disposeObject(ceiling); }
+    if (ceiling) { world.remove(ceiling); disposeObject(ceiling); ceiling = null; }
+    if (!walkState) return;
     ceiling = buildCeiling(model.layout.rooms, model.layout.walls);
-    ceiling.visible = !!walkState;
+    ceiling.add(buildShutDoors(model.layout));
     world.add(ceiling);
   }
-  rebuildCeiling();
 
   // ---------- anchors ----------
 

@@ -5,7 +5,7 @@
  * Plan coordinates are metres, x right and z down the plan (CONTRACT §5). The camera looks along
  * -z at yaw 0, and yaw turns it to the left (three.js rotation.y).
  */
-import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
+import type { HomeLayout, LayoutRoom, Opening, Wall } from '../../../shared/contract';
 import { defaultShade, furnitureParts } from './catalog';
 import { distance, pointInPolygon, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 
@@ -47,8 +47,8 @@ export const WALK = {
   headroom: 0.5,
 } as const;
 
-/** A wall piece between doors: a line with a half thickness. */
-export type Seg = { a: Point; b: Point; r: number };
+/** A wall piece between doors: a line with a half thickness, square at its ends as it is drawn: past `a` and `b` by `past`, m (half its thickness at the wall's own ends, so corners meet; nothing at a door). */
+export type Seg = { a: Point; b: Point; r: number; past: [number, number] };
 /** A piece of furniture's footprint: centre, half width and depth, and its turn. */
 export type Footprint = { c: Point; hw: number; hd: number; cos: number; sin: number };
 export type WalkWorld = { segs: Seg[]; boxes: Footprint[]; rooms: LayoutRoom[] };
@@ -57,28 +57,118 @@ export type WalkInput = { forward: number; right: number; turn?: number; run?: b
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finiteP = (p: unknown): p is Point => Array.isArray(p) && finite(p[0]) && finite(p[1]);
 const DEG = Math.PI / 180;
+const halfThick = (w: Wall) => (finite(w.thickness) && w.thickness > 0 ? w.thickness : WALL_DEFAULTS.thickness) / 2;
+const drawn = (rooms: readonly LayoutRoom[]) => rooms.filter((r) => r.polygon.filter(finiteP).length >= 3);
 
-/** What is in the way: wall pieces (doors cut out of them; windows block) and furniture that stands on the floor, a dining table's chairs too. */
-export function walkWorld(layout: HomeLayout): WalkWorld {
+/** An outside wall is at least this thick, m: it is drawn as one too (engine/build.ts). */
+export const OUTSIDE_WALL = 0.18;
+/** The room behind a door begins at most this far from its wall, m. */
+const BEHIND = 1;
+/** Rooms whose door in an outside wall is one of glass, as to a balcony or a garden. */
+const LIVED_IN = new Set<LayoutRoom['archetype']>(['living_room', 'kitchen', 'dining', 'bedroom', 'kids_bedroom', 'office']);
+
+/** Whether there are walls all round a place: whichever way you go from it, straight on, one stops you. Corners that don't quite meet are shut. */
+function walledIn(walls: readonly Wall[], p: Point): boolean {
+  for (let i = 0; i < 24; i++) {
+    const dx = Math.cos((i * Math.PI) / 12 + 0.1), dz = Math.sin((i * Math.PI) / 12 + 0.1);
+    if (!walls.some((w) => {
+      const wx = w.b[0] - w.a[0], wz = w.b[1] - w.a[1], ax = w.a[0] - p[0], az = w.a[1] - p[1], cross = dx * wz - dz * wx;
+      const along = (ax * dz - az * dx) / cross, spare = 0.15 / Math.hypot(wx, wz);
+      return Math.abs(cross) > 1e-9 && (ax * wz - az * wx) / cross > 0 && along >= -spare && along <= 1 + spare;
+    })) return false;
+  }
+  return true;
+}
+
+/** A wall's doors, left out what is not a door you could draw. */
+export const doorsOf = (w: Wall): Opening[] => (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width) && o.width > 0);
+
+/** The walls as pieces between the doors; a door in `shut` is wall too. */
+function wallPieces(walls: readonly Wall[], shut: { has(o: Opening): boolean }): Seg[] {
   const segs: Seg[] = [];
-  for (const w of layout.walls) {
+  for (const w of walls) {
     if (!finiteP(w.a) || !finiteP(w.b)) continue;
     const len = wallLength(w);
     if (len <= 1e-3) continue;
-    const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : WALL_DEFAULTS.thickness) / 2;
+    const r = halfThick(w);
     const ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
-    const doors = (w.openings ?? [])
-      .filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width) && o.width > 0)
+    const doors = doorsOf(w).filter((o) => !shut.has(o))
       .map((o) => [Math.max(0, o.at - o.width / 2), Math.min(len, o.at + o.width / 2)] as const)
       .sort((p, q) => p[0] - q[0]);
     let from = 0;
     const piece = (t0: number, t1: number) => {
       if (t1 - t0 <= 1e-3) return;
-      segs.push({ a: [w.a[0] + ux * t0, w.a[1] + uz * t0], b: [w.a[0] + ux * t1, w.a[1] + uz * t1], r });
+      segs.push({ a: [w.a[0] + ux * t0, w.a[1] + uz * t0], b: [w.a[0] + ux * t1, w.a[1] + uz * t1], r, past: [t0 ? 0 : r, t1 === len ? r : 0] });
     };
     for (const [d0, d1] of doors) { piece(from, d0); from = Math.max(from, d1); }
     piece(from, len);
   }
+  return segs;
+}
+
+/** How many parts the rooms fall into that you can't walk between: everywhere you can stand on a grid of 20 cm (coarser for a very large plan) that goes round the home as well. */
+function parts(rooms: LayoutRoom[], segs: Seg[]): number {
+  const polys = rooms.map((r) => r.polygon.filter(finiteP)), b = bbox([...segs.flatMap((s) => [s.a, s.b]), ...polys.flat()]);
+  const w = b.x1 - b.x0 + 2, d = b.z1 - b.z0 + 2, grid = Math.max(0.2, Math.sqrt((w * d) / 1e4)), nx = Math.ceil(w / grid), nz = Math.ceil(d / grid);
+  const at = (i: number): Point => [b.x0 - 1 + (i % nx) * grid, b.z0 - 1 + Math.floor(i / nx) * grid], walls = { segs, boxes: [], rooms };
+  const part = new Int32Array(nx * nz); // 0: not been there yet; -1: no room for you
+  let n = 0;
+  const enter = (i: number) => !part[i] && (part[i] = isFree(walls, at(i)) ? n : -1) > 0;
+  for (let i = 0; i < part.length; i++) {
+    if (part[i]) continue;
+    n++;
+    const todo = enter(i) ? [i] : [];
+    for (let k = todo.pop(); k !== undefined; k = todo.pop()) {
+      const x = k % nx;
+      todo.push(...[x ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx].filter((j) => j >= 0 && j < part.length && enter(j)));
+    }
+  }
+  // A room is in the part most of it is in: an edge may run along the far side of its wall.
+  return new Set(polys.map((poly) => {
+    const votes = new Map<number, number>();
+    part.forEach((k, i) => { if (k > 0 && pointInPolygon(at(i), poly)) votes.set(k, (votes.get(k) ?? 0) + 1); });
+    return [...votes].sort((p, q) => q[1] - p[1])[0]?.[0] ?? 0;
+  })).size;
+}
+
+/** What shuts a door that leads out of the home; null for one that doesn't: behind it is a room, or walls all round (a hall nobody drew as a room). */
+function leadsOut(layout: HomeLayout, w: Wall, o: Opening): 'solid' | 'glass' | null {
+  const len = wallLength(w), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len, r = halfThick(w), from = r + 0.2;
+  const at = (side: number, along: number, d: number): Point => [w.a[0] + ux * (o.at + along) - uz * side * d, w.a[1] + uz * (o.at + along) + ux * side * d];
+  const rooms = drawn(layout.rooms), behind = [1, -1].map((side) => {
+    for (const along of [0, -o.width / 4, o.width / 4]) for (let d = from; d <= from + BEHIND; d += 0.2) {
+      const room = rooms.find((q) => pointInPolygon(at(side, along, d), q.polygon));
+      if (room) return room;
+    }
+    return walledIn(layout.walls, at(side, 0, from));
+  });
+  if (behind.every(Boolean)) return null;
+  const room = behind.find((b): b is LayoutRoom => typeof b === 'object');
+  return room && LIVED_IN.has(room.archetype) && 2 * r >= OUTSIDE_WALL ? 'glass' : 'solid';
+}
+
+const outOf = new WeakMap<HomeLayout, ReadonlyMap<Opening, 'solid' | 'glass'>>();
+
+/**
+ * The doors that lead out of the home (to the stairs, to a balcony nobody drew), and what shuts each: there is no floor
+ * behind them, so they are shut while you walk. A solid one, as to the stairs; in an outside wall of a room you live in one
+ * of glass, as to a balcony. None is shut when a room could then not be reached any more: a hall nobody drew, with a wall
+ * missing, still leads from room to room. Worked out once for each layout.
+ */
+export function doorsOut(layout: HomeLayout): ReadonlyMap<Opening, 'solid' | 'glass'> {
+  let out = outOf.get(layout);
+  if (!out) {
+    const walls = layout.walls.filter((w) => finiteP(w.a) && finiteP(w.b) && wallLength(w) > 1e-3), rooms = drawn(layout.rooms);
+    out = new Map(walls.flatMap((w) => doorsOf(w).flatMap((o) => { const by = leadsOut(layout, w, o); return by ? [[o, by] as const] : []; })));
+    if (out.size && parts(rooms, wallPieces(walls, out)) > parts(rooms, wallPieces(walls, new Set()))) out = new Map();
+    outOf.set(layout, out);
+  }
+  return out;
+}
+
+/** What is in the way: wall pieces (doors cut out of them, but not one that leads out of the home; windows block) and furniture that stands on the floor, a dining table's chairs too. */
+export function walkWorld(layout: HomeLayout): WalkWorld {
+  const segs = wallPieces(layout.walls, doorsOut(layout));
   const boxes: Footprint[] = [];
   for (const f of layout.furniture) {
     const [x, y, z] = f.position ?? [NaN, 0, NaN];
@@ -100,8 +190,7 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
     const r = Math.max(FLOOR_LAMP_FOOT, finite(shade?.diameter) ? shade!.diameter / 2 : 0);
     boxes.push({ c: [x, z], hw: r, hd: r, cos: 1, sin: 0 });
   }
-  const rooms = layout.rooms.filter((r) => r.polygon.filter(finiteP).length >= 3);
-  return { segs, boxes, rooms };
+  return { segs, boxes, rooms: drawn(layout.rooms) };
 }
 
 /** The room you are standing in, or null between rooms (in a door, outside). */
@@ -116,6 +205,13 @@ function closest(p: Point, a: Point, b: Point): Point {
   const l2 = dx * dx + dz * dz;
   const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0;
   return [a[0] + t * dx, a[1] + t * dz];
+}
+
+/** The nearest point of a wall piece to p: p itself when it is in the wall. */
+function onWall(p: Point, s: Seg): Point {
+  const len = distance(s.a, s.b) || 1, ux = (s.b[0] - s.a[0]) / len, uz = (s.b[1] - s.a[1]) / len, dx = p[0] - s.a[0], dz = p[1] - s.a[1];
+  const t = Math.max(-s.past[0], Math.min(len + s.past[1], dx * ux + dz * uz)), n = Math.max(-s.r, Math.min(s.r, dz * ux - dx * uz));
+  return [s.a[0] + ux * t - uz * n, s.a[1] + uz * t + ux * n];
 }
 
 /** A furniture footprint in its own frame: rotation.y = a turns local (lx, lz) to (lx·cos + lz·sin, −lx·sin + lz·cos). */
@@ -133,15 +229,16 @@ export function pushOut(world: WalkWorld, p: Point, radius: number = WALK.radius
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     for (const s of world.segs) {
-      const q = closest([x, z], s.a, s.b);
+      const q = onWall([x, z], s);
       const dx = x - q[0], dz = z - q[1];
-      const d = Math.hypot(dx, dz), min = s.r + radius;
-      if (d >= min) continue;
-      if (d > 1e-9) { x = q[0] + (dx / d) * min; z = q[1] + (dz / d) * min; }
+      const d = Math.hypot(dx, dz);
+      if (d >= radius) continue;
+      if (d > 1e-9) { x = q[0] + (dx / d) * radius; z = q[1] + (dz / d) * radius; }
       else {
-        // Standing exactly on the wall's line: step off along its normal.
-        const len = distance(s.a, s.b) || 1;
-        x = q[0] - ((s.b[1] - s.a[1]) / len) * min; z = q[1] + ((s.b[0] - s.a[0]) / len) * min;
+        // Standing in the wall: out on the side of its line where you are.
+        const len = distance(s.a, s.b) || 1, ux = (s.b[0] - s.a[0]) / len, uz = (s.b[1] - s.a[1]) / len;
+        const n = (z - s.a[1]) * ux - (x - s.a[0]) * uz, off = (n < 0 ? -1 : 1) * (s.r + radius) - n;
+        x -= uz * off; z += ux * off;
       }
       moved = true;
     }
@@ -169,7 +266,7 @@ export function pushOut(world: WalkWorld, p: Point, radius: number = WALK.radius
 /** Nothing closer than the radius (a small tolerance for rounding). Asked of each thing, not of `pushOut`: in a gap too narrow for you that can end where it began. */
 export function isFree(world: WalkWorld, p: Point, radius: number = WALK.radius): boolean {
   const near = radius - 1e-4;
-  return world.segs.every((s) => distance(p, closest(p, s.a, s.b)) >= s.r + near)
+  return world.segs.every((s) => distance(p, onWall(p, s)) >= near)
     && world.boxes.every((b) => { const [x, z] = toLocal(p, b); return Math.hypot(Math.max(0, Math.abs(x) - b.hw), Math.max(0, Math.abs(z) - b.hd)) >= near; });
 }
 

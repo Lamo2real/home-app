@@ -36,6 +36,9 @@ while arranging (Move), and not on a home with no walls.
 - You walk through doors, never through walls, windows or furniture taller than 15 cm (a rug is walked on;
   a TV on the wall, a shelf or a mirror is not in the way). What you see is what is in the way: the chairs a dining table
   is drawn with as well. You may walk into the next room through a door; the top bar then names the room you are in.
+- A door that leads out of the home is shut while you walk, and drawn shut: a white door as to the stairs, or one of glass
+  in an outside wall of a room you live in, as to a balcony (the sun still shines in through it). Out of the home is where
+  the plan has no room within about a metre behind the door and no walls all round. A balcony drawn as a room you walk out on.
 - When the plan changes while you walk (a length you type here, another device) you stay where you stand, out of anything
   new. A wall that came past you takes you along to the nearest free spot in your room: you never end up outside.
 - Keys held while the camera still glides in count from the moment you stand there, Shift too.
@@ -100,7 +103,7 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
   end of a thin wall: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A door is
-  open to it, a window is not. Over a thing behind you it goes 0.25 m higher still, or stays in front of it, so
+  open to it (not one that leads out of the home), a window is not. Over a thing behind you it goes 0.25 m higher still, or stays in front of it, so
   you see all of your back and not just your head over a lamp. While you walk the picture starts 0.05 m in front of the
   camera (0.1 m on Home), so it never cuts into a wall it stands beside.
 - It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a

@@ -801,6 +801,22 @@ describe('the camera behind you', () => {
   });
 });
 
+describe('the front door', () => {
+  it('is shut for the camera too: with your back to it, it stays in the hall instead of filming the house from outside', () => {
+    const layout = { ...(demo as unknown as HomeLayout), furniture: [], fixtures: [] }, w = cameraWorld(layout), g = walkWorld(layout);
+    let near = 0;
+    for (let z = 1.7; z < 2.55; z += 0.1) for (const x of [4.2, 4.5, 4.8]) for (const yaw of [1.2, Math.PI / 2, 1.9]) {
+      const r = moveRig(w, g, ownEyes([x, z], yaw), [x, z], yaw, THIRD.pitch, { camera: 'third', aspect: DESKTOP, dt: 0, instant: true });
+      const [ex] = cameraAt(r, yaw, THIRD.pitch);
+      expect(ex, `${x},${z} ${yaw}`).toBeLessThan(5.1 - THIRD.margin + 1e-6);
+      near = Math.max(near, ex);
+    }
+    expect(near).toBeGreaterThan(4.9);
+    // The door to the bath is open to it as before.
+    expect(cameraAt(moveRig(w, g, ownEyes([2.8, 0.5], 0), [2.8, 0.5], 0, THIRD.pitch, { camera: 'third', aspect: DESKTOP, dt: 0, instant: true }), 0, THIRD.pitch)[2]).toBeGreaterThan(2);
+  });
+});
+
 describe('the way in and out', () => {
   const layout = demo as unknown as HomeLayout, w = cameraWorld(layout), g = walkWorld(layout);
   /** A place over the home at `az` round it, `polar` from straight above and `far` off, looking at its middle. */

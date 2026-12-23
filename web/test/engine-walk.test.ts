@@ -413,6 +413,35 @@ describe('the figure and the sun', () => {
   });
 });
 
+describe('the doors out of the home', () => {
+  it('are shut while you walk, and only then: a door you see, that keeps the sun out and is never in the way of a tap', async () => {
+    const { h } = await house();
+    const shut = () => renders.at(-1)!.scene.getObjectByName('shut-doors');
+    expect(shut()).toBeUndefined();
+    h.walk('hall');
+    settle();
+    const g = shut()!;
+    let seen = true;
+    g.traverseAncestors((o) => { seen &&= o.visible; });
+    expect(seen).toBe(true);
+    // One door, the front door (x 5.2, z 1.6 to 2.6), from the floor up to its head.
+    const box = new THREE.Box3().setFromObject(g);
+    expect([box.min.x, box.max.x].map((v) => Math.abs(v - 5.2) < 0.1)).toEqual([true, true]);
+    [[box.min.z, 1.6], [box.max.z, 2.6], [box.min.y, 0], [box.max.y, 2.1]].forEach(([is, be]) => expect(is).toBeCloseTo(be!, 6));
+    const parts: THREE.Mesh[] = [];
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); });
+    expect(parts.every((m) => m.castShadow)).toBe(true);
+    expect(new THREE.Raycaster(new THREE.Vector3(4, 1, 2.1), new THREE.Vector3(1, 0, 0)).intersectObject(g, true)).toEqual([]);
+    // The plan changes under your feet: a room beyond it, and the door is open.
+    h.setLayout({ ...layout, rooms: [...layout.rooms, { id: 'stairs', name: 'Stairs', archetype: 'other', polygon: [[5.3, 1], [7, 1], [7, 3], [5.3, 3]] }], walls: [...layout.walls] });
+    settle();
+    expect(shut()!.children).toHaveLength(0);
+    h.leaveWalk();
+    settle();
+    expect(shut()).toBeUndefined();
+  });
+});
+
 describe('Reduce Motion', () => {
   it('walking in, changing over and leaving are cuts; you still walk', async () => {
     reduce = true;
@@ -439,6 +468,19 @@ describe('Reduce Motion', () => {
     h.leaveWalk();
     expect(settle()).toBeLessThan(100);
     expect(figure().visible).toBe(false);
+  });
+
+  it('the first time, when the figure can only be drawn a moment after you stand there, it is there at once as well: it never comes grain by grain', async () => {
+    reduce = true;
+    const { h } = await house();
+    h.walk('living');
+    settle();
+    expect(h.walkFigure).toMatchObject({ shown: 0, still: true });
+    const n = renders.length;
+    await dressed();
+    settle();
+    expect(h.walkFigure!.shown).toBe(1);
+    expect(renders.length - n).toBeLessThanOrEqual(2);
   });
 });
 

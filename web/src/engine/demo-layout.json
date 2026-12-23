@@ -847,11 +847,11 @@
    "kind": "bench",
    "roomId": "hall",
    "position": [
-    4.9,
+    4.48,
     0,
-    2.6
+    3.5
    ],
-   "rotation": 90,
+   "rotation": 180,
    "size": [
     1.2,
     0.45,

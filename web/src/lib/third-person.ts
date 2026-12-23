@@ -9,7 +9,7 @@ import type { Fixture, HomeLayout } from '../../../shared/contract';
 import { chandelierRadius, furnitureParts, resolveFixture } from './catalog';
 import { distance, DOOR_DEFAULTS, WALL_DEFAULTS, wallLength, WINDOW_DEFAULTS, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
-import { pushOut, WALK, type Footprint, type WalkInput, type WalkWorld } from './walk';
+import { doorsOf, doorsOut, pushOut, WALK, type Footprint, type WalkInput, type WalkWorld } from './walk';
 
 export type Vec3 = [number, number, number];
 
@@ -221,14 +221,14 @@ export function headLook(heading: number, yaw: number, pitch: number): { yaw: nu
 
 /** Something the camera can't go through: a footprint, from y0 up to y1. */
 export type Block = Footprint & { y0: number; y1: number; /** How round its corners are, m: a lamp's shade is all round. */ round?: number };
-/** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block), furniture as it is drawn and lamps (a shade between you would hide you, a pole close by the camera is a black bar); and the ceiling. */
+/** What is in the camera's way: walls (doors cut out, but not one that leads out of the home, and the wall over a door left in; windows block), furniture as it is drawn and lamps (a shade between you would hide you, a pole close by the camera is a black bar); and the ceiling. */
 export type CameraWorld = { solid: Block[]; top: number };
 
 /** A floor lamp's pole, as engine/build.ts draws it: its shade starts this high, and it is this thick, m. */
 const POLE = { top: 1.3, r: 0.018 } as const;
 
 export function cameraWorld(layout: HomeLayout): CameraWorld {
-  const solid: Block[] = [];
+  const solid: Block[] = [], shut = doorsOut(layout);
   let top = 0;
   for (const w of layout.walls) {
     const len = [...w.a, ...w.b].every(finite) ? wallLength(w) : 0;
@@ -243,7 +243,7 @@ export function cameraWorld(layout: HomeLayout): CameraWorld {
       solid.push({ c: [w.a[0] + ux * m, w.a[1] + uz * m], hw: (to - from) / 2, hd: r, cos: ux, sin: -uz, y0, y1 });
     };
     let from = -r; // a wall is drawn half its thickness past its ends, so corners meet
-    const doors = (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width) && o.width > 0);
+    const doors = doorsOf(w).filter((o) => !shut.has(o));
     for (const o of doors.sort((p, q) => p.at - q.at)) {
       const d0 = o.at - o.width / 2, d1 = o.at + o.width / 2;
       piece(from, d0, 0);

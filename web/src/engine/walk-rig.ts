@@ -75,6 +75,8 @@ export class WalkRig {
   private ready = false;
   /** The next frame cuts: with Reduce Motion walking in, changing eyes and leaving glide nowhere. */
   private cut = false;
+  /** The figure could not be drawn yet in a frame that cut (the very first walk): then it is there at once when it can. */
+  private due = false;
   /** How much of the figure is drawn, 0..1, and what its materials have now. */
   private shown = 0;
   private faded = -1;
@@ -191,7 +193,8 @@ export class WalkRig {
 
   /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. True while something still moves. */
   tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3): boolean {
-    const cut = this.cut;
+    const cut = this.cut || this.due;
+    this.due = cut && this.on && !this.ready;
     this.cut = this.castsNew = false;
     if (!this.on && !this.shown) { this.castsNew = this.sunny; this.sunny = false; }
     if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }

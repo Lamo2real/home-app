@@ -251,7 +251,7 @@ test('the camera behind you stays in the home: in a small room, in a doorway, at
     ['small-room', [2.8, 2.2], 0, 1, 1.5],
     ['doorway', [2.8, 0.7], 0, 1.8, 2.2],
     ['at-a-wall', [-2.445, -3.3], 0, 1.8, 2.2],
-    ['back-to-a-wall', [-4.3, 0.4], 0, 0, 0.3], // no room for a camera: your own eyes
+    ['back-to-a-wall', [-1.15, 0.4], 0, 0, 0.3], // no room for a camera: your own eyes
   ];
   for (const [name, pos, yaw, least, most] of places) {
     await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests(p, y, -0.14), [pos, yaw] as const);
