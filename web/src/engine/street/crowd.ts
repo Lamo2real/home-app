@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { groundAt, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
-import { STREET_FILES, geometryOf, pack, plain, setOf, tile } from './assets';
+import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
@@ -33,7 +33,7 @@ const sorts = (q: Quality): Sort[] => {
   const f = FARTHER[q];
   return [
     tree('lime', q), tree('cherry', q),
-    { name: 'bush', looks: [{ stand: () => bush(7), upTo: 45 * f, most: 30 }, { stand: () => bush(4), upTo: 260 * f }] },
+    { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(18), upTo: 260 * f }] },
     { name: 'pine', looks: [{ stand: () => pine(12), upTo: 70 * f }, { stand: () => pine(6), upTo: 500 * f }] },
     { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: farCar, upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: farCar, upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: farCar, upTo: q === 'high' ? 110 : 60, most: q === 'high' ? 90 : 26 }, { stand: farCar, upTo: 480 * f }] },
     { name: 'wire', looks: [{ file: 'things', mesh: 'lamp', stand: lampStandIn, upTo: 24 * f }, { file: 'things', mesh: 'lamp-far', stand: lampStandIn, upTo: 110 * f }, { stand: lampStandIn, upTo: 420 * f }] },
@@ -68,9 +68,9 @@ export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (ani
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
-  const dark = new Solid({ blob: 2 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
+  const dark = new Solid({ blob: 3 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
-  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b * k]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
+  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
   const add = (name: string, e: number, h: number, n: number, turn: number, scale: [number, number, number], r: number, color = '#ffffff', body: Item['body'] = [1, 0, 0, 0]) => {
     const at = new THREE.Vector3(e, h, -n), m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(...scale));
     items.push({ sort: of(name), m, at, r, color: new THREE.Color(color), body });
@@ -79,11 +79,11 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const facing = (deg: number) => Math.PI - (deg * Math.PI) / 180;
   spec.trees.forEach((t, i) => {
     const [e, n] = t.at, h = y(e, n), turn = chance(i, 3) * Math.PI * 2;
-    if (t.kind === 'bush') { add('bush', e, h, n, turn, [t.crown * 1.1, t.height, t.crown * 1.1], t.crown + t.height); blob(e, n, t.crown * 1.1, t.crown * 1.1, 0, 0.8); return; }
-    if (t.kind === 'pine') { add('pine', e, h, n, turn, [t.crown * 4.6, t.height, t.crown * 4.6], t.height); blob(e, n, t.crown, t.crown, 0, 0.7); return; }
+    if (t.kind === 'bush') { add('bush', e, h, n, turn, [t.crown * 1.1, t.height, t.crown * 1.1], t.crown + t.height); blob(e, n, t.crown * 0.95, t.crown * 0.95, 0, 0.75, 1); return; }
+    if (t.kind === 'pine') { add('pine', e, h, n, turn, [t.crown * 4.6, t.height, t.crown * 4.6], t.height); blob(e, n, t.crown, t.crown, 0, 0.6, 1); return; }
     const [gh, gc] = GROWN[t.kind], up = t.height / gh, wide = THREE.MathUtils.clamp(t.crown / gc, up * 0.7, up * 1.45);
     add(t.kind, e, h - 0.02, n, turn, [wide, up, wide], t.height * 0.75);
-    blob(e, n, 0.55 * up + 0.15, 0.55 * up + 0.15, 0, 0.7);
+    blob(e, n, 0.75 * up + 0.3, 0.75 * up + 0.3, 0, 0.6, 1);
     if (Math.hypot(e, n) < (quality === 'high' ? 150 : 70)) shadows.push({ at: new THREE.Vector3(e, h, -n), w: SHEET[t.kind].size[0] * wide, h: SHEET[t.kind].size[1] * up, name: t.kind, slope: [(groundAt(spec.ground, e + 4, n) - groundAt(spec.ground, e - 4, n)) / 8, (groundAt(spec.ground, e, n - 4) - groundAt(spec.ground, e, n + 4)) / 8] });
   });
   spec.cars.forEach((c, i) => {
@@ -120,7 +120,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else if (kind == 2.0) { stMirror = 1.6; }
     else if (kind == 3.0) { stMirror = 0.8; }
     else if (kind == 4.0) { stMirror = 0.9; }
-    else if (kind == 5.0) { stGlow = vec3(1.0, 0.7, 0.4) * stNight * 7.0; }
+    else if (kind == 5.0) { stGlow = vec3(1.0, 0.76, 0.5) * stNight * 7.0 * stGlowK; }
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
@@ -130,19 +130,20 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
   things.onBeforeCompile = (s, r) => { seen(s, r); s.vertexShader = s.vertexShader.replace('attribute vec4 body;', 'attribute vec4 body;\n#ifndef USE_INSTANCING_COLOR\n#define instanceColor vec3(1.0)\n#endif\n'); };
-  const bark = { value: plain('#867a6f') }, barkBump = { value: plain(null) }, leaf = { value: plain('#5d6b34') }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
-  const wood = (cherry: boolean) => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stBarkBump: barkBump, stLeaf: leaf, stLeafTint: cherry ? cherryTint : leafTint },
+  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
+  const wood = (name: string) => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
+    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stLeaf: leaf, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' ? bushTint : leafTint },
     vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; attribute vec2 uv1x; varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree;', vertex: 'vTone = tone.rgb; vKind = look.z; vLeafUv = uv1x; vTree = body.w;',
-    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; uniform sampler2D stBark; uniform sampler2D stBarkBump; uniform sampler2D stLeaf; uniform vec3 stLeafTint; vec3 stBump; float stThin;',
+    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; float stThin;',
     color: /* glsl */ `
-  { vec3 c = vTone; stBump = vec3(0.0, 0.0, 1.0); stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
+  { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
     if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); if (l.a < 0.42) discard; c = vTone * l.rgb * stLeafTint * (0.85 + 0.3 * vTree); stThin = 1.0; }
-    else if (vKind > 5.5) { c = vTone * textureGrad(stBark, vLeafUv, dx, dy).rgb * 1.9; stBump = textureGrad(stBarkBump, vLeafUv, dx, dy).xyz * 2.0 - 1.0; }
+    else if (vKind > 5.5) { c = vTone * textureGrad(stBark, vLeafUv, dx, dy).rgb * 1.9; }
     c *= 1.0 - 0.3 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.35, 0.8, vStN.y * (gl_FrontFacing ? 1.0 : -1.0)) * 0.75);
     diffuseColor.rgb = c; }`,
-    normal: 'normal = normalize(normal + (normalize(dFdx(-vViewPosition)) * stBump.x + normalize(dFdy(-vViewPosition)) * stBump.y) * 0.0);',
+    // A leaf is lit the same from both sides: it keeps the crown's own way of facing.
+    normal: '#ifdef DOUBLE_SIDED\n  if (stThin > 0.5) normal *= faceDirection;\n#endif',
     // A leaf lets some light through, so the shady side of a crown is never black.
     light: 'if (stThin > 0.5) { stOpen = min(1.0, stOpen * 1.25); }', rough: 'roughnessFactor = 0.9;',
   });
@@ -152,7 +153,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     vertex: 'vSheet = uv; vCard = card; vTree = body.w; vEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition);',
     fragmentHead: 'varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree; uniform sampler2D stSheet; uniform vec3 stLeafTint;',
     color: /* glsl */ `
-  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
+  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
     float square = abs(dot(normalize(vEye), normalize(vStN))); a *= vCard.x > 1.5 ? smoothstep(0.35, 0.8, square) : smoothstep(0.1, 0.45, square);
     if (a < 0.02) discard;
     vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), step(0.18, vCard.y)); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
@@ -170,7 +171,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const n = byKind[k]!, row: Set1[] = [];
     levels.push({ levels: s.looks.map((l) => ({ tris: 0, upTo: l.upTo, ...(l.most ? { most: l.most } : {}) })) });
     s.looks.forEach((look, j) => {
-      const g = dress(look.stand(), n, !!s.wood && !look.card), m = look.card ? card(s.name as 'lime') : s.wood ? wood(s.name === 'cherry') : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
+      const g = dress(look.stand(), n, !!s.wood && !look.card), m = look.card ? card(s.name as 'lime') : s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
       if (m !== things) drop.push(m);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; mesh.frustumCulled = false; mesh.name = `street-${s.name}-${j}`; mesh.visible = n > 0;
       if (s.name === 'car' || s.name === 'bike') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -186,7 +187,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- soft dark under everything that stands, the trees' shadows, the lamps' wires
   let still = 0;
   if (dark.triangles) {
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec2 blob; varying vec2 vB; void main() { vB = blob; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vB; void main() { vec2 q = abs(vB); float a = (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.72 * a * a); }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec3 blob; varying vec3 vB; void main() { vB = blob; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
     const g = dark.geometry(), mesh = new THREE.Mesh(g, m); mesh.name = 'street-under'; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += dark.triangles;
   }
   if (shadows.length) {
@@ -202,7 +203,9 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const mesh = new THREE.Mesh(g, m); mesh.name = 'street-tree-shade'; mesh.frustumCulled = false; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += n * 2;
     mesh.onBeforeRender = () => {};
   }
-  if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const m = new THREE.LineBasicMaterial({ color: '#15171a', transparent: true, opacity: 0.55 }), l = new THREE.LineSegments(g, m); l.name = 'street-wires'; l.renderOrder = 4; lod.add(l); drop.push(g, m); }
+  if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); // A wire is about a centimetre thick and a line always one pixel: the further off, the fainter.
+    const px = { value: 1 }, m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { stPx: px, stBounce: light.uniforms.stBounce }, vertexShader: 'uniform float stPx; varying float vA; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vA = min(0.85, 0.011 * stPx / max(0.1, -p.z)); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform vec3 stBounce; varying float vA; void main() { gl_FragColor = vec4(stBounce * 0.02, vA); }' }), l = new THREE.LineSegments(g, m), view = new THREE.Vector2();
+    l.onBeforeRender = (r, _s, c) => { px.value = r.getDrawingBufferSize(view).y * 0.5 * (c as THREE.PerspectiveCamera).projectionMatrix.elements[5]!; m.uniformsNeedUpdate = true; }; l.name = 'street-wires'; l.renderOrder = 4; lod.add(l); drop.push(g, m); }
 
   // ---------- which model for which thing
   const eye = new THREE.Vector3(), last = new THREE.Vector3(Infinity, 0, 0), way = new THREE.Vector3(), lastWay = new THREE.Vector3(), inv = new THREE.Matrix4(), view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
@@ -240,30 +243,33 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   lod.changed = () => { stale = true; };
 
   // ---------- files
-  let gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
+  let leafAsked = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
   const swap = (kind: number, j: number, g: THREE.BufferGeometry) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
   const fetchMeshes = async (file: string, real: string) => { const p = await pack(real); if (gone) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
   const wear = (u: { value: THREE.Texture }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } const old = u.value; u.value = t; old.dispose(); };
   const grow = async () => {
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
-    leafTint.value.set(season === 'spring' ? '#d9e68a' : season === 'autumn' ? '#e8a53c' : '#ffffff'); cherryTint.value.set(season === 'spring' ? '#f6e3e0' : season === 'autumn' ? '#e07a3a' : '#ffffff');
+    leafTint.value.set(season === 'spring' ? '#d9e68a' : season === 'autumn' ? '#e8a53c' : '#ffffff'); bushTint.value.set(season === 'winter' ? '#b4ab86' : season === 'autumn' ? '#d8b468' : '#ffffff'); cherryTint.value.set(season === 'spring' ? '#f6e3e0' : season === 'autumn' ? '#e07a3a' : '#ffffff');
+    if (byKind[of('bush')] && !leafAsked) { leafAsked = true; void leafPicture().then((t) => wear(leaf, t)).then(wake, () => {}); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;
-    await Promise.allSettled([fetchMeshes('trees', `${name}-1`), tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }), ...(bare ? [] : [leafPicture().then((t) => wear(leaf, t))])]);
+    await Promise.allSettled([fetchMeshes('trees', `${name}-1`), tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }), ...(bare || leafAsked ? [] : [(leafAsked = true, leafPicture().then((t) => wear(leaf, t)))])]);
   };
   lod.setSeason = (s) => { if (s === season) return; season = s; if (asked) void grow().then(wake); };
   lod.load = async (an) => {
     anis = an;
-    void setOf;
     await Promise.allSettled([
       byKind[of('car')] ? fetchMeshes('car', 'car-1') : null, spec.things.length || spec.lamps.length ? fetchMeshes('things', 'things-1') : null, grow(),
       byKind[0] || byKind[1] ? tile(`${STREET_FILES}bark-c.webp`, true, an).then((t) => wear(bark, t)) : null,
     ]);
   };
-  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, barkBump, leaf, sheet]) u.value.dispose(); };
+  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, sheet]) u.value.dispose(); };
   return lod;
 }
+
+/** Until the leaves' picture has come there are none, rather than green squares. */
+function noLeaves(): THREE.Texture { const t = new THREE.DataTexture(new Uint8Array([93, 107, 52, 0]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
 
 /** Leaves in colour and their outline come as two pictures side by side: no half-clear edge can turn dark. */
 async function leafPicture(): Promise<THREE.Texture> {

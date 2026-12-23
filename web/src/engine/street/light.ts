@@ -16,8 +16,12 @@ export type StreetSky = {
   /** 0.55 by day .. 1 at night: from 0.6 up the street lamps come on. */
   lampGain: number;
   ground?: GroundWeather; season?: Season;
+  /** How the picture is exposed. Lamps and lit windows are as bright on the screen whatever it is. */
+  exposure?: number;
   /** The sky's own light just over the roofs and straight up, linear rgb, when a real sky is drawn behind the street. */
   haze?: readonly [number, number, number]; zenith?: readonly [number, number, number];
+  /** How thick the air is, per metre; 0 when the scene draws its own haze. */
+  air?: number;
 };
 
 const HALF: Record<Quality, number> = { high: 190, low: 150 }, SUN_CELLS: Record<Quality, number> = { high: 1024, low: 512 }, STILL_CELLS: Record<Quality, number> = { high: 400, low: 220 };
@@ -39,12 +43,16 @@ export class StreetLight {
     stMap: { value: new THREE.Vector4() },
     stLamp: { value: new THREE.Color(0, 0, 0) },
     stHaze: { value: new THREE.Color() }, stZenith: { value: new THREE.Color() }, stFar: { value: 0.0012 },
-    /** The light the houses across send back, for what glass and paint mirror. */
-    stAcross: { value: new THREE.Color() },
+    /** The light the houses across send back: what glass and paint mirror, and what fills the shade. */
+    stAcross: { value: new THREE.Color() }, stBounce: { value: new THREE.Color() },
     /** The way to the sun in the street's own axes, and how much of the light on open ground is the sun's. */
     stSunTo: { value: new THREE.Vector3(0, 1, 0) }, stSunPart: { value: 0 },
     /** 0 by day .. 1 at night; rain on the ground; snow on it. */
     stNight: { value: 0 }, stWet: { value: 0 }, stSnow: { value: 0 },
+    /** 1 in winter: bare ground and pale grass. */
+    stBare: { value: 1 },
+    /** Lit windows and lamp heads: how bright against a picture exposed at 1.2. */
+    stGlowK: { value: 1 },
   };
   readonly sunArea: Area; readonly stillArea: Area;
   private readonly high: Float32Array; private readonly withCars: Float32Array;
@@ -98,15 +106,24 @@ export class StreetLight {
     u.stSunPart.value = direct / Math.max(direct + s.hemiIntensity * 0.7, 1e-4);
     u.stWet.value = s.ground === 'wet' ? 1 : 0;
     u.stSnow.value = s.ground === 'snow' ? 1 : 0;
-    u.stLamp.value.setRGB(1, 0.66, 0.36).multiplyScalar(1.5 * night);
-    // A plain sky sends its light evenly: what falls on the ground over pi. Paler low down, deeper overhead.
-    const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02;
+    if (s.season) u.stBare.value = s.season === 'winter' ? 1 : s.season === 'autumn' ? 0.45 : 0;
+    u.stFar.value = s.air ?? 0.0012;
+    // Light made by people: as bright in the picture whatever its exposure is.
+    const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
+    u.stLamp.value.setRGB(1, 0.735, 0.47).multiplyScalar(4.6 * night * own);
+    u.stGlowK.value = own;
+    // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
+    const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
+    const low = 1.75, top = THREE.MathUtils.lerp(1.55, 0.95, clear);
     if (s.haze) u.stHaze.value.setRGB(...(s.haze as [number, number, number]));
-    else u.stHaze.value.setRGB((sky.r * 0.6 + lum * 0.4) * k * 1.15 + glow, (sky.g * 0.6 + lum * 0.4) * k * 1.15 + glow * 0.8, (sky.b * 0.6 + lum * 0.4) * k * 1.15 + glow * 0.62);
+    else u.stHaze.value.setRGB((sky.r * 0.6 + lum * 0.4) * k * low + glow, (sky.g * 0.6 + lum * 0.4) * k * low + glow * 0.78, (sky.b * 0.6 + lum * 0.4) * k * low + glow * 0.6);
     if (s.zenith) u.stZenith.value.setRGB(...(s.zenith as [number, number, number]));
-    else u.stZenith.value.setRGB(sky.r * 0.62 * k + glow * 0.3, sky.g * 0.8 * k + glow * 0.3, sky.b * 1.05 * k + glow * 0.35);
-    const face = (s.sunIntensity * 0.3 + s.hemiIntensity * 0.5) / PI;
-    u.stAcross.value.setRGB(0.55 * (sun.r * face) + night * 0.02, 0.5 * (sun.g * face) + night * 0.013, 0.42 * (sun.b * face) + night * 0.008);
+    else u.stZenith.value.setRGB(sky.r * (1 - 0.42 * clear) * k * top + glow * 0.4, sky.g * (1 - 0.18 * clear) * k * top + glow * 0.34, sky.b * (1 + 0.12 * clear) * k * top + glow * 0.32);
+    // Houses and street send back about two fifths: a third of what they see is in the sun, and half of the sky reaches them.
+    const back = (c: number, h: number, a: number) => a * (c * direct * 0.42 + h * s.hemiIntensity * 0.55);
+    const r = back(sun.r, sky.r, 0.4), g = back(sun.g, sky.g, 0.38), b2 = back(sun.b, sky.b, 0.35), spill = 0.05 * night * own;
+    u.stBounce.value.setRGB(r + spill, g + spill * 0.7, b2 + spill * 0.42);
+    u.stAcross.value.setRGB(r / PI + glow * 1.1, g / PI + glow * 0.75, b2 / PI + glow * 0.45);
     // The shade is worked out again only when the sun has moved by about half a degree.
     const b = this.baked;
     if (b && b.x * d.x + b.y * d.y + b.z * d.z > 0.99996) return;
@@ -148,7 +165,7 @@ export type Patch = {
 const HEAD = /* glsl */ `
 varying vec3 vStP; varying vec3 vStN; varying float vStRise;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
-uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stSunTo; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stWet; uniform float stSnow;
+uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stWet; uniform float stSnow;
 float stHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float stNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stHash(i), stHash(i + vec2(1.0, 0.0)), f.x), mix(stHash(i + vec2(0.0, 1.0)), stHash(i + 1.0), f.x), f.y); }
 // The sky a surface mirrors in a direction: the houses across below the roofs, the sky above them.
@@ -176,7 +193,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     // The home's lamps never reach the street: left out here, or every pixel outside would add up sixteen of them.
     const lights = THREE.ShaderChunk.lights_fragment_begin
       .replace(/#if \( NUM_(POINT|SPOT|RECT_AREA)_LIGHTS > 0 \)/g, '#if 0 && ( NUM_$1_LIGHTS > 0 )')
-      .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= stLit;');
+      .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ${THREE.ShaderChunk.lights_fragment_begin.includes('ltMode') ? 'ltMode.y > 0.5 ? stOpen : stLit' : 'stLit'};`);
     const off = (p.off ?? 0.6).toFixed(2);
     let f = shader.fragmentShader
       .replace('#define STANDARD', '#define STANDARD\n#undef USE_SHADOWMAP')
@@ -188,22 +205,25 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   float stLit = smoothstep(-stMap.w, stMap.w, stAt.y - stDark);
   vec4 stS = texture2D(stStill, stUv);
   float stLift = clamp(vStRise / 24.0, 0.0, 1.0);
-  float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift));
+  float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift)), stSide = 1.0 - abs(vStN.y);
+  // Next to a wall half the sky is hidden by the wall itself, and three's own light already counts that for a wall.
+  stOpen = mix(stOpen, min(1.0, stOpen * 1.75), stSide);
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   float stFlat = 2.0 * stS.g * stS.g; vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.12 * length(stTo);
-  vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat + stWall * (1.0 - abs(vStN.y)) * mix(1.0, 0.1, smoothstep(5.5, 11.0, vStRise)) + 0.035 * stFlat);
+  vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.42 * stWall * stSide * mix(1.0, 0.1, smoothstep(3.5, 10.0, vStRise)) + 0.03 * stFlat);
   ${p.light ?? ''}
   ${lights}`)
+      // The street's lamps are in the maps already: a scene that adds some to everything outside leaves these out.
+      .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('ltStreetTint.w > 0.5', 'false'))
       .replace('#include <lights_fragment_end>', `
-  irradiance = irradiance * stOpen + stLamps;
+  irradiance = irradiance * stOpen + stBounce * (1.0 - 0.85 * stOpen) * mix(1.0, 0.8, stSide) + stLamps;
   iblIrradiance *= stOpen;
-  radiance *= stOpen * stOpen;
+  // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
+  radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>
-  ${p.mirror ? `#ifndef USE_ENVMAP
-  { vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen); }
-  #endif` : ''}`)
+  ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen); }` : ''}`)
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #include <tonemapping_fragment>`);
@@ -213,6 +233,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     if (p.glow) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.glow}`);
     shader.fragmentShader = f;
   };
+  m.defines = { ...m.defines, LT_OUTSIDE: '' };
   m.customProgramCacheKey = () => `street-${p.key}`;
   return m;
 }

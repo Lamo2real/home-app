@@ -48,6 +48,32 @@ vec3 stRoom(vec2 o, vec3 d, vec2 lo2, vec2 hi2, float s1, float s2, float s3, ve
 }
 `;
 
+/** A shop behind its window: shelves with goods, lights in rows, and what stands in the window itself. */
+const SHOP = /* glsl */ `
+vec3 stGoods(float n, float s) { vec3 a = mix(vec3(0.5, 0.44, 0.34), vec3(0.24, 0.3, 0.32), s); vec3 b = mix(vec3(0.42, 0.13, 0.09), vec3(0.62, 0.58, 0.5), step(0.35, n)); return mix(a, b, step(0.45, fract(n * 7.3))) * (0.6 + 0.6 * fract(n * 13.7)); }
+vec3 stShelves(vec2 p, float s, float px) {
+  float row = floor(p.y / 0.44), f = fract(p.y / 0.44), i = floor(p.x / 0.19 + stH2(vec2(row, s)) * 9.0), n = stH2(vec2(i + s * 31.0, row)), g = fract(p.x / 0.19 + stH2(vec2(row, s)) * 9.0);
+  vec3 c = mix(vec3(0.34, 0.31, 0.27), stGoods(n, s), step(f, 0.42 + 0.45 * n) * step(0.06, g) * step(0.12, n));
+  c = mix(c, vec3(0.5, 0.46, 0.4), step(0.93, f));
+  return mix(c, vec3(0.36, 0.31, 0.26), smoothstep(0.05, 0.2, px));
+}
+vec3 stShop(vec2 o, vec3 d, float hw, float y0, float y1, float s1, float s2, float s3, vec3 lamp, vec3 dayC, float px) {
+  vec3 lo = vec3(-hw - 0.5, 0.0, 0.0), hi = vec3(hw + 0.5, y1 + 0.35, 4.0 + 3.5 * s1), ro = vec3(o, 0.0), inv = 1.0 / (abs(d) + 1e-4) * sign(d + 1e-6), t3 = max((lo - ro) * inv, (hi - ro) * inv);
+  float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
+  float back = step(t3.z, min(t3.x, t3.y)), side = step(t3.x, min(t3.y, t3.z)), level = 1.0 - max(back, side), down = level * step(d.y, 0.0), p2 = px * (1.0 + t);
+  vec3 c = mix(vec3(0.6, 0.57, 0.52), stShelves(back > 0.5 ? q.xy : q.zy + 3.0, s2, p2), step(q.y, 2.3) * (1.0 - level) * mix(1.0, step(0.35, s3), side));
+  c = mix(c, vec3(0.3, 0.27, 0.23), down); c = mix(c, vec3(0.72, 0.71, 0.68), level - down);
+  float fall = 0.62 + 0.38 * smoothstep(0.0, 1.0, min(min(q.x - lo.x, hi.x - q.x) + 1e3 * side, q.z + 1e3 * back));
+  c *= fall * (dayC * 0.5 / (1.2 + 0.8 * q.z * q.z) + lamp * (0.75 - 0.25 * step(0.5, s1)));
+  float strip = (level - down) * stSpan(abs(fract(q.x / 1.5 + 0.5) - 0.5), -1.0, 0.045, 0.012 + p2 * 0.5) * stSpan(q.z, 0.7, hi.z - 0.5, 0.05); c += lamp * 3.2 * strip;
+  // Things that stand in the window, half a metre in.
+  float r = 0.45 / max(d.z, 0.1); vec2 w = o + d.xy * r; float k = floor(w.x / 0.62), n = stH2(vec2(k + s1 * 53.0, s2 * 17.0)), tall = mix(0.25, 1.25, n * n), wide = 0.13 + 0.14 * fract(n * 5.1), x = abs(fract(w.x / 0.62) - 0.5) * 0.62;
+  float body = step(0.3, n) * (1.0 - smoothstep(wide * 0.9, wide, x * (1.0 + 0.5 * smoothstep(0.55, 1.0, (w.y - y0) / tall)))) * (1.0 - smoothstep(tall - 0.02, tall, w.y - y0)) * step(r, t);
+  c = mix(c, stGoods(fract(n * 3.7), s3) * (dayC * 0.42 + lamp * 0.5), body * 0.92);
+  return mix(c, vec3(0.35, 0.33, 0.3) * (dayC * 0.3 + lamp * 0.4), step(w.y, y0 + 0.05) * step(r, t));
+}
+`;
+
 const WALL_COLOR = /* glsl */ `
 {
   vec3 tint = vH0.rgb, frameC = vH1.rgb; float eaves = vH0.a, style = vH1.a, bay = vH2.x, winW = vH2.y, winH = vH2.z, floors = vH2.w, groundH = vH3.x, floorH = vH3.y, shops = vH3.z, seed = vH3.w;
@@ -115,17 +141,17 @@ const WALL_COLOR = /* glsl */ `
       frame = mix(clamp(frame, 0.0, 1.0), 0.28, away);
       float pane = 1.0 - frame, glass = open * onGlass * pane;
       // ---- light in the window at night: about a third are lit in the evening
-      float lit = step(1.0 - stShare, stH2(cell + 5.7)) * (0.5 + 0.7 * s4); if (kind > 0.5) lit = kind > 1.5 ? 0.45 : 0.75;
+      float lit = step(1.0 - stShare, stH2(cell + 5.7)) * (0.5 + 0.7 * s4); if (kind > 0.5) lit = kind > 1.5 ? 0.45 : step(0.25, stH2(vec2(seed * 41.0, floor(col / 3.0)))) * 0.95 + 0.05;
       vec3 warm = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.78, 0.52), s3 * s3); if (kind > 0.5 && kind < 1.5) warm = vec3(1.0, 0.76, 0.5);
-      vec3 lamp = warm * lit * stNight * 0.62, day = (stHaze + stZenith) * 1.35 + stAcross;
-      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day);
+      vec3 lamp = warm * lit * stNight * 0.7 * stGlowK, day = (stHaze + stZenith) * 0.75 + stAcross;
+      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day);
       // Curtains, a net or a blind just behind the glass.
       vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw;
       float cloth = max(1.0 - smoothstep(-hw + drawn - pw.x, -hw + drawn + pw.x, cp.x), smoothstep(hw - drawn - pw.x, hw - drawn + pw.x, cp.x)) * step(0.01, drawn);
       float blindY = kind < 0.5 && s2 > 0.74 && s2 < 0.88 ? mix(y0 + 0.35, y1 - 0.2, s3) : 1e3; cloth = max(cloth * 0.95, smoothstep(blindY - pw.y, blindY + pw.y, cp.y));
       cloth = max(cloth, kind < 0.5 && s2 > 0.88 ? 0.6 : 0.0); cloth = mix(cloth, 0.35, away);
       vec3 dye = mix(vec3(0.74, 0.72, 0.67), mix(vec3(0.55, 0.47, 0.37), vec3(0.42, 0.46, 0.49), s1), step(0.62, s4)) * (0.82 + 0.18 * sin(cp.x * 46.0 + s1 * 9.0) * close);
-      vec3 behind = mix(room, dye * (lamp * 0.62 + day * 0.32), cloth);
+      vec3 behind = mix(room, dye * (lamp * 0.62 + day * 0.34), cloth);
       // ---- what the glass mirrors; no two panes hang quite true
       float cosv = clamp(vz, 0.0, 1.0), F = clamp(0.05 + 1.5 * pow(1.0 - cosv, 5.0), 0.0, 0.92);
       vec3 pn = normalize(N + (T * (s3 - 0.5) + vec3(0.0, s4 - 0.5, 0.0)) * 0.025), R = reflect(V, pn);
@@ -187,7 +213,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         if (dressed && L > 3 && h.roof.kind !== 'pitched') { put(-0.3, L + 0.3, h.eaves - 0.14, 0.14, 0.45, wallTone, ''); put(-0.12, L + 0.12, h.eaves - 0.42, 0.14, 0.2, wallTone, ''); }
         else if (L > 3) put(-0.1, L + 0.1, h.eaves - 0.08, 0.08, 0.16, [...linear('#7d8285'), 0.6], '');
         if (dressed && street && w.floors > 2) put(-0.05, L + 0.05, w.ground - 0.08, 0.1, 0.14, wallTone, '');
-        if (street && L > 6) for (const u of [0.35, L - 0.35]) if (u < 1 || L < 16 || chance(id, i, 5) < 0.7) bits.box(a[0] + dx * u + nx * 0.09, base + h.eaves / 2, -(a[1] + dy * u + ny * 0.09), 0.055, h.eaves / 2 - 0.1, 0.055, dx, -dy, [[...linear('#6f7678'), 0.55]], 'k');
+        if (street && L > 6) for (const u of [0.35, L - 0.35]) if (u < 1 || L < 16 || chance(id, i, 5) < 0.7) bits.box(a[0] + dx * u + nx * 0.09, base + h.eaves / 2, -(a[1] + dy * u + ny * 0.09), 0.045, h.eaves / 2 - 0.1, 0.045, dx, -dy, [[...linear(h.wall.color, chance(id, 14) < 0.6 ? 0.55 : 0.2), 0.55]], 'k');
         // Balconies: some houses, in columns, more on the yard side.
         const cols = Math.floor((L - 0.7) / w.bay + 0.25), B = L / Math.max(1, cols), keen = chance(id, 77) < (street ? 0.3 : 0.45);
         if (keen && cols >= 3 && w.floors > 2 && (dressed || w.style === 'broad')) for (let c = 1; c < cols - 1; c += 2 + Math.floor(chance(id, i, c) * 2)) {
@@ -197,7 +223,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
-    if (near) chimneys(h, base, bits, top, id);
+    if (near) { chimneys(h, base, bits, top, id); dormers(h, base, bits, id); }
   });
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
@@ -216,7 +242,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       key: 'wall', rise: 'max(wallAt.y, 0.0)', uniforms: u,
       vertexHead: 'attribute vec4 wallAt; attribute vec2 door; uniform highp sampler2D stHouses; flat varying vec4 vH0; flat varying vec4 vH1; flat varying vec4 vH2; flat varying vec4 vH3; varying vec4 vWall; flat varying vec2 vDoor; varying vec3 vStV; varying vec3 vStT; varying vec3 vStY;',
       vertex: 'int stI = int(wallAt.w + 0.5); vH0 = texelFetch(stHouses, ivec2(0, stI), 0); vH1 = texelFetch(stHouses, ivec2(1, stI), 0); vH2 = texelFetch(stHouses, ivec2(2, stI), 0); vH3 = texelFetch(stHouses, ivec2(3, stI), 0); vWall = wallAt; vDoor = door; vStV = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vStT = normalMatrix * vec3(normal.z, 0.0, -normal.x); vStY = normalMatrix * vec3(0.0, 1.0, 0.0);',
-      fragmentHead: WALL_HEAD, color: WALL_COLOR, normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * 0.8);', rough: 'roughnessFactor = stRough;',
+      fragmentHead: WALL_HEAD + SHOP, color: WALL_COLOR, normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * 0.8);', rough: 'roughnessFactor = stRough;',
       glow: 'totalEmissiveRadiance += stGlow;', light: 'stLit *= stSunK; stOpen *= stSkyK; stLamps *= stSkyK * (1.0 - stGlass);',
     }), `walls-${look}`);
   }
@@ -227,19 +253,19 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     worn.push(u.stSkin, u.stSkinBump);
     add(roofs[look], outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
       key: `roof-${look}`, rise: '20.0', uniforms: u,
-      vertexHead: 'attribute vec4 cover; attribute vec3 tone; varying vec4 vCover; varying vec3 vTone; varying vec3 vStT; varying vec3 vStY;',
+      vertexHead: 'attribute vec4 cover; attribute vec4 tone; varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY;',
       // `cover`: metres along the eaves and up the slope, and the way along the eaves.
-      vertex: 'vCover = cover; vTone = tone; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
-      fragmentHead: 'varying vec4 vCover; varying vec3 vTone; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
+      vertex: 'vCover = cover; vTone = tone.rgb; vOwn = tone.a; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
+      fragmentHead: 'varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
       color: /* glsl */ `
   { vec2 q = vCover.xy * stSkinSize; vec3 c = texture2D(stSkin, q).rgb * stSkinInv * vTone; stBump = texture2D(stSkinBump, q).xyz * 2.0 - 1.0; stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
-    float n = stNoise(vStP.xz * 0.45), m = stNoise(vStP.xz * 0.09 + 7.0); c *= 0.8 + 0.25 * n + 0.18 * m;
-    float flatK = smoothstep(0.93, 0.99, vStN.y); c *= mix(1.0, 0.9 + 0.2 * smoothstep(0.35, 0.6, n), flatK);
+    float n = stNoise(vStP.xz * 0.45), m = stNoise(vStP.xz * 0.09 + 7.0), o = stNoise(vStP.xz * 2.1 + 3.0); c *= 0.84 + 0.12 * n + 0.18 * m + 0.08 * o;
+    float flatK = smoothstep(0.93, 0.99, vStN.y);
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y + 0.18 * (n - 0.5)) * 0.95);
     diffuseColor.rgb = c; }`,
       normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * (1.0 - 0.8 * stSnow));',
-      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, mirror: look === 'seam' ? 'max(stSoak, 0.35)' : 'stSoak',
+      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7);', mirror: look === 'seam' ? 'max(stSoak, 0.35)' : 'stSoak',
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
@@ -253,7 +279,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   };
 }
 const wallSolid = () => new Solid({ wallAt: 4, door: 2 });
-const roofSolid = () => new Solid({ cover: 4, tone: 3 });
+const roofSolid = () => new Solid({ cover: 4, tone: 4 });
 
 // ---------- shapes on the plan ----------
 
@@ -321,7 +347,8 @@ export function fill(outer: readonly P2[], holes: readonly (readonly P2[])[]): {
 }
 
 function roofOf(h: StreetHouse, base: number, S: Solid, top: Heights, id: number): void {
-  const tone = linear(h.roof.color), rise = h.roof.top - h.eaves, over = h.eaves > 5 ? 0.35 : 0.45;
+  // A roof never lies in the shade of its own middle (maps.ts heightMap): its own height goes with it.
+  const rise = h.roof.top - h.eaves, own = h.roof.kind === 'flat' ? 0.3 : rise * 0.6, tone = [...linear(h.roof.color), own], over = h.eaves > 5 ? 0.35 : 0.45;
   const cap = (outer: P2[], holes: P2[][], y: (p: P2) => number, n: [number, number, number], u: P2) => {
     const f = fill(outer, holes), at = f.points.map((p) => S.corner(p[0], base + y(p), -p[1], n[0], n[1], n[2], [p[0] * u[0] + p[1] * u[1], (-p[0] * u[1] + p[1] * u[0]) / Math.max(0.3, n[1]), u[0], -u[1]], tone));
     for (const t of f.faces) S.tri(at[t[0]!]!, at[t[1]!]!, at[t[2]!]!);
@@ -338,12 +365,12 @@ function roofOf(h: StreetHouse, base: number, S: Solid, top: Heights, id: number
     }
     return;
   }
-  const u = longBox(h.outline).u, wall = [...tone] as [number, number, number];
+  const u = longBox(h.outline).u;
   if (h.roof.kind === 'flat' || rise < 0.5) {
     // A low wall round a flat roof.
     const lip = Math.max(0.25, Math.min(rise, 1.1)), inner = inset(h.outline, 0.3), holes = h.holes.map((r) => inset(r, -0.3));
     cap(h.outline, h.holes, () => h.eaves, [0, 1, 0], u);
-    const edge = linear(chance(id, 12) < 0.5 ? '#b9b7b0' : '#7d8285'), strip = (o: readonly P2[], q: readonly P2[], flip: boolean) => {
+    const edge = [...linear(chance(id, 12) < 0.5 ? '#b9b7b0' : '#7d8285'), 0.3], strip = (o: readonly P2[], q: readonly P2[], flip: boolean) => {
       for (let i = 0; i < o.length; i++) {
         const j = (i + 1) % o.length, a = o[i]!, b = o[j]!, c = q[j]!, d = q[i]!, Y = base + h.eaves, P = (p: P2, y: number) => [p[0], y, -p[1]], more = [[0, 0, 1, 0], edge];
         const f = (k: number[][]) => S.face(flip ? k.slice().reverse() : k, ...more);
@@ -362,7 +389,7 @@ function roofOf(h: StreetHouse, base: number, S: Solid, top: Heights, id: number
       if (l < 0.05) continue;
       const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, along = (p: P2) => (p[0] - a[0]) * ux + (p[1] - a[1]) * uy, off = Math.abs((d[0] - a[0]) * -uy + (d[1] - a[1]) * ux), up = Math.hypot(off, rise);
       let nx = uy * rise, ny = -ux * rise; const nl = Math.hypot(nx, ny, off) || 1, y = off / nl; nx /= nl; ny /= nl;
-      const s = flip ? -1 : 1, put = (p: P2, h2: number, v: number) => S.corner(p[0], base + h2, -p[1], s * nx, y, -s * ny, [along(p), v, ux, -uy], wall);
+      const s = flip ? -1 : 1, put = (p: P2, h2: number, v: number) => S.corner(p[0], base + h2, -p[1], s * nx, y, -s * ny, [along(p), v, ux, -uy], tone);
       const p0 = put(a, h.eaves, 0), p1 = put(b, h.eaves, 0), p2 = put(c, h.roof.top, up), p3 = put(d, h.roof.top, up);
       if (flip) { S.tri(p0, p2, p1); S.tri(p0, p3, p2); } else { S.tri(p0, p1, p2); S.tri(p0, p2, p3); }
     }
@@ -382,6 +409,26 @@ function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: numb
     B.box(x, base + at + tall + 0.05, -y, len + 0.07, 0.06, 0.41, box.u[0], -box.u[1], [[...linear('#565a5c'), 0.7]]);
     // A hatch or an air box next to it.
     if (chance(id, k, 61) < 0.6) B.box(x + box.u[0] * 2.3, base + at + 0.25, -(y + box.u[1] * 2.3), 0.5, 0.45, 0.4, box.u[0], -box.u[1], [[...linear('#8b9194'), 0.6]]);
+  }
+}
+
+/** Small windows that stand out of a steep roof, and panes that lie in a gentle one. */
+function dormers(h: StreetHouse, base: number, B: Solid, id: number): void {
+  const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.92), 0.6], pane = [...linear('#1a2026'), 0.2], frame = [...linear(h.windows.frame), 0.7];
+  if (h.roof.kind === 'flat' || rise < 2.2 || h.windows.floors < 2 || chance(id, 71) < 0.25) return;
+  const depth = Math.min(longBox(h.outline).hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7));
+  for (let i = 0; i < h.outline.length; i++) {
+    const a = h.outline[i]!, b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 9) continue;
+    const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, cols = Math.floor((L - 0.7) / h.windows.bay + 0.25), bay = L / Math.max(1, cols);
+    for (let c = 1; c < cols - 1; c += 2) {
+      const s = (c + 0.5) * bay, at = (t: number): P2 => [a[0] + dx * s - nx * t, a[1] + dy * s - ny * t];
+      if (h.roof.kind === 'mansard') {
+        const p = at(depth * 0.42), y = base + h.eaves + 0.35 + 0.8, front = at(-0.02 + depth * 0.42 - 0.72);
+        B.box(p[0], y, -p[1], 0.7, 0.85, 0.72, dx, -dy, [lead], ''); B.box(p[0], y + 0.9, -p[1], 0.8, 0.05, 0.82, dx, -dy, [lead], '');
+        B.box(front[0], y - 0.02, -front[1], 0.52, 0.66, 0.02, dx, -dy, [frame], ''); for (const e of [-1, 1]) { const g = at(-0.045 + depth * 0.42 - 0.72), q: P2 = [g[0] + dx * e * 0.245, g[1] + dy * e * 0.245]; B.box(q[0], y - 0.02, -q[1], 0.205, 0.58, 0.01, dx, -dy, [pane], ''); }
+      }
+    }
   }
 }
 

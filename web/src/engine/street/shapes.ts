@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { LOOK } from './pack';
-import { Solid, linear } from './solid';
+import { Solid, chance, linear } from './solid';
 
 type Tone = [number, number, number];
 /** Corners with a colour and a look, as the packed models have them. */
@@ -65,7 +65,21 @@ export function signal(): THREE.BufferGeometry { return new Shape().pole(0, 0, 3
 export function post(h: number): THREE.BufferGeometry { return new Shape().pole(-0.9, 0, 1.1, 0, 0.11, 0.09, linear('#4c5453'), 12).pole(-0.9, 1.1, h, 0, 0.07, 0.045, linear('#4c5453'), 10).box(-0.42, h + 0.02, 0, 1.0, 0.05, 0.05, linear('#4c5453'), 0.5).box(0, h, 0, 0.62, 0.09, 0.26, linear('#4c5453'), 0.5).box(0, h - 0.055, 0, 0.5, 0.02, 0.2, linear('#e9e4d6'), 0.4, LOOK.glow).done(); }
 export function parkLamp(h: number): THREE.BufferGeometry { return new Shape().pole(0, 0, h - 0.45, 0, 0.06, 0.045, linear('#2b3230'), 10).pole(0, h - 0.45, h - 0.08, 0, 0.1, 0.17, linear('#e9e4d6'), 12, 0.4, LOOK.glow).pole(0, h - 0.08, h + 0.06, 0, 0.27, 0.06, linear('#2b3230'), 14).done(); }
 export function lampStandIn(): THREE.BufferGeometry { return new Shape().pole(0, -0.3, 0, 0, 0.29, 0.1, linear('#3a4043'), 8).pole(0, -0.38, -0.3, 0, 0.19, 0.19, linear('#e9e4d6'), 8, 0.4, LOOK.glow).done(); }
-export function bush(n: number): THREE.BufferGeometry { const c = linear('#5c6340'); return new Shape().ball(0, 0.5, 0, 0.5, 0.95, c, n, LOOK.leaf, 0.2).ball(0.42, 0.36, 0.15, 0.36, 0.9, c, n, LOOK.leaf, 0.22).ball(-0.36, 0.38, -0.2, 0.38, 0.9, c, n, LOOK.leaf, 0.22).done(); }
+/** A round bush of leafy twigs: flat pieces of the leaf picture, turned every way, over a dark core. One metre high. */
+export function bush(n: number): THREE.BufferGeometry {
+  const s = new Solid({ tone: 4, look: 4, uv: 2 }), c = linear('#23281a'), more = (k: number) => [[k, k, k, 1], [240, 0, LOOK.leaf, 0]], N = 6;
+  const id: number[][] = [];
+  for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = 0.33 + 0.05 * Math.sin(w * 3 + j); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N * 2; i++) { const p = id[j]![i]!, q = id[j]![i + 1]!, d = id[j + 1]![i]!, e = id[j + 1]![i + 1]!; if (j) s.tri(p, q, e); if (j < N - 1) s.tri(p, e, d); }
+  for (let i = 0; i < n; i++) {
+    const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = 0.34 + 0.1 * chance(i, 3);
+    // Each twig points out and up, and is turned about its own way.
+    const way = d.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.55, 0)).normalize(), side = new THREE.Vector3().crossVectors(way, new THREE.Vector3(Math.cos(i * 1.7), 0.2, Math.sin(i * 1.7))).normalize(), at = d.clone().multiplyScalar(0.27).add(new THREE.Vector3(0, 0.34, 0)), q = Math.floor(chance(i, 9) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, k = 0.45 + 0.55 * Math.max(0, up);
+    const v = ([[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const).map(([x, y]) => { const p = at.clone().addScaledVector(side, x * size).addScaledVector(way, y * size); return s.corner(p.x, Math.max(-0.02, p.y), p.z, d.x, Math.max(0.15, d.y), d.z, ...more(k * (0.7 + 0.45 * y)), [u0 + (x + 0.5) * 0.5, v0 + y * 0.5]); });
+    s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
+  }
+  return s.geometry();
+}
 export function hedge(): THREE.BufferGeometry { return new Shape().box(0, 0.6, 0, 2, 1.2, 0.7, linear('#4d5638'), 0.95, LOOK.leaf).done(); }
 export function pine(n: number): THREE.BufferGeometry { const s = new Shape().pole(0, 0, 0.3, 0, 0.022, 0.018, linear('#5a4636'), 6), c = linear('#33452f'); for (let k = 0; k < 6; k++) { const y = 0.16 + k * 0.135; s.pole(0, y, y + 0.24 - k * 0.012, 0, 0.21 - k * 0.032, 0.012, [c[0] * (0.7 + k * 0.08), c[1] * (0.7 + k * 0.08), c[2] * (0.7 + k * 0.08)], n, 0.95, LOOK.leaf, 0, false); } return s.done(); }
 /** A bare tree in a few strokes, one metre high: only until the grown ones have come. */

@@ -52,7 +52,7 @@ export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { 
       float win = mix(smoothstep(0.26 - w.x, 0.26 + w.x, f.x) * (1.0 - smoothstep(0.72 - w.x, 0.72 + w.x, f.x)), 0.46, far.x) * mix(smoothstep(0.26 - w.y, 0.26 + w.y, f.y) * (1.0 - smoothstep(0.8 - w.y, 0.8 + w.y, f.y)), 0.54, far.y);
       float n = stHash(id), pick = mix(step(0.7, n), 0.3, max(far.x, far.y));
       c = mix(c, vec3(0.075, 0.085, 0.1) + 0.25 * stHaze, win * 0.86); c *= 0.94 + 0.12 * stHash(floor(q / 6.0) + vAt.z);
-      stGlow = win * pick * stNight * mix(vec3(1.0, 0.6, 0.28), vec3(1.0, 0.8, 0.55), stHash(id + 3.0)) * 0.42;
+      stGlow = win * pick * stNight * mix(vec3(1.0, 0.6, 0.28), vec3(1.0, 0.8, 0.55), stHash(id + 3.0)) * 0.42 * stGlowK;
     } else { c *= 0.85 + 0.3 * stNoise(vStP.xz * 0.2); c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * 0.9 * smoothstep(0.4, 0.8, vStN.y)); }
     diffuseColor.rgb = c; }`,
     glow: 'totalEmissiveRadiance += stGlow;', light: 'stOpen *= vAt.z < 0.0 ? 1.0 : mix(0.55, 1.0, clamp(vAt.y / 20.0, 0.0, 1.0));',

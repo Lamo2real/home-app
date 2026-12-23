@@ -13,7 +13,7 @@ import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, simplify, toLine
 export const KERB_M = 0.12;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
-const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#69703f'] } as const;
+const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#54663a'] } as const;
 const lin = (hex: string) => new THREE.Color(hex);
 
 type Mesh = { p: number[]; n: number[]; a: number[]; i: number[] };
@@ -148,7 +148,12 @@ vec3 stBump; float stSoak; float stGrain;`,
   } else {
     stC *= 0.88 + 0.2 * stN2 + 0.12 * (stN1 - 0.5) + 0.06 * (stN3 - 0.5);
     if (stA == 1) { vec2 slab = floor(stG / 0.6); stC *= 0.94 + 0.12 * stHash(slab); stC *= 1.0 - 0.12 * smoothstep(0.62, 0.8, stN1); }
-    if (stA == 4) stC = mix(stC, vec3(0.36, 0.3, 0.16) * (0.7 + 0.5 * stN3), 0.42 * smoothstep(0.35, 0.75, stN1));
+    if (stA == 4) {
+      // A lawn: greener and paler by patches; in winter straw-coloured, with bare earth where people walk.
+      float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.5, 1.2, 0.62), mix(0.0, 0.55, stBare) + mix(0.16, 0.3, stBare) * smoothstep(0.35, 0.8, stN1));
+      stC *= 0.82 + 0.36 * stNoise(stG * 0.8 + 3.0);
+      stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
+    }
   }
   // How many metres of ground one pixel covers says whether the photo or the pictures speak.
   float stMetres = length(fwidth(stG)), stHigh = smoothstep(0.05, 0.2, stMetres);
@@ -245,7 +250,7 @@ vec3 stBump; float stSoak; float stGrain;`,
     key: 'marks', cars: true, off: 0.12, vertexHead: 'attribute vec3 mark; varying vec3 vMark;', vertex: 'vMark = mark;', fragmentHead: 'varying vec3 vMark; float stSoak;',
     color: /* glsl */ `
   { float n = stNoise(vStP.xz * 5.0), m = stNoise(vStP.xz * 24.0), a; vec3 c; float r = length(vMark.xy), px = fwidth(r);
-    if (vMark.z < 0.5) { c = vec3(0.62, 0.62, 0.6) * (0.85 + 0.2 * n); a = 0.9 * smoothstep(0.18, 0.5, n * 0.6 + m * 0.5); }
+    if (vMark.z < 0.5) { c = vec3(0.6, 0.6, 0.58) * (0.85 + 0.2 * n); a = 0.92 * mix(0.45, 1.0, smoothstep(0.2, 0.55, n * 0.55 + m * 0.5)); }
     else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.085, 0.08, 0.075) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.17, 0.165, 0.16), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
     else { float bar = smoothstep(0.3, 0.42, abs(fract(vMark.x * 3.5) - 0.5) * 2.0); c = mix(vec3(0.012), vec3(0.11, 0.105, 0.1), mix(bar, 0.5, smoothstep(0.05, 0.3, fwidth(vMark.x) * 3.5))); a = 1.0; }
     stSoak = stWet * 0.5; c *= 1.0 - 0.35 * stWet; a *= 1.0 - stSnow * 0.93;
