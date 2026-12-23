@@ -47,16 +47,16 @@ export function demoGroundExtent(building: Building, northDeg: number) {
 
 /**
  * The made-up ground round the demo building, or null where there is no 2D canvas (tests). `onProcessor`: there is no graphics
- * card, and a browser that pretends to have one takes half a minute over the soft shadows: it draws straight into memory.
+ * card, and a browser that pretends to have one takes half a minute over the soft shadows: it is a quarter the size, and painted straight into memory.
  */
 export function demoGround(building: Building, northDeg: number, onProcessor = false): GroundPhoto | null {
   if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = PX;
+  const canvas = document.createElement('canvas'), side = onProcessor ? PX / 4 : PX;
+  canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', onProcessor ? { willReadFrequently: true } : undefined);
   if (!ctx || typeof ctx.setTransform !== 'function' || typeof ctx.beginPath !== 'function') return null;
   const ext = demoGroundExtent(building, northDeg);
-  const s = PX / (ext.east - ext.west);
+  const s = side / (ext.east - ext.west);
   // Metres east and north to pixels: north is up in the picture.
   ctx.setTransform(s, 0, 0, -s, -ext.west * s, ext.north * s);
   const rect = (x0: number, y0: number, x1: number, y1: number, fill: string) => { ctx.fillStyle = fill; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); };
@@ -156,13 +156,13 @@ export function demoGround(building: Building, northDeg: number, onProcessor = f
   for (let y = b.y0 - out + 11; y < b.y1 + out; y += 11) { treeAt(b.x0 - out, y, k++); treeAt(b.x1 + out, y, k++); }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // Far off, the street goes into the haze: from about 40 % out to the edge, so it never ends as a lit square.
-  const haze = ctx.createRadialGradient?.(PX / 2, PX / 2, PX * 0.2, PX / 2, PX / 2, PX * 0.5);
+  const haze = ctx.createRadialGradient?.(side / 2, side / 2, side * 0.2, side / 2, side / 2, side * 0.5);
   if (haze) {
     haze.addColorStop(0, 'rgba(91,102,118,0)');
     haze.addColorStop(0.55, 'rgba(91,102,118,0.35)');
     haze.addColorStop(1, DEMO_HAZE);
     ctx.fillStyle = haze;
-    ctx.fillRect(0, 0, PX, PX);
+    ctx.fillRect(0, 0, side, side);
   }
   return { image: canvas, west: ext.west, east: ext.east, south: ext.south, north: ext.north, roof: false };
 }

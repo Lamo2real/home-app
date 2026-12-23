@@ -223,7 +223,7 @@ minute there and each moving one several seconds. So such a browser gets a plain
   as on the tour. One colour stands for the sky. There is no light map, no contact shadow, no still view and nothing to warm up.
 - **The house and the ground** have flat colours (`house/material.ts` `plainly`). The cut, the fade, the open rooms, what is
   left out when you look out, and the shadows are the same as ever. Street lamps do not light the walls.
-- **The demo's ground** is painted straight into memory (`lib/demo-ground.ts`): its soft shadows alone took half a minute.
+- **The demo's ground** is a quarter the size and painted straight into memory (`lib/demo-ground.ts`): its soft shadows alone took half a minute.
 
 To try it, start Chromium with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
 
