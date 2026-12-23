@@ -296,14 +296,15 @@ describe('what is in the camera’s way', () => {
         { id: 'k', kind: 'ceiling', roomId: 'a', position: [2, 2.45, 2] },
       ],
     }));
-    const [sofa, counter, cupboard, tv, floorLamp, pendant] = w.solid.slice(7);
-    expect(w.solid).toHaveLength(13); // the small lamp up at the ceiling is in nobody's way
+    const [sofa, counter, cupboard, tv, floorLamp, pole, pendant] = w.solid.slice(7);
+    expect(w.solid).toHaveLength(14); // the small lamp up at the ceiling is in nobody's way
     expect([sofa!.y0, sofa!.y1]).toEqual([0, 0.8]);
     expect([counter!.y0, counter!.y1]).toEqual([0, 0.9]);
     expect(cupboard!.y0).toBe(1.5);
     expect(cupboard!.c[1] - cupboard!.hd).toBeCloseTo(counter!.c[1] - counter!.hd); // both against the wall
-    expect(tv!.y0).toBe(1.25);
-    expect(floorLamp!.y0).toBeCloseTo(1.3); // its shade, not its thin foot
+    expect([tv!.y0, tv!.y1]).toEqual([0.85, 1.65]); // it hangs round its middle
+    expect(floorLamp!.y0).toBeCloseTo(1.3);
+    expect([pole!.y0, pole!.y1, pole!.round! * 2]).toEqual([0, 1.3, 0.036]); // thin, but a black bar close by the camera
     expect(pendant!.c).toEqual([3, 3]);
   });
 

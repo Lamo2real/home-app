@@ -73,6 +73,33 @@ export function catalogItem(kind: string): CatalogItem | undefined {
 export const furnitureSize = (f: Pick<Furniture, 'kind' | 'size'>): [number, number, number] =>
   f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
 
+/** A box of a piece of furniture, in its own frame: its middle, half its width and depth, and from how high up to how high over the piece's position, m. */
+export type FurniturePart = { x: number; z: number; hw: number; hd: number; y0: number; y1: number };
+
+/**
+ * A piece of furniture as it is drawn (engine/build.ts), in boxes: its own size, and what stands out of it (the chairs of a
+ * dining table, the cupboard over a counter, a bed's headboard, a desk's screen). A TV hangs round its middle; everything
+ * else stands on its position. What you walk into (lib/walk.ts) and what the camera behind you keeps clear of
+ * (lib/third-person.ts) is what you see; web/test/furniture-parts.test.ts holds this against the drawing.
+ */
+export function furnitureParts(f: Pick<Furniture, 'kind' | 'size'>): FurniturePart[] {
+  const [w, h, d] = furnitureSize(f).map(Math.abs) as [number, number, number];
+  const own: FurniturePart = { x: 0, z: 0, hw: w / 2, hd: d / 2, y0: 0, y1: h };
+  switch (f.kind) {
+    case 'tv': return [{ ...own, y0: -h / 2, y1: h / 2 }];
+    case 'dining_table': {
+      const chairs = Math.max(2, Math.round(w / 0.6)), hw = w / 2 - w / chairs / 2 + 0.22;
+      return [own, ...[-1, 1].map((s) => ({ x: 0, z: s * (d / 2 + 0.22), hw, hd: 0.23, y0: 0, y1: 0.82 }))];
+    }
+    case 'counter': return [own, { ...own, z: -d / 2 + 0.17, hd: 0.17, y0: 1.5, y1: 2.2 }];
+    case 'bed': return [own, { ...own, z: d / 2 + 0.02, hw: w / 2 + 0.04, hd: 0.04, y1: 0.95 }];
+    case 'desk': return [own, { x: -0.15, z: d / 2 - 0.15, hw: 0.31, hd: 0.01, y0: h + 0.12, y1: h + 0.48 }];
+    case 'toilet': return [own, { ...own, z: -d / 2 + 0.08, hd: 0.08, y0: h - 0.05, y1: h + 0.25 }];
+    case 'plant': return [{ ...own, y1: 0.94 * h + 0.39 * w }];
+    default: return [own];
+  }
+}
+
 /** Label for any furniture kind, including ones outside the catalogue. */
 export function furnitureLabel(kind: string): string {
   const known = BY_KIND.get(kind);

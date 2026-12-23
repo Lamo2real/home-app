@@ -103,6 +103,15 @@ describe('walking', () => {
     expect(p[1]).toBeCloseTo(1 + 0.45 + WALK.radius, 2);
   });
 
+  it('stops at the chairs a dining table is drawn with, on both sides, not at the table top under them', () => {
+    const w = walkWorld(twoRooms({ furniture: [{ id: 'd', kind: 'dining_table', roomId: 'a', position: [2, 0, 2], size: [1.7, 0.75, 0.9] }] }));
+    const chairs = 0.45 + 0.45; // half the table, and a chair pushed in half-way
+    expect(walkFor(w, [2, 3.7], 0, 1, 2)[1]).toBeCloseTo(2 + chairs + WALK.radius, 2);
+    expect(walkFor(w, [2, 0.4], Math.PI, 1, 2)[1]).toBeCloseTo(2 - chairs - WALK.radius, 2);
+    // None at its short ends.
+    expect(walkFor(w, [3.7, 2], Math.PI / 2, 1, 2)[0]).toBeCloseTo(2 + 0.85 + WALK.radius, 2);
+  });
+
   it('respects a turned piece of furniture', () => {
     // A 2 × 0.4 m bench turned 90°: it now runs along z, so it blocks walking east.
     const w = walkWorld(twoRooms({ furniture: [{ id: 'b', kind: 'bench', roomId: 'a', position: [2.5, 0, 2], rotation: 90, size: [2, 0.45, 0.4] }] }));

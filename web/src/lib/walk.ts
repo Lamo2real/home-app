@@ -6,7 +6,7 @@
  * -z at yaw 0, and yaw turns it to the left (three.js rotation.y).
  */
 import type { HomeLayout, LayoutRoom } from '../../../shared/contract';
-import { defaultShade, furnitureSize } from './catalog';
+import { defaultShade, furnitureParts } from './catalog';
 import { distance, pointInPolygon, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 
 
@@ -58,7 +58,7 @@ const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 const finiteP = (p: unknown): p is Point => Array.isArray(p) && finite(p[0]) && finite(p[1]);
 const DEG = Math.PI / 180;
 
-/** What is in the way: wall pieces (doors cut out of them; windows block) and furniture that stands on the floor. */
+/** What is in the way: wall pieces (doors cut out of them; windows block) and furniture that stands on the floor, a dining table's chairs too. */
 export function walkWorld(layout: HomeLayout): WalkWorld {
   const segs: Seg[] = [];
   for (const w of layout.walls) {
@@ -81,13 +81,14 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
   }
   const boxes: Footprint[] = [];
   for (const f of layout.furniture) {
-    const [w, h, d] = furnitureSize(f);
     const [x, y, z] = f.position ?? [NaN, 0, NaN];
-    if (!finite(x) || !finite(z) || !finite(w) || !finite(h) || !finite(d)) continue;
+    if (!finite(x) || !finite(z)) continue;
     const base = finite(y) ? y : 0;
-    if (h < WALK.stepOver || base > WALK.headroom) continue;
-    const a = (finite(f.rotation) ? f.rotation : 0) * DEG;
-    boxes.push({ c: [x, z], hw: Math.abs(w) / 2, hd: Math.abs(d) / 2, cos: Math.cos(a), sin: Math.sin(a) });
+    const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a);
+    for (const p of furnitureParts(f)) {
+      if (![p.hw, p.hd, p.y1].every(finite) || p.y1 - p.y0 < WALK.stepOver || base + p.y0 > WALK.headroom) continue;
+      boxes.push({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin });
+    }
   }
   // Floor lamps stand in the way too (a table lamp sits on furniture that already does): the wider of
   // the shade and the foot.

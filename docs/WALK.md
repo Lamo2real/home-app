@@ -32,8 +32,8 @@ that room. Walking is not offered while arranging (Move), and not on a home with
 - Your eyes are 1.6 m up. You walk 1.4 m/s, 2.8 m/s with Shift. The view never bobs: no sway, no bounce (seen from
   behind, the figure moves as it walks and the camera does not).
 - You walk through doors, never through walls, windows or furniture taller than 15 cm (a rug is walked on;
-  a TV on the wall, a shelf or a mirror is not in the way). You may walk into the next room through a door; the
-  top bar then names the room you are in.
+  a TV on the wall, a shelf or a mirror is not in the way). What you see is what is in the way: the chairs a dining table
+  is drawn with as well. You may walk into the next room through a door; the top bar then names the room you are in.
 - Looking up or down stops 80° from level.
 - Mouse look (a computer: a mouse, not a finger or pen) locks the mouse to the view (Pointer Lock). Walking in
   from a mouse click or a key locks it at once (a finger or a pen, even on a laptop with a touch screen, never
@@ -91,8 +91,8 @@ Walls, doors and furniture stop you exactly as they do with your own eyes.
   side it looks past the left one. Walking up to a door it moves in behind you before the frame is beside you.
 - You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
   camera comes near, so a tight corner still shows the room.
-- It is never in or behind a wall, the ceiling, a tall or low piece of furniture or a lamp's shade, and none of them is
-  ever between it and you: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A
+- It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
+  bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A
   door is open to it, a window is not. Over a thing behind you it goes 0.25 m higher still, or stays in front of it, so
   you see all of your back and not just your head over a lamp. While you walk the picture starts 0.05 m in front of the
   camera (0.1 m on Home), so it never cuts into a wall it stands beside.
@@ -212,6 +212,8 @@ to add or see them (docs/WINDOW-VIEWS.md). Seen from behind, the windows of the 
   locked mouse move turns: `lockedLook`, how fast the mouse at an edge turns: `edgeLook`). Tested in `web/test/walk.test.ts`.
 - `web/src/lib/third-person.ts`: walking seen from behind: how you speed up, turn and stride, where the camera may be, what
   is between it and you, the choice kept on the device. Tested in `web/test/third-person.test.ts`.
+- `web/src/lib/catalog.ts`: `furnitureParts`, each piece of furniture as it is drawn, for your feet and for the camera;
+  `web/test/furniture-parts.test.ts` holds it, and the lamps, against the drawing in `web/src/engine/build.ts`.
 - `web/src/lib/gait.ts`: how the figure moves its body (`web/test/gait.test.ts`). `web/src/engine/avatar.ts`: the figure,
   behind the `Avatar` interface (`web/test/avatar.test.ts`).
 - `web/src/engine/walk-rig.ts`: you and the camera from frame to frame, the figure's fade and shade.

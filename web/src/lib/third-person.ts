@@ -6,7 +6,7 @@
  * from the time that went by, never from the number of frames, so 20 or 120 frames a second walk the same way.
  */
 import type { Fixture, HomeLayout } from '../../../shared/contract';
-import { chandelierRadius, furnitureSize, resolveFixture } from './catalog';
+import { chandelierRadius, furnitureParts, resolveFixture } from './catalog';
 import { distance, DOOR_DEFAULTS, WALL_DEFAULTS, wallLength, WINDOW_DEFAULTS, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
 import { pushOut, WALK, type Footprint, type WalkInput, type WalkWorld } from './walk';
@@ -205,11 +205,11 @@ export function headLook(heading: number, yaw: number, pitch: number): { yaw: nu
 
 /** Something the camera can't go through: a footprint, from y0 up to y1. */
 export type Block = Footprint & { y0: number; y1: number; /** How round its corners are, m: a lamp's shade is all round. */ round?: number };
-/** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block), furniture and lamp shades (one between you would hide you); and the ceiling. */
+/** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block), furniture as it is drawn and lamps (a shade between you would hide you, a pole close by the camera is a black bar); and the ceiling. */
 export type CameraWorld = { solid: Block[]; top: number };
 
-/** The kitchen counter's cupboard on the wall over it, as engine/build.ts draws it: from this high, this tall and this deep, m. */
-const OVER_COUNTER = { y: 1.5, h: 0.7, d: 0.34 } as const;
+/** A floor lamp's pole, as engine/build.ts draws it: its shade starts this high, and it is this thick, m. */
+const POLE = { top: 1.3, r: 0.018 } as const;
 
 export function cameraWorld(layout: HomeLayout): CameraWorld {
   const solid: Block[] = [];
@@ -237,27 +237,23 @@ export function cameraWorld(layout: HomeLayout): CameraWorld {
     piece(from, len + r, 0);
   }
   for (const f of layout.furniture) {
-    const [w, h, d] = furnitureSize(f), [x, y, z] = f.position ?? [];
-    if (![w, h, d, x, z].every(finite)) continue;
-    const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a), y0 = finite(y) ? y : 0;
-    const turn = { cos, sin };
-    solid.push({ c: [x!, z!], hw: Math.abs(w) / 2, hd: Math.abs(d) / 2, ...turn, y0, y1: y0 + Math.abs(h) });
-    if (f.kind !== 'counter') continue;
-    const back = -Math.abs(d) / 2 + OVER_COUNTER.d / 2;
-    solid.push({ c: [x! + back * sin, z! + back * cos], hw: Math.abs(w) / 2, hd: OVER_COUNTER.d / 2, ...turn, y0: y0 + OVER_COUNTER.y, y1: y0 + OVER_COUNTER.y + OVER_COUNTER.h });
+    const [x, y, z] = f.position ?? [];
+    if (!finite(x) || !finite(z)) continue;
+    const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a), base = finite(y) ? y : 0;
+    for (const p of furnitureParts(f)) {
+      if (![p.hw, p.hd, p.y1].every(finite)) continue;
+      solid.push({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin, y0: base + p.y0, y1: base + p.y1 });
+    }
   }
-  for (const f of layout.fixtures) {
-    const b = lampBlock(f);
-    if (b) solid.push(b);
-  }
+  for (const f of layout.fixtures) solid.push(...lampBlocks(f));
   // No walls, or walls lower than you: no ceiling, the camera looks over them.
   return { solid, top: top > WALK.eye + THIRD.margin ? top : Infinity };
 }
 
-/** The part of a lamp that is big enough to hide you: its shade, or a chandelier. Nothing for the small ones up at the ceiling. */
-function lampBlock(f: Fixture): Block | null {
+/** The parts of a lamp that would hide you or stand in the picture: its shade, a floor lamp's pole, or a chandelier. Nothing for the small ones up at the ceiling. */
+function lampBlocks(f: Fixture): Block[] {
   const [x, y, z] = f.position ?? [];
-  if (![x, y, z].every(finite)) return null;
+  if (![x, y, z].every(finite)) return [];
   const { shade, arms, rotation } = resolveFixture(f);
   const r = (finite(shade?.diameter) ? shade!.diameter : 0.1) / 2, h = finite(shade?.height) ? shade!.height : 0.1;
   const box = (y0: number, y1: number, half = r, out = 0): Block => {
@@ -265,12 +261,12 @@ function lampBlock(f: Fixture): Block | null {
     return { c: [x! + Math.sin(a) * out, z! + Math.cos(a) * out], hw: half, hd: half, cos: 1, sin: 0, y0: y! + y0, y1: y! + y1, round: half };
   };
   switch (f.kind) {
-    case 'floor_lamp': return box(1.3, 1.3 + Math.max(h, 0.25));
-    case 'table_lamp': return box(0, 0.24 + h, Math.max(r, 0.09));
-    case 'pendant': return box(-0.6 * h, 0.4 * h);
-    case 'chandelier': return box(-0.14, 0.1, chandelierRadius(arms) + r);
-    case 'wall': return box(-0.45 * h, 0.55 * h, r, 0.05 + r);
-    default: return null;
+    case 'floor_lamp': return [box(POLE.top, POLE.top + Math.max(h, 0.25)), box(0, POLE.top, POLE.r)];
+    case 'table_lamp': return [box(0, 0.24 + h, Math.max(r, 0.09))];
+    case 'pendant': return [box(-0.6 * h, 0.4 * h)];
+    case 'chandelier': return [box(-0.14, 0.1, chandelierRadius(arms) + r)];
+    case 'wall': return [box(-0.45 * h, 0.55 * h, r, 0.05 + r)];
+    default: return [];
   }
 }
 

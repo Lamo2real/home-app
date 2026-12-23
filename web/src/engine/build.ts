@@ -704,7 +704,9 @@ const BOXED_IN_BLUEPRINT = new Set(['plant']);
 export function buildFurnitureItem(f: Furniture): THREE.Object3D {
   const w = sizeOr(f.size?.[0], 0.6), h = sizeOr(f.size?.[1], 0.6), d = sizeOr(f.size?.[2], 0.6);
   // Own keys only: a kind like "constructor" must not reach Object.prototype.
-  const obj = knownFurnitureKind(f.kind) ? FURNITURE[f.kind]!(w, h, d) : neutralBox(w, h, d);
+  const made = knownFurnitureKind(f.kind) ? FURNITURE[f.kind]!(w, h, d) : neutralBox(w, h, d);
+  // A piece that is a single block (a fridge, a nightstand) has its middle half its height up: moved itself, it would sink into the floor.
+  const obj = made instanceof THREE.Mesh ? new THREE.Group().add(made) : made;
   placeFurniture(obj, f);
   obj.userData = { kind: 'furniture', id: f.id, roomId: f.roomId, ...(BOXED_IN_BLUEPRINT.has(f.kind) ? { bpBoxed: true } : {}) };
   obj.name = `furniture:${f.id}`;
