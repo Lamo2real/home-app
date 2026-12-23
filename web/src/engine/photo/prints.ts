@@ -29,14 +29,16 @@ float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453
 /* A made-up street, out of focus: it is only ever seen through a window. */
 vec3 outside(vec2 p) {
   const float top = 0.6;
-  vec3 up = mix(vec3(0.010, 0.020, 0.045), mix(vec3(0.62, 0.78, 1.0), vec3(0.55, 0.56, 0.70), low), day);
-  vec3 edge = mix(vec3(0.022, 0.032, 0.06), mix(vec3(1.25, 1.36, 1.45), vec3(1.6, 0.95, 0.50), low), day);
+  vec3 up = mix(vec3(0.010, 0.020, 0.045), mix(vec3(0.62, 0.78, 1.0), vec3(0.95, 0.58, 0.60), low), day);
+  vec3 edge = mix(vec3(0.022, 0.032, 0.06), mix(vec3(1.25, 1.36, 1.45), vec3(3.4, 1.25, 0.36), low), day);
   vec3 sky = mix(edge, up, smoothstep(top, 1.05, p.y));
   vec2 g = vec2(p.x * 12.0, (top - p.y) * 8.0), f = abs(fract(g) - 0.5);
   float pane = (1.0 - smoothstep(0.10, 0.34, f.x)) * (1.0 - smoothstep(0.14, 0.40, f.y));
   float lit = step(0.72, rnd(floor(g)));
-  vec3 wall = mix(vec3(0.018, 0.018, 0.022), vec3(0.95, 0.80, 0.58), day);
+  // At sunset the houses stand in its light, and their windows show the sky.
+  vec3 wall = mix(vec3(0.018, 0.018, 0.022), vec3(0.95, 0.80, 0.58), day) * mix(vec3(1.0), vec3(1.5, 0.92, 0.62), low);
   vec3 glass = mix(mix(vec3(0.010, 0.012, 0.016), vec3(1.0, 0.56, 0.20), lit * 0.55), vec3(0.42, 0.46, 0.50), day);
+  glass = mix(glass, edge * 0.55, low * 0.8);
   return mix(mix(wall, glass, pane), sky, smoothstep(top - 0.035, top + 0.045, p.y));
 }
 /* The film's curve (AgX's shape, fitted by a polynomial): lamps turn white gently instead of clipping. */
