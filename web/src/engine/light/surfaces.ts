@@ -89,12 +89,12 @@ function roofShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWi
 }
 
 /** The ground past the photo: what the photo shows at its rim goes on, evens out, and gets a grain of its own. */
-type FarUniforms = { faMap: { value: THREE.Texture | null }; faBox: { value: THREE.Vector4 }; faTurn: { value: THREE.Vector2 }; faMean: { value: THREE.Color } };
+type FarUniforms = { faMap: { value: THREE.Texture | null }; faBox: { value: THREE.Vector4 }; faTurn: { value: THREE.Vector2 }; faMean: { value: THREE.Color }; faLawn: { value: number } };
 function farShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, (this.userData as { fa: FarUniforms }).fa);
   shader.vertexShader = inWorld(shader.vertexShader);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vSuP;\nuniform sampler2D faMap; uniform vec4 faBox; uniform vec2 faTurn; uniform vec3 faMean;\n${NOISE}`)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vSuP;\nuniform sampler2D faMap; uniform vec4 faBox; uniform vec2 faTurn; uniform vec3 faMean; uniform float faLawn;\n${NOISE}`)
     .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 p = vSuP.xz;
@@ -107,12 +107,17 @@ function farShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWit
     c = mix(texture2D(faMap, clamp(q, -0.97, 0.97) * 0.5 + 0.5).rgb, faMean, smoothstep(0.0, 1.1, past));
   }
   float n = 0.34 * (suNoise(p * 0.021) - 0.5) + 0.22 * (suNoise(p * 0.11 + 3.0) - 0.5) + 0.16 * suFine(p, 1.4, px) + 0.2 * suFine(p, 0.16, px) + 0.18 * suFine(p, 0.025, px);
+  if (faLawn > 0.5) {
+    // A lawn: drier here, greener there, and blades where you are close enough to see them.
+    c *= 1.0 + (0.6 * suNoise(p * 0.07) + 0.4 * suNoise(p * 0.29 + 7.0) - 0.5) * vec3(0.5, 0.28, 0.2);
+    n = 0.14 * suFine(p, 0.6, px) + 0.34 * suFine(p, 0.08, px) + 0.34 * suFine(p, 0.018, px);
+  }
   diffuseColor.rgb = c * (1.0 + n);
 }`);
 }
 
-/** The ground's own colour where there is no photo: a town's grey, a little warm. */
-const PLAIN = new THREE.Color('#77756d');
+/** The ground's own colour where there is no photo: a town's grey, a little warm. A home with no building round it stands on a lawn. */
+const PLAIN = new THREE.Color('#77756d'), LAWN = new THREE.Color('#5d6b45');
 /** A photo from above is a little brighter than what it shows: it was taken in full sun. */
 const PHOTO = 0.85;
 
@@ -161,10 +166,10 @@ export class Surfaces {
   /** The ground past everything. */
   readonly far: THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
   /** The ground's own colour (its share of the light it sends back). */
-  readonly albedo = PLAIN.clone();
+  readonly albedo = LAWN.clone();
   /** How high the building stands now, metres; far over everything without a building or before a cut. */
   cutAt = 1e6;
-  private readonly fa: FarUniforms = { faMap: { value: null }, faBox: { value: new THREE.Vector4() }, faTurn: { value: new THREE.Vector2(1, 0) }, faMean: { value: this.albedo } };
+  private readonly fa: FarUniforms = { faMap: { value: null }, faBox: { value: new THREE.Vector4() }, faTurn: { value: new THREE.Vector2(1, 0) }, faMean: { value: this.albedo }, faLawn: { value: 1 } };
   private building: BuildingView | null = null;
   private roof: THREE.Mesh | null = null;
   private ring: THREE.Mesh | null = null;
@@ -263,7 +268,8 @@ export class Surfaces {
     this.fa.faMap.value?.dispose();
     this.fa.faMap.value = null;
     this.fa.faBox.value.set(0, 0, 0, 0);
-    this.albedo.copy(PLAIN);
+    this.albedo.copy(this.building ? PLAIN : LAWN);
+    this.fa.faLawn.value = this.building ? 0 : 1;
     const list = photos === null ? [] : Array.isArray(photos) ? photos : [photos as GroundPhoto];
     const wide = [...list].sort((a, b) => (b.east - b.west) * (b.north - b.south) - (a.east - a.west) * (a.north - a.south))[0];
     const mesh = this.building?.root.getObjectByName('ground-photo');

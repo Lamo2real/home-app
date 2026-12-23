@@ -17,6 +17,27 @@ const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 
 export class FloorContact {
   private readonly to = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false });
+  // (Both are kept: thrown away right after their first picture, the graphics card would still be building them.)
+  private readonly low = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: 'varying float vY; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }',
+    // The first: what is right at the floor. The second: what is over it, up to a table's height.
+    fragmentShader: 'varying float vY; void main() { float y = max(vY, 0.0); gl_FragColor = vec4(exp(-y / 0.07), exp(-y / 0.42), 0.0, 1.0); }',
+  });
+  private readonly smear = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false, vertexShader: FULL,
+    uniforms: { t: { value: null }, near: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() }, last: { value: 0 } },
+    fragmentShader: `uniform sampler2D t; uniform vec2 near; uniform vec2 wide; uniform float last; varying vec2 vUv;
+      void main() {
+        vec2 s = vec2(0.0); float n = 0.0;
+        for (int i = -8; i <= 8; i++) {
+          float x = float(i) / 4.0, k = exp(-0.5 * x * x);
+          s += k * vec2(texture2D(t, vUv + near * x).r, texture2D(t, vUv + wide * x).g); n += k;
+        }
+        s /= n;
+        gl_FragColor = last > 0.5 ? vec4(min(0.86, 0.5 * s.x + 0.46 * s.y), 0.0, 0.0, 1.0) : vec4(s, 0.0, 1.0);
+      }`,
+  });
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     maps.ltFloorMap.value = shared(this.to.texture);
@@ -33,26 +54,7 @@ export class FloorContact {
     cam.up.set(0, 0, 1);
     cam.lookAt(cam.position.x, 1, cam.position.z);
     cam.layers.set(SHADOW_LAYER);
-    const low = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, toneMapped: false,
-      vertexShader: 'varying float vY; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }',
-      // The first: what is right at the floor. The second: what is over it, up to a table's height.
-      fragmentShader: 'varying float vY; void main() { float y = max(vY, 0.0); gl_FragColor = vec4(exp(-y / 0.07), exp(-y / 0.42), 0.0, 1.0); }',
-    });
-    const smear = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, toneMapped: false, vertexShader: FULL,
-      uniforms: { t: { value: null }, near: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() }, last: { value: 0 } },
-      fragmentShader: `uniform sampler2D t; uniform vec2 near; uniform vec2 wide; uniform float last; varying vec2 vUv;
-        void main() {
-          vec2 s = vec2(0.0); float n = 0.0;
-          for (int i = -8; i <= 8; i++) {
-            float x = float(i) / 4.0, k = exp(-0.5 * x * x);
-            s += k * vec2(texture2D(t, vUv + near * x).r, texture2D(t, vUv + wide * x).g); n += k;
-          }
-          s /= n;
-          gl_FragColor = last > 0.5 ? vec4(min(0.86, 0.5 * s.x + 0.46 * s.y), 0.0, 0.0, 1.0) : vec4(s, 0.0, 1.0);
-        }`,
-    });
+    const { low, smear } = this;
     const was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.shadowMap.needsUpdate };
     const quad = new FullScreenQuad(smear), scene = new THREE.Scene();
     renderer.shadowMap.needsUpdate = false;
@@ -82,8 +84,8 @@ export class FloorContact {
     renderer.setClearColor(was.color, was.alpha);
     renderer.shadowMap.needsUpdate = was.auto;
     // (Not the quad: every such quad in the app draws the same triangle.)
-    smear.dispose(); low.dispose(); from.dispose(); mid.dispose();
+    from.dispose(); mid.dispose();
   }
 
-  dispose() { this.to.dispose(); }
+  dispose() { this.to.dispose(); this.low.dispose(); this.smear.dispose(); }
 }

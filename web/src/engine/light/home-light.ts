@@ -15,6 +15,7 @@ import type { LayoutView } from '../layout-view';
 import type { ResolvedSky } from '../sun';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
+import { smoothstep } from './ease';
 import { adaptTo, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
 import { lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
@@ -151,7 +152,7 @@ export class HomeLight {
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), lid: () => h.model.roof,
-      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, warmer: this.warmer,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer,
     }, this.stillCount(), () => this.pace.worst()) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
@@ -250,7 +251,9 @@ export class HomeLight {
   private lightSky() {
     if (this.aside) return;
     const m = this.mood, s = this.sky;
-    s.ground.copy(this.surfaces.albedo);
+    // What the ground sends back up is nearly grey: a lawn never turns the walls green (the eye is used to it).
+    const { r, g, b } = this.surfaces.albedo, grey = lum([r, g, b]);
+    s.ground.setRGB(grey, grey, grey).lerp(this.surfaces.albedo, 0.35);
     s.set(m, this.toSun);
     const haze = s.horizon, glow = Math.min(0.5, m.sunE * 0.04);
     put('ltHaze', haze.r, haze.g, haze.b, m.haze);
@@ -400,8 +403,9 @@ export class HomeLight {
     put('ltPlan', b.min.x, b.min.z, b.max.x, b.max.z);
     // The sky inside the open home, seen with the lamps' own white balance: it stays the sky's colour.
     const look: Rgb = [0, 1, 2].map((i) => mix(m.home.wb[i]!, m.walk.wb[i]!)) as Rgb;
-    const wb = this.eye ?? look;
-    const inHome = [0, 1, 2].map((i) => Math.pow(m.home.sky * Math.pow(wb[i]!, -0.95), 1 - k)) as Rgb;
+    // With Live's roof on, less of it gets in, so the sun's patches on the floor stand out from the shade round them.
+    const wb = this.eye ?? look, lid = model.roof?.visible ? 1 - 0.25 * smoothstep(0, 2, m.sunE) : 1;
+    const inHome = [0, 1, 2].map((i) => Math.pow(lid * m.home.sky * Math.pow(wb[i]!, -0.95), 1 - k)) as Rgb;
     put('ltSkyIn', ...inHome);
     this.flat.copy(this.sky.flatSun).multiplyScalar(model.roof?.visible ? 0 : 0.55);
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);

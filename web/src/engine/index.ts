@@ -482,10 +482,9 @@ export async function createHouse(
     raf = 0;
     const still = light.still;
     if (still?.running && !asked) {
-      // Nothing moved since the last frame: a few pictures more of the still view.
-      const more = still.step();
-      frames++;
-      emit('frame', { count: frames });
+      // Nothing moved since the last frame: a few pictures more of the still view (a frame counts once it is on the screen).
+      const { shown } = still, more = still.step();
+      if (still.shown !== shown) { frames++; emit('frame', { count: frames }); }
       if (more && !raf) raf = requestAnimationFrame(frame);
       if (still.done) stillAhead(still);
       return;

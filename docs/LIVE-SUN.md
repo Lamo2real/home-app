@@ -116,7 +116,8 @@ is the nearer one's.
 
 Rooms with no wall between them are one space (an open kitchen and living room). For each space the light of its lamps
 and windows, times what its walls send back, gives one soft colour (`rooms.ts`). That is why a lit room's walls are never
-black, and why a red lamp warms a whole room. An open doorway lets each room's light into the next. While the view moves,
+black, and why a red lamp warms a whole room. Seen from above, the open rooms get the sky's light too: a little less
+under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
 
 ## Shadows
@@ -138,8 +139,9 @@ across from above, the sky from below.
 ## The building and the ground
 
 The roof, the walls and the ground take the same sun, shadow and sky as the rooms. The photo from above, where there is one,
-is lit as the ground it shows; it goes on past its edge as plain ground until the haze takes it. Street lamps light the
-ground and the lower walls at night: the 12 nearest to the building, or eight round the block when the street says nothing.
+is lit as the ground it shows; it goes on past its edge as plain ground until the haze takes it. A home with no building
+round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
+lamps light the ground and the lower walls at night: the 12 nearest to the building, or eight round the block when the street says nothing.
 
 ## The fly-in
 
@@ -153,8 +155,8 @@ sky and exposure go over from one to the other on the way. Reduce Motion: a cut 
 
 When nothing moves, the same view is drawn 128 times (48 on a phone or a slow computer), each time with every light
 standing somewhere else on itself: the sun within its disc, the sky as one direction after another with a real shadow, each
-lamp and each window as a small area. The average is what a camera would see. It fades in over the plain picture and then
-stops: **0 frames while nothing changes.**
+lamp and each window as a small area. The average is what a camera would see. It fades in over the plain picture (with
+Reduce Motion it takes its place at once) and then stops: **0 frames while nothing changes.**
 
 - It never holds the page up: at most 7 ms of work a frame, and nothing new is sent before the graphics card is done with
   the last of it. A touch gets the plain view back on the next frame.

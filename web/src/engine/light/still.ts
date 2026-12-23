@@ -2,8 +2,9 @@
  * The still view (docs/LIVE-SUN.md "A still view gets better"). When nothing moves the picture is drawn many times over, each time
  * with the camera part of a pixel aside and every light standing somewhere else on itself: the sun within its disc, the sky
  * as one direction after another with a real shadow, each lamp and each window as a small area. The average is what a camera
- * would see: soft shadows, darker corners, light only where it can reach, clean edges. It fades in over the plain picture, and
- * then it stops: no frames while nothing changes. Any change and the plain view is back on the very next frame.
+ * would see: soft shadows, darker corners, light only where it can reach, clean edges. It fades in over the plain picture (with
+ * Reduce Motion it takes its place at once), and then it stops: no frames while nothing changes. Any change and the plain view
+ * is back on the very next frame.
  *
  * It never holds the page up: a few milliseconds of work a frame, and nothing more is sent before the graphics card is
  * done with the last of it.
@@ -40,6 +41,8 @@ export type StillHost = {
   things(): (THREE.Object3D | null)[];
   /** The walls' own shadow rests for the sun's light (light/caster.ts), and is back. */
   restWalls(on: boolean): void;
+  /** No fading in: the finished picture takes the plain one's place at once. */
+  reducedMotion(): boolean;
   warmer: Warmer;
 };
 
@@ -69,6 +72,8 @@ const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)
 export class StillView {
   /** Pictures drawn so far, and how many there will be. */
   n = 0;
+  /** How often it has put a picture on the screen. */
+  shown = 0;
   running = false;
   done = false;
   private ready = false;
@@ -289,7 +294,8 @@ export class StillView {
     // Not more than the graphics card did last time, and never more than about half a frame of the page's own time.
     const t0 = performance.now();
     for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
-    this.draw(this.n, this.n >= this.total ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    const last = this.n >= this.total;
+    if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
     this.sendOff();
     return true;
   }
@@ -305,6 +311,7 @@ export class StillView {
   /** The average of `n` pictures onto the screen, `k` of it over the plain one. */
   private draw(n: number, k: number) {
     const s = this.show.uniforms, { renderer } = this.h;
+    this.shown++;
     s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
     renderer.setRenderTarget(null);
     this.quad.material = this.show;
