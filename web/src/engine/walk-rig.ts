@@ -106,7 +106,7 @@ export class WalkRig {
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   /**
-   * `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. `prepare`: gets the graphics chip ready to
+   * `reduced`: Reduce Motion is on. `changed`: you walk, and the figure can be drawn now. `prepare`: gets the graphics chip ready to
    * draw this. `file`: the person's (person.ts); without one the figure built from code walks.
    */
   constructor(
@@ -337,7 +337,9 @@ export class WalkRig {
     return a.load().then(async () => {
       this.fade(); // its materials as they will be drawn
       await this.prepare(this.root);
-      if (this.avatar === a) { this.ready = true; this.changed(); }
+      if (this.avatar !== a) return;
+      this.ready = true;
+      if (this.on) this.changed(); // nobody walks yet: home at rest draws nothing
     }).catch((e: unknown) => console.warn('The figure did not load.', e));
   }
 

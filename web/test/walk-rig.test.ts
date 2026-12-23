@@ -192,6 +192,21 @@ describe('the person from his file', () => {
     rig.dispose();
     expect(him.gone).toBe(1);
   });
+  it('ready while nobody walks he asks for no picture: home at rest draws nothing; ready while you walk he does', async () => {
+    const home = await start(), ready = home.rig.makeReady();
+    await soon();
+    him.came();
+    expect(await ready).toBe(true);
+    await soon();
+    expect(home.changed).not.toHaveBeenCalled();
+    const walk = await start();
+    enter(walk.rig);
+    await soon();
+    expect(walk.changed).not.toHaveBeenCalled(); // on his way
+    him.came();
+    await soon();
+    expect(walk.changed).toHaveBeenCalledTimes(1);
+  });
   it('a slow line: after a moment the figure built from code walks, and he takes over at the next walk, never in the middle of one', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { rig, frames } = await start();
