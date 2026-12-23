@@ -71,12 +71,14 @@ three.js's own materials need nothing to take part: they read shared numbers. Al
 that is how the light steps aside for the tour.
 
 **The picture.** One curve for all moods (AgX with a little more punch): bright things roll off softly instead of
-turning flat white, and a strong colour stays that colour. It opens up in the dark as an eye does, never all the way:
-dark stays dark.
+turning flat white, and a strong colour stays that colour: the curve alone would turn bright blue toward sky blue and
+bright green toward yellow, so the light's own hue is put back after it (`ltHue` in `shaders.ts`). It opens up in the dark
+as an eye does, never all the way: dark stays dark.
 
 **Lamp colours stay true.** The eye gets used to warm lamps, so white lamps look white-ish and candlelight stays warm
 (`adaptTo`). A coloured lamp must not be shifted by that: the same balance is taken out of its light first
 (`lampLight`), so red, green, blue, pink, purple and teal look like their Hue swatches next to warm white lamps too.
+On a cream wall red, green and blue lie within 2° of their swatch's hue, purple, orange and teal within 6°, pink 11°.
 How warm or cool a white lamp is still shows: 2200 K is amber, 6500 K is cool. Where a white lamp shines on the same
 wall as a coloured one the colour is paler, as in a real room.
 
@@ -162,6 +164,7 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
   the last of it. A touch gets the plain view back on the next frame.
 - **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
   out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
+  The picture's alpha says which part of it is such a picture, so its hue is left alone.
 - The working pictures are given back 10 s after it is done. A very large window (over 9.5 million points) has no still view.
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.

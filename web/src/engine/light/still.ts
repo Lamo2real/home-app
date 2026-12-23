@@ -113,17 +113,19 @@ export class StillView {
       // of itself, always the same way on a plain wall, and rings would appear. A little noise of that size evens it out.
       fragmentShader: `uniform sampler2D t; uniform float n; varying vec2 vUv; ${HASH}
         void main() {
-          vec3 c = texture2D(t, vUv).rgb;
-          c *= min(1.0, 24.0 / max(1e-3, max(c.r, max(c.g, c.b))));
+          vec4 c = texture2D(t, vUv);
+          c.rgb *= min(1.0, 24.0 / max(1e-3, max(c.r, max(c.g, c.b))));
           vec3 r = vec3(hash(gl_FragCoord.xy + n), hash(gl_FragCoord.yx + n * 1.7), hash(gl_FragCoord.xy * 1.3 + n * 2.3));
-          gl_FragColor = vec4(c * (1.0 + (r - 0.5) * n / 1024.0), 1.0);
+          gl_FragColor = vec4(c.rgb * (1.0 + (r - 0.5) * n / 1024.0), min(c.a, 1.0));
         }`,
     });
     this.show = new THREE.ShaderMaterial({
       uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
       fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; varying vec2 vUv; ${HASH}
         void main() {
-          gl_FragColor = vec4(texture2D(b, vUv).rgb / n, 1.0);
+          vec4 light = texture2D(b, vUv) / n;
+          gl_FragColor = vec4(light.rgb, 1.0);
+          ltKeep = light.a;
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           if (k < 1.0) gl_FragColor.rgb = mix(texture2D(a, vUv).rgb, gl_FragColor.rgb, k);
@@ -377,8 +379,14 @@ export class StillView {
     this.point.intensity = this.spot.intensity = 0;
     set(this.point as THREE.Light, 'visible', true);
     set(this.spot as THREE.Light, 'visible', true);
-    // Shadows that are painted for the moving view rest: here they are real.
-    scene.traverse((o) => { if (o.userData.painted && o.visible) set(o, 'visible', false); });
+    // Shadows that are painted for the moving view rest: here they are real. A finished picture takes its share out of the
+    // alpha, so the curve knows it by that (ltKeep).
+    scene.traverse((o) => {
+      if (o.userData.painted && o.visible) set(o, 'visible', false);
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m?.defines?.LT_FINISHED) return;
+      set(m, 'blending', THREE.CustomBlending); set(m, 'blendSrcAlpha', THREE.ZeroFactor); set(m, 'blendDstAlpha', THREE.OneMinusSrcAlphaFactor);
+    });
     this.inside = place === 'inside';
     this.solid = [];
     if (this.inside) {

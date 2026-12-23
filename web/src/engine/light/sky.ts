@@ -138,6 +138,7 @@ export class SkyView {
   private readonly ready = new Set<THREE.Texture>();
   private readonly envScene = new THREE.Scene();
   private readonly envMat: THREE.ShaderMaterial;
+  private readonly blank = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
   private pmrem: THREE.PMREMGenerator | null = null;
   private env: THREE.WebGLRenderTarget | null = null;
   private showing: SkyName | null = null;
@@ -164,6 +165,11 @@ export class SkyView {
     // What the light comes from: the same sky with its sun cut away, the ground sooner, no exposure.
     this.envMat = material({ uClamp: { value: SUN_CUT }, uHeight: { value: 4 }, uSeen: { value: 0 }, uSharp: { value: 0 } }, false);
     this.envScene.add(new THREE.Mesh(this.dome.geometry, this.envMat));
+    // three.js builds a little shader for the back of every light map and throws it away at once. This draws nothing, but with
+    // the very same shader: so it is built once, and not at every change of the sky.
+    this.blank.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Array<number>(9).fill(0), 3));
+    this.blank.frustumCulled = false;
+    this.envScene.add(this.blank);
   }
 
   /** Puts a mood's sky up and works out its light. `sun`: toward the sun. */
@@ -312,5 +318,7 @@ export class SkyView {
     this.dome.geometry.dispose();
     this.dome.material.dispose();
     this.envMat.dispose();
+    this.blank.geometry.dispose();
+    this.blank.material.dispose();
   }
 }

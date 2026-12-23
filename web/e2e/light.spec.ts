@@ -1,11 +1,13 @@
 /**
  * The light of the 3D home in a real browser, demo home only (docs/LIVE-SUN.md): the still view gets better and then stops,
- * the skies load under the live site's own security header, a sky that does not load is not missed, a graphics card that
- * loses everything comes back with the same picture, and Home opens without a wash over the rooms.
+ * the skies load under the live site's own security header, a sky that does not load is not missed, a lamp's colour on the
+ * wall is its swatch's, a graphics card that loses everything comes back with the same picture, and Home opens without a wash
+ * over the rooms.
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './test';
 import { settled, SHOTS, watchErrors } from './helpers';
+import { xyToRgb } from '../src/lib/color';
 
 /** The live site's header, as infra/site.tf writes it (its own addresses stand for "none here"). */
 const CSP = [...readFileSync(new URL('../../infra/site.tf', import.meta.url), 'utf8').split('csp = join("; ", [')[1]!.split('\n  ])')[0]!.matchAll(/^\s*"(.*)",/gm)]
@@ -19,8 +21,8 @@ async function openDemo(page: Page) {
 const frames = (page: Page) => page.evaluate(() => window.__lumen!.frames());
 const light = (page: Page) => page.evaluate(() => window.__lumen!.house!.light);
 
-/** The mean colour of the 3D view, without what lies over it, 0..255. */
-async function meanColour(page: Page): Promise<number[]> {
+/** The 3D view, without what lies over it, as 64 × 64 colours, 0..255. */
+async function pixels(page: Page): Promise<number[][]> {
   const png = await page.locator('.canvas-host canvas').screenshot({
     animations: 'disabled', style: 'body * { visibility: hidden !important; } .canvas-host canvas { visibility: visible !important; }',
   });
@@ -32,11 +34,13 @@ async function meanColour(page: Page): Promise<number[]> {
     c.width = c.height = 64;
     const g = c.getContext('2d')!;
     g.drawImage(img, 0, 0, 64, 64);
-    const d = g.getImageData(0, 0, 64, 64).data, sum = [0, 0, 0];
-    for (let i = 0; i < d.length; i++) if (i % 4 < 3) sum[i % 4]! += d[i]! / 4096;
-    return sum;
+    const d = g.getImageData(0, 0, 64, 64).data;
+    return Array.from({ length: 4096 }, (_, i) => [d[i * 4]!, d[i * 4 + 1]!, d[i * 4 + 2]!]);
   }, png.toString('base64'));
 }
+
+/** Their mean colour. */
+const meanColour = async (page: Page) => (await pixels(page)).reduce((sum, c) => sum.map((v, i) => v + c[i]! / 4096), [0, 0, 0]);
 
 test('a still view gets better and then stops: nothing is drawn while nothing changes', async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -92,6 +96,36 @@ test('a sky that does not load is not missed: the light is there all the same', 
   const painted = await look();
   painted.forEach((v, i) => expect(Math.abs(v - whole[i]!), `whole ${whole.map(Math.round).join()} painted ${painted.map(Math.round).join()}`).toBeLessThan(14));
   expect(errors).toEqual([]);
+});
+
+test('a lamp lights the wall beside it in its own Hue colour', async ({ page }, info) => {
+  const hue = ([r, g, b]: readonly number[]) => {
+    const hi = Math.max(r!, g!, b!), d = hi - Math.min(r!, g!, b!) || 1;
+    return 60 * (hi === r ? ((g! - b!) / d + 6) % 6 : hi === g ? (b! - r!) / d + 2 : (r! - g!) / d + 4);
+  };
+  await openDemo(page);
+  await page.evaluate(() => { window.__lumenStore!.setTimeOfDay('night'); window.__lumen!.house!.walk('living'); });
+  await settled(page, 1200, 60_000);
+  // The corner with the floor lamp, over his shoulder.
+  await page.evaluate(() => {
+    const p = window.__lumenStore!.get().layout.rooms.find((r) => r.id === 'living')!.polygon;
+    window.__lumen!.house!.placeForTests!([Math.min(...p.map((q) => q[0])) + 2.4, Math.min(...p.map((q) => q[1])) + 2.4], Math.PI / 4, -0.05);
+  });
+  for (const [name, x, y] of [['red', 0.68, 0.31], ['green', 0.2, 0.68], ['blue', 0.155, 0.06], ['purple', 0.25, 0.1]] as const) {
+    // Only the lamps that can show it are lit.
+    await page.evaluate((xy) => {
+      const lights = Object.fromEntries(window.__lumenStore!.get().home!.lights.map((l) => [l.id, l.supports.color ? { on: true, brightness: 60, xy } : { on: false }]));
+      window.__lumenStore!.applySceneObject({ id: 'one', name: 'One colour', builtIn: false, swatch: '#ffffff', default: { on: false }, lights });
+    }, { x, y });
+    await page.waitForTimeout(1500);
+    await settled(page, 1200, 60_000);
+    // The middle one of all the lit places' hues: the walls and the ceiling, not the dark television or the floor.
+    const lit = (await pixels(page)).filter((c) => Math.max(...c) > 80 && Math.min(...c) < 0.6 * Math.max(...c)).map(hue).sort((a, b) => a - b);
+    expect(lit.length, `${name}: lit places`).toBeGreaterThan(400);
+    const wall = lit[lit.length >> 1]!, swatch = hue(xyToRgb({ x, y }));
+    expect(Math.abs(((wall - swatch + 540) % 360) - 180), `${name}: the wall's hue ${wall.toFixed(0)}, its swatch's ${swatch.toFixed(0)}`).toBeLessThan(12);
+    if (name === 'blue') await page.screenshot({ path: `${SHOTS}/light-blue-${info.project.name}.png`, animations: 'disabled' });
+  }
 });
 
 test('a graphics card that loses everything comes back with the same picture', async ({ page }) => {

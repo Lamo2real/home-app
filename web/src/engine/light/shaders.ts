@@ -182,11 +182,21 @@ const AIR = /* glsl */ `
 `;
 
 /**
- * The tone curve: AgX with a little more contrast and colour, so a white wall is never burnt out and a lamp keeps its true
- * Hue colour however bright it is. An exposure below zero asks for the curve of the tour's look (ACES) instead: no other
- * shader is needed for it.
+ * The tone curve: AgX with a little more contrast and colour, so a white wall is never burnt out. By itself it turns bright
+ * blue toward sky blue and bright green toward yellow, so the light's own hue is put back (`ltHue`: the middle one of the
+ * three lies between the others as it does in the light): a lamp keeps its true Hue colour however bright it is. An
+ * exposure below zero asks for the curve of the tour's look (ACES) instead: no other shader is needed for it.
  */
 const CURVE = /* glsl */ `
+// How much of the light's own hue stays: all of it, but for what is a finished picture already (still.ts sets it apart).
+float ltKeep = 1.0;
+vec3 ltHue( vec3 light, vec3 seen ) {
+  light = pow( max( light, 0.0 ), vec3( 1.0 / 2.2 ) );
+  seen = pow( seen, vec3( 1.0 / 2.2 ) );
+  float lo = min( light.r, min( light.g, light.b ) ), hi = max( light.r, max( light.g, light.b ) );
+  float l = min( seen.r, min( seen.g, seen.b ) ), h = max( seen.r, max( seen.g, seen.b ) );
+  return pow( mix( seen, l + ( light - lo ) / max( hi - lo, 1e-4 ) * ( h - l ), ltKeep ), vec3( 2.2 ) );
+}
 vec3 CustomToneMapping( vec3 color ) {
   if ( toneMappingExposure < 0.0 ) return ACESFilmicToneMapping( - color );
   const mat3 AgXInsetMatrix = mat3(
@@ -200,6 +210,7 @@ vec3 CustomToneMapping( vec3 color ) {
   const float AgxMinEv = - 12.47393;
   const float AgxMaxEv = 4.026069;
   color *= toneMappingExposure;
+  vec3 light = color;
   color = LINEAR_SRGB_TO_LINEAR_REC2020 * color;
   color = AgXInsetMatrix * color;
   color = max( color, 1e-10 );
@@ -211,7 +222,7 @@ vec3 CustomToneMapping( vec3 color ) {
   color = AgXOutsetMatrix * color;
   color = pow( max( vec3( 0.0 ), color ), vec3( 2.2 ) );
   color = LINEAR_REC2020_TO_LINEAR_SRGB * color;
-  return clamp( color, 0.0, 1.0 );
+  return ltHue( light, clamp( color, 0.0, 1.0 ) );
 }`;
 
 /**
