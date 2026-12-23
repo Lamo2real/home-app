@@ -138,6 +138,12 @@ window. A room with light of its own hardly gets any of it, and it has no side i
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
 
+Standing in a room by day, its windows are what lights it: bright near the glass, about half as bright across the room. The
+still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
+them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
+and curtains let the day through (`LT_SHEER`). The sun's patch is never so bright that the tiles under it are gone
+(`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
+
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),

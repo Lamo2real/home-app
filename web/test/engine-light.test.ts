@@ -11,7 +11,7 @@ import {
 } from '../src/engine/light/moods';
 import { PACE, Pace, smallScreen, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
-import { lightRooms, roomShapes } from '../src/engine/light/rooms';
+import { lightRooms, windowKey, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
@@ -240,6 +240,19 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(Math.max(...others)).toBeGreaterThan(0);
     expect(round[at]![2]).toBeGreaterThan(8 * Math.max(...others));
     expect(lt.ltLampRoom.value[0]).toBe(home.at(0, 0) + 1);
+  });
+
+  it('the sun’s patch lights the room it falls in, only through a window that faces the sun, and a room of white tiles most', () => {
+    const rooms = roomShapes(layout), dark = new THREE.Color(0, 0, 0), light = new THREE.Color(1, 1, 1), bath = rooms.list.findIndex((r) => r.ids.includes('bath'));
+    expect(rooms.list.filter((r) => r.tiled).map((r) => r.ids)).toEqual([['bath']]);
+    const inward = rooms.list[bath]!.windows[0]!.normal, sun = (side: number) => ({ to: inward.clone().multiplyScalar(-side).setY(1).normalize(), light });
+    const lit = (side: number) => lum(lightRooms(rooms, [], [], dark, dark, sun(side)).own[bath]!);
+    expect(lit(1)).toBeGreaterThan(0.1);
+    expect(lit(-1)).toBeLessThan(lit(1) / 4);
+    const { own, round } = lightRooms(rooms, [], [], light, dark), back = (i: number) => (lum(round[i]!) * rooms.list[i]!.area) / lum(own[i]!);
+    expect(back(bath)).toBeGreaterThan(2 * back(bath ? 0 : 1));
+    // By day the windows are what lights a room; at night they only let the street's glow in.
+    expect(windowKey(1)).toBeGreaterThan(3 * windowKey(0));
   });
 
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
