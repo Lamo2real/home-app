@@ -440,18 +440,25 @@ export async function createHouse(
   /** Nothing moves by itself: a still picture may be made. */
   const atRest = () => !poseTween && !cameraTween && !fadeTween && !tweens.size && !anchorsDirty && (!tourRun || (showsHome(tourRun) && tourRun.settled));
 
+  /** What came while the first picture was being built (the photo of the ground): its shaders, built alongside. */
+  let late: Promise<unknown> | null = null;
+  /** Has the shaders of all that shows built in the background. */
+  function firstShaders() {
+    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
+    const aside = scene.children.filter((o) => !o.visible);
+    for (const o of aside) scene.remove(o);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
+    for (const o of aside) scene.add(o);
+    return built;
+  }
+
   /**
    * The first picture's shaders, built in the background and then drawn with once, one after another (light/warm.ts); then it
    * is drawn. The page stays quick meanwhile, and nothing half done shows.
    */
   function buildFirst() {
     hold = 'building';
-    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
-    const aside = scene.children.filter((o) => !o.visible);
-    for (const o of aside) scene.remove(o);
-    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
-    for (const o of aside) scene.add(o);
-    void built.then(() => light.warmer.all(() => {
+    void firstShaders().then(() => late).then(() => light.warmer.all(() => {
       // Cut a little: what only the cut shows is drawn with too.
       if (building && fade === 1) light.surfaces.slice(0.97);
       const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
@@ -2976,6 +2983,7 @@ export async function createHouse(
       groundPhoto = photo;
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
       light.dress(photo, model.layout.site?.northDeg ?? 0);
+      if (hold === 'building') late = firstShaders();
       fitFar();
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));

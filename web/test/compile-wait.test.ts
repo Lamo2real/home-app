@@ -66,4 +66,28 @@ describe('building the shaders ahead of the fly-in', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(compileAndWait(r, new THREE.Scene(), new THREE.PerspectiveCamera(), () => true)).resolves.toBe(false);
   });
+
+  it('builds what a plane cuts apart from the rest, each right after something cut as often was drawn', async () => {
+    vi.stubGlobal('WebGL2RenderingContext', class {});
+    const cut = new THREE.MeshBasicMaterial({ clippingPlanes: [new THREE.Plane()] }), whole = new THREE.MeshBasicMaterial(), scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(undefined, whole), new THREE.Mesh(undefined, cut), new THREE.Mesh(undefined, whole));
+    const canvas = new THREE.WebGLRenderTarget(2, 2);
+    let planes = -1, target: THREE.WebGLRenderTarget | null = canvas;
+    const built: [THREE.Material, number][] = [];
+    const renderer = {
+      getRenderTarget: () => target,
+      setRenderTarget: (t: THREE.WebGLRenderTarget | null) => { target = t; },
+      // Never on what shows: the canvas would be empty until the next picture.
+      render: (o: THREE.Object3D) => { expect(target).not.toBe(canvas); planes = ((o as THREE.Mesh).material as THREE.Material).clippingPlanes?.length ?? 0; },
+      compile: (o: THREE.Object3D, _c: THREE.Camera, lit?: THREE.Scene) => {
+        expect(lit).toBe(scene);
+        expect(target).toBe(canvas);
+        o.traverse((x) => built.push([(x as THREE.Mesh).material as THREE.Material, planes]));
+      },
+    };
+    await expect(compileAndWait(renderer, scene, new THREE.PerspectiveCamera(), () => true)).resolves.toBe(true);
+    expect(built).toEqual([[whole, 0], [whole, 0], [cut, 1]]);
+    expect(target).toBe(canvas);
+    vi.unstubAllGlobals();
+  });
 });

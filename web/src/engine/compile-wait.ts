@@ -12,8 +12,9 @@ type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined 
 export type Compiler = {
   compile(scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> | void;
   properties?: Props;
-  autoClear?: boolean;
   render?(scene: THREE.Object3D, camera: THREE.Camera): void;
+  getRenderTarget?(): THREE.WebGLRenderTarget | null;
+  setRenderTarget?(target: THREE.WebGLRenderTarget | null): void;
 };
 
 /** How often the materials are asked whether their shaders are ready, ms. */
@@ -27,6 +28,8 @@ const nothing = new THREE.Mesh(
   new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, depthWrite: false, depthTest: false }),
 );
 nothing.frustumCulled = false;
+/** Where it is drawn: never on the canvas, which would show empty until the next picture. */
+const nowhere = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 
 /**
  * three's compile() builds every shader for as many cutting planes as the last thing drawn had, whatever its own material says: what
@@ -43,17 +46,19 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
   });
   // (No stand-in renderer: it has nothing to count.)
   if (!renderer.render || typeof WebGL2RenderingContext === 'undefined' || (groups.size < 2 && !groups.get(1))) return new Set(renderer.compile(scene, camera, lit) ?? []);
-  const all = new Set<THREE.Material>(), clear = renderer.autoClear;
+  const all = new Set<THREE.Material>(), target = renderer.getRenderTarget!();
   try {
     for (const { planes, things } of groups.values()) {
       nothing.material.clippingPlanes = planes;
-      renderer.autoClear = false;
+      renderer.setRenderTarget!(nowhere);
       renderer.render(nothing, camera);
+      // (What it is built for counts too: the canvas, or a picture of light.)
+      renderer.setRenderTarget!(target);
       const only = { traverse: (f: (o: THREE.Object3D) => void) => things.forEach(f), traverseVisible: () => {} } as unknown as THREE.Object3D;
       for (const m of renderer.compile(only, camera, lit ?? (scene as THREE.Scene)) ?? []) all.add(m);
     }
   } finally {
-    renderer.autoClear = clear;
+    renderer.setRenderTarget!(target);
     nothing.material.clippingPlanes = null;
   }
   return all;

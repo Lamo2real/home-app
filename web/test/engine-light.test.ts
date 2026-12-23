@@ -8,7 +8,7 @@ import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut'
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
-import { PACE, Pace, softwareDrawn } from '../src/engine/light/pace';
+import { PACE, Pace, smallScreen, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
@@ -147,6 +147,22 @@ describe('the skies (docs/LIVE-SUN.md "The skies")', () => {
     expect(view.dome.material.uniforms.tSky!.value).toBe(real);
     view.dispose();
   });
+
+  it('with a graphics card, a photograph is asked for only once a picture is on the screen', async () => {
+    let corner = true;
+    const card = { setRenderTarget: () => {}, getContext: () => null, getScissorTest: () => corner } as unknown as THREE.WebGLRenderer;
+    const load = vi.fn(() => Promise.resolve(paintedSky('night'))), scene = new THREE.Scene(), view = new SkyView(card, scene, false, () => {}, load);
+    const drawn = async () => { (view.dome.onAfterRender as () => void)(); await new Promise((r) => setTimeout(r, 5)); };
+    view.set(MOODS.night, new THREE.Vector3(0, 1, 0));
+    // The shaders are built for a map of the light that is still to be made.
+    expect(scene.environment?.mapping).toBe(THREE.CubeUVReflectionMapping);
+    await drawn();
+    expect(load, 'drawn into a corner only').not.toHaveBeenCalled();
+    corner = false;
+    await drawn(); await drawn();
+    expect(load).toHaveBeenCalledTimes(1);
+    view.dispose();
+  });
 });
 
 describe('the cut (docs/LIVE-SUN.md "The fly-in")', () => {
@@ -244,6 +260,16 @@ describe('a slow device (docs/LIVE-SUN.md "A slow device")', () => {
     const to = vi.fn(), pace = new Pace(to);
     for (let i = 0; i < 30; i++) { pace.frame(1000 + i * 5000); pace.rest(); }
     expect(to).not.toHaveBeenCalled();
+  });
+
+  it('knows a phone by its shorter side, whichever way it is held', () => {
+    const on = (width: number, height: number) => { vi.stubGlobal('screen', { width, height }); return smallScreen(); };
+    expect(on(402, 874)).toBe(true);
+    expect(on(874, 402)).toBe(true);
+    expect(on(820, 1180)).toBe(false);
+    expect(on(1512, 982)).toBe(false);
+    expect(on(0, 0)).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('knows a browser without a graphics card', () => {
