@@ -663,6 +663,8 @@ export async function createHouse(
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
     if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
+    // On a slow device what moves is drawn with fewer points; the picture that stays has all of them.
+    if (still && !light.aside && light.pace.still(!more && atRest())) { resizeDue = true; if (!more) { light.pace.rest(); requestRender(); return; } }
     if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
     if (still && !asked && !light.aside && active && atRest() && !prewarming) {
@@ -1159,7 +1161,7 @@ export async function createHouse(
       const compiled = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && gen === prewarmGen);
       applyFade(fade);
       prewarming = true;
-      void compiled.then((ready) => (ready && gen === prewarmGen ? prewarmFlight() : undefined)).then(() => {
+      void compiled.then((ready) => (ready && gen === prewarmGen ? prewarmFlight() : undefined)).catch((e: unknown) => console.warn('Lumen: could not prepare the fly-in', e)).then(() => {
         if (gen !== prewarmGen || disposed) return;
         prewarming = false;
         if (light.still) requestRender();
@@ -3428,10 +3430,10 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading(); },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making; },
     get light() {
       const { still, pace } = light;
-      return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
+      return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
     },
     get groundGrid() {
       return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };

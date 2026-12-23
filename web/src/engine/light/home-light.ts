@@ -169,7 +169,7 @@ export class HomeLight {
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer,
-    }, this.stillCount(), () => this.pace.worst()) : null;
+    }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
     this.leave = joinEngine({ requestRender: () => h.requestRender(), streetLamps: (at) => { this.surfaces.setLamps(at); if (begun) h.requestRender(); } });
@@ -197,7 +197,7 @@ export class HomeLight {
   }
 
   /** The picture's points and the shadow map's side for how fast this device is. The tour keeps all of them. */
-  pixelRatio(full: number) { return this.aside ? full : Math.max(Math.min(full, 1), full * this.level.points); }
+  pixelRatio(full: number) { return this.aside ? full : Math.max(Math.min(full, 1), full * this.pace.points); }
   shadowSize(full: number) { return this.aside ? full : full * this.level.shadow; }
 
   // ---------- the sky ----------
