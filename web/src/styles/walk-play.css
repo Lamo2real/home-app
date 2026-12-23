@@ -24,7 +24,7 @@
 /* Walk settings: its button under the "?", its card where a tapped window's card is. */
 .chip.walk-set { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + 2 * (var(--tap) + 8px)); z-index: 6; }
 .walk-settings {
-  position: absolute; right: var(--gutter); z-index: 12; bottom: calc(12px + 60px + 20px + var(--safe-b));
+  position: absolute; right: var(--gutter); z-index: 12; bottom: calc(var(--above-scenes) + 8px);
   width: min(340px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-m);
   animation: walk-aim-in 0.24s var(--ease-glide) backwards;
 }
@@ -47,7 +47,7 @@
 
 /* The hand, by the right thumb, over the button that changes eyes: only while there is a lamp to switch. */
 .chip.walk-hand {
-  position: absolute; z-index: 11; right: max(var(--gutter-p), env(safe-area-inset-right)); bottom: calc(12px + 60px + 20px + var(--tap) + 14px + var(--safe-b));
+  position: absolute; z-index: 11; right: max(var(--gutter-p), env(safe-area-inset-right)); bottom: calc(var(--above-scenes) + 8px + var(--tap) + 14px);
   width: 64px; height: 64px; min-width: 64px; padding: 0; border-radius: 50%; display: grid; place-items: center;
 }
 .walk-hand[data-on='false'] svg { color: var(--lamp); }
@@ -58,7 +58,7 @@
 }
 @media (max-width: 479px) {
   .chip.walk-set { right: var(--gutter-p); }
-  .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + 60px + 20px + 120px + 12px + var(--safe-b)); }
+  .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(var(--above-scenes) + 8px + 120px + 12px); }
 }
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
@@ -68,7 +68,7 @@
   /* The lamp's name over the dot, not on your back; the hint is there while it shows. */
   .walk-aim-live:not(:has(~ .walk-hint)) .walk-aim { top: calc(var(--below-bar) + 8px); left: calc(50% - 24px); transform: none; max-width: min(320px, calc(50vw - 110px - env(safe-area-inset-right))); }
   /* The hand beside the button that changes eyes: over it is the "?". */
-  .chip.walk-hand { bottom: calc(12px + 60px + 12px + var(--safe-b)); right: calc(max(var(--gutter-p), env(safe-area-inset-right)) + 150px); }
+  .chip.walk-hand { bottom: calc(var(--above-scenes) + 8px); right: calc(max(var(--gutter-p), env(safe-area-inset-right)) + 150px); }
   /* Below the bar on the smallest phone too. */
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }

@@ -231,6 +231,7 @@ export class WalkOpen {
         c.layers.mask = m.layers.mask;
         c.onBeforeRender = m.onBeforeRender;
         c.userData = { ...m.userData };
+        if (Object.hasOwn(m, 'raycast')) c.raycast = m.raycast; // what hangs on a wall still lets a click through to it
         m.parent!.add(c);
         this.addPart(i, c);
         return c;

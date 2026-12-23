@@ -56,6 +56,10 @@ describe('walls', () => {
     expect(cuts.some((c) => c.to === 4)).toBe(true);
     expect(cuts.some((c) => c.from === 4)).toBe(true);
     expect(cuts.every((c) => c.to <= 4 || c.from >= 4)).toBe(true);
+    // A cut piece of what hangs on the wall lets a click through to the wall, as the whole one does.
+    const hangs = shown(model, 4).filter(({ m }) => m.userData.dressing);
+    expect(hangs.length).toBeGreaterThan(1);
+    for (const { m } of hangs) expect(Object.hasOwn(m, 'raycast')).toBe(true);
     for (let i = 0; i < 40; i++) open.tick(BATH, 1000 + i * 16, false);
     open.undress();
     expect(looks(model.root)).toEqual(before);
