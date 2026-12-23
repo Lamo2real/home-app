@@ -5,7 +5,7 @@
  * Plan metres as in lib/walk.ts, with y up: at yaw 0 you look along -z, and yaw turns to the left. Everything follows
  * from the time that went by, never from the number of frames, so 20 or 120 frames a second walk the same way.
  */
-import type { Fixture, HomeLayout } from '../../../shared/contract';
+import type { Fixture, Furniture, HomeLayout } from '../../../shared/contract';
 import { chandelierRadius, furnitureParts, resolveFixture } from './catalog';
 import { distance, DOOR_DEFAULTS, WALL_DEFAULTS, wallLength, WINDOW_DEFAULTS, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
@@ -229,13 +229,11 @@ const POLE = { top: 1.3, r: 0.018 } as const;
 
 export function cameraWorld(layout: HomeLayout): CameraWorld {
   const solid: Block[] = [], shut = doorsOut(layout);
-  let top = 0;
   for (const w of layout.walls) {
     const len = [...w.a, ...w.b].every(finite) ? wallLength(w) : 0;
     if (len <= 1e-3) continue;
     const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : WALL_DEFAULTS.thickness) / 2;
     const y1 = finite(w.height) && w.height > 0 ? w.height : WALL_DEFAULTS.height;
-    top = Math.max(top, y1);
     const ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
     const piece = (from: number, to: number, y0: number) => {
       if (to - from <= 1e-3 || y1 - y0 <= 1e-3) return;
@@ -252,22 +250,29 @@ export function cameraWorld(layout: HomeLayout): CameraWorld {
     }
     piece(from, len + r, 0);
   }
-  for (const f of layout.furniture) {
-    const [x, y, z] = f.position ?? [];
-    if (!finite(x) || !finite(z)) continue;
-    const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a), base = finite(y) ? y : 0;
-    for (const p of furnitureParts(f)) {
-      if (![p.hw, p.hd, p.y1].every(finite)) continue;
-      solid.push({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin, y0: base + p.y0, y1: base + p.y1 });
-    }
-  }
+  for (const f of layout.furniture) solid.push(...furnitureBlocks(f));
   for (const f of layout.fixtures) solid.push(...lampBlocks(f));
-  // No walls, or walls lower than you: no ceiling, the camera looks over them.
-  return { solid, top: top > WALK.eye + THIRD.margin ? top : Infinity };
+  return { solid, top: ceilingOver(layout) };
+}
+
+/** How high the ceiling is for the camera, m. No walls, or walls lower than you: no ceiling, the camera looks over them. */
+export function ceilingOver(layout: HomeLayout): number {
+  let top = 0;
+  for (const w of layout.walls) if ([...w.a, ...w.b].every(finite) && wallLength(w) > 1e-3) top = Math.max(top, finite(w.height) && w.height > 0 ? w.height : WALL_DEFAULTS.height);
+  return top > WALK.eye + THIRD.margin ? top : Infinity;
+}
+
+/** A piece of furniture as it is drawn, in blocks. */
+export function furnitureBlocks(f: Furniture): Block[] {
+  const [x, y, z] = f.position ?? [];
+  if (!finite(x) || !finite(z)) return [];
+  const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a), base = finite(y) ? y : 0;
+  return furnitureParts(f).filter((p) => [p.hw, p.hd, p.y1].every(finite))
+    .map((p) => ({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin, y0: base + p.y0, y1: base + p.y1 }));
 }
 
 /** The parts of a lamp that would hide you or stand in the picture: its shade, a floor lamp's pole, or a chandelier. Nothing for the small ones up at the ceiling. */
-function lampBlocks(f: Fixture): Block[] {
+export function lampBlocks(f: Fixture): Block[] {
   const [x, y, z] = f.position ?? [];
   if (![x, y, z].every(finite)) return [];
   const { shade, arms, rotation } = resolveFixture(f);
@@ -286,9 +291,9 @@ function lampBlocks(f: Fixture): Block[] {
   }
 }
 
-type Span = readonly [from: number, to: number];
+export type Span = readonly [from: number, to: number];
 /** When something at `p`, going `u` a metre of the way, is within `h` of the middle: the part of `s`, or null. */
-function within(p: number, u: number, h: number, s: Span): Span | null {
+export function within(p: number, u: number, h: number, s: Span): Span | null {
   if (Math.abs(u) < 1e-9) return Math.abs(p) < h ? s : null;
   const a = Math.sign(u) * h, from = Math.max(s[0], (-a - p) / u), to = Math.min(s[1], (a - p) / u);
   return from < to ? [from, to] : null;

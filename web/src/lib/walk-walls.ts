@@ -1,0 +1,372 @@
+/**
+ * What opens for the camera behind you (docs/WALK.md "Walls open for the camera"): it stays about 2.2 m behind you, also
+ * in a small room, and the walls, furniture and lamps that would hide you from it fade away. Pure, so vitest covers it;
+ * engine/walk-open.ts fades what this names.
+ *
+ * Inner walls hold the camera up no longer. An outer wall lets it 1 m out and no further: `openWorld` is what is left in
+ * its way, and lib/third-person.ts moves it there with the same rules as before.
+ */
+import type { HomeLayout } from '../../../shared/contract';
+import { distance, DOOR_DEFAULTS, pointInPolygon, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
+import { readItem, writeItem } from './storage';
+import { ceilingOver, furnitureBlocks, lampBlocks, THIRD, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
+import { doorsOut, walledIn } from './walk';
+
+/** Whether walls open for the camera behind you, or stop it. */
+export type WalkWalls = 'open' | 'solid';
+
+const WALLS_KEY = 'lumen.walkWalls';
+/** The one chosen on this device; they open until someone chooses. */
+export const readWalkWalls = (): WalkWalls => (readItem(WALLS_KEY) === 'solid' ? 'solid' : 'open');
+export const rememberWalkWalls = (w: WalkWalls) => writeItem(WALLS_KEY, w);
+
+export const OPEN = {
+  /** The camera may be this far past the inner side of an outer wall, m. */
+  outside: 1,
+  /** A wall starts to open when the camera has this far to go before it is through it, m, or this long, s: it is gone by then. */
+  lead: 0.3,
+  soon: 0.15,
+  /** Further inside your room than this, m, or standing still in it this long, s, you see all of it: every wall the camera has passed opens, not only one that hides you. */
+  inside: 0.5,
+  still: 0.35,
+  /** It shuts again this long after it was last in the way, s: so it never flickers. Coming and going take `fade`, s. */
+  hold: 0.5,
+  fade: 0.2,
+  /** Furniture nearer to the camera than this is in the way, m; a lamp a little nearer; and a wall it all but touches. */
+  near: 0.6,
+  lamp: 0.55,
+  wall: 0.14,
+  /** Lower than this it hides nothing, m: a rug. */
+  low: 0.15,
+} as const;
+
+/** Where you are looked for: your head, chest and hips, and both shoulders: m to the side, m up. */
+export const BODY = [[0, 1.65], [0, 1.2], [0, 0.8], [0.24, 1.35], [-0.24, 1.35]] as const;
+/** On these heights a thing between the camera and you hides you, m. */
+const SEEN_AT = [1, 1.4, 1.7] as const;
+/** The dot in the middle looks past you: it must be free this much further than you are, m. */
+const DOT_ON = 1.5;
+/** A wall's end within this of another wall meets it, m, on top of half their thickness. */
+const MEET = 0.1;
+/** What hangs on a wall or stands right against it: no further from it than this, m; hanging from this high up, or at least this tall. */
+const ON_WALL = { gap: 0.15, hung: 0.3, tall: 1.2 } as const;
+/** You look at a thing's back when it is at least this far round from alongside its wall (the sine). */
+const FROM_BEHIND = 0.4;
+/** The limits outside an outer wall are laid in pieces this long, m, left out where there is home; this thick; and they go this far round a corner. */
+const CELL = 0.25;
+const LIMIT = 0.05;
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
+const less = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
+
+/**
+ * A stretch of wall: from one wall that meets it to the next, on whichever side. This is what opens in one piece. `a`: the
+ * wall's own end, `u` along it, `n` across it (to its side 0; side 1 is the other one), `r` half its thickness.
+ */
+export type Stretch = {
+  wall: number; from: number; to: number;
+  a: Point; u: Point; n: Point; r: number; top: number;
+  /** The rooms along it, on side 0 and side 1. */
+  rooms: readonly [readonly string[], readonly string[]];
+  /** What there is of it: an open door is nothing, a window and a shut door are. */
+  solid: Block[];
+};
+
+/** A wall as you see it standing in a room: from corner to corner, over several stretches when walls only meet it at the back, and on over a wall that carries on where it ends. */
+export type Face = {
+  a: Point; u: Point; /** Towards the room. */ n: Point; r: number; from: number; to: number;
+  stretches: number[]; rooms: ReadonlySet<string>;
+};
+
+/** A piece of furniture or a lamp. */
+export type Thing = {
+  kind: 'furniture' | 'fixture'; id: string; blocks: Block[];
+  /** Its middle and its corners, seen from above. */
+  at: Point[];
+  /** The stretches it hangs on, and those it stands against (tall ones only); and the things it stands on, a lamp on a desk. */
+  hangs: number[]; against: number[]; on: number[];
+  /** It lies flat on the floor: it is never in the way. */
+  flat: boolean;
+};
+
+/** All that can open in a home. `faces[i]` of `faceOf`: the face each side of each stretch is part of. */
+export type OpenPlan = { stretches: Stretch[]; faces: Face[]; faceOf: [number, number][]; things: Thing[]; rooms: { id: string; polygon: Point[] }[]; top: number };
+
+const at = (s: { a: Point; u: Point; n: Point }, along: number, across: number): Point =>
+  [s.a[0] + s.u[0] * along + s.n[0] * across, s.a[1] + s.u[1] * along + s.n[1] * across];
+
+/** Whether the straight way from `p` to `q` meets a block, taken `more` metres bigger all round. */
+export function meets(b: Block, p: Vec3, q: Vec3, more = 0): boolean {
+  const dx = p[0] - b.c[0], dz = p[2] - b.c[1], ex = q[0] - p[0], ez = q[2] - p[2];
+  let s: Span | null = within(p[1] - (b.y0 + b.y1) / 2, q[1] - p[1], (b.y1 - b.y0) / 2 + more, [0, 1]);
+  s &&= within(dx * b.cos - dz * b.sin, ex * b.cos - ez * b.sin, b.hw + more, s);
+  return !!s && !!within(dx * b.sin + dz * b.cos, ex * b.sin + ez * b.cos, b.hd + more, s);
+}
+
+/** How far a point is from a block, m: 0 inside it. */
+export function gapTo(b: Block, p: Vec3): number {
+  const dx = p[0] - b.c[0], dz = p[2] - b.c[1];
+  return Math.hypot(
+    Math.max(0, Math.abs(dx * b.cos - dz * b.sin) - b.hw), Math.max(0, Math.abs(dx * b.sin + dz * b.cos) - b.hd),
+    Math.max(0, b.y0 - p[1], p[1] - b.y1),
+  );
+}
+
+type Line = { wall: number; a: Point; b: Point; u: Point; n: Point; len: number; r: number; top: number };
+
+/** Where other walls meet this one: how far along it, and on which sides (0: `n`'s). */
+function meetings(w: Line, lines: readonly Line[]): { t: number; sides: (0 | 1)[] }[] {
+  return lines.flatMap((v) => {
+    if (v === w || Math.abs(dot(w.u, v.n)) < 0.2) return []; // the same way: it carries on, or runs beside it
+    const reach = w.r + v.r + MEET, d0 = dot(less(v.a, w.a), w.n), d1 = dot(less(v.b, w.a), w.n);
+    const k = d0 / (d0 - d1), t = dot(less(v.a, w.a), w.u) + dot(less(v.b, v.a), w.u) * k;
+    if (t < -reach || t > w.len + reach || k * v.len < -reach || k * v.len > v.len + reach) return [];
+    return [{ t, sides: ([0, 1] as const).filter((side) => (side ? -Math.min(d0, d1) : Math.max(d0, d1)) > reach) }];
+  });
+}
+
+/** The rooms along a stretch, on one side: looked for just in front of it. */
+function roomsBeside(s: Omit<Stretch, 'rooms' | 'solid'>, side: 1 | -1, rooms: OpenPlan['rooms']): string[] {
+  const found = new Set<string>(), n = Math.max(2, Math.ceil((s.to - s.from) / 0.3));
+  for (let i = 0; i < n; i++) for (const d of [s.r + 0.1, s.r + 0.35]) {
+    const p = at(s, s.from + ((s.to - s.from) * (i + 0.5)) / n, side * d);
+    const room = rooms.find((r) => pointInPolygon(p, r.polygon));
+    if (room) { found.add(room.id); break; }
+  }
+  return [...found];
+}
+
+const plans = new WeakMap<HomeLayout, OpenPlan>();
+
+/** Everything in a home that can open for the camera. Worked out once for each layout. */
+export function openPlan(layout: HomeLayout): OpenPlan {
+  const known = plans.get(layout);
+  if (known) return known;
+  const rooms = layout.rooms.map((r) => ({ id: r.id, polygon: (r.polygon ?? []).filter((p) => finite(p?.[0]) && finite(p?.[1])) })).filter((r) => r.polygon.length >= 3);
+  const lines: Line[] = layout.walls.flatMap((w, wall) => {
+    if (![...(w.a ?? []), ...(w.b ?? [])].every(finite) || wallLength(w) <= 1e-3) return [];
+    const len = wallLength(w), u: Point = [(w.b[0] - w.a[0]) / len, (w.b[1] - w.a[1]) / len];
+    const r = (finite(w.thickness) && w.thickness > 0 ? w.thickness : WALL_DEFAULTS.thickness) / 2;
+    return [{ wall, a: w.a, b: w.b, u, n: [-u[1], u[0]] as Point, len, r, top: finite(w.height) && w.height > 0 ? w.height : WALL_DEFAULTS.height }];
+  });
+  const shut = doorsOut(layout), stretches: Stretch[] = [];
+  /** Sides that are one wall for whoever stands in front of them. */
+  const joined: [number, 0 | 1, number, 0 | 1][] = [], corners = new Map<Line, ReturnType<typeof meetings>>();
+  for (const w of lines) {
+    const met = meetings(w, lines).sort((p, q) => p.t - q.t);
+    corners.set(w, met);
+    const cuts = met.filter((m) => m.t > w.r + 0.05 && m.t < w.len - w.r - 0.05 && m.sides.length).map((m) => m.t).filter((t, i, all) => !i || t - all[i - 1]! > 0.03);
+    const ends = [-w.r, ...cuts, w.len + w.r], open = layout.walls[w.wall]!.openings ?? [];
+    for (let i = 0; i + 1 < ends.length; i++) {
+      const s = { wall: w.wall, from: ends[i]!, to: ends[i + 1]!, a: w.a, u: w.u, n: w.n, r: w.r, top: w.top }, solid: Block[] = [];
+      const piece = (from: number, to: number, y0: number, y1: number) => {
+        const f = Math.max(from, s.from), t = Math.min(to, s.to);
+        if (t - f > 1e-3 && y1 - y0 > 1e-3) solid.push({ c: at(s, (f + t) / 2, 0), hw: (t - f) / 2, hd: w.r, cos: w.u[0], sin: -w.u[1], y0, y1 });
+      };
+      let from: number = s.from;
+      for (const o of open.filter((o) => o.kind === 'door' && !shut.has(o) && finite(o.at) && finite(o.width) && o.width > 0).sort((p, q) => p.at - q.at)) {
+        piece(from, o.at - o.width / 2, 0, w.top);
+        piece(o.at - o.width / 2, o.at + o.width / 2, o.head ?? DOOR_DEFAULTS.head, w.top);
+        from = Math.max(from, o.at + o.width / 2);
+      }
+      piece(from, s.to, 0, w.top);
+      const k = stretches.push({ ...s, rooms: [roomsBeside(s, 1, rooms), roomsBeside(s, -1, rooms)], solid }) - 1;
+      // The next stretch of this wall is the same wall on a side where nothing meets it.
+      if (i) for (const side of [0, 1] as const) if (!met.some((m) => Math.abs(m.t - s.from) < 0.05 && m.sides.includes(side))) joined.push([k - 1, side, k, side]);
+    }
+  }
+  // Where a wall ends and another carries on the same way, it is one wall too, on a side where nothing meets the two there.
+  const ends = lines.map((w) => { const own = stretches.map((s, i) => ({ s, i })).filter(({ s }) => s.wall === w.wall); return [own[0]!.i, own[own.length - 1]!.i] as const; });
+  lines.forEach((w, i) => lines.slice(i + 1).forEach((v, j) => {
+    if (Math.abs(dot(w.u, v.n)) > 0.05) return;
+    for (const p of [0, 1] as const) for (const q of [0, 1] as const) {
+      const here = p ? w.b : w.a, there = q ? v.b : v.a, same = dot(w.u, v.u) > 0;
+      if (distance(here, there) > w.r + v.r + 0.05 || same === (p === q)) continue; // one on top of the other
+      for (const side of [0, 1] as const) {
+        const other = (same ? side : 1 - side) as 0 | 1;
+        const stops = corners.get(w)!.some((m) => Math.abs(m.t - (p ? w.len : 0)) < w.r + v.r + MEET && m.sides.includes(side));
+        if (!stops) joined.push([ends[i]![p], side, ends[i + 1 + j]![q], other]);
+      }
+    }
+  }));
+  // Each side of each stretch in the face it is part of.
+  const group = stretches.flatMap((_, i) => [2 * i, 2 * i + 1]), root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
+  for (const [i, s, j, t] of joined) group[root(2 * i + s)] = root(2 * j + t);
+  const faces: Face[] = [], index = new Map<number, number>();
+  const faceOf = stretches.map((s, i) => ([0, 1] as const).map((side) => {
+    const g = root(2 * i + side);
+    let k = index.get(g);
+    if (k === undefined) {
+      index.set(g, k = faces.length);
+      faces.push({ a: s.a, u: s.u, n: side ? [-s.n[0], -s.n[1]] : s.n, r: s.r, from: Infinity, to: -Infinity, stretches: [], rooms: new Set() });
+    }
+    const f = faces[k]!;
+    for (const t of [s.from, s.to]) { const along = dot(less(at(s, t, 0), f.a), f.u); f.from = Math.min(f.from, along); f.to = Math.max(f.to, along); }
+    f.r = Math.max(f.r, s.r);
+    f.stretches.push(i);
+    for (const id of s.rooms[side]) (f.rooms as Set<string>).add(id);
+    return k;
+  }) as [number, number]);
+
+  const things: Thing[] = [];
+  const add = (kind: Thing['kind'], id: string, blocks: Block[], middle: Point, stands: boolean) => {
+    const near = (b: Block, s: Stretch) => {
+      const cs = corner(b), across = cs.map((p) => Math.abs(dot(less(p, s.a), s.n)) - s.r), along = cs.map((p) => dot(less(p, s.a), s.u));
+      return Math.min(...across) <= ON_WALL.gap && Math.max(...along) > s.from && Math.min(...along) < s.to;
+    };
+    const on = (which: (b: Block) => boolean) => stretches.flatMap((s, i) => blocks.some((b) => which(b) && near(b, s)) ? [i] : []);
+    const foot = Math.min(...blocks.map((b) => b.y0)), hung = !stands && foot > ON_WALL.hung;
+    things.push({
+      kind, id, blocks, at: [middle, ...blocks.flatMap(corner)],
+      hangs: hung ? on(() => true) : [], against: hung ? [] : on((b) => b.y1 > ON_WALL.tall),
+      on: hung || foot < OPEN.low ? [] : things.flatMap((t, i) => t.blocks.some((b) => Math.abs(b.y1 - foot) < 0.08 && gapTo(b, [middle[0], foot, middle[1]]) < 0.08) ? [i] : []),
+      flat: kind === 'furniture' && blocks.every((b) => b.y1 < OPEN.low),
+    });
+  };
+  for (const f of layout.furniture) { const b = furnitureBlocks(f); if (b.length) add('furniture', f.id, b, b[0]!.c, false); }
+  for (const f of layout.fixtures) {
+    const [x, y, z] = f.position ?? [];
+    if (!finite(x) || !finite(y) || !finite(z)) continue;
+    const b = lampBlocks(f);
+    // A small one at the ceiling or on a wall: a little block of its own.
+    add('fixture', f.id, b.length ? b : [{ c: [x, z], hw: 0.08, hd: 0.08, cos: 1, sin: 0, y0: y - 0.05, y1: y + 0.05 }], [x, z], f.kind === 'table_lamp' || f.kind === 'floor_lamp');
+  }
+  const plan: OpenPlan = { stretches, faces, faceOf, things, rooms, top: ceilingOver(layout) };
+  plans.set(layout, plan);
+  return plan;
+}
+
+const corner = (b: Block): Point[] => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) =>
+  [b.c[0] + i! * b.hw * b.cos + j! * b.hd * b.sin, b.c[1] - i! * b.hw * b.sin + j! * b.hd * b.cos]);
+
+/** What still stops the camera when walls open: `OPEN.outside` past an outer wall, and the ceiling. */
+export function openWorld(layout: HomeLayout): CameraWorld {
+  const { stretches, rooms, top } = openPlan(layout), far = OPEN.outside + THIRD.margin, solid: Block[] = [];
+  const isHome = (p: Point) => rooms.some((r) => pointInPolygon(p, r.polygon)) || walledIn(layout.walls, p);
+  /** In front of an outer wall and within reach of it: there the camera may be. */
+  const allowed = (p: Point) => stretches.some((s) => ([0, 1] as const).some((side) => {
+    if (s.rooms[side].length) return false;
+    const d = less(p, s.a), along = dot(d, s.u), out = dot(d, s.n) * (side ? -1 : 1) + s.r;
+    return along > s.from && along < s.to && out > 0 && out < far - 0.01;
+  }));
+  for (const s of stretches) for (const side of [0, 1] as const) {
+    if (s.rooms[side].length) continue;
+    const sign = side ? -1 : 1, from = s.from - far, to = s.to + far, n = Math.ceil((to - from) / CELL), long = (to - from) / n;
+    let start = NaN;
+    for (let i = 0; i <= n; i++) {
+      const p = i < n ? at(s, from + long * (i + 0.5), sign * (far - s.r)) : null;
+      const free = !p || isHome(p) || allowed(p);
+      if (!free && Number.isNaN(start)) start = from + long * i;
+      if (free && !Number.isNaN(start)) {
+        const end = from + long * i;
+        solid.push({ c: at(s, (start + end) / 2, sign * (far - s.r + LIMIT)), hw: (end - start) / 2, hd: LIMIT, cos: s.u[0], sin: -s.u[1], y0: 0, y1: finite(top) ? top : WALL_DEFAULTS.height });
+        start = NaN;
+      }
+    }
+  }
+  return { solid, top };
+}
+
+/** Where you and the camera are: `room` is the one you are in, `on` the camera a moment later (OPEN.soon), `still` how long you have stood still, s. */
+export type Sight = { me: Point; room: string | null; cam: Vec3; on: Vec3; yaw: number; pitch: number; arm: number; still: number };
+
+/** Something that opens: 1 as ever, 0 gone; and how long ago it was last in the way, s. */
+export type Fade = { shown: number; rest: number };
+export type OpenState = { faces: Fade[]; stretches: Fade[]; things: Fade[] };
+const shutNow = (): Fade => ({ shown: 1, rest: Infinity });
+export const allShut = (p: OpenPlan): OpenState => ({ faces: p.faces.map(shutNow), stretches: p.stretches.map(shutNow), things: p.things.map(shutNow) });
+
+/** The camera's distance from a face, m: 0 on it, less on its way through the wall and beyond. */
+const past = (f: Face, p: Point) => dot(less(p, f.a), f.n) - f.r;
+
+/** Something at `p` stands between the camera and this open wall: seen through it, it would hide the room. */
+function between(f: Face, cam: Point, p: Point): boolean {
+  const c = past(f, cam), d = past(f, p);
+  if (d > -0.01 || d <= c) return false; // in your room, or behind the camera
+  const k = c / (c - d), t = dot(less([cam[0] + (p[0] - cam[0]) * k, cam[1] + (p[1] - cam[1]) * k], f.a), f.u);
+  return t > f.from && t < f.to;
+}
+
+/** The faces that are in the way now: they hide you or the dot, the camera is all but in them, or they shut out a room you are well inside of. */
+export function wallsInTheWay({ stretches, faces, faceOf, rooms }: OpenPlan, s: Sight): Set<number> {
+  const out = new Set<number>();
+  const c = Math.cos(s.pitch), back: Vec3 = [Math.sin(s.yaw) * c, -Math.sin(s.pitch), Math.cos(s.yaw) * c];
+  const cams = [s.cam, s.on].map((p): Vec3 => [p[0] + back[0] * OPEN.lead, p[1] + back[1] * OPEN.lead, p[2] + back[2] * OPEN.lead]);
+  const far = s.arm + DOT_ON, ahead: Vec3 = [s.cam[0] - back[0] * far, s.cam[1] - back[1] * far, s.cam[2] - back[2] * far];
+  const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
+  const body = BODY.map(([x, y]): Vec3 => [s.me[0] + cos * x, y, s.me[1] - sin * x]);
+  stretches.forEach((w, i) => {
+    const mine = dot(less(s.me, w.a), w.n), its = dot(less([s.cam[0], s.cam[2]], w.a), w.n);
+    // Seen from above, is it anywhere near the way from the camera to you?
+    if (mine * its > 0 && Math.min(Math.abs(mine), Math.abs(its)) > w.r + OPEN.lead + 1) return;
+    /** The dot looks past you: a wall behind you is in its way, not the one you both look at. */
+    const over = mine * its < 0;
+    const hides = w.solid.some((b) => gapTo(b, s.cam) < OPEN.wall || cams.some((p) => (over && meets(b, p, ahead)) || body.some((q) => gapTo(b, q) > 0 && meets(b, p, q))));
+    // The side that opens is the one the camera is not on.
+    if (hides) out.add(faceOf[i]![(Math.abs(its) > w.r ? its < 0 : mine > 0) ? 0 : 1]);
+  });
+  const home = rooms.find((r) => r.id === s.room);
+  if (!home || pointInPolygon([s.cam[0], s.cam[2]], home.polygon)) return out;
+  faces.forEach((f, i) => {
+    if (f.rooms.has(s.room!) && past(f, [s.cam[0], s.cam[2]]) <= 0.02 && past(f, s.me) > (s.still >= OPEN.still ? 0 : OPEN.inside)) out.add(i);
+  });
+  return out;
+}
+
+/**
+ * What is open `dt` seconds on. What is in the way goes in OPEN.fade, and comes back when it has not been for OPEN.hold.
+ * With an open wall goes all that stands between it and the camera. `instant` (Reduce Motion, walking in): there at once.
+ * True while something still changes, or will: then there is more to draw.
+ */
+export function moveOpen(plan: OpenPlan, state: OpenState, s: Sight | null, dt: number, instant = false): boolean {
+  const { stretches, faces, things } = plan;
+  let more = false;
+  /** `since`: how long ago it was in the way, s (0: it is now; Infinity: it was not that we know of). */
+  const go = (f: Fade, since: number) => {
+    f.rest = Math.min(since, f.rest + dt);
+    const open = f.rest < OPEN.hold, to = open ? 0 : 1;
+    f.shown = instant ? to : to ? Math.min(1, f.shown + dt / OPEN.fade) : Math.max(0, f.shown - dt / OPEN.fade);
+    if (!open && f.shown === 1) f.rest = Infinity; // shut, and at rest
+    if (f.shown !== to || (open && since > 0)) more = true;
+    return open;
+  };
+  const cam: Point | null = s && [s.cam[0], s.cam[2]], needed = s ? wallsInTheWay(plan, s) : null;
+  const gone = new Map<number, number>(), away = new Map<number, number>(), nil = Infinity;
+  const sooner = (m: Map<number, number>, i: number, since: number) => { if (since < (m.get(i) ?? nil)) m.set(i, since); };
+  /** The open walls the camera has passed, or is about to. */
+  const open = faces.flatMap((f, i) => (go(state.faces[i]!, needed?.has(i) ? 0 : nil) && cam && past(f, cam) <= OPEN.lead ? [{ f, since: state.faces[i]!.rest }] : []));
+  for (const { f, since } of open) for (const i of f.stretches) sooner(gone, i, since);
+  const through = cam ? open.filter(({ f }) => past(f, cam) < 0) : [];
+  if (cam) for (const { f, since } of through) stretches.forEach((w, i) => {
+    if (since >= (gone.get(i) ?? nil)) return;
+    for (let k = 0; k < 7; k++) if (between(f, cam, at(w, w.from + ((w.to - w.from) * (k + 0.5)) / 7, 0))) { sooner(gone, i, since); return; }
+  });
+  stretches.forEach((_, i) => go(state.stretches[i]!, gone.get(i) ?? nil));
+  if (s && cam) things.forEach((t, i) => {
+    if (t.flat) return;
+    const lamp = t.kind === 'fixture';
+    if (t.blocks.some((b) => gapTo(b, s.cam) < (lamp ? OPEN.lamp : OPEN.near) || SEEN_AT.some((y) => meets(b, s.cam, [s.me[0], y, s.me[1]], 0.04)))) { away.set(i, 0); return; }
+    for (const k of t.hangs) sooner(away, i, gone.get(k) ?? nil);
+    for (const k of t.on) sooner(away, i, away.get(k) ?? nil);
+    for (const { f, since } of through) if (t.at.some((p) => between(f, cam, p))) sooner(away, i, since);
+    for (const k of t.against) if (gone.has(k) && seenFromBehind(stretches[k]!, cam, s.me, t.at[0]!)) sooner(away, i, gone.get(k)!);
+  });
+  things.forEach((_, i) => go(state.things[i]!, away.get(i) ?? nil));
+  return more;
+}
+
+/** A tall thing against a wall that has gone: from the camera's side you look at its back. */
+function seenFromBehind(w: Stretch, cam: Point, me: Point, p: Point): boolean {
+  const side = Math.sign(dot(less(me, w.a), w.n)) || 1, d = less(p, cam), far = Math.hypot(...d) || 1;
+  return dot(less(cam, w.a), w.n) * side < w.r && dot(less(p, w.a), w.n) * side > 0 && (dot(d, w.n) * side) / far > FROM_BEHIND;
+}
+
+/** Tests: what of a home still hides you from the camera, standing like this with these things open. */
+export function stillHides(plan: OpenPlan, state: OpenState, me: Point, cam: Vec3): string[] {
+  const body = BODY.slice(0, 3).map(([, y]): Vec3 => [me[0], y, me[1]]), hides = (b: Block) => body.some((p) => meets(b, cam, p));
+  return [
+    ...plan.stretches.flatMap((s, i) => (state.stretches[i]!.shown > 0 && s.solid.some(hides) ? [`wall ${s.wall}`] : [])),
+    ...plan.things.flatMap((t, i) => (state.things[i]!.shown > 0 && t.blocks.some(hides) ? [t.id] : [])),
+  ];
+}

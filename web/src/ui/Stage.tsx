@@ -4,6 +4,7 @@ import { createHouse, type Anchor, type House, type Quality, type View } from '.
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
+import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots } from '../lib/hotspots';
@@ -122,7 +123,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera() })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls() })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;

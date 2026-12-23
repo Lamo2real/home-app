@@ -15,6 +15,7 @@ import {
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
 import { clampPitch, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
+import { openWorld, type WalkWalls } from '../lib/walk-walls';
 import { makeAvatar, type Avatar } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
@@ -61,6 +62,8 @@ export class WalkRig {
   readonly root = new THREE.Group();
   /** The figure moved, came or went in the sun in the last tick: the home's shadow has to be drawn again. */
   castsNew = false;
+  /** Whether walls open for the camera (lib/walk-walls.ts) or stop it. Set before you walk in, or followed by `setLayout`. */
+  walls: WalkWalls = 'solid';
   private sunny = false;
   private layout: HomeLayout | null = null;
   private home: CameraWorld = { solid: [], top: Infinity };
@@ -100,10 +103,13 @@ export class WalkRig {
   /** How far up or down you look when you walk in. */
   get startPitch(): number { return this.eyes === 'third' ? THIRD.pitch : OWN_PITCH; }
 
+  /** What stops the camera in this home. */
+  private worldOf(layout: HomeLayout): CameraWorld { return this.walls === 'open' ? openWorld(layout) : cameraWorld(layout); }
+
   /** How far behind you the camera gets, m, standing in this home and facing a way; nothing through your own eyes. */
   behind(layout: HomeLayout, world: WalkWorld, aspect: number): (pos: Point, yaw: number) => number {
     if (this.eyes === 'first') return () => 0;
-    const home = cameraWorld(layout);
+    const home = this.worldOf(layout);
     return (pos, yaw) => moveRig(home, world, ownEyes(pos, yaw), pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt: 0, instant: true }).arm;
   }
 
@@ -112,7 +118,7 @@ export class WalkRig {
     const there = this.on && pos[0] === this.fig.pos[0] && pos[1] === this.fig.pos[1];
     this.on = true;
     this.layout = layout;
-    this.home = cameraWorld(layout);
+    this.home = this.worldOf(layout);
     this.fig = standAt(pos, yaw);
     this.look = [yaw, pitch];
     this.hold = null;
@@ -128,7 +134,7 @@ export class WalkRig {
   /** The plan changed while you walk, and this is where you stand now. Far from where you stood it is a cut: what is in between may be a wall. */
   setLayout(layout: HomeLayout, pos: Point) {
     this.layout = layout;
-    this.home = cameraWorld(layout);
+    this.home = this.worldOf(layout);
     this.cut ||= distance(pos, this.fig.pos) > CUT_FROM;
     this.fig = { ...this.fig, pos };
   }

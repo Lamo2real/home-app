@@ -1,0 +1,191 @@
+/** Walls, furniture and lamps fading for the camera behind you (docs/WALK.md "Walls open for the camera"): the drawn home, with no renderer. */
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import { buildShutDoors, M, SHADOW_LAYER } from '../src/engine/build';
+import { LayoutView } from '../src/engine/layout-view';
+import { cutPiece, WalkOpen } from '../src/engine/walk-open';
+import { cameraAt, moveRig, ownEyes, THIRD } from '../src/lib/third-person';
+import { walkRoomAt, walkWorld } from '../src/lib/walk';
+import { openWorld, type Sight } from '../src/lib/walk-walls';
+
+beforeAll(() => {
+  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: '' };
+  HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+});
+
+const layout = demo as unknown as HomeLayout;
+/** You here, looking that way, for a while already. */
+function sight(me: [number, number], yaw: number): Sight {
+  const ground = walkWorld(layout), rig = moveRig(openWorld(layout), ground, ownEyes(me, yaw), me, yaw, THIRD.pitch, { camera: 'third', aspect: 1.5, dt: 0, instant: true });
+  const cam = cameraAt(rig, yaw, THIRD.pitch);
+  return { me, room: walkRoomAt(ground, me), cam, on: cam, yaw, pitch: THIRD.pitch, arm: rig.arm, still: 1 };
+}
+const BATH = sight([2.8, 2.6], Math.PI), BEDROOM = sight([-3.9, 1.3], 3.5), BY_THE_BED = sight([-4.4, 2.5], -Math.PI / 2), LAMP = sight([-1.9, 0.05], Math.PI / 2);
+
+function dressed() {
+  const model = new LayoutView(layout, 16), doors = buildShutDoors(layout), open = new WalkOpen();
+  model.root.updateMatrixWorld(true);
+  open.warm = true;
+  open.dress(layout, { walls: model.walls, doors, objectFor: (r) => model.objectFor(r) });
+  let now = 1000;
+  /** Frames of 16 ms for this long; whether there is more to draw. */
+  const run = (s: Sight | null, ms: number, instant = false) => { let more = true; for (let t = 0; t < ms; t += 16) more = open.tick(s, now += 16, instant); return more; };
+  return { model, doors, open, run };
+}
+const meshes = (o: THREE.Object3D) => { const all: THREE.Mesh[] = []; o.traverse((m) => { if ((m as THREE.Mesh).isMesh) all.push(m as THREE.Mesh); }); return all; };
+/** A wall's drawn meshes that show, with where along it they are. */
+function shown(model: LayoutView, index: number) {
+  const wall = model.walls!.children.find((w) => w.userData.index === index)!;
+  return meshes(wall).filter((m) => m.visible).map((m) => {
+    const b = new THREE.Box3().setFromBufferAttribute(m.geometry.getAttribute('position') as THREE.BufferAttribute);
+    return { m, from: +(m.position.x + b.min.x).toFixed(2), to: +(m.position.x + b.max.x).toFixed(2) };
+  });
+}
+/** What a drawn home looks like: every mesh, whether it shows, what it is made of and its layers. */
+const looks = (o: THREE.Object3D) => meshes(o).map((m) => [m.uuid, m.visible, (m.material as THREE.Material).uuid, m.layers.mask]);
+
+describe('walls', () => {
+  it('are cut where another wall meets them, only while you walk: all is as it was afterwards', () => {
+    const model = new LayoutView(layout, 16), before = looks(model.root), open = new WalkOpen();
+    open.warm = true;
+    open.dress(layout, { walls: model.walls, doors: null, objectFor: (r) => model.objectFor(r) });
+    // Wall 4 runs along the bedroom and the office; the wall between those two meets it 4 m along.
+    const cuts = shown(model, 4).filter(({ m }) => m.userData.wallPiece);
+    expect(cuts.some((c) => c.to === 4)).toBe(true);
+    expect(cuts.some((c) => c.from === 4)).toBe(true);
+    expect(cuts.every((c) => c.to <= 4 || c.from >= 4)).toBe(true);
+    for (let i = 0; i < 40; i++) open.tick(BATH, 1000 + i * 16, false);
+    open.undress();
+    expect(looks(model.root)).toEqual(before);
+  });
+  it('fade grain by grain and are gone, with lintel, cap and frame, from corner to corner; the wall next to it stays', () => {
+    const { model, run } = dressed();
+    expect(run(BATH, 100)).toBe(true);
+    // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it.
+    const half = shown(model, 5).filter((p) => p.from >= 1.2).map((p) => p.m.material as THREE.MeshStandardMaterial);
+    expect(half.length).toBeGreaterThan(3);
+    for (const m of half) { expect(m.alphaHash).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); expect(m.transparent).toBe(false); }
+    expect(run(BATH, 150)).toBe(false);
+    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    const rest = shown(model, 5);
+    expect(rest.length).toBeGreaterThan(0);
+    for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.plaster, M.wallCap]).toContain(m.material); }
+  });
+  it('keep the sun out while they are gone: their shadow-only twins are untouched', () => {
+    const { model, run } = dressed(), before = looks(model.wallShadows!);
+    run(BATH, 400);
+    expect(looks(model.wallShadows!)).toEqual(before);
+    expect(meshes(model.wallShadows!).every((m) => m.castShadow && m.layers.mask === 1 << SHADOW_LAYER)).toBe(true);
+  });
+  it('take their glass along at once: a photo of the view would hang in the air', () => {
+    const { model, run } = dressed(), glass = () => shown(model, 3).filter(({ m }) => m.material === M.glass).length;
+    expect(glass()).toBe(2);
+    run(BY_THE_BED, 32); // the camera is out through the bedroom's outer wall
+    expect(glass()).toBe(1);
+    run(null, 900);
+    expect(glass()).toBe(2);
+  });
+  it('take a shut front door along', () => {
+    const { doors, run } = dressed(), all = meshes(doors);
+    expect(all.every((m) => m.visible)).toBe(true);
+    run(sight([4.6, 1.2], Math.PI / 2), 400); // in the hall, the camera out past the wall with the front door
+    expect(all.every((m) => !m.visible)).toBe(true);
+    run(null, 900);
+    expect(all.every((m) => m.visible)).toBe(true);
+  });
+});
+
+describe('furniture and lamps', () => {
+  it('a piece in the way goes, and still throws its shadow', () => {
+    const { model, run } = dressed(), wardrobe = meshes(model.objectFor({ kind: 'furniture', id: 'bedroom-wardrobe' })!), was = wardrobe.map((m) => m.material);
+    run(BEDROOM, 400);
+    for (const m of wardrobe) { expect(m.visible).toBe(true); expect(m.material).toBe(M.shadowOnly); }
+    expect(wardrobe.some((m) => m.castShadow)).toBe(true);
+    run(null, 900);
+    expect(wardrobe.map((m) => m.material)).toEqual(was);
+  });
+  it("a lamp's body goes, never its light nor its pool on the floor", () => {
+    const { model, run } = dressed(), v = model.fixtures.get('f-living-reading')!;
+    v.light!.intensity = 3;
+    v.pool.visible = true;
+    run(LAMP, 400);
+    const body = meshes(v.group).filter((m) => m.userData.glow === undefined);
+    expect(body.length).toBeGreaterThan(2);
+    expect(body.every((m) => m.material === M.shadowOnly)).toBe(true);
+    expect(v.light!.intensity).toBe(3);
+    expect([v.light!.visible, v.pool.visible, v.pool.layers.mask, v.group.visible]).toEqual([true, true, 1, true]);
+  });
+  it('switched while it fades it shows its new light', () => {
+    const { model, run } = dressed(), v = model.fixtures.get('f-living-reading')!, glow = v.emitters[0]!;
+    run(LAMP, 60);
+    glow.emissive.set('#ff0000'); glow.emissiveIntensity = 2;
+    run(LAMP, 20);
+    const worn = meshes(v.group).map((m) => m.material as THREE.MeshStandardMaterial).find((m) => m.emissive && m.emissiveIntensity === 2)!;
+    expect(worn).not.toBe(glow);
+    expect(worn.emissive.getHexString()).toBe('ff0000');
+  });
+  it('what hangs on a wall that has gone takes its glow along', () => {
+    const { model, run } = dressed(), v = model.fixtures.get('f-living-tv')!;
+    run(sight([-4.2, -0.4], -Math.PI / 2), 400); // the camera is out behind the TV
+    expect([v.pool, ...v.glows].every((g) => g.layers.mask === 0)).toBe(true);
+    run(null, 900);
+    expect([v.pool, ...v.glows].every((g) => g.layers.mask === 1)).toBe(true);
+  });
+});
+
+describe('the whole of it', () => {
+  it('says what is open, so nothing you see through can be aimed at', () => {
+    const { model, open, run } = dressed();
+    run(BATH, 400);
+    const gone = meshes(model.walls!.children.find((w) => w.userData.index === 5)!).filter((m) => !m.visible && open.isOpen(m));
+    expect(gone.length).toBeGreaterThan(3);
+    expect(open.isOpen(meshes(model.objectFor({ kind: 'furniture', id: 'bath-toilet' })!)[0]!)).toBe(true);
+    expect(open.isOpen(meshes(model.objectFor({ kind: 'furniture', id: 'bath-tub' })!)[0]!)).toBe(false);
+    expect(open.isOpen(null)).toBe(false);
+  });
+  it('before its look has been drawn once nothing fades: it goes and comes at once', () => {
+    const { model, open, run } = dressed();
+    open.warm = false;
+    run(BATH, 16);
+    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    expect(shown(model, 5).every(({ m }) => !(m.material as THREE.Material).alphaHash)).toBe(true);
+  });
+  it('the plan changing under your feet leaves open what is open', () => {
+    const { model, doors, open, run } = dressed();
+    run(BATH, 400);
+    open.undress();
+    open.dress(layout, { walls: model.walls, doors, objectFor: (r) => model.objectFor(r) }, true);
+    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    expect(run(BATH, 16)).toBe(false);
+  });
+  it('is shut again after the walk, with nothing more to draw', () => {
+    const { open, run } = dressed();
+    run(BATH, 400);
+    expect(open.shut).toBe(false);
+    expect(run(null, 900)).toBe(false);
+    expect(open.shut).toBe(true);
+    expect(open.open).toEqual({ walls: [], things: [] });
+  });
+});
+
+describe('cutPiece', () => {
+  it('cuts a box shut at the corner, and the picture on it stays where it was', () => {
+    const box = new THREE.BoxGeometry(4, 2.5, 0.2), g = cutPiece(box, new THREE.Matrix4(), -1, 0.5);
+    const pos = g.getAttribute('position'), uv = g.getAttribute('uv'), n = g.getAttribute('normal');
+    let front = 0, ends = 0;
+    for (let i = 0; i < pos.count; i++) {
+      expect(pos.getX(i)).toBeGreaterThanOrEqual(-1); expect(pos.getX(i)).toBeLessThanOrEqual(0.5);
+      if (n.getZ(i) > 0.9) { front++; expect(uv.getX(i)).toBeCloseTo((pos.getX(i) + 2) / 4, 5); } // left to right over the whole 4 m
+      if (Math.abs(n.getX(i)) > 0.9) ends++;
+    }
+    expect(front).toBe(6);
+    expect(ends).toBe(12); // both cut ends are shut
+  });
+  it('works in the frame of the wall, whatever its own', () => {
+    const into = new THREE.Matrix4().makeTranslation(3, 0, 0), g = cutPiece(new THREE.BoxGeometry(2, 1, 1), into, -Infinity, 3.25);
+    g.computeBoundingBox();
+    expect([g.boundingBox!.min.x, g.boundingBox!.max.x]).toEqual([-1, 0.25]);
+  });
+});

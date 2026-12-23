@@ -68,7 +68,7 @@ const BEHIND = 1;
 const LIVED_IN = new Set<LayoutRoom['archetype']>(['living_room', 'kitchen', 'dining', 'bedroom', 'kids_bedroom', 'office']);
 
 /** Whether there are walls all round a place: whichever way you go from it, straight on, one stops you. Corners that don't quite meet are shut. */
-function walledIn(walls: readonly Wall[], p: Point): boolean {
+export function walledIn(walls: readonly Wall[], p: Point): boolean {
   for (let i = 0; i < 24; i++) {
     const dx = Math.cos((i * Math.PI) / 12 + 0.1), dz = Math.sin((i * Math.PI) / 12 + 0.1);
     if (!walls.some((w) => {
