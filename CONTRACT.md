@@ -965,4 +965,5 @@ Rules:
 - The caller checks a spec that came from outside first (`cleanHouse`); the engine builds what it is given. A spec that is
   not the picked building (30 % bigger or smaller, or 40 m away) is left out, and the house is worked out from the outline.
 - A real home's spec is private: it is fetched at run time and never committed.
-- The pictures of the materials load after the first view. Still 0 frames when nothing moves.
+- The pictures of the materials are fetched once the 3D view is there and go into the graphics card one a frame: they
+  never hold the first view or a flight up. Still 0 frames when nothing moves.

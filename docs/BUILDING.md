@@ -69,8 +69,8 @@ when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a
   22 ms.
 - **The first flight out, when Lumen opened on *Just my home*:** the house has never been drawn, so its shaders are built
   when it is asked for (`readyHouse`). The camera leaves at once; the house comes in as soon as it can be drawn (about a
-  third of a second), and on a slow device your home stays in view until then. That first time two frames take about
-  150 ms; after it every flight is even.
+  third of a second), and on a slow device your home stays in view until then. That first time two or three frames take
+  0.1 to 0.2 s; after it every flight is even. The same when the light changed while you were inside (day to night).
 - A drag during the flight stops the camera there (as every flight does); the fade still finishes.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
@@ -233,8 +233,8 @@ and the low quality path); the house's own colours go on top. The shader (`mater
 cannot: slow patches and rain marks over metres, dirt splashed up from the pavement, hollows that see less sky. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
 1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
-the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>` WebP from Lumen's own site, so the security header stays as it is, and
-the service worker does not fetch them ahead.
+the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>`
+WebP from Lumen's own site, so the security header stays as it is, and the service worker does not fetch them ahead.
 
 All are free to use without conditions (CC0). Credits (also in `web/public/assets/facade/credits.txt`):
 

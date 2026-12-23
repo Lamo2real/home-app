@@ -210,6 +210,28 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
+  it('the light changed while you were inside: the next flight out waits for the house in that light; in a flight it stays', async () => {
+    const h = await house(layout, 'building');
+    const outside = renders.at(-1)!.scene.getObjectByName('building')!;
+    h.goInside();
+    for (let i = 0; i < 5; i++) frame();
+    h.setTimeOfDay('sunset');
+    frame();
+    expect(outside.visible).toBe(true);
+    settle();
+    h.setTimeOfDay('afternoon');
+    settle();
+    built = false;
+    h.showBuilding();
+    for (let i = 0; i < 10; i++) frame();
+    expect(outside.visible).toBe(false);
+    built = true;
+    await wait(40);
+    frame();
+    expect(outside.visible).toBe(true);
+    h.dispose();
+  });
+
   it('a slow graphics card: landed outside, your home stays in view until the house is there', async () => {
     const h = await house(layout, 'home');
     const scene = renders.at(-1)!.scene, outside = scene.getObjectByName('building')!;

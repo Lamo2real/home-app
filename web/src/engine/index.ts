@@ -623,6 +623,7 @@ export async function createHouse(
     // The building's windows glow from dusk (lamps count for more) to night.
     glow = Math.min(1, Math.max(0, (s.lampGain - 0.6) / 0.4)) * 0.9;
     building?.setGlow(glow);
+    houseReady &&= houseShows();
     if (frames > 0) schedulePrewarm();
     requestRender();
   }
@@ -761,8 +762,13 @@ export async function createHouse(
   let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null } | null = null;
   let houseSpec: HouseSpec | null = opts.house ?? null;
   let shadowCut: number | null = null;
-  /** The house has been drawn, or may be: its shaders are there. Opened inside the home, it has not (readyHouse). */
+  /**
+   * The house may be drawn: its shaders are there. They are not when Lumen opened inside the home, nor when the light
+   * changed while you were inside (readyHouse).
+   */
   let houseReady = false;
+  /** The house shows, or a flight is on its way to or from it. */
+  const houseShows = () => view === 'building' || !!fadeTween;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
   let fadeTween: { from: number; to: number; t0: number; flight?: boolean } | null = null;
@@ -980,7 +986,7 @@ export async function createHouse(
       setView('home');
       if (framed && out) jumpTo(homeView());
     }
-    houseReady = view === 'building';
+    houseReady = houseShows();
     applyFade(tourRun ? 0 : view === 'building' && !fadeTween ? 1 : fade);
     anchorsDirty = true;
     if (frames > 0) schedulePrewarm();
@@ -1023,9 +1029,10 @@ export async function createHouse(
   }
 
   /**
-   * Opened inside the home, the house round it has never been drawn. Its shaders are built when it is first asked for,
-   * as the flight will need them (see-through, cut open, whole), while the camera is already on its way; the house comes
-   * in once they are there. Built on the frames that need them, they would stop the flight for a second or two.
+   * Opened inside the home, the house round it has never been drawn, or not in this light. Its shaders are built when it
+   * is asked for, as the flight will need them (see-through, cut open, whole), while the camera is already on its way;
+   * the house comes in once they are there (at once when they were built before). Built on the frames that need them,
+   * they would stop the flight for a second or two.
    */
   function readyHouse() {
     if (houseReady || !building) return;
