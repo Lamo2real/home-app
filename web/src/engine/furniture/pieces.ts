@@ -384,9 +384,11 @@ function bookshelf(k: Kit, w: number, h: number, d: number, rnd: () => number, d
   k.box(M.woodDark, w - board, h - plinth, 0.008, 0, plinth, -d / 2 + 0.006, 0);
   k.box(M.woodDark, w - board * 2, plinth, 0.012, 0, 0, d / 2 - 0.03, 0);
   const deep = Math.min(d * 0.7, 0.22);
+  // A shelf typed in as big as a house has its lower shelves full, not a hundred thousand books.
+  let left = 1500;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x0 = -w / 2 + board + inner * c + 0.006, x1 = x0 + inner - board - 0.012, y = plinth + step * r + board, room = step - board;
-    if (x1 - x0 < 0.1 || room < 0.08) continue;
+    if (x1 - x0 < 0.1 || room < 0.08 || left <= 0) continue;
     const zBook = d / 2 - 0.02 - deep / 2 - 0.012 - rnd() * 0.01;
     let x = x0;
     // The lowest shelf holds boxes; one shelf in five ends in a lying stack with something on it.
@@ -401,7 +403,7 @@ function bookshelf(k: Kit, w: number, h: number, d: number, rnd: () => number, d
       const bw = 0.016 + rnd() * rnd() * 0.045, bh = Math.min(room - 0.012, 0.17 + rnd() * 0.12);
       // Series: a few books of one colour in a row.
       if (rnd() > 0.55) tone = Math.floor(rnd() * BOOKS.length);
-      if (x + bw > stop) break;
+      if (x + bw > stop || left-- <= 0) break;
       book(k, bw, bh, deep * (0.82 + rnd() * 0.18), x + bw / 2, y, zBook, BOOKS[tone]!);
       x += bw + 0.0015;
     }

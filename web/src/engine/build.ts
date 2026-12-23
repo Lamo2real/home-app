@@ -574,18 +574,14 @@ function getLineTexture() {
   return lineTexture;
 }
 
-/**
- * A soft additive glow plane (pool on the floor, wash on a wall, halo of a strip). Decoration only. `lies`: on a surface,
- * and always drawn in front of it, so on a rug it never flickers. A strip's halo hangs free: seen almost from its edge
- * that would pull it through what is before it, as a thin bright line across a TV.
- */
-function glowPlane(w: number, h: number, map: THREE.Texture, weight = 1, lies = true) {
+/** A soft additive glow plane (pool on the floor, wash on a wall, halo of a strip). Decoration only. */
+function glowPlane(w: number, h: number, map: THREE.Texture, weight = 1) {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({
       map, color: '#000000', transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, toneMapped: false,
-      polygonOffset: lies, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // on a rug it lies exactly on top of it: always in front, so it never flickers
     }),
   );
   m.renderOrder = 2;
@@ -660,7 +656,9 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
   // itself and no pool; everything else a round pool below.
   let pool: THREE.Mesh;
   if (d.kind === 'strip') {
-    pool = glowPlane(d.length + 0.2, 0.32, getLineTexture(), 1.2, false);
+    pool = glowPlane(d.length + 0.2, 0.32, getLineTexture(), 1.2);
+    // It lies on nothing: brought forward, and seen almost from its edge, it would come through a TV as a thin bright line.
+    (pool.material as THREE.MeshBasicMaterial).polygonOffset = false;
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(d.length / 2, -0.006, 0);
   } else {

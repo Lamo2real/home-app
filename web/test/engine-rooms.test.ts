@@ -78,6 +78,14 @@ describe('real models in the owner’s sizes', () => {
   });
 });
 
+describe('a piece as big as the plan allows', () => {
+  it('a bookshelf of 50 by 50 m is drawn with a bounded number of corners, an ordinary one is full', () => {
+    const corners = (size: [number, number, number]) => meshes(drawPiece(item('bookshelf', size)).obj, false).reduce((n, m) => n + m.geometry.getAttribute('position').count, 0);
+    expect(corners([1.6, 1.9, 0.35])).toBeGreaterThan(4000);
+    expect(corners([50, 50, 0.5])).toBeLessThan(120_000);
+  });
+});
+
 describe('what stands round a piece', () => {
   it('a table with chairs on the plan draws none of its own; alone it does', () => {
     everything();
