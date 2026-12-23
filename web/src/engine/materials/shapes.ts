@@ -114,9 +114,13 @@ type Vec = readonly [number, number, number];
 export class Kit {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private readonly quiet = new Set<THREE.Material>();
+  private details: Kit | null = null;
   /** Shifts the picture from part to part, so two boards never show the same grain. */
   private n = 0;
   constructor(seed = 0) { this.n = seed % 97; }
+
+  /** Legs, doors, handles: meshes of their own, that the tour's outlines leave out as thin (engine/blueprint.ts `isThin`). */
+  get detail(): Kit { return (this.details ??= new Kit(this.n + 31)); }
 
   /** A shape already where it belongs. `colour`: for the materials that take it from their corners. */
   add(mat: THREE.Material, geo: THREE.BufferGeometry, colour?: string): this {
@@ -166,7 +170,7 @@ export class Kit {
     return this;
   }
 
-  get empty() { return this.parts.size === 0; }
+  get empty() { return this.parts.size === 0 && !this.details; }
 
   /** The meshes, one per material, in a group (a new one, or yours). */
   build(into: THREE.Group = new THREE.Group()): THREE.Group {
@@ -182,6 +186,11 @@ export class Kit {
       into.add(m);
     }
     this.parts.clear();
+    if (this.details) {
+      const from = into.children.length;
+      this.details.build(into);
+      for (const m of into.children.slice(from)) m.userData.bpThin = true;
+    }
     return into;
   }
 }

@@ -80,16 +80,15 @@ export type FurniturePart = { x: number; z: number; hw: number; hd: number; y0: 
  * A piece of furniture as it is drawn (engine/build.ts), in boxes: its own size, and what stands out of it (the chairs of a
  * dining table, the cupboard over a counter, a bed's headboard, a desk's screen). A TV hangs round its middle; everything
  * else stands on its position. What you walk into (lib/walk.ts) and what the camera behind you keeps clear of
- * (lib/third-person.ts) is what you see; web/test/furniture-parts.test.ts holds this against the drawing. `others`: the
- * plan's furniture, so a table with chairs of the plan round it has none of its own.
+ * (lib/third-person.ts) is what you see; web/test/furniture-parts.test.ts holds this against the drawing. A table keeps
+ * the room for its chairs free also when chairs of the plan stand there and it draws none of its own (`hasChairs`).
  */
-export function furnitureParts(f: Pick<Furniture, 'kind' | 'size'> & Partial<Furniture>, others: readonly Furniture[] = []): FurniturePart[] {
+export function furnitureParts(f: Pick<Furniture, 'kind' | 'size'>): FurniturePart[] {
   const [w, h, d] = furnitureSize(f).map(Math.abs) as [number, number, number];
   const own: FurniturePart = { x: 0, z: 0, hw: w / 2, hd: d / 2, y0: 0, y1: h };
   switch (f.kind) {
     case 'tv': return [{ ...own, y0: -h / 2, y1: h / 2 }];
     case 'dining_table': {
-      if (hasChairs(f, others)) return [own];
       const chairs = Math.max(2, Math.round(w / 0.6)), hw = w / 2 - w / chairs / 2 + 0.22;
       return [own, ...[-1, 1].map((s) => ({ x: 0, z: s * (d / 2 + 0.22), hw, hd: 0.23, y0: 0, y1: 0.82 }))];
     }

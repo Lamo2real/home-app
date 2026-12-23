@@ -844,8 +844,11 @@ export async function createHouse(
     changed: (rebuild) => {
       if (disposed) return;
       // While a piece is being dragged the drawing stands still: what came in waits for the drop, as an edit does.
-      if (rebuild) { if (dragging) queuedLayout ??= model.layout; else build(model.layout); }
-      schedulePrewarm();
+      if (rebuild) {
+        if (dragging) queuedLayout ??= model.layout;
+        else build(model.layout);
+        schedulePrewarm();
+      }
       requestRender();
     },
   };
@@ -2759,6 +2762,8 @@ export async function createHouse(
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
   };
   const onContextRestored = () => {
+    stopRooms(rooms); // the pictures went with it
+    startRooms(rooms);
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
     requestRender();

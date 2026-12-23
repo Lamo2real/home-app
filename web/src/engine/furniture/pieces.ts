@@ -66,7 +66,8 @@ const jar = (k: Kit, x: number, y: number, z: number, r: number, h: number, colo
   k.turned(M.small, [[0.001, 0], [r, 0], [r, h * 0.82], [r * 0.9, h * 0.86], [r * 0.9, h], [0.001, h]], x, y, z, 16, colour);
 
 /** Four legs. `splay`: how far each foot stands out from under the top. */
-function legs(k: Kit, mat: THREE.Material, w: number, d: number, h: number, inset: number, r: number, splay = 0) {
+function legs(piece: Kit, mat: THREE.Material, w: number, d: number, h: number, inset: number, r: number, splay = 0) {
+  const k = piece.detail;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (w / 2 - inset), z = sz * (d / 2 - inset);
     if (!splay) k.post(mat, r * 0.8, h, x, 0, z, r, 12);
@@ -78,8 +79,8 @@ function legs(k: Kit, mat: THREE.Material, w: number, d: number, h: number, inse
  * Fronts of a row of doors or drawers: each its own thin board, a dark gap round it, a handle. `rows`: heights of the
  * drawers from the top (none: one door).
  */
-function fronts(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, colour: string, how: { wide?: number; rows?: number[]; handle?: 'bar' | 'edge' | 'knob' | 'none'; frame?: boolean } = {}) {
-  const n = Math.max(1, Math.round((x1 - x0) / (how.wide ?? 0.6))), w = (x1 - x0) / n, gap = 0.003, thick = 0.018;
+function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: number, colour: string, how: { wide?: number; rows?: number[]; handle?: 'bar' | 'edge' | 'knob' | 'none'; frame?: boolean } = {}) {
+  const k = piece.detail, n = Math.max(1, Math.round((x1 - x0) / (how.wide ?? 0.6))), w = (x1 - x0) / n, gap = 0.003, thick = 0.018;
   for (let i = 0; i < n; i++) {
     const cx = x0 + w * (i + 0.5);
     const rows = how.rows ?? [1];
@@ -173,7 +174,12 @@ const FURNITURE: Record<string, Make> = {
       else chair(k, 0.44, 0.82, 0.46, x, z, s > 0 ? -1 : 1);
     }
   },
-  chair: (k, w, h, d, a) => (a.atDesk ? deskChair(k, w, h, d) : chair(k, w, h, d)),
+  chair: (k, w, h, d, a, _r, dress) => {
+    if (a.atDesk) { deskChair(k, w, h, d); return; }
+    // Its own legs are four pieces: the tour's outlines leave each out by its size.
+    const legs = new Kit();
+    chair(k, w, h, d, 0, 0, 1, (leg) => { leg(legs); dress.solid.push(...legs.build().children); });
+  },
   tv_console: (k, w, h, d, a, rnd, dress) => {
     const foot = Math.min(0.1, h * 0.25);
     k.box(M.woodLight, w, 0.022, d, 0, h - 0.022, 0, 0.004);
@@ -286,13 +292,13 @@ const FURNITURE: Record<string, Make> = {
   },
 };
 
-function chair(k: Kit, w: number, h: number, d: number, x = 0, z = 0, face = 1) {
-  const top = 0.45, leg = 0.015;
+function chair(k: Kit, w: number, h: number, d: number, x = 0, z = 0, face = 1, leg: (make: (k: Kit) => void) => void = (make) => make(k.detail)) {
+  const top = 0.45, r = 0.015;
   k.box(M.woodDark, w, 0.022, d - 0.02, x, top - 0.022, z + face * 0.01, 0.01, undefined, 2);
   for (const s of [-1, 1]) {
     const px = x + s * (w / 2 - 0.03);
-    k.post(M.woodDark, leg * 0.8, top - 0.02, px, 0, z + face * (d / 2 - 0.035), leg, 10);
-    k.post(M.woodDark, leg * 0.8, h - 0.02, px, 0, z - face * (d / 2 - 0.02), leg * 0.85, 10);
+    leg((q) => q.post(M.woodDark, r * 0.8, top - 0.02, px, 0, z + face * (d / 2 - 0.035), r, 10));
+    leg((q) => q.post(M.woodDark, r * 0.8, h - 0.02, px, 0, z - face * (d / 2 - 0.02), r * 0.85, 10));
   }
   for (const y of [h - 0.09, h - 0.21]) k.box(M.woodDark, w - 0.05, y > h - 0.15 ? 0.09 : 0.05, 0.016, x, y, z - face * (d / 2 - 0.02), 0.006);
 }

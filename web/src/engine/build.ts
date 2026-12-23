@@ -13,8 +13,9 @@ import { pointInPolygon } from '../lib/layout-edit';
 import { doorsOf, doorsOut, OUTSIDE_WALL } from '../lib/walk';
 import type { Around } from './furniture/context';
 import { drawPiece } from './furniture/pieces';
+import { windowFrame } from './furniture/wall-dressing';
 import { M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
-import { block, finite, mesh, paint, rod, roundBox, vertical } from './materials/shapes';
+import { Kit, block, dressing, finite, mesh, paint, rod, roundBox, vertical } from './materials/shapes';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
 export { knownFurnitureKind } from './furniture/pieces';
@@ -102,7 +103,8 @@ export function buildGridHint() {
  * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
  * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
  * full-height shadow-only twins that block the sun instead. A wall is one mesh and its cap another; an outer wall has the
- * rooms' paint towards the rooms and its own towards the street (`rooms` tell which side is which).
+ * rooms' paint towards the rooms and its own towards the street (`rooms` tell which side is which). What else is on it
+ * (skirting, door frames, curtains) hangs in the wall's group: furniture/wall-dressing.ts.
  */
 export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
   const group = new THREE.Group();
@@ -132,7 +134,13 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
     const openings = (w.openings ?? [])
       .filter((o) => finite(o.at) && finite(o.width) && o.width > 0)
       .sort((p, q) => p.at - q.at);
-    const pieces: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    // The wall's own +z side as seen on the plan, and whether that is the street's side or a room's.
+    const zx = -(bz - az) / len, zz = (bx - ax) / len, street = nx * zx + nz * zz > 0 ? 1 : -1;
+    const roomAt = (x: number, side: number) => {
+      const p: [number, number] = [ax + ((bx - ax) / len) * x + zx * side * (t / 2 + 0.1), az + ((bz - az) / len) * x + zz * side * (t / 2 + 0.1)];
+      return rooms.some((r) => r.polygon?.length >= 3 && pointInPolygon(p, r.polygon));
+    };
+    const pieces: { x0: number; x1: number; y0: number; y1: number }[] = [], frames = new Kit(index);
     let cursor = -t / 2;
     for (const o of openings) {
       const x0 = o.at - o.width / 2;
@@ -152,20 +160,12 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
           glass.onBeforeRender = () => { M.glass.stencilRef = stencil; };
           wall.add(glass);
         }
-        const frame = mesh(new THREE.BoxGeometry(o.width, 0.04, t + 0.04), M.woodLight, false);
-        frame.position.set(o.at, sill + 0.02, 0);
-        wall.add(frame);
+        if (head - sill > 0.15 && o.width > 0.2) windowFrame(frames, o, sill, head, roomAt(o.at, -street) ? (-street as 1 | -1) : (street as 1 | -1));
       }
       cursor = Math.max(cursor, x1);
     }
     if (cursor < len + t / 2) pieces.push({ x0: cursor, x1: len + t / 2, y0: 0, y1: h });
 
-    // The wall's own +z side as seen on the plan, and whether that is a room's side.
-    const zx = -(bz - az) / len, zz = (bx - ax) / len, street = nx * zx + nz * zz > 0 ? 1 : -1;
-    const roomAt = (x: number, side: number) => {
-      const p: [number, number] = [ax + ((bx - ax) / len) * x + zx * side * (t / 2 + 0.1), az + ((bz - az) / len) * x + zz * side * (t / 2 + 0.1)];
-      return rooms.some((r) => r.polygon?.length >= 3 && pointInPolygon(p, r.polygon));
-    };
     const solid: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
     for (const p of pieces) {
       const pw = p.x1 - p.x0;
@@ -188,6 +188,12 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
       wall.add(m);
     }
     if (caps.length) wall.add(mesh(joined(caps), M.wallCap, false));
+    // The window frames are in the sun's way too: their bars show in the light on the floor.
+    if (!frames.empty) for (const m of dressing(frames.build()).children.slice()) {
+      m.castShadow = false;
+      m.userData.wallPiece = true;
+      wall.add(m);
+    }
     group.add(wall);
   }
   return group;

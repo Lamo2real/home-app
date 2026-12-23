@@ -10,6 +10,8 @@ import {
 } from './build';
 import { aroundOf } from './furniture/context';
 import { modelsHere } from './furniture/pieces';
+import { drawDressing } from './furniture/wall-dressing';
+import { dressingPlan } from './furniture/wall-plan';
 import { pointInPolygon } from '../lib/layout-edit';
 
 /** Something in the model the owner can pick, drag and highlight. */
@@ -167,6 +169,8 @@ export class LayoutView {
       this.furniture.delete(id);
       structure = true;
     }
+
+    if (structure) this.dressWalls(next);
 
     // Lamps: same idea. The first `maxLights` cast real light; the rest glow only. A pendant's cord
     // and a chandelier's canopy reach the ceiling, the top of the walls.
@@ -341,6 +345,20 @@ export class LayoutView {
   }
 
   // ---------- internals ----------
+
+  /** What hangs on each wall (furniture/wall-plan.ts): drawn again only where it changed. */
+  private dressWalls(layout: HomeLayout) {
+    if (!this.walls) return;
+    const plan = dressingPlan(layout);
+    for (const wall of this.walls.children) {
+      const index = wall.userData.index as number, items = plan.get(index) ?? [], key = JSON.stringify(items);
+      if (wall.userData.dressed === key) continue;
+      wall.userData.dressed = key;
+      this.drop(wall.children.find((c) => c.name === 'dressing') ?? null);
+      const w = layout.walls[index]!, made = drawDressing(items, w.thickness && w.thickness > 0 ? w.thickness : 0.12, index);
+      if (made) wall.add(made);
+    }
+  }
 
   private drop(o: THREE.Object3D | null) {
     if (!o) return;

@@ -23,6 +23,8 @@ export const M = {
   plank: skin(std('#a5876a', 0.62), 'oak_plank', { relief: 0.8 }),
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
   tileBath: skin(std('#ecebe8', 0.3), 'tile_wall', { stand: tilesStand('#ecebe8', 5) }),
+  /** The same tiles twice as large on a bathroom's walls. */
+  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 2, gain: 1.02, stand: tilesStand('#ecebe8', 5) }),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.
@@ -32,6 +34,7 @@ export const M = {
   fabric: skin(std('#8e8578', 1), 'fabric_linen', { tint: '#8e8578' }),
   fabricLight: skin(std('#e6dfd3', 1), 'fabric_linen', { tint: '#e6dfd3' }),
   linen: skin(std('#f1ece3', 1), 'fabric_linen', { tint: '#f1ece3' }),
+  curtain: skin(std('#eee9df', 1, { side: THREE.DoubleSide }), 'fabric_linen', { tint: '#eee9df', relief: 0.7 }),
   fabricWarm: skin(std('#b27e5c', 1), 'fabric_weave', { tint: '#b27e5c' }),
   rug: skin(std('#7d6b5a', 1), 'rug_wool', { tint: '#8a7867' }),
   // Metal.
