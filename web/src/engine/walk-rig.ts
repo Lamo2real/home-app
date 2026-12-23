@@ -103,6 +103,9 @@ export class WalkRig {
   private faded = -1;
   private drawn: Figure | null = null;
   private last = 0;
+  /** How long you have been breathing, s, and where the last picture was taken from: you breathe only in frames the camera's own moving asks for, so at rest nothing is drawn for it. */
+  private breath = 0;
+  private seenFrom = { now: 0, key: '' };
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   /**
@@ -213,10 +216,10 @@ export class WalkRig {
     const half = (p: number) => Math.floor(p * 2) % 2;
     this.landed = gone && half(before) !== half(this.stride) ? (half(this.stride) as 0 | 1) : null;
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
-    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm }); };
+    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel }); };
     move();
     if (this.hold) {
-      const a = aimAt(this.rig.eye, this.rig.side, this.hold);
+      const a = aimAt(this.rig.eye, this.rig.side, this.hold, this.rig.up);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
       if (this.cut) move(); // its place for the way you look now
@@ -259,6 +262,12 @@ export class WalkRig {
     this.root.visible = this.shown > 0;
     let moves = false;
     this.moveHand(dt);
+    const key = [from.x, from.y, from.z, ...this.look].join();
+    if (key !== this.seenFrom.key) {
+      const gap = (now - this.seenFrom.now) / 1000;
+      if (gap > 0 && gap < 0.1 && !this.reduced()) this.breath += gap;
+      this.seenFrom = { now, key };
+    }
     if (this.root.visible) {
       this.avatar.setPose(this.pose());
       moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
@@ -352,7 +361,7 @@ export class WalkRig {
 
   private pose(): AvatarPose {
     const k = this.hand && (handAt(this.hand.t) ?? 0) * this.hand.most;
-    return { ...this.fig, look: headLook(this.fig.heading, ...this.look), reach: k ? { at: this.hand!.at, k } : null };
+    return { ...this.fig, look: headLook(this.fig.heading, ...this.look), reach: k ? { at: this.hand!.at, k } : null, breath: this.breath };
   }
 
   /**

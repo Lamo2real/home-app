@@ -60,6 +60,10 @@
   .chip.walk-set { right: var(--gutter-p); }
   .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(var(--above-scenes) + 8px + 120px + 12px); }
 }
+/* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .walk-aim-live .walk-aim { top: auto; bottom: calc(50% + 34px); }
+}
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
   .chip.walk-set { top: calc(var(--below-bar) + 8px); right: calc(var(--gutter) + var(--tap) + 8px); }

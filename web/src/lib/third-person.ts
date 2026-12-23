@@ -55,10 +55,18 @@ export const THIRD = {
   swap: 8,
   follow: 16,
   zoom: 9,
+  /** Where walls open the camera looks from this much over your eyes, m, and this much more as you come to a door, so you don't hide the way through it: all of it `near` the door, none `far` from it. */
+  up: 0.08,
+  door: { up: 0.2, near: 0.5, far: 1.7 },
+  rise: 5,
+  /** Walking across the picture it leads you by this long, s: you see more of where you go. */
+  lead: 0.1,
 } as const;
 
 /** What moving the camera a metre sideways must gain, m of arm: so it never goes to and fro between two places that are as good. */
 const STAY = 0.5;
+/** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
+const CROWDED = 5;
 /** The places beside you it tries, on each side: all the way out, and nearer in, to look through a door. */
 const SIDES = [1, 0.6, 0.3] as const;
 /** A place is only as good as it is this much further round to either side, radians: not one that a small turn blocks. */
@@ -230,7 +238,14 @@ export function headLook(heading: number, yaw: number, pitch: number): { yaw: nu
 /** Something the camera can't go through: a footprint, from y0 up to y1. */
 export type Block = Footprint & { y0: number; y1: number; /** How round its corners are, m: a lamp's shade is all round. */ round?: number };
 /** What is in the camera's way: walls (doors cut out, but not one that leads out of the home, and the wall over a door left in; windows block), furniture as it is drawn and lamps (a shade between you would hide you, a pole close by the camera is a black bar); and the ceiling. */
-export type CameraWorld = { solid: Block[]; top: number };
+export type CameraWorld = {
+  solid: Block[]; top: number;
+  /** How much over your eyes it looks from now, m. */
+  up?: number;
+  /** Where walls open (lib/walk-walls.ts): how much of the picture walls that stay would fill, close by, from this place (0 none, 1 all of it); and how near you are to a door, 0 to 1. */
+  crowd?: (cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number) => number;
+  door?: (me: Point) => number;
+};
 
 /** A floor lamp's pole, as engine/build.ts draws it: its shade starts this high, and it is this thick, m. */
 const POLE = { top: 1.3, r: 0.018 } as const;
@@ -361,7 +376,7 @@ export function backwards(yaw: number, pitch: number): Vec3 {
 const CALM = { rest: 0.05, arm: 0.6, side: 0.15, lens: 6 } as const;
 
 /** The point `side` metres to the right of an eye (left when negative). */
-const beside = (eye: Point, yaw: number, side: number): Vec3 => [eye[0] + Math.cos(yaw) * side, WALK.eye, eye[1] - Math.sin(yaw) * side];
+const beside = (eye: Point, yaw: number, side: number, up = 0): Vec3 => [eye[0] + Math.cos(yaw) * side, WALK.eye + up, eye[1] - Math.sin(yaw) * side];
 
 /** How far back from one point the camera can be: under the ceiling, not down on the floor, and in front of whatever is behind it. */
 function boom(w: CameraWorld, o: Vec3, d: Vec3): number {
@@ -377,8 +392,8 @@ function boom(w: CameraWorld, o: Vec3, d: Vec3): number {
  */
 export function armAt(w: CameraWorld, eye: Point, side: number, yaw: number, pitch: number): number {
   const d = backwards(yaw, pitch), n = Math.max(1, Math.ceil(Math.abs(side) / (2 * THIRD.margin)));
-  let far = boom(w, beside(eye, yaw, 0), d);
-  if (side) for (let i = 1; i <= n; i++) far = Math.min(far, boom(w, beside(eye, yaw, (side * i) / n), d));
+  let far = boom(w, beside(eye, yaw, 0, w.up), d);
+  if (side) for (let i = 1; i <= n; i++) far = Math.min(far, boom(w, beside(eye, yaw, (side * i) / n, w.up), d));
   return far;
 }
 
@@ -403,6 +418,9 @@ export type Rig = {
   sideV: number;
   arm: number;
   armV: number;
+  /** How far over your eyes, m, and its speed. */
+  up: number;
+  upV: number;
   /** Its lens, degrees up and down, and how fast that changes. */
   lens: number;
   lensV: number;
@@ -418,7 +436,7 @@ export type Rig = {
 
 /** Your own eyes: the camera sits in the figure's head. */
 export const ownEyes = (at: Point, yaw = 0): Rig =>
-  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, lens: WALK.fov, lensV: 0, yaw, rest: 0, seen: false, still: false });
+  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, up: 0, upV: 0, lens: WALK.fov, lensV: 0, yaw, rest: 0, seen: false, still: false });
 
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
@@ -435,15 +453,16 @@ export function lensFor(aspect: number, arm: number): number {
  * With a wall beside you it looks past the other shoulder; through a door it comes in closer behind you. `reach` says how
  * far back it can be at a place beside you, looking this way. `way`: where you are and look, and where you will very soon.
  */
-function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, aspect: number, now: number, reach: (side: number, yaw: number) => number) {
-  const most = shoulderFor(aspect);
+function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pitch: number, aspect: number, now: number, most: number, reach: (side: number, yaw: number) => number) {
+  const eye = way[0]![0], back = backwards(yaw, pitch);
   let side = 0, good = -Infinity;
   for (const s of [1, -1] as const) {
     const room = clamp(Math.min(...way.map(([p, look]) => roomBeside(w, p, look, s, most + SLACK))) - SLACK, 0, most);
     for (const share of SIDES) {
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
-      const score = arm + Math.abs(at) / most - Math.abs(at - now) * STAY;
+      const o = beside(eye, yaw, at, w.up), cam = o.map((v, i) => v + back[i]! * arm) as Vec3;
+      const score = arm + Math.abs(at) / most - Math.abs(at - now) * STAY - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
       if (score > good + 1e-6) { side = at; good = score; }
     }
   }
@@ -469,15 +488,17 @@ function ease(x: number, v: number, to: number, rate: number, dt: number, near =
  */
 export function moveRig(
   home: CameraWorld, ground: WalkWorld, r: Rig, me: Point, yaw: number, pitch: number,
-  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean; calm?: boolean },
+  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean; calm?: boolean; /** How you walk, m/s over the plan: the camera leads you a little to the side. */ vel?: Point },
 ): Rig {
   const dt = Math.max(0, o.dt), third = o.camera === 'third';
+  const over = third && home.crowd && o.vel ? (o.vel[0] * Math.cos(yaw) - o.vel[1] * Math.sin(yaw)) * THIRD.lead : 0;
+  const ahead: Point = [me[0] + Math.cos(yaw) * over, me[1] - Math.sin(yaw) * over];
   let late: Point = [0, 0], eyeV: Point = [0, 0];
   if (third && !o.instant && o.calm) {
     if (dt) eyeV = [(me[0] - r.me[0]) / dt, (me[1] - r.me[1]) / dt];
   } else if (third && !o.instant) {
-    const [x, vx] = ease(r.eye[0], r.eyeV[0], me[0], THIRD.follow, dt);
-    const [z, vz] = ease(r.eye[1], r.eyeV[1], me[1], THIRD.follow, dt);
+    const [x, vx] = ease(r.eye[0], r.eyeV[0], ahead[0], THIRD.follow, dt);
+    const [z, vz] = ease(r.eye[1], r.eyeV[1], ahead[1], THIRD.follow, dt);
     late = [x - me[0], z - me[1]];
     eyeV = [vx, vz];
   } else if (!o.instant) {
@@ -488,7 +509,11 @@ export function moveRig(
   }
   // Late, but never through the corner you just walked round.
   const eye = late[0] || late[1] ? pushOut(ground, [me[0] + late[0], me[1] + late[1]], THIRD.margin + 0.005) : me;
-  const w = nearby(home, eye);
+  // Higher where walls open, and more so by a door; never up into the ceiling.
+  const door = third ? smooth(home.door?.(me) ?? 0) : 0;
+  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * THIRD.arm, 0, THIRD.up + THIRD.door.up * door) : 0;
+  const [up, upV] = o.instant || (o.calm && !dt) ? [high, 0] : ease(r.up, r.upV, high, THIRD.rise, dt);
+  const w = { ...nearby(home, eye), up };
   const turn = o.instant || !dt ? 0 : turnBetween(r.yaw, yaw) / dt;
   const moves = third && (turn !== 0 || eyeV[0] !== 0 || eyeV[1] !== 0);
   /** How far back it can be at this place beside you, a little less when it will soon be less. */
@@ -504,7 +529,7 @@ export function moveRig(
   };
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
-  const to = third ? wanted(w, way, yaw, o.aspect, r.side, reach) : { side: 0, arm: 0 };
+  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
   const zoom = lensFor(o.aspect, to.arm), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
   const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
@@ -545,9 +570,9 @@ export function moveRig(
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
   const [lens, lensV] = go(r.lens, r.lensV, zoom, THIRD.zoom, 0.05);
   return {
-    me, eye, eyeV, side, sideV, arm, armV, lens, lensV, yaw, rest,
+    me, eye, eyeV, side, sideV, arm, armV, up, upV, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
-    still: !moves && eye[0] === me[0] && eye[1] === me[1] && (stays || (side === to.side && arm === to.arm && lens === zoom)),
+    still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
 }
 
@@ -646,15 +671,15 @@ export function glideLook(g: Glide, u: number, fov: number): Facing {
 
 /** Where the camera is. It looks along yaw and pitch, so the dot in the middle points past your shoulder. */
 export function cameraAt(r: Rig, yaw: number, pitch: number): Vec3 {
-  const o = beside(r.eye, yaw, r.side), d = backwards(yaw, pitch);
+  const o = beside(r.eye, yaw, r.side, r.up), d = backwards(yaw, pitch);
   return [o[0] + d[0] * r.arm, o[1] + d[1] * r.arm, o[2] + d[2] * r.arm];
 }
 
 /** The way to look so the dot, `side` metres to the right of your eye, is on `p`. For the moment you change over: what you aim at stays under it. */
-export function aimAt(eye: Point, side: number, p: Vec3): { yaw: number; pitch: number } {
+export function aimAt(eye: Point, side: number, p: Vec3, up = 0): { yaw: number; pitch: number } {
   const far = Math.max(distance([p[0], p[2]], eye), Math.abs(side) + 0.05);
   const yaw = Math.atan2(eye[0] - p[0], eye[1] - p[2]) + Math.asin(side / far);
-  return { yaw, pitch: Math.atan2(p[1] - WALK.eye, Math.sqrt(far * far - side * side)) };
+  return { yaw, pitch: Math.atan2(p[1] - WALK.eye - up, Math.sqrt(far * far - side * side)) };
 }
 
 /** Where the sun is asked for: from your feet to your hair, and out to both arms, m. */

@@ -200,7 +200,11 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
 // ---------- from one moment to the next ----------
 
 /** What a figure does now, and where it looks: from the way its body faces, radians. */
+/** A calm breath takes this long, s, and tips the chest this far back, radians. */
+const BREATH = { long: 4, by: 0.013 } as const;
 export type Doing = Pick<Figure, 'pos' | 'heading' | 'turn' | 'speed' | 'phase' | 'anim'> & {
+  /** How long it has been breathing, s. */
+  breath?: number;
   look: { yaw: number; pitch: number };
   /** The right hand on its way to a place in the room (or pointing at it): 0 hangs, 1 is there. */
   reach?: { at: Vec3; k: number } | null;
@@ -357,6 +361,7 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
   const lower = Math.max(needs, before && m.lower > 5e-4 ? m.lower * Math.exp(-12 * dt) : 0);
   if (stands && lower > needs) busy = true;
   const body = bodyPose(d.phase, d.speed, d.turn, blend, l, [feet[0].by, feet[1].by], lower);
+  if (d.breath) body.lean -= (1 - Math.cos((2 * Math.PI * d.breath) / BREATH.long)) * 0.5 * BREATH.by * (1 - go[0]);
   if (d.reach) {
     // The right shoulder goes along with the hand, and the body leans in when an arm is not enough; not to point at something.
     const { fwd, x } = onBody(d, [d.reach.at[0], d.reach.at[2]]), { k } = d.reach, away = Math.hypot(fwd, x);

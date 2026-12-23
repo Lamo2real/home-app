@@ -58,6 +58,11 @@ const FROM_BEHIND = 0.4;
 const CELL = 0.25;
 const LIMIT = 0.05;
 
+/** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
+const FAN = 5;
+/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you, stands in the foreground: it goes. Lower than `low` it is under the picture. */
+const FRONT = { by: 0.35, side: 1, low: 0.5 } as const;
+
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
 const less = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
@@ -267,7 +272,50 @@ export function openWorld(layout: HomeLayout): CameraWorld {
       }
     }
   }
-  return { solid, top };
+  const doors = layout.walls.flatMap((w) => {
+    const len = [...(w.a ?? []), ...(w.b ?? [])].every(finite) ? wallLength(w) : 0;
+    return len > 1e-3 ? (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): Point => [w.a[0] + ((w.b[0] - w.a[0]) * o.at) / len, w.a[1] + ((w.b[1] - w.a[1]) * o.at) / len]) : [];
+  });
+  const { near, far: off } = THIRD.door;
+  return {
+    solid, top,
+    crowd: (cam, me, yaw, pitch, arm, aspect) => crowding(openPlan(layout), cam, me, yaw, pitch, arm, aspect),
+    door: (me) => Math.max(0, ...doors.map((d) => Math.min(1, (off - distance(d, me)) / (off - near)))),
+  };
+}
+
+/** How far from `p` along `d` a block is, seen from above, m; `max` when it is not on the way. */
+function wayTo(b: Block, p: Point, d: Point, max: number): number {
+  const x = p[0] - b.c[0], z = p[1] - b.c[1];
+  const s = within(x * b.cos - z * b.sin, d[0] * b.cos - d[1] * b.sin, b.hw, [0, max]);
+  return (s && within(x * b.sin + z * b.cos, d[0] * b.sin + d[1] * b.cos, b.hd, s))?.[0] ?? max;
+}
+
+/**
+ * How much of the picture walls that stay would fill from this place, nearer to the camera than you are: 0 to 1. A wall
+ * beside an open one, or one seen end on, is a blank slab right in front of the camera.
+ */
+function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number): number {
+  const at: Point = [cam[0], cam[2]], room = plan.rooms.find((r) => pointInPolygon(me, r.polygon))?.id ?? null;
+  const gone = new Set([...wallsInTheWay(plan, { me, room, cam, on: cam, yaw, pitch, arm, still: OPEN.still })].flatMap((i) => plan.faces[i]!.stretches));
+  const stay = plan.stretches.flatMap((s, i) => (gone.has(i) ? [] : s.solid.filter((b) => b.y0 < 1 && distance(b.c, at) < b.hw + b.hd + arm)));
+  if (!stay.length) return 0;
+  // On a wide screen the lens is 52 degrees up and down, on a tall one 70.
+  const wide = Math.atan(Math.tan(((aspect > 1.4 ? 26 : 35) * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  let full = 0;
+  for (let i = -FAN; i <= FAN; i++) {
+    const a = yaw + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
+    full += 1 - Math.min(...stay.map((b) => wayTo(b, at, d, arm))) / arm;
+  }
+  return full / (2 * FAN + 1);
+}
+
+/** A thing that stands nearer to the camera than you do, beside the way to you: it would fill the front of the picture. */
+function inFront(t: Thing, s: Sight): boolean {
+  if (t.hangs.length || Math.max(...t.blocks.map((b) => b.y1)) < FRONT.low) return false;
+  const x = t.at[0]![0] - s.cam[0], z = t.at[0]![1] - s.cam[2], sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
+  const deep = -(x * sin + z * cos), side = x * cos - z * sin, you = (s.me[0] - s.cam[0]) * cos - (s.me[1] - s.cam[2]) * sin;
+  return deep > -0.2 && deep < s.arm * Math.cos(s.pitch) - FRONT.by && side > Math.min(0, you) - FRONT.side && side < Math.max(0, you) + FRONT.side;
 }
 
 /** Where you and the camera are: `room` is the one you are in, `on` the camera a moment later (OPEN.soon), `still` how long you have stood still, s. */
@@ -350,7 +398,7 @@ export function moveOpen(plan: OpenPlan, state: OpenState, s: Sight | null, dt: 
   if (s && cam) things.forEach((t, i) => {
     if (t.flat) return;
     const lamp = t.kind === 'fixture';
-    if (t.blocks.some((b) => gapTo(b, s.cam) < (lamp ? OPEN.lamp : OPEN.near) || SEEN_AT.some((y) => meets(b, s.cam, [s.me[0], y, s.me[1]], 0.04)))) { away.set(i, 0); return; }
+    if (inFront(t, s) || t.blocks.some((b) => gapTo(b, s.cam) < (lamp ? OPEN.lamp : OPEN.near) || SEEN_AT.some((y) => meets(b, s.cam, [s.me[0], y, s.me[1]], 0.04)))) { away.set(i, 0); return; }
     for (const k of t.hangs) sooner(away, i, gone.get(k) ?? nil);
     for (const k of t.on) sooner(away, i, away.get(k) ?? nil);
     for (const { f, since } of through) if (t.at.some((p) => between(f, cam, p))) sooner(away, i, since);
