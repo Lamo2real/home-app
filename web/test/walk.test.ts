@@ -184,6 +184,18 @@ describe('where you start', () => {
     expect(pushOut(w, [0.02, 2])[0]).toBeCloseTo(0.1 + WALK.radius);
   });
 
+  it('never stands you in a gap too narrow for you, like the one between a wall and a floor lamp', () => {
+    const w = walkWorld(twoRooms({ fixtures: [{ id: 'f', kind: 'floor_lamp', roomId: 'a', position: [0.5, 0, 2] }] }));
+    // The wall pushes you into the lamp and the lamp back into the wall: where that ends is not a free spot.
+    for (let x = 0.05; x < 0.5; x += 0.05) for (const z of [1.9, 2, 2.1]) {
+      const p = pushOut(w, [x, z]);
+      if (isFree(w, p)) expect(p[0]).toBeGreaterThanOrEqual(0.1 + WALK.radius - 1e-3);
+      const s = startSpot(w, 'a', [x, z])!;
+      expect(isFree(w, s.pos)).toBe(true);
+      expect(s.pos[0]).toBeGreaterThanOrEqual(0.1 + WALK.radius - 1e-3);
+    }
+  });
+
   it('a tap outside the room starts in its middle; no room or no space: null', () => {
     const w = walkWorld(twoRooms());
     expect(startSpot(w, 'a', [6, 2])!.pos).toEqual([2, 2]);

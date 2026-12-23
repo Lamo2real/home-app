@@ -29,6 +29,9 @@ export const WALK = {
   lookPerPx: 0.0032,
   /** Radians per pixel when the mouse just moves, no button held, with no pointer lock (the fallback): half a drag's, so the lamp you reach for meets the arrow. */
   hoverPerPx: 0.0016,
+  /** Two taps on one room this close in time (ms) and in space (px) walk into it. */
+  doubleMs: 400,
+  doublePx: 30,
   /** With the pointer locked, a single move longer than this (px) is dropped: some browsers send one huge jump right after locking. */
   lockSpike: 400,
   /** With the mouse near an edge of the view it keeps turning: the band along each edge, a share of the width or height. */
@@ -162,10 +165,11 @@ export function pushOut(world: WalkWorld, p: Point, radius: number = WALK.radius
   return [x, z];
 }
 
-/** Nothing closer than the radius (a small tolerance for rounding). */
+/** Nothing closer than the radius (a small tolerance for rounding). Asked of each thing, not of `pushOut`: in a gap too narrow for you that can end where it began. */
 export function isFree(world: WalkWorld, p: Point, radius: number = WALK.radius): boolean {
-  const q = pushOut(world, p, radius);
-  return distance(q, p) < 1e-4;
+  const near = radius - 1e-4;
+  return world.segs.every((s) => distance(p, closest(p, s.a, s.b)) >= s.r + near)
+    && world.boxes.every((b) => { const [x, z] = toLocal(p, b); return Math.hypot(Math.max(0, Math.abs(x) - b.hw), Math.max(0, Math.abs(z) - b.hd)) >= near; });
 }
 
 /**
