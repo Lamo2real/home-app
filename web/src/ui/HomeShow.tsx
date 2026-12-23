@@ -54,6 +54,7 @@ export function HomeIntro({ house, quality, onDone }: { house: House; quality: Q
   doneRef.current = onDone;
 
   useEffect(() => {
+    done.current = false; // `npm run dev` runs this twice (StrictMode): the second time it starts afresh
     markIntroPlayed();
     setOpeningActive(true);
     const fromBuilding = house.view === 'building';
