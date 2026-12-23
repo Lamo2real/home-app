@@ -83,11 +83,14 @@ export type RoomsLight = {
  */
 export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color): RoomsLight {
   const light: Rgb[] = rooms.map(() => [0, 0, 0]);
+  /** The same with every lamp in its own colour: what the eye gets used to. */
+  const own: Rgb[] = rooms.map(() => [0, 0, 0]);
   /** The middle of each room's light, weighed: x y z and how much. */
   const from = rooms.map(() => [0, 0, 0, 0]);
-  const add = (i: number, c: Rgb, x: number, y: number, z: number) => {
-    const f = light[i]!, m = from[i]!, w = lum(c);
+  const add = (i: number, c: Rgb, x: number, y: number, z: number, as = c) => {
+    const f = light[i]!, o = own[i]!, m = from[i]!, w = lum(c);
     f[0] += c[0]; f[1] += c[1]; f[2] += c[2];
+    o[0] += as[0]; o[1] += as[1]; o[2] += as[2];
     m[0]! += x * w; m[1]! += y * w; m[2]! += z * w; m[3]! += w;
   };
   for (const { source, light: l } of lamps) {
@@ -95,19 +98,19 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     const i = roomOf(source.x, source.z);
     if (i < 0) continue;
     const spot = (l as THREE.SpotLight).isSpotLight ? 2 * Math.PI * (1 - Math.cos((l as THREE.SpotLight).angle)) : 4 * Math.PI;
-    const k = l.intensity * spot * 0.8;
-    add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z);
+    const k = l.intensity * spot * 0.8, t = (l.userData.own as THREE.Color | undefined) ?? l.color;
+    add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z, [t.r * k, t.g * k, t.b * k]);
   }
   rooms.forEach((r, i) => {
     for (const w of r.windows) { const a = w.w * w.h * 1.15; add(i, [sky.r * a, sky.g * a, sky.b * a], w.at.x, w.at.y, w.at.z); }
   });
   // What goes round in one room comes through its doorways into the next, twice over (a hall between two rooms).
   for (let turn = 0; turn < 2; turn++) {
-    const was = light.map((f) => [...f] as Rgb);
+    const was = light.map((f) => [...f] as Rgb), wasOwn = own.map((f) => [...f] as Rgb);
     rooms.forEach((r, i) => {
       for (const d of r.doors) {
-        const share = (d.area * ROUND) / rooms[d.to]!.area / (turn + 1), f = was[d.to]!;
-        add(i, [f[0] * share, f[1] * share, f[2] * share], d.at[0], 1.1, d.at[1]);
+        const share = (d.area * ROUND) / rooms[d.to]!.area / (turn + 1), f = was[d.to]!, o = wasOwn[d.to]!;
+        add(i, [f[0] * share, f[1] * share, f[2] * share], d.at[0], 1.1, d.at[1], [o[0] * share, o[1] * share, o[2] * share]);
       }
     });
   }
@@ -131,5 +134,5 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     const l = points[i], k = l ? roomOf(l.getWorldPosition(p).x, p.z) : -1;
     put('ltLampRoom', k + 1, 0, 0, 0, i);
   }
-  return { own: light, round };
+  return { own, round };
 }

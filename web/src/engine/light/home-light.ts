@@ -15,7 +15,7 @@ import type { LayoutView } from '../layout-view';
 import type { ResolvedSky } from '../sun';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
-import { adaptTo, EXPOSURE, liveMood, lum, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
+import { adaptTo, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
 import { lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
@@ -54,6 +54,8 @@ export type LightHost = {
   reducedMotion(): boolean;
 };
 
+const NEUTRAL: Readonly<Rgb> = [1, 1, 1];
+const shone = new THREE.Color();
 /** Live's sun moves all the time: less than this and there is nothing new to see (degrees, share of the light). */
 const CREEP = { turn: 0.5, light: 0.012 } as const;
 /** Up to this the new picture comes in quietly over the old one. */
@@ -119,6 +121,9 @@ export class HomeLight {
   private wide = 1;
   private at = 0;
   private lampK = 1;
+  /** The balance the coloured lamps' light was last made for, and whether any such lamp is on. */
+  private balanced: Readonly<Rgb> = NEUTRAL;
+  private coloured = false;
   private creep = false;
   private readonly leave: () => void;
   private readonly open = new THREE.Color();
@@ -310,6 +315,14 @@ export class HomeLight {
   /** The strength lamps are drawn with now, and of what glows by itself (a shade, a bulb). */
   lamp(old: number) { return this.aside ? { light: old, shade: 1, bulb: 1 } : { light: this.lampK, shade: this.lampK, bulb: 2 * this.lampK }; }
 
+  /** The light a lamp of this colour throws: a coloured one makes up for the white balance, so it looks like its own colour. */
+  shine(own: THREE.Color): THREE.Color {
+    if (this.aside) return own;
+    const c = own.toArray() as Rgb, l = lampLight(c, this.balanced);
+    this.coloured ||= whiteOf(c).share < 0.99;
+    return shone.setRGB(...l);
+  }
+
   /** Toward the sun when it shines (the figure's shadow follows it), else null. */
   get sunlit(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.toSun : null; }
 
@@ -375,7 +388,9 @@ export class HomeLight {
     if (Math.abs(this.shut - target) < 0.004) this.shut = target;
     const k = this.shut, mix = (a: number, b: number) => a * Math.pow(b / a, k);
     const lamp = mix(m.home.lamp, m.walk.lamp);
-    if (Math.abs(lamp / this.lampK - 1) > 1e-4) { this.lampK = lamp; this.h.relight(); }
+    // A coloured lamp's light goes along with the balance, so its colour in the picture stays its own.
+    const eyeNow = this.eye ?? NEUTRAL, moved = this.coloured && eyeNow.some((v, i) => Math.abs(v / this.balanced[i]! - 1) > 0.004);
+    if (Math.abs(lamp / this.lampK - 1) > 1e-4 || moved) { this.lampK = lamp; this.balanced = eyeNow; this.coloured = false; this.h.relight(); }
     const b = model.bounds, top = b.max.y;
     put('ltHome', -0.4, top + 0.05, 1, k);
     put('ltPlan', b.min.x, b.min.z, b.max.x, b.max.z);

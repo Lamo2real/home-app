@@ -658,20 +658,21 @@ export async function createHouse(
   function applyLamp(fixtureId: string, color: THREE.Color, intensity: number) {
     const v = views.get(fixtureId);
     if (!v) return;
-    const gain = GAIN[v.fixture.kind] ?? 4, k = light.lamp(currentSky.lampGain);
+    const gain = GAIN[v.fixture.kind] ?? 4, k = light.lamp(currentSky.lampGain), lit = light.shine(color);
     light.lampsChanged();
     for (const m of v.emitters) {
-      m.emissive.copy(color);
+      m.emissive.copy(lit);
       m.emissiveIntensity = (intensity > 0 ? 0.25 + intensity * 2.2 : 0) * k.bulb;
       m.color.set(intensity > 0 ? '#fffaf2' : ((m.userData.off as string | undefined) ?? '#d8d1c6'));
     }
     // Shades keep their own colour and glow through it, tinted by the lamp.
     for (const m of v.shades) {
-      m.emissive.copy(color).multiply(m.color);
+      m.emissive.copy(lit).multiply(m.color);
       m.emissiveIntensity = (intensity > 0 ? 0.2 + intensity * 1.4 : 0) * k.shade;
     }
     if (v.light) {
-      v.light.color.copy(color);
+      v.light.color.copy(lit);
+      ((v.light.userData.own ??= new THREE.Color()) as THREE.Color).copy(color);
       v.light.intensity = Math.pow(intensity, 1.15) * gain * k.light;
     }
     for (const p of [v.pool, ...v.glows]) {

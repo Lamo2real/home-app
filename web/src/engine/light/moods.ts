@@ -51,23 +51,37 @@ export function balance(c: Readonly<Rgb>, amount: number): Rgb {
 /** A black body's colour at `k` kelvin, linear rgb (lib/color.ts's own fit, so a lamp and its white agree). */
 const planck = (k: number): Rgb => new THREE.Color().setRGB(...kelvinToRgb(k), THREE.SRGBColorSpace).toArray() as Rgb;
 
-/**
- * The white balance for the light that is really there. Warm and cool white count as white, `amount` of the way; a
- * coloured lamp stays coloured: the further its light is from any white, the less the eye gets used to it.
- */
-export function adaptTo(c: Readonly<Rgb>, amount: number): Rgb {
+/** The white nearest to a light's colour, and how white the light is: 1 for warm, plain and cool white, toward 0 the more it is a colour of its own. */
+export function whiteOf(c: Readonly<Rgb>): { white: Rgb; share: number; kelvin: number } {
   const e = 1e-4, [r, g, b] = c, m = Math.max(r, g, b);
-  if (!(m > 1e-6) || amount <= 0) return NONE;
+  if (!(m > 1e-6)) return { white: NONE, share: 1, kelvin: 6500 };
   const want = Math.log((r + e * m) / (b + e * m));
   let lo = 1500, hi = 15000;
   for (let i = 0; i < 24; i++) {
     const k = Math.sqrt(lo * hi), q = planck(k);
     if (Math.log((q[0] + e) / (q[2] + e)) > want) lo = k; else hi = k;
   }
-  const w = planck(Math.sqrt(lo * hi));
+  const kelvin = Math.sqrt(lo * hi), white = planck(kelvin);
   const green = (q: readonly number[]) => Math.log((q[1]! + e) / Math.sqrt((q[0]! + e) * (q[2]! + e)));
-  const off = green([r / m, g / m, b / m]) - green(w);
-  return balance(w, amount * Math.exp(-((off / 0.45) ** 2)));
+  const off = green([r / m, g / m, b / m]) - green(white);
+  return { white, share: Math.exp(-((off / 0.45) ** 2)), kelvin };
+}
+
+/**
+ * The white balance for the light that is really there. Warm and cool white count as white, `amount` of the way; a
+ * coloured lamp stays coloured: the further its light is from any white, the less the eye gets used to it. Nor does it
+ * ever get quite used to candlelight: a lamp at 2200 K stays warmer than one at 2700 K.
+ */
+export function adaptTo(c: Readonly<Rgb>, amount: number): Rgb {
+  if (!(Math.max(...c) > 1e-6) || amount <= 0) return NONE;
+  const { white, share, kelvin } = whiteOf(c);
+  return balance(white, amount * share * Math.min(1, Math.max(0.45, (kelvin - 1100) / 1500)));
+}
+
+/** What a lamp has to throw so its colour comes out right in a picture with balance `wb`: a white lamp its own light (the balance is for whites), a coloured one the balance taken out again. */
+export function lampLight(c: Readonly<Rgb>, wb: Readonly<Rgb>): Rgb {
+  const own = 1 - whiteOf(c).share;
+  return own < 0.01 ? [...c] : c.map((v, i) => v * Math.pow(Math.max(0.05, wb[i]!), -own)) as Rgb;
 }
 
 /** The five fixed moods. */
