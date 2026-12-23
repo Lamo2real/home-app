@@ -239,7 +239,7 @@ vec3 hwRoom(vec2 o, vec3 d, vec2 S, vec4 r, float low, float deep, vec3 day, vec
   vec2 b = back > 0.5 ? vec2(q.x - lo.x, q.y + low) : vec2(q.z + 2.0 * r.z, q.y + low);
   float id = floor(b.x * 0.62 + r.x * 3.0), h1 = hsHash(id + r.y * 91.0), h2 = hsHash(id + 7.0 + r.z * 57.0), fx = fract(b.x * 0.62 + r.x * 3.0), wall_ = 1.0 - level;
   float tall = mix(h1 < 0.3 ? 1.9 : h1 < 0.75 ? 0.8 : 0.0, h1 < 0.7 ? 2.15 : 0.95, shop);
-  float thing = wall_ * step(0.08, fx) * step(fx, 0.86) * step(b.y, tall);
+  float thing = wall_ * hwSpan(fx, 0.08, 0.86, 0.025) * (1.0 - smoothstep(tall - 0.04, tall + 0.04, b.y));
   vec3 wood = mix(vec3(0.16, 0.1, 0.065), mix(vec3(0.42, 0.4, 0.37), vec3(0.17, 0.21, 0.25), step(0.5, h2)), step(0.35, h2));
   float shelf = tall > 1.5 ? step(0.5, fract(b.y * 2.6)) * 0.35 * step(0.3, hsHash(floor(b.x * 9.0) + floor(b.y * 2.6) * 7.0)) : 0.0;
   // A shop's shelves are full: goods in every colour.
@@ -259,7 +259,8 @@ vec3 hwRoom(vec2 o, vec3 d, vec2 S, vec4 r, float low, float deep, vec3 day, vec
   c += lamp * (0.17 + 1.35 / (0.75 + l2)) * mix(1.0, 0.75, level * (1.0 - floor_)) * ao;
   c *= alb * RECIPROCAL_PI;
   float near = clamp(dot(L - ro, d) / dot(d, d), 0.0, t), off = length(ro + d * near - L);
-  return c + lamp * 0.9 * smoothstep(0.2, 0.13, off) * step(0.3, r.x) * (1.0 - shop);
+  // Its shade is a soft light with a glow round it, never a white disc.
+  return c + lamp * (0.75 * exp(-off * off * 42.0) + 0.018 / (0.05 + off * off)) * (1.0 - shop);
 }
 // The passage behind a gate: pale walls with a tiled foot, paving, and the yard at its far end in the daylight.
 vec3 hwPassage(vec2 o, vec3 d, vec2 S, float deep, vec3 street, vec3 yard, vec3 lamp) {
@@ -324,9 +325,14 @@ Hw hwLook() {
   }
   glass = 1.0 - wood;
   // ---- the light in there
+  // From a lit room at night the eye is set far wider than in the street: a lit window over there stands well out of the dark, and stays warm (home-light.ts NIGHT_OUT).
+  vec3 look_ = vec3(1.0);
+  #ifdef LT_LIT
+  look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
+  #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
-  vec3 lamp = warm * on * hsGain * (0.55 + 0.9 * r.y) * (shop > 0.5 ? 2.0 : 1.0);
+  vec3 lamp = warm * on * hsGain * look_ * (0.35 + 1.1 * r.y * r.y + 0.3 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   vec3 ray = vec3(dot(V, T), V.y, vz);
   vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
@@ -343,7 +349,7 @@ Hw hwLook() {
     float bx = (p.x + par.x * 0.05 * fine) / S.x, n = floor(bx * 3.0), h = hsHash(n + s * 3.0), cx = (n + 0.5) / 3.0, top = (0.12 + 0.3 * hsHash(n + s)) * step(0.52, h);
     float leaf = step(0.001, top) * hwIn(top * (1.0 - 9.0 * (bx - cx) * (bx - cx) * (1.4 + sin(bx * 90.0 + h * 20.0) * 0.5)) + 0.0 - p.y, a + 0.01);
     inside = mix(inside, vec3(0.035, 0.06, 0.025) * (day * 0.5 + lamp * 0.35), leaf * 0.9 * clear_ * (1.0 - cloth));
-    float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
+    float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * look_ * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
   }
   vec3 behind = dye * (lamp * 0.24 + day * 0.035);
   inside = mix(inside, behind, cloth);

@@ -56,6 +56,9 @@ const dormers = (edge: number, x: number[], top: number, round = true) => ({
   edge, x, z: top + 0.28, window: 'dormer', width: 1.35, height: 1.5, back: 0.42, deep: 1.7, material: 'dormer', roof: 'roof', top: round ? 'round' as const : 'flat' as const,
 });
 const slopes = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 1.1, up: 2.5, material: 'roof' }, { in: 1.45, up: 0.55, material: 'roof' }];
+/** The front house's roof is lower and its dormers small: from the home's windows one sees over it to the sky. */
+const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 0.9, up: 1.3, material: 'roof' }, { in: 1.65, up: 0.2, material: 'roof' }];
+const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.14, window: 'attic', width: 1.15, height: 1.1, back: 0.38, deep: 1.1 });
 /** A window of the yard house: its stone band is plain, or has a hood on the first floor. */
 const flat = (width: number, height: number, parts: number, hood = false): HouseWindow => ({
   kind: 'window', width, height, parts, ...(height > 1.2 ? { transom: Math.round(height * 68) / 100 } : {}), colour: '#ece6d8', reveal: 0.16,
@@ -103,6 +106,7 @@ export const DEMO_HOUSE: HouseSpec = {
     yarddoor: { kind: 'door', width: 1.05, height: 2.2, parts: 1, bars: [1, 3], colour: '#3f4f47', reveal: 0.2 },
     balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.15, sill: { material: 'cap', out: 0.03, height: 0.04 } },
     french: { kind: 'window', width: 1.3, height: 2.35, parts: 2, transom: 1.72, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' } },
+    attic: { kind: 'window', width: 0.85, height: 0.85, parts: 2, colour: '#ece6d8', reveal: 0.06 },
     dormer: { kind: 'window', width: 0.95, height: 1.25, parts: 2, transom: 0.86, colour: '#ece6d8', reveal: 0.06 },
   },
   bodies: [
@@ -179,7 +183,7 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
       quoins: [{ edges: [0, 3, 4, 5], material: 'cream', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
-      roof: { material: 'lid', slopes, dormers: [dormers(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1], FRONT_TOP), dormers(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4], FRONT_TOP), dormers(2, [4.4, 10, 15.6], FRONT_TOP, false), dormers(1, [6.5, 12.9], FRONT_TOP, false)] },
+      roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },
       things: [
         { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
         { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap' },
