@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Fixture, FixtureKind, HomeLayout, ShadeStyle } from '../../shared/contract';
 import {
-  CONE, aimVector, aimedPool, buildFixture, chandelierArmEnds, chandelierRadius, directionOf, disposeObject, drawnFixture,
+  CONE, aimVector, aimedPool, buildFixture, buildFurnitureItem, chandelierArmEnds, chandelierRadius, directionOf, disposeObject, drawnFixture,
   fixtureShapeKey, isSharedMaterial, shadeProfile, sourceOffset, stripEnds, trackHeadOffsets,
 } from '../src/engine/build';
 import { LayoutView } from '../src/engine/layout-view';
@@ -230,6 +230,13 @@ describe('engine fixtures: geometry', () => {
     expect(aimedPool(0, 90, 0.3)).toBeNull();
   });
 
+  it('a pool of light on a rug lies on top of it, as high as it, and is always drawn in front: no stripes that flicker as you walk', () => {
+    const { pool } = buildFixture(lamp('ceiling'), true), rug = buildFurnitureItem({ id: 'rug', kind: 'rug', roomId: 'a', position: [2, 0, 1.5] });
+    const m = pool.material as THREE.MeshBasicMaterial, top = new THREE.Box3().setFromObject(rug).max.y;
+    pool.updateWorldMatrix(true, false);
+    expect(pool.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThanOrEqual(top - 1e-6);
+    expect([m.polygonOffset, m.polygonOffsetFactor < 0, m.polygonOffsetUnits < 0, m.depthWrite]).toEqual([true, true, true, false]);
+  });
   it('a spot aimed near the horizon shows no pool', () => {
     const v = buildFixture(lamp('spot', { tilt: 2 }), true);
     expect(v.pool.userData.glow).toBe(0);
