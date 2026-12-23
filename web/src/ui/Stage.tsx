@@ -80,6 +80,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [walking, setWalking] = useState<{ roomId: string | null } | null>(null);
   /** Leaving puts the keyboard back on "Walk in", where it was: the room view's own, or the top bar's. */
   const walkInRef = useRef<HTMLButtonElement>(null);
+  const showWalkRef = useRef<HTMLButtonElement>(null);
   const walkingRef = useRef(false);
   const [aimId, setAimId] = useState<string | null>(null);
   /** Walking: the window last tapped, for its views (docs/WINDOW-VIEWS.md). */
@@ -136,7 +137,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         h.on('walk', (e) => {
           walkingRef.current = e.on;
           setWalking(e.on ? { roomId: e.roomId } : null);
-          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => walkInRef.current?.focus({ preventScroll: true })); return; }
+          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => (showWalkRef.current ?? walkInRef.current)?.focus({ preventScroll: true })); return; }
           // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
           // Scenes follow you: they change the room you are standing in.
@@ -592,8 +593,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {intro && houseRef.current && <HomeIntro house={houseRef.current} quality={quality} onDone={() => setIntro(false)} />}
       {showRooms && houseRef.current && (
-        <RoomShow house={houseRef.current} quality={quality} roomId={showRoomId}
-          onWalk={(id) => { const h = houseRef.current; if (!h) return; h.tour.end(); h.walk(id); }} />
+        <RoomShow house={houseRef.current} quality={quality} roomId={showRoomId} walkRef={showWalkRef}
+          onWalk={(id, by, at) => { const h = houseRef.current; if (!h) return; h.tour.end(); h.walk(id, at, by); }} />
       )}
 
       {!touring && !intro && !showRoomId && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}

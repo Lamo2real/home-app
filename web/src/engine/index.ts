@@ -1071,7 +1071,10 @@ export async function createHouse(
     if (editMode || dragging || disposed || view === 'building' || tourRun) return false;
     const w = walkWorld(model.layout);
     if (!w.segs.length) return false;
-    const s = startSpot(w, roomId, at ? floorAt(at.clientX, at.clientY) : null);
+    // A double tap whose first tap was seen here and already moved the view (a room shown on Home): the first one says where.
+    const first = at && lastTap?.room === roomId && performance.now() - lastTap.t < 2000 ? lastTap.floor : null;
+    lastTap = null;
+    const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null));
     if (!s) return false;
     const back = walkState?.back ?? roomId;
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
@@ -1540,9 +1543,8 @@ export async function createHouse(
   /** When the finger or button actually went down or up, not when this busy page got to it: a slow frame
    *  between the two must not turn a quick tap into a long press. */
   const eventTime = (e: Event) => (e.timeStamp > 0 ? e.timeStamp : performance.now());
-  /** Two taps on one room this close in time (ms) and space (px) walk into it. */
-  const DOUBLE_MS = 400, DOUBLE_PX = 30;
-  let lastTap: { x: number; y: number; t: number; room: string } | null = null;
+  /** The last tap on a room, and the floor under it: a second one soon after walks in there (docs/WALK.md "Getting in"). */
+  let lastTap: { x: number; y: number; t: number; room: string; floor: Point | null } | null = null;
   let walkDrag: { pointerId: number; x: number; y: number; lx: number; ly: number; t: number; moved: boolean } | null = null;
   let down: { x: number; y: number; t: number; id: number } | null = null;
   let canvasDrag: { pointerId: number; x: number; y: number; moved: boolean } | null = null;
@@ -1675,12 +1677,12 @@ export async function createHouse(
       : kind === 'fixture' ? model.layout.fixtures.find((f) => f.id === id)?.roomId ?? null
       : null;
     const t = eventTime(e);
-    if (!editMode && room && lastTap && lastTap.room === room && t - lastTap.t < DOUBLE_MS
-      && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_PX) {
+    if (!editMode && room && lastTap && lastTap.room === room && t - lastTap.t < WALK.doubleMs
+      && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < WALK.doublePx) {
       lastTap = null;
       if (walk(room, { clientX: e.clientX, clientY: e.clientY }, e.pointerType)) return;
     }
-    lastTap = room ? { x: e.clientX, y: e.clientY, t, room } : null;
+    lastTap = room ? { x: e.clientX, y: e.clientY, t, room, floor: floorAt(e.clientX, e.clientY) } : null;
     if (kind === 'fixture' || kind === 'room') emit('select', { kind, id: id! });
     else if (kind === 'furniture' && editMode) emit('select', { kind: 'furniture', id: id! });
     else if (kind === 'furniture' && o!.userData.roomId) emit('select', { kind: 'room', id: o!.userData.roomId as string });
@@ -2430,7 +2432,10 @@ export async function createHouse(
     if (disposed) return;
     if (tourRun) { tourRun.insets = { ...insets }; reframeTour(); requestRender(); return; }
     const fromBuilding = o.from === 'building' && view === 'building' && !!building && !walkState && !editMode;
-    if (walkState) { leaveWalk(); finishGlide(); }
+    if (walkState) leaveWalk();
+    // Still gliding out of a walk: a tour that ends on Home flies on from there; one that gives the camera back lands it
+    // first. Left running, the old glide would take the camera once the tour is over.
+    if (o.endAt === 'home') poseTween = null; else finishGlide();
     if (dragging) cancelDrag();
     if (editMode) { editMode = false; canvasDrag = null; }
     endTween();

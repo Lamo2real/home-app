@@ -12,13 +12,14 @@
  * The beats and rules are lib/home-show.ts; this file only plays them. Idle: 0 frames (the engine draws only moves).
  */
 import { ChevronLeft, ChevronRight, Footprints, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
 import { setOpeningActive } from '../lib/activity';
 import { beatLimit, introBeats, markIntroPlayed, neighbourRoom, roomLampIds, skipsIntro, type IntroBeat } from '../lib/home-show';
 import { stepCounter, tourFacts } from '../lib/tour';
 import { DOCK_CHART, isWide, sameShot, stepView, swipeAction, wideSizes } from '../lib/tour-play';
 import { flightFrames, moveMs } from '../lib/tour-shots';
+import { WALK } from '../lib/walk';
 import { useApp, useAppStore, viewLight } from './context';
 import { useMediaQuery } from './media';
 import { Hud, RoomCard } from './Tour';
@@ -133,8 +134,12 @@ export function HomeIntro({ house, quality, onDone }: { house: House; quality: Q
  * `roomId`: the room focused on Home (null: none, the view flies back to the whole home and the tour ends). Mounted
  * while a room may be shown this way; unmounting ends it at once (walking, arranging, another tab).
  */
-export function RoomShow({ house, quality, roomId, onWalk }: {
-  house: House; quality: Quality; roomId: string | null; onWalk: (roomId: string) => void;
+export function RoomShow({ house, quality, roomId, walkRef, onWalk }: {
+  house: House; quality: Quality; roomId: string | null;
+  /** Its Walk in button: leaving the walk puts the keyboard back on it. */
+  walkRef: RefObject<HTMLButtonElement | null>;
+  /** `by`: the pointer type of the press; `at`: the second tap of a double tap, on the room itself. */
+  onWalk: (roomId: string, by: string, at?: { clientX: number; clientY: number }) => void;
 }) {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
@@ -167,6 +172,8 @@ export function RoomShow({ house, quality, roomId, onWalk }: {
 
   /** The room shown now (its shot asked for): undefined before the tour starts, null while it flies back out. */
   const running = useRef<string | null | undefined>(undefined);
+  /** When this view opened over the home, ms: by a tap on a room, perhaps the first of two. */
+  const openedAt = useRef(-Infinity);
   /** The tour runs for this view (a render follows when it starts and ends). */
   const [active, setActive] = useState(false);
   const stop = () => { running.current = undefined; house.tour.end(); setActive(false); };
@@ -210,6 +217,7 @@ export function RoomShow({ house, quality, roomId, onWalk }: {
     };
     if (roomId) {
       if (running.current === undefined) {
+        openedAt.current = performance.now();
         house.tour.start(insets(), { fill: false, endAt: 'home' });
         setActive(true);
       }
@@ -285,6 +293,11 @@ export function RoomShow({ house, quality, roomId, onWalk }: {
     const d = down.current;
     down.current = null;
     if (!d || d.id !== e.pointerId || !roomId) return;
+    // The second tap of a double tap: the first one opened this view over the room, this one walks in (docs/WALK.md "Getting in").
+    if (e.timeStamp - openedAt.current < WALK.doubleMs && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && !(e.target as Element).closest('button')) {
+      onWalk(roomId, e.pointerType, { clientX: e.clientX, clientY: e.clientY });
+      return;
+    }
     const a = swipeAction(e.clientX - d.x, e.clientY - d.y);
     const n = a ? neighbourRoom(layout, roomId, a === 'next' ? 1 : -1) : null;
     if (n) store.setFocusRoom(n);
@@ -323,7 +336,7 @@ export function RoomShow({ house, quality, roomId, onWalk }: {
       <div className="tour-top" ref={topRef}>
         {view && <p className="caps tour-counter num" aria-hidden="true">{stepCounter(view.n, facts.total)}</p>}
         {roomId && (
-          <button className="chip glass labelled room-show-walk" onClick={() => onWalk(roomId)} aria-label={`Walk around ${name}`} title={`Walk around ${name}`}>
+          <button ref={walkRef} className="chip glass labelled room-show-walk" onClick={(e) => onWalk(roomId, (e.nativeEvent as PointerEvent).pointerType ?? '')} aria-label={`Walk around ${name}`} title={`Walk around ${name}`}>
             <Footprints size={16} strokeWidth={1.8} /><span className="chip-text">Walk in</span>
           </button>
         )}
