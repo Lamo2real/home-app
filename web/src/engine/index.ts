@@ -611,6 +611,7 @@ export async function createHouse(
     hemi.color.set(s.hemiSky);
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
+    setRoomSky((s.lampGain - 0.55) / 0.45);
     if (tourRun) applyTourFill(true);
     renderer.toneMappingExposure = s.exposure;
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
@@ -620,7 +621,6 @@ export async function createHouse(
     // The building's windows glow from dusk (lamps count for more) to night.
     glow = Math.min(1, Math.max(0, (s.lampGain - 0.6) / 0.4)) * 0.9;
     building?.setGlow(glow);
-    setRoomSky((s.lampGain - 0.55) / 0.45);
     if (frames > 0) schedulePrewarm();
     requestRender();
   }
