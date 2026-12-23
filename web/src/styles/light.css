@@ -36,7 +36,7 @@
   --slot-2: color-mix(in srgb, #b7b1a7, #b49d8c var(--low-sun));
   --channel: color-mix(in srgb, #6b6359, #6a5547 var(--low-sun));
   --channel-2: color-mix(in srgb, #574f46, #574438 var(--low-sun));
-  --rim: color-mix(in srgb, #7f766b, #86705f var(--low-sun));
+  --rim: color-mix(in srgb, #7a7166, #7a6453 var(--low-sun));
   /* Porcelain. */
   --cap-1: color-mix(in srgb, #ffffff, #fffaf3 var(--low-sun));
   --cap-2: color-mix(in srgb, #e6e2db, #ecd7c5 var(--low-sun));

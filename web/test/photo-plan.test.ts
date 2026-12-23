@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import type { AppScene, HomeState, LightTarget } from '../../shared/contract';
+import { SUGGESTIONS } from '../src/lib/modes';
+import { layoutKey, mainRoom, photoSpec, roomView, type PlanInput } from '../src/lib/photo-plan';
+import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
+import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
+import { hueHome, light } from './fake-provider';
+import { twoRooms } from './helpers';
+
+/** What a photograph shows, and when it is made again (docs/LOOK.md "Photographs"). */
+const noon = { altitude: 40, dir: [0.3, 0.7, 0.6] as const, direct: 1 };
+const night = { altitude: -25, dir: [0, 1, 0] as const, direct: 0 };
+const lights = () => [
+  light('one', { on: true, brightness: 60, mirek: 366 }), light('two', { on: true, brightness: 30, mirek: 366 }), light('three', { on: false, brightness: 80, mirek: 366 }),
+];
+const home = (l = lights()): HomeState => ({ ...hueHome(l), rooms: [
+  { id: 'ha', name: 'A', archetype: 'living_room', lightIds: ['one', 'two'], groupedLightId: 'g' }, { id: 'hb', name: 'B', archetype: 'kitchen', lightIds: ['three'], groupedLightId: 'g2' },
+] });
+const scene = (id: string, target: LightTarget): AppScene => ({ id, name: id, builtIn: true, swatch: '#ffb35c', default: target });
+const input = (more: Partial<PlanInput> = {}): PlanInput => ({ layout: twoRooms(), home: home(), scenes: [scene('low', { on: true, brightness: 10, mirek: 454 }), scene('off', { on: false })], sky: noon, picked: null, size: '720x480', ...more });
+
+describe('a room', () => {
+  it('shows its lamps as Hue has confirmed them, under the sky of now', () => {
+    const s = photoSpec('room:a', input())!;
+    expect(s.roomId).toBe('a');
+    expect([...s.lamps.keys()].sort()).toEqual(['one', 'two']);
+    expect(s.lamps.get('one')!.level).toBeCloseTo(0.6);
+    expect(s.sky.altitude).toBeGreaterThan(30);
+    expect(s.lit).toBe(1);
+  });
+  it('is made again when a lamp or the sky really changes, and not for anything else', () => {
+    const key = (more: Partial<PlanInput>) => photoSpec('room:a', input(more))!.key;
+    const was = key({});
+    expect(key({ home: { ...home(), fetchedAt: 'later' } })).toBe(was);
+    expect(key({ home: home(lights().map((l) => ({ ...l, name: `${l.name}!` }))) })).toBe(was);
+    expect(key({ home: home(lights().map((l) => (l.id === 'one' ? { ...l, brightness: 90 } : l))) })).not.toBe(was);
+    expect(key({ home: home(lights().map((l) => (l.id === 'two' ? { ...l, on: false } : l))) })).not.toBe(was);
+    expect(key({ sky: night })).not.toBe(was);
+    const moved = twoRooms();
+    (moved.furniture[0] as { position: number[] }).position = [1.5, 0, 2.4];
+    expect(key({ layout: moved })).not.toBe(was);
+    const renamed = twoRooms();
+    renamed.rooms[0]!.name = 'Den';
+    expect(key({ layout: renamed })).toBe(was);
+    expect(key({ size: '660x440' })).not.toBe(was);
+  });
+  it('a lamp that does not answer gives no light, and a room that is gone has no picture', () => {
+    expect(photoSpec('room:a', input({ home: home(lights().map((l) => ({ ...l, reachable: false }))) }))!.lamps.size).toBe(0);
+    expect(photoSpec('room:x', input())).toBeNull();
+  });
+});
+
+describe('a scene', () => {
+  it('always shows after dark, in the living room, so scenes can be compared', () => {
+    const s = photoSpec('scene:low', input())!;
+    expect(s.roomId).toBe('a');
+    expect(s.sky).toMatchObject({ altitude: -20, direct: 0 });
+    expect(s.lamps.get('one')!.level).toBeCloseTo(0.1);
+    expect(s.key).toBe(photoSpec('scene:low', input({ sky: night }))!.key);
+    expect(photoSpec('scene:off', input())!.lamps.size).toBe(0);
+    expect(photoSpec('scene:off', input())!.lit).toBe(0);
+  });
+  it('in the room you picked', () => {
+    expect(photoSpec('scene:low', input({ picked: { roomId: 'b', hueRoomId: 'hb' } }))!.roomId).toBe('b');
+  });
+  it('one that is gone has no picture, an idea has one', () => {
+    expect(photoSpec('scene:nothing', input())).toBeNull();
+    const idea = photoSpec(`idea:${SUGGESTIONS[0]!.key}`, input())!;
+    expect(idea.sky.altitude).toBe(-20);
+    expect(idea.lamps.size).toBeGreaterThan(0);
+  });
+});
+
+it('the living room is the one for scenes; without one, the largest room with a lamp', () => {
+  const l = twoRooms();
+  expect(mainRoom(l)).toBe('a');
+  l.rooms[0]!.archetype = 'bedroom';
+  l.rooms[1]!.polygon = [[4, 0], [9, 0], [9, 3], [4, 3]];
+  expect(mainRoom(l)).toBe('b');
+  l.fixtures = l.fixtures.filter((f) => f.roomId === 'a');
+  expect(mainRoom(l)).toBe('a');
+});
+
+it('a lamp in the next room counts when its light comes through the open door', () => {
+  const l = twoRooms(), v = roomView(l, 'a')!;
+  expect(v.reach.has('one')).toBe(true);
+  expect(roomView(l, 'a')).toBe(v); // worked out once
+  expect(layoutKey(l)).toBe(layoutKey(twoRooms()));
+});
+
+describe('kept on this device only', () => {
+  it('the ones not looked at for longest go first, down to 30 MB', () => {
+    const rows = [{ key: 'new', size: 20, at: 3 }, { key: 'old', size: 20, at: 1 }, { key: 'mid', size: 20, at: 2 }];
+    expect(toDrop(rows, 100)).toEqual([]);
+    expect(toDrop(rows, 45)).toEqual(['old']);
+    expect(toDrop(rows, 20)).toEqual(['old', 'mid']);
+    expect(PHOTO_BYTES).toBe(30 * 1024 * 1024);
+  });
+  it('at sign-out every one goes, and the maker is told', () => {
+    let told = 0;
+    const stop = onForget(() => told++);
+    setPhoto(photoName({ kind: 'room', id: 'a' }), 'blob:x');
+    expect(photoShown('room:a')).toBe('blob:x');
+    forgetPhotos();
+    expect(photoShown('room:a')).toBeNull();
+    expect(told).toBe(1);
+    expect(askedPhotos()).toEqual([]);
+    stop();
+  });
+});

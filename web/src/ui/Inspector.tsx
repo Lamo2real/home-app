@@ -85,7 +85,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 
       {light.supports.dimming && (
         <div className="field">
-          <div className="field-head"><span>Brightness</span><output className="value">{off ? 'Off' : `${Math.round(brightness)} %`}</output></div>
+          <div className="field-head"><span>Brightness</span><output className="value" data-off={off || undefined}>{Math.round(brightness)} %</output></div>
           <input
             className="slider" type="range" min={1} max={100} step={1} value={level}
             aria-label="Brightness" disabled={!light.reachable} data-off={off} data-waiting={waiting || undefined}

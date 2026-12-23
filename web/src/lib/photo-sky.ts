@@ -40,7 +40,7 @@ export function skyStep(s: SkyIn): SkyIn & { key: string } {
 }
 
 export function photoSky(s: SkyIn): PhotoSky {
-  const day = smooth(-7, 14, s.altitude), low = (1 - smooth(3, 16, s.altitude)) * day;
+  const day = smooth(-7, 14, s.altitude), sunk = 1 - smooth(3, 16, s.altitude), low = sunk * day;
   const mix = (a: RGB3, b: RGB3): RGB3 => [0, 1, 2].map((i) => Math.exp(Math.log(a[i]!) * (1 - day) + Math.log(b[i]!) * day)) as unknown as RGB3;
   const tint = (c: RGB3, t: RGB3, k: number): RGB3 => [0, 1, 2].map((i) => c[i]! * (1 + (t[i]! - 1) * k)) as unknown as RGB3;
   const horizon = tint(mix(NIGHT.horizon, DAY.horizon), [1.35, 0.95, 0.62], low * (0.35 + 0.65 * s.direct));
@@ -49,7 +49,7 @@ export function photoSky(s: SkyIn): PhotoSky {
   const strong = smooth(-1, 12, s.altitude) * s.direct;
   return {
     zenith, horizon, ground: tint(mix(NIGHT.ground, DAY.ground), [1.2, 0.96, 0.72], low * s.direct), amb: mix(NIGHT.amb, DAY.amb),
-    sun: strong > 0.02 ? (tint([62, 57, 48], [0.95, 0.56, 0.24], low).map((v) => v * strong) as unknown as RGB3) : null,
+    sun: strong > 0.02 ? (tint([62, 57, 48], [0.95, 0.56, 0.24], sunk).map((v) => v * strong) as unknown as RGB3) : null,
     dir: s.dir, day, low,
   };
 }

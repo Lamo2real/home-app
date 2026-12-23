@@ -406,10 +406,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
   // ----- derived -----
   const glow = useGlow();
-  // An open panel never covers the home: the home steps aside (docs/LOOK.md "The home makes room").
+  // An open panel never covers the home: the home steps aside (docs/LOOK.md "The home makes room"). While you move
+  // things it stands still, so a lamp never slips away from under your finger.
   const selectedFixture = selection?.kind === 'light' ? layout.fixtures.find((f) => f.hueLightId === selection.id)?.id ?? null : null;
   useHomeMakesRoom(houseRef, hostRef, anchorsRef, {
-    on: visible && ready && !touring && !intro && !walking, lamp: selection?.kind === 'light' ? selectedFixture ?? '' : null, room: roomPlate, view,
+    on: visible && ready && !touring && !intro && !walking, lamp: selection?.kind === 'light' && !editMode ? selectedFixture ?? '' : null, room: roomPlate, view,
   });
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;

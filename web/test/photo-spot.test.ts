@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import { pointInPolygon } from '../src/lib/layout-edit';
+import { cast, photoWorld } from '../src/lib/photo-rays';
+import { inPicture, NEAREST, photoSpot, pictureRay, PHOTO_ASPECT, scoreSpot } from '../src/lib/photo-spot';
+import { twoRooms } from './helpers';
+
+/** Where the camera stands (docs/LOOK.md "Photographs"). */
+const home = demo as unknown as HomeLayout;
+
+describe('photoSpot', () => {
+  const world = photoWorld(home);
+  it.each(home.rooms.map((r) => [r.name, r.id]))('%s: in the room or its doorway, at eye height, with nothing right in front', (_, id) => {
+    const s = photoSpot(home, id, world)!, ring = home.rooms.find((r) => r.id === id)!.polygon;
+    expect(s.pos[1]).toBeCloseTo(1.45);
+    const near = [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].some(([x, z]) => pointInPolygon([s.pos[0] + x!, s.pos[2] + z!], ring));
+    expect(near).toBe(true);
+    for (let u = -0.7; u <= 0.71; u += 0.35) for (let v = -0.7; v <= 0.71; v += 0.35) expect(cast(world, s.pos, pictureRay(s, u, v), 14, true).t).toBeGreaterThanOrEqual(NEAREST * 0.9);
+    // It looks into the room: something of it stands in the picture.
+    const things = home.furniture.filter((f) => f.roomId === id);
+    if (things.length) expect(things.some((f) => { const q = inPicture(s, [f.position[0], 0.5, f.position[2]]); return q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1.1; })).toBe(true);
+  });
+  it('always the same spot for the same home, and none for a room without a shape', () => {
+    expect(photoSpot(home, home.rooms[0]!.id)).toEqual(photoSpot(home, home.rooms[0]!.id));
+    const l = twoRooms();
+    l.rooms[0]!.polygon = [[0, 0], [1, 1]];
+    expect(photoSpot(l, 'a')).toBeNull();
+    expect(photoSpot(l, 'nobody')).toBeNull();
+  });
+  it('a picture with a cupboard right in front is never taken', () => {
+    const l = twoRooms(), w = photoWorld(l);
+    expect(scoreSpot(w, { pos: [0.3, 1.45, 1.5], yaw: Math.PI / 2, pitch: 0, fov: 60 }, [], 'a')).toBe(-Infinity);
+  });
+});
+
+it('a point is found again where its line of sight went', () => {
+  const s = { pos: [1, 1.45, 2] as const, yaw: 0.7, pitch: -0.15, fov: 60 };
+  for (const [u, v] of [[0, 0], [0.5, -0.4], [-0.9, 0.8]] as const) {
+    const d = pictureRay(s, u, v), q = inPicture(s, [s.pos[0] + d[0] * 3, s.pos[1] + d[1] * 3, s.pos[2] + d[2] * 3])!;
+    expect(q.u).toBeCloseTo(u);
+    expect(q.v).toBeCloseTo(v);
+  }
+  expect(inPicture(s, [s.pos[0] + Math.sin(s.yaw) * 2, 1.45, s.pos[2] + Math.cos(s.yaw) * 2])).toBeNull(); // behind you
+  expect(PHOTO_ASPECT).toBe(1.5);
+});
