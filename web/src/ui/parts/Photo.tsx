@@ -1,6 +1,6 @@
 /**
  * A photograph on a mount (docs/LOOK.md "Photographs"): the person's own home, taken by the app. Until one is ready, and
- * where none can be taken, the mount shows a bare wall in the scene's own `light`; it never shimmers. The words beside it
+ * where none can be taken, the mount shows a room out of focus in the scene's own `light`; it never shimmers. The words beside it
  * always carry the meaning.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';

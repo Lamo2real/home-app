@@ -107,6 +107,7 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
   the keys.
 - The home stands in the middle of the free part, not of the screen, when it can be bigger there (`fitHome` in
   `engine/camera-fit.ts`): on a short phone, and on one held sideways.
+- On a tall phone it stands straighter and is seen more from above (`homeStance`), so it fills the height there is.
 - A phone held sideways has every bar as low as a finger allows: five small keys at the side, one row of keys, the
   scenes by name, the sky at the right.
 - A room's name is a small plate. Press it to go to the room.
@@ -169,12 +170,14 @@ the light is that of the clock.
 ## Plan
 
 `plan.css`. The Plan is a drawing lying on the plaster wall; its tools are keys on a plate. The picture of the rooms has
-its own look (docs/LAYOUT-EDITOR.md).
+its own look (docs/LAYOUT-EDITOR.md). On a phone, pieces of furniture and lamps are picked from a low sheet, and the
+whole plan moves up to stay in sight above it.
 
 ## Import
 
 `import.css`. "Use my own floor plan", the photo pages and the phone page at `/snap`: four numbered steps on the wall, one
-plate at a time.
+plate at a time. While Lumen reads a plan, a slot fills once, in the longest time it usually takes; nothing slides round and
+round.
 
 ## Photographs
 
@@ -218,8 +221,9 @@ nothing right in front, and no bare wall or tall cupboard in the middle.
 first. They are never sent anywhere and never logged. They are deleted at sign-out and when somebody else signs in, and
 one that was just being made is thrown away.
 
-**Until one is ready**, and where none can be taken, a scene's mount shows a bare wall in that scene's own light. A room's
-mount is empty. Nothing shimmers. A card says everything in words too, so a home that cannot take pictures loses nothing.
+**Until one is ready**, and where none can be taken, a mount shows a room out of focus
+(`public/assets/ui/room-soft-1.webp`, 1 kB, made from a picture of the demo home) in that scene's own light, or in the light
+of this hour on a room's card. Nothing shimmers, and nothing is drawn for it. A card says everything in words too, so a home that cannot take pictures loses nothing.
 
 ## Words
 
@@ -254,4 +258,4 @@ Tests: `web/test/ui-light`, `glow`, `name-places`, `make-room`, `words`, `look-c
 ## Credits
 
 - Plaster001 by ambientCG (https://ambientcg.com/a/Plaster001), CC0 1.0. No credit is required; it is given gladly.
-- Everything else is made by code.
+- Everything else is made by code. Every source is in the root `CREDITS.md`, which Settings, Credits shows.
