@@ -1045,6 +1045,7 @@ function glowPlane(w: number, h: number, map: THREE.Texture, weight = 1) {
     new THREE.MeshBasicMaterial({
       map, color: '#000000', transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, toneMapped: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // on a rug it lies exactly on top of it: always in front, so it never flickers
     }),
   );
   m.renderOrder = 2;

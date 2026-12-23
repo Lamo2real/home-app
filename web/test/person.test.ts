@@ -107,7 +107,10 @@ describe('the person', () => {
   it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through', async () => {
     const all = skins((await person()).object);
     expect(all.reduce((n, { m }) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(50_000);
-    for (const { m, name } of all) expect([(m.material as THREE.Material).transparent, (m.material as THREE.Material).alphaTest > 0], name).toEqual([false, /hair|fade/.test(name)]);
+    for (const { m, name } of all) {
+      const { transparent, alphaTest, alphaToCoverage } = m.material as THREE.Material, hair = /hair|fade/.test(name);
+      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([false, hair, hair]);
+    }
     expect(readFileSync(`${root}/public${PERSON_FILE.full}`).length).toBeLessThan(1_300_000);
     expect(readFileSync(`${root}/public${PERSON_FILE.small}`).length).toBeLessThan(850_000);
     expect(readFileSync(`${root}/public/assets/person/CREDITS.txt`).length).toBeGreaterThan(300);

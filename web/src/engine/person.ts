@@ -68,6 +68,7 @@ export class Person implements Avatar {
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
+      material.alphaToCoverage = material.alphaTest > 0; // his hair, cut out, has soft edges and leaves no specks from further away
     });
     this.skeleton = this.meshes[0]!.skeleton;
     object.updateMatrixWorld(true);
