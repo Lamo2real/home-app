@@ -25,7 +25,7 @@
   /* The shared parts (a toast, a key) in the same colours while the tour is on. */
   --plate: #0a1120; --plate-2: #0a1120; --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);
   --link: var(--accent); --focus: var(--accent); --bad: var(--danger); --rim: var(--line-strong);
-  --mat-plate: #0a1120; --mat-enamel: var(--accent); --on-enamel: var(--accent-ink);
+  --mat-plate: #0a1120; --mat-lit: rgba(150, 190, 255, 0.12); --mat-enamel: var(--accent); --on-enamel: var(--accent-ink);
   --edge: inset 0 0 0 1px var(--line-strong); --h1: 0 0 #0000; --h2: 0 0 #0000; --h3: 0 16px 40px -16px rgba(0, 0, 0, 0.7);
   --sh-plate: var(--edge); --sh-near: var(--edge), var(--h3); --sh-key: var(--edge); --sh-enamel: 0 0 #0000;
   color-scheme: dark;
@@ -35,6 +35,7 @@
 .stage[data-tour] { background: var(--bg); }
 .tour .btn { height: var(--tap); padding: 0 16px; border-radius: var(--radius-s); background: rgba(120, 170, 255, 0.08); font-size: var(--fs-m); }
 .tour .btn.primary { background: var(--accent); color: var(--accent-ink); }
+@media (hover: hover) { .tour .btn:hover { background: var(--mat-lit); } .tour .btn.primary:hover { background: #6aadff; } }
 
 /* Type roles (docs/TOUR.md "Type"). Every number is tabular, so nothing shifts as it changes. */
 .tour .numeral {

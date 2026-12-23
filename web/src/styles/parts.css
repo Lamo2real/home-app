@@ -19,19 +19,17 @@
   transition: transform var(--t-press) ease-out, box-shadow var(--t-press) ease-out;
 }
 .btn > svg, .chip > svg { color: inherit; }
-@media (hover: hover) { .btn:hover:not(:disabled), .chip:hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--cap-1), var(--plate)); } }
-:root[data-light='night'] :is(.btn, .chip):hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), #3e3e40, var(--plate)); }
+/* :where keeps it weak: whatever a kind of key says of itself wins, by day and after dark. */
+@media (hover: hover) { :where(.btn, .chip):hover:where(:not(:disabled)) { background: var(--mat-lit); } }
 .btn:active:not(:disabled), .chip:active:not(:disabled) { transform: translateY(1px) scale(0.99); box-shadow: var(--edge), 0 0 1px var(--shade-2); }
 .btn.icon, .chip.icon { width: var(--tap); padding: 0; }
 .btn.small { padding: 0 12px; font-size: var(--fs-m); }
 .btn.large { padding: 0 20px; min-height: 52px; font-size: 1rem; }
-.btn.primary, .chip[aria-pressed='true'], .btn.primary:hover:not(:disabled), .chip[aria-pressed='true']:hover:not(:disabled),
-:root[data-light='night'] :is(.btn.primary, .chip[aria-pressed='true']):hover:not(:disabled) { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+.btn.primary, .chip[aria-pressed='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
 .btn.primary:active:not(:disabled) { box-shadow: inset 0 1px 0 var(--enamel-lit), 0 0 1px var(--shade-2); }
 .btn.danger { color: var(--bad); }
-.btn.danger.primary { background: var(--mat-red); color: var(--on-enamel); }
 /* Words alone: the quiet way out. */
-.btn.ghost, .btn.ghost:hover:not(:disabled), :root[data-light='night'] .btn.ghost:hover:not(:disabled) { background: none; box-shadow: none; }
+.btn.ghost, .btn.ghost:active:not(:disabled) { background: none; box-shadow: none; }
 .btn.ghost { color: var(--link); }
 .btn.ghost.danger { color: var(--bad); }
 .btn.ghost:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
@@ -120,18 +118,19 @@
   background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-size: var(--fs-m); font-weight: 600; white-space: nowrap;
 }
 
-/* ---------- opal: a lamp, in its own light ---------- */
+/* ---------- opal: a lamp, in its own light ----------
+   --mark is a ring round it (picked, failed, being moved): its own layer, so a lamp's light never puts it out. */
 .opal {
-  --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e;
+  --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e; --mark: 0 0 #0000;
   position: relative; flex: none; display: block; width: 28px; height: 28px; border-radius: 50%;
   background: radial-gradient(circle at calc(50% + var(--lx) * 22%) 24%, var(--glass-1), var(--glass-2) 60%, var(--glass-3));
-  box-shadow: 0 0 0 1px var(--rim), calc(var(--dx) * 2) calc(var(--dy) * 2) 4px var(--shade-1);
+  box-shadow: var(--mark), 0 0 0 1px var(--rim), calc(var(--dx) * 2) calc(var(--dy) * 2) 4px var(--shade-1);
 }
 .opal[data-on='true'] {
   background: radial-gradient(circle at 50% 46%, var(--g-core) 22%, var(--g-body) 74%, color-mix(in srgb, var(--g-body), #502000 16%));
-  box-shadow: 0 0 0 1px var(--rim), 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2);
+  box-shadow: var(--mark), 0 0 0 1px var(--rim), 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2);
 }
-:root[data-light='night'] .opal[data-on='true'] { box-shadow: 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2); }
+:root[data-light='night'] .opal[data-on='true'] { box-shadow: var(--mark), 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2); }
 .opal.big { width: 48px; height: 48px; }
 
 /* Glass beads to pick a colour from. */

@@ -311,19 +311,21 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }
 
   /** Where names and lamps may not stand: the keys, the shelf, an open panel. Read again when something moved or changed. */
-  const roomFor = useRef<{ at: number; blocks: Box[]; names: Box; lamps: Box } | null>(null);
+  const roomFor = useRef<{ at: number; blocks: Box[]; names: Box; lamps: Box; panel: Box | null } | null>(null);
   function measureRoom(host: HTMLElement) {
     const f = host.getBoundingClientRect(), stage = host.parentElement!;
-    const rects = [...stage.querySelectorAll<HTMLElement>('.topbar > :not(.spacer):not(.views), .topbar .views > *, .sky-row, .scenebar-wrap > *, .inspector')]
+    const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
+    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > *, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
-    // Lamps keep out of the bars that go all the way across: the keys at the top, the shelf or a phone's panel below.
+    // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
+    // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
     const wide = (b: Box) => b.r - b.l > host.clientWidth * 0.6;
     const bar = stage.querySelector('.topbar')?.getBoundingClientRect();
     const top = bar && bar.height > 0 ? bar.bottom - f.top + 4 : 0;
-    const low = rects.filter((b) => b.t > host.clientHeight * 0.4 && wide(b)).reduce((n, b) => Math.min(n, b.t), host.clientHeight);
-    roomFor.current = { at: performance.now(), blocks: rects, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
+    const low = bars.filter((b) => b.t > host.clientHeight * 0.4 && wide(b)).reduce((n, b) => Math.min(n, b.t), host.clientHeight);
+    roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
     return roomFor.current;
   }
 
@@ -351,10 +353,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const kept = arranging ? nudges.current.get(id) : undefined;
       const at = kept ? { x: a.x + kept.dx, y: a.y + kept.dy } : spread?.get(id) ?? a;
       if (!arranging) nudges.current.set(id, { dx: at.x - a.x, dy: at.y - a.y });
-      if (a.visible) lamps.push({ x: at.x, y: at.y });
+      // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
+      const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
+      const shows = a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
+      if (shows) lamps.push({ x: at.x, y: at.y });
       el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
-      el.dataset.offscreen = String(!a.visible);
-      el.style.visibility = a.visible ? '' : 'hidden';
+      el.dataset.offscreen = String(!shows);
+      el.style.visibility = shows ? '' : 'hidden';
     }
     // Then the names: each takes the nearest free place, never on a lamp (ui/look/places.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {

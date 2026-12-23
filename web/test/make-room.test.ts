@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { between, makeRoom, sameMove, STAY, type Move, type Rect } from '../src/lib/make-room';
+import { between, keepInSight, makeRoom, sameMove, shown, STAY, unmoved, type Move, type Rect } from '../src/lib/make-room';
 
 /** The home makes room for a panel (docs/LOOK.md "The home makes room"). */
 const W = 1224, H = 982;
@@ -28,6 +28,18 @@ describe('makeRoom', () => {
   it('stays put without a shape or without room', () => {
     expect(makeRoom({ l: 5, r: 5, t: 0, b: 9 }, { l: 0, r: 500, t: 0, b: 500 }, W, H)).toEqual(STAY);
     expect(makeRoom({ l: 0, r: 500, t: 0, b: 500 }, { l: 0, r: 20, t: 0, b: 500 }, W, H)).toEqual(STAY);
+  });
+  it('keeps the pressed lamp in sight when the home does not fit, and changes nothing when it already is', () => {
+    const w = 402, h = 780, free = { l: 8, r: 394, t: 70, b: 340 }, home = { l: 20, r: 380, t: 120, b: 700 };
+    const m = makeRoom(home, free, w, h, 0.8), low = { x: 200, y: 680 }, mid = { x: 200, y: 410 };
+    expect(shown(low, m, w, h).y).toBeGreaterThan(free.b); // the home is too tall: its lowest lamp would be behind the sheet
+    const kept = keepInSight(m, low, free, w, h, 44);
+    expect(shown(low, kept, w, h).y).toBeCloseTo(free.b - 44);
+    expect(kept.k).toBe(m.k);
+    expect(keepInSight(m, mid, free, w, h, 44)).toEqual(m);
+    // And back: where a point stood before the move.
+    const back = unmoved(shown(low, kept, w, h), kept, w, h);
+    expect(back.x).toBeCloseTo(low.x); expect(back.y).toBeCloseTo(low.y);
   });
   it('goes there in a straight line', () => {
     const to = { x: -120, y: 40, k: 0.8 };

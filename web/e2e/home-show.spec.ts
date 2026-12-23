@@ -45,6 +45,53 @@ test('the opening: the whole building, then the camera flies in; once, and any k
   await expect(opening(page)).toHaveCount(0);
 });
 
+test('with a lamp panel open every lamp stays by its own lamp; what is behind the panel waits there', async ({ page }, info) => {
+  await openHome(page);
+  await settled(page);
+  const first = page.locator('.hotspot[data-on="true"]').first();
+  await first.click();
+  const panel = page.getByRole('dialog', { name: /controls$/ });
+  await expect(panel).toBeVisible();
+  await stopsMoving(panel);
+  await settled(page);
+  /** How far each lamp button on the screen stands from its lamp, and whether the panel covers it. */
+  const spots = () => page.evaluate(() => new Promise<{ off: number; under: boolean }[]>((res) => {
+    const h = window.__lumen!.house!, frame = document.querySelector('.canvas-host')!.getBoundingClientRect(), p = document.querySelector('.inspector')!.getBoundingClientRect();
+    const stop = h.on('anchors', (a) => {
+      stop();
+      requestAnimationFrame(() => res([...document.querySelectorAll<HTMLElement>('.hotspot')].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => {
+        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = a[e.dataset.fixture!]!;
+        return { off: Math.hypot(x - frame.left - at.x, y - frame.top - at.y), under: x > p.left + 8 && x < p.right - 8 && y > p.top + 8 && y < p.bottom - 8 };
+      })));
+    });
+    h.setActive(true);
+  }));
+  await expect.poll(async () => (await spots()).some((s) => s.under)).toBe(false);
+  const seen = await spots();
+  // The home has moved out from under the panel: nearly all of its lamps can still be seen and pressed, on a phone too.
+  expect(seen.length).toBeGreaterThanOrEqual((await page.locator('.hotspot').count()) - 1);
+  // 48 px apart moves one aside a little, never across a room.
+  expect(Math.max(...seen.map((s) => s.off))).toBeLessThan(48);
+  await expect(first).toBeInViewport({ ratio: 1 });
+  // The pressed lamp has its blue ring by day and after dark: its own light doesn't put it out.
+  const ring = (light: string) => first.locator('.opal').evaluate((e, l) => {
+    const root = document.documentElement, was = root.dataset.light;
+    root.dataset.light = l;
+    const s = getComputedStyle(e).boxShadow;
+    root.dataset.light = was;
+    return s;
+  }, light);
+  expect(await ring('day')).toContain('0px 0px 0px 7px');
+  expect(await ring('night')).toContain('0px 0px 0px 7px');
+  await page.screenshot({ path: `${SHOTS}/home-lamp-${info.project.name}.png` });
+
+  // Closed again, all of them are back.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await settled(page);
+  await expect.poll(() => page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'hidden').length)).toBe(0);
+});
+
 test('a room on Home: press its name; the switch, the dimmer and each lamp work; the next room, and back', async ({ page }, info) => {
   const errors = watchErrors(page);
   await openHome(page);

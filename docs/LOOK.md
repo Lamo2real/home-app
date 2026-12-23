@@ -116,7 +116,8 @@ as it can, so names do not jump.
 ### The home makes room
 
 `lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
-smaller only when it must (380 ms; at once with *Reduce motion*). On a phone the lamp you pressed stays in sight. The
+smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet not every home fits: then the lamp
+you pressed is what stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger.
 

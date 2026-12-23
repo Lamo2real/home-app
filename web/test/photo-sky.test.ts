@@ -40,6 +40,15 @@ describe('the light', () => {
     expect(low[0] / low[2]).toBeGreaterThan(2 * (high[0] / high[2]));
     expect(photoSky(at(50, 0)).sun).toBeNull();
   });
+  it('the edge of the sky is orange at sunset, less so behind clouds, and not at noon or at night', () => {
+    const edge = (s: SkyIn) => { const { horizon: h, low } = photoSky(s); return { warm: h[0] / h[2], low }; };
+    const noon = edge(at(40)), set = edge(at(0)), grey = edge(at(0, 0)), dark = edge(at(-20, 0));
+    expect(set.warm).toBeGreaterThan(1.8 * noon.warm);
+    expect(set.low).toBeGreaterThan(0.9);
+    expect(grey.low).toBeLessThan(0.5);
+    expect([noon.low, dark.low]).toEqual([0, 0]);
+    expect(edge(at(6)).low).toBeLessThan(set.low);
+  });
   it('goes from night to day without a step', () => {
     let was = lum(photoSky(at(-10, 0)).zenith);
     for (let a = -9.5; a <= 20; a += 0.5) { const n = lum(photoSky(at(a, 0)).zenith); expect(n).toBeGreaterThanOrEqual(was * 0.999); expect(n).toBeLessThan(was * 2.4); was = n; }

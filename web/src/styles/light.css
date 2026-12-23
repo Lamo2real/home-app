@@ -31,6 +31,7 @@
   --shell: color-mix(in srgb, #e4e0d9, #e4d6ca var(--low-sun));
   --plate: color-mix(in srgb, #f4f2ee, #f5eae1 var(--low-sun));
   --plate-2: color-mix(in srgb, #ebe8e2, #ecded2 var(--low-sun));
+  --plate-lit: color-mix(in srgb, #ffffff, #fffaf3 var(--low-sun));
   /* Cut-outs: --slot is shallow, --channel is the deep one a cap slides in. */
   --slot: color-mix(in srgb, #cbc6be, #c9b5a6 var(--low-sun));
   --slot-2: color-mix(in srgb, #b7b1a7, #b49d8c var(--low-sun));
@@ -84,7 +85,7 @@
 
 :root[data-light='night'] {
   --wall: #212122; --wall-2: #19191a; --shell: #282829;
-  --plate: #343435; --plate-2: #2b2b2c;
+  --plate: #343435; --plate-2: #2b2b2c; --plate-lit: #3c3c3e;
   --slot: #161617; --slot-2: #0e0e0f; --channel: #161617; --channel-2: #0e0e0f; --rim: #8a847c;
   --cap-1: #c4bdb4; --cap-2: #8a837b; --cap-line: #56504a; --cap-rim: rgba(0, 0, 0, 0.55);
   --glass-1: #66615a; --glass-2: #46423d; --glass-3: #33302c;
@@ -127,6 +128,7 @@
 
   /* Ready-made parts. */
   --mat-plate: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--plate), var(--plate-2));
+  --mat-lit: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--plate-lit), var(--plate)); /* with the pointer on it */
   --mat-enamel: linear-gradient(180deg, var(--enamel), var(--enamel-2));
   --mat-red: linear-gradient(180deg, var(--red), var(--red-2));
   --mat-channel: linear-gradient(180deg, var(--channel-2), var(--channel) 60%);

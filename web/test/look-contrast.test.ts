@@ -28,7 +28,7 @@ const ratio = (a: RGB, b: RGB) => { const [x, y] = [lum(a), lum(b)].sort((p, q) 
 /** The worst of midday, ten steps to sunset, and night. */
 const worst = (a: string, b: string) => Math.min(...[null, ...Array.from({ length: 11 }, (_, i) => i / 10)].map((low) => ratio(colour(a, low), colour(b, low))));
 
-const SURFACES = ['--wall', '--wall-2', '--shell', '--plate', '--plate-2'];
+const SURFACES = ['--wall', '--wall-2', '--shell', '--plate', '--plate-2', '--plate-lit'];
 
 describe('words, 4.5 to 1', () => {
   it.each([

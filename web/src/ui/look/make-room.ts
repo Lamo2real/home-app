@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Anchor, House } from '../../engine';
-import { between, makeRoom, sameMove, STAY, type Move, type Rect } from '../../lib/make-room';
+import { between, keepInSight, makeRoom, sameMove, STAY, unmoved, type Move, type Rect } from '../../lib/make-room';
 import { matchesNow, PHONE_QUERY } from '../media';
 
 const MS = 380;
@@ -39,16 +39,10 @@ export function useHomeMakesRoom(
         const shape = h.ui.roomBox(room);
         return shape ? makeRoom(shape, free, w, hh, 0.5) : STAY;
       }
-      if (phone) {
-        // A phone is too small to show the whole home beside a sheet: the lamp itself stays in sight.
-        const a = lamp ? anchors.current?.[lamp] : null;
-        if (!a) return STAY;
-        const m = h.ui.moved ?? STAY;
-        const x = w / 2 + (a.x - m.x - w / 2) / m.k, y = hh / 2 + (a.y - m.y - hh / 2) / m.k;
-        return makeRoom({ l: x - 44, r: x + 44, t: y - 44, b: y + 44 }, free, w, hh, 1);
-      }
-      const home = h.ui.homeBox();
-      return home ? makeRoom(home, free, w, hh) : STAY;
+      const home = h.ui.homeBox(), m = home ? makeRoom(home, free, w, hh, phone ? 0.8 : undefined) : STAY;
+      // Over a phone's sheet not every home fits: then the lamp that was pressed is what stays in sight.
+      const a = phone && lamp ? anchors.current?.[lamp] : null;
+      return a ? keepInSight(m, unmoved(a, h.ui.moved ?? STAY, w, hh), free, w, hh, 44) : m;
     };
     const play = (to: Move) => {
       cancelAnimationFrame(raf.current);

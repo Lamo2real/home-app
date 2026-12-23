@@ -56,7 +56,7 @@
 .scope-picker { display: flex; gap: 4px; margin-bottom: 22px; padding: 4px; max-width: 100%; width: fit-content; overflow-x: auto; scrollbar-width: none; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
 .scope-picker::-webkit-scrollbar { display: none; }
 .scope-picker .chip { border-radius: 11px; }
-.scope-picker .chip:not([aria-pressed='true']), .scope-picker .chip:not([aria-pressed='true']):hover:not(:disabled) { background: none; box-shadow: none; }
+.scope-picker .chip:not([aria-pressed='true']) { background: none; box-shadow: none; }
 @media (hover: hover) { .scope-picker .chip:not([aria-pressed='true']):hover:not(:disabled) { background: var(--groove); } }
 
 .scene-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -71,7 +71,7 @@
 .scene-card-text { display: block; min-width: 0; padding: 0 4px; }
 .scene-card-name { display: block; font-weight: 640; font-size: var(--fs-l); line-height: 1.25; overflow-wrap: anywhere; }
 .scene-card-meta { display: block; margin-top: 3px; font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
-@media (hover: hover) { .scene-card:hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--cap-1), var(--plate)); } :root[data-light='night'] .scene-card:hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), #3e3e40, var(--plate)); } }
+@media (hover: hover) { .scene-card:hover:not(:disabled) { background: var(--mat-lit); } }
 .scene-card:active:not(:disabled) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
 .scene-card[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--enamel), 0 0 0 4px var(--enamel-lit), var(--h2); }
 .scene-card:disabled { opacity: 0.6; }

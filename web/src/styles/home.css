@@ -63,12 +63,13 @@
 .hotspot .opal[data-on='false'] { width: 17px; height: 17px; }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
-.hotspot[aria-pressed='true'] .opal { box-shadow: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); }
-.hotspot[data-state='failed'] .opal { box-shadow: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
+.hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); }
+.hotspot[data-state='failed'] .opal { --mark: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
 .hotspot[data-state='pending'] .opal::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--on-enamel); border-top-color: var(--enamel); animation: spin 0.9s linear infinite; }
 .hotspot[data-edit='true'] { touch-action: none; }
-.hotspot[data-edit='true'] .opal { width: 26px; height: 26px; box-shadow: 0 0 0 3px var(--plate), 0 0 0 5px var(--enamel), var(--h2); }
+.hotspot[data-edit='true'] .opal { width: 26px; height: 26px; --mark: 0 0 0 3px var(--plate), 0 0 0 5px var(--enamel), var(--h2); }
 .hotspot:focus-visible { outline-offset: -6px; }
+@media (forced-colors: active) { .hotspot:is([aria-pressed='true'], [data-edit='true']) .opal { outline: 3px solid Highlight; outline-offset: 3px; } }
 /* A lamp's name on a small plate, on a computer while the pointer rests on it. */
 .hotspot-label {
   position: absolute; left: 50%; top: calc(100% - 4px); transform: translateX(-50%); padding: 5px 10px; border-radius: 8px; white-space: nowrap;
@@ -89,8 +90,7 @@
   display: inline-block; max-width: 180px; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-radius: 8px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: 0.875rem; font-weight: 600; line-height: 1.3;
 }
-@media (hover: hover) { .room-tag:hover .room-tag-pill { background: linear-gradient(180deg, var(--cap-1), var(--plate)); } }
-:root[data-light='night'] .room-tag:hover .room-tag-pill { background: linear-gradient(180deg, #3e3e40, var(--plate)); }
+@media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
 .building-home .room-tag-pill { padding: 11px 18px; font-size: var(--fs-m); background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h3); }
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
