@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_HOUSE, demoHouse } from '../src/engine/house/demo-house';
 import { autoHouse } from '../src/engine/house/auto';
+import { roofRoom } from '../src/engine/house/build';
 import { buildingHeights } from '../src/lib/building';
 import { bayLine, bayWalls, cleanHouse, HOUSE_LIMITS, houseArea2, houseBlock, houseEdges, houseHeights, houseHoles, housePlace, housePoint, seatHouse, type HouseBay, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
@@ -96,6 +97,13 @@ describe('a house\'s parts', () => {
       const inBox = m[0] > -12 && m[0] < 22 && m[1] > -22 && m[1] < 4, inYard = m[0] > 0 && m[0] < 12 && m[1] > -16 && m[1] < -8;
       expect(ring ? inYard : !inBox).toBe(true);
     }
+  });
+
+  it('stops a roof before a yard\'s corner runs through the wing behind it', () => {
+    // An L-shaped yard's end, 3.6 m from the back street: the slopes meet half way, not where the sides turn round.
+    const wing = DEMO_HOUSE.bodies[0]!.outline;
+    expect(roofRoom([wing], () => true)).toBeCloseTo(1.8, 2);
+    expect(roofRoom([[[0, 0], [10, 0], [10, 6], [0, 6]]], () => true)).toBeCloseTo(3, 2);
   });
 
   it('draws every shape of bay from the wall out and back to it', () => {

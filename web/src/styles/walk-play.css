@@ -22,7 +22,7 @@
 .walk-map-you path { fill: var(--accent); stroke: #fff; stroke-linejoin: round; paint-order: stroke; }
 
 /* Walk settings: its button under the "?", its card where a tapped window's card is. */
-.walk-set { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + 2 * (var(--tap) + 8px)); z-index: 6; }
+.chip.walk-set { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + 2 * (var(--tap) + 8px)); z-index: 6; }
 .walk-settings {
   position: absolute; right: var(--gutter); z-index: 12; bottom: calc(12px + 60px + 20px + var(--safe-b));
   width: min(340px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-m);
@@ -53,16 +53,16 @@
 .walk-hand[data-on='false'] svg { color: var(--lamp); }
 
 @media (pointer: coarse) {
-  .walk-set { top: calc(var(--below-bar) + 8px + var(--tap) + 8px); }
+  .chip.walk-set { top: calc(var(--below-bar) + 8px + var(--tap) + 8px); }
   .walk-map { width: 112px; height: 112px; padding: 5px; left: max(var(--gutter-p), env(safe-area-inset-left)); }
 }
 @media (max-width: 479px) {
-  .walk-set { right: var(--gutter-p); }
+  .chip.walk-set { right: var(--gutter-p); }
   .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + 60px + 20px + 120px + 12px + var(--safe-b)); }
 }
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
-  .walk-set { top: calc(var(--below-bar) + 8px); right: calc(var(--gutter) + var(--tap) + 8px); }
+  .chip.walk-set { top: calc(var(--below-bar) + 8px); right: calc(var(--gutter) + var(--tap) + 8px); }
   /* As wide as there is room between the stick and you: you stand a little left of the middle. */
   .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); --map: clamp(76px, calc(42vw - 192px - env(safe-area-inset-left)), 112px); width: var(--map); height: var(--map); }
   /* The lamp's name over the dot, not on your back; the hint is there while it shows. */

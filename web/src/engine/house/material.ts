@@ -150,7 +150,7 @@ const WALLS = /* glsl */ `
 uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS];
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
 uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
-flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;
+flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
 void hsSurface() {
   // The cut's own band of wall (house/build.ts CUT) has no material.
@@ -404,10 +404,15 @@ const OUTSIDE = { LT_OUTSIDE: '' };
 /** Opaque unless the last moment of the fly-in fades it (HouseModel.setOpacity): one shader either way. */
 const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
 
-/** Below the home's ceiling the cut, and all that is pressed onto it, is open over the home's rooms: you see into them (engine/light keeps their map). */
+/** What stood out of the walls or on the roof over the cut (cornices, sills, balconies, chimneys) goes as the bare cut comes: pressed flat it would lie round the house as a dark brim. */
+const GONE = `
+if (vHsOver > 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsLid) discard;
+`;
+
+/** Below the home's ceiling the cut, and all that is pressed onto it, is open over the home's rooms: you see into them (engine/light keeps their map). Under their floor it is whole: no gap round the home. */
 const OPEN_CUT = `
 #ifdef LT_LIT
-if (hsCutOpen > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
+if (hsCutOpen > 0.0 && hsCut > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
   vec2 hsAt = (vHsP.xz - ltMapBox.xy) * ltMapBox.zw;
   if (all(greaterThan(hsAt, vec2(0.0))) && all(lessThan(hsAt, vec2(1.0))) && texelFetch(ltPlanMap, ivec2(hsAt * ${CELLS}.0), 0).r < 0.99
     && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsCutOpen) discard;
@@ -425,11 +430,11 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5) { if (hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && abs(hsMat.z - 1.0) > 0.5) transformed.y -= 0.15 * hsLid;\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 && hsMat.x < 254.5 ? 1.0 : 0.0;\nif (hsMat.x > 254.5) { if (hsLid > 0.0 && hsCut < uv.y) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && abs(hsMat.z - 1.0) > 0.5) transformed.y -= 0.15 * hsLid;\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hsRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hsMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
@@ -486,11 +491,17 @@ export function shadowMaterial(u: HouseUniforms, of: 'walls' | 'panes'): THREE.M
   m.onBeforeCompile = (s) => {
     s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float hsCut; uniform float hsTop; uniform float hsOut; attribute vec4 ${of === 'walls' ? 'hsMat' : 'hsInfo'};`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
+      .replace('#include <common>', `#include <common>\nuniform float hsCut; uniform float hsTop; uniform float hsOut; attribute vec4 ${of === 'walls' ? 'hsMat' : 'hsInfo'};${of === 'walls' ? ' varying float vHsOver;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${of === 'walls' ? 'vHsOver = transformed.y > hsCut && abs(hsMat.z - 1.0) > 0.5 && hsMat.x < 254.5 ? 1.0 : 0.0;\n' : ''}if (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 float hsToward = normalize((modelViewMatrix * vec4(normal, 0.0)).xyz).z;
 if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hsToward) / max(hsToward, 0.05), 5.0); gl_Position = projectionMatrix * mvPosition; }`);
+    if (of === 'walls') {
+      s.uniforms.hsLid = u.hsLid;
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float hsLid; varying float vHsOver;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vHsOver > 0.999 && hsLid > 0.5) discard;');
+    }
   };
   m.customProgramCacheKey = () => `house-shadow-${of}`;
   return m;

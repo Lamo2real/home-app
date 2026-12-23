@@ -103,11 +103,18 @@ export const sameWay = (a: HousePoint[], b: HousePoint[]): boolean => a.every((p
   return (q[0] - p[0]) * (s[0] - r[0]) + (q[1] - p[1]) * (s[1] - r[1]) > -1e-6;
 });
 
+/** Whether two of the rings' sides cross: a yard's corner that ran through the wing behind it, say. */
+function sidesCross(rings: HousePoint[][]): boolean {
+  const sides = rings.flatMap((q) => q.map((a, i): [HousePoint, HousePoint] => [a, q[(i + 1) % q.length]!]));
+  const side = (a: HousePoint, b: HousePoint, p: HousePoint) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  return sides.some(([a, b], i) => sides.slice(i + 1).some(([c, d]) => side(a, b, c) * side(a, b, d) < -1e-9 && side(c, d, a) * side(c, d, b) < -1e-9));
+}
+
 /** How far every ring of a roof may move in (the edges in `on` do) before two of its sides meet, metres. */
 export function roofRoom(rings: HousePoint[][], on: (ring: number, edge: number) => boolean, most = 40): number {
   const fits = (d: number) => {
     const next = rings.map((q, i) => insetRing(q, q.map((_, k) => (on(i, k) ? d : 0))));
-    if (!next.every((q, i) => sameWay(rings[i]!, q)) || houseArea2(next[0]!) <= 0) return false;
+    if (!next.every((q, i) => sameWay(rings[i]!, q)) || houseArea2(next[0]!) <= 0 || sidesCross(next)) return false;
     const outer = next[0]!;
     return next.slice(1).every((q, i) => q.every((p) => pointInRing(p, outer)) && outer.every((p) => !pointInRing(p, q)) && next.slice(i + 2).every((r) => r.every((p) => !pointInRing(p, q)) && q.every((p) => !pointInRing(p, r))));
   };
@@ -572,14 +579,14 @@ class Builder {
     }
   }
 
-  /** Where the house is cut open its outside walls show as a band: it lies inside the house until the cut comes. */
+  /** Where the house is cut open its outside walls show as a band: it lies inside the house until the cut comes down to this part's own top (kept as its v). */
   private section(body: HouseBody) {
     if (body.top - this.heights.zero < 0) return;
     for (const q of [body.outline, ...(body.holes ?? [])]) {
       const inner = insetRing(q, q.map(() => WALL_M));
       q.forEach((a, k) => {
         const j = (k + 1) % q.length, ring: HousePoint[] = [a, q[j]!, inner[j]!, inner[k]!];
-        this.solid.roof.face(ring.map((p) => { const [x, z] = this.plan(p); return [x, CUT_Y, z] as V3; }), ring, CUT, 1, [0, 1, 0]);
+        this.solid.roof.face(ring.map((p) => { const [x, z] = this.plan(p); return [x, CUT_Y, z] as V3; }), ring.map((): HousePoint => [0, body.top - this.heights.zero]), CUT, 1, [0, 1, 0]);
       });
     }
   }
