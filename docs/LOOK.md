@@ -221,8 +221,9 @@ Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours
 
 ## Installed on an iPhone
 
-The page must reach the bottom edge, and iOS softens the first 36 px under the clock, so everything starts 28 px lower
-(`light.css`, only for a see-through status bar).
+The page is as tall as iOS says it is (`height: 100%`). Do not make it `100lvh`: that was tried and taken back, because
+one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is left is a strip of bare
+wall under the tab bar.
 
 ## Files
 

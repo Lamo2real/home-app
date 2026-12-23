@@ -79,3 +79,8 @@ it('nothing see-through and none of the old colours outside the tour', () => {
     expect(s, f).not.toMatch(/#05080f|#4d9bff|#f2b35c|rgba\(8, 14, 28/i);
   }
 });
+
+it('the page is as tall as the phone says it is: taller, and one launch in ten of the installed app cut off the tab bar', () => {
+  expect(stylesheet('base')).toContain('html, body, #root { height: 100%; }');
+  for (const f of ['light', 'base', 'shell', 'app']) expect(stylesheet(f), f).not.toMatch(/\b(?:html|body|#root)\b[^{}]*\{[^}]*height:\s*\d+(?:l|s|d)?vh/);
+});

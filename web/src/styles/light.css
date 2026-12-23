@@ -181,15 +181,6 @@
 @media (min-width: 1440px) { :root { --sidebar: 288px; } }
 @media (min-width: 2200px) { :root { --sidebar: 320px; --panel-w: 380px; font-size: 17px; } }
 
-/*
- * Installed on an iPhone the page must reach the bottom edge, and iOS softens the first 36 px under the clock, so
- * everything starts 28 px lower (docs/LOOK.md "Installed on an iPhone"). Only for a see-through status bar.
- */
-@media (display-mode: standalone) {
-  html, body, #root { height: 100lvh; }
-  :root { --safe-t: calc(env(safe-area-inset-top, 0px) + min(28px, env(safe-area-inset-top, 0px))); }
-}
-
 /* More contrast: hard edges, no plaster. */
 @media (prefers-contrast: more) { :root { --relief: 0; --groove: var(--ink-3); --rim: var(--ink-2); --ink-2: var(--ink); --ink-3: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { :root[data-lit] { transition: none; } }
