@@ -152,7 +152,8 @@ corners.
 | Any other kind | | a plain box |
 
 Bookshelves are full of books, a few with titles, with boxes on the lowest shelf. The same piece looks the same every time:
-its id seeds the choice.
+its id seeds the choice. One bookshelf holds at most 1,500 books, so a shelf typed in as big as a house does not stop the
+page.
 
 `furnitureParts` (`lib/catalog.ts`) says what you walk into. `web/test/engine-rooms.test.ts` and `furniture-parts.test.ts`
 hold every drawing against it.
@@ -165,7 +166,9 @@ changes.
 - **A table** draws chairs of its own only when no chair or bench of the plan is within 75 cm of it.
 - **A chair at a desk** is a desk chair.
 - **Kitchen counters** share one sink (under a window when there is one), one hob with an oven and a hood, cupboards on
-  the wall between the windows, and an open shelf in front of a window.
+  the wall between the windows, and an open shelf in front of a window. A counter may stand a little way into its wall:
+  what is on it starts at the wall's face, not at the counter's back. The chopping board leans on the wall, and lies flat
+  in front of a window, so it never goes through the window board.
 - **A TV in front of a window** stands on a foot, down to the console or the floor. On a wall it hangs.
 - **Where a lamp stands** nothing else is put.
 
