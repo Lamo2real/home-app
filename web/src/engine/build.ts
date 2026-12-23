@@ -977,19 +977,30 @@ export function shadeProfile(style: ShadeStyle, diameter: number, height: number
 }
 
 let poolTexture: THREE.Texture | null = null;
+/**
+ * A lamp's soft round glow. Worked out as numbers, not painted on a canvas: Safari varies a canvas gradient by a level
+ * or two per colour, and where it fades to clear that turns into red, green and blue specks once the transparency is
+ * taken out again.
+ */
 function getPoolTexture() {
   if (poolTexture) return poolTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,255,0.9)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  poolTexture = new THREE.CanvasTexture(c);
+  const N = 128;
+  const data = new Uint8Array(N * N * 4);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const r = Math.min(1, Math.hypot(i + 0.5 - N / 2, j + 0.5 - N / 2) / (N / 2));
+      const a = r < 0.35 ? 0.9 - 0.55 * (r / 0.35) : 0.35 * (1 - (r - 0.35) / 0.65);
+      const k = (j * N + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = 255;
+      data[k + 3] = Math.round(255 * a);
+    }
+  }
+  poolTexture = new THREE.DataTexture(data, N, N);
+  poolTexture.magFilter = THREE.LinearFilter;
+  poolTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  poolTexture.generateMipmaps = true;
   poolTexture.colorSpace = THREE.SRGBColorSpace;
+  poolTexture.needsUpdate = true;
   return poolTexture;
 }
 

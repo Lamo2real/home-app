@@ -9,9 +9,8 @@ import { LayoutView } from '../src/engine/layout-view';
 import { LAMP_KINDS, SHADE_STYLES } from '../src/lib/catalog';
 
 beforeAll(() => {
-  // jsdom has no 2D canvas; the light-pool texture only needs a gradient to paint with.
-  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: '' };
-  HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+  // No lamp may paint its glow on a canvas: where a canvas fades to clear, Safari shows coloured specks.
+  HTMLCanvasElement.prototype.getContext = (() => { throw new Error('a lamp painted on a canvas'); }) as never;
 });
 
 const lamp = (kind: FixtureKind, extra: Partial<Fixture> = {}): Fixture => ({
@@ -237,6 +236,19 @@ describe('engine fixtures: geometry', () => {
     expect(pool.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThanOrEqual(top - 1e-6);
     expect([m.polygonOffset, m.polygonOffsetFactor < 0, m.polygonOffsetUnits < 0, m.depthWrite]).toEqual([true, true, true, false]);
   });
+  it('the glow is pure white in every pixel and only its transparency fades, so no browser can tint it', () => {
+    const map = (buildFixture(lamp('ceiling'), false).pool.material as THREE.MeshBasicMaterial).map as THREE.DataTexture;
+    expect(map.isDataTexture).toBe(true);
+    const { data, width: n, height } = map.image as unknown as { data: Uint8Array; width: number; height: number };
+    expect([n, height, data.length]).toEqual([128, 128, 128 * 128 * 4]);
+    expect(data.every((v, i) => i % 4 === 3 || v === 255)).toBe(true);
+    const alpha = Array.from({ length: n / 2 }, (_, i) => data[((n / 2) * n + n / 2 + i) * 4 + 3]!); // middle to edge
+    expect(alpha[0]! / 255).toBeCloseTo(0.9, 1);
+    expect(alpha.every((a, i) => i === 0 || a <= alpha[i - 1]!)).toBe(true);
+    expect(alpha.at(-1)).toBeLessThanOrEqual(1);
+    expect(data[3]).toBe(0); // the corner
+  });
+
   it('a spot aimed near the horizon shows no pool', () => {
     const v = buildFixture(lamp('spot', { tilt: 2 }), true);
     expect(v.pool.userData.glow).toBe(0);
