@@ -268,7 +268,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
   });
 
   it('lays a yard inside the walls until a real photo shows it, and says where to look at the home from', () => {
-    const v = new BuildingView(DEMO_BUILDING, rooms, 1, 180, { house: DEMO_HOUSE }), yard = mesh(v, 'yard'), pos = yard.geometry.getAttribute('position');
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1, 180, { house: DEMO_HOUSE }), yard = mesh(v, 'ground-yard'), pos = yard.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) expect(outsideBy([pos.getX(i), pos.getZ(i)], DEMO_BUILDING.footprint, DEMO_BUILDING.holes)).toBeGreaterThanOrEqual(0);
     yard.geometry.computeBoundingBox();
     expect(yard.geometry.boundingBox!.min.z).toBeCloseTo(-14, 5);

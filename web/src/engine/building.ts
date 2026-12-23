@@ -66,14 +66,15 @@ function groundGeometry(radius: number): THREE.BufferGeometry {
 }
 
 /** What a yard is laid with: slabs along the walls, fine gravel inside them, a round lawn in its widest part, and that lawn's kerb. */
-const YARD = { slabs: '#8f897d', gravel: '#a3977f', lawn: '#66733f', kerb: '#aaa396' } as const;
+const YARD = { slabs: '#8f897d', gravel: '#a3977f', lawn: '#646b48', kerb: '#aaa396' } as const;
 /** The yards' ground as one mesh, lying in layers from the walls inwards. Null for a house without a yard. */
 function yardGeometry(yards: P2[][]): THREE.BufferGeometry | null {
-  const pos: number[] = [], col: number[] = [], index: number[] = [], c = new THREE.Color();
-  const lay = (ring: P2[], colour: string) => {
+  const pos: number[] = [], col: number[] = [], kinds: number[] = [], index: number[] = [], c = new THREE.Color();
+  // `kind`: 0 slabs, 1 gravel, 2 grass (house/material.ts).
+  const lay = (ring: P2[], colour: string, kind: number) => {
     const k = pos.length / 3;
     c.set(colour);
-    for (const [x, z] of ring) { pos.push(x, 0, z); col.push(c.r, c.g, c.b); }
+    for (const [x, z] of ring) { pos.push(x, 0, z); col.push(c.r, c.g, c.b); kinds.push(kind); }
     // Counter-clockwise seen from above, whichever way the ring goes round.
     for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
       const [a, b, d] = [ring[p!]!, ring[q!]!, ring[r!]!], up = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) < 0;
@@ -85,19 +86,20 @@ function yardGeometry(yards: P2[][]): THREE.BufferGeometry | null {
     const ring = facing(yard, true), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = Math.max(...zs) - z0;
     let most = 0, mid: P2 = [0, 0];
     for (let i = 1; i < 40; i++) for (let j = 1; j < 40; j++) { const p: P2 = [x0 + (w * i) / 40, z0 + (d * j) / 40], far = insideBy(p, ring); if (far > most + 1e-6) { most = far; mid = p; } }
-    lay(ring, YARD.slabs);
+    lay(ring, YARD.slabs, 0);
     // The slabs' inner edge, unless the yard is too narrow somewhere and it would cross itself.
     const inner = offsetRing(ring, 1.25, 1.5);
-    if (inner.every((p, i) => { const q = inner[(i + 1) % inner.length]!, a = ring[i]!, b = ring[(i + 1) % ring.length]!; return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0 && insideBy(p, ring) > 1; })) lay(inner, YARD.gravel);
+    if (inner.every((p, i) => { const q = inner[(i + 1) % inner.length]!, a = ring[i]!, b = ring[(i + 1) % ring.length]!; return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0 && insideBy(p, ring) > 1; })) lay(inner, YARD.gravel, 1);
     const round = (r: number): P2[] => Array.from({ length: 48 }, (_, i) => [mid[0] + r * Math.cos((i / 24) * Math.PI), mid[1] + r * Math.sin((i / 24) * Math.PI)]);
     const r = Math.min(3.2, most - 2.6);
-    if (r > 1) { lay(round(r + 0.14), YARD.kerb); lay(round(r), YARD.lawn); }
+    if (r > 1) { lay(round(r + 0.14), YARD.kerb, 1); lay(round(r), YARD.lawn, 2); }
   }
   if (!index.length) return null;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('hsKind', new THREE.Float32BufferAttribute(kinds, 1));
   g.setIndex(index);
   return g;
 }
@@ -211,7 +213,7 @@ export class BuildingView {
     this.shadow.name = 'contact-shadow';
     this.shadow.renderOrder = ORDER.shadow;
     this.root.add(this.shadow);
-    this.plate = new THREE.Mesh(groundGeometry(this.groundRadius), groundMaterial(house.uniforms, { color: GROUND, vertexColors: true }, true));
+    this.plate = new THREE.Mesh(groundGeometry(this.groundRadius), groundMaterial(house.uniforms, { color: GROUND, vertexColors: true }, 'ground'));
     this.plate.name = 'ground';
     this.plate.position.set(mid.x, h.ground - 0.03, mid.z);
     this.plate.renderOrder = ORDER.plate;
@@ -219,8 +221,8 @@ export class BuildingView {
     this.root.add(this.plate);
     const yard = yardGeometry((building.holes ?? []) as P2[][]);
     if (yard) {
-      this.yard = new THREE.Mesh(yard, groundMaterial(house.uniforms, { vertexColors: true }, true));
-      this.yard.name = 'yard';
+      this.yard = new THREE.Mesh(yard, groundMaterial(house.uniforms, { vertexColors: true }, 'yard'));
+      this.yard.name = 'ground-yard';
       this.yard.position.y = h.ground - 0.012;
       this.yard.renderOrder = ORDER.yard;
       this.yard.receiveShadow = true;
