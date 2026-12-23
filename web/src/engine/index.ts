@@ -1168,7 +1168,7 @@ export async function createHouse(
       void compiled.then((ready) => (ready && gen === prewarmGen ? prewarmFlight() : undefined)).catch((e: unknown) => console.warn('Lumen: could not prepare the fly-in', e)).then(() => {
         if (gen !== prewarmGen || disposed) return;
         prewarming = false;
-        if (light.still) requestRender();
+        if (light.still && !light.still.done) requestRender(); // a finished picture stays
       });
     }, ms);
   }
@@ -3434,7 +3434,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
