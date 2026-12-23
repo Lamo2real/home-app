@@ -66,7 +66,10 @@ const SLACK = 0.1;
 const AHEAD = [[0.12, 0.9], [0.24, 0.5]] as const;
 /** It looks no further round than this, radians (one flick of the mouse is not a turn that goes on). */
 const AHEAD_TURN = 0.45;
-/** What a quick turn brings behind it within `time` seconds (no more than `turn` radians on, looked at every `step`), it comes in for evenly, once that takes more than `speed`, m/s. */
+/**
+ * A quick turn: it looks at what will be behind it over the next `time` seconds (at most `turn` radians on, every `step` of
+ * them), and comes in evenly when it would otherwise have to move faster than `speed`, m/s, once it is there.
+ */
 const RUSH = { speed: 6, time: 0.25, turn: 1.2, step: 0.07 } as const;
 /** Half the width of the lane between the camera and you, m: about your shoulders. */
 const LANE = 0.3;
@@ -434,7 +437,7 @@ export function moveRig(
   const back = third && !o.instant ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
   let [side, sideV] = o.instant ? [to.side, 0] : ease(r.side, r.sideV, to.side, THIRD.swap, dt);
   let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, r.armV, back, back < r.arm ? THIRD.pullIn : THIRD.easeOut, dt);
-  // A door post a quick turn brings along: from now on as fast as it takes to be in front of it in time, not all at once when it is there.
+  // A quick turn brings a door post along: come in from now on, just fast enough to be in front of it in time.
   if (moves && dt) {
     const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6)), n = Math.ceil((spin * time) / RUSH.step);
     let speed = 0;
