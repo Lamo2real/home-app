@@ -30,7 +30,8 @@ export class Solid {
   /** A flat shape with its corners in order round it, facing `n` (worked out from the corners when left out: then counter-clockwise from its front). */
   face(p: V3[], uv: HousePoint[], mat: number, shade: number | number[] = 1, n?: V3) {
     const k = this.pos.length / 3;
-    const own = unit(cross(sub(p[1]!, p[0]!), sub(p[2]!, p[0]!)));
+    // From all its corners: two of them may be the same point (a bay's side where it meets the wall).
+    const own = unit(p.slice(1, -1).reduce((t, q, i): V3 => { const c = cross(sub(q, p[0]!), sub(p[i + 2]!, p[0]!)); return [t[0] + c[0], t[1] + c[1], t[2] + c[2]]; }, [0, 0, 0] as V3));
     const f = n ?? own;
     p.forEach((q, i) => {
       this.pos.push(q[0], q[1], q[2]);

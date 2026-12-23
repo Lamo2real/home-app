@@ -4,7 +4,7 @@ import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import type { Panes, Solid } from '../src/engine/house/mesh';
-import { cleanHouse, houseEdges, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
+import { bayLine, cleanHouse, houseEdges, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
 import type { Building } from '../../shared/contract';
 
@@ -44,6 +44,47 @@ describe('a house from its spec', () => {
     for (const s of all(build(DEMO_HOUSE))) for (const t of triangles(s)) if (t.area > 1e-3) {
       const facing = t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2];
       if (facing < 0.95) throw new Error(`a triangle at ${t.p[0].map((v) => v.toFixed(2)).join()} is wound ${t.way.map((v) => v.toFixed(2)).join()} but says ${t.said.map((v) => v.toFixed(2)).join()}`);
+    }
+  });
+
+  it('closes every kind of bay window from below and above, with a foot and a roof or without', () => {
+    const shapes = [{ shape: 'box' }, { shape: 'canted', cant: 0.6 }, { shape: 'pointed', cant: 0.4 }, { shape: 'round' }] as const;
+    for (const k of shapes) for (const dressed of [false, true]) {
+      const bay = { ...k, x: [3, 6] as HousePoint, z: [2, 5] as HousePoint, out: 0.8, faces: [{ walls: [{ material: 'wall' }] }], ...(dressed ? { foot: { material: 'trim', down: 0.6 }, roof: { material: 'roof', rise: 0.5 } } : {}) };
+      const m = build(plain({ fronts: [{ edges: [0], walls: [{ material: 'wall' }], bays: [bay] }, { edges: [1, 2, 3], walls: [{ material: 'wall' }] }] }));
+      const line = bayLine(bay), covers = Math.abs(line.reduce((t, p, i) => { const q = line[(i + 1) % line.length]!; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      // Seen straight from below and straight from above, what stands before the wall is as big as the bay: no hole in it.
+      let under = 0, over = 0;
+      for (const s of all(m)) for (const t of triangles(s)) if (t.p.every((q) => q[2] > -1e-6)) { const flat = t.area * t.way[1]; if (flat < 0) under -= flat; else over += flat; }
+      const name = `${k.shape}${dressed ? ', dressed' : ''}`;
+      expect(under, name).toBeGreaterThan(covers - 1e-4);
+      expect(over, name).toBeGreaterThan(covers - 1e-4);
+      if (!dressed) { expect(under, name).toBeCloseTo(covers, 4); expect(over, name).toBeCloseTo(covers, 4); }
+      for (const s of all(m)) for (const t of triangles(s)) if (t.area > 1e-5) expect(t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2], name).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('carries a bay on a foot of flat stones, the same on both sides', () => {
+    const bay = { shape: 'canted' as const, cant: 0.7, x: [3, 6] as HousePoint, z: [2, 5] as HousePoint, out: 0.8, faces: [{ walls: [{ material: 'wall' }] }], foot: { material: 'trim', down: 0.6 } };
+    const m = build(plain({ fronts: [{ edges: [0], walls: [{ material: 'wall' }], bays: [bay] }, { edges: [1, 2, 3], walls: [{ material: 'wall' }] }] })), TRIM = 2;
+    const foot = [...triangles(m.solid.below)].filter((t) => m.solid.below.mat[t.first * 4] === TRIM && t.area > 1e-6 && t.said[1] < 0.9); // but for the lip's narrow top
+    expect(foot.length).toBeGreaterThan(20);
+    // Three walls, so three ways to face at every height: a twisted stone would be folded and face more ways.
+    const ways = new Set(foot.map((t) => `${Math.min(...t.p.map((q) => q[1])).toFixed(3)} ${Math.max(...t.p.map((q) => q[1])).toFixed(3)} ${t.said.map((v) => v.toFixed(2)).join()}`)), heights = new Set([...ways].map((w) => w.split(' ').slice(0, 2).join()));
+    expect(ways.size).toBe(heights.size * 3);
+    const size = (left: boolean) => foot.filter((t) => Math.abs(t.said[0]) > 0.01 && t.said[0] < 0 === left).reduce((n, t) => n + t.area, 0);
+    expect(size(true)).toBeCloseTo(size(false), 6);
+    // It starts under the bay and ends in the wall, 0.6 m lower.
+    const low = Math.min(...foot.flatMap((t) => t.p.map((q) => q[1])));
+    expect(low).toBeCloseTo(2 - 3 - 0.6, 6);
+    for (const t of foot) for (const q of t.p) if (q[1] < low + 1e-6) expect(q[2]).toBeCloseTo(0, 6);
+  });
+
+  it('rounds a wide arch finely enough that its corners do not show', () => {
+    const w = { width: 2.4, height: 2.7, head: 'segment' as const, rise: 0.4 }, arc = openingLine(w).slice(2);
+    for (let i = 1; i < arc.length - 1; i++) {
+      const a = Math.atan2(arc[i]![1] - arc[i - 1]![1], arc[i]![0] - arc[i - 1]![0]), b = Math.atan2(arc[i + 1]![1] - arc[i]![1], arc[i + 1]![0] - arc[i]![0]), turn = Math.abs(b - a);
+      expect((Math.min(turn, 2 * Math.PI - turn) * 180) / Math.PI).toBeLessThan(8);
     }
   });
 

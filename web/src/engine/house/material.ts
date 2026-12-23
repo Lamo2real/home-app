@@ -264,7 +264,11 @@ vec3 hwPassage(vec2 o, vec3 d, vec2 S, float deep, vec3 street, vec3 yard, vec3 
   vec3 e = min(q, vec3(S, deep) - q); float ao = 0.55 + 0.45 * smoothstep(0.0, 0.7, min(max(e.x, side * 9.0), max(e.y, (1.0 - side) * 9.0)));
   float far = deep - q.z, bulb = q.z - deep * 0.5;
   vec3 c = alb * RECIPROCAL_PI * ao * (street * 0.5 / (1.0 + 0.55 * q.z + 0.12 * q.z * q.z) + yard * 0.5 / (1.0 + 0.55 * far + 0.12 * far * far) + lamp * (0.25 + 1.6 / (1.2 + bulb * bulb)));
-  vec3 out_ = yard * RECIPROCAL_PI * mix(vec3(0.17, 0.165, 0.15), vec3(0.36, 0.33, 0.28), smoothstep(-0.03, 0.02, d.y));
+  // Past its far end the ray goes on: over the yard's paving to the house across it, with its windows, some of them lit at night.
+  vec3 g = ro + d * ((deep + 10.0) / max(d.z, 1e-3)); vec2 cell = vec2(g.x / 2.6 + 0.35, (g.y - 0.5) / 3.0), f = fract(cell);
+  float up = step(0.0, g.y), pane = hwSpan(f.x, 0.3, 0.7, 0.03) * hwSpan(f.y, 0.12, 0.62, 0.03), some = step(0.6, hsHash2(floor(cell) + 3.0)) * step(0.02, hsLit);
+  vec3 wall = mix(vec3(0.44, 0.38, 0.3) * (0.92 + 0.16 * hsNoise(g.xy * 0.9)), vec3(0.07, 0.08, 0.09), 0.88 * pane) * mix(0.62, 1.0, smoothstep(0.0, 2.4, g.y));
+  vec3 out_ = yard * RECIPROCAL_PI * mix(vec3(0.19, 0.18, 0.165), wall, up) + vec3(1.0, 0.66, 0.36) * hsGain * 0.3 * some * pane * up;
   return mix(c, out_, back);
 }
 Hw hwLook() {
@@ -318,7 +322,7 @@ Hw hwLook() {
   vec3 lamp = warm * on * hsGain * (0.55 + 0.9 * r.y) * (shop > 0.5 ? 2.0 : 1.0);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   vec3 ray = vec3(dot(V, T), V.y, vz);
-  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.8 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
+  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {

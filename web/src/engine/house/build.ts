@@ -49,7 +49,7 @@ function cuts(from: number, to: number, at: number[]): number[] {
 export function openingLine(w: Pick<HouseWindow, 'width' | 'height' | 'head' | 'rise'>): HousePoint[] {
   const { width: W, height: H } = w;
   if (!w.head || w.head === 'flat') return [[0, 0], [W, 0], [W, H], [0, H]];
-  const rise = w.head === 'round' ? W / 2 : w.rise ?? W / 8, r = (W * W / 4 + rise * rise) / (2 * rise), half = Math.asin(Math.min(1, W / 2 / r)), n = w.head === 'round' ? 12 : 6;
+  const rise = w.head === 'round' ? W / 2 : w.rise ?? W / 8, r = (W * W / 4 + rise * rise) / (2 * rise), half = Math.asin(Math.min(1, W / 2 / r)), n = (w.head === 'round' ? 12 : 6) + (W > 1.6 ? 6 : 0);
   const arc = Array.from({ length: n + 1 }, (_, i): HousePoint => { const a = half - (2 * half * i) / n; return i === 0 ? [W, H - rise] : i === n ? [0, H - rise] : [W / 2 + r * Math.sin(a), H - r + r * Math.cos(a)]; });
   return [[0, 0], [W, 0], ...arc];
 }
@@ -62,6 +62,23 @@ function beside(line: HousePoint[], d: number): HousePoint[] {
     const s: HousePoint = [m[0] + n[0], m[1] + n[1]], k = 2 / Math.max(s[0] * s[0] + s[1] * s[1], 0.3);
     return [p[0] + s[0] * k * d, p[1] + s[1] * k * d];
   });
+}
+
+/** The stones that carry a bay, from its floor down: [how far in, 0 its own outline .. 1 in the wall; how far down, 0..1]. A lip, a step, then a hollow curve. */
+const FOOT: readonly HousePoint[] = [[-0.06, 0], [-0.06, 0.12], [0.03, 0.17], [0.03, 0.28], [0.12, 0.34], [0.22, 0.41], [0.38, 0.52], [0.58, 0.66], [0.8, 0.82], [1, 1]];
+/**
+ * A bay's outline drawn in towards the wall: 0 as it is .. 1 all of it in the wall, below 0 a little wider. Every side
+ * stays parallel to itself, so the stones between two of these are flat and meet in clean corners.
+ */
+export function drawnIn(b: Pick<HouseBay, 'shape' | 'x' | 'out' | 'cant'>, k: number): HousePoint[] {
+  const line = bayLine(b), last = line.length - 1, mid = (b.x[0] + b.x[1]) / 2;
+  // A round one gets smaller all over: moved in side by side, its short sides would vanish one after another.
+  if (b.shape === 'round') return line.map(([x, d]) => [mid + (x - mid) * (1 - k), d * (1 - k)]);
+  // One metre in: how fast every corner nears the wall, and the ends each other.
+  const one = beside(line, 1), end = (i: number, j: number): number => { const [x, d] = line[i]!, [p, q] = line[j]!; return one[i]![0] - ((one[i]![1] - d) * (p - x)) / (q - d); };
+  const from = end(0, 1) - line[0]![0], to = end(last, last - 1) - line[last]![0];
+  const most = Math.min((b.x[1] - b.x[0]) / Math.max(1e-6, from - to), ...line.slice(1, last).map(([, d], i) => d / Math.max(1e-6, d - one[i + 1]![1])));
+  return line.map(([x, d], i) => (i === 0 ? [x + from * most * k, 0] : i === last ? [x + to * most * k, 0] : [x + (one[i]![0] - x) * most * k, Math.max(0, d + (one[i]![1] - d) * most * k)]));
 }
 
 /** The ring with every edge moved into the house by its own distance: where the moved lines meet. */
@@ -280,8 +297,9 @@ class Builder {
     const mid = (b.x[0] + b.x[1]) / 2, shrink = (k: number, o: number): HousePoint[] => line.map(([x, d]) => [mid + (x - mid) * k, d * o]);
     const low = this.solid[this.piece(z0 - 0.05)], high = this.solid[this.piece(z1 + 0.05)];
     if (b.foot && b.foot.down > 0) {
-      const m = this.m(b.foot.material), steps = [[0, 1.02, 1.05], [0.12, 1, 1], [0.3, 0.96, 0.86], [0.62, 0.86, 0.5], [1, 0.7, 0.02]] as const;
-      steps.slice(1).forEach(([t, k, o], i) => { const q = steps[i]!; this.loft(low, w, shrink(q[1], q[2]), z0 - q[0] * b.foot!.down, shrink(k, o), z0 - t * b.foot!.down, m, i ? 0.55 : 0.8, -1); });
+      const m = this.m(b.foot.material), at = FOOT.map(([k]) => drawnIn(b, k));
+      this.loft(low, w, line, z0, at[0]!, z0, m, 1, 1);
+      for (let i = 1; i < FOOT.length; i++) this.loft(low, w, at[i]!, z0 - FOOT[i]![1] * b.foot.down, at[i - 1]!, z0 - FOOT[i - 1]![1] * b.foot.down, m, FOOT[i]![0] === FOOT[i - 1]![0] ? 0.92 : 0.62, -1);
     } else this.loft(low, w, line, z0, line.map(([x]) => [x, 0]), z0, this.m(b.faces[0]!.walls[0]!.material), 0.45, -1);
     const m = this.m(b.roof?.material ?? b.faces[0]!.walls.at(-1)!.material), eave = shrink(1 + 0.12 / (b.x[1] - b.x[0]), 1 + 0.08 / b.out);
     high.lid = true;
