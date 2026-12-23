@@ -33,6 +33,13 @@ describe('the shaders', () => {
     for (const t of fragment) expect(s.fragmentShader).toContain(t);
     expect(s.fragmentShader).not.toMatch(/HS_MAT_COUNT|HS_WIN_COUNT|HS_LAYERS/);
     expect(s.uniforms.hsCut).toBe(u.hsCut); // one set of numbers for all of them
+    // One name, one thing: a second one outside a function keeps the whole shader from being made, and only a real graphics card says so.
+    for (const code of [s.vertexShader, s.fragmentShader]) {
+      const names = code.split('\n').filter((l) => /^(uniform|varying|attribute|(vec[234]|float|int|bool) \w+;)/.test(l)).join('\n').matchAll(/(?:uniform|varying|attribute|^|; ?)\s*(?:(?:highp|mediump|lowp) )?(?:vec[234]|float|u?int|bool|mat[234]|sampler\w+) (hs\w+|vH\w+)/gm);
+      const all = [...names].map((x) => x[1]);
+      expect(all.length).toBeGreaterThan(1);
+      expect(all.filter((n, i) => all.indexOf(n) !== i)).toEqual([]);
+    }
   });
 
   it('shows a yard behind a gate: paving, and across it a house with windows, some lit at night', () => {

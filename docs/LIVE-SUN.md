@@ -62,7 +62,7 @@ shadows. What it is made of:
 | The sun | One light with a shadow | `caster.ts`, `home-light.ts` |
 | The rooms | The light that walls send back, for each room | `plan-map.ts`, `rooms.ts` |
 | Contact | The soft dark at the foot of furniture | `contact.ts` |
-| Outside | Walls, windows, roof, ground, street lamps | `windows.ts`, `surfaces.ts` |
+| Outside | Walls, windows, roof, ground, street lamps | `surfaces.ts` (the house's own shaders: `engine/house/material.ts`) |
 | The fly-in | The cut through the building | `cut.ts` |
 | The still view | The better picture once nothing moves | `still.ts` |
 | All shaders | One change to three.js's own materials, shared by every one | `shaders.ts`, `shared.ts` |
@@ -136,19 +136,14 @@ a lamp lights only its own space, so no light comes through a wall. At most 12 s
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
-## Windows with depth
-
-The building's walls work their windows out in the shader, so a whole street costs no more than plain walls: the glass sits
-16 cm back and the sun throws the opening's edge onto it, every window has a room behind it with curtains or a blind, and
-some have a lamp on in the evening (which ones is the same every night). The glass mirrors what is opposite: the houses
-across from above, the sky from below.
-
 ## The building and the ground
 
-The roof, the walls and the ground take the same sun, shadow and sky as the rooms. The photo from above, where there is one,
+The house and its windows are drawn as docs/BUILDING.md says ("How it is drawn"); this part gives them their sun, shadow,
+sky, exposure and lamps. The street (docs/STREET.md) gets the same sky and sun, and while it shows it is the ground. The photo from above, where there is one,
 is lit as the ground it shows; it goes on past its edge as plain ground until the haze takes it. A home with no building
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
-lamps light the ground and the lower walls at night: the 12 nearest to the building, or eight round the block when the street says nothing.
+lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
+block when there is no street.
 
 ## The fly-in
 

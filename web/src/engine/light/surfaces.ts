@@ -188,7 +188,7 @@ export class Surfaces {
     // A part of something else outside may go with it (`registerMaterial` with `cut`).
     cutPlane.constant = y;
     // Below the home's ceiling the cut is open over its rooms: you look down into them, never onto a lid.
-    b.house.uniforms.hsOpen.value = clamp01((this.ceiling - 0.04 - y) / OPENS_M);
+    b.house.uniforms.hsCutOpen.value = clamp01((this.ceiling - 0.04 - y) / OPENS_M);
   }
 
   /** Street lamps: where their heads are, metres, plan axes. None given: eight round the block, as most streets have. */

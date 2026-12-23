@@ -68,7 +68,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1 while you look out of the home: the piece of wall right before its rooms, with its windows, is left out. */
     hsOut: { value: 0 },
     /** The cut lies open over the home's rooms: 0 shut .. 1 open (engine/light/surfaces.ts). */
-    hsOpen: { value: 0 },
+    hsCutOpen: { value: 0 },
     /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */
     hsBehind: { value: new Uint32Array(8) },
     /** How much of the house shows, 0..1. */
@@ -90,7 +90,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsOpen;
+uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
@@ -405,10 +405,10 @@ const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
 /** Below the home's ceiling the cut, and all that is pressed onto it, is open over the home's rooms: you see into them (engine/light keeps their map). */
 const OPEN_CUT = `
 #ifdef LT_LIT
-if (hsOpen > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
+if (hsCutOpen > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
   vec2 hsAt = (vHsP.xz - ltMapBox.xy) * ltMapBox.zw;
   if (all(greaterThan(hsAt, vec2(0.0))) && all(lessThan(hsAt, vec2(1.0))) && texelFetch(ltPlanMap, ivec2(hsAt * ${CELLS}.0), 0).r < 0.99
-    && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsOpen) discard;
+    && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsCutOpen) discard;
 }
 #endif
 `;

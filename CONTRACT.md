@@ -1029,3 +1029,29 @@ Rules:
 - A real home's spec is private: it is fetched at run time and never committed.
 - The pictures of the materials are fetched once the 3D view is there and go into the graphics card one a frame: they
   never hold the first view or a flight up. Still 0 frames when nothing moves.
+
+## v1.25 (2026-12-23) — the street, the light and the photographs
+
+Specs: `docs/STREET.md`, `docs/LIVE-SUN.md`, `docs/LOOK.md`. No data or HTTP change. Engine (§6), added:
+
+```ts
+house.setStreet(street: StreetSpec | null): void;      // the street round the building and out of the windows
+house.setWeather(weather: StreetWeather): void;        // what lies on its ground, and which leaves its trees wear
+readonly street: StreetHost['stats'];                  // `able`: this device draws streets at all; the rest is for tests
+readonly light: { still; pictures; level; exposure; aside };  // tests: the still view and the tour's old look
+readonly ui: UiHooks;                                  // for the interface round the home
+readonly photos: Studio;                               // photographs of the home for the room and scene cards
+```
+
+Rules:
+
+- The street is a StreetSpec (`web/src/lib/street-spec.ts`, version 1), checked with `readStreet` before it is given. It
+  needs a building in the layout; without one nothing shows.
+- Where the house and the street come from, best first: the owner's place pack (v1.22), the demo's own made-up ones, and
+  for a street the map. The app checks both again before a pack is sent: one that can't be built is refused in plain
+  words, and the pack from before stays.
+- Home stands in its own house, cut open at the home's floor, with the street round it. Walking, the house stands whole,
+  so its walls and yard show through the windows. The navy blueprint look is only in the tour.
+- One sky lights the rooms, the house and the street. The street's lamps light all three; without a street there are eight
+  round the block.
+- Nothing waits for a street, a house or a photograph. 0 frames when nothing moves.

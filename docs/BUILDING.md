@@ -31,7 +31,8 @@ Once each time the app starts, Home opens like a film (`web/src/lib/home-show.ts
 building settles (2 s), the fly-in lands straight above the plan under a soft blue wash (2 s), the plan holds for half a
 second, the walls rise (2.4 s) and the rooms fill in as the camera comes to Home's own view (1.8 s). Without a building, or
 when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a click or a key skips to the end. With
-**Reduce motion** there is none. The moves are the tour's (docs/TOUR.md), and so is the plan's blueprint look.
+**Reduce motion** there is none. The moves are the light part's (docs/LIVE-SUN.md "The fly-in"). Home ends in its own house,
+cut open at its floor, with the street round it: the navy grid is only in the tour (docs/TOUR.md).
 
 ## The fly-in
 
@@ -114,6 +115,7 @@ sits on your building." (none within 60 m).
 | What | From | When | Kept |
 |---|---|---|---|
 | Building outlines, floors, height, roof shape | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | By itself, once the 3D view is there: once for a saved building whose place pack brings no street | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
 | How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
@@ -150,7 +152,8 @@ Keeping things in step:
 - Turning north (Settings → Sun and weather, the Plan's compass) turns the building and its `origin` about the
   middle of your home by the same angle: the building stays put in the real world and your home turns inside it.
 - Moving the home's pin moves `origin` with it, so the photo still lies under the outline.
-- Once saved, the 3D view needs no further Overpass call: the outline is in the layout. Picking another building
+- Once saved, the building needs no further Overpass call: the outline is in the layout. The street round it is asked for
+  once more by itself (docs/STREET.md "Where it comes from"). Picking another building
   asks Overpass again.
 
 ## How it is drawn
@@ -174,7 +177,7 @@ Keeping things in step:
   strip, not a picture, so it is as sharp from 300 m as up close).
 - **A flat roof made from the map** wears the photo from above, when the sharpest layer that covers all of it is a real
   photo: then what stands on it is what really stands there.
-- **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid navy pill at the bottom left, readable
+- **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
 - **Your home button** sits on the wall between the middle of your rooms and the camera, so it marks the part of the
   building you can see. The camera looks at the building from your home's side.

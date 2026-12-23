@@ -186,7 +186,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
   const cutOf = () => {
     const m = (renders.at(-1)!.scene.getObjectByName('roof')! as THREE.Mesh).material as THREE.Material, s = { uniforms: {} as Record<string, { value: number }>, vertexShader: '', fragmentShader: '' };
     m.onBeforeCompile(s as never, null as never);
-    return { at: s.uniforms.hsCut!.value, shadow: s.uniforms.hsShadowCut!.value, open: s.uniforms.hsOpen!.value };
+    return { at: s.uniforms.hsCut!.value, shadow: s.uniforms.hsShadowCut!.value, open: s.uniforms.hsCutOpen!.value };
   };
 
   it('the cut opens over the home below its ceiling: a lid keeps no light out of the rooms, and is back on the way out', async () => {
