@@ -31,6 +31,29 @@ export function fillRing(a: Area, rings: readonly (readonly P2[])[], put: (i: nu
   }
 }
 
+/** Like `fillRing`, but every cell the ring touches also hears how much of it lies inside, 0..1: read smoothly, a slanted edge is then a straight line, no stairs. */
+export function shareRing(a: Area, ring: readonly P2[], put: (i: number, share: number) => void): void {
+  const n = a.cells, rows = 4, line = new Float32Array(n), xs: number[] = [];
+  let lo = Infinity, hi = -Infinity;
+  for (const p of ring) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+  for (let j = Math.max(0, Math.floor((lo - a.y0) / a.cell)), j1 = Math.min(n - 1, Math.floor((hi - a.y0) / a.cell)); j <= j1; j++) {
+    let from = n, to = -1;
+    for (let s = 0; s < rows; s++) {
+      const y = a.y0 + (j + (s + 0.5) / rows) * a.cell;
+      xs.length = 0;
+      for (let k = 0; k < ring.length; k++) { const p = ring[k]!, q = ring[(k + 1) % ring.length]!; if (p[1] <= y !== q[1] <= y) xs.push((p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]) - a.x0) / a.cell); }
+      xs.sort((m, o) => m - o);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const l = Math.max(0, xs[k]!), r = Math.min(n, xs[k + 1]!), i0 = Math.floor(l), i1 = Math.min(n - 1, Math.floor(r));
+        if (r <= l) continue;
+        for (let i = i0; i <= i1; i++) line[i]! += (Math.min(r, i + 1) - Math.max(l, i)) / rows;
+        from = Math.min(from, i0); to = Math.max(to, i1);
+      }
+    }
+    for (let i = from; i <= to; i++) { if (line[i]! > 0.001) put(j * n + i, Math.min(1, line[i]!)); line[i] = 0; }
+  }
+}
+
 /** The ground's height in every cell. */
 export function groundMap(spec: StreetSpec, a: Area): Float32Array {
   const out = new Float32Array(a.cells * a.cells);

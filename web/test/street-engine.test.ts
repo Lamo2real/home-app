@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
 import { demoStreet } from '../src/engine/street/demo';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
-import { areaOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap } from '../src/engine/street/maps';
+import { areaOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
@@ -150,6 +150,22 @@ describe('the ground', () => {
     const { s, look, code } = lies(kinds, quality);
     expect(new Set(kinds.map((_, i) => look(i))).size).toBe(kinds.length);
     expect(code).toContain('texture2D(stOver, stF)');
+    s.dispose();
+  });
+  it('gives a slanted edge as a straight line, not as stairs: a cell on the edge takes only its share', () => {
+    const a = areaOf(20, 80), m = new Float32Array(80 * 80), ring: P2[] = [[-12, -9], [9, -4], [6, 11], [-14, 6]];
+    shareRing(a, ring, (i, share) => { m[i] = share; });
+    for (let k = 0; k < ring.length; k++) { const p = ring[k]!, q = ring[(k + 1) % ring.length]!; for (let t = 0.1; t <= 0.9; t += 0.02) expect(Math.abs(readMap(m, a, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) - 0.5)).toBeLessThan(0.13); }
+    let area = 0; for (let k = 0; k < ring.length; k++) { const p = ring[k]!, q = ring[(k + 1) % ring.length]!; area += (p[0] * q[1] - q[0] * p[1]) / 2; }
+    expect(m.reduce((s, v) => s + v, 0) * a.cell * a.cell).toBeCloseTo(area, 0);
+  });
+  it('leaves no seam between two lawns side by side, and none of the lawn under the middle of a bed', () => {
+    const spec = readStreet({ v: 1, areas: [{ kind: 'grass', ring: [[-20, 30], [0.13, 30], [0.13, 50], [-20, 50]] }, { kind: 'grass', ring: [[0.13, 30], [20, 30], [20, 50], [0.13, 50]] }, { kind: 'bed', ring: [[-12, 34], [-6, 34], [-6, 40], [-12, 40]] }] }).spec, s = createStreet({ spec, sky: SKY, quality: 'high' });
+    const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, at = (e: number, o: number) => { const k = Math.floor((o - f.y) * f.z * n) * n + Math.floor((e - f.x) * f.z * n); return [...(t.image.data as Uint8Array).slice(k * 4, k * 4 + 4)]; };
+    for (let e = -4; e < 4; e += 0.25) expect(at(e, 45)[2]).toBeGreaterThanOrEqual(253);
+    expect(at(-9, 37)).toEqual([0, 255, 0, 0]);
     s.dispose();
   });
   it('keeps no second map where nothing needs one', () => {

@@ -127,7 +127,8 @@ the one the building already has (docs/BUILDING.md).
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves that mirror the sky) and rock are worked out over the picture that comes nearest; a street without any
-of them keeps no map for it.
+of them keeps no map for it. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
+edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
 **A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
 put bushes, hedges, tables, benches, bikes and a low lamp in it.

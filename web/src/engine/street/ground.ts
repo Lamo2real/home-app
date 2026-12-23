@@ -9,7 +9,7 @@ import type { GroundPhoto } from '../../lib/aerial';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
-import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, simplify, toLine, type Area } from './maps';
+import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
 export const KERB_M = 0.12;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
@@ -93,7 +93,17 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       }
     }
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
-    for (const a of spec.areas) fillRing(fine, [a.ring], (i) => { if (paved[i] !== 1 && road[i]! > 0) put(i, a.kind); });
+    // An area takes only its share of the cells on its edge: first of what lay there before all areas, then of the areas
+    // before it, so two lawns side by side leave no seam.
+    const maps = special ? [kinds, over] : [kinds], bare = maps.map((m) => m.slice()), taken = new Float32Array(cells * cells), old = new Float32Array(8);
+    for (const a of spec.areas) shareRing(fine, a.ring, (i, share) => {
+      if (paved[i] === 1 || road[i]! <= 0) return;
+      const free = 1 - taken[i]!, left = Math.max(0, free - share), stay = taken[i]! > 0 ? Math.max(0, taken[i]! - Math.max(0, share - free)) / taken[i]! : 0;
+      maps.forEach((m, t) => { for (let q = 0; q < 4; q++) old[t * 4 + q] = bare[t]![i * 4 + q]! * left + Math.max(0, m[i * 4 + q]! - bare[t]![i * 4 + q]! * free) * stay; });
+      put(i, a.kind);
+      maps.forEach((m, t) => { for (let q = 0; q < 4; q++) m[i * 4 + q] = Math.min(255, Math.round(old[t * 4 + q]! + m[i * 4 + q]! * share)); });
+      taken[i] = Math.min(1, taken[i]! + share);
+    });
   }
   const kindTex = new THREE.DataTexture(kinds, cells, cells, THREE.RGBAFormat), overTex = new THREE.DataTexture(over, special ? cells : 1, special ? cells : 1, THREE.RGBAFormat), roadTex = new THREE.DataTexture(halfOf(road), cells, cells, THREE.RedFormat, THREE.HalfFloatType);
   for (const t of [kindTex, overTex, roadTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
