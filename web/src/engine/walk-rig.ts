@@ -71,6 +71,8 @@ export class WalkRig {
   private avatar: Avatar | null = null;
   private readonly shade = makeShade();
   private ready = false;
+  /** With Reduce Motion the next frame cuts: walking in, changing eyes and leaving glide nowhere. */
+  private cut = false;
   /** How much of the figure is drawn, 0..1, and what its materials have now. */
   private shown = 0;
   private faded = -1;
@@ -103,6 +105,7 @@ export class WalkRig {
     this.fig = standAt(pos, yaw);
     this.look = [yaw, pitch];
     this.hold = null;
+    this.cut = this.reduced();
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
     if (!fades) this.shown = 1;
     else if (!there) this.shown = 0; // changing eyes on the way in, you stand there already
@@ -121,6 +124,7 @@ export class WalkRig {
   /** Whose eyes from now on. `aim` is the place under the dot now, if there is one: it stays there. */
   setCamera(c: WalkCamera, aim: Vec3 | null = null) {
     this.eyes = c;
+    this.cut = this.reduced();
     this.hold = this.on && aim && distance([aim[0], aim[2]], this.fig.pos) > HOLD_FROM ? aim : null;
     if (this.on && c === 'third') this.dress();
   }
@@ -129,28 +133,29 @@ export class WalkRig {
   leave(now = false) {
     this.on = false;
     this.hold = null;
+    this.cut = this.reduced();
     if (now) { this.shown = 0; this.root.visible = false; }
   }
 
   /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
   step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
-    const { world, input, dt, aspect } = o, instant = this.reduced(), was = this.fig.pos;
+    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos;
     let { yaw, pitch } = o;
-    if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, instant);
+    if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, calm);
     else {
       const pos = step(world, was, yaw, input, dt), k = dt > 0 ? 1 / Math.min(dt, 0.1) : 0;
       // While you still see yourself your body walks on as it was; the speed is kept for the moment you step out of your eyes again.
-      const body = this.shown ? moveFigure(world, this.fig, input, yaw, dt, instant) : standAt(pos, yaw);
+      const body = this.shown ? moveFigure(world, this.fig, input, yaw, dt, calm) : standAt(pos, yaw);
       this.fig = { ...body, pos, vel: [(pos[0] - was[0]) * k, (pos[1] - was[1]) * k] };
     }
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
-    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant }); };
+    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm }); };
     move();
     if (this.hold) {
       const a = aimAt(this.rig.eye, this.rig.side, this.hold);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
-      if (instant) move(); // its place for the way you look now
+      if (this.cut) move(); // its place for the way you look now
       if (this.rig.still) this.hold = null;
     }
     this.look = [yaw, pitch];
@@ -176,18 +181,19 @@ export class WalkRig {
 
   /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. True while something still moves. */
   tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3): boolean {
-    this.castsNew = false;
+    const cut = this.cut;
+    this.cut = this.castsNew = false;
     if (!this.on && !this.shown) { this.castsNew = this.sunny; this.sunny = false; }
     if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }
-    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0, quick = this.reduced();
+    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
     const want = this.on && this.ready && this.rig.seen ? 1 : 0, was = this.shown;
     const near = Math.hypot(from.x - this.fig.pos[0], from.y - WALK.eye, from.z - this.fig.pos[1]);
-    this.shown = Math.min(quick ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S), THREE.MathUtils.clamp((near - HEAD.all) / (HEAD.some - HEAD.all), 0, 1));
+    this.shown = Math.min(cut ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S), THREE.MathUtils.clamp((near - HEAD.all) / (HEAD.some - HEAD.all), 0, 1));
     this.root.visible = this.shown > 0;
     let moves = false;
     if (this.root.visible) {
       this.avatar.setPose(this.pose());
-      moves = this.avatar.tick(quick ? 10 : dt);
+      moves = this.avatar.tick(this.reduced() ? 10 : dt);
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.z = this.fig.heading;
     }

@@ -82,7 +82,8 @@ This is how you walk until you choose otherwise. The choice is kept on this devi
 backwards or sideways. You speed up over a fifth of a second and stop in about a tenth of a metre. Half a turn takes
 about half a second. Looking round with the mouse, a drag or an edge turns the camera round you, and your head follows it
 as far as a neck goes; your body turns when you walk, or with the turning keys. With W held you walk where you look.
-Walls, doors and furniture stop you exactly as they do with your own eyes.
+Walls, doors and furniture stop you where they do with your own eyes: slanting along a wall you turn to go along it, and
+pushed nearly straight at one you stand and face it, instead of creeping along it.
 
 **The camera** is on an arm behind you.
 
@@ -97,10 +98,10 @@ Walls, doors and furniture stop you exactly as they do with your own eyes.
   you see all of your back and not just your head over a lamp. While you walk the picture starts 0.05 m in front of the
   camera (0.1 m on Home), so it never cuts into a wall it stands beside.
 - It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a
-  second), so a door post you pass does not make it jump. While you turn or walk it looks a quarter of a second ahead,
-  and comes in before something is in the way, not after. When you turn quickly with the mouse, or walk through a door at
-  a slant, it comes in just as fast as it takes to be there in time, in even steps, never all at once, and no further
-  than it has to.
+  second), so a door post you pass does not make it jump. While you turn or walk it looks a third of a second ahead,
+  behind you and beside you, and comes in before something is in the way, not after: just as fast as it takes to be there
+  in time, in even steps, never all at once, and no further than it has to. Only what is right beside its way as you
+  begin to turn can still bring it in at once.
 - In a small room, or with your back to a wall, there is no room for it: it comes in to your own eyes. Nearer than
   0.34 m you are not drawn, and you are again from 0.42 m.
 
@@ -137,10 +138,13 @@ once the graphics chip is ready to draw it, so it never holds up the camera on i
 
 Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view
 widens; leaving glides back to the room from above. V brings it in to your eyes in about half a second, and out behind
-you again in about a second. With Reduce Motion on, all of these are instant, you walk at full speed and stop at once,
-and the camera is always where it wants to be; the figure's legs still step. The engine draws only while you move, look
-or a lamp fades: standing still costs nothing (CONTRACT §6). After the last key you and the camera come to rest within
-two and a half seconds.
+you again in about a second. The engine draws only while you move, look or a lamp fades: standing still costs nothing
+(CONTRACT §6). After the last key you and the camera come to rest within two and a half seconds.
+
+With Reduce Motion on, all of these are instant, you walk at full speed and stop at once, and the camera stays right
+behind you instead of swinging after you. While you move it still comes in and goes out softly, for a camera that cuts at
+every door post and table flickers; when you stop it stops, where it is, or in one cut at its place when that is much
+better. Nothing moves on by itself. The figure's legs still step.
 
 ## Words
 

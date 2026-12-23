@@ -67,20 +67,24 @@ const SWAY = 0.07;
 const SLACK = 0.1;
 /** The line to the camera may come this much nearer to a thing than you already are, m. */
 const GRAZE = 0.015;
-/** Walking, it needs that room where you will be in this many seconds as well: it is behind your head before you go through a door. */
+/** Walking or turning, it needs that room where you will be, and as you will look, in this many seconds as well: it is behind your head before you go through a door. */
 const SOON = [0.13, 0.26, 0.4] as const;
 /** While you turn or walk the camera also looks this far ahead, s, and comes in by a share of what it will find: before a door post is in the way, not after. */
 const AHEAD = [[0.12, 0.9], [0.24, 0.5]] as const;
 /** It looks no further round than this, radians (one flick of the mouse is not a turn that goes on). */
 const AHEAD_TURN = 0.45;
 /**
- * A quick turn, or a slanting walk through a door: it looks at what will be behind it over the next `time` seconds (at most
- * `turn` radians on), every `step` radians and `walk` metres, and comes in evenly when it would otherwise have to move faster
- * than `speed`, m/s, once it is there.
+ * What will come between you and it, by the wall you turn past or the door you walk through: it looks at what will be
+ * behind it over the next `time` seconds (at most `turn` radians on), every `step` radians and `walk` metres, finds the
+ * moment when that is all of a sudden (`sudden`, m) nearer, and comes in evenly, so that it is there a little `early`:
+ * a turn may still speed up. Slower than `speed`, m/s, it needn't start yet.
  */
-const RUSH = { speed: 6, time: 0.25, turn: 1.2, step: 0.07, walk: 0.06 } as const;
+const RUSH = { speed: 2, early: 1.2, time: 0.35, turn: 1.2, step: 0.07, walk: 0.06, sudden: 0.05 } as const;
 /** Half the width of the lane between the camera and you, m: about your shoulders. */
 const LANE = 0.3;
+/** What stands in your way is felt this far ahead, m. With less than this share of your push left to go along it you stand still: nobody creeps along a wall in slow motion. */
+const FEEL = 0.05;
+const CREEP = 0.1;
 /** Movement is worked out in steps no longer than 1/120 s, whatever the frame rate. */
 const STEPS_PER_S = 120;
 
@@ -141,10 +145,19 @@ export function animOf(was: Anim, speed: number, turn: number): Anim {
   return Math.abs(turn) > (was === 'turn' ? 0.2 : 0.6) ? 'turn' : 'idle';
 }
 
+/** The way a push along (dx, dz) really takes you from here, as a heading: along a wall when it is slanting into one. Null when that is hardly anywhere. */
+function wayOn(world: WalkWorld, [x, z]: Point, dx: number, dz: number): number | null {
+  const to: Point = [x + dx * FEEL, z + dz * FEEL], p = pushOut(world, to), mx = p[0] - x, mz = p[1] - z;
+  if (distance(p, to) < 1e-6) return Math.atan2(-dx, -dz);
+  // A share of the push takes you along the wall, and that share of it again the way you push.
+  return (mx * dx + mz * dz) / FEEL < CREEP * CREEP ? null : Math.atan2(-mx, -mz);
+}
+
 /**
  * You, `dt` seconds on (at most 0.1, as `step`: a stalled frame never jumps). You turn towards the way the keys or the
  * stick say, seen from the camera, and speed up once you face it; with only a turning key you turn on the spot.
- * Walls and furniture push you out as they do in `step`. `instant` (Reduce Motion): no speeding up, no easing.
+ * Walls and furniture push you out as they do in `step`: you turn to go along them, and stand still when that would hardly
+ * get you on. `instant` (Reduce Motion): no speeding up, no easing.
  */
 export function moveFigure(world: WalkWorld, f: Figure, input: WalkInput, yaw: number, dt: number, instant = false): Figure {
   const t = clamp(dt, 0, 0.1);
@@ -152,9 +165,10 @@ export function moveFigure(world: WalkWorld, f: Figure, input: WalkInput, yaw: n
   const push = Math.hypot(fwd, right), go = push >= 1e-3;
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
   const dx = go ? (-sin * fwd + cos * right) / push : 0, dz = go ? (-cos * fwd - sin * right) / push : 0;
-  const want = go ? Math.atan2(-dx, -dz) : input.turn ? yaw : f.want;
+  const way = go ? wayOn(world, f.pos, dx, dz) : null;
+  const want = go ? way ?? Math.atan2(-dx, -dz) : input.turn ? yaw : f.want;
   if (t === 0) return { ...f, want };
-  const top = go ? Math.min(push, 1) * (input.run ? WALK.run : WALK.speed) : 0;
+  const top = way === null ? 0 : Math.min(push, 1) * (input.run ? WALK.run : WALK.speed);
 
   let [x, z] = f.pos;
   let [vx, vz] = instant ? [dx * top, dz * top] : f.vel;
@@ -320,6 +334,12 @@ export function backwards(yaw: number, pitch: number): Vec3 {
   const c = Math.cos(pitch);
   return [Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c];
 }
+/**
+ * Reduce Motion: this long after your last move the camera rests too, s. Where it stands is good enough from this share of
+ * the way back it could be, this near to its place beside you, m, and with this much of the lens still to go, degrees.
+ */
+const CALM = { rest: 0.05, arm: 0.6, side: 0.15, lens: 6 } as const;
+
 /** The point `side` metres to the right of an eye (left when negative). */
 const beside = (eye: Point, yaw: number, side: number): Vec3 => [eye[0] + Math.cos(yaw) * side, WALK.eye, eye[1] - Math.sin(yaw) * side];
 
@@ -363,6 +383,8 @@ export type Rig = {
   lensV: number;
   /** The way it looked last, to tell how fast you turn. */
   yaw: number;
+  /** Reduce Motion: how long you have neither walked nor looked round, s, up to 1. */
+  rest: number;
   /** Your figure is drawn: the camera is far enough from it. */
   seen: boolean;
   /** It is where it wants to be: nothing left to draw. */
@@ -371,7 +393,7 @@ export type Rig = {
 
 /** Your own eyes: the camera sits in the figure's head. */
 export const ownEyes = (at: Point, yaw = 0): Rig =>
-  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, lens: WALK.fov, lensV: 0, yaw, seen: false, still: false });
+  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, lens: WALK.fov, lensV: 0, yaw, rest: 0, seen: false, still: false });
 
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
@@ -387,13 +409,13 @@ export function lensFor(aspect: number, arm: number): number {
 /**
  * Where the camera wants to be: as far back as it can and well past your shoulder, the right one when both are as good.
  * With a wall beside you it looks past the other shoulder; through a door it comes in closer behind you. `reach` says how
- * far back it can be at a place beside you, looking this way. `way`: where you are, and where you will be very soon.
+ * far back it can be at a place beside you, looking this way. `way`: where you are and look, and where you will very soon.
  */
-function wanted(w: CameraWorld, way: readonly Point[], yaw: number, aspect: number, now: number, reach: (side: number, yaw: number) => number) {
+function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, aspect: number, now: number, reach: (side: number, yaw: number) => number) {
   const most = shoulderFor(aspect);
   let side = 0, good = -Infinity;
   for (const s of [1, -1] as const) {
-    const room = clamp(Math.min(...way.map((p) => roomBeside(w, p, yaw, s, most + SLACK))) - SLACK, 0, most);
+    const room = clamp(Math.min(...way.map(([p, look]) => roomBeside(w, p, look, s, most + SLACK))) - SLACK, 0, most);
     for (const share of SIDES) {
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
@@ -417,15 +439,19 @@ function ease(x: number, v: number, to: number, rate: number, dt: number, near =
 /**
  * The camera, `dt` seconds on, with you at `me`: in fast when something comes between, out again slowly, and never
  * through a wall, the ceiling or a cupboard at any moment, however fast you turn. With `camera` 'first' it goes to your
- * own eyes. `instant`: there at once (walking in, Reduce Motion).
+ * own eyes. `instant`: there at once (walking in). `calm` (Reduce Motion): it goes with you and does not swing after you.
+ * While you move it comes in and goes out as softly as ever, for a camera that cuts at every door post and table
+ * flickers. When you stop it stops: where it is if that will do, else at its place, in one cut.
  */
 export function moveRig(
   home: CameraWorld, ground: WalkWorld, r: Rig, me: Point, yaw: number, pitch: number,
-  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean },
+  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean; calm?: boolean },
 ): Rig {
   const dt = Math.max(0, o.dt), third = o.camera === 'third';
   let late: Point = [0, 0], eyeV: Point = [0, 0];
-  if (third && !o.instant) {
+  if (third && !o.instant && o.calm) {
+    if (dt) eyeV = [(me[0] - r.me[0]) / dt, (me[1] - r.me[1]) / dt];
+  } else if (third && !o.instant) {
     const [x, vx] = ease(r.eye[0], r.eyeV[0], me[0], THIRD.follow, dt);
     const [z, vz] = ease(r.eye[1], r.eyeV[1], me[1], THIRD.follow, dt);
     late = [x - me[0], z - me[1]];
@@ -452,39 +478,52 @@ export function moveRig(
     }
     return arm;
   };
-  const way: Point[] = [eye];
-  if (eyeV[0] || eyeV[1]) for (const t of SOON) way.push([eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t]);
+  const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
+  if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
   const to = third ? wanted(w, way, yaw, o.aspect, r.side, reach) : { side: 0, arm: 0 };
+  const zoom = lensFor(o.aspect, to.arm), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
+  const poor = Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
+  const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
+  const go = (x: number, v: number, there: number, rate: number, near?: number): [number, number] =>
+    cut ? [there, 0] : stays ? [x, 0] : ease(x, v, there, rate, dt, near);
   // On its way to the other shoulder it still has to get past what is behind this one.
-  const back = third && !o.instant ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
-  let [side, sideV] = o.instant ? [to.side, 0] : ease(r.side, r.sideV, to.side, THIRD.swap, dt);
+  const back = third && !cut ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
+  let [side, sideV] = go(r.side, r.sideV, to.side, THIRD.swap);
   // In, but not a step further than it has to: with the speed it came at it would swing on, past your face.
   const inwards = back < r.arm;
-  let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards ? THIRD.pullIn : THIRD.easeOut, dt);
+  let [arm, armV] = go(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards ? THIRD.pullIn : THIRD.easeOut);
   if (inwards && arm < back) { arm = back; armV = 0; }
-  // A door post on its way (also when it is the camera that moves over, to your other shoulder): come in from now on, just
-  // fast enough to be in front of it in time.
+  // A door post on its way (also when it is the camera that moves over, to your other shoulder): come in from now on, at
+  // least as fast as it takes to be in front of it in time.
   if (moves && dt) {
     const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6));
     const n = Math.ceil(time * Math.max(spin / RUSH.step, (Math.hypot(...eyeV) + Math.abs(sideV)) / RUSH.walk));
-    let speed = 0;
+    const then = (t: number) => armAt(w, [eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], spring(side, sideV, to.side, THIRD.swap, t)[0], yaw + turn * t, pitch);
+    let speed = 0, before = r.arm;
     for (let i = 1; i <= n; i++) {
-      const t = (time * i) / n, over = spring(side, sideV, to.side, THIRD.swap, t)[0];
-      speed = Math.max(speed, (arm - armAt(w, [eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], over, yaw + turn * t, pitch)) / (t + dt));
+      const left = then((time * i) / n);
+      let t = (time * i) / n;
+      // Nearer all of a sudden: when? Taken for later than it is, all that is left would come in one frame.
+      if (left < Math.min(before, r.arm) - RUSH.sudden) {
+        let free = (time * (i - 1)) / n;
+        for (let k = 0; k < 4; k++) { const m = (free + t) / 2; if (then(m) < (Math.min(before, r.arm) + left) / 2) t = m; else free = m; }
+        t = free;
+      }
+      speed = Math.max(speed, (r.arm - left) / (t / RUSH.early + dt));
+      before = left;
     }
-    if (speed > RUSH.speed) { arm -= speed * dt; armV = Math.min(armV, 0); }
+    if (speed > RUSH.speed && r.arm - speed * dt < arm) { arm = r.arm - speed * dt; armV = Math.min(armV, 0); }
   }
   // Whatever it eases towards, right now it is in front of what stands there.
   const room = roomBeside(w, eye, yaw, side < 0 ? -1 : 1, Math.abs(side));
   if (Math.abs(side) > room) { side = Math.sign(side) * room; sideV = 0; }
   const most = armAt(w, eye, side, yaw, pitch);
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
-  const zoom = lensFor(o.aspect, to.arm);
-  const [lens, lensV] = o.instant ? [zoom, 0] : ease(r.lens, r.lensV, zoom, THIRD.zoom, dt, 0.05);
+  const [lens, lensV] = go(r.lens, r.lensV, zoom, THIRD.zoom, 0.05);
   return {
-    me, eye, eyeV, side, sideV, arm, armV, lens, lensV, yaw,
+    me, eye, eyeV, side, sideV, arm, armV, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
-    still: !moves && eye[0] === me[0] && eye[1] === me[1] && side === to.side && arm === to.arm && lens === zoom,
+    still: !moves && eye[0] === me[0] && eye[1] === me[1] && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
 }
 

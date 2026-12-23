@@ -207,6 +207,40 @@ describe('how you move', () => {
     expect(f.speed).toBeCloseTo(WALK.speed * Math.SQRT1_2, 1);
   });
 
+  it('along a wall the body turns the way it goes, not into the wall; let go, it stays turned that way', () => {
+    // Slanting into the top wall, to the right along it and to the left; and round the end of a sofa.
+    for (const [right, way] of [[1, RIGHT], [-1, LEFT]] as const) {
+      const f = walk(standAt([3, 0.4], UP), { forward: 1, right }, UP, 1);
+      expect(turnBetween(f.heading, way)).toBeCloseTo(0, 1);
+      expect(walk(f, STILL, UP, 1).heading).toBeCloseTo(f.want, 6);
+    }
+    expect(moveFigure(ground, standAt([3, 0.1 + WALK.radius], UP), { forward: 1, right: 1 }, UP, 1 / 60, true).heading).toBeCloseTo(RIGHT, 6);
+    // Away from the wall again it goes, and faces, where you push.
+    expect(turnBetween(walk(standAt([3, 0.4], RIGHT), { forward: -1, right: 1 }, UP, 1).heading, -Math.PI * 0.75)).toBeCloseTo(0, 1);
+  });
+
+  it('pressed almost straight at a wall it stands and faces it: it never creeps along in slow motion', () => {
+    const deg = Math.PI / 180;
+    for (const fps of [20, 60, 120]) for (const yaw of [0, 2 * deg, -5 * deg]) {
+      const f = walk(standAt([3, 1], yaw), FORWARD, yaw, 2, fps), g = walk(f, FORWARD, yaw, 2, fps);
+      expect(f.pos[1]).toBeCloseTo(0.1 + WALK.radius, 3);
+      expect(Math.abs(g.pos[0] - f.pos[0])).toBeLessThan(0.002);
+      expect(g.anim).toBe('idle');
+      expect(g.phase).toBeCloseTo(f.phase, 2);
+      expect(turnBetween(g.heading, yaw)).toBeCloseTo(0, 2);
+    }
+    // A little more slanting it does get on, at a pace that looks like walking.
+    const f = walk(standAt([3, 0.4], UP), FORWARD, -15 * deg, 1), g = walk(f, FORWARD, -15 * deg, 1);
+    expect(g.pos[0] - f.pos[0]).toBeGreaterThan(0.3);
+    expect(g.anim).toBe('walk');
+  });
+
+  it('gets round a door post it is not dead on', () => {
+    for (const off of [0.05, 0.12, 0.2]) for (const post of [3 - 0.45 + off, 3 + 0.45 - off]) {
+      expect(walk(standAt([5, post], RIGHT), FORWARD, RIGHT, 2.5).pos[0]).toBeGreaterThan(6.8);
+    }
+  });
+
   it('walks through a door, never through a wall, whatever the frame time', () => {
     for (const dt of [1 / 60, 0.1, 5]) {
       const frames = Math.ceil(1.5 / Math.min(dt, 0.1));
@@ -551,6 +585,26 @@ describe('the camera behind you', () => {
     return went;
   }
 
+  it('turning on the spot by the end of a wall or a door post, slowly or quickly, it moves aside and in over many frames, never in one', () => {
+    // The end of a wall right beside you, and one right behind you: a small turn puts it in the camera's way.
+    const by = twoRooms({ walls: [...twoRooms().walls, { a: [3, 3], b: [3, 5.8], thickness: 0.1 }] }), w = cameraWorld(by), g = walkWorld(by);
+    for (const me of [[2.76, 2.8], [3.02, 2.6], [3.2, 2.7], [5.6, 2.8]] as Point[]) for (const spin of [0.6, 0.8, 1.5, -0.8, -1.5]) {
+      expect(isFree(g, me), String(me)).toBe(true);
+      let yaw = 0, r = settled(me, 0, THIRD.pitch, DESKTOP, w, g), least = 9, most = 0;
+      // All the way round and a little more. What is right beside its way as you start to turn, nobody could see coming.
+      for (let i = 0; Math.abs(yaw) < 7.2; i++) {
+        yaw += (spin * Math.min(1, i / 9)) / 60;
+        const n = moveRig(w, g, r, me, yaw, THIRD.pitch, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+        expect(Math.abs(n.side - r.side), `aside at ${me}, looking ${yaw.toFixed(2)}, turning ${spin}`).toBeLessThan(0.07);
+        if (i > 30) expect(r.arm - n.arm, `in at ${me}, looking ${yaw.toFixed(2)}, turning ${spin}`).toBeLessThan(0.14);
+        least = Math.min(least, n.arm);
+        most = Math.max(most, n.arm);
+        r = n;
+      }
+      expect(most - least).toBeGreaterThan(1); // it did have to come in and go out again
+    }
+  });
+
   it('straight through a narrow door it is behind your head before the frame is beside you: it hops neither aside nor in', () => {
     // In and out of the bathroom (a door of 0.8 m), a little off its middle.
     for (const x of [2.72, 2.8, 2.88]) for (const aspect of [DESKTOP, PHONE]) for (const run of [false, true]) {
@@ -623,6 +677,63 @@ describe('the camera behind you', () => {
     expect(frames).toBeLessThan(160);
     const after = moveRig(world, ground, r, f.pos, UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
     expect(after).toEqual(r);
+  });
+
+  describe('with Reduce Motion', () => {
+    const home = demo as unknown as HomeLayout, w = cameraWorld(home), g = walkWorld(home);
+    const on = (r: Rig, me: Point, yaw: number, dt = 1 / 60) => moveRig(w, g, r, me, yaw, THIRD.pitch, { camera: 'third', aspect: DESKTOP, dt, calm: true });
+    /** Free places by furniture, a wall's end and doors. */
+    const SPOTS: Point[] = [[-3, -0.2], [0.5, -0.9], [1, 0.1], [-3, 1.15], [2.2, 0.1]];
+
+    it('turning and walking it comes in and goes out as softly as ever, on every frame: it does not flicker by the furniture and the doors', () => {
+      let turned = 0;
+      for (const me of SPOTS) for (const spin of [0.8, -1.5]) {
+        expect(isFree(g, me), String(me)).toBe(true);
+        // Starting to turn as a key does: over a tenth of a second.
+        let yaw = 0, r = settled(me, 0, THIRD.pitch, DESKTOP, w, g);
+        for (let i = 0; i < 480; i++) {
+          yaw += (spin * Math.min(1, i / 6)) / 60;
+          const n = on(r, me, yaw);
+          expect(Math.abs(n.side - r.side), `aside at ${me}, ${yaw.toFixed(2)}`).toBeLessThan(0.1);
+          expect(Math.abs(n.arm - r.arm), `in or out at ${me}, ${yaw.toFixed(2)}`).toBeLessThan(0.3);
+          turned = Math.max(turned, Math.abs(n.arm - r.arm));
+          r = n;
+        }
+      }
+      expect(turned).toBeGreaterThan(0.02);
+    });
+
+    it('goes with you without swinging after you, and stops when you stop: it never moves on by itself', () => {
+      let stayed = 0, cut = 0;
+      for (const me of SPOTS) for (let k = 0; k < 12; k++) {
+        const yaw = (k / 12) * 2 * Math.PI + 0.1, go: WalkInput = { forward: 1, right: 0 };
+        let f = standAt(me, yaw), r = settled(me, yaw, THIRD.pitch, DESKTOP, w, g);
+        for (let i = 0; i < 35; i++) { f = moveFigure(g, f, go, yaw, 1 / 60, true); r = on(r, f.pos, yaw); expect(r.eye).toEqual(f.pos); }
+        // Let go: at rest within a tenth of a second, and before that no more than its last soft move, or one cut.
+        const last = r, cuts: number[] = [];
+        for (let i = 0; i < 6; i++) { const n = on(r, f.pos, yaw); if (Math.abs(n.arm - r.arm) > 0.12 || Math.abs(n.side - r.side) > 0.12) cuts.push(i); r = n; }
+        expect(r.still).toBe(true);
+        expect(on(r, f.pos, yaw)).toEqual({ ...r, rest: expect.any(Number) });
+        expect(cuts.length).toBeLessThan(2);
+        // Where it rests is good: about as far back as it can be, and as far beside you.
+        const best = settled(f.pos, yaw, THIRD.pitch, DESKTOP, w, g, r);
+        expect(r.arm).toBeGreaterThan(best.arm * 0.59);
+        expect(Math.abs(r.side - best.side)).toBeLessThan(0.16);
+        if (cuts.length) cut++; else if (Math.abs(r.arm - best.arm) > 0.02 && r.arm >= last.arm) stayed++;
+      }
+      expect(stayed).toBeGreaterThan(0);
+      expect(cut).toBeGreaterThan(0);
+    });
+
+    it('turning the phone, or a change of the plan, is one cut to its place', () => {
+      let r = settled([3, 3.5], UP);
+      const o = { camera: 'third', dt: 1 / 60, calm: true } as const;
+      for (let i = 0; i < 10; i++) r = moveRig(world, ground, r, [3, 3.5], UP, 0, { ...o, aspect: DESKTOP });
+      const tall = moveRig(world, ground, r, [3, 3.5], UP, 0, { ...o, aspect: PHONE });
+      expect(tall).toMatchObject({ lens: lensFor(PHONE, THIRD.arm), side: shoulderFor(PHONE), still: true });
+      const wall = cameraWorld(twoRooms({ walls: [...twoRooms().walls, { a: [0, 4.5], b: [6, 4.5], thickness: 0.1 }] }));
+      expect(moveRig(wall, ground, tall, [3, 3.5], UP, 0, { ...o, aspect: PHONE })).toMatchObject({ arm: settled([3, 3.5], UP, 0, PHONE, wall).arm, still: true });
+    });
   });
 
   it('moves the same way at any frame rate', () => {
