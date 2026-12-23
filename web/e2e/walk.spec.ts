@@ -675,6 +675,7 @@ test('with the mouse locked every move turns, a click switches the lamp under th
 
 /** The hover look works: one move over the view says where the mouse is, the next turns at the hover rate. */
 async function hoverTurns(page: Page) {
+  await settled(page); // while you still glide in the view does not turn, by design: a fast computer gets here before that is over
   const { x, y } = await middle(page);
   await page.mouse.move(x, y);
   const s0 = (await spot(page))!;
