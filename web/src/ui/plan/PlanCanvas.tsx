@@ -1075,7 +1075,8 @@ export function PlanCanvas(p: Props) {
     else if (sel) b = elementBounds(layout, sel);
     if (!b) return null;
     const A = toScreen(view, [b[0], b[1]]), B = toScreen(view, [b[2], b[3]]);
-    const pad = !manyPicked && sel?.type === 'furniture' ? 34 : 16; // clear of the rotate handle and the size tags
+    // Clear of the rotate handle, and of the length tags beside a room or wall: those are buttons, 48 px tall.
+    const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? 34 : 16;
     return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
   }, [manyPicked, group, sel, layout, view]);
   const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox
