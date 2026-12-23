@@ -24,23 +24,31 @@ void main() {
 }`;
 
 const DEVELOP = `
-uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch; varying vec2 u;
+uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch;
+uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; varying vec2 u;
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-/* A made-up street, out of focus: it is only ever seen through a window. */
-vec3 outside(vec2 p) {
-  const float top = 0.6;
-  vec3 up = mix(vec3(0.010, 0.020, 0.045), mix(vec3(0.62, 0.78, 1.0), vec3(0.95, 0.58, 0.60), low), day);
-  vec3 edge = mix(vec3(0.022, 0.032, 0.06), mix(vec3(1.25, 1.36, 1.45), vec3(3.4, 1.25, 0.36), low), day);
-  vec3 sky = mix(edge, up, smoothstep(top, 1.05, p.y));
-  vec2 g = vec2(p.x * 12.0, (top - p.y) * 8.0), f = abs(fract(g) - 0.5);
-  float pane = (1.0 - smoothstep(0.10, 0.34, f.x)) * (1.0 - smoothstep(0.14, 0.40, f.y));
-  float lit = step(0.72, rnd(floor(g)));
-  // At sunset the houses stand in its light, and their windows show the sky.
-  vec3 wall = mix(vec3(0.018, 0.018, 0.022), vec3(0.95, 0.80, 0.58), day) * mix(vec3(1.0), vec3(1.5, 0.92, 0.62), low);
-  vec3 glass = mix(mix(vec3(0.010, 0.012, 0.016), vec3(1.0, 0.56, 0.20), lit * 0.55), vec3(0.42, 0.46, 0.50), day);
-  glass = mix(glass, edge * 0.55, low * 0.8);
-  return mix(mix(wall, glass, pane), sky, smoothstep(top - 0.035, top + 0.045, p.y));
+/* A made-up yard, where the real street is not at hand: the houses across, 15 m away on every side, up to their roofs. */
+vec3 yard(vec2 p) {
+  vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0) * lens.y, -1.0));
+  vec3 up = mix(vec3(0.010, 0.016, 0.034), mix(vec3(0.50, 0.68, 0.95), vec3(0.95, 0.58, 0.60), low), day);
+  vec3 edge = mix(vec3(0.030, 0.034, 0.048), mix(vec3(0.95, 1.04, 1.12), vec3(2.6, 1.1, 0.4), low), day);
+  vec2 far = (sign(d.xz) * 15.0 - eye.xz * 0.4) / (abs(d.xz) + 1e-5) * sign(d.xz);
+  bool side = far.x < far.y; float t = min(far.x, far.y), y = eye.y + d.y * t, s = side ? eye.z + d.z * t : eye.x + d.x * t + 40.0;
+  if (y > 8.2) return mix(edge, up, smoothstep(0.1, 0.8, d.y));
+  vec3 wall = mix(vec3(0.020, 0.019, 0.021), side ? vec3(0.50, 0.45, 0.36) : vec3(0.56, 0.52, 0.45), day) * mix(vec3(1.0), vec3(1.4, 0.92, 0.66), low);
+  if (y > 5.6) return mix(vec3(0.012, 0.012, 0.015), vec3(0.20, 0.17, 0.16), day) * (1.0 - 0.05 * (y - 5.6)); // the roof
+  if (y > 5.2) return wall * 1.25;
+  wall *= 1.0 - 0.10 * smoothstep(3.0, -8.0, y) + 0.02 * (rnd(floor(vec2(s, y) * 30.0)) - 0.5);
+  vec2 g = vec2(s / 2.7, (y + 9.6) / 3.1), q = (fract(g) - vec2(0.5, 0.56)) * vec2(2.7, 3.1); float n = rnd(floor(g));
+  vec2 a = abs(q) - vec2(0.55, 0.80);
+  if (max(a.x, a.y) > 0.09) return q.y < -0.89 && q.y > -0.97 && abs(q.x) < 0.72 ? wall * 1.2 : wall;
+  vec3 paint = mix(vec3(0.035), vec3(0.72, 0.71, 0.67), day);
+  if (max(a.x, a.y) > 0.0 || abs(q.x) < 0.035 || abs(q.y - 0.32) < 0.03) return paint;
+  vec3 lit = mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.74, 0.46), rnd(floor(g) + 3.0)) * (0.35 + 0.4 * n) * (0.75 + 0.25 * smoothstep(-0.8, 0.8, q.y));
+  vec3 glass = mix(n > 0.66 ? lit : vec3(0.012, 0.014, 0.019), vec3(0.17, 0.20, 0.23) + 0.10 * smoothstep(-0.8, 0.8, q.y), day);
+  return mix(glass, paint * 0.8, step(0.36, abs(q.x)) * step(0.45, rnd(floor(g) + 7.0)) * 0.8); // curtains
 }
+vec3 outside(vec2 p) { return lift > 0.0 ? min(texture2D(street, p).rgb * lift, 6.0) : yard(p); }
 /* The film's curve (AgX's shape, fitted by a polynomial): lamps turn white gently instead of clipping. */
 vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
 void main() {
@@ -110,7 +118,7 @@ export type Darkroom = ReturnType<typeof darkroom>;
 export function darkroom(renderer: THREE.WebGLRenderer) {
   const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() } }, true);
   const meter = flat(METER, { t: { value: null } });
-  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 } });
+  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
   const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
   const quad = new FullScreenQuad(add);
   let canvas: HTMLCanvasElement | null = null;
@@ -140,7 +148,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
       other.dispose();
     },
     /** `sum`: the mixed light. `lift`: from its average brightness, how much to lift it. Reads back without waiting on the chip. */
-    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number }, own: (go: () => void) => void): Promise<Blob | null> {
+    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number; cam: THREE.PerspectiveCamera; street: { picture: THREE.WebGLRenderTarget; lift: number } | null }, own: (go: () => void) => void): Promise<Blob | null> {
       const w = sum.width, h = sum.height, small = print8(METER_W, METER_H), big = print8(w, h);
       try {
         own(() => { meter.uniforms.t!.value = sum.texture; draw(meter, small); });
@@ -150,8 +158,11 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         for (let i = 0; i < m.length; i += 4) if (m[i + 2]! > 127) { s += ((m[i]! + m[i + 1]! / 255) / 255) * 28 - 14; n++; }
         const u = develop.uniforms;
         own(() => {
-          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 - 0.06 * o.day;
+          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 + 0.04 * o.day;
           (u.wb!.value as THREE.Vector3).set(...o.wb);
+          u.street!.value = o.street?.picture.texture ?? null; u.lift!.value = o.street?.lift ?? 0;
+          const ty = Math.tan((o.cam.fov * Math.PI) / 360);
+          (u.look!.value as THREE.Matrix3).setFromMatrix4(o.cam.matrixWorld); (u.lens!.value as THREE.Vector2).set(ty * o.cam.aspect, ty); (u.eye!.value as THREE.Vector3).copy(o.cam.position);
           draw(develop, big);
         });
         const px = new Uint8Array(w * h * 4);
@@ -162,7 +173,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         if (!g) return null;
         g.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
         // JPEG, never WebP: Safari cannot write it and hands back a PNG without saying so.
-        return await new Promise<Blob | null>((ok) => canvas!.toBlob(ok, 'image/jpeg', 0.85));
+        return await new Promise<Blob | null>((ok) => canvas!.toBlob(ok, 'image/jpeg', 0.88));
       } finally { small.dispose(); big.dispose(); }
     },
     dispose() { add.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },

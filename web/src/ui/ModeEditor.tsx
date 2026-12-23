@@ -66,14 +66,14 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
 
   const named = d.name.trim().length > 0;
   const hasTargets = draftHasTargets(d);
-  const problem = !named ? 'Give your mode a name first.' : !hasTargets ? 'Pick at least one room or lamp.' : null;
+  const problem = !named ? 'Give your scene a name first.' : !hasTargets ? 'Pick at least one room or lamp.' : null;
   const lights = new Map(home.lights.map((l) => [l.id, l]));
 
   return createPortal(
     <div className="confirm-backdrop mode-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} className="mode-editor" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="mode-head">
-          <h2 className="confirm-title" id={titleId}>{saved ? 'Change this mode' : 'New mode'}</h2>
+          <h2 className="confirm-title" id={titleId}>{saved ? 'Change this scene' : 'New scene'}</h2>
           <button type="button" className="btn ghost icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </header>
 

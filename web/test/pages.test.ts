@@ -124,7 +124,7 @@ describe('Scenes page: deleting a saved mode asks first', () => {
     const { p, s } = await withCozy();
     await openDelete();
     const dialog = document.querySelector('[role="alertdialog"]')!;
-    expect(dialog.textContent).toContain('Delete the mode “Cozy”?');
+    expect(dialog.textContent).toContain('Delete the scene “Cozy”?');
     expect(dialog.textContent).toContain('You can\'t get it back.');
     expect(p.calls.deleteScene ?? 0).toBe(0);
     await act(async () => anyButton(/^Cancel$/)!.click());

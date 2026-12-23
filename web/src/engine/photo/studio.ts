@@ -29,10 +29,14 @@ export type PhotoSession = {
  * asks for them if nothing has yet (Rooms opened first); 'missing': they have come, but not all of them.
  */
 export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
+/** The real street out of the windows (engine/street/in-home.ts). */
+export type Outside = { readonly on: boolean; want(): void; lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
 export type Studio = {
+  /** The street outside is there to be photographed; `want` asks for it. Without it a made-up yard stands outside. */
+  readonly street: { readonly on: boolean; want(): void };
   /** Whether the home is as fine as it gets; asks for what is still missing. */
   finer(): ReturnType<Finer['state']>;
-  open(o: { roomId: string; spot: PhotoSpot; width: number; height: number; world?: PhotoWorld; /** 1: as good as it gets; less: fewer drawings. */ care?: number }): PhotoSession;
+  open(o: { roomId: string; spot: PhotoSpot; width: number; height: number; world?: PhotoWorld; /** The real street outside, when there is one. */ street?: boolean; /** 1: as good as it gets; less: fewer drawings. */ care?: number }): PhotoSession;
   /** Runs a step with the renderer set for photographs, then puts it back. */
   own<T>(go: () => T): T;
   /** Resolves when the graphics chip has done what it was given. */
@@ -57,7 +61,7 @@ const p3 = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 /** Which sky a direction shows: part above, part edge, or the light the street throws back up. */
 const skyParts = (y: number): [string, number][] => { if (y < 0) return [['skyG', 1]]; const t = (1 - y) ** 3; return [['skyZ', 1 - t], ['skyH', t]]; };
 
-export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeModel, gone: () => boolean, late?: Finer): Studio {
+export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeModel, gone: () => boolean, late?: Finer, outside?: Outside): Studio {
   // Asked for only when a photograph is wanted: a home that never takes one is not touched.
   const context = () => renderer.getContext() as WebGL2RenderingContext;
   const able = () => { if (gone()) return false; const gl = context(); return !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float'); };
@@ -75,13 +79,13 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     }
   };
 
-  const open: Studio['open'] = ({ roomId, spot, width: W, height: H, world: given, care = 1 }) => {
+  const open: Studio['open'] = ({ roomId, spot, width: W, height: H, world: given, street = false, care = 1 }) => {
     const world = given ?? photoWorld(home().layout), born = life;
     const some = (n: number) => Math.max(4, Math.round(n * care));
-    const rnd = dice(1234567);
+    const rnd = dice(1234567), shake = dice(7654321);
     const layers = new Map<string, THREE.WebGLRenderTarget>();
     const has = new Set<string>();
-    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, closed = false, n = 0, sunAt = '';
+    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, closed = false, sunAt = '', outAt = '', outLift = 0;
 
     const cam = new THREE.PerspectiveCamera(spot.fov, PHOTO_ASPECT, 0.05, 120);
     cam.position.set(...spot.pos);
@@ -105,8 +109,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     };
     /** One drawing, a hair off to one side (that smooths the edges), added to its layers. */
     const pass = (k: number, to: readonly (readonly [string, number])[], ka = 0, cap: RGB3 = NO_CAP) => {
-      n++;
-      cam.setViewOffset(W, H, halton(n, 2) - 0.5, halton(n, 3) - 0.5, W, H);
+      // By chance, never in step with the lights: a light that only comes from one side would else always meet the same
+      // side of an edge, and leave it jagged.
+      cam.setViewOffset(W, H, (shake() - 0.5) * 1.2, (shake() - 0.5) * 1.2, W, H);
       renderer.setRenderTarget(tmp);
       renderer.clear();
       renderer.render(set!.scene, cam);
@@ -258,6 +263,29 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       } finally { if (cap) cap.castShadow = true; }
     }
 
+    /** What stands outside, through every window: the real street, drawn as it is. */
+    function* yard(night: boolean): Generator<void | Promise<unknown>, void> {
+      layers.get('out')?.dispose(); layers.delete('out'); outLift = 0;
+      if (!street || !outside) return;
+      const eye = cam.clone(), N = 6;
+      eye.near = 0.4; eye.far = 2500; eye.layers.set(0); eye.updateProjectionMatrix();
+      let ready: Promise<unknown> | null = null;
+      outside.lend(night, (scene) => { renderer.setRenderTarget(tmp); ready = renderer.compileAsync(scene, eye); });
+      if (!ready) return;
+      yield ready;
+      for (let i = 0; i < N; i++) {
+        if (over()) return;
+        eye.setViewOffset(W, H, shake() - 0.5, shake() - 0.5, W, H);
+        const there = outside.lend(night, (scene, lift) => {
+          renderer.setRenderTarget(tmp); renderer.clear(); renderer.render(scene, eye);
+          outLift = lift;
+        });
+        if (!there) { outLift = 0; return; }
+        dark!.addTo(layer('out'), tmp!, 1 / N);
+        yield;
+      }
+    }
+
     const over = () => closed || born !== life;
     return {
       get over() { return over(); },
@@ -281,9 +309,11 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           survey();
           yield;
         }
+        const s = want.sun ? want.sun.map((v) => v.toFixed(3)).join() : '';
+        if (outAt !== want.sky + s) { yield* yard(want.sky === 'night'); outAt = want.sky + s; }
+        if (over()) return;
         small(256);
         if (want.sky === 'day' ? !has.has('day') : !has.has('day') && !has.has('night')) { yield* sky(want.sky === 'day'); has.add(want.sky); }
-        const s = want.sun ? want.sun.map((v) => v.toFixed(3)).join() : '';
         if (s && s !== sunAt) { small(256); yield* sun(want.sun!); sunAt = s; }
         for (const id of want.lamps) {
           if (has.has(id)) continue;
@@ -306,7 +336,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`lamp:${id}`, [l.rgb[0] * a, l.rgb[1] * a, l.rgb[2] * a]); put(`glow:${id}`, [l.rgb[0] * g, l.rgb[1] * g, l.rgb[2] * g]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },
@@ -322,6 +352,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
 
   return {
     open, own,
+    street: { get on() { return !!outside?.on; }, want: () => outside?.want() },
     finer() { late?.begin(); return late?.state() ?? 'here'; },
     settled: () => new Promise<void>((ok) => {
       const gl = context(), s = gl.isContextLost() ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

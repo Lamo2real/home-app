@@ -38,6 +38,9 @@ function plain(m: THREE.Material): Std | null {
   c.colorWrite = c.depthWrite = true;
   if ((c as THREE.MeshPhysicalMaterial).transmission) (c as THREE.MeshPhysicalMaterial).transmission = 0;
   c.shadowSide = THREE.DoubleSide;
+  // The sky comes from a few hundred single directions here: on a smooth floor they would all mirror, and bleach it.
+  c.roughness = Math.max(c.roughness, 0.7);
+  if (c.roughnessMap) { c.roughnessMap = null; }
   return c;
 }
 

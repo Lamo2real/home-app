@@ -21,12 +21,13 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await recordSounds(page);
   await page.goto('/');
   await goTo(page, 'Scenes', phone);
-  await expect(page.getByRole('heading', { name: 'Your modes' })).toBeVisible();
+  // Nothing of your own yet: that part comes with the first one.
+  await expect(page.getByRole('heading', { name: 'Your scenes' })).toHaveCount(0);
 
-  // One tap adds an idea; it moves from Ideas to Your modes.
+  // One tap adds an idea; it moves from Ideas to Your scenes.
   const ideas = page.getByRole('region', { name: 'Ideas' });
-  const mine = page.getByRole('region', { name: 'Your modes' });
-  await big(ideas.getByRole('button', { name: 'Add Cinema' }), page.getByRole('button', { name: 'New mode' }));
+  const mine = page.getByRole('region', { name: 'Your scenes' });
+  await big(ideas.getByRole('button', { name: 'Add Cinema' }), page.getByRole('button', { name: 'New scene' }));
   const before = (await sounds(page)).length;
   await ideas.getByRole('button', { name: 'Add Cinema' }).click();
   const cinema = mine.getByRole('button', { name: /^Cinema/ });
@@ -42,7 +43,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
 
   // Change it: a new name, warmer, brighter.
   await mine.getByRole('button', { name: 'Change Cinema' }).click();
-  const editor = page.getByRole('dialog', { name: 'Change this mode' });
+  const editor = page.getByRole('dialog', { name: 'Change this scene' });
   await expect(editor).toBeVisible();
   await editor.getByLabel('Name').fill('Film night');
   await editor.getByRole('button', { name: 'Room by room' }).click();
@@ -72,7 +73,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await editor.getByRole('button', { name: 'Duplicate' }).click();
   await expect(mine.getByRole('button', { name: /^Film night copy/ })).toBeVisible();
   await editor.getByRole('button', { name: 'Delete Film night copy' }).click();
-  const ask = page.getByRole('alertdialog', { name: 'Delete the mode “Film night copy”?' });
+  const ask = page.getByRole('alertdialog', { name: 'Delete the scene “Film night copy”?' });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Delete' }).click();
   await expect(ask).toHaveCount(0);
@@ -80,10 +81,10 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(mine.getByRole('button', { name: /^Film night/ })).toBeVisible();
 
   // A new mode from how the lights are now.
-  await page.getByRole('button', { name: 'New mode' }).click();
-  const fresh = page.getByRole('dialog', { name: 'New mode' });
+  await page.getByRole('button', { name: 'New scene' }).click();
+  const fresh = page.getByRole('dialog', { name: 'New scene' });
   await expect(fresh.getByRole('button', { name: 'Save' })).toBeDisabled();
-  await expect(fresh.getByText('Give your mode a name first.')).toBeVisible();
+  await expect(fresh.getByText('Give your scene a name first.')).toBeVisible();
   await fresh.getByLabel('Name').fill('Work at evening');
   await fresh.getByRole('button', { name: 'Use how my lights are now' }).click();
   await expect(fresh.getByRole('button', { name: 'Room by room' })).toHaveAttribute('aria-pressed', 'true');

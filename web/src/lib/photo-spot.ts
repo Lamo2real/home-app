@@ -39,10 +39,21 @@ export function inPicture(s: PhotoSpot, p: P3): { u: number; v: number } | null 
   return { u: r / f / (ty * PHOTO_ASPECT), v: u / f / ty };
 }
 
+/** The piece that makes a room that room: its picture is of this. */
+const MAIN: Record<string, readonly string[]> = {
+  living_room: ['sofa'], dining: ['dining_table'], kitchen: ['stove', 'cooker', 'counter'], bedroom: ['bed'], kids_bedroom: ['bed'], office: ['desk'], bathroom: ['bathtub', 'shower', 'sink'],
+};
+/** Those pieces, by their number in the layout. */
+export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
+  const kinds = MAIN[l.rooms.find((r) => r.id === roomId)?.archetype ?? ''] ?? [];
+  const of = (k: string) => l.furniture.flatMap((f, i) => (f.roomId === roomId && f.kind === k ? [i] : []));
+  return new Set(kinds.map(of).find((x) => x.length) ?? []);
+}
+
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
-export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8): number {
+export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set()): number {
   const seen = new Map<string, number>(), middle = new Map<string, number>(), tall = new Map<string, number>(), own = new Set<string>();
-  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0;
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0;
   const all = cols * rows;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = ((i + 0.5) / cols) * 2 - 1, v = ((j + 0.5) / rows) * 2 - 1;
@@ -59,6 +70,8 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
       if (central && h.what === 'wall') middle.set(k, (middle.get(k) ?? 0) + 1);
       if (central && h.what === 'thing' && s.pos[1] + ray[1] * h.t > 1.1) tall.set(k, (tall.get(k) ?? 0) + 1);
       if (h.roomId === roomId) own.add(k);
+      else if (h.what === 'thing' && h.roomId) other++;
+      if (h.what === 'thing' && main.has(h.id) && Math.abs(u) < 0.7) star++;
       if (h.what === 'thing' && h.t < 1.5) near++;
       if (h.id >= LAMP_ID && h.t < 2.6 && Math.abs(u) < 0.7) shade++;
     }
@@ -71,7 +84,8 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
   }
   const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); }).length;
   const share = windows / all, bare = Math.max(0, ...middle.values()) / Math.max(1, mid), bulk = Math.max(0, ...tall.values()) / Math.max(1, mid);
-  return 1.1 * clamp(depth / all / 4)
+  return (main.size ? 2.6 * clamp(star / all / 0.13) - 1.4 * clamp((other / all - 0.02) / 0.1) : 0)
+    + 1.1 * clamp(depth / all / 4)
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5
     + 0.7 * clamp(share / 0.05) - 1.2 * clamp((share - 0.3) / 0.3)
@@ -91,6 +105,7 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
   const ring = room?.polygon.filter((p) => p.every(Number.isFinite)) ?? [];
   if (!room || ring.length < 3) return null;
   const lamps = layout.fixtures.filter((f) => f.roomId === roomId).map((f) => lampPoint(f, world.top));
+  const main = mainPieces(layout, roomId), star = [...main].map((i) => layout.furniture[i]!.position);
   const inside = (x: number, z: number) => pointInPolygon([x, z], ring);
   const things = layout.furniture.filter((f) => f.roomId === roomId).map((f) => f.position);
   const mid = (pts: readonly (readonly number[])[], k: number) => pts.reduce((a, p) => a + p[k]!, 0) / pts.length;
@@ -121,16 +136,17 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
   for (const [x, z] of free) {
     const pos: P3 = [x, EYE, z];
     const to = Math.atan2(-(heart[0] - x), -(heart[1] - z));
-    for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of FOVS) for (const pitch of PITCHES) {
+    const aims = star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
+    for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of FOVS) for (const pitch of PITCHES) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
-      const score = scoreSpot(world, s, lamps, roomId);
+      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main);
       if (score > -Infinity) tries.push({ s, score });
     }
   }
   tries.sort((a, b) => b.score - a.score);
   let best: { s: PhotoSpot; score: number } | null = null;
   for (const t of tries.slice(0, 12)) {
-    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16);
+    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main);
     if (score > (best?.score ?? -Infinity)) best = { s: t.s, score };
   }
   return best?.s ?? null;

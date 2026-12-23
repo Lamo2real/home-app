@@ -11,6 +11,11 @@
 /* The title keeps a readable width; a long key drops below it on a narrow screen instead of squeezing it. */
 .page-head > div { flex: 1 1 16rem; min-width: 0; }
 .page-head > .page-head-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 479px) {
+  .page-head > .page-head-actions { width: 100%; flex-wrap: nowrap; }
+  .page-head-actions > .btn { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+  .page-head-actions .wide-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .page-title { font: 660 var(--fs-2xl)/1.12 var(--font-display); letter-spacing: -0.02em; }
 .page-sub { margin-top: 5px; color: var(--ink-2); font-size: var(--fs-m); }
 .mode-now { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--ink); font-weight: 600; }
@@ -36,7 +41,8 @@
   .room-grid { gap: 24px; }
   .room-panel { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 26px; padding: 18px 24px 18px 18px; }
   .room-panel[data-print='false'] { grid-template-columns: minmax(0, 1fr); padding-left: 24px; }
-  .room-panel .room-print { align-self: start; }
+  /* The picture is as tall as what stands beside it; it never makes the plate taller than its own 3 to 2 would. */
+  .room-panel .room-print { align-self: stretch; aspect-ratio: auto; min-height: 267px; }
 }
 @media (min-width: 768px) and (max-width: 1080px) { .room-panel { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); } }
 
@@ -80,9 +86,8 @@
 /* Changing a mode of your own: a key on the corner of its photograph. */
 .scene-grid .card-actions { position: absolute; top: 14px; right: 14px; width: var(--tap); padding: 0; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 @media (min-width: 768px) { .scene-grid .card-actions { top: 20px; right: 20px; } }
-/* An idea: not yours yet, so its photograph has a plus on its corner. */
-.idea-card .photo { display: grid; place-items: end; padding: 8px; }
-.idea-plus { position: relative; z-index: 1; display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+/* An idea: not yours yet, so under its words it says "Add". The whole card is the button. */
+.idea-add { display: inline-flex; align-items: center; gap: 6px; margin: auto 4px 0; padding-top: 2px; color: var(--link, var(--enamel)); font-weight: 640; font-size: var(--fs-m); }
 .hue-card { min-height: 84px; justify-content: center; padding: 14px 16px; }
 
 /* Naming how the lights are now. */
