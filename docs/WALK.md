@@ -127,89 +127,99 @@ shadow falls where the sun falls: it is drawn again only while you stand in the 
 
 ## Walls open for the camera
 
-With walls that stop it, the camera has 1.5 m behind you in only half of all places, and in one of ten you are not in the
-picture at all. So they open: from 97 of 100 places in the demo home, looking any way, the camera is at least 1.8 m away
-and you see yourself (`web/test/walk-walls.test.ts` asks 1,500 places; in the rest your back is against an outer wall). The
-numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
+With walls that stop it, the camera has 1.5 m behind you in only half of all places, and in one of ten you are not in
+the picture at all. So they open: from 97 of 100 places in the demo home, looking any way, the camera is at least 1.8 m
+away and you see yourself (`web/test/walk-walls.test.ts` asks 1,500 places; in the rest your back is against an outer
+wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 
 - **Inner walls** never stop the camera. **An outer wall** lets it 1 m out and no further, and only where there is a
   wall: never into the house next door. The ceiling and the floor stop it as before.
-- **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and you
-  are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and what
-  hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
-- **Furniture and lamps** go when they are between the camera and you, when the camera is about to be in them, or when they
-  stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
+- **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
+  you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
+  what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
+- **Furniture and lamps** go when they are between the camera and you, when the camera is about to be in them, or when
+  they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in a fifth of a second, grain by grain, and comes back half a second after it was last in the way, so it never
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
   there. The camera looks a moment ahead: what it is about to go through is gone by then, and only your own side of it.
 - **Light and shadow stay.** What has gone still keeps the sun out and still throws its shadow, so no light comes in
   through an open wall.
 - What is open can't be tapped or be under the dot. With your own eyes, and on Home, nothing is open.
-- **Walls open for you**, in Walk settings, turns it off (`lumen.walkWalls`: `open` or `solid`, on this device): walls then
-  stop the camera, as "Seen from behind" says.
+- **Walls open for you**, in Walk settings, turns it off (`lumen.walkWalls`: `open` or `solid`, on this device): walls
+  then stop the camera, as "Seen from behind" says.
 
 ## The figure
 
 **A person** of 1.75 m in a sweater, jeans and shoes, and nobody in particular. He comes from a file of the app's own
-(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 49,000 triangles). All of him is free
-of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every browser unpacks by
-itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home is at rest, or as you walk
-in, never before the first view, and is not kept by the service worker. `web/scripts/person.mjs` makes it.
+(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 49,000 triangles). All of him is
+free of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every
+browser unpacks by itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home
+is at rest, or as you walk in, never before the first view, and is not kept by the service worker.
+`web/scripts/person.mjs` makes it.
 
-- **He walks by your steps, not by a recording** (`web/src/lib/gait.ts`, on his own legs). A foot that is down stays where
-  it is to within a centimetre, at every speed, round bends and turning on the spot. A left and a right step together are
-  1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a bend, and his eyes and head
-  go where you look. When something holds him his legs slow down too. Standing, nothing moves.
-- **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under his feet is a
-  soft patch of shade, so he stands on the floor also where there is no sun.
-- **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair, so you see him from head to
-  foot at night with every lamp off.
+- **He walks by your steps, not by a recording** (`web/src/lib/gait.ts`, on his own legs). A foot that is down stays
+  where it is to within a centimetre, at every speed, round bends and turning on the spot. A left and a right step
+  together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
+  bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
+  moves.
+- **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
+  his feet is a soft patch of shade, so he stands on the floor also where there is no sun.
+- **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair, so you see him
+  from head to foot at night with every lamp off.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
-  before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out: grain by grain it would look
-  grainy for good. When you change eyes he walks on until he is gone.
+  before the camera is 0.2 m from his head. His hair is cut out of a picture, with soft edges, and stays a cut-out:
+  grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
-- **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code walks: the
-  same height and the same steps, 18 bones, about 31,000 triangles, no download. If the person comes later, he walks the next time.
+- **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code
+  walks: the same height and the same steps, 18 bones, about 31,000 triangles, no download. If the person comes later,
+  he walks the next time.
 - **Another character** can take his place: `Avatar` in `web/src/engine/avatar.ts` has `load`, `setPose`, `tick` and
-  `dispose`. Its feet are at the origin and it faces −z, and `Legs` in `gait.ts` says how long its legs are. A recorded walk fits only
-  the speed it was made for; one that is played anyway has to be at `Figure.phase` (0: the left heel lands, 0.5: the right one).
+  `dispose`. Its feet are at the origin and it faces −z, and `Legs` in `gait.ts` says how long its legs are. A recorded
+  walk fits only the speed it was made for; one that is played anyway has to be at `Figure.phase` (0: the left heel
+  lands, 0.5: the right one).
 
 ## Lamps
 
-**Which one.** The lamp under the dot; else one beside you: within 0.95 m of you, between knee and head high and no further than 55°
-to the side of where you look; else, when a thumb aims, one within 5° of the dot. The one you mean stays the one a little longer, so
-it never goes to and fro between two (`web/src/lib/walk-aim.ts`). Only lamps with a Hue light behind them, and only in your room.
+**Which one.** The lamp under the dot; else one beside you: within 0.95 m of you, between knee and head high and no
+further than 55° to the side of where you look; else, when a thumb aims, one within 5° of the dot. The one you mean
+stays the one a little longer, so it never goes to and fro between two (`web/src/lib/walk-aim.ts`). Only lamps with a
+Hue light behind them, and only in your room.
 
-**What you see.** A thin light line comes round it in 0.12 s, 2 px wide near and far, with a dark one outside it so it shows on a
-white wall too. It stands still: no pulse, no glow. Where you stand in front of the lamp the line goes on, faint. Under the dot stands
-its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or click", with a controller "A", on a phone
-"tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this lamp".
+**What you see.** A thin light line comes round it in 0.12 s, 2 px wide near and far, with a dark one outside it so it
+shows on a white wall too. It stands still: no pulse, no glow. Where you stand in front of the lamp the line goes on,
+faint. Under the dot stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
+click", with a controller "A", on a phone "tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this
+lamp".
 
-**What happens.** The lamp switches at once, with the app's own sound. Your right hand then goes to it, under its shade, and is
-down again in under a second. If it is more than 60° to your side and you stand still, you turn to it first; a ceiling lamp, or one across the room, you point
-at; walking away from it you leave your hand down. For a lamp Hue can't reach, with your own eyes, and with Reduce Motion the hand stays down.
+**What happens.** The lamp switches at once, with the app's own sound. Your right hand then goes to it, under its shade,
+and is down again in under a second. If it is more than 60° to your side and you stand still, you turn to it first; a
+ceiling lamp, or one across the room, you point at; walking away from it you leave your hand down. For a lamp Hue can't
+reach, with your own eyes, and with Reduce Motion the hand stays down.
 
-A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a round button (64 px) by your right
-thumb switches the lamp with the line.
+A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a round button (64 px)
+by your right thumb switches the lamp with the line.
 
 ## Steps you hear
 
-One short, soft sound as each foot comes down, by the floor under it: wood, tiles, stone or carpet, and a rug is as soft as a carpet. No
-two are quite alike, and running is a little louder. They are always less than half as loud as a click of the app's (docs/SOUNDS-AND-CURSOR.md),
-follow its volume, and are silent when its sounds are off. **Footsteps** in Walk settings turns them off alone (`lumen.footsteps`, on this
-device). Made by code as they are needed, no files (`web/src/lib/footsteps.ts`).
+One short, soft sound as each foot comes down, by the floor under it: wood, tiles, stone or carpet, and a rug is as soft
+as a carpet. No two are quite alike, and running is a little louder. They are always less than half as loud as a click
+of the app's (docs/SOUNDS-AND-CURSOR.md), follow its volume, and are silent when its sounds are off. **Footsteps** in
+Walk settings turns them off alone (`lumen.footsteps`, on this device). Made by code as they are needed, no files
+(`web/src/lib/footsteps.ts`).
 
 ## The small map
 
-The home from above, top left under the room's name (148 px; 112 px on a phone, and beside the stick when it lies on its side): the rooms, the walls with
-their doors open, each lamp as a dot, and you as an arrow. A room with a lamp on is warm, and so is the lamp's dot. North is as on the Plan. It takes no clicks: you look
-round through it. **M**, or **Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on this device). To
-a screen reader it says which room you are in and which rooms are lit (`web/src/lib/walk-map.ts`, `web/src/ui/WalkMap.tsx`).
+The home from above, top left under the room's name (148 px; 112 px on a phone, and beside the stick when it lies on its
+side): the rooms, the walls with their doors open, each lamp as a dot, and you as an arrow. A room with a lamp on is
+warm, and so is the lamp's dot. North is as on the Plan. It takes no clicks: you look round through it. **M**, or
+**Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on
+this device). To a screen reader it says which room you are in and which rooms are lit (`web/src/lib/walk-map.ts`,
+`web/src/ui/WalkMap.tsx`).
 
 ## A game controller
 
-Any controller the browser calls "standard" (Xbox, PlayStation and most others). It is asked 16 times a second while you walk and nothing is pressed, and that draws nothing; every
-frame while something is.
+Any controller the browser calls "standard" (Xbox, PlayStation and most others). It is asked 16 times a second while you
+walk and nothing is pressed, and that draws nothing; every frame while something is.
 
 | | |
 |---|---|
@@ -227,18 +237,19 @@ While one is there the words say A instead of E, and Walk settings lists its but
 
 ## Walk settings
 
-The button under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never in the account. There are no goals, no points and no
-badges: walking is for looking at your lamps.
+The button under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
+in the account. There are no goals, no points and no badges: walking is for looking at your lamps.
 
 ## Cheap
 
 - **Nothing moves, nothing is drawn.** Also with walls open, a line round a lamp, the map or a controller there.
-- **The first walk does not stall.** While Home is at rest the person is fetched and every wall, lamp and piece of furniture is made
-  ready in its fading look, with the line round a lamp, once, in a corner nobody sees. Asked again when the lights change what
-  that needs. Measured on a MacBook Pro: walking in skips a frame or two, and then a walk through all the rooms none.
-- **Only his own shadow is drawn again when he moves** (`web/src/engine/person-shadow.ts`): the sun's map of the home is kept without him, copied back
-  for each step, and he is drawn over it. The picture is the same to the last pixel, with 290 draw calls instead of 700.
-
+- **The first walk does not stall.** While Home is at rest the person is fetched and every wall, lamp and piece of
+  furniture is made ready in its fading look, with the line round a lamp, once, in a corner nobody sees. Asked again
+  when the lights change what that needs. Measured on a MacBook Pro: walking in skips a frame or two, and then a walk
+  through all the rooms none.
+- **Only his own shadow is drawn again when he moves** (`web/src/engine/person-shadow.ts`): the sun's map of the home is
+  kept without him, copied back for each step, and he is drawn over it. The picture is the same to the last pixel, with
+  290 draw calls instead of 700.
 ## Motion
 
 Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view
