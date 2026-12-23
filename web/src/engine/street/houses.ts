@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { groundAt, ownHouses, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
+import { CLEAR, type Clearing } from './clear';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, toLine } from './maps';
@@ -123,6 +124,17 @@ const WALL_COLOR = /* glsl */ `
   float base = 1.0 - smoothstep(0.75 - pw.y, 0.75 + pw.y, v);
   wall = mix(wall, vec3(0.19, 0.185, 0.175) * (0.8 + 0.4 * n2) * mix(1.0, skin.g, 0.5), base * step(0.5, floors));
   bool dressed = style < 1.5 && !blank;
+  // Each house has a face of its own: bands, corner stones, pilasters, a ground floor of another colour, more or less dirt.
+  float face = stH2(vec2(seed * 63.0, 9.0)), plan = stH2(vec2(seed * 29.0, 4.0)), age = stH2(vec2(seed * 47.0, 2.0)); vec3 trim = min(tint * 1.12 + 0.06, vec3(0.84));
+  wall *= 1.0 - 0.2 * age * smoothstep(0.42, 0.75, n1); wall = mix(wall, wall * vec3(1.1, 1.08, 1.05) + 0.012, step(0.45, age) * smoothstep(0.63, 0.66, stNoise(vec2(u * 0.23 + seed * 19.0, v * 0.31 + 4.0))));
+  if (dressed && v > 0.75) {
+    if (v < groundH - 0.05 && street) wall = mix(wall, wall * mix(vec3(0.66, 0.64, 0.62), vec3(1.12, 1.1, 1.06), step(0.62, plan)), step(0.35, plan));
+    float k = (v - groundH) / floorH, line = abs(k - floor(k + 0.5)) * floorH, edge = min(u, L - u);
+    if (face > 0.3 && v > groundH - 0.3 && v < eaves - 1.4) { wall = mix(wall, trim, (1.0 - smoothstep(0.09 - pw.y, 0.09 + pw.y, line)) * close); float under = (floor(k + 0.5) - k) * floorH; wall *= 1.0 - 0.4 * close * stSpan(under, 0.09, 0.17, pw.y); }
+    if (street && face < 0.62) { float stoneH = 0.42, r = floor(v / stoneH), w = mix(0.32, 0.56, mod(r, 2.0)), j = abs(fract(v / stoneH) - 0.5) * stoneH; float q = (1.0 - smoothstep(w - pw.x, w + pw.x, edge)) * step(v, eaves - 0.7); wall = mix(wall, trim * (0.93 + 0.1 * stH2(vec2(r, seed))) * (1.0 - 0.35 * close * smoothstep(stoneH * 0.5 - 0.025, stoneH * 0.5, j)), q * (1.0 - 0.6 * away)); }
+    // A frieze under the roof, with small blocks.
+    float fr = stSpan(v, eaves - 1.05, eaves - 0.5, pw.y) * step(0.2, face); wall = mix(wall, trim * (1.0 - 0.3 * close * step(0.55, fract(u / 0.42)) * stSpan(v, eaves - 0.78, eaves - 0.52, pw.y)), fr * 0.85);
+  }
   if (dressed && street && v > 0.75 && v < groundH - 0.15) {
     // Cut joints on the ground floor.
     float j = abs(fract((v - 0.75) / 0.48) - 0.5) * 0.48; wall *= 1.0 - 0.3 * close * (1.0 - smoothstep(0.014, 0.018 + pw.y, j)); wall *= 0.95;
@@ -143,6 +155,22 @@ const WALL_COLOR = /* glsl */ `
       if (street && shops > 0.5) { kind = 1.0; hw = B * 0.5 - 0.32; y0 = 0.45; y1 = min(groundH - 0.75, 3.1); deep = 0.32; }
       else { y0 = min(1.35, groundH - winH - 0.5); y1 = y0 + winH; }
       if (street && abs(col - vDoor.x) < 0.5) { kind = 2.0; hw = 0.72; y0 = 0.0; y1 = min(2.75, groundH - 0.6); deep = 0.4; }
+    }
+    if (dressed && kind < 0.5 && row > 0.5) {
+      // The best floor has the tallest windows, the one under the roof low ones; some fronts have a wide middle or slim ends.
+      if (floors > 3.5 && row < 1.5) y1 = min(y1 + 0.24, floorH - 0.5); else if (floors > 3.5 && row > floors - 1.5) y1 -= 0.36;
+      float mid = abs(col - (count - 1.0) * 0.5); if (plan > 0.6 && count > 3.5 && mid < 1.1) hw = min(hw * 1.38, B * 0.43); else if (plan < 0.35 && count > 3.5 && mid > count * 0.5 - 0.8) hw *= 0.76;
+      if (face > 0.72 && street) { float p = B * 0.5 - abs(x); wall = mix(wall, trim * (0.96 - 0.3 * close * stSpan(p, 0.15, 0.19, pw.x)), (1.0 - smoothstep(0.17 - pw.x, 0.19 + pw.x, p)) * step(v, eaves - 1.05) * (1.0 - 0.5 * away)); }
+      if (street && face > 0.22 && row < min(2.5, floors - 1.0)) {
+        // Over the window: a little gable on the best floor, a straight hood over the next, and the shade they throw.
+        float o = y - y1 - 0.2, half2 = hw + 0.24, rise2 = row < 1.5 && plan > 0.25 ? 0.36 * max(0.0, 1.0 - abs(x) / half2) : 0.0, on = stSpan(x, -half2, half2, pw.x) * close;
+        wall = mix(wall, trim, on * stSpan(o, 0.0, 0.11 + rise2, pw.y)); wall *= 1.0 - 0.45 * on * stSpan(o, -0.09, 0.0, pw.y); if (rise2 > 0.1) wall *= 1.0 - 0.28 * on * stSpan(o, 0.1, rise2 - 0.02, pw.y);
+        stSunK *= 1.0 - 0.8 * on * stSpan(o, -0.14, 0.0, pw.y);
+      }
+    } else if (!dressed && row > 0.5 && kind < 0.5) {
+      // Newer houses: coloured panels beside the panes, and the edge of each floor.
+      float slab = 1.0 - smoothstep(0.11, 0.13 + pw.y, min(y, tall - y)); wall = mix(wall, vec3(0.42, 0.41, 0.39), slab * step(0.4, face) * 0.8);
+      if (plan > 0.45) wall = mix(wall, tint * mix(vec3(0.5, 0.52, 0.55), vec3(0.75, 0.5, 0.36), step(0.72, plan)), stSpan(y, 0.95, 0.95 + winH, pw.y) * step(0.5, abs(fract(col * 0.5 + row * 0.5 * step(0.7, face)) * 2.0 - 0.5)) * 0.8);
     }
     bool has = row < floors && y1 < tall - 0.12;
     if (has) {
@@ -212,10 +240,10 @@ const DETAIL: Record<Quality, number> = { high: 150, low: 75 };
 /** Room kept for each house still to come, so that every one of them stands at least as a plain block. */
 const PLAIN = 40;
 /** `room`: triangles for all houses together. Nearest first: when it runs short, details go first, then the outline's corners. */
-export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quality, room: number): Houses {
+export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, clearing: Clearing): Houses {
   const group = new THREE.Group(), count = Math.max(1, spec.houses.length), table = new Float32Array(count * 16);
   const walls: Record<WallLook, Solid> = { plaster: wallSolid(), brick: wallSolid(), stone: wallSolid() };
-  const roofs: Record<RoofLook, Solid> = { seam: roofSolid(), clay: roofSolid(), felt: roofSolid() }, bits = new Solid({ tone: 4 });
+  const roofs: Record<RoofLook, Solid> = { seam: roofSolid(), clay: roofSolid(), felt: roofSolid() }, bits = new Solid({ tone: 4, who: 1 }), gone$ = { stGone: { value: clearing.texture } };
   const kerbs = spec.streets.filter(hasKerb), boxes = spec.houses.map((h) => boundsOf(h.outline));
   const own = ownHouses(spec).map((o) => ({ ring: o.rings[0]!, box: boundsOf(o.rings[0]!), top: o.top })), tops = spec.houses.map((h) => baseOf(spec, h) + h.eaves);
   /** A house nearly as tall as this wall stands right there. In front of a lower one the wall keeps its windows. */
@@ -229,8 +257,10 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     const base = baseOf(spec, h), w = h.windows, seed = chance(id, Math.round(h.outline[0]![0] * 10), Math.round(h.outline[0]![1] * 10)), frieze = h.eaves > 7 ? 0.55 : 0.25;
     const floorH = w.floors > 1 ? (h.eaves - frieze - w.ground) / (w.floors - 1) : Math.max(2.6, h.eaves - w.ground), tint = linear(h.wall.color);
     table.set([...tint, h.eaves, ...linear(w.frame), STYLES.indexOf(w.style), w.bay, w.width, Math.min(w.height, floorH - 1.15 > 0.6 ? floorH - 1.15 : w.height), w.floors, w.ground, floorH, h.shops ? 1 : 0, seed], id * 16);
+    bits.always = [id];
     const near = Math.hypot(...middle(h.outline)) < DETAIL[quality] && free(), dressed = w.style === 'cross' || w.style === 'two', S = walls[h.wall.look];
     const top = roofHeights(h);
+    roofs[h.roof.look].always = [id];
     const rings = [h.outline, ...h.holes.map((r) => r.slice().reverse())];
     rings.forEach((ring, r) => {
       for (let i = 0; i < ring.length; i++) {
@@ -260,14 +290,16 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
           const to = Math.min(c + 3, cols); if (to - c < 2 || chance(id, i, c, 6) < 0.55 || !free()) continue;
           awning(bits, [a[0] + dx * (c * B + 0.22), a[1] + dy * (c * B + 0.22)], [a[0] + dx * (to * B - 0.22), a[1] + dy * (to * B - 0.22)], [nx, ny], base + Math.min(w.ground - 0.75, 3.1) + 0.06, chance(id, i, c, 7));
         }
+        const oriels = dressed && street && cols >= 4 && w.floors > 3 && chance(id, i, 88) < 0.55 ? (cols >= 6 ? [1, cols - 2] : [Math.floor(cols / 2)]) : [];
+        for (const c of oriels) if (free()) oriel(S, bits, id, a, [dx, dy], [nx, ny], [(c + 0.05) * B, (c + 0.95) * B], base, w.ground - 0.02, w.ground + (w.floors - 2) * floorH, [L, door], h);
         if (keen && cols >= 3 && w.floors > 2 && (dressed || w.style === 'broad')) for (let c = 1; c < cols - 1; c += 2 + Math.floor(chance(id, i, c) * 2)) {
-          if (c === door && street && chance(id, 3) < 0.5) continue;
+          if ((c === door && street && chance(id, 3) < 0.5) || oriels.includes(c)) continue;
           for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) { if (chance(id, i, c, f) < 0.18 || !free()) continue; balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44'); }
         }
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
-    if (near) { chimneys(h, base, bits, top, id); dormers(h, base, bits, id, free); }
+    if (near) { roofKit(h, base, bits, top, id, free); chimneys(h, base, bits, top, id); dormers(h, base, bits, id, free); }
   });
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
@@ -279,32 +311,40 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   const add = (s: Solid, m: THREE.Material, name: string) => { if (!s.triangles) { m.dispose(); return; } const o = new THREE.Mesh(s.geometry(), m); o.name = `street-${name}`; triangles += s.triangles; meshes.push(o); group.add(o); };
   for (const look of ['plaster', 'brick', 'stone'] as const) {
     if (!walls[look].triangles) continue;
-    const k = SKIN[look], mean = new THREE.Color(k.mean), u = { stHouses: { value: tex }, stSkin: { value: plain(k.mean) }, stSkinBump: { value: plain(null) }, stSkinInv: { value: new THREE.Vector3(1 / mean.r, 1 / mean.g, 1 / mean.b) }, stSkinSize: { value: k.size }, stShare: share };
+    const k = SKIN[look], mean = new THREE.Color(k.mean), u = { stHouses: { value: tex }, stSkin: { value: plain(k.mean) }, stSkinBump: { value: plain(null) }, stSkinInv: { value: new THREE.Vector3(1 / mean.r, 1 / mean.g, 1 / mean.b) }, stSkinSize: { value: k.size }, stShare: share, ...gone$ };
     jobs.push(async (dir, an) => { await Promise.allSettled([wear(u.stSkin, `${dir}${k.file}-c.webp`, true, an), wear(u.stSkinBump, `${dir}${k.file}-n.webp`, false, an)]); });
     worn.push(u.stSkin, u.stSkinBump);
     add(walls[look], outside(new THREE.MeshStandardMaterial(), light, {
       key: 'wall', rise: 'max(wallAt.y, 0.0)', uniforms: u,
-      vertexHead: 'attribute vec4 wallAt; attribute vec2 door; uniform highp sampler2D stHouses; flat varying vec4 vH0; flat varying vec4 vH1; flat varying vec4 vH2; flat varying vec4 vH3; varying vec4 vWall; flat varying vec2 vDoor; varying vec3 vStV; varying vec3 vStT; varying vec3 vStY;',
-      vertex: 'int stI = int(wallAt.w + 0.5); vH0 = texelFetch(stHouses, ivec2(0, stI), 0); vH1 = texelFetch(stHouses, ivec2(1, stI), 0); vH2 = texelFetch(stHouses, ivec2(2, stI), 0); vH3 = texelFetch(stHouses, ivec2(3, stI), 0); vWall = wallAt; vDoor = door; vStV = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vStT = normalMatrix * vec3(normal.z, 0.0, -normal.x); vStY = normalMatrix * vec3(0.0, 1.0, 0.0);',
-      fragmentHead: WALL_HEAD + SHOP, color: WALL_COLOR, normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * 0.8);', rough: 'roughnessFactor = stRough;',
+      vertexHead: CLEAR.vertexHead + 'attribute vec4 wallAt; attribute vec2 door; uniform highp sampler2D stHouses; flat varying vec4 vH0; flat varying vec4 vH1; flat varying vec4 vH2; flat varying vec4 vH3; varying vec4 vWall; flat varying vec2 vDoor; varying vec3 vStV; varying vec3 vStT; varying vec3 vStY;',
+      vertex: CLEAR.vertex('wallAt.w') + 'int stI = int(wallAt.w + 0.5); vH0 = texelFetch(stHouses, ivec2(0, stI), 0); vH1 = texelFetch(stHouses, ivec2(1, stI), 0); vH2 = texelFetch(stHouses, ivec2(2, stI), 0); vH3 = texelFetch(stHouses, ivec2(3, stI), 0); vWall = wallAt; vDoor = door; vStV = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vStT = normalMatrix * vec3(normal.z, 0.0, -normal.x); vStY = normalMatrix * vec3(0.0, 1.0, 0.0);',
+      fragmentHead: CLEAR.fragmentHead + WALL_HEAD + SHOP, color: CLEAR.color + WALL_COLOR, normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * 0.8);', rough: 'roughnessFactor = stRough;',
       glow: 'totalEmissiveRadiance += stGlow;', light: 'stLit *= stSunK; stOpen *= stSkyK; stLamps *= stSkyK * (1.0 - stGlass);',
     }), `walls-${look}`);
   }
   for (const look of ['seam', 'clay', 'felt'] as const) {
     if (!roofs[look].triangles) continue;
-    const k = COVER[look], mean = new THREE.Color(k.mean), u = { stSkin: { value: plain(k.mean) }, stSkinBump: { value: plain(null) }, stSkinInv: { value: new THREE.Vector3(1 / mean.r, 1 / mean.g, 1 / mean.b) }, stSkinSize: { value: new THREE.Vector2(1 / k.size[0], 1 / k.size[1]) } };
+    const k = COVER[look], mean = new THREE.Color(k.mean), u = { stSkin: { value: plain(k.mean) }, stSkinBump: { value: plain(null) }, stSkinInv: { value: new THREE.Vector3(1 / mean.r, 1 / mean.g, 1 / mean.b) }, stSkinSize: { value: new THREE.Vector2(1 / k.size[0], 1 / k.size[1]) }, ...gone$ };
     jobs.push(async (dir, an) => { await Promise.allSettled([wear(u.stSkin, `${dir}${k.file}-c.webp`, true, an), wear(u.stSkinBump, `${dir}${k.file}-n.webp`, false, an)]); });
     worn.push(u.stSkin, u.stSkinBump);
     add(roofs[look], outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
       key: `roof-${look}`, rise: '20.0', uniforms: u,
-      vertexHead: 'attribute vec4 cover; attribute vec4 tone; varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY;',
+      vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 cover; attribute vec4 tone; varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY;',
       // `cover`: metres along the eaves and up the slope, and the way along the eaves.
-      vertex: 'vCover = cover; vTone = tone.rgb; vOwn = tone.a; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
-      fragmentHead: 'varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
-      color: /* glsl */ `
+      vertex: CLEAR.vertex('who') + 'vCover = cover; vTone = tone.rgb; vOwn = tone.a; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
+      fragmentHead: CLEAR.fragmentHead + 'varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
+      color: CLEAR.color + /* glsl */ `
   { vec2 q = vCover.xy * stSkinSize; vec3 c = texture2D(stSkin, q).rgb * stSkinInv * vTone; stBump = texture2D(stSkinBump, q).xyz * 2.0 - 1.0; stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
     float n = stNoise(vStP.xz * 0.45), m = stNoise(vStP.xz * 0.09 + 7.0), o = stNoise(vStP.xz * 2.1 + 3.0); c *= 0.84 + 0.12 * n + 0.18 * m + 0.08 * o;
     float flatK = smoothstep(0.93, 0.99, vStN.y);
+    { // Weather and mending: welded lengths, patches, puddle rims and grit on a flat roof; soot, moss and paler sheets on a slope.
+      vec2 r = vCover.xy; float w = max(fwidth(r.x), fwidth(r.y)), near = 1.0 - smoothstep(0.06, 0.4, w), sheet = stHash(vec2(floor(r.x / 1.05), 3.0) + floor(vStP.xz / 40.0)), rim = abs(stNoise(vStP.xz * 0.33 + 21.0) - 0.56);
+      float weld = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.x / 1.05) - 0.5) * 1.05), cross2 = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.y / 7.0 + sheet) - 0.5) * 7.0);
+      vec2 pq = floor(r / vec2(3.1, 2.3)); float patch2 = step(0.86, stHash(pq + 5.0)) * step(0.12, fract(r.x / 3.1)) * step(0.2, fract(r.y / 2.3));
+      vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);
+      vec3 slope2 = c * (0.9 + 0.2 * stHash(floor(r / vec2(0.6, 1.4)))) * (1.0 - 0.24 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
+      c = mix(slope2, level, flatK);
+    }
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y + 0.18 * (n - 0.5)) * 0.95);
     diffuseColor.rgb = c; }`,
@@ -313,9 +353,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'bits', rise: '12.0', off: 0.7, vertexHead: 'attribute vec4 tone; varying vec4 vTone;', vertex: 'vTone = tone;', fragmentHead: 'varying vec4 vTone;',
+    key: 'bits', rise: '12.0', off: 0.7, uniforms: gone$, vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 tone; varying vec4 vTone;', vertex: CLEAR.vertex('who') + 'vTone = tone;', fragmentHead: CLEAR.fragmentHead + 'varying vec4 vTone;',
     // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, every third column of pixels stays: still upright bars, and no speckle.
-    color: `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
+    color: CLEAR.color + `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
   ` + 'diffuseColor.rgb = vTone.rgb * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = vTone.a > 1.5 ? vTone.a - ${BARS.toFixed(1)} : vTone.a;`,
   }), 'bits');
   return {
@@ -325,7 +365,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   };
 }
 const wallSolid = () => new Solid({ wallAt: 4, door: 2 });
-const roofSolid = () => new Solid({ cover: 4, tone: 4 });
+const roofSolid = () => new Solid({ cover: 4, tone: 4, who: 1 });
 
 // ---------- shapes on the plan ----------
 
@@ -453,13 +493,14 @@ function roofOf(h: StreetHouse, base: number, S: Solid, top: Heights, id: number
 function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: number): void {
   const box = longBox(h.outline);
   if (box.hw < 3 || (h.roof.kind === 'flat' && h.windows.floors < 3)) return;
-  const n = h.eaves < 6 ? 1 : Math.min(5, 1 + Math.floor(box.hl / 9)), brick = linear(chance(id, 21) < 0.5 ? '#8a5a48' : '#b8b0a2');
+  const n = h.eaves < 6 ? 1 : Math.min(5, 1 + Math.floor(box.hl / 9)), brick = linear(chance(id, 21) < 0.5 ? '#7c5a4c' : '#a8a194');
   for (let k = 0; k < n; k++) {
     const s = ((k + 0.5) / n - 0.5) * 2 * box.hl * 0.86, t = (chance(id, k, 31) - 0.5) * box.hw * (top.ridge ? 0.35 : 0.8), x = box.c[0] + box.u[0] * s - box.u[1] * t, y = box.c[1] + box.u[1] * s + box.u[0] * t;
     if (!inRing(h.outline, x, y) || h.holes.some((r) => inRing(r, x, y))) continue;
     const at = top.ridge ? top.at([x, y]) : h.roof.kind === 'flat' ? h.eaves : h.roof.top, tall = 0.9 + 0.7 * chance(id, k, 41), len = 0.45 + 0.5 * chance(id, k, 51);
     B.box(x, base + at + tall / 2 - 0.4, -y, len, tall / 2 + 0.4, 0.34, box.u[0], -box.u[1], [[...brick, 0.95]]);
     B.box(x, base + at + tall + 0.05, -y, len + 0.07, 0.06, 0.41, box.u[0], -box.u[1], [[...linear('#565a5c'), 0.7]]);
+    for (let q = 0; q < 2 + Math.floor(len * 2); q++) { const o = (q - (1 + Math.floor(len * 2)) / 2) * 0.36; B.box(x + box.u[0] * o, base + at + tall + 0.27, -(y + box.u[1] * o), 0.1, 0.18, 0.1, box.u[0], -box.u[1], [[...linear('#6b4a3c'), 0.9]]); }
     // A hatch or an air box next to it.
     if (chance(id, k, 61) < 0.6) B.box(x + box.u[0] * 2.3, base + at + 0.25, -(y + box.u[1] * 2.3), 0.5, 0.45, 0.4, box.u[0], -box.u[1], [[...linear('#8b9194'), 0.6]]);
   }
@@ -483,6 +524,45 @@ function dormers(h: StreetHouse, base: number, B: Solid, id: number, free: () =>
       }
     }
   }
+}
+
+/** A bay that stands out of the front: the wall's own windows go on over it, so it needs none of its own. */
+function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [number, number], base: number, y0: number, y1: number, [L, door]: [number, number], h: StreetHouse): void {
+  const deep = 0.8, P = (u: number, o: number): P2 => [a[0] + d[0] * u + n[0] * o, a[1] + d[1] * u + n[1] * o], mid = (u0 + u1) / 2, half = (u1 - u0) / 2;
+  const side = (p: P2, q: P2, nx: number, ny: number, up: number, uq: number, len: number) => { const c = (r: P2, u: number, y: number) => S.corner(r[0], base + y, -r[1], nx, 0, -ny, [u, y, len, id], [door, 1]), v = [c(p, up, y0), c(q, uq, y0), c(q, uq, y1), c(p, up, y1)] as const; S.tri(v[0], v[1], v[2]); S.tri(v[0], v[2], v[3]); };
+  side(P(u0, deep), P(u1, deep), n[0], n[1], u0, u1, L);
+  side(P(u0, 0), P(u0, deep), -d[0], -d[1], 0, deep, -L); side(P(u1, deep), P(u1, 0), d[0], d[1], 0, deep, -L);
+  const tone = [...linear(h.wall.color, 1.05), 0.9], lead = [...linear(chance(id, 90) < 0.5 ? '#7fa392' : h.roof.color), 0.6], put = (y: number, hy: number, w: number, o: number, t: number[]) => { const c = P(mid, o / 2); B.box(c[0], base + y, -c[1], w, hy, o / 2, d[0], -d[1], [t], 'k'); };
+  put(y1 + 0.06, 0.09, half + 0.12, deep + 0.14, tone); put(y1 + 0.27, 0.13, half - 0.02, deep - 0.05, lead); put(y1 + 0.48, 0.09, half - 0.3, deep - 0.3, lead);
+  put(y0 - 0.06, 0.09, half + 0.05, deep + 0.05, tone); put(y0 - 0.27, 0.13, half - 0.22, deep - 0.25, tone);
+}
+
+/** What stands on roofs: panes that lie in them, hatches, air pipes, boxes, a rail along the edge, a walk along the ridge. */
+function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean): void {
+  const box = longBox(h.outline), rise = h.roof.top - h.eaves, zinc = [...linear('#8f979b'), 0.5], dark = [...linear('#3c4144'), 0.6], pane = [...linear('#26313a'), 0.15], [ux, uy] = box.u;
+  if (box.hw < 3 || h.eaves < 6) return;
+  const spot = (s: number, t: number): P2 => [box.c[0] + ux * s - uy * t, box.c[1] + uy * s + ux * t];
+  if (top.ridge) {
+    // A walk with a rail along the ridge, and pipes through the slope.
+    for (const [o, y, hy, hw] of [[0.42, 0.2, 0.03, 0.17], [0.62, 0.62, 0.02, 0.02]] as const) { const p = spot(0, o); if (free()) B.box(p[0], base + h.roof.top + y - 0.15, -p[1], box.hl * 0.8, hy, hw, ux, -uy, [dark], ''); }
+    for (let k = 0; k < 5 && free(); k++) { const s = (chance(id, k, 101) - 0.5) * 1.7 * box.hl, t = (chance(id, k, 102) - 0.5) * 1.1 * box.hw, p = spot(s, t); if (inRing(h.outline, p[0], p[1])) B.box(p[0], base + top.at(p) + 0.3, -p[1], 0.09, 0.42, 0.09, ux, -uy, [zinc]); }
+    return;
+  }
+  const flat = h.roof.kind === 'flat' || rise < 0.5, y0 = base + (flat ? h.eaves : h.roof.top), depth = flat ? 1.3 : 0.5 + Math.min(box.hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7)), inner = inset(h.outline, depth), hl = box.hl - depth, hw = box.hw - depth;
+  if (hw < 0.8) return;
+  for (let k = 0; k < Math.min(12, 3 + Math.floor(hl / 1.6)) && free(); k++) {
+    const p = spot((chance(id, k, 111) - 0.5) * 1.9 * hl, (chance(id, k, 112) - 0.5) * 1.8 * hw), what = chance(id, k, 113), put = (y: number, l: number, hy: number, w: number, t: number[]) => B.box(p[0], y0 + y, -p[1], l, hy, w, ux, -uy, [t]);
+    if (!inRing(inner, p[0], p[1]) || h.holes.some((r) => inRing(inset(r, -1.2), p[0], p[1]))) continue;
+    if (what < 0.3) { put(0.14, 0.62, 0.14, 0.95, zinc); put(0.31, 0.54, 0.035, 0.87, pane); }
+    else if (what < 0.55) { put(0.4, 0.09, 0.45, 0.09, zinc); put(0.88, 0.17, 0.04, 0.17, zinc); }
+    else if (what < 0.7) { put(0.35, 0.75, 0.4, 0.5, zinc); put(0.78, 0.55, 0.04, 0.38, dark); }
+    else if (what < 0.8 && hw > 2.4) { put(1.05, 1.5, 1.1, 1.15, [...linear(h.wall.color, 0.8), 0.9]); put(2.2, 1.62, 0.06, 1.27, dark); }
+    else if (what < 0.9) { put(1.3, 0.025, 1.3, 0.025, dark); for (const y of [1.9, 2.2, 2.5]) put(y, 0.45, 0.015, 0.015, dark); }
+    else put(0.12, 0.4, 0.12, 0.4, dark);
+  }
+  if (!flat) return;
+  // A rail a little inside the edge.
+  if (chance(id, 120) < 0.6) for (let i = 0; i < inner.length && free(); i++) { const a = inner[i]!, b = inner[(i + 1) % inner.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 3) continue; const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l; for (const y of [0.6, 1.05]) B.box((a[0] + b[0]) / 2, y0 + y, -(a[1] + b[1]) / 2, l / 2, 0.022, 0.022, dx, -dy, [dark], ''); for (let s = 0; s < l && free(); s += 2.4) B.box(a[0] + dx * s, y0 + 0.5, -(a[1] + dy * s), 0.022, 0.55, 0.022, dx, -dy, [dark], 'bt'); }
 }
 
 const CLOTH = ['#5f2520', '#5f2520', '#24413a', '#24413a', '#b9ae95', '#202c3b', '#7d5f38'] as const;

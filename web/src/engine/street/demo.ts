@@ -74,7 +74,7 @@ export function demoStreet(): StreetSpec {
   const home = { outline: DEMO_BUILDING.footprint.map((p) => place(p as P2)), holes: (DEMO_BUILDING.holes ?? []).map((r) => r.map((p) => place(p as P2))), top: h.eaves - h.ground + 0.9, yard: [] };
   const houses: StreetHouse[] = [], areas: { ring: P2[]; kind: AreaKind }[] = [], trees: StreetTree[] = [], cars: StreetCar[] = [], lamps: StreetLamp[] = [], things: StreetThing[] = [], crossings: StreetSpec['crossings'] = [];
   const north = NORTH.slice().sort((a, b) => a.at - b.at), east = EAST.slice().sort((a, b) => a.at - b.at), side = (w: Way, s: 1 | -1) => w.at + s * (w.width / 2 + w.walk);
-  const shop = (x: number, y: number) => Math.abs(x - 103) < 14 || (Math.abs(y + 13) < 12 && Math.abs(x) < 105) || Math.abs(y - 108) < 13;
+  const shop = (x: number, y: number) => Math.abs(x - 103) < 14 || (Math.abs(y + 13) < 12 && Math.abs(x) < 105) || Math.abs(y - 108) < 13 || (Math.hypot(x, y) < 100 && chance(Math.round(x), Math.round(y), 77) < 0.5);
   const cell = (list: Way[], i: number): [number, number] => [i < 0 ? -END : side(list[i]!, 1), i + 1 >= list.length ? END : side(list[i + 1]!, -1)];
   let seed = 1;
   const tree = (at: P2, kind: StreetTree['kind'], k: number) => trees.push({ at: bend(at), kind, height: kind === 'lime' ? between(k, 11.5, 16) : kind === 'cherry' ? between(k, 4.8, 6.6) : kind === 'pine' ? between(k, 9, 15) : between(k, 0.9, 1.7), crown: kind === 'lime' ? between(k, 3.1, 4.6) : kind === 'cherry' ? between(k, 2.3, 3.1) : kind === 'pine' ? between(k, 1.8, 2.6) : between(k, 0.6, 1) });
