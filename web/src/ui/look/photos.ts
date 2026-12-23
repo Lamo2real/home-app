@@ -20,6 +20,8 @@ const REST_MS = 450;
 const STEP_MS = 7;
 /** Slower than this for one drawing, and photographs would take minutes: left out, ms. */
 const TOO_SLOW_MS = 90;
+/** A graphics chip that is busy with something else looks just as slow: it is asked again after this long, ms, this many times. */
+const BUSY_MS = 15000, BUSY_TRIES = 3;
 /** The light layers of the last room stay this long, so its next photograph is only a sum, ms. */
 const KEEP_MS = 20000;
 /** No picture this many times in a row: this device cannot do it, and the cards stay plain. */
@@ -44,7 +46,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const shows = new Map<string, string>();
   let session: { id: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
-  let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0, misses = 0;
+  let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0, busy = 0, misses = 0;
 
   const drop = () => { session?.s.close(); session = null; };
   const remember = (key: string, photo: Blob) => {
@@ -100,7 +102,11 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
       most = Math.max(1, Math.min(24, Math.round(most * 0.5 + (STEP_MS / Math.max(0.2, each)) * 0.5)));
       if (done) return true;
       slow = each > TOO_SLOW_MS ? slow + 1 : 0;
-      if (slow > 12 && !quick) { stopped = true; return false; }
+      if (slow > 12 && !quick) {
+        if (++busy > BUSY_TRIES) { stopped = true; return false; }
+        slow = 0; most = 1;
+        await wait(BUSY_MS);
+      }
       await idle();
     }
   }

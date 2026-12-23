@@ -211,7 +211,8 @@ nothing right in front, and no bare wall or tall cupboard in the middle.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
   first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the
   photograph is good for this visit and is not kept.
-- On a slow graphics card it uses fewer rays; when even that is too slow it stops and the mounts stay plain.
+- On a slow graphics card it uses fewer rays; when even that is too slow it waits 15 seconds (something else may keep the
+  card busy), three times at most; then it stops and the mounts stay plain.
 - A phone may take the graphics away from an app that is in the background. A photograph begun before that is thrown away
   and begun again, so a half-made one is never shown or kept. Three tries in a row without a picture, and it stops for
   this visit.
