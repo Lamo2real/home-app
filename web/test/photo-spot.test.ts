@@ -35,6 +35,16 @@ describe('photoSpot', () => {
     expect(own / all).toBeGreaterThan(shows ? 1 / 3 : 0.5);
     expect(Math.max(0, ...walls.values()) / mid).toBeLessThan(0.5);
   });
+  it.each(home.rooms.map((r) => [r.name, r.id]))('%s: no fridge or wardrobe fills the middle of it', (_, id) => {
+    const s = photoSpot(home, id, world)!, tall = new Map<number, number>();
+    let all = 0;
+    for (let u = -0.6; u <= 0.61; u += 0.05) for (let v = -0.65; v <= 0.66; v += 0.05) {
+      const d = pictureRay(s, u, v), h = cast(world, s.pos, d, 14, true);
+      all++;
+      if (h.what === 'thing' && s.pos[1] + d[1] * h.t > 1.1) tall.set(h.id, (tall.get(h.id) ?? 0) + 1);
+    }
+    expect(Math.max(0, ...tall.values()) / all).toBeLessThan(0.2);
+  });
   it('always the same spot for the same home, and none for a room without a shape', () => {
     expect(photoSpot(home, home.rooms[0]!.id)).toEqual(photoSpot(home, home.rooms[0]!.id));
     const l = twoRooms();
