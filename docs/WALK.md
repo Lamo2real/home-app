@@ -161,8 +161,8 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   where it is to within a centimetre, at every speed, round bends and turning on the spot. So it does when he sets off
   (the foot with less weight goes first) and when he stops: then each foot steps to its place beside the other, one after
   the other, within about half a second. With his feet far apart he stands a few centimetres lower. In a quick turn a
-  foot goes round on its ball, heel up, and that stays within 2.5 cm. A left and a right step
-  together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
+  foot goes round on its ball, heel up, and that stays within 2.5 cm. Not solved yet: when you walk and turn the view at
+  the same time, a part of a sole can still move up to 11 cm (measured with real keys). A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
