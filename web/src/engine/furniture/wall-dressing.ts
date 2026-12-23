@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { M, TRIM } from '../materials/palette';
-import { Kit, bothSides, dressing, roundBox } from '../materials/shapes';
+import { Kit, bothSides, dressing, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { mirrorMesh } from './mirror';
 import { CASING, type Item, type Side } from './wall-plan';
@@ -104,6 +104,31 @@ function print(k: Kit, t: number, s: Side, x: number, y: number, w: number, h: n
   }
 }
 
+/** One glazed tile up a wall, metres: the picture has eight of them in 1.2 m. */
+const TILE = 0.15;
+/** Every tile by itself: no two from the kiln are quite the same white, nor set quite as flat, so light plays over them. */
+function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s: Side): THREE.BufferGeometry | null {
+  const a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
+  if ((a1 - a0) * (b1 - b0) > 3000) return null; // a wall typed in as long as a street stays plain
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
+  for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
+    const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
+    for (let n = 0; n < 3; n++) rnd();
+    const k = 0.93 + 0.1 * rnd(), warm = (rnd() - 0.5) * 0.022, nx = (rnd() - 0.5) * 0.05, ny = (rnd() - 0.5) * 0.05, at = pos.length / 3;
+    const l = Math.max(x0, a * TILE), r = Math.min(x1, (a + 1) * TILE), d = Math.max(y0, b * TILE), u = Math.min(y1, (b + 1) * TILE);
+    for (const [x, y] of [[l, d], [r, d], [r, u], [l, u]] as const) { pos.push(x, y, z); nor.push(nx, ny, s); col.push(k * (1 + warm), k, k * (1 - warm)); }
+    if (s > 0) index.push(at, at + 1, at + 2, at, at + 2, at + 3); else index.push(at, at + 2, at + 1, at, at + 3, at + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.normalizeNormals();
+  g.userData.laid = true;
+  return g;
+}
+
 /** A coat on its peg: a body that widens to the hem, two sleeves, all in soft folds. */
 function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, colour: string, seed: number) {
   const rows = 9, n = 26, pos: number[] = [], index: number[] = [];
@@ -198,6 +223,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       const g = new THREE.BoxGeometry(i.x1 - i.x0, i.y1 - i.y0, 0.009).translate((i.x0 + i.x1) / 2, (i.y0 + i.y1) / 2, i.s * (t / 2 + 0.0045));
       g.userData.laid = true;
       k.add(M.tileWall, g);
+      const faces = tileFaces(i.x0, i.x1, i.y0, i.y1, i.s * (t / 2 + 0.0098), i.s);
+      if (faces) k.add(M.tileWall, faces);
       return;
     }
     case 'art': {
@@ -221,6 +248,23 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
         for (const q of [-1, 1]) k.add(M.small, roundBox(w, long, 0.016, 0.007, 2).translate(i.x + dx, i.y - long / 2 + 0.008, z + q * 0.012), colour);
         k.add(M.small, new THREE.CylinderGeometry(0.02, 0.02, w, 12).rotateZ(Math.PI / 2).translate(i.x + dx, i.y + 0.002, z), colour);
       }
+      return;
+    }
+    case 'ledge': {
+      // An oak shelf on two brackets, with what stands by a bath; under it a rail with a towel over it.
+      const { x, y, w } = i, deep = 0.13, z = (d: number) => i.s * (t / 2 + 0.01 + d);
+      on(k, M.trim, t, i.s, w, 0.022, deep, x, y, 0.01, 0.004, OAK);
+      for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.075, 0.1, x + q * (w / 2 - 0.07), y - 0.075, 0.01, 0.003, TRIM.black);
+      k.bar(M.trim, [x - w / 2 + 0.07, y - 0.06, z(0.085)], [x + w / 2 - 0.07, y - 0.06, z(0.085)], 0.007, 10, TRIM.black);
+      const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
+      const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.68], [r * 0.8, h * 0.75], [r * 0.34, h * 0.79], [r * 0.34, h * 0.86], [r * 0.5, h * 0.87], [r * 0.5, h], [0.001, h]];
+      put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
+      put(0.02, [[0.001, 0], [0.036, 0], [0.038, 0.085], [0.033, 0.085], [0.031, 0.01], [0.001, 0.01]], '#c9b9a2');
+      for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
+      // Two rolled hand towels.
+      for (const [dx, dy, c] of [[0.24, 0.036, '#dcd5c6'], [0.375, 0.036, '#8a9c98'], [0.307, 0.095, '#e8e3d9']] as const) k.add(M.small, new THREE.CylinderGeometry(0.036, 0.036, 0.11, 20).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
+      for (const q of [-1, 1]) k.add(M.small, roundBox(0.3, 0.46 - (q > 0 ? 0 : 0.06), 0.012, 0.005, 2).translate(x + 0.02, y - 0.06 - 0.22 + (q > 0 ? 0 : 0.03), z(0.085 + q * 0.012)), '#b9836a');
+      k.add(M.small, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14).rotateZ(Math.PI / 2).translate(x + 0.02, y - 0.058, z(0.085)), '#b9836a');
       return;
     }
     case 'coats': {

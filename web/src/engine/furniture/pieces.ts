@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import type { Furniture } from '../../../../shared/contract';
 import { M, RUG, TRIM } from '../materials/palette';
-import { Kit, block, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
+import { Kit, block, bothSides, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
+import { inMetres } from '../materials/uv';
 import type { Around } from './context';
 import { mirrorMesh } from './mirror';
 import { fitTo, haveModel, modelMeshes, type PieceId } from './models';
@@ -109,12 +110,14 @@ function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: n
       if (how.handle === 'none') continue;
       const out = z + thick + (how.frame ? 0.007 : 0);
       if (how.handle === 'knob') k.box(M.metal, 0.024, 0.024, 0.024, cx + (n > 1 ? (i % 2 ? -1 : 1) * (w / 2 - 0.05) : w / 2 - 0.05), cy - 0.012, out + 0.012, 0.008);
-      else if (how.rows) k.box(M.metal, Math.min(0.16, w * 0.4), 0.01, 0.022, cx, cy + h / 2 - 0.05, out + 0.011, 0.003);
-      else k.box(M.metal, 0.01, Math.min(0.16, h * 0.4), 0.022, cx + (n > 1 ? (i % 2 ? -1 : 1) : 1) * (w / 2 - 0.045), y1 - y0 > 1.2 ? 1.0 - 0.08 : cy + h / 2 - 0.05 - Math.min(0.16, h * 0.4), out + 0.011, 0.003);
+      else if (how.rows) k.box(M.metal, Math.min(0.22, w * 0.45), 0.012, 0.026, cx, cy + h / 2 - 0.05, out + 0.013, 0.004);
+      else k.box(M.metal, 0.012, Math.min(0.2, h * 0.4), 0.026, cx + (n > 1 ? (i % 2 ? -1 : 1) : 1) * (w / 2 - 0.045), y1 - y0 > 1.2 ? 1.0 - 0.08 : cy + h / 2 - 0.05 - Math.min(0.2, h * 0.4), out + 0.013, 0.004);
     }
   }
 }
 
+/** Kitchen fronts: a soft grey-green below the worktop, white above it; `GAP` is what shows between them. */
+const BASE = '#a9ada0', GAP = '#57534c';
 const FRONT = '#e9e4da', CABINET = '#d6cdbf';
 
 /** A sink with its tap, let into a worktop at height `y`. `tap`: the tap stands no nearer to the wall than this. */
@@ -451,17 +454,17 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
 
 /** A kitchen run: cupboards and drawers under a stone top, with the sink, hob, oven and hood where they belong. */
 function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) {
-  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], panes: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
-  k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, '#cfc8bc');
-  k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#8d8579');
+  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], panes: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.038, front = d / 2 - 0.045;
+  k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, GAP);
+  k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#4b4843');
   k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
   // The fronts, an oven under the hob.
-  const y0 = plinth + 0.004, y1 = h - top - 0.012, half = w / 2;
+  const y0 = plinth + 0.004, y1 = h - top - 0.018, half = w / 2;
   const cuts: [number, number][] = c.hob === null ? [[-half, half]] : [[-half, c.hob - 0.3], [c.hob + 0.3, half]];
   for (const [p, q] of cuts) {
-    if (q - p < 0.12) { if (q - p > 0.01) k.box(M.trim, q - p - 0.004, y1 - y0, 0.018, (p + q) / 2, y0, front + 0.009, 0.002, FRONT); continue; }
+    if (q - p < 0.12) { if (q - p > 0.01) k.box(M.trim, q - p - 0.004, y1 - y0, 0.018, (p + q) / 2, y0, front + 0.009, 0.002, BASE); continue; }
     const drawers = c.sink === null || c.sink < p || c.sink > q;
-    fronts(k, p, q, y0, y1, front, FRONT, drawers ? { rows: [0.24, 0.38, 0.38] } : {});
+    fronts(k, p, q, y0, y1, front, BASE, drawers ? { rows: [0.24, 0.38, 0.38] } : {});
   }
   if (c.hob !== null) {
     k.detail.box(M.trim, 0.594, y1 - y0, 0.012, c.hob, y0, front + 0.006, 0.001, '#4a4a4b');
@@ -479,7 +482,7 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
   }
   if (c.sink !== null) basin(k, c.sink, h, 0.03, Math.min(0.5, w - 0.1), Math.min(0.38, d - 0.18), dress, wall + 0.085);
   for (const [p, q] of c.cupboards) {
-    k.box(M.trim, q - p, 0.7, 0.32, (p + q) / 2, 1.5, -d / 2 + 0.16, 0.001, '#cfc8bc');
+    k.box(M.trim, q - p, 0.7, 0.32, (p + q) / 2, 1.5, -d / 2 + 0.16, 0.001, GAP);
     fronts(k, p, q, 1.502, 2.198, -d / 2 + 0.322, FRONT, { handle: 'none' });
   }
   // On the worktop, away from the hob, the sink and any lamp: a board against the wall and spoons by the hob, a kettle by
@@ -585,6 +588,46 @@ function neutralBox(w: number, h: number, d: number) {
   return g;
 }
 
+/**
+ * A knitted throw over the back of a sofa, near one end: it follows whatever the sofa's own shape is, felt from above, and
+ * hangs down behind it. `own`: the sofa as drawn.
+ */
+function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
+  if (w < 1.5) return;
+  own.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), at = w * 0.24, wide = 0.52, line: [z: number, y: number][] = [];
+  for (let i = 0; i <= 14; i++) {
+    const z = -d / 2 + 0.012 + i * 0.03;
+    ray.set(new THREE.Vector3(at, 3, z), down);
+    const y = ray.intersectObject(own, true)[0]?.point.y;
+    if (y !== undefined) line.push([z, y]);
+  }
+  const back = line[0], crest = Math.max(...line.map((p) => p[1]));
+  // It lies on the back only: from where that ends in front it would have to follow the seat.
+  while (line.length && line[line.length - 1]![1] < crest - 0.3) line.pop();
+  if (!back || line.length < 4 || crest < 0.5) return;
+  const path: [number, number][] = [...[0.42, 0.3, 0.18, 0.08].map((q): [number, number] => [back[0] - 0.016, back[1] - q]), ...line.map(([z, y]): [number, number] => [z, y + 0.012])];
+  const cols = 28, pos: number[] = [], uv: number[] = [], index: number[] = [];
+  let run = 0;
+  path.forEach(([z, y], j) => {
+    if (j) run += Math.hypot(z - path[j - 1]![0], y - path[j - 1]![1]);
+    const hang = Math.max(0, 4 - j) / 4;
+    for (let i = 0; i <= cols; i++) {
+      const u = i / cols, fold = Math.sin(u * 19 + 0.6) * 0.5 + Math.sin(u * 8.3 + 2) * 0.5, x = at + (u - 0.5) * wide * (1 - 0.06 * hang) + 0.012 * Math.sin(j * 0.7);
+      const lift = 0.004 + 0.005 * (1 + fold);
+      pos.push(x, y + (j > 3 ? lift : 0) + (j ? 0 : 0.012 * Math.sin(u * 6)), z - (0.004 + 0.013 * hang * (1 + fold)));
+      uv.push(u * wide, run);
+    }
+  });
+  for (let j = 0; j + 1 < path.length; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1; index.push(a, c, b, b, c, c + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  dress.kit.add(M.fabricWarm, bothSides(inMetres(g)));
+}
+
 /** What stands on a model the code-built piece would have dressed the same. */
 const TOPPED: Record<string, (dress: Dress, w: number, h: number, d: number, a: Around, rnd: () => number) => void> = {
   coffee_table: (x, w, h, d, _a, rnd) => onTable(x, w, h, d, rnd), tv_console: onConsole, nightstand: (x, w, h, d, _a, rnd) => bedside(x, w, h, d, rnd),
@@ -607,6 +650,7 @@ export function drawPiece(f: Furniture, a: Around = {}): { obj: THREE.Group; fin
   if (own) {
     obj.add(own);
     TOPPED[f.kind]?.(dress, w, h, d, a, rnd);
+    if (f.kind === 'sofa') throwOver(dress, own, w, d);
   } else {
     const k = new Kit(seed, FINE.has(f.kind));
     FURNITURE[f.kind]!(k, w, h, d, a, rnd, dress);

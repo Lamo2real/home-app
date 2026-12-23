@@ -9,7 +9,7 @@ import type { Fixture, Shade, ShadeStyle } from '../../../../shared/contract';
 import { chandelierRadius, type ResolvedFixture } from '../../lib/catalog';
 import { RELIEF, use, whole } from '../materials/library';
 import { M, TRIM } from '../materials/palette';
-import { Kit, mesh, roundBox } from '../materials/shapes';
+import { Kit, mesh, roundBox, seeded } from '../materials/shapes';
 import { metreUv } from '../materials/uv';
 
 /** A lamp's fields as drawn: defaults filled in, broken or out-of-range values held to their range. */
@@ -74,29 +74,48 @@ export function shadeProfile(style: ShadeStyle, diameter: number, height: number
 const GLASS = new Set<ShadeStyle>(['dome', 'globe']);
 
 let glowMap: THREE.DataTexture | null = null;
-/** How brightly a lit shade glows from its foot to its top: most beside the bulb, less at the hems. */
+/** How far round a shade one repeat of its weave goes, metres. */
+const WEAVE_M = 0.12;
+/**
+ * How brightly a lit shade glows from its foot to its top: most at the bulb's height, less towards the hems, through the
+ * threads of the cloth. One small picture for every shade there is.
+ */
 function shadeGlow(): THREE.DataTexture {
   if (glowMap) return glowMap;
-  const H = 64, data = new Uint8Array(H * 4);
+  const W = 128, H = 256, data = new Uint8Array(W * H * 4), rnd = seeded(41);
+  // Each thread is a little thicker or thinner than the next, and thicker here and there along its way.
+  const threads = (n: number) => Array.from({ length: n }, () => [rnd(), rnd() * Math.PI * 2, 1 + Math.floor(rnd() * 3)] as const);
+  const up = threads(W / 2), across = threads(H / 2);
   for (let j = 0; j < H; j++) {
-    const v = (j + 0.5) / H, near = Math.exp(-(((v - 0.42) / 0.36) ** 2)), hem = v < 0.03 || v > 0.97 ? 0.55 : 1;
-    data.fill(Math.round(255 * (0.42 + 0.58 * near) * hem), j * 4, j * 4 + 3);
-    data[j * 4 + 3] = 255;
+    const v = (j + 0.5) / H, near = Math.exp(-(((v - 0.42) / 0.33) ** 2)), hem = v < 0.022 || v > 0.978 ? 0.6 : 1;
+    for (let i = 0; i < W; i++) {
+      const [a, p, f] = up[i >> 1]!, [b, q, g] = across[j >> 1]!;
+      const warp = a * 0.6 + 0.4 * Math.sin((j / H) * Math.PI * 2 * f + p), weft = b * 0.7 + 0.3 * Math.sin((i / W) * Math.PI * 2 * g + q);
+      const weave = 0.93 - 0.075 * warp - 0.1 * weft + ((i + j) & 1 ? 0.03 : -0.03), k = (j * W + i) * 4;
+      data.fill(Math.round(255 * Math.min(1, (0.3 + 0.7 * near) * hem * weave)), k, k + 3);
+      data[k + 3] = 255;
+    }
   }
-  glowMap = new THREE.DataTexture(data, 1, H);
-  glowMap.magFilter = glowMap.minFilter = THREE.LinearFilter;
+  glowMap = new THREE.DataTexture(data, W, H);
+  glowMap.wrapS = THREE.RepeatWrapping;
+  glowMap.magFilter = THREE.LinearFilter;
+  glowMap.minFilter = THREE.LinearMipmapLinearFilter;
+  glowMap.generateMipmaps = true;
+  glowMap.anisotropy = 4;
   glowMap.channel = 1; // its own coordinates: the weave has real sizes in the first ones
   glowMap.needsUpdate = true;
   return glowMap;
 }
 
-/** A shade's own material: its colour, lit from inside by the lamp (see the engine's applyLamp). Cloth has its weave. */
+/**
+ * A shade's own material: its colour, lit from inside by the lamp (see the engine's applyLamp). Cloth has its weave.
+ * Nothing shows through it, neither the bulb nor its own far side: the light in the cloth is all there is to see.
+ */
 function shadeMaterial(s: Shade) {
   const glass = GLASS.has(s.style);
   use(M.linen);
   return new THREE.MeshStandardMaterial({
     color: s.color, roughness: glass ? 0.38 : 0.95, metalness: 0, side: THREE.DoubleSide,
-    transparent: true, opacity: glass ? 0.95 : 0.98, forceSinglePass: true,
     normalMap: M.linen.normalMap, normalScale: RELIEF(glass ? 0 : 0.8),
     emissive: new THREE.Color('#000000'), emissiveIntensity: 0, emissiveMap: shadeGlow(),
   });
@@ -104,10 +123,10 @@ function shadeMaterial(s: Shade) {
 
 /** The shade itself, with a hem round both openings of a cloth one. */
 function shadeGeometry(s: Shade): THREE.BufferGeometry {
-  const profile = shadeProfile(s.style, s.diameter, s.height), parts: THREE.BufferGeometry[] = [];
+  const profile = shadeProfile(s.style, s.diameter, s.height), parts: THREE.BufferGeometry[] = [], round = Math.max(1, Math.round((Math.PI * s.diameter) / WEAVE_M));
   const add = (g: THREE.BufferGeometry, v?: number) => {
     const own = (g.getAttribute('uv') as THREE.BufferAttribute).clone();
-    if (v !== undefined) for (let i = 0; i < own.count; i++) own.setY(i, v);
+    for (let i = 0; i < own.count; i++) own.setXY(i, own.getX(i) * round, v ?? own.getY(i));
     metreUv(g, { metres: (M.linen.userData.metres as number | undefined) ?? 1, grain: null });
     g.setAttribute('uv1', own);
     parts.push(g);
