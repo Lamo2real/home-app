@@ -4,7 +4,7 @@
  * town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys and roofs are real shapes.
  */
 import * as THREE from 'three';
-import { groundAt, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
+import { groundAt, ownHouses, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, toLine } from './maps';
@@ -180,11 +180,11 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   const walls: Record<WallLook, Solid> = { plaster: wallSolid(), brick: wallSolid(), stone: wallSolid() };
   const roofs: Record<RoofLook, Solid> = { seam: roofSolid(), clay: roofSolid(), felt: roofSolid() }, bits = new Solid({ tone: 4 });
   const kerbs = spec.streets.filter(hasKerb), boxes = spec.houses.map((h) => boundsOf(h.outline));
-  const homeBox = spec.home ? boundsOf(spec.home.outline) : null;
-  const inAnother = (x: number, y: number, self: number) => {
-    if (homeBox && within(homeBox, x, y) && inRing(spec.home!.outline, x, y)) return true;
-    for (let k = 0; k < boxes.length; k++) if (k !== self && within(boxes[k]!, x, y) && inRing(spec.houses[k]!.outline, x, y)) return true;
-    return false;
+  const own = ownHouses(spec).map((o) => ({ ring: o.rings[0]!, box: boundsOf(o.rings[0]!), top: o.top })), tops = spec.houses.map((h) => baseOf(spec, h) + h.eaves);
+  /** A house nearly as tall as this wall stands right there. In front of a lower one the wall keeps its windows. */
+  const inAnother = (x: number, y: number, self: number, wall: number) => {
+    const hides = (top: number) => top > wall * 0.7;
+    return own.some((o) => hides(o.top) && within(o.box, x, y) && inRing(o.ring, x, y)) || boxes.some((b, k) => k !== self && within(b, x, y) && hides(tops[k]!) && inRing(spec.houses[k]!.outline, x, y));
   };
   spec.houses.forEach((h, id) => {
     const base = baseOf(spec, h), w = h.windows, seed = chance(id, Math.round(h.outline[0]![0] * 10), Math.round(h.outline[0]![1] * 10)), frieze = h.eaves > 7 ? 0.55 : 0.25;
@@ -199,7 +199,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         if (L < 0.05) continue;
         const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
         // A wall that touches the next house has no windows.
-        const touching = inAnother(mx + nx * 1.4, my + ny * 1.4, id), road = r === 0 && !touching ? nearestRoad(kerbs, mx, my) : null;
+        const touching = inAnother(mx + nx * 1.4, my + ny * 1.4, id, tops[id]!), road = r === 0 && !touching ? nearestRoad(kerbs, mx, my) : null;
         const street = !!road && road.d < road.width / 2 + 9 && L > 5, bays = Math.floor((L - 0.7) / w.bay + 0.25), door = street && bays >= 3 && !(h.shops && L < 9) ? Math.floor(bays / 2) : street && bays >= 1 ? bays - 1 : -9;
         const foot = Math.min(0, groundAt(spec.ground, a[0], a[1]) - base, groundAt(spec.ground, b[0], b[1]) - base) - 0.6, blank = touching || L < 2.4;
         const at = (p: P2, u: number, v: number) => S.corner(p[0], base + v, -p[1], nx, 0, -ny, [u, v, blank ? -L : L, id], [door, street ? 1 : 0]);
@@ -400,7 +400,9 @@ function roofOf(h: StreetHouse, base: number, S: Solid, top: Heights, id: number
 }
 
 function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: number): void {
-  const box = longBox(h.outline), n = h.eaves < 6 ? 1 : Math.min(5, 1 + Math.floor(box.hl / 9)), brick = linear(chance(id, 21) < 0.5 ? '#8a5a48' : '#b8b0a2');
+  const box = longBox(h.outline);
+  if (box.hw < 3 || (h.roof.kind === 'flat' && h.windows.floors < 3)) return;
+  const n = h.eaves < 6 ? 1 : Math.min(5, 1 + Math.floor(box.hl / 9)), brick = linear(chance(id, 21) < 0.5 ? '#8a5a48' : '#b8b0a2');
   for (let k = 0; k < n; k++) {
     const s = ((k + 0.5) / n - 0.5) * 2 * box.hl * 0.86, t = (chance(id, k, 31) - 0.5) * box.hw * (top.ridge ? 0.35 : 0.8), x = box.c[0] + box.u[0] * s - box.u[1] * t, y = box.c[1] + box.u[1] * s + box.u[0] * t;
     if (!inRing(h.outline, x, y) || h.holes.some((r) => inRing(r, x, y))) continue;

@@ -66,7 +66,7 @@ export type StreetSpec = {
   areas: StreetArea[];
   crossings: Crossing[];
   /** The home's own building. It is drawn elsewhere (engine/building.ts); here it only keeps the sun and lamps off. */
-  home: { outline: P2[]; holes: P2[][]; top: number } | null;
+  home: { outline: P2[]; holes: P2[][]; top: number; /** Other houses that belong to it and are drawn with it (a yard house). */ yard: { outline: P2[]; top: number }[] } | null;
   houses: StreetHouse[];
   far: FarBlock[];
   trees: StreetTree[];
@@ -215,7 +215,10 @@ export function readStreet(raw: unknown): { spec: StreetSpec; lost: number } {
   if (raw.v > STREET_VERSION) throw new StreetSpecError('newer_version', 'This street needs a newer Lumen.');
   const lost = { n: 0 }, M = STREET_MAX;
   const at = (o: Record<string, unknown>) => o.at;
-  const home = isObj(raw.home) ? { outline: ring(raw.home.outline, 6), holes: holesOf(raw.home.holes), top: within(raw.home.top, 2, H, 10) } : null;
+  const home = isObj(raw.home) ? {
+    outline: ring(raw.home.outline, 6), holes: holesOf(raw.home.holes), top: within(raw.home.top, 2, H, 10),
+    yard: list(raw.home.yard).slice(0, M.holes).flatMap((y) => { const outline = isObj(y) ? ring(y.outline, 6) : null; return outline ? [{ outline, top: within((y as { top: unknown }).top, 2, H, 10) }] : []; }),
+  } : null;
   const spec: StreetSpec = {
     v: 1,
     credits: list(raw.credits).filter((c): c is string => typeof c === 'string' && c.length > 0 && c.length <= 240).slice(0, M.credits),
@@ -224,7 +227,7 @@ export function readStreet(raw: unknown): { spec: StreetSpec; lost: number } {
     streets: each(nearest(raw.streets, firstOf('line')), M.streets, streetOf, lost),
     areas: each(raw.areas, M.areas, (v) => { const r = isObj(v) ? ring(v.ring, 1) : null; return r ? { ring: r, kind: oneOf((v as { kind: unknown }).kind, AREAS, 'gravel') } : null; }, lost),
     crossings: each(raw.crossings, M.crossings, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, length: within((v as { length: unknown }).length, 2, 40, 8), width: within((v as { width: unknown }).width, 1.5, 8, 3), angle: angle((v as { angle: unknown }).angle) } : null; }, lost),
-    home: home?.outline ? { outline: home.outline, holes: home.holes, top: home.top } : null,
+    home: home?.outline ? { ...home, outline: home.outline } : null,
     houses: each(nearest(raw.houses, firstOf('outline')), M.houses, houseOf, lost),
     far: each(nearest(raw.far, firstOf('ring')), M.far, farOf, lost),
     trees: each(nearest(raw.trees, at), M.trees, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, height: within((v as { height: unknown }).height, 0.4, 45, 9), crown: within((v as { crown: unknown }).crown, 0.2, 14, 3), kind: oneOf((v as { kind: unknown }).kind, ['lime', 'cherry', 'bush', 'pine'] as const, 'lime') } : null; }, lost),
@@ -284,6 +287,10 @@ export type GroundWeather = 'dry' | 'wet' | 'snow';
 export const groundWeather = (condition: string | null | undefined): GroundWeather =>
   condition === 'snow' ? 'snow' : condition === 'rain' || condition === 'thunder' ? 'wet' : 'dry';
 
+/** The houses that are the home's own, each with its courtyards: the street leaves their places free. */
+export const ownHouses = (s: Pick<StreetSpec, 'home'>): { rings: P2[][]; top: number }[] =>
+  s.home ? [{ rings: [s.home.outline, ...s.home.holes], top: s.home.top }, ...s.home.yard.map((y) => ({ rings: [y.outline], top: y.top }))] : [];
+
 // ---------- where it stands ----------
 
 const along = (r: readonly P2[], by: P2): P2[] => r.map((p) => [p[0] + by[0], p[1] + by[1]]);
@@ -296,7 +303,7 @@ export function moveStreet(s: StreetSpec, by: P2): StreetSpec {
     streets: s.streets.map((o) => ({ ...o, line: along(o.line, by) })),
     areas: s.areas.map((o) => ({ ...o, ring: along(o.ring, by) })),
     crossings: s.crossings.map(at),
-    home: s.home && { ...s.home, outline: along(s.home.outline, by), holes: s.home.holes.map((h) => along(h, by)) },
+    home: s.home && { ...s.home, outline: along(s.home.outline, by), holes: s.home.holes.map((h) => along(h, by)), yard: s.home.yard.map((y) => ({ ...y, outline: along(y.outline, by) })) },
     houses: s.houses.map((o) => ({ ...o, outline: along(o.outline, by), holes: o.holes.map((h) => along(h, by)), roof: { ...o.roof, ridge: o.roof.ridge && (along(o.roof.ridge, by) as [P2, P2]) } })),
     far: s.far.map((o) => ({ ...o, ring: along(o.ring, by) })),
     trees: s.trees.map(at), lamps: s.lamps.map(at), cars: s.cars.map(at), things: s.things.map(at),
@@ -310,14 +317,24 @@ function centroid(r: readonly P2[]): P2 {
   for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!, w = (p[0] - o[0]) * (q[1] - o[1]) - (q[0] - o[0]) * (p[1] - o[1]); a += w; x += w * (p[0] + q[0] - 2 * o[0]); y += w * (p[1] + q[1] - 2 * o[1]); }
   return a ? [o[0] + x / (3 * a), o[1] + y / (3 * a)] : [o[0], o[1]];
 }
-/** Another building was chosen when the two are this different in size, or this many metres apart. */
+/** Two corners are the same one this close, metres. */
+const CORNER_M = 0.8;
+/** Without corners in common, another building was chosen when the two are this different in size, or this far apart. */
 const LIKE = 0.3, APART_M = 60;
 /**
  * How far a street has to move so that its home stands on `outline` (metres east and north of the pin); null when it
- * was made for another building. A street that does not say where its home is stays where it is.
+ * was made for another building. A street that does not say where its home is stays where it is. The map often cuts one
+ * house into several outlines, so it is enough that most corners of `outline` are corners of the street's home.
  */
 export function fitStreet(s: StreetSpec, outline: readonly P2[]): P2 | null {
   if (!s.home || outline.length < 3) return [0, 0];
+  let best: { by: P2; n: number; off: number } | null = null;
+  for (const p of outline) for (const q of s.home.outline) {
+    const pairs = outline.flatMap((o) => { const c = s.home!.outline.map((h): P2 => [o[0] - h[0], o[1] - h[1]]).sort((a, b) => Math.hypot(a[0] - p[0] + q[0], a[1] - p[1] + q[1]) - Math.hypot(b[0] - p[0] + q[0], b[1] - p[1] + q[1]))[0]!; return Math.hypot(c[0] - p[0] + q[0], c[1] - p[1] + q[1]) < CORNER_M ? [c] : []; });
+    const by: P2 = [pairs.reduce((t, c) => t + c[0], 0) / pairs.length, pairs.reduce((t, c) => t + c[1], 0) / pairs.length], off = Math.hypot(by[0], by[1]);
+    if (off < APART_M * 2 && (!best || pairs.length > best.n || (pairs.length === best.n && off < best.off))) best = { by, n: pairs.length, off };
+  }
+  if (best && best.n >= Math.max(3, outline.length * 0.6)) return best.off < 0.05 ? [0, 0] : best.by;
   const mine = Math.abs(area2(s.home.outline)), theirs = Math.abs(area2(outline)), a = centroid(s.home.outline), b = centroid(outline), by: P2 = [b[0] - a[0], b[1] - a[1]];
   if (Math.abs(mine - theirs) > LIKE * Math.max(mine, theirs) || Math.hypot(by[0], by[1]) > APART_M) return null;
   return Math.hypot(by[0], by[1]) < 0.05 ? [0, 0] : by;

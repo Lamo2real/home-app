@@ -190,7 +190,7 @@ export function streetFromMap(body: unknown, site: At, home: { outline: P2[]; ho
     });
     if (noLamps) onLine(s.line, 27, 9, (p, way, k) => { const side = k % 2 ? 1 : -1, q = at(p, way, side * (s.width / 2 - 0.35)); if (!crossed(q, s, 3)) lamps.push({ at: q, height: 7.5, kind: 'post', angle: way * DEG - side * 90 }); });
   });
-  return { v: 1, credits: [MAP_CREDIT], latitude: Math.round(site.lat), ground: [], streets, areas, crossings, home: { outline: home.outline, holes: home.holes, top: home.top }, houses, far, trees, lamps, cars, things, photos: [] };
+  return { v: 1, credits: [MAP_CREDIT], latitude: Math.round(site.lat), ground: [], streets, areas, crossings, home: { outline: home.outline, holes: home.holes, top: home.top, yard: [] }, houses, far, trees, lamps, cars, things, photos: [] };
 }
 function boxOf(r: readonly P2[]): [number, number, number, number] { return [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]; }
 /** A lamp on the map says where it stands; which way its arm looks comes from the street next to it. */

@@ -5,7 +5,7 @@
  *
  * All maps are squares with row 0 in the south and column 0 in the west, in the street's own metres.
  */
-import { groundAt, type P2, type StreetSpec } from '../../lib/street-spec';
+import { groundAt, ownHouses, type P2, type StreetSpec } from '../../lib/street-spec';
 
 export type Area = { x0: number; y0: number; size: number; cells: number; cell: number };
 export const areaOf = (half: number, cells: number): Area => ({ x0: -half, y0: -half, size: half * 2, cells, cell: (half * 2) / cells });
@@ -53,7 +53,7 @@ export function heightMap(spec: StreetSpec, a: Area, ground: Float32Array, house
     const base = houseBase(i);
     up([o.outline, ...o.holes], base + (o.roof.kind === 'flat' ? o.eaves : o.eaves + (o.roof.top - o.eaves) * 0.55));
   });
-  if (spec.home) up([spec.home.outline, ...spec.home.holes], spec.home.top);
+  for (const o of ownHouses(spec)) up(o.rings, o.top);
   return h;
 }
 

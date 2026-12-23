@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
-import { groundAt, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, simplify, toLine, type Area } from './maps';
@@ -39,7 +39,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   const slope = (e: number, n: number): [number, number, number] => { const s = 2, dx = (y(e + s, n) - y(e - s, n)) / (2 * s), dn = (y(e, n + s) - y(e, n - s)) / (2 * s), l = Math.hypot(dx, dn, 1); return [-dx / l, 1 / l, dn / l]; };
   const covered = new Uint8Array(cells * cells);
   for (const h of spec.houses) fillRing(fine, [h.outline, ...h.holes], (i) => { covered[i] = 1; });
-  if (spec.home) fillRing(fine, [spec.home.outline, ...spec.home.holes], (i) => { covered[i] = 1; });
+  for (const o of ownHouses(spec)) fillRing(fine, o.rings, (i) => { covered[i] = 1; });
 
   // ---- the two levels
   const near: Mesh = { p: [], n: [], a: [], i: [] }, n = Math.round((half * 2) / grid), at = new Map<number, number>();
@@ -102,21 +102,24 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
     stWide: { value: null as THREE.Texture | null }, stWideAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stWideTurn: { value: new THREE.Vector2(1, 0) },
   };
   const PHOTO = /* glsl */ `
-uniform sampler2D stPhoto; uniform vec4 stPhotoAt; uniform vec2 stPhotoTurn; uniform sampler2D stWide; uniform vec4 stWideAt; uniform vec2 stWideTurn;
+varying float vStUp; uniform sampler2D stPhoto; uniform vec4 stPhotoAt; uniform vec2 stPhotoTurn; uniform sampler2D stWide; uniform vec4 stWideAt; uniform vec2 stWideTurn;
 vec2 stPhotoUv(vec2 g, vec4 at, vec2 t) { vec2 q = g - at.xy; return vec2(t.x * q.x - t.y * q.y, t.y * q.x + t.x * q.y) * at.zw + 0.5; }
 float stIn(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.12, min(e.x, e.y)); }
-// The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim.
-vec3 stFromAbove(vec3 plainC, vec2 g, float high, vec3 near) {
-  vec3 c = plainC; vec2 dx = dFdx(g), dy = dFdy(g);
-  if (stWideAt.z > 0.0) { vec2 uv = stPhotoUv(g, stWideAt, stWideTurn); c = mix(c, texture2D(stWide, uv).rgb, stIn(uv) * high); }
-  if (stPhotoAt.z > 0.0) { vec2 uv = stPhotoUv(g, stPhotoAt, stPhotoTurn); float k = stIn(uv); vec3 soft = textureLod(stPhoto, uv, 4.5).rgb; c = mix(c, mix(near * soft, texture2D(stPhoto, uv).rgb, high), k); }
+// The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim. Its cars
+// and shadows are painted on, so it only comes with height: nothing of it below 26 m, not even from a window.
+vec3 stFromAbove(vec3 c, vec2 g, float share) {
+  float high = share * smoothstep(26.0, 70.0, vStUp); vec2 a = stPhotoUv(g, stWideAt, stWideTurn), b = stPhotoUv(g, stPhotoAt, stPhotoTurn);
+  vec3 w = texture2D(stWide, a).rgb, p = texture2D(stPhoto, b).rgb;
+  if (stWideAt.z > 0.0) c = mix(c, w, stIn(a) * high);
+  if (stPhotoAt.z > 0.0) c = mix(c, p, stIn(b) * high);
   return c;
 }
 `;
+  const UP = 'vStUp = cameraPosition.y - modelMatrix[3].y;';
   const ground = outside(new THREE.MeshStandardMaterial({ roughness: 0.95 }), light, {
     key: `ground-${quality}`, cars: true, off: 0.1, uniforms: own,
-    vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO;',
-    vertex: 'vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0);',
+    vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying float vStUp;',
+    vertex: `vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
     fragmentHead: /* glsl */ `
 varying float vLevel; varying vec3 vStE; varying vec3 vStO;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
@@ -162,9 +165,9 @@ vec3 stBump; float stSoak; float stGrain;`,
       stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
     }
   }
-  // How many metres of ground one pixel covers says whether the photo or the pictures speak.
+  // How high the eye is and how many metres of ground one pixel covers say whether the photo or the pictures speak.
   float stMetres = length(fwidth(stG)), stHigh = smoothstep(0.05, 0.2, stMetres);
-  if (stPhotoAt.z + stWideAt.z > 0.0) stC = stFromAbove(stC, stG, stHigh, stC / max(stTint[stA] * vec3(0.2), vec3(0.02)));
+  if (stPhotoAt.z + stWideAt.z > 0.0) stC = stFromAbove(stC, stG, stHigh);
   // ---- weather
   stSoak = 0.0; stGrain = 1.0 - smoothstep(14.0, 60.0, stFoot);
   if (stWet > 0.5) {
@@ -283,11 +286,11 @@ vec3 stBump; float stSoak; float stGrain;`,
     const a = j * na + i; wide.i.push(a, a + 1, a + na + 1, a, a + na + 1, a + na);
   }
   const outer = outside(new THREE.MeshStandardMaterial({ roughness: 0.95 }), light, {
-    key: 'outer', off: 0.2, uniforms: own, fragmentHead: PHOTO,
+    key: 'outer', off: 0.2, uniforms: own, vertexHead: 'varying float vStUp;', vertex: UP, fragmentHead: PHOTO,
     color: /* glsl */ `
   { vec2 g = vec2(vStP.x, -vStP.z); float n = stNoise(g * 0.05), m = stNoise(g * 0.4);
     vec3 c = mix(vec3(0.17, 0.165, 0.155), vec3(0.12, 0.135, 0.075), smoothstep(0.55, 0.75, n)) * (0.85 + 0.3 * m);
-    if (stPhotoAt.z + stWideAt.z > 0.0) c = stFromAbove(c, g, 1.0, vec3(1.0));
+    if (stPhotoAt.z + stWideAt.z > 0.0) c = stFromAbove(c, g, 1.0);
     c *= 1.0 - 0.35 * stWet; c = mix(c, vec3(0.74, 0.77, 0.82), 0.75 * stSnow);
     diffuseColor.rgb = c; }`,
     light: 'stOpen *= 0.72;',

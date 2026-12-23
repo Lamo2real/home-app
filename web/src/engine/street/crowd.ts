@@ -5,7 +5,7 @@
  * Nothing runs between frames.
  */
 import * as THREE from 'three';
-import { groundAt, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
+import { groundAt, ownHouses, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { outside, type Quality, type StreetLight } from './light';
@@ -296,7 +296,7 @@ async function leafPicture(): Promise<THREE.Texture> {
 /** How far a lamp's wire runs that way before it meets a house. */
 function wireTo(spec: StreetSpec, e: number, n: number, ux: number, uy: number): number {
   let best = 14;
-  const rings = [...spec.houses.map((h) => h.outline), ...(spec.home ? [spec.home.outline] : [])];
+  const rings = [...spec.houses.map((h) => h.outline), ...ownHouses(spec).map((o) => o.rings[0]!)];
   for (const r of rings) for (let i = 0; i < r.length; i++) {
     const p = r[i]!, q = r[(i + 1) % r.length]!, dx = q[0] - p[0], dy = q[1] - p[1], den = ux * dy - uy * dx;
     if (Math.abs(den) < 1e-6) continue;

@@ -71,7 +71,7 @@ function block(w: number, s: number, e: number, n: number, seed: number, out: St
 
 export function demoStreet(): StreetSpec {
   const h = buildingHeights(DEMO_BUILDING), place = (p: P2): P2 => { const [e, n] = planToEnu(p, DEMO_SITE.northDeg, DEMO_BUILDING.origin); return [e, n]; };
-  const home = { outline: DEMO_BUILDING.footprint.map((p) => place(p as P2)), holes: (DEMO_BUILDING.holes ?? []).map((r) => r.map((p) => place(p as P2))), top: h.eaves - h.ground + 0.9 };
+  const home = { outline: DEMO_BUILDING.footprint.map((p) => place(p as P2)), holes: (DEMO_BUILDING.holes ?? []).map((r) => r.map((p) => place(p as P2))), top: h.eaves - h.ground + 0.9, yard: [] };
   const houses: StreetHouse[] = [], areas: { ring: P2[]; kind: AreaKind }[] = [], trees: StreetTree[] = [], cars: StreetCar[] = [], lamps: StreetLamp[] = [], things: StreetThing[] = [], crossings: StreetSpec['crossings'] = [];
   const north = NORTH.slice().sort((a, b) => a.at - b.at), east = EAST.slice().sort((a, b) => a.at - b.at), side = (w: Way, s: 1 | -1) => w.at + s * (w.width / 2 + w.walk);
   const shop = (x: number, y: number) => Math.abs(x - 103) < 14 || (Math.abs(y + 13) < 12 && Math.abs(x) < 105) || Math.abs(y - 108) < 13;
