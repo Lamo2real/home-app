@@ -7,9 +7,9 @@
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget } from '../../../shared/contract';
 import { lightRgb } from './color';
 import { suggestionScene, SUGGESTIONS } from './modes';
-import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
+import { cast, lampPoint, photoWorld, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
 import { skyStep, type SkyIn } from './photo-sky';
-import { inPicture, lampPoint, photoSpot, pictureRay, type PhotoSpot } from './photo-spot';
+import { inPicture, photoSpot, pictureRay, type PhotoSpot } from './photo-spot';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
@@ -20,6 +20,8 @@ export type PhotoSpec = {
   name: string; key: string; roomId: string; sky: SkyIn;
   /** The lamps that are on and reach the picture, by Hue light id. */
   lamps: Map<string, LampShown>;
+  /** 1: a lamp of the room itself is on; 0.5: only a light from the next room; 0: none. */
+  lit: number;
 };
 /** A room seen by the camera: where it stands and which lamps reach what it sees. */
 export type RoomView = { spot: PhotoSpot; world: PhotoWorld; reach: ReadonlySet<string> };
@@ -112,5 +114,6 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
   if (!roomId || !view) return null;
   for (const lid of [...lamps.keys()]) if (!view.reach.has(lid)) lamps.delete(lid);
   const lit = [...lamps].map(([lid, l]) => `${lid}=${l.level.toFixed(2)},${l.rgb.map((v) => v.toFixed(2)).join()}`).sort().join(';');
-  return { name, roomId, sky, lamps, key: `${PHOTO_VERSION}.${s.size}.${layoutKey(s.layout)}.${hash(`${roomId}|${sky.key}|${lit}`)}` };
+  const own = new Set(s.layout.fixtures.filter((f) => f.roomId === roomId).map((f) => f.hueLightId));
+  return { name, roomId, sky, lamps, lit: [...lamps.keys()].some((id) => own.has(id)) ? 1 : lamps.size ? 0.5 : 0, key: `${PHOTO_VERSION}.${s.size}.${layoutKey(s.layout)}.${hash(`${roomId}|${sky.key}|${lit}`)}` };
 }

@@ -10,12 +10,12 @@ import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib
 import { exposure, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
-import { darkroom, NO_CAP, paper, type Darkroom } from './prints';
+import { darkroom, faces, NO_CAP, paper, type Darkroom } from './prints';
 import { buildSet, type HomeModel, type PhotoSet, type SetLamp } from './set';
 
 /** What the light layers must hold: how carefully the sky, whether the sun and from where, and which lamps. */
 export type PhotoWant = { sky: 'day' | 'night'; sun: P3 | null; lamps: readonly string[] };
-export type PhotoLight = { sky: PhotoSky; lamps: ReadonlyMap<string, { rgb: RGB3; level: number }> };
+export type PhotoLight = { sky: PhotoSky; lamps: ReadonlyMap<string, { rgb: RGB3; level: number }>; /** 1: a lamp of the room itself is on; 0.5: only a light from the next room; 0: none. */ lit: number };
 export type PhotoSession = {
   /** Draws the layers that are missing; each step is a drawing or two. Yields a promise when it has to wait. */
   draw(want: PhotoWant): Generator<void | Promise<unknown>, void>;
@@ -37,7 +37,7 @@ export type Studio = {
 /** How strong each kind of lamp is, candela-like: only their proportions matter, the camera sets the rest. */
 const POWER: Record<string, number> = { ceiling: 7, pendant: 5, chandelier: 8, wall: 2.6, floor_lamp: 4.5, table_lamp: 2.4, spot: 4, track: 4.5, recessed: 5, strip: 2.6, bulb: 4 };
 /** Drawings for each layer at full care: directions of sky, spots on the sun, spots inside a lamp, and rays that bounce. */
-const COUNT = { shape: 12, sky: 320, skyBounce: 120, nightSky: 72, nightSkyBounce: 36, sun: 36, sunBounce: 56, lamp: 18, lampBounce: 36, glow: 6 };
+const COUNT = { shape: 12, sky: 200, skyBounce: 72, nightSky: 72, nightSkyBounce: 30, sun: 36, sunBounce: 40, lamp: 14, lampBounce: 26, glow: 6 };
 
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 /** The same numbers every time, so the same home gives the same photograph. */
@@ -68,7 +68,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const rnd = dice(1234567);
     const layers = new Map<string, THREE.WebGLRenderTarget>();
     const has = new Set<string>();
-    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, closed = false, n = 0, sunAt = '';
+    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, closed = false, n = 0, sunAt = '';
 
     const cam = new THREE.PerspectiveCamera(spot.fov, PHOTO_ASPECT, 0.05, 120);
     cam.position.set(...spot.pos);
@@ -98,6 +98,23 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       renderer.clear();
       renderer.render(set!.scene, cam);
       for (const [name, w] of to) if (w) dark!.addTo(layer(name), tmp!, k * w, ka, cap);
+    };
+    /** Which surface each spot of the picture lies on: once, straight on. */
+    const survey = () => {
+      const m = faces(), eye = cam.clone();
+      eye.layers.set(0); eye.clearViewOffset();
+      geo = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+      set!.scene.overrideMaterial = m;
+      renderer.setRenderTarget(geo); renderer.clear(); renderer.render(set!.scene, eye);
+      set!.scene.overrideMaterial = null;
+      m.dispose();
+    };
+    /** The bounced light is collected apart and smoothed before it joins the rest. */
+    const settle = (name: string, steps: number, keep: number, into = name) => {
+      const l = layers.get(name);
+      if (!l) return;
+      dark!.smooth(l, layers.get('amb')!, geo!, steps, keep);
+      if (into !== name) { dark!.addTo(layer(into), l, 1); l.dispose(); layers.delete(name); }
     };
     const shine = (d: P3) => {
       const c = set!.box.getCenter(new THREE.Vector3()), r = set!.box.getSize(new THREE.Vector3()).length() / 2 + 0.5, s = dir.shadow.camera;
@@ -164,6 +181,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       dimmed();
       const from = through(() => 1);
       if (from) yield* bounce(B, () => { const { q, p, flux } = from(), d = scatter([q.into[0], 0, q.into[1]]); return { p, d, c: Math.PI * flux, to: skyParts(-d[1]) }; });
+      for (const k of ['skyZ', 'skyH', 'skyG']) { settle(k, 5, 1.5); yield; }
     }
     function* sun(at: P3): Generator<void, void> {
       layers.get('sun')?.dispose(); layers.delete('sun'); layer('sun');
@@ -177,7 +195,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       }
       dimmed();
       const from = through((q) => { const k = -(D.x * q.into[0] + D.z * q.into[1]); return k > 0.02 ? k : 0; });
-      if (from) yield* bounce(some(COUNT.sunBounce), () => { const { p, flux } = from(); return { p, d: [-D.x, -D.y, -D.z], c: flux, to: [['sun', 1]] }; });
+      if (from) yield* bounce(some(COUNT.sunBounce), () => { const { p, flux } = from(); return { p, d: [-D.x, -D.y, -D.z], c: flux, to: [['sunB', 1]] }; });
+      settle('sunB', 5, 1.5, 'sun');
     }
     /** Whether a lamp can be seen, or lights anything that is: one two rooms away is left out. */
     const matters = (l: SetLamp): boolean => {
@@ -214,13 +233,15 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           yield;
         }
         dimmed();
+        settle(name, 2, 0.3);
         small(256);
         const wide = l.aim ? 2 * Math.PI * (1 - Math.cos(l.aim.angle)) : 4 * Math.PI, axis = l.aim ? l.aim.to.clone().sub(l.at).normalize() : null;
         yield* bounce(some(COUNT.lampBounce), () => {
           let d = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
           if (axis) d = axis.clone().addScaledVector(d, Math.tan(Math.min(1.2, l.aim!.angle)) * 0.7 * rnd()).normalize();
-          return { p: p3(l.at), d: p3(d), c: power * wide, to: [[name, 1]] };
+          return { p: p3(l.at), d: p3(d), c: power * wide, to: [['bounce', 1]] };
         });
+        settle('bounce', 5, 1.5, name);
       } finally { if (cap) cap.castShadow = true; }
     }
 
@@ -242,6 +263,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           dimmed(); all.intensity = 1;
           for (let i = 0; i < COUNT.shape; i++) { pass(1 / COUNT.shape, [['amb', 1]], 1 / COUNT.shape); yield; }
           dimmed();
+          survey();
+          yield;
         }
         small(256);
         if (want.sky === 'day' ? !has.has('day') : !has.has('day') && !has.has('night')) { yield* sky(want.sky === 'day'); has.add(want.sky); }
@@ -254,7 +277,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
         }
         small(512);
       },
-      async print({ sky: S, lamps }) {
+      async print({ sky: S, lamps, lit }) {
         if (closed || !dark || !able()) return null;
         const sum = paper(W, H);
         try {
@@ -268,15 +291,15 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`lamp:${id}`, [l.rgb[0] * a, l.rgb[1] * a, l.rgb[2] * a]); put(`glow:${id}`, [l.rgb[0] * g, l.rgb[1] * g, l.rgb[2] * g]);
             }
           });
-          return await dark.develop(sum, { lift: (avg) => exposure(avg, S.day), wb: whiteBalance(S.day), day: S.day, low: S.low }, own);
+          return await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low }, own);
         } finally { sum.dispose(); }
       },
       close() {
         closed = true;
         layers.forEach((l) => l.dispose()); layers.clear();
-        tmp?.dispose(); dark?.dispose(); set?.dispose();
+        tmp?.dispose(); geo?.dispose(); dark?.dispose(); set?.dispose();
         for (const l of [dir, bulb, beam]) l.dispose();
-        tmp = dark = set = null;
+        tmp = geo = dark = set = null;
       },
     };
   };

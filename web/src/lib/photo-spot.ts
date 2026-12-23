@@ -3,9 +3,9 @@
  * doorway at about eye height, looking over the room. Every spot is tried with a coarse picture of plain blocks; the one
  * that shows most of the room, its lamps and its furniture wins, never one with something right in front. Pure.
  */
-import type { Fixture, HomeLayout } from '../../../shared/contract';
+import type { HomeLayout } from '../../../shared/contract';
 import { pointInPolygon } from './layout-edit';
-import { cast, photoWorld, sees, type P3, type PhotoWorld } from './photo-rays';
+import { cast, LAMP_ID, lampPoint, photoWorld, sees, type P3, type PhotoWorld } from './photo-rays';
 
 /** `yaw` and `pitch` as the walk's camera: -z at 0, turning left; radians. `fov`: up and down, degrees. */
 export type PhotoSpot = { pos: P3; yaw: number; pitch: number; fov: number };
@@ -18,21 +18,6 @@ const EYE = 1.45;
 export const NEAREST = 0.6;
 const FOVS = [52, 60, 66], PITCHES = [-7, -13];
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-
-/** About where a lamp shines from: it is drawn below its hook or above its foot. */
-export function lampPoint(f: Pick<Fixture, 'kind' | 'position'>, top: number): P3 {
-  const [x, y, z] = f.position;
-  switch (f.kind) {
-    case 'pendant': return [x, Math.max(1.4, Math.min(y, top) - 0.75), z];
-    case 'chandelier': return [x, Math.max(1.5, Math.min(y, top) - 0.6), z];
-    case 'floor_lamp': return [x, y + 1.45, z];
-    case 'table_lamp': return [x, y + 0.38, z];
-    case 'ceiling': case 'recessed': return [x, Math.min(y, top) - 0.12, z];
-    default: return [x, y, z];
-  }
-}
-
-export const lookAlong = (yaw: number, pitch: number): P3 => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
 /** The line of sight through a point of the picture (-1..1 across, -1..1 up). */
 export function pictureRay(s: PhotoSpot, u: number, v: number): P3 {
@@ -55,13 +40,13 @@ export function inPicture(s: PhotoSpot, p: P3): { u: number; v: number } | null 
 }
 
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
-export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], cols = 12, rows = 8): number {
-  const seen = new Map<string, number>();
-  let depth = 0, windows = 0, floor = 0, near = 0;
+export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8): number {
+  const seen = new Map<string, number>(), own = new Set<string>();
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0;
   const all = cols * rows;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = ((i + 0.5) / cols) * 2 - 1, v = ((j + 0.5) / rows) * 2 - 1;
-    const h = cast(w, s.pos, pictureRay(s, u, v), 14);
+    const h = cast(w, s.pos, pictureRay(s, u, v), 14, true);
     if (h.t < NEAREST && Math.abs(u) < 0.8 && Math.abs(v) < 0.8) return -Infinity;
     depth += Math.min(h.t, 7);
     if (h.what === 'window') windows++;
@@ -69,12 +54,15 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], col
     else if (h.what === 'wall' || h.what === 'thing') {
       const k = `${h.what}${h.id}`;
       seen.set(k, (seen.get(k) ?? 0) + 1);
+      if (h.roomId === roomId) own.add(k);
       if (h.what === 'thing' && h.t < 1.5) near++;
+      if (h.id >= LAMP_ID && h.t < 2.6 && Math.abs(u) < 0.7) shade++;
     }
   }
   let things = 0, pieces = 0, wall = 0;
   for (const [k, n] of seen) {
-    if (k.startsWith('thing')) { things += n / all; if (n / all > 0.012) pieces++; }
+    // The room's own things make it that room; what stands in the next one is only a view.
+    if (k.startsWith('thing')) { things += (own.has(k) ? 1 : 0.35) * (n / all); if (n / all > 0.012) pieces += own.has(k) ? 1 : 0.2; }
     else wall = Math.max(wall, n / all);
   }
   const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); }).length;
@@ -87,6 +75,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], col
     + 0.4 * (1 - clamp(Math.abs(floor / all - 0.24) / 0.24))
     - 2.4 * clamp((wall - 0.42) / 0.4)
     - 2 * clamp((near / all - 0.16) / 0.3)
+    - 1.1 * clamp(shade / all / 0.05)
     - 0.35 * (s.fov - 52) / 14;
 }
 
@@ -128,14 +117,14 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
     const to = Math.atan2(-(heart[0] - x), -(heart[1] - z));
     for (const turn of [0, -14, 14, -28, 28]) for (const fov of FOVS) for (const pitch of PITCHES) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
-      const score = scoreSpot(world, s, lamps);
+      const score = scoreSpot(world, s, lamps, roomId);
       if (score > -Infinity) tries.push({ s, score });
     }
   }
   tries.sort((a, b) => b.score - a.score);
   let best: { s: PhotoSpot; score: number } | null = null;
   for (const t of tries.slice(0, 12)) {
-    const score = scoreSpot(world, t.s, lamps, 24, 16);
+    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16);
     if (score > (best?.score ?? -Infinity)) best = { s: t.s, score };
   }
   return best?.s ?? null;

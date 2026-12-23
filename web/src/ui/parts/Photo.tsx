@@ -2,18 +2,22 @@
  * A photograph on a plain mount (docs/LOOK.md "Photographs"): the person's own home, taken by the app. Until one is
  * ready the mount is simply empty; it never shimmers. The words beside it always carry the meaning.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 
-export function Photo({ of, alt = '', className = '', children }: { of: PhotoOf; alt?: string; className?: string; children?: ReactNode }) {
+export function Photo({ of, className = '', children }: { of: PhotoOf; className?: string; children?: ReactNode }) {
   const url = useHomePhoto(of);
-  // A new picture fades in over the old one; the first one fades in on the empty mount.
-  const [shown, setShown] = useState(url);
-  const [ready, setReady] = useState(!!url);
-  useEffect(() => { if (url !== shown) { setShown(url); setReady(false); } }, [url, shown]);
+  // A new picture fades in over the old one, which goes once it is covered.
+  const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
+  if (url !== pair.top) setPair({ top: url, under: url && pair.ready ? pair.top : pair.under, ready: false });
   return (
-    <span className={`photo ${className}`} data-empty={!shown || undefined}>
-      {shown && <img src={shown} alt={alt} data-in={ready} decoding="async" draggable={false} onLoad={() => setReady(true)} />}
+    <span className={`photo ${className}`} data-empty={!pair.top || undefined}>
+      {pair.under && <img src={pair.under} alt="" draggable={false} />}
+      {pair.top && (
+        <img key={pair.top} src={pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}
+          onLoad={() => setPair((p) => (p.top === url ? { ...p, ready: true } : p))}
+          onTransitionEnd={() => setPair((p) => (p.ready ? { ...p, under: null } : p))} />
+      )}
       {children}
     </span>
   );

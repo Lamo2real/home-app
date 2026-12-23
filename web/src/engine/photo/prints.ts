@@ -55,6 +55,45 @@ void main() {
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
+/**
+ * One step of a blur that minds edges: a spot takes the light of the spots round it that lie on the same flat surface, so
+ * grain and streaks go and corners stay sharp. The colour of the things themselves is taken out first and put back last.
+ */
+const SMOOTH = `
+uniform sampler2D t; uniform sampler2D base; uniform sampler2D geo; uniform vec2 px; uniform float wide; uniform float keep; uniform float div; uniform float mul; varying vec2 u;
+bool other(vec4 g0, vec2 step) { vec4 g = texture2D(geo, u + step); return dot(g.xyz, g0.xyz) < 0.9 || abs(g.w - g0.w) > 0.04; }
+vec3 light(vec2 q) { vec3 c = texture2D(t, q).rgb; return mix(c, c / max(texture2D(base, q).rgb, 1e-3), div); }
+void main() {
+  vec4 g0 = texture2D(geo, u);
+  vec3 c0 = light(u), sum = vec3(0.0);
+  float l0 = dot(c0, vec3(0.33)), w = 0.0;
+  // On the line between two surfaces a spot holds a little of both: it is right as it is.
+  if (dot(g0.xyz, g0.xyz) < 0.5 || other(g0, vec2(px.x, 0.0)) || other(g0, vec2(-px.x, 0.0)) || other(g0, vec2(0.0, px.y)) || other(g0, vec2(0.0, -px.y))) { sum = c0; w = 1.0; }
+  else for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
+    vec2 q = u + vec2(float(i), float(j)) * px * wide;
+    vec4 g = texture2D(geo, q);
+    vec3 c = light(q);
+    float a = i == 0 ? 0.375 : abs(float(i)) < 1.5 ? 0.25 : 0.0625, b = j == 0 ? 0.375 : abs(float(j)) < 1.5 ? 0.25 : 0.0625;
+    float k = a * b * pow(max(dot(g0.xyz, g.xyz), 0.0), 24.0) * exp(-abs(g.w - g0.w) / 0.03) * exp(-abs(dot(c, vec3(0.33)) - l0) / (keep * l0 + 1e-6));
+    sum += c * k; w += k;
+  }
+  sum /= max(w, 1e-6);
+  gl_FragColor = vec4(sum * mix(vec3(1.0), max(texture2D(base, u).rgb, 1e-3), mul), 1.0);
+}`;
+/** Which way each spot faces, and which flat surface it lies on: two spots with the same four numbers are on one wall. */
+export const faces = () => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  vertexShader: `varying vec3 vN; varying vec3 vP;
+void main() {
+  vec4 p = vec4(position, 1.0); vec3 n = normal;
+  #ifdef USE_INSTANCING
+    p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+  #endif
+  p = modelMatrix * p; vP = p.xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * p;
+}`,
+  fragmentShader: 'varying vec3 vN; varying vec3 vP; void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n, dot(n, vP)); }',
+});
+
 /** A picture that collects light: 16 bit, no depth of its own. */
 export const paper = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 const print8 = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -70,6 +109,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() } }, true);
   const meter = flat(METER, { t: { value: null } });
   const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 } });
+  const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
   const quad = new FullScreenQuad(add);
   let canvas: HTMLCanvasElement | null = null;
   const draw = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
@@ -83,6 +123,20 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   };
   return {
     addTo,
+    /** Takes the grain out of `light` (in place), `steps` times wider. `keep`: how different in brightness still counts as the same light. */
+    smooth(light: THREE.WebGLRenderTarget, base: THREE.WebGLRenderTarget, geo: THREE.WebGLRenderTarget, steps: number, keep: number) {
+      const u = smooth.uniforms, other = paper(light.width, light.height);
+      let from = light, to = other;
+      u.base!.value = base.texture; u.geo!.value = geo.texture; u.keep!.value = keep;
+      (u.px!.value as THREE.Vector2).set(1 / light.width, 1 / light.height);
+      for (let i = 0; i < steps; i++) {
+        u.t!.value = from.texture; u.wide!.value = 2 ** i; u.div!.value = i === 0 ? 1 : 0; u.mul!.value = i === steps - 1 ? 1 : 0;
+        draw(smooth, to);
+        [from, to] = [to, from];
+      }
+      if (from !== light) { renderer.setRenderTarget(light); renderer.clear(); addTo(light, from, 1); }
+      other.dispose();
+    },
     /** `sum`: the mixed light. `lift`: from its average brightness, how much to lift it. Reads back without waiting on the chip. */
     async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number }, own: (go: () => void) => void): Promise<Blob | null> {
       const w = sum.width, h = sum.height, small = print8(METER_W, METER_H), big = print8(w, h);
@@ -109,6 +163,6 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         return await new Promise<Blob | null>((ok) => canvas!.toBlob(ok, 'image/jpeg', 0.85));
       } finally { small.dispose(); big.dispose(); }
     },
-    dispose() { add.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
+    dispose() { add.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
   };
 }

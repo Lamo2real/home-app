@@ -80,8 +80,8 @@
 /* Changing a mode of your own: a key on the corner of its photograph. */
 .scene-grid .card-actions { position: absolute; top: 14px; right: 14px; width: var(--tap); padding: 0; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 @media (min-width: 768px) { .scene-grid .card-actions { top: 20px; right: 20px; } }
-/* An idea: not yours yet, so its photograph waits behind a plus. */
-.idea-card .photo { display: grid; place-items: center; }
+/* An idea: not yours yet, so its photograph has a plus on its corner. */
+.idea-card .photo { display: grid; place-items: end; padding: 8px; }
 .idea-plus { position: relative; z-index: 1; display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
 .hue-card { min-height: 84px; justify-content: center; padding: 14px 16px; }
 

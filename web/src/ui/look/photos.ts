@@ -111,7 +111,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const mine = session, sky = photoSky(spec.sky);
     if (!(await work(mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] })))) return false;
     if (session !== mine || stopped) return false;
-    const photo = await mine.s.print({ sky, lamps: spec.lamps });
+    const photo = await mine.s.print({ sky, lamps: spec.lamps, lit: spec.lit });
     if (!photo || stopped) return false;
     put(spec, remember(spec.key, photo));
     void keepPhoto(spec.key, photo);

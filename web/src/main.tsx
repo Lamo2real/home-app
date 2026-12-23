@@ -5,6 +5,7 @@ import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
+import { forgetPhotos } from './lib/photo-store';
 import { startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -109,7 +110,8 @@ function Gate({ auth }: { auth: Auth | null }) {
   const store = useAppStore();
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
-  const signOut = auth ? () => void auth.signOut() : undefined;
+  // Photographs of the home never stay on a device you have signed out of (docs/LOOK.md "Photographs").
+  const signOut = auth ? () => { forgetPhotos(); void auth.signOut(); } : undefined;
   const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {
