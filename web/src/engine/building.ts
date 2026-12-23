@@ -13,7 +13,7 @@ import { edgeFade, type GroundPhoto } from '../lib/aerial';
 import { enuToPlan, homeMiddle, planToEnu, type P2 } from '../lib/building';
 import { contactStrip, outsideBy } from '../lib/facade';
 import { fadeParts } from '../lib/flight';
-import { houseFits, housePlace, type HouseSpec } from '../lib/house-spec';
+import { housePlace, seatHouse, type HouseSpec } from '../lib/house-spec';
 import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
@@ -83,10 +83,13 @@ function cameraSide(ring: P2[], home: P2): P2 {
   return Math.hypot(dx, dz) > 1 ? [dx, dz] : [Math.sin(-0.62), Math.cos(-0.62)];
 }
 
+/** Phones get the smaller pictures: their screens show no more of them, and they have less memory. */
+const onPhone = (): boolean => typeof window !== 'undefined' && Math.min(window.screen?.width || Infinity, window.screen?.height || Infinity) < 600;
+
 export type BuildingOptions = {
   /** What the house really looks like. Left out, or made for another building: worked out from the outline. */
   house?: HouseSpec | null;
-  /** Smaller pictures, for phones. */
+  /** The smaller pictures, whatever the screen. */
   small?: boolean;
   /** Called when a picture has arrived and the view should be drawn again. Without it no pictures are fetched. */
   onChange?: () => void;
@@ -128,7 +131,7 @@ export class BuildingView {
   constructor(private readonly building: Building, rooms: LayoutRoom[], private readonly anisotropy: number, northDeg = 0, o: BuildingOptions = {}) {
     this.root.name = 'building';
     this.home = homeMiddle(rooms);
-    const own = o.house && houseFits(o.house, building, northDeg) ? o.house : null;
+    const seat = o.house ? seatHouse(o.house, building, northDeg) : null, own = seat ? o.house! : null;
     this.ownHouse = !!own;
     const base = own ?? autoHouse(building, cameraSide(building.footprint, this.home));
     // The floor the home is on is the owner's own answer (Settings), whatever the spec was made with.
@@ -136,7 +139,7 @@ export class BuildingView {
     this.lid = own ? -1 : Object.keys(spec.materials).indexOf(ROOF_LID);
     const shapes = rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as P2[]).filter((r) => r.length > 2);
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
-    const house = this.house = new HouseModel(spec, housePlace(spec, northDeg, building.origin), { anisotropy, small: o.small, mine });
+    const house = this.house = new HouseModel(spec, seat ?? housePlace(spec, northDeg, building.origin), { anisotropy, small: o.small || onPhone(), mine });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }

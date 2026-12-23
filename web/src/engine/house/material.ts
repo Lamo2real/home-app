@@ -48,17 +48,19 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     c[i]!.set(1 / tile[0], 1 / tile[1], m.rough ?? o.rough, m.metal ?? 0);
     d[i]!.set(o.relief, o.stain, 0, o.grain ?? 1);
   });
-  const w = v4(windows.length), x = v4(windows.length), y = v4(windows.length);
+  const w = v4(windows.length), x = v4(windows.length), y = v4(windows.length), z = v4(windows.length);
   windows.forEach((t, i) => {
     k.set(t.colour ?? '#e8e5dc');
     const round = t.head === 'round' ? t.width / 2 : t.rise ?? t.width / 8, low = t.kind === 'window' ? (t.height > 2.05 ? 0.12 : 0.85) : t.kind === 'shop' ? 0.5 : 0;
     w[i]!.set(OPENINGS[t.kind], t.parts ?? (t.width > 0.95 ? 2 : 1), t.transom ?? 0, t.frame ?? (t.kind === 'shop' ? 0.06 : 0.065));
     x[i]!.set(k.r, k.g, k.b, t.head === 'round' ? 2 : t.head === 'segment' ? 1 : 0);
     y[i]!.set(t.bars?.[0] ?? 1, t.bars?.[1] ?? 1, round, low);
+    if (t.sash) k.set(t.sash.colour);
+    z[i]!.set(k.r, k.g, k.b, t.sash?.width ?? (t.kind === 'window' ? 0.042 : t.kind === 'shop' ? 0 : 0.05));
   });
   return {
     hsMatA: { value: a }, hsMatB: { value: b }, hsMatC: { value: c }, hsMatD: { value: d },
-    hwA: { value: w }, hwB: { value: x }, hwC: { value: y },
+    hwA: { value: w }, hwB: { value: x }, hwC: { value: y }, hwD: { value: z },
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
     /** All above this height is pressed flat onto it. */
     hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsTop: { value: 0 },
@@ -145,8 +147,11 @@ void hsSurface() {
   int layer = int(max(A.w, 0.0) + 0.5);
   float on = A.w < -0.5 ? 0.0 : hsReady[layer];
   vec3 at = vec3(vHsUv.x * C.x, -vHsUv.y * C.y, float(layer));
-  vec3 tone = mix(vec3(1.0), texture(hsTone, at).rgb * 2.5, on * D.w);
-  vec3 rel = mix(vec3(0.5, 0.5, 1.0 - B.w), texture(hsRelief, at).rgb, on);
+  vec2 span = max(abs(dFdx(vHsUv)), abs(dFdy(vHsUv))); float wide = max(span.x, span.y);
+  // Far off, where a course of bricks is about one pixel, the joints melt into the wall: they would only flicker.
+  float melt = 1.6 * B.w * smoothstep(0.012, 0.03, wide);
+  vec3 tone = mix(vec3(1.0), texture(hsTone, at, melt).rgb * 2.5, on * D.w);
+  vec3 rel = mix(vec3(0.5, 0.5, 1.0 - B.w), texture(hsRelief, at, melt).rgb, on);
   vec3 c = A.rgb * tone;
   // Brick: blue is the joint. Everything else: blue is how open a hollow is to the sky.
   c = mix(c, B.rgb * tone, B.w * rel.b);
@@ -160,8 +165,7 @@ void hsSurface() {
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
   hsRough = clamp(C.z + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
   hsMetal = C.w;
-  vec2 wide = max(abs(dFdx(vHsUv)), abs(dFdy(vHsUv)));
-  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, max(wide.x, wide.y))), 1.0);
+  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, wide)), 1.0);
   hsOpen = vHsShade;
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
@@ -182,7 +186,7 @@ vec3 hsBumped(vec3 n) {
 `;
 
 const OPENINGS_GLSL = /* glsl */ `
-uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec2 hsAcross;
+uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec4 hwD[HS_WINS]; uniform vec2 hsAcross;
 varying vec4 vHwAt; flat varying vec4 vHwInfo;
 struct Hw { vec3 colour; vec3 glow; float glass; float rough; float open; };
 // How far below the opening's top edge q is.
@@ -241,8 +245,21 @@ vec3 hwRoom(vec2 o, vec3 d, vec2 S, vec4 r, float low, float deep, vec3 day, vec
   float near = clamp(dot(L - ro, d) / dot(d, d), 0.0, t), off = length(ro + d * near - L);
   return c + lamp * 0.9 * smoothstep(0.2, 0.13, off) * step(0.3, r.x) * (1.0 - shop);
 }
+// The passage behind a gate: pale walls with a tiled foot, paving, and the yard at its far end in the daylight.
+vec3 hwPassage(vec2 o, vec3 d, vec2 S, float deep, vec3 street, vec3 yard, vec3 lamp) {
+  vec3 ro = vec3(o, 0.0), inv = 1.0 / (abs(d) + 1e-4) * sign(d + 1e-6), t3 = max(-ro * inv, (vec3(S, deep) - ro) * inv);
+  float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
+  float back = step(t3.z, min(t3.x, t3.y)), side = (1.0 - back) * step(t3.x, t3.y), floor_ = (1.0 - back) * (1.0 - side) * step(d.y, 0.0);
+  vec3 alb = mix(vec3(0.6, 0.57, 0.5), vec3(0.2, 0.195, 0.185) * (0.85 + 0.3 * hsHash2(floor(q.xz * 5.0))), floor_);
+  alb = mix(alb, vec3(0.27, 0.24, 0.2), side * step(q.y, 1.35));
+  vec3 e = min(q, vec3(S, deep) - q); float ao = 0.55 + 0.45 * smoothstep(0.0, 0.7, min(max(e.x, side * 9.0), max(e.y, (1.0 - side) * 9.0)));
+  float far = deep - q.z, bulb = q.z - deep * 0.5;
+  vec3 c = alb * RECIPROCAL_PI * ao * (street * 0.5 / (1.0 + 0.55 * q.z + 0.12 * q.z * q.z) + yard * 0.5 / (1.0 + 0.55 * far + 0.12 * far * far) + lamp * (0.25 + 1.6 / (1.2 + bulb * bulb)));
+  vec3 out_ = yard * RECIPROCAL_PI * mix(vec3(0.17, 0.165, 0.15), vec3(0.36, 0.33, 0.28), smoothstep(-0.03, 0.02, d.y));
+  return mix(c, out_, back);
+}
 Hw hwLook() {
-  int k = int(vHwInfo.x + 0.5); vec4 A = hwA[k], B = hwB[k], C = hwC[k];
+  int k = int(vHwInfo.x + 0.5); vec4 A = hwA[k], B = hwB[k], C = hwC[k], D = hwD[k];
   float kind = A.x, s = vHwInfo.y + vHwInfo.x * 31.0, rank = vHwInfo.z / 255.0;
   vec2 p = vHwAt.xy, S = vHwAt.zw, fw = max(fwidth(p), vec2(1e-4)); float px = max(fw.x, fw.y), a = 0.62 * px + 0.0006;
   vec4 r = vec4(hsHash(s), hsHash(s + 17.0), hsHash(s + 43.0), hsHash(s + 71.0));
@@ -260,12 +277,12 @@ Hw hwLook() {
     o.colour *= mix(1.0, kind > 4.5 ? 0.35 : 0.5, line * (1.0 - rim) * mix(0.3, 1.0, fine)) * (0.94 + 0.08 * hsHash(floor(p.y / each) + s)); o.rough = 0.6;
     return o;
   }
-  float sash = kind < 0.5 ? 0.042 : kind < 1.5 ? 0.0 : 0.05;
+  float sash = D.w;
   vec3 w0 = hwWood(p, S, A, B, C, sash, a), w1 = hwWood(p + par * 0.035 * fine, S, A, B, C, sash, a);
   float wood = w0.x, edge = max(w1.x - w0.x, 0.0) * fine;
   vec3 pane = hwPane(p, S, A, B, C);
   // The woodwork: a dark gap where sash meets frame, a soft bevel, a little darker low down where rain sits.
-  vec3 paint = B.rgb * (0.93 + 0.1 * hsNoise(p * 7.0 + s)) * (1.0 - 0.62 * w0.y * fine) * (1.0 - 0.18 * smoothstep(sash - 0.016, sash, pane.x) * fine) * (1.0 - 0.12 * smoothstep(0.3, 0.0, p.y));
+  vec3 paint = mix(B.rgb, D.rgb, hwIn(pane.x, a)) * (0.93 + 0.1 * hsNoise(p * 7.0 + s)) * (1.0 - 0.62 * w0.y * fine) * (1.0 - 0.18 * smoothstep(sash - 0.016, sash, pane.x) * fine) * (1.0 - 0.12 * smoothstep(0.3, 0.0, p.y));
   if (kind > 1.5 && kind < 2.5 && (A.z <= 0.0 || p.y < A.z)) {
     // A door: leaves with sunk panels; the top panel is glass when there are three or more.
     float n = max(1.0, C.y), cy = pane.z * n, row = floor(cy), H = (A.z > 0.0 ? A.z : S.y) - A.w * 1.5, fy = fract(cy) * H / n, W = S.x / A.y - A.w * 1.6, fx = pane.y * W;
@@ -277,7 +294,7 @@ Hw hwLook() {
     paint = mix(paint, vec3(0.5, 0.36, 0.14), knob * fine); o.rough = mix(0.42, 0.3, knob);
     wood = 1.0 - lit_; edge = 0.0;
   }
-  float deep = kind > 2.5 ? 11.0 : kind > 0.5 ? mix(3.5, 6.0, r.x) : mix(3.2, 5.4, r.x), shop = step(0.5, kind) * step(kind, 1.5);
+  float deep = kind > 0.5 ? mix(3.5, 6.0, r.x) : mix(3.2, 5.4, r.x), shop = step(0.5, kind) * step(kind, 1.5);
   if (kind > 2.5) {
     // A gate: iron bars in front of the passage to the yard.
     float x = abs(fract(p.x / 0.125) - 0.5) * 0.125, rail_ = min(abs(p.y - 0.18), min(abs(p.y - 1.15), abs(p.y - S.y * 0.72)));
@@ -291,11 +308,8 @@ Hw hwLook() {
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
   vec3 lamp = warm * on * hsGain * (0.55 + 0.9 * r.y) * (shop > 0.5 ? 2.0 : 1.0);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
-  vec3 inside = hwRoom(p, vec3(dot(V, T), V.y, vz), S, r, C.w, deep, day, lamp, sunTo, sunE, max(shop, step(2.5, kind)));
-  if (kind > 2.5) { // the far end of the passage: the yard's daylight
-    vec2 q = p + par * 11.0; float end = hwSpan(q.x, 0.1, S.x - 0.1, 0.1) * step(0.0, q.y) * hwTop(clamp(q, vec2(0.0), S), S, B.w, C.z); end = step(0.0, q.x) * step(q.x, S.x) * step(0.0, q.y) * step(q.y, S.y - 0.3);
-    inside = mix(inside, upE * vec3(0.1, 0.105, 0.09) + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.05, end);
-  }
+  vec3 ray = vec3(dot(V, T), V.y, vz);
+  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.8 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {

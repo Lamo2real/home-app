@@ -1,0 +1,104 @@
+/** The house's materials and their pictures (docs/BUILDING.md "Materials"). */
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { groundMaterial, houseUniforms, paneMaterial, shadowMaterial, wallMaterial } from '../src/engine/house/material';
+import { HousePictures, PICTURED, pictureUrl } from '../src/engine/house/pictures';
+import { DEMO_HOUSE } from '../src/engine/house/demo-house';
+import { HOUSE_KINDS } from '../src/lib/house-spec';
+
+// The tests run in Node; the web code has no Node types on purpose.
+const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(path: string): Uint8Array };
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+
+const materials = Object.values(DEMO_HOUSE.materials), windows = Object.values(DEMO_HOUSE.windows);
+const pictures = () => new HousePictures(materials.map((m) => m.kind), false, 1);
+/** The shader as three would hand it over, after the material has changed it. */
+function patched(m: THREE.Material, lib: keyof typeof THREE.ShaderLib) {
+  const from = THREE.ShaderLib[lib]!, s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: from.vertexShader, fragmentShader: from.fragmentShader };
+  m.onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  return s;
+}
+
+describe('the shaders', () => {
+  const u = houseUniforms(materials, windows, pictures(), -9);
+
+  // A line of three's shader that is no longer there would leave a change out without a word.
+  it.each<[string, THREE.Material, string[], string[]]>([
+    ['walls', wallMaterial(u), ['vHsMat = hsMat.x', 'hsSink(transformed.y)', 'attribute vec4 hsMat'], ['hsSurface();\ndiffuseColor.rgb = hsColour;', 'float roughnessFactor = hsRough;', 'float metalnessFactor = hsMetal;', 'normal = normalize(mix(hsBumped(normal)', 'reflectedLight.indirectDiffuse *= hsOpen;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;', `uniform vec4 hsMatA[HS_MATS];`]],
+    ['openings', paneMaterial(u), ['vHwAt = hsWin; vHwInfo = hsInfo;', 'hsSink(transformed.y)', 'attribute vec4 hsWin'], ['hw = hwLook();\ndiffuseColor.rgb = hw.colour;', 'float roughnessFactor = hw.rough;', 'totalEmissiveRadiance += hw.glow;', 'material.specularColor *= 1.0 - hw.glass;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;']],
+    ['ground', groundMaterial(u, { color: '#777777' }, true), ['vHsP = (modelMatrix'], ['diffuseColor.rgb *= 0.78', 'hsStreet(vHsP, vHsN)', '#if 0 && ( NUM_POINT_LIGHTS > 0 )']],
+  ])('has every change of the %s in it', (_, m, vertex, fragment) => {
+    const s = patched(m, 'standard');
+    for (const t of vertex) expect(s.vertexShader).toContain(t);
+    for (const t of fragment) expect(s.fragmentShader).toContain(t);
+    expect(s.fragmentShader).not.toMatch(/HS_MAT_COUNT|HS_WIN_COUNT|HS_LAYERS/);
+    expect(s.uniforms.hsCut).toBe(u.hsCut); // one set of numbers for all of them
+  });
+
+  it('cuts the shadow where it is told, apart from the house', () => {
+    const s = patched(shadowMaterial(u), 'depth');
+    expect(s.vertexShader).toContain('if (transformed.y > hsCut)');
+    expect(s.uniforms.hsCut).toBe(u.hsShadowCut);
+  });
+
+  it('keeps within what every phone can take: 224 numbers of four in a picture\'s shader', () => {
+    const full = houseUniforms(Array.from({ length: 32 }, () => materials[0]!), Array.from({ length: 32 }, () => windows[0]!), pictures(), 0);
+    const four = (...a: { value: unknown[] }[]) => a.reduce((n, x) => n + x.value.length, 0);
+    expect(four(full.hsMatA, full.hsMatB, full.hsMatC, full.hsMatD, full.hsLamps)).toBeLessThan(150);
+    expect(four(full.hwA, full.hwB, full.hwC, full.hwD, full.hsLamps)).toBeLessThan(150);
+  });
+});
+
+describe('the materials\' pictures', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  const stub = (decode: (src: string) => Promise<void>) => vi.spyOn(globalThis, 'Image').mockImplementation(() => { const i = { src: '', decoding: '', decode() { return decode(this.src); } }; return i as unknown as HTMLImageElement; });
+
+  it('are there for every kind but the plain one, in two sizes, each small enough for a phone\'s line', () => {
+    expect([...PICTURED, 'plain'].sort()).toEqual([...HOUSE_KINDS].sort());
+    for (const k of PICTURED) for (const w of ['c', 'd'] as const) for (const small of [false, true]) {
+      const file = fs.readFileSync(`${cwd}/public${pictureUrl(k, w, small)}`);
+      expect(String.fromCharCode(...file.subarray(8, 12))).toBe('WEBP');
+      expect(file.length).toBeLessThan(small ? 130_000 : 350_000);
+    }
+  });
+
+  it('asks only for the kinds the house has, and puts them in once the renderer is at hand', async () => {
+    const asked: string[] = [];
+    stub(async (src) => { asked.push(src); });
+    const p = new HousePictures(['brick', 'plain', 'brick', 'seam'], true, 1), changed = vi.fn(), copy = vi.fn();
+    p.onReady = changed;
+    p.load();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    expect(asked.sort()).toEqual(['brick', 'seam'].flatMap((k) => ['c', 'd'].map((w) => `/assets/facade/v1/s/${k}-${w}.webp`)).sort());
+    expect(p.layer('plain')).toBe(-1);
+    expect(p.ready).toEqual([0, 0]);
+    p.upload({ copyTextureToTexture: copy } as unknown as THREE.WebGLRenderer);
+    expect(copy).toHaveBeenCalledTimes(4);
+    expect(p.ready).toEqual([1, 1]);
+    p.dispose();
+  });
+
+  it('leaves a material its plain colour when its picture does not come', async () => {
+    stub((src) => (src.includes('brick') ? Promise.reject(new Error('gone')) : Promise.resolve()));
+    const p = new HousePictures(['brick', 'seam'], false, 1), changed = vi.fn();
+    p.onReady = changed;
+    p.load();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    p.upload({ copyTextureToTexture: vi.fn() } as unknown as THREE.WebGLRenderer);
+    expect(p.ready[p.layer('seam')]).toBe(1);
+    expect(p.ready[p.layer('brick')]).toBe(0);
+    p.dispose();
+  });
+
+  it('does nothing any more once the house is gone', async () => {
+    const come: (() => void)[] = [];
+    stub(() => new Promise((ok) => { come.push(ok); }));
+    const p = new HousePictures(['brick'], false, 1), changed = vi.fn();
+    p.onReady = changed;
+    p.load();
+    p.dispose();
+    come.forEach((ok) => ok());
+    await new Promise((ok) => setTimeout(ok, 5));
+    expect(changed).not.toHaveBeenCalled();
+  });
+});

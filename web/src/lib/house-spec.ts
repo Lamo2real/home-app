@@ -52,6 +52,8 @@ export type HouseWindow = {
   /** How wide the frame is, and its colour. */
   frame?: number;
   colour?: string;
+  /** The sashes inside the frame, when they have a colour or a width of their own. */
+  sash?: { colour: string; width: number };
   /** Sashes side by side. */
   parts?: number;
   /** A bar across, this high over the sill. */
@@ -108,6 +110,8 @@ export type HouseTrim = {
   material: string;
   /** Default: all edges. */
   edges?: number[];
+  /** It follows the bay windows it meets in and out, or only those with these numbers. Else it stops at them. */
+  round?: boolean | number[];
   /** Blocks or teeth under it. */
   blocks?: { every: number; width: number; height: number; out: number; z: number; material: string };
 };
@@ -384,6 +388,7 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
       if (profile.length < 2) wrong(`${q}.profile`, 'needs at least 2 points');
       return tidy({
         z: num(c.z, `${q}.z`, -M, M), profile, material: names.material(c.material, `${q}.material`), edges: maybe(c.edges, (e) => edgeList(e, `${q}.edges`)),
+        round: maybe(c.round, (x) => (typeof x === 'boolean' ? x : list(x, `${q}.round`, 60).map((k, n) => num(k, `${q}.round[${n}]`, 0, 60)))),
         blocks: maybe(c.blocks, (x) => {
           const k = bag(x, `${q}.blocks`);
           return { every: num(k.every, `${q}.blocks.every`, 0.05, 10), width: num(k.width, `${q}.blocks.width`, 0.02, 5), height: num(k.height, `${q}.blocks.height`, 0.02, 3), out: num(k.out, `${q}.blocks.out`, 0.01, 2), z: num(k.z, `${q}.blocks.z`, -5, 5), material: names.material(k.material, `${q}.blocks.material`) };
@@ -428,6 +433,7 @@ export function cleanHouse(raw: unknown): { spec: HouseSpec; error: null } | { s
         kind: word(w.kind, `${at}.kind`, HOUSE_OPENINGS), width: num(w.width, `${at}.width`, 0.1, 20), height: num(w.height, `${at}.height`, 0.1, 20),
         head: maybe(w.head, (h) => word(h, `${at}.head`, ['flat', 'segment', 'round'])), rise: maybe(w.rise, (r) => num(r, `${at}.rise`, 0.02, 5)),
         reveal: maybe(w.reveal, (r) => num(r, `${at}.reveal`, 0.01, 2)), frame: maybe(w.frame, (r) => num(r, `${at}.frame`, 0.01, 0.4)), colour: maybe(w.colour, (c) => colour(c, `${at}.colour`)),
+        sash: maybe(w.sash, (s) => { const c = bag(s, `${at}.sash`); return { colour: colour(c.colour, `${at}.sash.colour`), width: num(c.width, `${at}.sash.width`, 0.01, 0.3) }; }),
         parts: maybe(w.parts, (p) => Math.round(num(p, `${at}.parts`, 1, 12))), transom: maybe(w.transom, (t) => num(t, `${at}.transom`, 0.05, 20)),
         bars: maybe(w.bars, (b) => { const p = point(b, `${at}.bars`, 1, 20); return [Math.round(p[0]), Math.round(p[1])] as HousePoint; }),
         surround: maybe(w.surround, (s) => {
@@ -492,13 +498,40 @@ export function houseHeights(spec: HouseSpec): { zero: number; ground: number; h
   return { zero, ground: spec.ground - zero, home: [0, next - zero], eaves: b.top - zero, top: b.top + roofRise(b.roof) - zero };
 }
 
+/** The middle of an outline and its size, m2. */
+function middle(rings: readonly (readonly HousePoint[])[]): { at: HousePoint; area: number } {
+  let area = 0, x = 0, y = 0;
+  const o = rings[0]![0]!;
+  for (const r of rings) {
+    const way = Math.sign(houseArea2(r)) || 1;
+    r.forEach((p, i) => { const q = r[(i + 1) % r.length]!, w = way * ((p[0] - o[0]) * (q[1] - o[1]) - (q[0] - o[0]) * (p[1] - o[1])); area += w; x += w * (p[0] + q[0] - 2 * o[0]); y += w * (p[1] + q[1] - 2 * o[1]); });
+  }
+  return { at: area ? [o[0] + x / (3 * area), o[1] + y / (3 * area)] : [o[0], o[1]], area: area / 2 };
+}
+
+/** The home's house and what is built onto it wall to wall: on a map they are often one building. */
+export function houseBlock(spec: HouseSpec): HouseBody[] {
+  const near = (p: HousePoint, b: HouseBody) => houseEdges(b).some((e) => {
+    const ux = (e.b[0] - e.a[0]) / e.length, uy = (e.b[1] - e.a[1]) / e.length, t = Math.max(0, Math.min(e.length, (p[0] - e.a[0]) * ux + (p[1] - e.a[1]) * uy));
+    return Math.hypot(p[0] - e.a[0] - ux * t, p[1] - e.a[1] - uy * t) < 0.3;
+  });
+  const block = [spec.bodies[spec.home.body]!];
+  for (let i = 0; i < block.length; i++) for (const b of spec.bodies) if (!block.includes(b) && b.outline.filter((p) => near(p, block[i]!)).length > 1) block.push(b);
+  return block;
+}
+
+/** Another building was chosen when the two differ this much in size, or lie this many metres apart. */
+const LIKE = 0.3, APART_M = 40;
 /**
- * Whether the house was made for this building: its middle lies in the building's outline (or just beside it, for a map
- * that is a little off). A home whose owner picks another building gets that building, not this house.
+ * Where the house stands on the plan, or null when it was made for another building than the one the owner picked. A
+ * house drawn on a map is moved onto that building's outline: the home's pin can be a few metres off, the walls not.
  */
-export function houseFits(spec: HouseSpec, building: { footprint: readonly (readonly [number, number])[]; origin?: readonly [number, number] }, northDeg = 0): boolean {
-  const place = housePlace(spec, northDeg, [building.origin?.[0] ?? 0, building.origin?.[1] ?? 0]);
-  const box = (r: readonly (readonly [number, number])[]) => [0, 1].map((k) => [Math.min(...r.map((p) => p[k]!)), Math.max(...r.map((p) => p[k]!))] as HouseSpan) as [HouseSpan, HouseSpan];
-  const h = box(spec.bodies[spec.home.body]!.outline.map((p) => housePoint(place, p))), b = box(building.footprint);
-  return [0, 1].every((k) => { const m = (h[k]![0] + h[k]![1]) / 2; return m > b[k]![0] - 4 && m < b[k]![1] + 4; });
+export function seatHouse(spec: HouseSpec, building: { footprint: readonly (readonly [number, number])[]; origin?: readonly [number, number] }, northDeg = 0): HousePlace | null {
+  const place = housePlace(spec, northDeg, [building.origin?.[0] ?? 0, building.origin?.[1] ?? 0]), theirs = middle([building.footprint.map((p): HousePoint => [p[0], p[1]])]);
+  for (const bodies of [houseBlock(spec), [spec.bodies[spec.home.body]!]]) {
+    const mine = middle(bodies.map((b) => b.outline.map((p) => housePoint(place, p)))), by: HousePoint = [theirs.at[0] - mine.at[0], theirs.at[1] - mine.at[1]], off = Math.hypot(by[0], by[1]);
+    if (Math.abs(mine.area - theirs.area) > LIKE * Math.max(mine.area, theirs.area) || off > APART_M) continue;
+    return spec.frame.on === 'plan' || off < 0.05 ? place : { ...place, at: [place.at[0] + by[0], place.at[1] + by[1]] };
+  }
+  return null;
 }

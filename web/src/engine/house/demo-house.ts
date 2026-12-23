@@ -38,8 +38,8 @@ const bayFace = (wide: number): HouseFace => ({
 });
 const slant = Math.hypot(0.75, 0.85);
 const bay = (x: number) => ({
-  x: [x - 1.8, x + 1.8] as [number, number], z: [4.29, 13.1] as [number, number], out: 0.85, shape: 'canted' as const, cant: 0.75,
-  faces: [bayFace(slant), bayFace(2.1), bayFace(slant)], foot: { material: 'cream', down: 0.62 }, roof: { material: 'copper', rise: 0.85 },
+  x: [x - 1.8, x + 1.8] as [number, number], z: [4.29, 13.3] as [number, number], out: 0.85, shape: 'canted' as const, cant: 0.75,
+  faces: [bayFace(slant), bayFace(2.1), bayFace(slant)], foot: { material: 'cream', down: 0.62 }, roof: { material: 'copper', rise: 0.62 },
 });
 
 const yardWalls = [{ to: 0.7, material: 'stone' }, { material: 'yard' }];
@@ -134,7 +134,7 @@ export const DEMO_HOUSE: HouseSpec = {
       cornice,
       course(16.09, 0.24, 0.5, [0, 1, 4, 5, 6, 7], 'slab'),
       course(3.94, 0.17, 0.32, [2, 3]),
-      course(13.06, 0.1, 0.22, [2, 3]),
+      { ...course(13.06, 0.1, 0.22, [2, 3]), round: true },
       { z: 0.5, profile: [[0.05, -1], [0.05, 0.02], [0, 0.08]], material: 'granite', edges: [2, 3] },
     ],
     quoins: [{ edges: [2, 3], material: 'cream', z: [4.34, 15.84], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],

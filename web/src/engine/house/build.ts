@@ -4,6 +4,7 @@
  * roof with its dormers, chimneys and boxes. It comes in four pieces, so the fly-in can open it: the floors below the
  * home, the home's floor, the floors above, and the roof. Numbers only, no WebGL: about 20 ms for a city block.
  */
+import * as THREE from 'three';
 import {
   bayLine, EAVES_M, houseArea2, houseEdges, houseHoles, houseHeights, housePoint,
   type HouseBalcony, type HouseBay, type HouseBody, type HouseFace, type HouseMaterial, type HousePlace, type HousePoint, type HouseRoof, type HouseSpec, type HouseThing, type HouseTrim, type HouseWindow,
@@ -231,8 +232,8 @@ class Builder {
     for (let i = 0; i < a.length - 1; i++) {
       const p = [w.at(a[i]![0], za, a[i]![1]), w.at(a[i + 1]![0], za, a[i + 1]![1]), w.at(b[i + 1]![0], zb, b[i + 1]![1]), w.at(b[i]![0], zb, b[i]![1])] as V3[];
       const e = Math.hypot(a[i + 1]![0] - a[i]![0], a[i + 1]![1] - a[i]![1]), h = Math.hypot(zb - za, (a[i]![1] + a[i + 1]![1] - b[i]![1] - b[i + 1]![1]) / 2);
-      let n = unit(cross([p[1]![0] - p[0]![0], p[1]![1] - p[0]![1], p[1]![2] - p[0]![2]], [p[2]![0] - p[0]![0], p[2]![1] - p[0]![1], p[2]![2] - p[0]![2]]));
-      if (!Number.isFinite(n[0]) || (n[0] === 0 && n[1] === 0 && n[2] === 0)) n = unit(cross([p[2]![0] - p[0]![0], p[2]![1] - p[0]![1], p[2]![2] - p[0]![2]], [p[3]![0] - p[0]![0], p[3]![1] - p[0]![1], p[3]![2] - p[0]![2]]));
+      // Across its two diagonals: right for a strip that twists, and for one that ends in a point.
+      let n = unit(cross([p[2]![0] - p[0]![0], p[2]![1] - p[0]![1], p[2]![2] - p[0]![2]], [p[3]![0] - p[1]![0], p[3]![1] - p[1]![1], p[3]![2] - p[1]![2]]));
       if (n[1] * up < 0) n = [-n[0], -n[1], -n[2]];
       s.face(p, [[run, 0], [run + e, 0], [run + e, h], [run, h]], m, shade, n);
       run += e;
@@ -253,7 +254,7 @@ class Builder {
     } else this.loft(low, w, line, z0, line.map(([x]) => [x, 0]), z0, this.m(b.faces[0]!.walls[0]!.material), 0.45, -1);
     const m = this.m(b.roof?.material ?? b.faces[0]!.walls.at(-1)!.material), eave = shrink(1 + 0.12 / (b.x[1] - b.x[0]), 1 + 0.08 / b.out);
     high.lid = true;
-    if (b.roof) {
+    if (b.roof && b.roof.rise > 0.005) {
       // A lip all round, then up to the wall.
       this.loft(high, w, line, z1, eave, z1, m, 0.5, -1);
       this.loft(high, w, eave, z1, eave, z1 + 0.09, m, 1, 1);
@@ -296,13 +297,20 @@ class Builder {
     }
   }
 
+  /** A wall's line on the plan at height z: along it, and round the bay windows that stand there (all, or some). [along, out]. */
+  private lineAt(body: HouseBody, edge: number, length: number, z: number, some: true | number[]): HousePoint[] {
+    const bays = (body.fronts.find((f) => f.edges.includes(edge))?.bays ?? []).filter((b, i) => (some === true || some.includes(i)) && b.z[0] < z + 1e-3 && b.z[1] > z + 1e-3).sort((a, b) => a.x[0] - b.x[0]);
+    const all: HousePoint[] = [[0, 0], ...bays.flatMap(bayLine), [length, 0]];
+    return all.filter((p, i) => !i || Math.hypot(p[0] - all[i - 1]![0], p[1] - all[i - 1]![1]) > 1e-3);
+  }
+
   /** A moulding: its profile swept along the walls, mitred where it turns a corner. */
   private trim(body: HouseBody, t: HouseTrim) {
     const edges = houseEdges(body), on = new Set(t.edges ?? edges.map((_, i) => i)), m = this.m(t.material);
     const rings = [body.outline, ...(body.holes ?? [])];
     let first = 0;
     for (const ring of rings) {
-      const n = ring.length, has = (i: number) => on.has(first + ((i + n) % n));
+      const n = ring.length, start = first, has = (i: number) => on.has(start + ((i + n) % n));
       const byOut = new Map<number, HousePoint[]>();
       const corner = (i: number, o: number) => { if (!byOut.has(o)) byOut.set(o, insetRing(ring, ring.map(() => -o))); return byOut.get(o)![(i + n) % n]!; };
       for (let i = 0; i < n; i++) if (has(i)) {
@@ -312,24 +320,41 @@ class Builder {
           const p = this.plan(corner(k, o));
           return (p[0] - w.o[0]) * w.u[0] + (p[1] - w.o[1]) * w.u[1];
         };
-        const a = has(i - 1), b = has(i + 1);
-        let run = 0;
-        for (let k = 0; k < t.profile.length - 1; k++) {
-          const [o0, u0] = t.profile[k]!, [o1, u1] = t.profile[k + 1]!, l = Math.hypot(o1 - o0, u1 - u0);
-          if (l < 1e-4) continue;
-          const x00 = end(i, o0, a), x01 = end(i + 1, o0, b), x10 = end(i, o1, a), x11 = end(i + 1, o1, b), z = t.z;
-          const n3 = w.way(0, -(o1 - o0) / l, (u1 - u0) / l), shade = n3[1] < -0.3 ? 0.55 : n3[1] > 0.3 ? 1 : 0.95;
-          s.face([w.at(x00, z + u0, o0), w.at(x01, z + u0, o0), w.at(x11, z + u1, o1), w.at(x10, z + u1, o1)], [[x00 + w.shift, z + run], [x01 + w.shift, z + run], [x11 + w.shift, z + run + l], [x10 + w.shift, z + run + l]], m, shade, n3);
-          run += l;
+        const a = has(i - 1), b = has(i + 1), line = t.round ? this.lineAt(body, start + i, w.length, t.z, t.round) : [[0, 0], [w.length, 0]] as HousePoint[], last = line.length - 1;
+        // The line moved out by every step of the profile. Its two ends meet the walls next door.
+        const moved = t.profile.map(([o]) => {
+          const q = beside(line, -o);
+          if (line[1]![1] === 0) q[0] = [end(i, o, a), o];
+          if (line[last - 1]![1] === 0) q[last] = [end(i + 1, o, b), o];
+          return q;
+        });
+        let from = w.shift;
+        for (let j = 0; j < last; j++) {
+          const p = line[j]!, q = line[j + 1]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), u: HousePoint = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+          const along = (r: HousePoint) => from + (r[0] - p[0]) * u[0] + (r[1] - p[1]) * u[1];
+          let run = t.z;
+          for (let k = 0; k < t.profile.length - 1; k++) {
+            const [o0, u0] = t.profile[k]!, [o1, u1] = t.profile[k + 1]!, l = Math.hypot(o1 - o0, u1 - u0);
+            if (l < 1e-4) continue;
+            const c = [moved[k]![j]!, moved[k]![j + 1]!, moved[k + 1]![j + 1]!, moved[k + 1]![j]!], z = [u0, u0, u1, u1], out = (u1 - u0) / l;
+            const n3 = w.way(-u[1] * out, -(o1 - o0) / l, u[0] * out), shade = n3[1] < -0.3 ? 0.55 : n3[1] > 0.3 ? 1 : 0.95;
+            s.face(c.map((r, h) => w.at(r[0], t.z + z[h]!, r[1])), c.map((r, h) => [along(r), run + (h > 1 ? l : 0)]), m, shade, n3);
+            run += l;
+          }
+          const c = t.blocks;
+          if (c) {
+            const wall = last > 1 ? w.between(p, q) : w, x0 = j || a ? 0 : 0.02, x1 = len - (j < last - 1 || b ? 0 : 0.02), k = Math.round((x1 - x0) / c.every), step = (x1 - x0) / Math.max(1, k), cm = this.m(c.material);
+            for (let h = 0; h < Math.max(k, x1 - x0 > c.width * 1.5 ? 1 : 0); h++) { const x = x0 + (h + 0.5) * step; this.box(s, wall, x - c.width / 2, x + c.width / 2, t.z + c.z, t.z + c.z + c.height, 0, c.out, cm, { shade: 0.8 }); }
+          }
+          from += len;
         }
         for (const [x, side, open] of [[0, -1, !a], [w.length, 1, !b]] as const) if (open) {
-          const p: HousePoint[] = [[0, t.profile[0]![1]], ...t.profile, [0, t.profile.at(-1)![1]]];
-          s.face(p.map(([o, u]) => w.at(x, t.z + u, o)), p.map(([o, u]) => [o, t.z + u]), m, 0.8, w.way(side, 0, 0));
-        }
-        const c = t.blocks;
-        if (c) {
-          const x0 = a ? 0 : 0.02, x1 = w.length - (b ? 0 : 0.02), k = Math.max(1, Math.round((x1 - x0) / c.every)), step = (x1 - x0) / k, cm = this.m(c.material);
-          for (let j = 0; j < k; j++) { const x = x0 + (j + 0.5) * step; this.box(s, w, x - c.width / 2, x + c.width / 2, t.z + c.z, t.z + c.z + c.height, 0, c.out, cm, { shade: 0.8 }); }
+          // Its end, where it stops at a corner. A profile has hollows, so this is cut into triangles that fit it.
+          const p = ([[0, t.profile[0]![1]], ...t.profile, [0, t.profile.at(-1)![1]]] as HousePoint[]).filter((q, k, l) => !k || Math.hypot(q[0] - l[k - 1]![0], q[1] - l[k - 1]![1]) > 1e-4);
+          for (const tri of THREE.ShapeUtils.triangulateShape(p.map(([o, u]) => new THREE.Vector2(o, u)), []) as number[][]) {
+            const c = tri.map((k) => p[k]!);
+            s.face(c.map(([o, u]) => w.at(x, t.z + u, o)), c.map(([o, u]) => [o, t.z + u]), m, 0.8, w.way(side, 0, 0));
+          }
         }
       }
       first += n;
