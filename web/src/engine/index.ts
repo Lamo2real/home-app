@@ -180,7 +180,7 @@ export type House = {
   setStreet(street: StreetSpec | null): void;
   /** What lies on that street's ground, and which leaves its trees wear. */
   setWeather(weather: StreetWeather): void;
-  /** Tests: the street stands, shows in the last picture, is still being made, and how many triangles it drew. */
+  /** Whether this device draws streets at all (`able`), and for tests: it stands, shows, is still being made, its triangles. */
   readonly street: StreetHost['stats'];
   /** The fly-in from the whole building into the home (into one room when given). */
   goInside(roomId?: string): void;

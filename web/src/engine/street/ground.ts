@@ -259,7 +259,7 @@ vec3 stBump; float stSoak; float stGrain;`,
     key: 'marks', cars: true, off: 0.12, vertexHead: 'attribute vec3 mark; varying vec3 vMark;', vertex: 'vMark = mark;', fragmentHead: 'varying vec3 vMark; float stSoak;',
     color: /* glsl */ `
   { float n = stNoise(vStP.xz * 5.0), m = stNoise(vStP.xz * 24.0), a; vec3 c; float r = length(vMark.xy), px = fwidth(r);
-    if (vMark.z < 0.5) { c = vec3(0.6, 0.6, 0.58) * (0.85 + 0.2 * n); a = 0.92 * mix(0.45, 1.0, smoothstep(0.2, 0.55, n * 0.55 + m * 0.5)); }
+    if (vMark.z < 0.5) { c = vec3(0.6, 0.6, 0.58) * (0.85 + 0.2 * n); a = 0.9 * mix(0.74, 1.0, smoothstep(0.1, 0.7, n * 0.6 + m * 0.4)); }
     else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.085, 0.08, 0.075) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.17, 0.165, 0.16), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
     else { float bar = smoothstep(0.3, 0.42, abs(fract(vMark.x * 3.5) - 0.5) * 2.0); c = mix(vec3(0.012), vec3(0.11, 0.105, 0.1), mix(bar, 0.5, smoothstep(0.05, 0.3, fwidth(vMark.x) * 3.5))); a = 1.0; }
     stSoak = stWet * 0.5; c *= 1.0 - 0.35 * stWet; a *= 1.0 - stSnow * 0.93;

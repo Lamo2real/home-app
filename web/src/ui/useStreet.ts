@@ -14,7 +14,8 @@ export function useStreet(house: House | null, { demo, layout, sky, now, place =
   const [credits, setCredits] = useState<string[]>([]);
   const { building, site } = layout;
   // The building where it stands in the world: moving the home about inside it changes nothing out there.
-  const key = house && building && site ? JSON.stringify([demo, site.lat, site.lon, building.osmId, building.levels, building.levelHeight, building.footprint.map((p) => planToEnu(p, site.northDeg, building.origin).map(Math.round))]) : null;
+  // A device that draws no street (no graphics card) never asks for one, and the map is left alone.
+  const key = house?.street?.able && building && site ? JSON.stringify([demo, site.lat, site.lon, building.osmId, building.levels, building.levelHeight, building.footprint.map((p) => planToEnu(p, site.northDeg, building.origin).map(Math.round))]) : null;
   useEffect(() => {
     if (!house || !key || !building || !site) return;
     const stop = new AbortController();

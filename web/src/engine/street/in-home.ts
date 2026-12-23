@@ -67,9 +67,9 @@ export class StreetHost {
   /** The street stands in the scene. */
   get on(): boolean { return !!this.street; }
   get reach(): number { return this.street?.reach ?? 0; }
-  /** Tests: triangles of the last picture, and what the street stands on. */
-  get stats(): { on: boolean; shown: boolean; making: boolean; triangles: number; weather: StreetWeather | null } {
-    return { on: this.on, shown: this.on && this.root.visible, making: this.making, triangles: this.street?.triangles() ?? 0, weather: this.weather };
+  /** `able`: this device draws streets, so it is worth looking for one. The rest is for tests: the last picture's triangles, and the weather. */
+  get stats(): { able: boolean; on: boolean; shown: boolean; making: boolean; triangles: number; weather: StreetWeather | null } {
+    return { able: !this.never, on: this.on, shown: this.on && this.root.visible, making: this.making, triangles: this.street?.triangles() ?? 0, weather: this.weather };
   }
 
   set(spec: StreetSpec | null): void {

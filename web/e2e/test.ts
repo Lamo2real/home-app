@@ -14,6 +14,9 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
+/** The map's free server (docs/STREET.md "From the map"): a spec that stubs no answer gets an empty map. */
+const REAL_MAP = 'https://overpass-api.de/**';
+
 export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void; tipsSeen: void }>({
   /**
    * The mouse lock while walking (docs/WALK.md "Moving") is the browser's own: headless Chromium refuses it on macOS
@@ -64,6 +67,7 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
         (url) => REAL_HUE.test(url.hostname),
         (route) => route.abort('blockedbyclient'),
       );
+      await context.route(REAL_MAP, (route) => route.fulfill({ json: { elements: [] } }));
       await use();
     },
     { auto: true },

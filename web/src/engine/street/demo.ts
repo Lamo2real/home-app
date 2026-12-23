@@ -1,7 +1,7 @@
 /**
  * The sample home's street (docs/STREET.md "The sample street"): a made-up quarter of a made-up town. No real street
  * was copied; it is laid out here by rules and a fixed row of numbers, so it is the same on every visit. The sample
- * home's building (lib/demo.ts DEMO_BUILDING) fills its own small block in the middle.
+ * home's building (providers/demo.ts DEMO_BUILDING) fills its own small block in the middle.
  */
 import { DEMO_BUILDING, DEMO_SITE } from '../../providers/demo';
 import { buildingHeights, planToEnu } from '../../lib/building';
@@ -59,7 +59,7 @@ function block(w: number, s: number, e: number, n: number, seed: number, out: St
   const W = e - w, D = n - s, deep = Math.min(12.5, D * 0.42, W * 0.42), corners = (a: number, b: number, c: number, d: number): P2[] => [bend([a, b]), bend([c, b]), bend([c, d]), bend([a, d])];
   let id = seed * 64;
   const row = (from: number, to: number, put: (a: number, b: number) => P2[], mid: (m: number) => P2) => {
-    const count = Math.max(1, Math.round((to - from) / between(chance(seed, id, 5), 15, 23)));
+    const at = mid((from + to) / 2), wide = Math.hypot(at[0], at[1]) > 150 ? 1.35 : 1, count = Math.max(1, Math.round((to - from) / (wide * between(chance(seed, id, 5), 15, 23))));
     let a = from;
     for (let k = 0; k < count; k++) { const b = k === count - 1 ? to : a + ((to - from) / count) * between(chance(id, 2), 0.88, 1.12); const m = mid((a + b) / 2); out.push(house(put(a, b), id++, shop(m[0], m[1]), pick(chance(id, 6), [4, 5, 5, 5, 6, 6] as const))); a = b; }
   };
@@ -107,7 +107,7 @@ export function demoStreet(): StreetSpec {
         if (w.trees && gap && w.trees === 'cherry') { tree(at(v, s * (w.width / 2 - 0.4)), 'cherry', r(1)); continue; }
         if (gap && w.trees === 'lime') tree(at(v, s * (w.width / 2 + 1.1)), 'lime', r(1));
         if (w.width < 9.5 && s < 0) continue; // narrow streets: cars on one side
-        if (r(2) < 0.74) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
+        if (r(2) < 0.74 && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
       }
       k = 0;
       for (let v = -END + 11; v < END - 6; v += 17, k++) {

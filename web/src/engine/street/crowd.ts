@@ -64,6 +64,13 @@ function cards(name: 'lime' | 'cherry'): THREE.BufferGeometry {
   return s.geometry();
 }
 
+/** What the season does to the colour of a leaf: lime, cherry, bush (times the leaf picture's own green). */
+const LEAVES: Record<Season, readonly [Rgb, Rgb, Rgb]> = {
+  winter: [[1, 1, 1], [1, 1, 1], [1.5, 0.8, 1.4]], spring: [[1.35, 1.35, 1.1], [1.7, 1.25, 1.3], [1.3, 1.3, 1.1]],
+  summer: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], autumn: [[4.6, 1.9, 2.4], [5.2, 1.15, 2.8], [2.6, 1.15, 2.4]],
+};
+type Rgb = readonly [number, number, number];
+
 export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
@@ -138,14 +145,14 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     color: /* glsl */ `
   { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
     if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); if (l.a < 0.42) discard; c = vTone * l.rgb * stLeafTint * (0.85 + 0.3 * vTree); stThin = 1.0; }
-    else if (vKind > 5.5) { c = vTone * textureGrad(stBark, vLeafUv, dx, dy).rgb * 1.9; }
+    else if (vKind > 5.5) { vec3 b = textureGrad(stBark, vLeafUv, dx, dy).rgb * vTone; c = mix(vec3(dot(b, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.93), b, 0.22) * 1.9; }
     c *= 1.0 - 0.3 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.35, 0.8, vStN.y * (gl_FrontFacing ? 1.0 : -1.0)) * 0.75);
     diffuseColor.rgb = c; }`,
     // A leaf is lit the same from both sides: it keeps the crown's own way of facing.
     normal: '#ifdef DOUBLE_SIDED\n  if (stThin > 0.5) normal *= faceDirection;\n#endif',
     // A leaf lets some light through, so the shady side of a crown is never black.
-    light: 'if (stThin > 0.5) { stOpen = min(1.0, stOpen * 1.25); }', rough: 'roughnessFactor = 0.9;',
+    light: 'if (stThin > 0.5) stOpen = min(1.5, stOpen * 1.9);', rough: 'roughnessFactor = 0.9;',
   });
   const card = (name: 'lime' | 'cherry') => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), light, {
     key: 'card', rise: 'card.y * 14.0', off: 0.0, uniforms: { stSheet: sheet, stLeafTint: name === 'cherry' ? cherryTint : leafTint },
@@ -156,7 +163,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
     float square = abs(dot(normalize(vEye), normalize(vStN))); a *= vCard.x > 1.5 ? smoothstep(0.35, 0.8, square) : smoothstep(0.1, 0.45, square);
     if (a < 0.02) discard;
-    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), step(0.18, vCard.y)); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
+    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), smoothstep(0.02, 0.2, (t.g - t.r) / (t.g + 0.001))); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
     diffuseColor = vec4(c, a); }`,
     // Light on a crown comes from all round: no side of the flat picture may turn dark.
     normal: 'normal = normalize((viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz + 0.66 * normalize(vViewPosition));', rough: 'roughnessFactor = 1.0;',
@@ -249,7 +256,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const wear = (u: { value: THREE.Texture }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } const old = u.value; u.value = t; old.dispose(); };
   const grow = async () => {
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
-    leafTint.value.set(season === 'spring' ? '#d9e68a' : season === 'autumn' ? '#e8a53c' : '#ffffff'); bushTint.value.set(season === 'winter' ? '#b4ab86' : season === 'autumn' ? '#d8b468' : '#ffffff'); cherryTint.value.set(season === 'spring' ? '#f6e3e0' : season === 'autumn' ? '#e07a3a' : '#ffffff');
+    const [lime, cherry, bush] = LEAVES[season];
+    leafTint.value.setRGB(...lime); cherryTint.value.setRGB(...cherry); bushTint.value.setRGB(...bush);
     if (byKind[of('bush')] && !leafAsked) { leafAsked = true; void leafPicture().then((t) => wear(leaf, t)).then(wake, () => {}); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
