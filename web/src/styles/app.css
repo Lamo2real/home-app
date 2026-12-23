@@ -2541,6 +2541,8 @@ input, textarea { caret-color: var(--accent); }
 .tour-wash { background: radial-gradient(ellipse 70% 70% at 50% 50%, var(--bp) 0%, rgba(30, 107, 255, 0.55) 40%, rgba(30, 107, 255, 0) 100%); }
 /* The layers stay on screen at opacity 0; each flight plays lib/tour-shots.ts flightFrames on them (Web Animations):
    the wash up to 0.25 from 35 to 55 % of the move (washAt), the blur 2.5 px round the top speed only (blurAt). */
+/* The blue belongs to /tour: on Home the light is real (docs/LIVE-SUN.md "The fly-in"). */
+.home-intro .tour-wash, .room-show .tour-wash { display: none; }
 .tour-blur { backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
 
 /* ----- the left HUD ----- */

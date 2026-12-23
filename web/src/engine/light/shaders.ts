@@ -150,7 +150,8 @@ const SHADOW = /* glsl */ `
 			}
 			if ( ltShade.y > 0.5 ) {
 				// Each tap weighs as much as it lies under the pixel: the edge slides evenly from texel to texel, never in steps.
-				vec2 cell = max( shadowRadius, 1.0 ) / shadowMapSize;
+				// One texel apart, whatever the radius: wider apart, an edge is a row of steps and a slope is striped.
+				vec2 cell = 1.0 / shadowMapSize;
 				vec2 p = shadowCoord.xy / cell - 0.5, f = fract( p );
 				vec2 o = ( floor( p ) - 0.5 ) * cell;
 				vec4 wx = vec4( 1.0 - f.x, 1.0, 1.0, f.x ), wy = vec4( 1.0 - f.y, 1.0, 1.0, f.y );

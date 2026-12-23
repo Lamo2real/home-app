@@ -297,7 +297,7 @@ export class HomeLight {
 
   /** The plan changed. `structure`: walls or rooms, not only a lamp. */
   layoutChanged(layout: HomeLayout, structure: boolean) {
-    if (structure) { this.rooms = roomShapes(layout); this.fitWalls(this.aside); }
+    if (structure) { this.rooms = roomShapes(layout); this.fitWalls(this.aside); this.surfaces.ceiling = this.h.model.bounds.max.y; }
     this.points = null;
     this.light = null;
     this.caster.clear();
@@ -308,6 +308,7 @@ export class HomeLight {
 
   /** The building or the photo under it changed. */
   dress(photos: GroundPhoto | readonly GroundPhoto[] | null, northDeg: number) {
+    this.surfaces.ceiling = this.h.model.bounds.max.y;
     this.surfaces.dress(this.h.building(), photos, northDeg, this.h.ground.position.y);
     this.resky();
   }

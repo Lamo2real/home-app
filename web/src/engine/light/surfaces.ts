@@ -12,6 +12,7 @@ import type { BuildingView } from '../building';
 import { cutHeight } from './cut';
 import { clamp01, smoothstep } from './ease';
 import { registerMaterial } from './materials';
+import { CELLS } from './plan-map';
 import { cutPlane, MAX_STREET_LAMPS, put } from './shared';
 import { windowWall } from './windows';
 
@@ -30,8 +31,10 @@ const inWorld = (vertex: string) => vertex
   .replace('#include <common>', '#include <common>\nvarying vec3 vSuP;')
   .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSuP = (modelMatrix * vec4(position, 1.0)).xyz;');
 
-/** The cut's own colours, and how far the roof has turned into it (0 the roof .. 1 bare concrete). */
-const cutLook = { suSlab: { value: 0 } };
+/** How far the roof has turned into the bare cut (0 the roof .. 1 concrete), and how far that has opened over the home (0 shut .. 1). */
+const cutLook = { suSlab: { value: 0 }, suOpen: { value: 0 } };
+/** The cut opens over the home within this much below its ceiling, metres. */
+const OPENS_M = 0.5;
 
 /** The flat roof, and the cut it turns into. */
 function roofShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
@@ -44,11 +47,17 @@ function roofShader(this: THREE.Material, shader: THREE.WebGLProgramParametersWi
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShadeUv = shadeUv;');
   }
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vSuP;\nuniform float suSlab;\n${shade ? 'uniform sampler2D rfShade;\nvarying vec2 vShadeUv;' : ''}\n${NOISE}`)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vSuP;\nuniform float suSlab; uniform float suOpen;\n${shade ? 'uniform sampler2D rfShade;\nvarying vec2 vShadeUv;' : ''}\n${NOISE}`)
     .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 p = vSuP.xz;
   float px = length(fwidth(p));
+  // Below the home's ceiling the cut is open over its rooms: you look down into them, never onto a lid.
+  if (suOpen > 0.0) {
+    vec2 h = (p - ltMapBox.xy) * ltMapBox.zw;
+    if (all(greaterThan(h, vec2(0.0))) && all(lessThan(h, vec2(1.0))) && texelFetch(ltPlanMap, ivec2(h * ${CELLS}.0), 0).r < 0.99
+      && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < suOpen) discard;
+  }
   #ifndef USE_MAP
     // Roofing felt: strips a metre wide, grit, and what years of rain leave.
     float strip = abs(fract(p.x) - 0.5);
@@ -272,6 +281,8 @@ export class Surfaces {
   }
 
   private standing = 1;
+  /** The home's ceiling, metres. */
+  ceiling = 2.6;
   /** `s` of the building stands, 1 .. 0: the rest is cut away. */
   slice(s: number) {
     this.standing = s;
@@ -281,7 +292,12 @@ export class Surfaces {
     // The whole building is not cut at all: its parapet's top never flickers in the plane.
     this.cutAt = y;
     cutPlane.constant = s >= 0.999 ? 1e6 : y;
-    if (this.roof) this.roof.position.y = Math.min(this.eaves, y) - this.eaves;
+    const open = cutLook.suOpen.value = clamp01((this.ceiling - 0.04 - y) / OPENS_M);
+    if (this.roof) {
+      this.roof.position.y = Math.min(this.eaves, y) - this.eaves;
+      // Open, it keeps no sun out of the rooms either.
+      this.roof.castShadow = open <= 0;
+    }
     // The roof rides down as it is and turns into the bare cut over the last floors: never a change of its look at the start.
     cutLook.suSlab.value = clamp01(1 - smoothstep(this.homeTop + 0.6, this.homeTop + 5, y));
     if (this.ring) {
