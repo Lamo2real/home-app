@@ -189,7 +189,7 @@ export function ScenesPage() {
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
               onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
-            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span>Save<span className="wide-words"> how the lights are</span> now</span></button>
+            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span>Save<span className="wide-words"> how</span> the lights<span className="wide-words"> are now</span></span></button>
           </div>
         </header>
 

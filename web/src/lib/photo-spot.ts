@@ -84,7 +84,14 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
   }
   const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); }).length;
   const share = windows / all, bare = Math.max(0, ...middle.values()) / Math.max(1, mid), bulk = Math.max(0, ...tall.values()) / Math.max(1, mid);
-  return (main.size ? 2.6 * clamp(star / all / 0.13) - 1.4 * clamp((other / all - 0.02) / 0.1) : 0)
+  // The main piece stands whole in the picture, not cut off at its edge: its top corners are all in it.
+  let corners = 0, inside = 0;
+  if (main.size) for (const b of w.blocks) if (b.what === 'thing' && main.has(b.id)) for (const i of [-1, 1]) for (const j of [-1, 1]) {
+    corners++;
+    const q = inPicture(s, [b.x + b.ax[0] * b.hw * i + b.az[0] * b.hd * j, b.y1, b.z + b.ax[1] * b.hw * i + b.az[1] * b.hd * j]);
+    if (q && Math.abs(q.u) < 0.95 && Math.abs(q.v) < 0.95) inside++;
+  }
+  return (corners ? 2 * (inside / corners) : 0) + (main.size ? 2.6 * clamp(star / all / 0.13) - 1.4 * clamp((other / all - 0.02) / 0.1) : 0)
     + 1.1 * clamp(depth / all / 4)
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5
