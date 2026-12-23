@@ -191,10 +191,11 @@ faint. Under the dot stands its name, whether it is on, and what to press: "On �
 click", with a controller "A", on a phone "tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this
 lamp".
 
-**What happens.** The lamp switches at once, with the app's own sound. Your right hand then goes to it, under its shade,
-and is down again in under a second. If it is more than 60° to your side and you stand still, you turn to it first; a
-ceiling lamp, or one across the room, you point at; walking away from it you leave your hand down. For a lamp Hue can't
-reach, with your own eyes, and with Reduce Motion the hand stays down.
+**What happens.** The lamp is asked at once: the name says "Turning off…", the app's own sound plays, and your right
+hand goes to it, under its shade, and is down again in under a second. The light itself changes when the bridge says it
+has, as everywhere in the app: in the demo about a second and a half after you press. If it is more than 60° to your
+side and you stand still, you turn to it first; a ceiling lamp, or one across the room, you point at; walking away from
+it you leave your hand down. For a lamp Hue can't reach, with your own eyes, and with Reduce Motion the hand stays down.
 
 A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a round button (64 px)
 by your right thumb switches the lamp with the line.
