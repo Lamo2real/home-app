@@ -763,7 +763,7 @@ export async function createHouse(
     // Shades keep their own colour and glow through it, tinted by the lamp.
     for (const m of v.shades) {
       m.emissive.copy(lit).multiply(m.color);
-      m.emissiveIntensity = (intensity > 0 ? 0.2 + intensity * 1.4 : 0) * k.shade;
+      m.emissiveIntensity = (intensity > 0 ? 0.35 + intensity * 2.5 : 0) * k.shade;
     }
     if (v.light) {
       v.light.color.copy(lit);

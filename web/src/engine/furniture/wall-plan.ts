@@ -29,6 +29,8 @@ export type Item =
   | { k: 'switch'; s: Side; x: number; y: number }
   | { k: 'socket'; s: Side; x: number; y: number }
   | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number }
+  /** A shelf in a bathroom, `w` wide, its foot at `y`, with a towel on the rail under it. */
+  | { k: 'ledge'; s: Side; x: number; y: number; w: number }
   | { k: 'art'; s: Side; x: number; y: number; w: number; h: number; n: number }
   | { k: 'mirror'; s: Side; x: number; y: number; w: number; h: number; room: Scene }
   | { k: 'towels'; s: Side; x: number; y: number }
@@ -42,6 +44,8 @@ export const CASING = 0.066;
 const LEAF_MAX = 1.05;
 const WET = new Set<LayoutRoom['archetype']>(['bathroom', 'toilet']);
 const CURTAINS = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'bedroom', 'kids_bedroom', 'office']);
+/** Rooms you sit in: more than one wall of theirs has a picture. */
+const SITTING = new Set<LayoutRoom['archetype']>(['living_room', 'dining']);
 /** Rooms a door opens into, before the ones it opens out to. */
 const PRIVATE = new Set<LayoutRoom['archetype']>(['bedroom', 'kids_bedroom', 'office', 'closet', 'storage']);
 
@@ -252,6 +256,8 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
       }
       const rail = best(0.7, 1.5, 0.3, 0.62);
       if (rail) put(rail.f, { k: 'towels', s: rail.c.s, x: cm((rail.span[0] + rail.span[1]) / 2), y: 1.35 }, { x0: rail.span[0], x1: rail.span[1], y0: 0.7, y1: 1.5 });
+      const ledge = best(0.95, 1.75, 0.3, 0.75);
+      if (ledge) { const x = (ledge.span[0] + ledge.span[1]) / 2, w = Math.min(0.72, ledge.span[1] - ledge.span[0] - 0.1); put(ledge.f, { k: 'ledge', s: ledge.c.s, x: cm(x), y: 1.42, w: cm(w) }, { x0: x - w / 2, x1: x + w / 2, y0: 0.9, y1: 1.75 }); }
       continue;
     }
     if (room.archetype === 'hallway') {
@@ -268,6 +274,19 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
     for (let i = 0; i < n; i++) {
       const at = x + (i - (n - 1) / 2) * (w + gap);
       put(wall.f, { k: 'art', s: wall.c.s, x: cm(at), y: 1.52, w, h, n: (room.id.length * 7 + room.id.charCodeAt(0) + i) % 6 }, { x0: at - w / 2, x1: at + w / 2, y0: 1, y1: 2 });
+    }
+    // A big room has more walls than one: smaller pictures on up to two other stretches, over what stands there, away from
+    // the first and each other. Two side by side where the stretch is long.
+    const floor = Math.abs(room.polygon.reduce((sum, p, i) => { const q = room.polygon[(i + 1) % room.polygon.length]!; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    if (!SITTING.has(room.archetype) || floor < 22) continue;
+    const hung = [place(wall.f, x)], first = (room.id.length * 7 + room.id.charCodeAt(0) + n) % 6;
+    let more = 0;
+    for (let i = 0; i < 2; i++) {
+      const spot = best(1.56, 2.1, 0.3, 0.62, (f, at) => { const p = place(f, at); return 4 * Math.max(0, 1.5 - Math.min(...hung.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])))); });
+      if (!spot || spot.score < 0.5) break;
+      const mid = (spot.span[0] + spot.span[1]) / 2, two = spot.span[1] - spot.span[0] > 1.15;
+      hung.push(place(spot.f, mid));
+      for (const at of two ? [mid - 0.27, mid + 0.27] : [mid]) put(spot.f, { k: 'art', s: spot.c.s, x: cm(at), y: 1.83, w: 0.4, h: 0.5, n: (first + more++) % 6 }, { x0: at - 0.2, x1: at + 0.2, y0: 1.5, y1: 2.15 });
     }
   }
   return out;

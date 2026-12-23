@@ -5,6 +5,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { buildShutDoors, M, SHADOW_LAYER } from '../src/engine/build';
 import { LayoutView } from '../src/engine/layout-view';
+import { Kit } from '../src/engine/materials/shapes';
 import { cutPiece, WalkOpen } from '../src/engine/walk-open';
 import { cameraAt, moveRig, ownEyes, THIRD } from '../src/lib/third-person';
 import { walkRoomAt, walkWorld } from '../src/lib/walk';
@@ -201,6 +202,18 @@ describe('cutPiece', () => {
     }
     expect(front).toBe(6);
     expect(ends).toBe(12); // both cut ends are shut
+  });
+  it('leaves nothing standing on the cut of a thing that is wholly on its other side', () => {
+    // A door's leaf across the cut, and the frame of the next doorway past it, drawn as one mesh.
+    const kit = new Kit().box(M.trim, 2, 2, 0.04, 0, 0, 0.02, 0).box(M.trim, 0.07, 2.2, 0.2, 3, 0, 0.1, 0), m = kit.build().children[0] as THREE.Mesh;
+    const g = cutPiece(m.geometry, new THREE.Matrix4(), -Infinity, 0.5), pos = g.getAttribute('position');
+    let deep = 0, area = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const t = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]);
+      if (t.getArea() > 1e-9) { area += t.getArea(); deep = Math.max(deep, t.a.z, t.b.z, t.c.z); }
+    }
+    expect(area).toBeGreaterThan(5.9); // the leaf's own part of it, shut at the cut
+    expect(deep).toBeCloseTo(0.04, 5);
   });
   it('works in the frame of the wall, whatever its own', () => {
     const into = new THREE.Matrix4().makeTranslation(3, 0, 0), g = cutPiece(new THREE.BoxGeometry(2, 1, 1), into, -Infinity, 3.25);
