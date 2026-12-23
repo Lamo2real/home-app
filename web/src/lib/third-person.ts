@@ -307,7 +307,6 @@ function inPost(x: number, z: number, u: number, v: number, r: number, s: Span):
  */
 function upTo(b: Block, o: Vec3, d: Vec3, max: number): number {
   const dx = o[0] - b.c[0], dz = o[2] - b.c[1];
-  if (Math.hypot(dx, dz) > b.hw + b.hd + THIRD.margin * 2 + max) return max;
   const y1 = b.y1 + THIRD.over, x = dx * b.cos - dz * b.sin, y = o[1] - (b.y0 + y1) / 2, z = dx * b.sin + dz * b.cos;
   const u = d[0] * b.cos - d[2] * b.sin, v = d[0] * b.sin + d[2] * b.cos;
   const r = b.round ?? 0, hw = b.hw - r, hd = b.hd - r, hy = (y1 - b.y0) / 2;
@@ -324,8 +323,13 @@ function upTo(b: Block, o: Vec3, d: Vec3, max: number): number {
 
 /** How far from `o` along `d` the way is free, up to `max`, m. */
 function free(solid: readonly Block[], o: Vec3, d: Vec3, max: number): number {
+  const flat = Math.max(d[0] * d[0] + d[2] * d[2], 1e-9);
   let far = max;
-  for (const b of solid) far = upTo(b, o, d, far);
+  for (const b of solid) {
+    // Seen from above, does the line come anywhere near it? Most things it doesn't.
+    const x = b.c[0] - o[0], z = b.c[1] - o[2], t = clamp((x * d[0] + z * d[2]) / flat, 0, far), r = b.hw + b.hd + THIRD.margin;
+    if ((x - d[0] * t) ** 2 + (z - d[2] * t) ** 2 <= r * r) far = upTo(b, o, d, far);
+  }
   return far;
 }
 
@@ -334,6 +338,7 @@ export function backwards(yaw: number, pitch: number): Vec3 {
   const c = Math.cos(pitch);
   return [Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c];
 }
+
 /**
  * Reduce Motion: this long after your last move the camera rests too, s. Where it stands is good enough from this share of
  * the way back it could be, this near to its place beside you, m, and with this much of the lens still to go, degrees.
@@ -351,10 +356,15 @@ function boom(w: CameraWorld, o: Vec3, d: Vec3): number {
   return free(w.solid, o, d, far);
 }
 
-/** How far behind you the camera can be, looking past you `side` metres to the right: with nothing between it and you, nor on the dot's line. */
+/**
+ * How far behind you the camera can be, looking past you `side` metres to the right: with nothing between it and you, nor
+ * on the dot's line, nor between those two (each keeps `margin` free round it; a thin wall fits in between and hid you).
+ */
 export function armAt(w: CameraWorld, eye: Point, side: number, yaw: number, pitch: number): number {
-  const d = backwards(yaw, pitch), own = boom(w, beside(eye, yaw, 0), d);
-  return side ? Math.min(own, boom(w, beside(eye, yaw, side), d)) : own;
+  const d = backwards(yaw, pitch), n = Math.max(1, Math.ceil(Math.abs(side) / (2 * THIRD.margin)));
+  let far = boom(w, beside(eye, yaw, 0), d);
+  if (side) for (let i = 1; i <= n; i++) far = Math.min(far, boom(w, beside(eye, yaw, (side * i) / n), d));
+  return far;
 }
 
 /** How far to one side (1 right, -1 left) the way is free, up to `max`, m. */

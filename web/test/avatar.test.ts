@@ -62,6 +62,22 @@ describe('the figure', () => {
     expect(a.object.position.toArray()).toEqual([2.5, 0, -1.25]);
   });
 
+  it('its skin is on its bones the moment it moves: three.js leaves a frame out after one that drew the shadows', () => {
+    const a = settled({});
+    for (const over of [{ pos: [2.5, -1.25], heading: 1 }, { pos: [-3, 0.5], heading: -2, anim: 'walk', speed: 1.4, phase: 0.3 }] as const) {
+      a.setPose(pose({ ...over, pos: [...over.pos] }));
+      a.tick(1 / 60);
+      const { bones, boneInverses, boneMatrices } = meshes(a)[0]!.skeleton;
+      // What the graphics chip gets, against where the bones are.
+      a.object.updateMatrixWorld(true);
+      bones.forEach((b, i) => {
+        const want = b.matrixWorld.clone().multiply(boneInverses[i]!).elements;
+        want.forEach((v, k) => expect(boneMatrices[i * 16 + k]).toBeCloseTo(v, 5));
+      });
+      expect(new THREE.Vector3().setFromMatrixPosition(bones[0]!.matrixWorld).setY(0).distanceTo(new THREE.Vector3(over.pos[0], 0, over.pos[1]))).toBeLessThan(0.1);
+    }
+  });
+
   it('casts a shadow and takes one, all of it, and can be faded without a new shader', () => {
     const list = meshes(makeAvatar());
     expect(list.length).toBeGreaterThan(0);

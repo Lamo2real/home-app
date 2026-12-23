@@ -93,8 +93,9 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 - You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
   camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
-  bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A
-  door is open to it, a window is not. Over a thing behind you it goes 0.25 m higher still, or stays in front of it, so
+  bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
+  end of a thin wall: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A door is
+  open to it, a window is not. Over a thing behind you it goes 0.25 m higher still, or stays in front of it, so
   you see all of your back and not just your head over a lamp. While you walk the picture starts 0.05 m in front of the
   camera (0.1 m on Home), so it never cuts into a wall it stands beside.
 - It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a

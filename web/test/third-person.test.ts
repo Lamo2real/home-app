@@ -410,6 +410,16 @@ describe('the camera behind you', () => {
     expect(clearLine(world, me, cameraAt(r, RIGHT, -0.14))).toBe(true);
   });
 
+  it('a thin wall that ends behind you never stands between the camera and you, not even one that fits between its line and yours', () => {
+    // As thick as an inner wall, along the way you look, anywhere from your own line to past the dot's.
+    for (const x of [3.1, 3.15, 3.2, 3.25, 3.3, 3.4, 2.8]) for (const pitch of [THIRD.pitch, 0, 0.35]) for (const turn of [-0.1, 0, 0.1]) {
+      const by = twoRooms({ walls: [...twoRooms().walls, { a: [x, 3.5], b: [x, 5.9], thickness: 0.1 }] }), w = cameraWorld(by), g = walkWorld(by);
+      const r = settled([3, 3], UP + turn, pitch, DESKTOP, w, g);
+      expect(clearLine(w, [3, 3], cameraAt(r, UP + turn, pitch)), `wall at ${x}, looking ${pitch} up and ${turn} round`).toBe(true);
+      expect(r.arm).toBeGreaterThan(0.3);
+    }
+  });
+
   it('with your back to a wall you look with your own eyes, and your figure is not in the way', () => {
     const me: Point = [3, 6 - 0.1 - WALK.radius];
     const r = settled(me, UP);

@@ -260,6 +260,7 @@ const cloth = (color: string, roughness = 0.95) => new THREE.MeshStandardMateria
 class BuiltFigure implements Avatar {
   readonly object = new THREE.Group();
   private readonly bones: THREE.Bone[] = [];
+  private readonly skeleton: THREE.Skeleton;
   private pose: AvatarPose = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } };
   /** What is eased: how much it walks, runs and turns, and where the head looks. Each with its speed. */
   private readonly eased = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0] } as Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', [number, number]>;
@@ -287,7 +288,7 @@ class BuiltFigure implements Avatar {
       shoulder.rotation.order = 'ZXY';
       bone(bone(shoulder, [s * ELBOW[0], ELBOW[1], SHOULDER[2]]), [s * ELBOW[0], WRIST, SHOULDER[2]]);
     }
-    const skeleton = new THREE.Skeleton(this.bones);
+    const skeleton = this.skeleton = new THREE.Skeleton(this.bones);
 
     const both = (g: THREE.BufferGeometry, hold: (i: number, p: THREE.Vector3) => Hold): Skinned[] =>
       [mirrored(g), g].map((side, i) => ({ g: side, hold: (p) => hold(i, p) }));
@@ -377,6 +378,10 @@ class BuiltFigure implements Avatar {
       shoulder.rotation.set(a.swing, a.inward, a.out);
       elbow.rotation.x = a.elbow;
     });
+    // The skin follows here and now. three.js does it once a frame, but takes a frame after one that drew the shadows for
+    // the same one: without a new shadow pass the body would be drawn where it was a frame ago, after a cut far off.
+    this.object.updateMatrixWorld(true);
+    this.skeleton.update();
   }
 
   dispose() {
