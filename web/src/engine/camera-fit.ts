@@ -6,6 +6,8 @@ import * as THREE from 'three';
 
 /** The dollhouse camera's vertical field of view, degrees. Walking widens it to WALK.fov. */
 export const BASE_FOV = 32;
+/** The picture starts this far in front of the camera, m; walking has its own (lib/third-person.ts THIRD.near). */
+export const NEAR = 0.1;
 
 /** A camera spot and what it looks at. */
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };

@@ -639,8 +639,8 @@ title(30, 40, 'Notes', 'Walking seen from behind · the default');
 notes(30, 72, 392, [
   [0, 'Views A, B, C and F are in metres in the home, D and E in CSS px. The numbers are THIRD in lib/third-person.ts and WALK in lib/walk.ts.'],
   [1, 'The camera is AR behind your eyes, straight back from the way you look, and SH to one side, so the dot is never on your own head.'],
-  [2, 'It keeps MG from walls, ceiling, furniture and lamp shades, and none of them is ever between it and you. A door is open to it, a window is not.'],
-  [3, 'It tries 1, 0.6 and 0.3 of SH on both sides and takes the one with the most room, the right one when they are as good. It changes only for a real gain.'],
+  [2, 'It keeps MG from walls, ceiling, furniture and lamp shades; none is ever between it and you. Over a thing it goes OV higher still, to see all of your back. Doors are open to it, windows are not.'],
+  [3, 'It tries 1, 0.6 and 0.3 of SH on both sides and takes the one with the most room, the right one when they are as good. It changes only for a real gain. Walking, the room counts where you will be in AS.'],
   [4, 'Less than CL behind you: it comes in from the side too, down to your own eyes. Nearer than HD you are not drawn; you are again from SW.'],
   [5, 'The dot acts on what is ahead of you. Your figure is never in the way, and neither is anything between the camera and you.'],
   [6, 'The button says what it will show. Computer: under the top bar, with the help button under it. Phone: by the right thumb, across from the stick.'],
@@ -654,6 +654,8 @@ table(30, 402, 'What the body does', [
   ['TURN', 'turns on the spot', '> 0.6 rad/s · until 0.2'],
 ], [40, 110, 170]);
 
+const MG = 0.12; // kept from solids, m (THIRD.margin)
+
 // ---- A: side view
 {
   const k = 128, fx = 490, fy = 404, W = 530, CE = 2.5, pt = 0.14, R = 2.2 * k;
@@ -662,8 +664,8 @@ table(30, 402, 'What the body does', [
   hatch(fx - 9, Y(CE) - 9, W + 18, 9); hatch(fx - 9, fy, W + 18, 9); hatch(fx - 9, Y(CE), 9, CE * k); hatch(rx, Y(CE), 9, CE * k);
   rect(fx, Y(CE), W, CE * k, 0, 'obj');
   // how high and how low it may go, and the arc it swings on
-  line(fx, Y(CE - 0.2), ex - 50, Y(CE - 0.2), 'phantom'); line(fx, Y(0.7), ex - 50, Y(0.7), 'phantom');
-  const up = Math.asin((CE - 0.2 - 1.6) / 2.2), down = Math.asin((1.6 - 0.7) / 2.2);
+  line(fx, Y(CE - MG), ex - 50, Y(CE - MG), 'phantom'); line(fx, Y(0.7), ex - 50, Y(0.7), 'phantom');
+  const up = Math.asin((CE - MG - 1.6) / 2.2), down = Math.asin((1.6 - 0.7) / 2.2);
   el('path', { d: `M${ex - R * Math.cos(up)},${ey - R * Math.sin(up)} A${R},${R} 0 0,0 ${ex - R * Math.cos(down)},${ey + R * Math.sin(down)}`, class: 'env' });
   man(MAN.side, ex, fy, k);
   // eye level, and the way it looks
@@ -675,13 +677,13 @@ table(30, 402, 'What the body does', [
   for (const s of [-1, 1]) el('path', { d: `M${cx},${cy} L${on(104, s * half)}`, class: 'ext' });
   el('path', { d: `M${on(84, -half)} A84,84 0 0,1 ${on(84, half)}`, class: 'dim', 'marker-start': `url(#${AR})`, 'marker-end': `url(#${AR})` });
   txt(cx + 90, cy - 3, 'LN', 'dt');
-  circ(cx, cy, 0.2 * k, 'env'); cam(cx, cy, (pt * 180) / Math.PI);
+  circ(cx, cy, MG * k, 'env'); cam(cx, cy, (pt * 180) / Math.PI);
   dimL(cx, cy, ex, ey, 44, 'AR');
   el('path', { d: `M${ex - 176},${ey} A176,176 0 0,1 ${ex - 176 * Math.cos(pt)},${ey - 176 * Math.sin(pt)}`, class: 'dim' });
   txt(ex - 170, ey - 8, 'PT', 'dt');
   dimV(Y(CE), fy, fx - 28, fx - 9, fx - 9, 'CH');
   dimV(Y(0.7), fy, fx + 22, null, null, 'LW', { side: 'r' });
-  dimV(Y(CE), Y(CE - 0.2), fx + 22, null, null, 'MG', { side: 'r', dy: 12 });
+  dimV(Y(CE), Y(CE - MG), fx + 22, null, null, 'MG', { side: 'r', dy: 12 });
   dimV(ey, fy, rx + 28, rx + 9, rx + 9, 'EY', { side: 'r' });
   callout(cx - 13, cy + 22, cx + 14, cy + 82, 'MG ALL ROUND');
   callout(ex - R * Math.cos(down * 0.78), ey + R * Math.sin(down * 0.78), ex - R + 58, ey + 128, 'LOOK UP: IT GOES DOWN\nBEHIND YOU, TO LW');
@@ -697,9 +699,9 @@ table(30, 402, 'What the body does', [
   circ(ux, uy, 0.42 * k, 'ghost'); circ(ux, uy, 0.34 * k, 'phantom');
   above(ux, uy, k);
   line(cx, cy, cx, uy - 66, 'thin'); circ(cx, uy - 70, 4, 'objf'); txt(cx + 9, uy - 66, 'THE DOT', 'dt');
-  circ(cx, cy, 0.2 * k, 'env'); cam(cx, cy, -90); cam(ux - sh, cy, -90, 'slot');
+  circ(cx, cy, MG * k, 'env'); cam(cx, cy, -90); cam(ux - sh, cy, -90, 'slot');
   for (const s of [-1, 1]) for (const f of [1, 0.6, 0.3]) circ(ux + s * f * sh, cy, 2, '', { fill: '#000' });
-  dimV(uy, cy, cx + 58, ux + 0.42 * k, cx + 0.2 * k, 'AR · COS PT');
+  dimV(uy, cy, cx + 58, ux + 0.42 * k, cx + MG * k, 'AR · COS PT');
   dimH(ux, cx, cy + 46, cy + 30, cy + 22, 'SH', { below: true });
   callout(ux - 0.34 * k * 0.77, uy + 0.34 * k * 0.64, ux - 62, uy + 66, 'HD', 'l');
   callout(ux - 0.42 * k * 0.77, uy - 0.42 * k * 0.64, ux - 62, uy - 52, 'SW', 'l');
@@ -718,19 +720,19 @@ table(30, 402, 'What the body does', [
     txt(x0 + w / 2, y0 + h + 15, label, 'sl', { 'text-anchor': 'middle' });
   };
   const you = (x, y, cls) => above(x, y, k, cls);
-  const sees = (ux, uy, side, back) => { const x = ux + side * k, y = uy + back * k; line(x, y, x, y0 + 4, 'thin'); circ(x, y, 0.2 * k, 'env'); cam(x, y, -90, 'hug', 0.5); };
+  const sees = (ux, uy, side, back) => { const x = ux + side * k, y = uy + back * k; line(x, y, x, y0 + 4, 'thin'); circ(x, y, MG * k, 'env'); cam(x, y, -90, 'hug', 0.32); };
   cell(0, 'WALL BESIDE YOU: OTHER SHOULDER', (ux, uy) => {
     hatch(ux + 0.24 * k, y0 + 1, 0.12 * k, h - 2); you(ux, uy); sees(ux, uy, -0.379, 2.178);
     dimH(ux - 0.379 * k, ux, uy + 1.2 * k, null, null, 'SH', { dx: -20 });
   });
-  cell(1, 'IN A DOORWAY: BEHIND YOUR HEAD', (ux, uy, x0) => {
+  cell(1, 'IN A DOORWAY: LESS TO THE SIDE', (ux, uy, x0) => {
     const wy = uy + 0.49 * k, dw = 0.45 * k;
     hatch(x0 + 1, wy, ux - dw - x0 - 1, 0.12 * k); hatch(ux + dw, wy, x0 + w - 1 - ux - dw, 0.12 * k);
-    you(ux, uy); sees(ux, uy, 0.114, 2.178);
+    you(ux, uy); sees(ux, uy, 0.228, 2.178);
   });
   cell(2, 'WALL 1.2 BEHIND: IT COMES NEARER', (ux, uy, x0) => {
-    hatch(x0 + 1, uy + 1.2 * k, w - 2, 0.12 * k); you(ux, uy); sees(ux, uy, 0.379, 1.0);
-    dimV(uy + 1.0 * k, uy + 1.2 * k, ux + 62, ux + 0.379 * k + 12, null, 'MG', { side: 'r' });
+    hatch(x0 + 1, uy + 1.2 * k, w - 2, 0.12 * k); you(ux, uy); sees(ux, uy, 0.379, 1.2 - MG);
+    dimV(uy + (1.2 - MG) * k, uy + 1.2 * k, ux + 62, ux + 0.379 * k + 12, null, 'MG', { side: 'r' });
   });
   cell(3, 'BACK TO A WALL: YOUR OWN EYES', (ux, uy, x0) => {
     hatch(x0 + 1, uy + 0.24 * k, w - 2, 0.12 * k); you(ux, uy, 'slot');
@@ -834,7 +836,8 @@ table(30, 402, 'What the body does', [
     ['PT', 'looks down at first', '8° (0.14 rad)'],
     ['LN', 'lens, up and down', '52° wide · 70° tall'],
     ['OU', 'lens opens to 70°', 'arm under 1.2'],
-    ['MG', 'kept from solids', '0.2'],
+    ['MG', 'kept from solids', '0.12'],
+    ['OV', 'more, over things', '0.25'],
     ['LW', 'lowest', '0.7'],
     ['CL', 'in from the side too', 'arm under 0.7'],
     ['HD', 'figure not drawn', 'arm under 0.34'],
@@ -859,6 +862,7 @@ table(30, 402, 'What the body does', [
     ['KF', 'after you · 16 /s', '0.3 s'],
     ['KZ', 'lens · 9 /s', '0.5 s'],
     ['AH', 'looks ahead', '0.12 and 0.24 s'],
+    ['AS', 'the same, to the side', 'up to 0.4 s'],
     ['TF', 'figure comes, goes', '0.14 s · grain by grain'],
   ], w);
   y = table(x, y, 'Button (px)', [

@@ -61,9 +61,9 @@ function touches(b: Block, p: Vec3, gap = 0): boolean {
   const flat = Math.hypot(Math.max(x, 0), Math.max(z, 0)) + Math.min(Math.max(x, z), 0) - r;
   return Math.max(flat, b.y0 - p[1], p[1] - b.y1) < gap;
 }
-/** Nothing solid stands on the line from your eyes to the camera (looked at every centimetre). */
-function clearLine(w: CameraWorld, me: Point, cam: Vec3): boolean {
-  const eye: Vec3 = [me[0], WALK.eye, me[1]];
+/** Nothing solid stands on the line from your eyes (or from `at`, m above the floor) to the camera (looked at every centimetre). */
+function clearLine(w: CameraWorld, me: Point, cam: Vec3, at: number = WALK.eye): boolean {
+  const eye: Vec3 = [me[0], at, me[1]];
   const n = Math.ceil(Math.hypot(cam[0] - eye[0], cam[1] - eye[1], cam[2] - eye[2]) / 0.01);
   for (let i = 0; i <= n; i++) {
     const p = eye.map((v, k) => v + ((cam[k]! - v) * i) / (n || 1)) as Vec3;
@@ -378,8 +378,8 @@ describe('the camera behind you', () => {
   it('with your back to a wall you look with your own eyes, and your figure is not in the way', () => {
     const me: Point = [3, 6 - 0.1 - WALK.radius];
     const r = settled(me, UP);
-    expect(r.arm).toBeLessThan(0.03);
-    expect(Math.abs(r.side)).toBeLessThan(0.02);
+    expect(r.arm).toBeCloseTo(WALK.radius - THIRD.margin, 3); // as far back as the wall lets it: a hand's width
+    expect(Math.abs(r.side)).toBeLessThan(0.06);
     expect(r.seen).toBe(false);
     expect(settled([3, 4.5], UP).seen).toBe(true);
   });
@@ -416,12 +416,16 @@ describe('the camera behind you', () => {
         for (let k = 0; k < 12; k++) {
           const yaw = (k / 12) * Math.PI * 2 + 0.1;
           for (const pitch of [-1.3, -0.5, -0.14, 0.4, 1.3]) {
-            const r = settled([x, z], yaw, pitch, k % 2 ? PHONE : DESKTOP, w, g);
+            const aspect = [DESKTOP, PHONE, 21 / 9][k % 3]!;
+            const r = settled([x, z], yaw, pitch, aspect, w, g);
             const cam = cameraAt(r, yaw, pitch);
             const where = `at ${x.toFixed(2)}, ${z.toFixed(2)} yaw ${yaw.toFixed(2)} pitch ${pitch}`;
-            // Where you already stand nearer to a wall than the margin (a picture on it), no nearer than that.
-            expect(w.solid.some((b) => touches(b, cam, 0.12)), where).toBe(false);
-            expect(cam[1], where).toBeLessThan(2.5 - 0.15);
+            // Where you already stand nearer to something than the margin (a lamp), hardly nearer than that.
+            expect(w.solid.some((b) => touches(b, cam, THIRD.margin - 0.016)), where).toBe(false);
+            // The picture's own corners are nearer to things than the camera is: they never cut into one.
+            const up = Math.tan((r.lens * Math.PI) / 360), corner = THIRD.near * Math.hypot(1, up, up * aspect);
+            expect(w.solid.some((b) => touches(b, cam, corner)), where).toBe(false);
+            expect(cam[1], where).toBeLessThan(w.top - THIRD.margin + 1e-6);
             expect(cam[1], where).toBeGreaterThan(THIRD.low - 1e-6);
             expect(clearLine(w, [x, z], cam), where).toBe(true);
             if (pitch === -0.14 && r.arm > 1) full++;
@@ -492,6 +496,20 @@ describe('the camera behind you', () => {
       expect(least).toBeLessThan(1.05); // it had to come in, more than a metre
       expect(Math.max(...steps)).toBeLessThan(most);
     }
+  });
+
+  it('looks over a thing behind you at all of your back, not just at your head, and a low one is not in its way', () => {
+    const behind = (h: number, far: number): CameraWorld => ({ solid: [{ c: [0, far + 0.2], hw: 1, hd: 0.2, cos: 1, sin: 0, y0: 0, y1: h }], top: Infinity });
+    const empty = walkWorld(twoRooms({ walls: [] }));
+    let over = 0;
+    for (let h = 0.5; h < 2; h += 0.1) for (let far = 0.45; far < 2; far += 0.1) {
+      const w = behind(h, far), r = settled([0, 0], UP, THIRD.pitch, DESKTOP, w, empty), cam = cameraAt(r, UP, THIRD.pitch);
+      const where = `${h.toFixed(1)} m high, ${far.toFixed(2)} m behind you`;
+      for (const at of [1.2, 1.4, WALK.eye]) for (const side of [-0.2, 0, 0.2]) expect(clearLine(w, [side, 0], cam, at), where).toBe(true);
+      if (r.arm === THIRD.arm) over++;
+      if (h < 1.2) expect(r.arm, where).toBe(THIRD.arm);
+    }
+    expect(over).toBeGreaterThan(100); // it does look over things
   });
 
   it('passes a corner and a round lamp by their true distance: not held up by the square round them', () => {

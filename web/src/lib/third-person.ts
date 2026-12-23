@@ -33,8 +33,11 @@ export const THIRD = {
   arm: 2.2,
   /** How far beside you it looks past, m: less on a tall, narrow screen. */
   shoulder: [0.25, 0.4],
-  /** Nothing solid comes nearer to the camera than this, m: further than the corner of what it cuts off, nearer than WALK.radius. */
-  margin: 0.2,
+  /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
+  margin: 0.12,
+  near: 0.05,
+  /** Over a thing behind you it goes this much higher still, m: high enough to see all of your back over it, not just your head. */
+  over: 0.25,
   /** The camera never goes lower than this, m (looking up at a lamp it goes down behind you). */
   low: 0.7,
   /** With less room than this behind you it also comes in from the side, m, down to your own eyes. */
@@ -289,14 +292,15 @@ function inPost(x: number, z: number, u: number, v: number, r: number, s: Span):
 /**
  * How far from `o` along `d` it comes nearer to a block than the margin, up to `max`: `max` when it never does, or starts
  * inside. The distance is the true one, round the corners: past a door post there is more room than past the square round it.
+ * Only upwards it counts as THIRD.over taller than it is.
  * Where `o` itself is nearer already, the line may come GRAZE nearer still, so passing a corner does not hold it up.
  */
 function upTo(b: Block, o: Vec3, d: Vec3, max: number): number {
   const dx = o[0] - b.c[0], dz = o[2] - b.c[1];
   if (Math.hypot(dx, dz) > b.hw + b.hd + THIRD.margin * 2 + max) return max;
-  const x = dx * b.cos - dz * b.sin, y = o[1] - (b.y0 + b.y1) / 2, z = dx * b.sin + dz * b.cos;
+  const y1 = b.y1 + THIRD.over, x = dx * b.cos - dz * b.sin, y = o[1] - (b.y0 + y1) / 2, z = dx * b.sin + dz * b.cos;
   const u = d[0] * b.cos - d[2] * b.sin, v = d[0] * b.sin + d[2] * b.cos;
-  const r = b.round ?? 0, hw = b.hw - r, hd = b.hd - r, hy = (b.y1 - b.y0) / 2;
+  const r = b.round ?? 0, hw = b.hw - r, hd = b.hd - r, hy = (y1 - b.y0) / 2;
   const qx = Math.abs(x) - hw, qz = Math.abs(z) - hd;
   const out = Math.max(Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r, Math.abs(y) - hy);
   if (out <= 0) return max;

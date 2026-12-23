@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { sameSide, type WalkCamera } from '../lib/third-person';
+import { sameSide, THIRD, type WalkCamera } from '../lib/third-person';
 import { clampPitch, edgeLook, keysInput, lockedLook, walkRoomAt, startSpot, walkWorld, WALK, WALK_KEYS, pushOut, type WalkInput, type WalkWorld } from '../lib/walk';
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
@@ -28,7 +28,7 @@ import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
 import { flightEase, flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
@@ -305,7 +305,7 @@ export async function createHouse(
   el.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, NEAR, 200);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -1029,6 +1029,12 @@ export async function createHouse(
     camera.updateProjectionMatrix();
   }
 
+  /** How far in front of the camera the picture starts, m: nearer while walking, so it can stand close to a wall. */
+  function setNear(m: number) {
+    camera.near = m;
+    camera.updateProjectionMatrix();
+  }
+
   function finishGlide() {
     const g = poseTween;
     if (!g) return;
@@ -1080,6 +1086,7 @@ export async function createHouse(
     const back = walkState?.back ?? roomId;
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
+    setNear(THIRD.near);
     fullWalls();
     updateGrid();
     windowViews.setShown(true);
@@ -1101,6 +1108,7 @@ export async function createHouse(
     if (!ws) return;
     walkState = null;
     walkRig.leave();
+    setNear(NEAR);
     updateGrid();
     lockPress = null;
     freeMouse();

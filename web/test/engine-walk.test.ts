@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, TimeOfDay } from '../../shared/contract';
+import { NEAR } from '../src/engine/camera-fit';
 import demo from '../src/engine/demo-layout.json';
 import { inSun, THIRD, type Vec3, type WalkCamera } from '../src/lib/third-person';
 import { isFree, WALK, walkWorld } from '../src/lib/walk';
@@ -425,6 +426,22 @@ describe('Reduce Motion', () => {
 });
 
 describe('in and out', () => {
+  it('walking, the picture starts nearer to the camera (it stands close to walls); before and after as on Home', async () => {
+    const { h } = await house();
+    /** How far in front of the camera the picture starts, as the graphics chip gets it. */
+    const starts = () => { const e = camera().projectionMatrix.elements; return e[14]! / (e[10]! - 1); };
+    settle();
+    const home = starts();
+    expect(home).toBeCloseTo(NEAR, 4);
+    h.walk('living');
+    await dressed();
+    settle();
+    expect(starts()).toBeCloseTo(THIRD.near, 4);
+    h.leaveWalk();
+    settle();
+    expect(starts()).toBe(home);
+  });
+
   it('leaving takes the figure away with the camera on its way back, and nothing more is drawn', async () => {
     const { h } = await walking([-3, -0.1], EAST);
     h.leaveWalk();
