@@ -7,15 +7,15 @@ import type { Place, PlaceData, PlaceResponse, PlaceSpec, PlaceUploads } from '.
 import { hasCode, networkError, ProviderError, type Provider } from '../providers/types';
 import type { ApiCaller } from './layoutImport';
 import type { PlaceParcel } from './place-file';
-import { API_TIMEOUT_MS, isTimeout, timed } from './timeout';
+import { API_TIMEOUT_MS, isTimeout, timed, TIMEOUT_TEXT } from './timeout';
 
 /** `house` and `street` are as the owner gave them: check them before use. `files`: the names `picture` knows. */
 export type PlacePack = { id: string; savedAt: string; bytes: number; house: PlaceSpec | null; street: PlaceSpec | null; files: string[] };
 /** 'off': this person has no place to keep (the demo, or a home that is somebody else's). 'failed': it could not be asked for. */
 export type PlaceStatus = 'off' | 'loading' | 'ready' | 'failed';
 export type PlaceState = { place: PlacePack | null; placeStatus: PlaceStatus };
-/** Where sending a pack is: a number of files sent, or the API looking at them. */
-export type PlaceStep = { sent: number; of: number } | 'checking';
+/** Where sending a pack is: the files sent and how much of it all that is (0..1), or the API looking at them. */
+export type PlaceStep = { sent: number; of: number; part: number } | 'checking';
 
 /** One file to or from S3: 10 MB on a slow line. */
 const FILE_TIMEOUT_MS = 5 * 60_000;
@@ -88,10 +88,14 @@ export class PlaceKeeper {
       { url: up.dataUrl, type: 'application/json', bytes: parcel.json },
       ...parcel.pictures.map((p, i) => ({ url: up.files[i]!.url, type: typeOf(p.name), bytes: p.bytes })),
     ];
+    const size = todo.reduce((sum, f) => sum + f.bytes.length, 0);
+    let before = 0;
     for (const [sent, file] of todo.entries()) {
       signal.throwIfAborted();
-      onStep({ sent, of: todo.length });
-      await send(file, signal);
+      const tell = (bytes: number) => onStep({ sent, of: todo.length, part: (before + bytes) / size });
+      tell(0);
+      await send(file, signal, tell);
+      before += file.bytes.length;
     }
     signal.throwIfAborted();
     onStep('checking');
@@ -127,7 +131,7 @@ export class PlaceKeeper {
    */
   picture(name: string): Promise<string | null> {
     const id = this.pack?.id;
-    if (!id || !this.pack!.files.includes(name)) return Promise.resolve(null);
+    if (!id) return Promise.resolve(null);
     const have = this.urls.get(name);
     if (have) return have;
     const url = this.open(id, name).catch(() => null).then((u) => {
@@ -159,11 +163,14 @@ export class PlaceKeeper {
     return this.links.place;
   }
 
-  /** Signing out: nothing of the place stays in the app or on this device. */
+  /**
+   * Signing out: nothing of the place stays in the app or on this device. A disk that is slow to answer doesn't hold up
+   * the sign-out: the next start, signed out, clears the copy again.
+   */
   async forget(): Promise<void> {
     this.turn++;
     this.put(null, this.start.placeStatus);
-    await forgetKept();
+    await Promise.race([forgetKept(), new Promise((r) => { setTimeout(r, AGAIN_MS); })]);
   }
 
   private put(pack: PlacePack | null, placeStatus: PlaceStatus) {
@@ -187,12 +194,24 @@ const packOf = ({ id, savedAt, bytes }: Pick<Place, 'id' | 'savedAt' | 'bytes'>,
 
 // ---------- S3 ----------
 
-/** Sent as bytes, not a Blob: the size is part of the link, and every browser sends bytes as they are. */
-async function send(f: { url: string; type: string; bytes: Uint8Array }, stop: AbortSignal): Promise<void> {
-  const res = await timed(FILE_TIMEOUT_MS, (limit) => fetch(f.url, {
-    method: 'PUT', headers: { 'Content-Type': f.type }, body: f.bytes as BodyInit, signal: either(limit, stop),
-  }).catch(() => { throw networkError(); }));
-  if (!res.ok) throw new ProviderError('upload_failed', 'A file did not arrive. Try again.', res.status);
+/**
+ * Sent as bytes, not a Blob: the size is part of the link, and every browser sends bytes as they are. The old kind of
+ * request, because `fetch` can't say how far it is.
+ */
+function send(f: { url: string; type: string; bytes: Uint8Array }, stop: AbortSignal, onBytes: (n: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', f.url);
+    x.setRequestHeader('Content-Type', f.type);
+    x.timeout = FILE_TIMEOUT_MS;
+    x.upload.onprogress = (e) => onBytes(e.loaded);
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new ProviderError('upload_failed', 'A file did not arrive. Try again.', x.status)));
+    x.onerror = () => reject(networkError());
+    x.ontimeout = () => reject(new ProviderError('timeout', TIMEOUT_TEXT));
+    x.onabort = () => reject(stop.reason);
+    stop.addEventListener('abort', () => x.abort(), { once: true });
+    x.send(f.bytes as XMLHttpRequestBodyInit);
+  });
 }
 
 function download(url: string): Promise<Uint8Array> {
@@ -208,14 +227,11 @@ function download(url: string): Promise<Uint8Array> {
 const DB = 'lumen-place', STORE = 'files', PACK = 'pack';
 /** Bytes, not Blobs: some browsers lose a kept Blob. */
 type Kept = Pick<Place, 'id' | 'savedAt' | 'bytes'> & { who: string; json: Uint8Array };
-/** A browser whose disk doesn't answer must not hold up the sign-out or the download. */
-const DEVICE_MS = 2000;
 
 /** One go at the copy. Null when there is nothing, or when the browser keeps nothing (private mode, full, turned off). */
 function device<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T | null> {
   return new Promise((resolve) => {
     const nothing = () => resolve(null);
-    setTimeout(nothing, DEVICE_MS);
     try {
       const open = indexedDB.open(DB, 1);
       open.onupgradeneeded = () => { open.result.createObjectStore(STORE); };

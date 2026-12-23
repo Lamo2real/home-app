@@ -24,7 +24,7 @@ SAM = {"sub": "aaaaaaaa-0000-4000-8000-000000000000"}
 KIM = {"sub": "aaaaaaaa-0000-4000-8000-000000000001"}
 HOUSEHOLD = {"sub": "dddddddd-0000-4000-8000-000000000000", "cognito:groups": "[household]"}
 HOUSE = {"floors": 5, "windows": [{"at": [1.25, 2.5], "lit": True}], "paint": "#c9a26b"}
-STREET = {"trees": [[3, 4, 9.5], [8, 1, 7]], "note": "Two lime trees"}
+STREET = {"trees": [[3, 4, 9.5], [8, 1, 7]], "note": "Two made-up trees"}
 
 
 @pytest.fixture(autouse=True)

@@ -13,12 +13,12 @@ import { COARSE_QUERY, useMediaQuery } from '../media';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 
-/** "Lumen has your house, your street and 12 pictures (31 MB). Added on 23/12/2026." */
+/** "Lumen has your house, your street and 12 pictures (31 MB). Added on 23 December 2026." */
 export function placeText(p: PlacePack): string {
-  const n = p.files.length;
+  const n = p.files.length, size = Math.round(p.bytes / 1024 / 1024);
   const has = [p.house && 'your house', p.street && 'your street', n > 0 && `${n} ${n === 1 ? 'picture' : 'pictures'}`].filter(Boolean);
-  const size = Math.max(1, Math.round(p.bytes / 1024 / 1024));
-  return `Lumen has ${has.join(', ').replace(/, ([^,]*)$/, ' and $1')} (${size} MB). Added on ${new Date(p.savedAt).toLocaleDateString()}.`;
+  const added = new Date(p.savedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  return `Lumen has ${has.join(', ').replace(/, ([^,]*)$/, ' and $1')}${size ? ` (${size} MB)` : ''}. Added on ${added}.`;
 }
 
 /** "Lumen left out notes.txt, old.png and 3 more: it doesn’t need them." Nothing left out: null. */
@@ -41,6 +41,7 @@ export function PlaceFile() {
   const [done, setDone] = useState<'removed' | { left: string | null } | null>(null);
   const [asking, setAsking] = useState<{ busy: boolean; error: string | null } | null>(null);
   const stop = useRef<AbortController | null>(null);
+  const zip = useRef<HTMLInputElement>(null), folder = useRef<HTMLInputElement>(null);
 
   // Asked again here: another device may have changed it, and with no lights connected nothing asked before.
   useEffect(() => {
@@ -76,6 +77,7 @@ export function PlaceFile() {
 
   if (status === 'off' && !demo) return null; // somebody else's home: theirs to add
   const sending = work !== null && typeof work === 'object';
+  const part = sending ? work.part : work === 'checking' ? 1 : 0; // no sliding bar: nothing loops (docs/MOTION.md)
 
   return (
     <section className="panel set-card bset" aria-labelledby={`${id}-h`} data-testid="place-file">
@@ -89,9 +91,9 @@ export function PlaceFile() {
         {work ? (
           <div className="set-actions" style={{ alignItems: 'center' }}>
             <div style={{ flex: '1 1 220px' }}>
-              <div className="imp-progress-bar" role="progressbar" aria-labelledby={`${id}-step`}
-                {...(sending ? { 'aria-valuemin': 0, 'aria-valuemax': work.of, 'aria-valuenow': work.sent } : {})}>
-                <span style={sending ? { width: `${(100 * work.sent) / work.of}%`, animation: 'none', opacity: 1 } : undefined} />
+              <div className="imp-progress-bar" style={{ width: 'auto' }} role="progressbar" aria-labelledby={`${id}-step`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * part)}>
+                <span style={{ width: `${100 * part}%`, animation: 'none', opacity: 1 }} />
               </div>
               <p className="set-help" role="status" id={`${id}-step`}>
                 {work === 'reading' ? 'Looking at your file…' : work === 'checking' ? 'Checking it…' : `Sending ${work.sent + 1} of ${work.of}. Keep this page open.`}
@@ -101,18 +103,16 @@ export function PlaceFile() {
           </div>
         ) : (
           <div className="set-actions">
-            <label className="btn primary imp-file">
+            <button className="btn primary" onClick={() => zip.current?.click()}>
               <FileArchive size={16} aria-hidden="true" /> {place ? 'Add a new place file' : 'Add my place file'}
-              <input type="file" accept=".zip,application/zip" className="sr-only"
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) void add(() => readPlaceZip(f)); }} />
-            </label>
-            {folders && (
-              <label className="btn imp-file">
-                <FolderOpen size={16} aria-hidden="true" /> Pick a folder
-                <input type="file" webkitdirectory="" className="sr-only"
-                  onChange={(e) => { const all = [...e.target.files ?? []]; if (all.length) void add(() => readPlaceFolder(all)); }} />
-              </label>
-            )}
+            </button>
+            <input ref={zip} type="file" hidden accept=".zip,application/zip"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void add(() => readPlaceZip(f)); }} />
+            {folders && (<>
+              <button className="btn" onClick={() => folder.current?.click()}><FolderOpen size={16} aria-hidden="true" /> Pick a folder</button>
+              <input ref={folder} type="file" hidden webkitdirectory=""
+                onChange={(e) => { const all = [...e.target.files ?? []]; if (all.length) void add(() => readPlaceFolder(all)); }} />
+            </>)}
             {place && <button className="btn ghost danger" onClick={() => setAsking({ busy: false, error: null })}><Trash2 size={16} aria-hidden="true" /> Remove…</button>}
           </div>
         )}

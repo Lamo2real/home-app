@@ -56,13 +56,32 @@ class Cloud extends FakeHue {
     return this.out() as T;
   }
 
-  fetch = async (url: string, init?: RequestInit) => {
-    this.asked.push(`${init?.method ?? 'GET'} ${url} ${(init?.headers as Record<string, string> | undefined)?.['Content-Type'] ?? ''}`.trim());
-    if (init?.signal?.aborted) throw new DOMException('Stopped.', 'AbortError');
+  fetch = async (url: string) => {
+    this.asked.push(`GET ${url}`);
     if (this.lost) { this.lost--; throw new TypeError('Failed to fetch'); }
-    if (init?.method === 'PUT') { this.bucket.set(url, init.body as Uint8Array); return new Response(); }
     const file = this.bucket.get(url);
     return file ? new Response(file as BodyInit) : new Response(null, { status: 403 });
+  };
+
+  /** What sends a file: half of it is on its way, then all of it. */
+  sender = (cloud: Cloud) => class {
+    status = 0;
+    upload: { onprogress?: (e: { loaded: number }) => void } = {};
+    onload = () => {}; onerror = () => {}; onabort = () => {};
+    private put = ''; private type = ''; private stopped = false;
+    open(method: string, url: string) { this.put = `${method} ${url}`; }
+    setRequestHeader(_: string, value: string) { this.type = value; }
+    abort() { this.stopped = true; this.onabort(); }
+    async send(body: Uint8Array) {
+      cloud.asked.push(`${this.put} ${this.type}`);
+      await flush();
+      this.upload.onprogress?.({ loaded: body.length / 2 });
+      if (this.stopped) return;
+      if (cloud.lost) { cloud.lost--; this.onerror(); return; }
+      cloud.bucket.set(this.put.slice(4), body);
+      this.status = 200;
+      this.onload();
+    }
   };
 }
 
@@ -79,6 +98,7 @@ beforeEach(() => {
   cloud = new Cloud();
   made = []; gone = [];
   vi.stubGlobal('fetch', cloud.fetch);
+  vi.stubGlobal('XMLHttpRequest', cloud.sender(cloud));
   URL.createObjectURL = (b) => { made.push((b as Blob).type); return `blob:${made.length}`; };
   URL.revokeObjectURL = (u) => { gone.push(u); };
 });
@@ -139,13 +159,17 @@ describe('adding a place', () => {
     cloud.seed({ v: 1, house: { old: true }, files: [] });
     const s = await booted();
     cloud.asked = [];
-    const steps: PlaceStep[] = [];
-    await s.addPlace(parcel(['a.jpg', 'b.WEBP']), (x) => steps.push(x), going());
+    const steps: PlaceStep[] = [], p = parcel(['a.jpg', 'b.WEBP']);
+    await s.addPlace(p, (x) => steps.push(x), going());
     expect(cloud.asked).toEqual([
       'POST /place/uploads', 'PUT https://s3.test/up/data.json application/json', 'PUT https://s3.test/up/a.jpg image/jpeg',
       'PUT https://s3.test/up/b.WEBP image/webp', 'PUT /place',
     ]);
-    expect(steps).toEqual([{ sent: 0, of: 3 }, { sent: 1, of: 3 }, { sent: 2, of: 3 }, 'checking']);
+    const one = p.json.length, two = one + p.pictures[0]!.bytes.length, all = two + p.pictures[1]!.bytes.length;
+    expect(steps).toEqual([
+      { sent: 0, of: 3, part: 0 }, { sent: 0, of: 3, part: one / 2 / all }, { sent: 1, of: 3, part: one / all }, { sent: 1, of: 3, part: (one + two) / 2 / all },
+      { sent: 2, of: 3, part: two / all }, { sent: 2, of: 3, part: (two + all) / 2 / all }, 'checking',
+    ]);
     expect(s.get()).toMatchObject({ placeStatus: 'ready', place: { id: 'l_2', house: HOUSE, files: ['a.jpg', 'b.WEBP'] } });
   });
 
@@ -157,6 +181,7 @@ describe('adding a place', () => {
     await vi.advanceTimersByTimeAsync(5000);
     await added;
     expect(s.get().place?.house).toEqual(HOUSE);
+    vi.useRealTimers();
     cloud.instead = [() => null, no('place_picture', 400, 'Lumen can’t use the picture a.jpg.')];
     cloud.asked = [];
     await expect(s.addPlace(parcel(['a.jpg']), () => {}, going())).rejects.toThrow('a.jpg');
