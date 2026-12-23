@@ -137,6 +137,18 @@ describe('the place pack', () => {
     expect(s.get()).toMatchObject({ status: 'ready', message: null, place: null, placeStatus });
   });
 
+  it.each([
+    ['shares the home: nothing is asked', false, true, 'off', 0],
+    ['owns the first home', true, true, 'ready', 1],
+    ['has their own home', false, false, 'ready', 1],
+  ])('somebody who %s', async (_, owner, exempt, placeStatus, asks) => {
+    const me = await cloud.me();
+    cloud.me = async () => ({ ...me, user: { ...me.user, owner }, consent: { subscribed: true, exempt, version: null, at: null, how: null } });
+    const s = await booted();
+    expect(s.get()).toMatchObject({ status: 'ready', place: null, placeStatus });
+    expect(cloud.asked).toHaveLength(asks);
+  });
+
   it('a file that can’t be fetched is no reason to forget the place', async () => {
     const id = cloud.seed({ v: 1, house: HOUSE, files: [] });
     cloud.bucket.delete(`https://s3.test/${id}/data.json`);

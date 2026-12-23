@@ -479,7 +479,7 @@ export class Store {
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     const chosen = readSkyPref();
-    this.places = new PlaceKeeper(provider, () => (this.state.status === 'signed_out' ? null : this.state.me?.user.sub ?? null), (s) => this.set(s));
+    this.places = new PlaceKeeper(provider, () => (this.state.status === 'signed_out' ? null : this.state.me), (s) => this.set(s));
     this.state = {
       status: opts.status ?? 'booting',
       mode: provider.kind,
