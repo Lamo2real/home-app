@@ -3,7 +3,7 @@
  * look like. It is asked for once the home shows, kept on this device for next time, and forgotten on sign-out or when
  * somebody else signs in. Nothing waits for it, and without it everything looks as before.
  */
-import type { Place, PlaceData, PlaceResponse, PlaceSpec, PlaceUploads } from '../../../shared/contract';
+import type { MeResponse, Place, PlaceData, PlaceResponse, PlaceSpec, PlaceUploads } from '../../../shared/contract';
 import { hasCode, networkError, ProviderError, type Provider } from '../providers/types';
 import type { ApiCaller } from './layoutImport';
 import type { PlaceParcel } from './place-file';
@@ -29,6 +29,12 @@ const callerOf = (p: Provider): ApiCaller | null =>
 /** Stopped by either one. A browser that can't join two signals lets the request that is running finish. */
 const either = (limit: AbortSignal, stop?: AbortSignal) => (stop && AbortSignal.any?.([limit, stop])) || limit;
 
+/**
+ * Somebody who shares the first home (`household`): the API would refuse them, so it isn't asked. Only they and the owner
+ * are `exempt` from the emails; an API that doesn't say so is asked, and its answer counts.
+ */
+const isGuest = (me: MeResponse | null) => me?.consent?.exempt === true && me.user.owner === false;
+
 export class PlaceKeeper {
   private pack: PlacePack | null = null;
   /** Goes up when an answer still on its way must not land any more. */
@@ -37,19 +43,22 @@ export class PlaceKeeper {
   private urls = new Map<string, Promise<string | null>>();
   private api: ApiCaller | null;
 
-  /** `who`: the person signed in now, or null. `show`: puts it in the app's state. */
-  constructor(provider: Provider, private who: () => string | null, private show: (s: Partial<PlaceState>) => void) {
+  /** `me`: the person signed in now, or null. `show`: puts it in the app's state. */
+  constructor(provider: Provider, private me: () => MeResponse | null, private show: (s: Partial<PlaceState>) => void) {
     this.api = callerOf(provider);
   }
 
   /** Where it stands before anything is asked. */
   get start(): PlaceState { return { place: null, placeStatus: this.api ? 'loading' : 'off' }; }
 
+  private who() { return this.me()?.user.sub ?? null; }
+
   /** This device's copy at once, then what the API has now. */
   async load(): Promise<void> {
     const who = this.who();
     if (!this.api || !who) return;
     const turn = ++this.turn;
+    if (isGuest(this.me())) { this.put(null, 'off'); await forgetKept(); return; }
     const late = () => turn !== this.turn || who !== this.who();
     if (!this.pack) {
       const kept = await readKept(who);

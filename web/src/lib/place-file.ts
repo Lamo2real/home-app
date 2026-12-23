@@ -26,7 +26,7 @@ const megabytes = (n: number) => `${n / 1024 / 1024} MB`;
 /** A file's name as it is shown: some are longer than the screen. */
 const shown = (name: string) => `“${name.length > 40 ? `${name.slice(0, 40)}…` : name}”`;
 
-/** Draws a photo again the way up it was taken. Given by a test, because only a browser can draw. */
+/** Draws a photo again: the way up it was taken, in everyday colours. Given by a test, because only a browser can draw. */
 type Upright = (photo: Uint8Array) => Promise<Uint8Array>;
 const upright: Upright = async (photo) =>
   blobBytes((await reencodeImage(new Blob([photo as BlobPart], { type: 'image/jpeg' }), undefined, MAX.pictureSide)).blob);
@@ -109,9 +109,10 @@ async function parcel(entries: readonly Entry[], turn: Upright): Promise<PlacePa
     if (!picture || picture.kind !== (/webp$/i.test(e.path) ? 'webp' : 'jpeg')) throw bad(`Lumen can’t open the picture ${shown(e.path)}. Save it again as a JPEG or WebP picture.`);
     const [w, h] = picture.size;
     if (Math.max(w, h) > MAX.pictureSide || w * h > MAX.picturePixels) throw bad(`The picture ${shown(e.path)} has too many dots (${w} × ${h}). Make it smaller.`);
-    if (picture.turned) {
+    if (picture.turned || picture.deep) {
+      const { turned } = picture;
       picture = await turn(raw).then(cleanPicture, () => null);
-      if (!picture) throw bad(`Lumen can’t turn the picture ${shown(e.path)} the right way up. Save it again as a JPEG or WebP picture.`);
+      if (!picture) throw bad(`Lumen can’t ${turned ? `turn the picture ${shown(e.path)} the right way up` : `read the colours of the picture ${shown(e.path)}`}. Save it again as a JPEG or WebP picture.`);
       if (picture.bytes.length > MAX.pictureBytes) throw bad(`The picture ${shown(e.path)} is too big. A picture can be ${megabytes(MAX.pictureBytes)} at most.`);
     }
     pictures.push({ name: e.path, bytes: picture.bytes });
@@ -161,8 +162,13 @@ export function whatIsWrong(doc: object): string | null {
 
 // ---------- pictures ----------
 
-/** `turned`: the camera was held another way, and only a note in the file says so. That note is left out like the others. */
-type CleanPicture = { kind: 'jpeg' | 'webp'; bytes: Uint8Array; size: [number, number]; turned?: boolean };
+/**
+ * `turned`: the camera was held another way, and only a note in the file says so. That note is left out like the others.
+ * `deep`: so big a colour profile comes first that the API, which reads the first 64 KB, would not find the picture's size.
+ */
+type CleanPicture = { kind: 'jpeg' | 'webp'; bytes: Uint8Array; size: [number, number]; turned?: boolean; deep?: boolean };
+/** How much of a picture the API reads (`head_bytes` in api/src/home_api/importer/photos.py). */
+const API_READS = 64 * 1024;
 
 /** The same picture without what a camera adds: only the image and how to read its colours. Null when it isn't one. */
 export function cleanPicture(b: Uint8Array): CleanPicture | null {
@@ -180,18 +186,21 @@ const join = (parts: readonly Uint8Array[]) => {
 function cleanJpeg(b: Uint8Array): CleanPicture | null {
   const word = (at: number) => (b[at]! << 8) | b[at + 1]!;
   const keep = [b.subarray(0, 2)];
-  let size: [number, number] | null = null, turned = false;
+  let size: [number, number] | null = null, turned = false, deep = false;
   for (let i = 2; i + 1 < b.length;) {
     const mark = b[i + 1]!;
     if (b[i] !== 0xff) return null;
     if (mark === 0xff) { i++; continue; } // filler
     // The end. What a phone puts after it (a second picture, a film) is left out.
-    if (mark === 0xd9) return size && { kind: 'jpeg', bytes: join([...keep, b.subarray(i, i + 2)]), size, turned };
+    if (mark === 0xd9) return size && { kind: 'jpeg', bytes: join([...keep, b.subarray(i, i + 2)]), size, turned, deep };
     let end = i + 2 + word(i + 2);
     if (!(end > i + 3 && end <= b.length)) return null;
     // The image's own data has no length: it runs to the next mark that is not a stuffed zero or a restart.
     if (mark === 0xda) while (end + 1 < b.length && !(b[end] === 0xff && b[end + 1]! !== 0 && !(b[end + 1]! >= 0xd0 && b[end + 1]! <= 0xd7))) end++;
-    if (mark >= 0xc0 && mark <= 0xcf && mark !== 0xc4 && mark !== 0xc8 && mark !== 0xcc) size ??= [word(i + 7), word(i + 5)];
+    if (mark >= 0xc0 && mark <= 0xcf && mark !== 0xc4 && mark !== 0xc8 && mark !== 0xcc && !size) {
+      size = [word(i + 7), word(i + 5)];
+      deep = keep.reduce((n, p) => n + p.length, 9) > API_READS; // the size ends 9 bytes into this part
+    }
     if (mark === 0xe1 && isTurned(b.subarray(i + 4, end))) turned = true;
     const colour = (mark === 0xe2 && text(b, i + 4, i + 16) === 'ICC_PROFILE\0') || (mark === 0xee && text(b, i + 4, i + 9) === 'Adobe');
     const added = (mark >= 0xe1 && mark <= 0xef) || mark === 0xfe;

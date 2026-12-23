@@ -13,9 +13,12 @@ They describe where somebody lives: only ids, counts and sizes are logged, and n
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import ClientError
 
 from home_api.clock import iso
 from home_api.errors import ApiError
@@ -107,13 +110,37 @@ def picture_size(head: bytes, ending: str) -> tuple[int, int] | None:
 
 
 def _check_picture(svc: Services, upload_id: str, picture: dict[str, Any]) -> dict[str, Any]:
-    key = photos.place_upload_key(upload_id, picture["file"])
-    if svc.photos.size(key) != picture["bytes"]:
-        raise ApiError(409, "place_not_sent", NOT_SENT)
-    dims = picture_size(svc.photos.head_bytes(key) or b"", picture["file"].rsplit(".", 1)[1])
+    head = svc.photos.head_bytes(photos.place_upload_key(upload_id, picture["file"]))
+    if head is None:
+        raise _not_sent()
+    dims = picture_size(head, picture["file"].rsplit(".", 1)[1])
     if dims is None:
         raise ApiError(400, "place_picture", f"Lumen can't use the picture {picture['name']}.")
     return {**picture, "widthPx": dims[0], "heightPx": dims[1]}
+
+
+# ---- what was sent -------------------------------------------------------------------------------------------
+def _not_sent() -> ApiError:
+    return ApiError(409, "place_not_sent", NOT_SENT)
+
+
+def _all_there(svc: Services, upload_id: str, draft: dict[str, Any]) -> bool:
+    """Whether every file of an upload arrived, each in the size that was promised."""
+    there = svc.photos.list_sizes(photos.place_upload_key(upload_id, ""))
+    files = (draft["data"], *draft["pictures"])
+    return all(there.get(photos.place_upload_key(upload_id, f["file"])) == f["bytes"] for f in files)
+
+
+@contextmanager
+def _while_sent(svc: Services, upload_id: str, draft: dict[str, Any]) -> Iterator[None]:
+    """A file that goes while it is used (Remove on another device) is `place_not_sent` too. S3 says 403 for it, so
+    the list decides: with every file still there, the refusal is a real one and stays an error."""
+    try:
+        yield
+    except ClientError as exc:
+        if _all_there(svc, upload_id, draft):
+            raise
+        raise _not_sent() from exc
 
 
 # ---- what the routes do -------------------------------------------------------------------------------------
@@ -193,14 +220,17 @@ def save(svc: Services, upload_id: str) -> PlaceResponse:
     draft = svc.imports.get_place_upload(upload_id)
     if draft is None:
         raise ApiError(404, "no_place_upload", NOT_SENT)
+    if not _all_there(svc, upload_id, draft):
+        raise _not_sent()
     before = svc.photos.list_keys(photos.PLACE_PREFIX)  # the pack to replace, and any copy that was never finished
 
-    raw = svc.photos.read(photos.place_upload_key(upload_id, draft["data"]["file"]), limits.PLACE_DATA_BYTES)
-    if raw is None:
-        raise ApiError(409, "place_not_sent", NOT_SENT)
-    data = check_data(raw, [p["name"] for p in draft["pictures"]])
-    with ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
-        pictures = list(pool.map(lambda p: _check_picture(svc, upload_id, p), draft["pictures"]))
+    with _while_sent(svc, upload_id, draft):
+        raw = svc.photos.read(photos.place_upload_key(upload_id, draft["data"]["file"]), limits.PLACE_DATA_BYTES)
+        if raw is None:
+            raise _not_sent()
+        data = check_data(raw, [p["name"] for p in draft["pictures"]])
+        with ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
+            pictures = list(pool.map(lambda p: _check_picture(svc, upload_id, p), draft["pictures"]))
 
     pack_id = photos.new_id("l")
     doc: dict[str, Any] = {
@@ -216,7 +246,7 @@ def save(svc: Services, upload_id: str) -> PlaceResponse:
 
     try:
         svc.photos.put(photos.place_key(pack_id, draft["data"]["file"]), data)
-        with ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
+        with _while_sent(svc, upload_id, draft), ThreadPoolExecutor(max_workers=COPY_THREADS) as pool:
             list(pool.map(copy, [p["file"] for p in pictures]))
         if not svc.imports.put_place(doc, rev):
             raise ApiError(409, "place_busy", BUSY)

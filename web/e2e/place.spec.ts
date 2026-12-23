@@ -310,6 +310,21 @@ test('a photo taken with the phone held upright stays upright', async ({ page })
   expect(w.sent.some((s) => s.body.includes('SECRET'))).toBe(false);
 });
 
+test('a picture with a very big colour profile is sent so that the API can read it', async ({ page }) => {
+  const w = await deployed(page);
+  await openCard(page);
+  const plain = await photo(page, '#6b7f5a');
+  // Two pieces of 40 KB in front of the image, where the API looks for its size in the first 64 KB.
+  const piece = (n: number) => Buffer.concat([Buffer.from([0xff, 0xe2, 0x9c, 0x50]), Buffer.from('ICC_PROFILE\0'), Buffer.from([n, 2]), Buffer.alloc(40_000)]);
+  const big = Buffer.concat([plain.subarray(0, 2), piece(1), piece(2), plain.subarray(2)]);
+  await pick(page).setInputFiles(zipFile({ 'house.json': JSON.stringify(HOUSE), 'yard.jpg': big }));
+  await expect(card(page).getByText('Your place file is in.')).toBeVisible();
+  expect(await opened(page, 'yard.jpg')).toEqual([640, 480]);
+  const sent = w.sent.find((s) => s.path.endsWith('yard.jpg'))!.body;
+  expect(sent.length).toBeLessThan(40_000);
+  expect(sent.includes('ICC_PROFILE')).toBe(false);
+});
+
 test('a folder works like the .zip, on a computer', async ({ page }, info) => {
   const w = await deployed(page);
   await openCard(page);
@@ -382,6 +397,20 @@ test('signing out takes it off this device, and the next person here never sees 
   expect(await onDevice(page)).toEqual([]);
   await expect(page.getByRole('heading', { name: 'Which building is yours?' })).toBeVisible();
   await expect(card(page)).toHaveCount(0); // someone else's home: theirs to add
+
+  // Today's API says who shares the home: then the place isn't even asked for, so no start ends in a refusal.
+  let refused = 0;
+  await page.route(/\/api\/place$/, (r) => { refused++; return r.fulfill({ status: 403, json: { error: { code: 'not_owner', message: 'Only the owner.' } } }); });
+  await page.route('**/api/me', (r) => r.fulfill({ json: {
+    user: { sub: 'someone-else', owner: false }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' },
+    consent: { subscribed: true, exempt: true, version: null, at: null, how: null },
+  } }));
+  await page.goto('/settings/building');
+  await storeReady(page);
+  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus)).toBe('off');
+  await expect(page.getByRole('heading', { name: 'Which building is yours?' })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  expect(refused).toBe(0);
 });
 
 test('the demo says what it is for, and has nothing to add', async ({ page }, info) => {

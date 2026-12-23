@@ -97,6 +97,20 @@ describe('a place file', () => {
     expect(got.pictures[2]!.bytes).toEqual(jpeg()); // its notes are gone, its picture is the same
   });
 
+  it('draws a photo again when its colour profile hides its size from the API, and only then', async () => {
+    const seen: number[] = [];
+    const turn = async (photo: Uint8Array) => { seen.push(photo.length); return jpeg(); };
+    const icc = (n: number) => seg(0xe2, u8('ICC_PROFILE\0', [1, 1], new Uint8Array(n)));
+    // SOI, JFIF, the profile, then the size: its last byte is the 65,536th, or the one after.
+    const most = 65_536 - 2 - JFIF.length - icc(0).length - 9;
+    const fits = jpeg(64, 48, [icc(most)]), over = jpeg(64, 48, [icc(most + 1)]), two = jpeg(64, 48, [icc(60_000), icc(60_000)]);
+    const got = await readPlaceZip(zip([HOUSE_FILE, { name: 'a.jpg', body: fits }, { name: 'b.jpg', body: over }, { name: 'c.jpg', body: two }]), turn);
+    expect(seen).toEqual([over.length, two.length]);
+    expect(got.pictures.map((p) => p.bytes.length)).toEqual([fits.length, jpeg().length, jpeg().length]);
+    await expect(readPlaceZip(zip([HOUSE_FILE, { name: 'b.jpg', body: over }]), () => Promise.reject(new Error('no canvas'))))
+      .rejects.toThrow('Lumen can’t read the colours of the picture “b.jpg”. Save it again as a JPEG or WebP picture.');
+  });
+
   it('says so when a photo can’t be turned, or is too big once it is', async () => {
     const one = zip([HOUSE_FILE, { name: 'up.jpg', body: jpeg(64, 48, [held(6)]) }]);
     await expect(readPlaceZip(one, () => Promise.reject(new Error('no canvas')))).rejects.toThrow('Lumen can’t turn the picture “up.jpg” the right way up.');

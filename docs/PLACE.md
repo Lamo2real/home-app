@@ -36,8 +36,10 @@ The browser reads it (`lib/place-file.ts`) and trusts none of it:
 
 Kept as they are, not drawn again, so a picture keeps its sharpness and its colours. Before sending, the browser takes
 out what a camera adds (EXIF with the spot and the time, XMP, notes, a second picture or a film after the end); only the
-colour profile stays. One kind is drawn again: a photo that only its EXIF says is turned (a phone held upright), or it
-would lie on its side once the EXIF is gone. The API looks again, at the first 64 KB: the kind its name says, the size, none of that left in
+colour profile stays. Two kinds are drawn again as a JPEG: a photo that only its EXIF says is turned (a phone held
+upright), or it would lie on its side once the EXIF is gone; and one whose colour profile is so big (about 64 KB, mostly
+print profiles) that the API would not find the picture's size behind it. Its colours are then turned into sRGB, so it
+looks right without the profile. The API looks again, at the first 64 KB: the kind its name says, the size, none of that left in
 front of the image, not moving. Names are 1 to 80 letters, numbers, `.`, `-` and `_`, start
 with a letter or number, and differ in more than capitals.
 
@@ -97,6 +99,10 @@ Settings → Your building, the last card, **Your real house and street** (`ui/s
    the pack that was there. If another device changed the pack meanwhile the record is not written (`place_busy`) and
    the copy goes. The same `id` again gives the same answer, so a lost answer is no failed upload.
 
+Whether a file arrived is read from the bucket's list, not from asking for the file: the API's role may list by folder
+only, so S3 answers 403 for a missing file, the same as for one it may not read. A 403 with every file there stays an
+error.
+
 `GET /api/place` signs new 15-minute links each time. `DELETE /api/place` empties the record first, so a save that is
 running fails, then deletes every file, kept or half sent; if one stays it says so and asking again gets the rest.
 
@@ -121,7 +127,7 @@ Deleting a person deletes all of it. The table's backups keep a deleted record (
 | Who | What they get |
 |---|---|
 | The home's owner, signed in | their own pack, by links that last 15 minutes |
-| `household` (they share the first home) | 403 `not_owner` on all four routes, reading too; no card, no copy |
+| `household` (they share the first home) | 403 `not_owner` on all four routes, reading too; no card, no copy. The app knows it from `/api/me` and doesn't ask |
 | Everybody else with an account | their own pack only: whose home it is comes from the signed token, never from the request |
 | Turned off or deleted | 401 on every request from then on; at the first one, within seconds in an open app, the app signs out and clears the device's copy |
 | Nobody signed in, or a phone paired for photos | nothing: the four routes need a sign-in, and `/snap` has no place route |
