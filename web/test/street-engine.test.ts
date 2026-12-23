@@ -153,6 +153,17 @@ describe('making a street', () => {
     expect(await createStreetSlowly({ spec, sky: SKY, quality: 'low' }, async () => ++rests < 3)).toBeNull();
     expect(rests).toBe(3);
   });
+  it('draws what is see-through before the home’s glass and the owner’s photos, what is solid after the rooms', () => {
+    const s = createStreet({ spec, sky: SKY, quality: 'high' });
+    let clear = 0, solid = 0;
+    s.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m || o === s.dome) { if (!m) expect(o.renderOrder, `${o.type} ${o.name}`).toBe(0); return; }
+      if (m.transparent) { clear++; expect(o.renderOrder, o.name).toBeLessThan(0); } else { solid++; expect(o.renderOrder, o.name).toBeGreaterThan(0); }
+    });
+    expect(clear).toBeGreaterThan(3); expect(solid).toBeGreaterThan(8);
+    s.dispose();
+  });
   it('is whole when no file ever comes', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 500 }));
     const s = createStreet({ spec, sky: SKY, quality: 'low' });

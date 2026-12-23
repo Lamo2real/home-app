@@ -70,10 +70,11 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     const fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
-    // window glass, which they lie behind.
+    // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
     for (const p of parts) p.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      o.renderOrder += m?.transparent ? -20 : 4; o.castShadow = o.receiveShadow = false; o.raycast = () => {};
+      if (m) o.renderOrder += m.transparent ? -20 : 4;
+      o.castShadow = o.receiveShadow = false; o.raycast = () => {};
     });
     dome.material.uniforms.stHaze = light.uniforms.stHaze; dome.material.uniforms.stZenith = light.uniforms.stZenith; dome.material.uniforms.stNight = light.uniforms.stNight;
     return {
