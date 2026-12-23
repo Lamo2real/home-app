@@ -329,7 +329,7 @@ Hw hwLook() {
   // From a lit room at night the eye is set far wider than in the street: a lit window over there stands well out of the dark, and stays warm (home-light.ts NIGHT_OUT).
   vec3 look_ = vec3(1.0);
   #ifdef LT_LIT
-  look_ = mix(look_, vec3(3.6, 2.6, 1.7), ltHome.w);
+  look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);

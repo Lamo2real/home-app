@@ -54,6 +54,8 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
     if (t.r < 250.0) ltSpace = vec3(t.r, t.b, texture2D(ltPlanMap, uv).a);
     if (ltWn.y > 0.7 && ltW.y < 0.12) ltUnder = 1.0 - texture2D(ltFloorMap, uv).r;
     if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, min(1.0, 2.0 * ltSpace.z));
+    // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
+    else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
   // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines a little way through a
   // doorway. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.

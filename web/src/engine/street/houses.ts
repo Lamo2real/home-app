@@ -180,7 +180,7 @@ const WALL_COLOR = /* glsl */ `
       // From a lit room at night the eye is set wider than in the street: lit windows stand well out of the dark, and stay warm.
       vec3 look_ = vec3(1.0);
       #ifdef LT_LIT
-      look_ = mix(look_, vec3(3.0, 2.1, 1.35), ltHome.w);
+      look_ = mix(look_, vec3(4.4, 3.1, 1.9), ltHome.w);
       #endif
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
       vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;

@@ -114,10 +114,10 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 q = P + R * run;
   float level = step(far.y, min(far.x, far.z)), low = level * step(R.y, 0.0), across = far.x < far.z ? q.z : q.x;
   // Furniture stands dark against the walls; the floor is dark wood; it is darker in the corners.
-  float piece = floor(across / 1.3), tall = 0.45 + 1.3 * fract(sin(piece * 12.9 + t.r * 7.1) * 437.5), thing = (1.0 - level) * smoothstep(tall + 0.05, tall - 0.05, q.y) * smoothstep(0.5, 0.42, abs(across / 1.3 - piece - 0.5));
-  vec3 own = mix(vec3(0.7), vec3(0.24, 0.15, 0.09), max(low, thing * 0.85));
+  float piece = floor(across / 1.3), tall = 0.45 + 1.3 * fract(sin(piece * 12.9 + t.r * 7.1) * 437.5), thing = (1.0 - level) * smoothstep(tall + 0.12, tall - 0.12, q.y) * smoothstep(0.5, 0.3, abs(across / 1.3 - piece - 0.5));
+  vec3 own = mix(vec3(0.7), vec3(0.24, 0.15, 0.09), max(low, thing * 0.7));
   vec3 e = min(q - lo, hi - q); float corner = min(max(e.x, 3.0 * step(far.x, min(far.y, far.z))), max(e.z, 3.0 * step(far.z, min(far.x, far.y))));
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * RECIPROCAL_PI * 0.7 * (0.55 + 0.45 * smoothstep(0.0, 0.8, corner)), lamps = vec3(0.0);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * RECIPROCAL_PI * 0.6 * (0.55 + 0.45 * smoothstep(0.0, 0.8, corner)), lamps = vec3(0.0);
   #if NUM_POINT_LIGHTS > 0
   for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
     if (ltLampRoom[i].x != float(room + 1)) continue;
@@ -125,7 +125,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     light += c * 0.5 / (0.5 + dot(v, v));
     float off = length(P + R * clamp(dot(L - P, R), 0.0, run + 0.3) - L);
     // The shade itself, soft at its edge, and the glow round it.
-    lamps += c * (2.2 * smoothstep(0.24, 0.06, off) + 0.05 / (0.06 + off * off));
+    lamps += c * (3.0 * smoothstep(0.26, 0.05, off) + 0.08 / (0.06 + off * off));
   }
   #endif
   return light * own + lamps * 0.6;
@@ -143,7 +143,7 @@ function clearGlass(m: THREE.MeshStandardMaterial) {
       .replace('void main() {', `#ifdef LT_LIT\n${MIRROR}\n#endif\nvoid main() {`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
       #ifdef LT_LIT
-      if (ltHome.z > 0.5) gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare) * ltShare;
+      if (ltHome.z > 0.5) ltFar = 0.0, gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare) * ltShare;
       #endif`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
       #ifdef LT_LIT
