@@ -6,7 +6,7 @@
  */
 import { PLACE_LIMITS as MAX, type PlaceData, type PlaceSpec } from '../../../shared/contract';
 import { ProviderError } from '../providers/types';
-import { blobBytes } from './import-image';
+import { blobBytes, reencodeImage } from './import-image';
 
 /** A place pack ready to send. */
 export type PlaceParcel = {
@@ -26,13 +26,18 @@ const megabytes = (n: number) => `${n / 1024 / 1024} MB`;
 /** A file's name as it is shown: some are longer than the screen. */
 const shown = (name: string) => `“${name.length > 40 ? `${name.slice(0, 40)}…` : name}”`;
 
-export async function readPlaceZip(zip: Blob): Promise<PlaceParcel> {
-  return parcel(await zipEntries(zip));
+/** Draws a photo again the way up it was taken. Given by a test, because only a browser can draw. */
+type Upright = (photo: Uint8Array) => Promise<Uint8Array>;
+const upright: Upright = async (photo) =>
+  blobBytes((await reencodeImage(new Blob([photo as BlobPart], { type: 'image/jpeg' }), undefined, MAX.pictureSide)).blob);
+
+export async function readPlaceZip(zip: Blob, turn = upright): Promise<PlaceParcel> {
+  return parcel(await zipEntries(zip), turn);
 }
 
 /** `files`: everything the browser gives for one picked folder. */
 export async function readPlaceFolder(files: readonly File[]): Promise<PlaceParcel> {
-  return parcel(files.map((f) => ({ path: f.webkitRelativePath || f.name, size: f.size, read: () => blobBytes(f) })));
+  return parcel(files.map((f) => ({ path: f.webkitRelativePath || f.name, size: f.size, read: () => blobBytes(f) })), upright);
 }
 
 // ---------- what belongs to a pack ----------
@@ -49,7 +54,7 @@ function flat(entries: readonly Entry[]): Entry[] {
   return files.every((e) => e.path.startsWith(top)) ? files.map((e) => ({ ...e, path: e.path.slice(top.length) })) : files;
 }
 
-async function parcel(entries: readonly Entry[]): Promise<PlaceParcel> {
+async function parcel(entries: readonly Entry[], turn: Upright): Promise<PlaceParcel> {
   const data = new Map<string, Entry>(), found = new Map<string, Entry>();
   let left: string[] = [];
   for (const e of flat(entries)) {
@@ -99,12 +104,20 @@ async function parcel(entries: readonly Entry[]): Promise<PlaceParcel> {
 
   const pictures: PlaceParcel['pictures'] = [];
   for (const e of entriesIn) {
-    const picture = cleanPicture(await e.read());
+    const raw = await e.read();
+    let picture = cleanPicture(raw);
     if (!picture || picture.kind !== (/webp$/i.test(e.path) ? 'webp' : 'jpeg')) throw bad(`Lumen can’t open the picture ${shown(e.path)}. Save it again as a JPEG or WebP picture.`);
     const [w, h] = picture.size;
     if (Math.max(w, h) > MAX.pictureSide || w * h > MAX.picturePixels) throw bad(`The picture ${shown(e.path)} has too many dots (${w} × ${h}). Make it smaller.`);
+    if (picture.turned) {
+      picture = await turn(raw).then(cleanPicture, () => null);
+      if (!picture) throw bad(`Lumen can’t turn the picture ${shown(e.path)} the right way up. Save it again as a JPEG or WebP picture.`);
+      if (picture.bytes.length > MAX.pictureBytes) throw bad(`The picture ${shown(e.path)} is too big. A picture can be ${megabytes(MAX.pictureBytes)} at most.`);
+    }
     pictures.push({ name: e.path, bytes: picture.bytes });
   }
+  // Again, with what is really sent: a photo that was drawn again can have grown.
+  if (json.length + pictures.reduce((sum, p) => sum + p.bytes.length, 0) > MAX.bytes) throw bad(`The place file is too big. It can be ${megabytes(MAX.bytes)} at most.`);
   return { data: out, json, pictures, left };
 }
 
@@ -135,7 +148,8 @@ export function whatIsWrong(doc: object): string | null {
 
 // ---------- pictures ----------
 
-type CleanPicture = { kind: 'jpeg' | 'webp'; bytes: Uint8Array; size: [number, number] };
+/** `turned`: the camera was held another way, and only a note in the file says so. That note is left out like the others. */
+type CleanPicture = { kind: 'jpeg' | 'webp'; bytes: Uint8Array; size: [number, number]; turned?: boolean };
 
 /** The same picture without what a camera adds: only the image and how to read its colours. Null when it isn't one. */
 export function cleanPicture(b: Uint8Array): CleanPicture | null {
@@ -153,24 +167,38 @@ const join = (parts: readonly Uint8Array[]) => {
 function cleanJpeg(b: Uint8Array): CleanPicture | null {
   const word = (at: number) => (b[at]! << 8) | b[at + 1]!;
   const keep = [b.subarray(0, 2)];
-  let size: [number, number] | null = null;
+  let size: [number, number] | null = null, turned = false;
   for (let i = 2; i + 1 < b.length;) {
     const mark = b[i + 1]!;
     if (b[i] !== 0xff) return null;
     if (mark === 0xff) { i++; continue; } // filler
     // The end. What a phone puts after it (a second picture, a film) is left out.
-    if (mark === 0xd9) return size && { kind: 'jpeg', bytes: join([...keep, b.subarray(i, i + 2)]), size };
+    if (mark === 0xd9) return size && { kind: 'jpeg', bytes: join([...keep, b.subarray(i, i + 2)]), size, turned };
     let end = i + 2 + word(i + 2);
     if (!(end > i + 3 && end <= b.length)) return null;
     // The image's own data has no length: it runs to the next mark that is not a stuffed zero or a restart.
     if (mark === 0xda) while (end + 1 < b.length && !(b[end] === 0xff && b[end + 1]! !== 0 && !(b[end + 1]! >= 0xd0 && b[end + 1]! <= 0xd7))) end++;
     if (mark >= 0xc0 && mark <= 0xcf && mark !== 0xc4 && mark !== 0xc8 && mark !== 0xcc) size ??= [word(i + 7), word(i + 5)];
+    if (mark === 0xe1 && isTurned(b.subarray(i + 4, end))) turned = true;
     const colour = (mark === 0xe2 && text(b, i + 4, i + 16) === 'ICC_PROFILE\0') || (mark === 0xee && text(b, i + 4, i + 9) === 'Adobe');
     const added = (mark >= 0xe1 && mark <= 0xef) || mark === 0xfe;
     if (!added || colour) keep.push(b.subarray(i, end));
     i = end;
   }
   return null; // cut short
+}
+
+/** Whether a camera's notes (EXIF) say the photo is shown another way than it is stored: the tag Orientation, 2 to 8. */
+function isTurned(exif: Uint8Array): boolean {
+  if (text(exif, 0, 6) !== 'Exif\0\0') return false;
+  const d = new DataView(exif.buffer, exif.byteOffset + 6, exif.length - 6);
+  try {
+    const little = d.getUint16(0) === 0x4949, first = d.getUint32(4, little);
+    for (let n = d.getUint16(first, little), at = first + 2; n > 0; n--, at += 12) {
+      if (d.getUint16(at, little) === 0x0112) return d.getUint16(at + 8, little) >= 2 && d.getUint16(at + 8, little) <= 8;
+    }
+  } catch { /* broken notes say nothing */ }
+  return false;
 }
 
 /** Still pictures only. */

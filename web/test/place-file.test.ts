@@ -74,6 +74,45 @@ describe('a place file', () => {
     expect(got.left).toEqual(['notes.txt']);
   });
 
+  /** What a camera writes about how it was held, in either byte order, after another tag. */
+  const held = (way: number, little = false) => {
+    const n16 = (n: number) => (little ? u16(n) : u16(n).reverse()), n32 = (n: number) => (little ? u32(n) : u32(n).reverse());
+    const tag = (id: number, v: number) => u8(n16(id), n16(3), n32(1), n16(v), n16(0));
+    return seg(0xe1, u8('Exif\0\0', little ? 'II' : 'MM', n16(42), n32(8), n16(2), tag(0x0100, 6), tag(0x0112, way), n32(0)));
+  };
+  it('turns a photo the way up it was taken, and leaves every other one as it is', async () => {
+    const seen: number[] = [];
+    const turn = async (photo: Uint8Array) => { seen.push(photo.length); return jpeg(48, 64); };
+    const photos = [
+      { name: 'up.jpg', body: jpeg(64, 48, [held(6)]) }, { name: 'up2.jpg', body: jpeg(64, 48, [held(8, true)]) },
+      { name: 'flat.jpg', body: jpeg(64, 48, [held(1)]) }, { name: 'odd.jpg', body: jpeg(64, 48, [held(9)]) },
+      { name: 'cut.jpg', body: jpeg(64, 48, [seg(0xe1, 'Exif\0\0MM\0*')]) },
+    ];
+    const got = await readPlaceZip(zip([HOUSE_FILE, ...photos]), turn);
+    expect(seen).toEqual([photos[0]!.body.length, photos[1]!.body.length]);
+    expect(got.pictures.map((p) => [p.name, cleanPicture(p.bytes)?.size])).toEqual([
+      ['up.jpg', [48, 64]], ['up2.jpg', [48, 64]], ['flat.jpg', [64, 48]], ['odd.jpg', [64, 48]], ['cut.jpg', [64, 48]],
+    ]);
+    expect(got.pictures[2]!.bytes).toEqual(jpeg()); // its notes are gone, its picture is the same
+  });
+
+  it('says so when a photo can’t be turned, or is too big once it is', async () => {
+    const one = zip([HOUSE_FILE, { name: 'up.jpg', body: jpeg(64, 48, [held(6)]) }]);
+    await expect(readPlaceZip(one, () => Promise.reject(new Error('no canvas')))).rejects.toThrow('Lumen can’t turn the picture “up.jpg” the right way up.');
+    /** A good picture of `n` × 65 KB. */
+    const fat = (n: number) => {
+      const table = seg(0xdb, new Uint8Array(65_000)), end = u8(SIZE(48, 64), SCAN, [0xff, 0xd9]);
+      const out = new Uint8Array(2 + n * table.length + end.length);
+      out.set([0xff, 0xd8]); out.set(end, 2 + n * table.length);
+      for (let i = 0; i < n; i++) out.set(table, 2 + i * table.length);
+      return out;
+    };
+    await expect(readPlaceZip(one, async () => fat(170))).rejects.toThrow('The picture “up.jpg” is too big.');
+    const grown = fat(150); // 9.75 MB: five of them are more than a pack
+    const five = Array.from({ length: 5 }, (_, i) => ({ name: `up${i}.jpg`, body: jpeg(64, 48, [held(6)]) }));
+    await expect(readPlaceZip(zip([HOUSE_FILE, ...five]), async () => grown)).rejects.toThrow('The place file is too big. It can be 40 MB at most.');
+  });
+
   const deep = (n: number): object => (n ? { a: deep(n - 1) } : {});
   const many = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `p${i}.jpg`, body: jpeg() }));
   const half = String.fromCharCode(0xd83d);

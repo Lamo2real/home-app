@@ -36,7 +36,8 @@ The browser reads it (`lib/place-file.ts`) and trusts none of it:
 
 Kept as they are, not drawn again, so a picture keeps its sharpness and its colours. Before sending, the browser takes
 out what a camera adds (EXIF with the spot and the time, XMP, notes, a second picture or a film after the end); only the
-colour profile stays. The API looks again, at the first 64 KB: the kind its name says, the size, none of that left in
+colour profile stays. One kind is drawn again: a photo that only its EXIF says is turned (a phone held upright), or it
+would lie on its side once the EXIF is gone. The API looks again, at the first 64 KB: the kind its name says, the size, none of that left in
 front of the image, not moving. Names are 1 to 80 letters, numbers, `.`, `-` and `_`, start
 with a letter or number, and differ in more than capitals.
 

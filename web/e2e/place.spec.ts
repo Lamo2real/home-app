@@ -119,8 +119,8 @@ async function deployed(page: Page, seed?: { data: PlaceData; files: Record<stri
   return w;
 }
 
-/** A real 640 × 480 JPEG, with where it was taken written into it as a phone does. */
-async function photo(page: Page, colour: string): Promise<Buffer> {
+/** A real 640 × 480 JPEG, with where it was taken written into it as a phone does. `turned`: the phone was held upright. */
+async function photo(page: Page, colour: string, turned = false): Promise<Buffer> {
   const url = await page.evaluate((fill) => {
     const c = document.createElement('canvas');
     c.width = 640; c.height = 480;
@@ -128,7 +128,10 @@ async function photo(page: Page, colour: string): Promise<Buffer> {
     g.fillStyle = fill; g.fillRect(0, 0, 640, 480);
     return c.toDataURL('image/jpeg', 0.8);
   }, colour);
-  const plain = Buffer.from(url.split(',')[1]!, 'base64'), exif = Buffer.from('Exif\0\0TAKEN-AT-A-SECRET-SPOT');
+  const plain = Buffer.from(url.split(',')[1]!, 'base64'), note = Buffer.from('TAKEN-AT-A-SECRET-SPOT');
+  // One tag, Orientation: 6 is a quarter turn to the right.
+  const tags = Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turned ? 6 : 1, 0, 0, 0, 0, 0, 0]);
+  const exif = Buffer.concat([Buffer.from('Exif\0\0'), tags, note]);
   return Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, plain.subarray(2)]);
 }
 
@@ -264,6 +267,15 @@ test('what is wrong with a file is said in plain words, and what was there stays
   await expect(card(page).getByText('Add a new place file')).toBeVisible();
   await expect(card(page).getByRole('alert')).toHaveCount(0);
   expect((await place(page))?.house).toEqual(HOUSE);
+});
+
+test('a photo taken with the phone held upright stays upright', async ({ page }) => {
+  const w = await deployed(page);
+  await openCard(page);
+  await pick(page).setInputFiles(zipFile({ 'house.json': JSON.stringify(HOUSE), 'yard.jpg': await photo(page, '#6b7f5a', true) }));
+  await expect(card(page).getByText('Your place file is in.')).toBeVisible();
+  expect(await opened(page, 'yard.jpg')).toEqual([480, 640]);
+  expect(w.sent.some((s) => s.body.includes('SECRET'))).toBe(false);
 });
 
 test('a folder works like the .zip, on a computer', async ({ page }, info) => {
