@@ -96,7 +96,8 @@ Walls, doors and furniture stop you exactly as they do with your own eyes.
   is not.
 - It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a
   second), so a door post you pass does not make it jump. While you turn or walk it looks a quarter of a second ahead,
-  and comes in before something is in the way, not after.
+  and comes in before something is in the way, not after. When you turn quickly with the mouse it comes in just as fast
+  as it takes to be there in time, in even steps, never all at once.
 - In a small room, or with your back to a wall, there is no room for it: it comes in to your own eyes. Nearer than
   0.34 m you are not drawn, and you are again from 0.42 m.
 

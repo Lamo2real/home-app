@@ -66,6 +66,8 @@ const SLACK = 0.1;
 const AHEAD = [[0.12, 0.9], [0.24, 0.5]] as const;
 /** It looks no further round than this, radians (one flick of the mouse is not a turn that goes on). */
 const AHEAD_TURN = 0.45;
+/** What a quick turn brings behind it within `time` seconds (no more than `turn` radians on, looked at every `step`), it comes in for evenly, once that takes more than `speed`, m/s. */
+const RUSH = { speed: 6, time: 0.25, turn: 1.2, step: 0.07 } as const;
 /** Half the width of the lane between the camera and you, m: about your shoulders. */
 const LANE = 0.3;
 /** Movement is worked out in steps no longer than 1/120 s, whatever the frame rate. */
@@ -432,6 +434,16 @@ export function moveRig(
   const back = third && !o.instant ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
   let [side, sideV] = o.instant ? [to.side, 0] : ease(r.side, r.sideV, to.side, THIRD.swap, dt);
   let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, r.armV, back, back < r.arm ? THIRD.pullIn : THIRD.easeOut, dt);
+  // A door post a quick turn brings along: from now on as fast as it takes to be in front of it in time, not all at once when it is there.
+  if (moves && dt) {
+    const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6)), n = Math.ceil((spin * time) / RUSH.step);
+    let speed = 0;
+    for (let i = 1; i <= n; i++) {
+      const t = (time * i) / n;
+      speed = Math.max(speed, (arm - armAt(w, [eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], side, yaw + turn * t, pitch)) / (t + dt));
+    }
+    if (speed > RUSH.speed) { arm -= speed * dt; armV = Math.min(armV, 0); }
+  }
   // Whatever it eases towards, right now it is in front of what stands there.
   const room = roomBeside(w, eye, yaw, side < 0 ? -1 : 1, Math.abs(side));
   if (Math.abs(side) > room) { side = Math.sign(side) * room; sideV = 0; }

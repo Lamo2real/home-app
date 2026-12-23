@@ -474,6 +474,26 @@ describe('the camera behind you', () => {
     }
   });
 
+  it('turning with the mouse, it comes in for a cupboard over the frames there are, evenly: not all at once when it is there', () => {
+    const furniture = [{ id: 'w', kind: 'wardrobe', roomId: 'a', position: [3, 0, 4.4] as Vec3, size: [0.6, 2.1, 0.6] as Vec3 }];
+    const w = cameraWorld(twoRooms({ furniture })), g = walkWorld(twoRooms({ furniture }));
+    const me: Point = [3, 3], from = 1.3;
+    for (const [speed, most] of [[3, 0.2], [6, 0.32]] as const) {
+      // A hand gets up to speed in a tenth of a second, then turns on past the cupboard.
+      const dt = 1 / 60, steps: number[] = [];
+      let r = settled(me, from, 0, DESKTOP, w, g), yaw = from, least: number = THIRD.arm;
+      for (let t = 0; yaw > -0.3; t += dt) {
+        yaw -= speed * Math.min(1, (t + dt) / 0.1) * dt;
+        const n = moveRig(w, g, r, me, yaw, 0, { camera: 'third', aspect: DESKTOP, dt });
+        steps.push(r.arm - n.arm);
+        least = Math.min(least, n.arm);
+        r = n;
+      }
+      expect(least).toBeLessThan(1.05); // it had to come in, more than a metre
+      expect(Math.max(...steps)).toBeLessThan(most);
+    }
+  });
+
   it('at no moment goes through a wall, however fast you spin and whatever the frame rate', () => {
     for (const dt of [1 / 120, 1 / 60, 1 / 10, 0.5]) {
       let f = standAt([5.2, 2.6], 0), yaw = 0, r = settled(f.pos, yaw);
