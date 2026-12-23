@@ -7,7 +7,7 @@
  */
 import type { Fixture, HomeLayout } from '../../../shared/contract';
 import { chandelierRadius, furnitureSize, resolveFixture } from './catalog';
-import { distance, DOOR_DEFAULTS, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
+import { distance, DOOR_DEFAULTS, WALL_DEFAULTS, wallLength, WINDOW_DEFAULTS, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
 import { pushOut, WALK, type Footprint, type WalkInput, type WalkWorld } from './walk';
 
@@ -39,9 +39,9 @@ export const THIRD = {
   low: 0.7,
   /** With less room than this behind you it also comes in from the side, m, down to your own eyes. */
   close: 0.7,
-  /** Nearer than this your figure is not drawn (it would fill the view); it is drawn again a little further out, m. */
-  hide: 0.5,
-  show: 0.62,
+  /** Nearer than this your figure is not drawn (it would fill the view); it is drawn again a little further out, over your shoulder, m. */
+  hide: 0.34,
+  show: 0.42,
   /** The lens, degrees up and down, on a wide screen and on a tall one: narrower than your own eyes' (WALK.fov), so you are not small in a far-off room. */
   lens: [52, 70],
   /** With less room than this behind you the lens opens towards your own eyes' again, m: a tight corner still shows the room. */
@@ -192,14 +192,14 @@ export function headLook(heading: number, yaw: number, pitch: number): { yaw: nu
 
 /** Something the camera can't go through: a footprint, from y0 up to y1. */
 export type Block = Footprint & { y0: number; y1: number };
-/** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block) and furniture; the lamps' shades, which only keep it from ending up inside them; and the ceiling. */
-export type CameraWorld = { solid: Block[]; lamps: Block[]; top: number };
+/** What is in the camera's way: walls (doors cut out, the wall over a door left in; windows block), furniture and lamp shades (one between you would hide you); and the ceiling. */
+export type CameraWorld = { solid: Block[]; top: number };
 
 /** The kitchen counter's cupboard on the wall over it, as engine/build.ts draws it: from this high, this tall and this deep, m. */
 const OVER_COUNTER = { y: 1.5, h: 0.7, d: 0.34 } as const;
 
 export function cameraWorld(layout: HomeLayout): CameraWorld {
-  const solid: Block[] = [], lamps: Block[] = [];
+  const solid: Block[] = [];
   let top = 0;
   for (const w of layout.walls) {
     const len = [...w.a, ...w.b].every(finite) ? wallLength(w) : 0;
@@ -235,13 +235,13 @@ export function cameraWorld(layout: HomeLayout): CameraWorld {
   }
   for (const f of layout.fixtures) {
     const b = lampBlock(f);
-    if (b) lamps.push(b);
+    if (b) solid.push(b);
   }
   // No walls, or walls lower than you: no ceiling, the camera looks over them.
-  return { solid, lamps, top: top > WALK.eye + THIRD.margin ? top : Infinity };
+  return { solid, top: top > WALK.eye + THIRD.margin ? top : Infinity };
 }
 
-/** The part of a lamp that is big enough to look into from inside: its shade, or a chandelier. Nothing for the small ones up at the ceiling. */
+/** The part of a lamp that is big enough to hide you: its shade, or a chandelier. Nothing for the small ones up at the ceiling. */
 function lampBlock(f: Fixture): Block | null {
   const [x, y, z] = f.position ?? [];
   if (![x, y, z].every(finite)) return null;
@@ -261,32 +261,32 @@ function lampBlock(f: Fixture): Block | null {
   }
 }
 
-/** Where a line from `o` along `d` goes into and out of a block grown by the margin (by less when `o` is already nearer than that), up to `max`; null when it misses, or starts inside. */
-function through(b: Block, o: Vec3, d: Vec3, max: number): [number, number] | null {
+/** How far from `o` along `d` a block grown by the margin begins (by less when `o` is already nearer than that), up to `max`: `max` when the line misses it, or starts inside. */
+function upTo(b: Block, o: Vec3, d: Vec3, max: number): number {
   const dx = o[0] - b.c[0], dz = o[2] - b.c[1];
-  if (Math.hypot(dx, dz) > b.hw + b.hd + THIRD.margin * 2 + max) return null;
+  if (Math.hypot(dx, dz) > b.hw + b.hd + THIRD.margin * 2 + max) return max;
   const at: Vec3 = [dx * b.cos - dz * b.sin, o[1] - (b.y0 + b.y1) / 2, dx * b.sin + dz * b.cos];
   const v: Vec3 = [d[0] * b.cos - d[2] * b.sin, d[1], d[0] * b.sin + d[2] * b.cos];
   const half: Vec3 = [b.hw, (b.y1 - b.y0) / 2, b.hd];
   const out = Math.max(Math.abs(at[0]) - half[0], Math.abs(at[1]) - half[1], Math.abs(at[2]) - half[2]);
-  if (out <= 0) return null;
+  if (out <= 0) return max;
   const grow = Math.min(THIRD.margin, out - 1e-6);
   let t0 = 0, t1 = Infinity;
   for (let i = 0; i < 3; i++) {
     const p = at[i]!, u = v[i]!, h = half[i]! + grow;
-    if (Math.abs(u) < 1e-9) { if (Math.abs(p) >= h) return null; continue; }
+    if (Math.abs(u) < 1e-9) { if (Math.abs(p) >= h) return max; continue; }
     const s = Math.sign(u) * h;
     t0 = Math.max(t0, (-s - p) / u);
     t1 = Math.min(t1, (s - p) / u);
-    if (t0 >= t1) return null;
+    if (t0 >= t1) return max;
   }
-  return t0 < max ? [t0, t1] : null;
+  return Math.min(t0, max);
 }
 
 /** How far from `o` along `d` the way is free, up to `max`, m. */
 function free(solid: readonly Block[], o: Vec3, d: Vec3, max: number): number {
   let far = max;
-  for (const b of solid) far = Math.min(far, through(b, o, d, far)?.[0] ?? far);
+  for (const b of solid) far = upTo(b, o, d, far);
   return far;
 }
 
@@ -298,17 +298,12 @@ export function backwards(yaw: number, pitch: number): Vec3 {
 /** The point `side` metres to the right of an eye (left when negative). */
 const beside = (eye: Point, yaw: number, side: number): Vec3 => [eye[0] + Math.cos(yaw) * side, WALK.eye, eye[1] - Math.sin(yaw) * side];
 
-/** How far back from one point the camera can be: under the ceiling, not down on the floor, in front of whatever is behind it, and not inside a lamp. */
+/** How far back from one point the camera can be: under the ceiling, not down on the floor, and in front of whatever is behind it. */
 function boom(w: CameraWorld, o: Vec3, d: Vec3): number {
   let far: number = THIRD.arm;
   if (d[1] > 1e-6) far = Math.min(far, (w.top - THIRD.margin - o[1]) / d[1]);
   if (d[1] < -1e-6) far = Math.min(far, (o[1] - THIRD.low) / -d[1]);
-  far = free(w.solid, o, d, far);
-  for (const b of w.lamps) {
-    const hit = through(b, o, d, far);
-    if (hit && far < hit[1]) far = hit[0];
-  }
-  return far;
+  return free(w.solid, o, d, far);
 }
 
 /** How far behind you the camera can be, looking past you `side` metres to the right: with nothing between it and you, nor on the dot's line. */
@@ -323,8 +318,7 @@ const roomBeside = (w: CameraWorld, eye: Point, yaw: number, s: 1 | -1, max: num
 
 /** Only what the camera could meet round here: a home has many walls, and each is asked about many times a frame. */
 function nearby(w: CameraWorld, eye: Point): CameraWorld {
-  const close = (b: Block) => distance(b.c, eye) < b.hw + b.hd + THIRD.arm + 1;
-  return { ...w, solid: w.solid.filter(close), lamps: w.lamps.filter(close) };
+  return { ...w, solid: w.solid.filter((b) => distance(b.c, eye) < b.hw + b.hd + THIRD.arm + 1) };
 }
 
 /** The camera behind you. */
@@ -463,6 +457,34 @@ export function aimAt(eye: Point, side: number, p: Vec3): { yaw: number; pitch: 
   const far = Math.max(distance([p[0], p[2]], eye), Math.abs(side) + 0.05);
   const yaw = Math.atan2(eye[0] - p[0], eye[1] - p[2]) + Math.asin(side / far);
   return { yaw, pitch: Math.atan2(p[1] - WALK.eye, Math.sqrt(far * far - side * side)) };
+}
+
+/** Where the sun is asked for: from your feet to your hair, and out to both arms, m. */
+const IN_SUN = { up: [0.1, 0.5, 0.9, 1.3, 1.7], out: [0, WALK.radius + 0.03, -WALK.radius - 0.03] } as const;
+/** A window lets it in this much past its edge, m: the light's soft rim. */
+const RIM = 0.08;
+
+/**
+ * Whether any of you stands in the sun, which shines in from direction `d` through windows and open doors (the roof is
+ * shut). Only then can your shadow be seen, so only then is the home's shadow drawn again as you walk.
+ */
+export function inSun(layout: HomeLayout, pos: Point, d: Vec3): boolean {
+  const flat = Math.hypot(d[0], d[2]);
+  if (!(d[1] > 0 && flat > 0)) return false; // down, or straight overhead: the roof
+  return IN_SUN.up.some((y) => IN_SUN.out.some((out) => {
+    const x = pos[0] + (d[2] / flat) * out, z = pos[1] - (d[0] / flat) * out;
+    return layout.walls.every((w) => {
+      const wx = w.b[0] - w.a[0], wz = w.b[1] - w.a[1], ax = w.a[0] - x, az = w.a[1] - z, cross = d[0] * wz - d[2] * wx;
+      if (!cross) return true;
+      const t = (ax * wz - az * wx) / cross, u = (ax * d[2] - az * d[0]) / cross;
+      if (!(t > 0 && u >= 0 && u <= 1)) return true; // the way to the sun does not cross this wall
+      const at = u * Math.hypot(wx, wz), high = y + d[1] * t;
+      return (w.openings ?? []).some((o) => {
+        const [low, top] = o.kind === 'door' ? [0, o.head ?? DOOR_DEFAULTS.head] : [o.sill ?? WINDOW_DEFAULTS.sill, o.head ?? WINDOW_DEFAULTS.head];
+        return Math.abs(at - o.at) <= o.width / 2 + RIM && high >= low - RIM && high <= top + RIM;
+      });
+    });
+  }));
 }
 
 /** Whether two places are on the same side of a wall's line: only the side of a wall that faces you is yours to measure, not one only the camera sees. */

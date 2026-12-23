@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
-  aimAt, animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  aimAt, animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
   sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
 } from '../src/lib/third-person';
 import { isFree, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
@@ -282,7 +282,7 @@ describe('what is in the camera’s way', () => {
     expect(world.top).toBe(2.5);
   });
 
-  it('furniture up to its own height, the cupboard over a counter, and lamps you could look into', () => {
+  it('furniture up to its own height, the cupboard over a counter, and the lamps that could hide you', () => {
     const w = cameraWorld(twoRooms({
       furniture: [
         { id: 's', kind: 'sofa', roomId: 'a', position: [2, 0, 3] },
@@ -296,15 +296,15 @@ describe('what is in the camera’s way', () => {
         { id: 'k', kind: 'ceiling', roomId: 'a', position: [2, 2.45, 2] },
       ],
     }));
-    const [sofa, counter, cupboard, tv] = w.solid.slice(7);
-    expect(w.solid).toHaveLength(11);
+    const [sofa, counter, cupboard, tv, floorLamp, pendant] = w.solid.slice(7);
+    expect(w.solid).toHaveLength(13); // the small lamp up at the ceiling is in nobody's way
     expect([sofa!.y0, sofa!.y1]).toEqual([0, 0.8]);
     expect([counter!.y0, counter!.y1]).toEqual([0, 0.9]);
     expect(cupboard!.y0).toBe(1.5);
     expect(cupboard!.c[1] - cupboard!.hd).toBeCloseTo(counter!.c[1] - counter!.hd); // both against the wall
     expect(tv!.y0).toBe(1.25);
-    expect(w.lamps).toHaveLength(2);
-    expect(w.lamps[0]!.y0).toBeCloseTo(1.3);
+    expect(floorLamp!.y0).toBeCloseTo(1.3); // its shade, not its thin foot
+    expect(pendant!.c).toEqual([3, 3]);
   });
 
   it('broken walls and a home without walls leave a camera that still works', () => {
@@ -421,7 +421,6 @@ describe('the camera behind you', () => {
             const where = `at ${x.toFixed(2)}, ${z.toFixed(2)} yaw ${yaw.toFixed(2)} pitch ${pitch}`;
             // Where you already stand nearer to a wall than the margin (a picture on it), no nearer than that.
             expect(w.solid.some((b) => touches(b, cam, 0.12)), where).toBe(false);
-            if (r.arm > THIRD.close) expect(w.lamps.some((b) => touches(b, cam, 0.05)), where).toBe(false);
             expect(cam[1], where).toBeLessThan(2.5 - 0.15);
             expect(cam[1], where).toBeGreaterThan(THIRD.low - 1e-6);
             expect(clearLine(w, [x, z], cam), where).toBe(true);
@@ -554,13 +553,44 @@ describe('the camera behind you', () => {
     }
   });
 
-  it('a lamp behind you does not bring it in, but it never ends up inside the shade', () => {
-    const lamp = (z: number) => cameraWorld(twoRooms({ fixtures: [{ id: 'f', kind: 'floor_lamp', roomId: 'a', position: [3.4, 0, z] }] }));
-    expect(settled([3, 2], UP, 0, DESKTOP, lamp(3)).arm).toBe(THIRD.arm); // between: you look past it
-    const w = lamp(4.2); // right where the camera would be
-    const r = settled([3, 2], UP, 0, DESKTOP, w);
-    expect(r.arm).toBeLessThan(THIRD.arm);
-    expect(touches(w.lamps[0]!, cameraAt(r, UP, 0), 0.1)).toBe(false);
+  it('comes in front of a lamp that would hide you, never looks into its shade, and looks past one further off', () => {
+    const lamp = (x: number, z: number) => cameraWorld(twoRooms({ fixtures: [{ id: 'f', kind: 'floor_lamp', roomId: 'a', position: [x, 0, z] }] }));
+    for (const at of [3, 3.6, 4.2]) { // right behind you, half way, and where the camera would be
+      const w = lamp(3, at), r = settled([3, 2], UP, 0, DESKTOP, w), cam = cameraAt(r, UP, 0);
+      expect(r.arm).toBeGreaterThan(0);
+      expect(cam[2]).toBeLessThan(at - w.solid.at(-1)!.hd - 0.1);
+    }
+    expect(settled([3, 2], UP, 0, DESKTOP, lamp(1.8, 3.6)).arm).toBe(THIRD.arm);
+  });
+});
+
+describe('standing in the sun', () => {
+  const w = twoRooms({ walls: [
+    { a: [0, 0], b: [6, 0], thickness: 0.2, openings: [{ at: 3, width: 1, kind: 'window', sill: 0.9, head: 2.1 }] },
+    { a: [6, 0], b: [6, 6], thickness: 0.2 }, { a: [6, 6], b: [0, 6], thickness: 0.2 }, { a: [0, 6], b: [0, 0], thickness: 0.2 },
+  ] });
+  const from = (x: number, y: number, z: number): Vec3 => { const n = Math.hypot(x, y, z); return [x / n, y / n, z / n]; };
+
+  it('in the patch of light a window lets in, and nowhere else', () => {
+    const low = from(0, 0.5, -1); // half as high as it is far: 0.9..2.1 m at the window is 0.4..1.6 m, 1 m in
+    expect(inSun(w, [3, 1], low)).toBe(true);
+    expect(inSun(w, [3, 4], low)).toBe(true); // your feet
+    expect(inSun(w, [3, 4.8], low)).toBe(false); // past the patch
+    expect(inSun(w, [1.5, 1], low)).toBe(false); // behind the wall beside the window
+    expect(inSun(w, [3.7, 1], low)).toBe(true); // an elbow
+    expect(inSun(w, [3.95, 1], low)).toBe(false);
+  });
+
+  it('a high sun reaches only close by the window, and the roof keeps the rest out', () => {
+    const high = from(0, 3, -1);
+    expect(inSun(w, [3, 0.35], high)).toBe(true);
+    expect(inSun(w, [3, 1.5], high)).toBe(false);
+    expect(inSun(w, [3, 3], from(0, 1, 0))).toBe(false);
+  });
+
+  it('below the ground there is no sun; with no walls it is everywhere', () => {
+    expect(inSun(w, [3, 1], from(0, -0.2, -1))).toBe(false);
+    expect(inSun({ ...w, walls: [] }, [3, 1], from(0, 0.5, -1))).toBe(true);
   });
 });
 
