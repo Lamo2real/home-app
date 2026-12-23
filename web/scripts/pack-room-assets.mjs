@@ -19,7 +19,7 @@ import { gzipSync } from 'node:zlib';
 const SURFACES = {
   oak_herringbone: ['color', 'normal', 'orm'], oak_plank: ['color', 'normal', 'orm'], tile_wall: ['color', 'normal', 'orm'],
   tile_floor: ['color', 'normal', 'orm'], wall_paint: ['normal'], rug_wool: ['color', 'normal'], fabric_linen: ['color', 'normal'],
-  fabric_weave: ['color', 'normal'], leather: ['color', 'normal'], oak_veneer: ['color', 'normal', 'orm'], walnut_veneer: ['color', 'normal', 'orm'],
+  fabric_weave: ['color', 'normal'], oak_veneer: ['color', 'normal', 'orm'], walnut_veneer: ['color', 'normal', 'orm'],
   metal_brushed: ['color', 'orm'], marble: ['color', 'orm'],
 };
 
@@ -118,6 +118,19 @@ async function readGlb(file) {
   return { j, read, image: (i) => Buffer.from(views[j.images[i].bufferView]) };
 }
 
+/** A few corners came without a direction (0, 0, 0), which draws as a black or white speck: they take their faces' own. */
+function faceTheWay({ position: p, normal: n, index }) {
+  const lost = new Map();
+  for (let i = 0; i < n.length / 3; i++) if (Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) < 0.5) lost.set(i, [0, 0, 0]);
+  if (!lost.size) return;
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = index.slice(t, t + 3), e = (q, k) => p[q * 3 + k] - p[a * 3 + k];
+    const cross = [0, 1, 2].map((k) => e(b, (k + 1) % 3) * e(c, (k + 2) % 3) - e(b, (k + 2) % 3) * e(c, (k + 1) % 3));
+    for (const q of [a, b, c]) lost.get(q)?.forEach((_, k, sum) => { sum[k] += cross[k]; });
+  }
+  for (const [i, sum] of lost) { const l = Math.hypot(...sum), v = l > 1e-12 ? sum.map((x) => x / l) : [0, 1, 0]; for (let k = 0; k < 3; k++) n[i * 3 + k] = v[k]; }
+}
+
 // ---------- writing ----------
 
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); if (i < 0) throw new Error(`--${n} DIR is missing.`); return process.argv[i + 1]; };
@@ -191,6 +204,7 @@ async function main() {
         for (const i of g.read(prim.indices).data) part.index.push(base + i);
       }
     }
+    for (const p of parts.values()) faceTheWay(p);
     // A part whose corners are all plain white needs no colours.
     const list = [...parts.values()].map((p) => ({ ...p, uv: p.uv.length ? p.uv : undefined, color: p.color.every((c) => c > 0.999) ? undefined : p.color }));
     const box = [0, 1, 2].map((k) => list.reduce((r, p) => { const [lo, hi] = range(p.position, 3, k); return [Math.min(r[0], lo), Math.max(r[1], hi)]; }, [Infinity, -Infinity]));

@@ -518,7 +518,7 @@ function shower(w: number, h: number, d: number): THREE.Object3D {
   return k.noShadow(M.chrome).build(g);
 }
 
-/** Models that may stand for a kind, the likeliest first. */
+/** Models that may stand for a kind: the one that has to be stretched least is taken. */
 const MODELS: Record<string, PieceId[]> = {
   sofa: ['sofa', 'sofa_small'], armchair: ['armchair'], coffee_table: ['coffee_table', 'coffee_table_round'], tv_console: ['tv_console'],
   chair: ['chair'], nightstand: ['nightstand'], plant: ['plant', 'plant_low'], fridge: ['fridge'], bed: ['bed'], bathtub: ['bathtub'],
@@ -534,15 +534,16 @@ const ON_TOP: Record<string, PieceId[]> = {
 export const sizeOr = (v: unknown, d: number) => (finite(v) && v > 0 ? Math.min(v, 50) : d);
 const sizeOf = (f: Furniture) => [sizeOr(f.size?.[0], 0.6), sizeOr(f.size?.[1], 0.6), sizeOr(f.size?.[2], 0.6)] as const;
 
-/** The model a piece takes at its size, and how much it is stretched; null when none fits. */
+/** The model that fits a piece's size best, and how much it is stretched; null when none fits. */
 export function modelFor(f: Furniture, a: Around = {}): { id: PieceId; scale: [number, number, number] } | null {
   if (f.kind === 'chair' && a.atDesk) return null;
   const [w, h, d] = sizeOf(f);
+  let best: { id: PieceId; scale: [number, number, number] } | null = null, least = Infinity;
   for (const id of Object.prototype.hasOwnProperty.call(MODELS, f.kind) ? MODELS[f.kind]! : []) {
-    const scale = fitTo(id, w, h, d);
-    if (scale) return { id, scale };
+    const scale = fitTo(id, w, h, d), off = scale ? Math.max(...scale) / Math.min(...scale) : Infinity;
+    if (scale && off < least - 0.01) { best = { id, scale }; least = off; }
   }
-  return null;
+  return best;
 }
 
 /** The models a piece's drawing uses that are here now; the ones that are not are asked for. Part of what it depends on. */

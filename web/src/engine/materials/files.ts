@@ -108,19 +108,6 @@ export const SURFACE_FILES = {
       normal: 'fabric_weave-normal-s.c04b729a.webp'
     }
   },
-  leather: {
-    size: 0.4,
-    mean: '#cbcbcb',
-    tint: 0.6,
-    large: {
-      color: 'leather-color.971f7328.webp',
-      normal: 'leather-normal.e08db723.webp'
-    },
-    small: {
-      color: 'leather-color-s.02d97628.webp',
-      normal: 'leather-normal-s.7fdb56c3.webp'
-    }
-  },
   oak_veneer: {
     size: 1.83,
     mean: '#a58460',
@@ -347,7 +334,7 @@ export const PIECE_FILES = {
     }
   },
   tv_console: {
-    file: 'tv_console.a6b12b7a.bin',
+    file: 'tv_console.7acc1857.bin',
     size: [
       2.44,
       0.68,
@@ -416,7 +403,7 @@ export const PIECE_FILES = {
     }
   },
   plant: {
-    file: 'plant.74b151ba.bin',
+    file: 'plant.f52a1194.bin',
     size: [
       0.587,
       1.35,

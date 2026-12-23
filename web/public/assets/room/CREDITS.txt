@@ -1,0 +1,21 @@
+The rooms' surfaces (docs/MATERIALS.md)
+
+All of them are CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No credit is
+needed; we name the makers because their work deserves it. The pictures were resized, packed again and in
+part made grey, so the app can give them the home's own colours.
+
+3D assets from Poly Haven: https://polyhaven.com
+Created using assets from ambientCG.com: https://ambientcg.com
+
+oak_herringbone  WoodFloor053        ambientCG                             https://ambientcg.com/a/WoodFloor053
+oak_plank        laminate_floor_02   Dario Barresi, Charlotte Baglioni     https://polyhaven.com/a/laminate_floor_02
+wall_paint       beige_wall_001      Dimitrios Savva, Rico Cilliers        https://polyhaven.com/a/beige_wall_001
+tile_wall        Tiles107            ambientCG                             https://ambientcg.com/a/Tiles107
+tile_floor       Tiles139            ambientCG                             https://ambientcg.com/a/Tiles139
+fabric_linen     Fabric066           ambientCG                             https://ambientcg.com/a/Fabric066
+fabric_weave     Fabric061           ambientCG                             https://ambientcg.com/a/Fabric061
+rug_wool         Carpet016           ambientCG                             https://ambientcg.com/a/Carpet016
+oak_veneer       oak_veneer_01       Jenelle van Heerden                   https://polyhaven.com/a/oak_veneer_01
+walnut_veneer    walnut_veneer       Jenelle van Heerden                   https://polyhaven.com/a/walnut_veneer
+metal_brushed    Metal009            ambientCG                             https://ambientcg.com/a/Metal009
+marble           Marble005           ambientCG                             https://ambientcg.com/a/Marble005
