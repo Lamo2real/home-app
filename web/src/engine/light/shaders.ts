@@ -17,6 +17,7 @@ const PLACE = /* glsl */ `
 uniform vec4 ltMode;
 uniform vec4 ltHome;
 uniform vec4 ltPlan;
+uniform vec4 ltInside;
 uniform vec4 ltSkyIn;
 uniform vec4 ltShade;
 uniform vec4 ltRoomBox[${MAX_ROOMS}];
@@ -67,7 +68,7 @@ vec3 ltRound(int i) {
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
   vec3 to = ltRoomFrom[i].xyz - ltW;
   float d = length(to);
-  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * (1.16 - 0.42 * smoothstep(0.15, 1.5, d / ltRoomAmb[i].w));
+  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.6 * smoothstep(0.1, 1.5, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w);
 }
 // The light that comes round in the room this spot is in; below zero in no room.
 vec3 ltRoomLight() {
@@ -78,6 +79,19 @@ vec3 ltRoomLight() {
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+// Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
+// before a window lets the day through, so by day a curtain is brighter than the wall beside it.
+float ltCorner() {
+  if (ltSpace.x < 0.0) return 1.0;
+  vec4 b = ltRoomBox[int(ltSpace.x)];
+  vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
+  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.2 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.22 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
+  c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
+  #ifdef LT_SHEER
+    c *= 1.0 + 0.7 * ltInside.y;
+  #endif
+  return c;
+}
 // How much of the sky an upright wall outside gets by day: more on the sun's side, less down in the street, where the houses
 // across are in the way. Else all the walls in the shade would be one flat colour.
 float ltFront() {
@@ -110,7 +124,7 @@ const SOFT = /* glsl */ `
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
-    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned();
+    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
     if (ltStreetTint.w > 0.5 && ltFar > 0.5) iblIrradiance += ltStreetLight();`;
 
 /**
@@ -333,7 +347,9 @@ export function installLight() {
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
-			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, 0.6 ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
+		else if ( ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w );
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;

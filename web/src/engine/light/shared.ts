@@ -35,6 +35,8 @@ export const lt = {
   ltBack: vec(),
   /** The home: its lowest and highest point, 1 when its rooms have their light, and how shut it is (0 seen from above, 1 inside). */
   ltHome: vec(),
+  /** Standing in a room: x: how much of the sun's own light its patches show; y: daylight behind the curtains, 0 .. 1. */
+  ltInside: vec(),
   /** The home on the plan: min x, min z, max x, max z. */
   ltPlan: vec(),
   /** Per space: its box (min x, min z, max x, max z), the light that comes round and how large it is, the middle of its light and how one-sided it is. */

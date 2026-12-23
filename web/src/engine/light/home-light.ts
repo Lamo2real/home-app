@@ -71,7 +71,11 @@ const EYE = 9;
  * The least light a room is seen with, in the picture: at night as moonlight leaves it, by day as the light that finds its
  * way through the home into a hall with no window. And the colour of that light at night.
  */
-const LEAST = { night: 0.2, day: 1.4 } as const;
+const LEAST = { night: 0.28, day: 1.4 } as const;
+/** A room with a window needs less of that by day: the window lights it. White tiles need more. */
+const WINDOWED = 0.72, WHITE_TILES = 1.35;
+/** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
+const PATCH_MOST = 6;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
@@ -152,6 +156,7 @@ export class HomeLight {
   constructor(private readonly h: LightHost, layout: HomeLayout) {
     installLight();
     clearGlass(M.glass);
+    M.curtain.defines = { ...M.curtain.defines, LT_SHEER: '' };
     this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
     const gl = this.gl(), info = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -378,7 +383,7 @@ export class HomeLight {
     this.sky.dome.visible = this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -439,7 +444,7 @@ export class HomeLight {
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
     if (!this.light || k !== target || !cut) {
       this.points ??= this.findPoints();
-      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open);
+      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined);
     }
     if (this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()])) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
@@ -460,6 +465,7 @@ export class HomeLight {
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);
+    put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, 0);
     this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
     const seen = (m.out.exposure * Math.pow(m.walk.view, k)) / e;
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]!) / this.eye![i]!) as Rgb;
@@ -474,7 +480,8 @@ export class HomeLight {
   private lift(least: number, day: number) {
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
     this.light!.round.slice(0, MAX_ROOMS).forEach((c, i) => {
-      const l = lum(c), more = Math.hypot(l, least) - l;
+      const r = this.rooms?.list[i], base = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
+      const l = lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
       for (let q = 0; q < 3; q++) a[i * 4 + q] = c[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
