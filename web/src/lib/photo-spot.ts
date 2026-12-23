@@ -53,7 +53,7 @@ export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
 export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set()): number {
   const seen = new Map<string, number>(), middle = new Map<string, number>(), tall = new Map<string, number>(), own = new Set<string>();
-  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0;
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0;
   const all = cols * rows;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = ((i + 0.5) / cols) * 2 - 1, v = ((j + 0.5) / rows) * 2 - 1;
@@ -73,6 +73,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
       else if (h.what === 'thing' && h.roomId) other++;
       if (h.what === 'thing' && main.has(h.id) && Math.abs(u) < 0.7) star++;
       if (h.what === 'thing' && h.t < 1.5) near++;
+      if (h.what === 'wall' && h.t < 1.3) beside++;
       if (h.id >= LAMP_ID && h.t < 2.6 && Math.abs(u) < 0.7) shade++;
     }
   }
@@ -102,6 +103,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     - 1.6 * clamp((bare - 0.35) / 0.4) // nobody frames a bare wall
     - 1.6 * clamp((bulk - 0.12) / 0.2) // nor the side of a fridge: what stands above the worktops, in the middle
     - 2 * clamp((near / all - 0.16) / 0.3)
+    - 1.8 * clamp((beside / all - 0.05) / 0.2) // a door frame may stand at the edge, not a slab of wall
     - 1.1 * clamp(shade / all / 0.05)
     - 0.35 * (s.fov - 52) / 14;
 }
