@@ -701,3 +701,29 @@ test('on a computer with a touch screen, a finger never locks the mouse, and a f
   expect((await spot(page))!.yaw).toBeCloseTo(s0.yaw - 50 * 0.0032, 5);
   expect(await locked(page)).toBe(true);
 });
+
+test('the hint keeps clear of the buttons and the stick: in a narrow window, and on a phone on its side', async ({ page }, info) => {
+  await page.setViewportSize(isPhone(info) ? { width: 667, height: 375 } : { width: 820, height: 800 });
+  await settled(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  const hint = page.locator('.walk-hint'), help = page.getByRole('button', { name: 'How to walk around' });
+  // The longer of the button's two names reaches further under the hint: both are looked at.
+  for (const button of ['See through my eyes', 'See me from behind']) {
+    await expect(page.getByRole('button', { name: button })).toBeVisible();
+    await expect(hint.or(help)).toBeVisible();
+    if (await help.isVisible()) await help.click();
+    await expect(hint).toBeVisible();
+    // All read at one moment: the hint goes after 6 s.
+    expect(await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const words = document.querySelector('.walk-hint');
+      if (!words) return ['the hint has gone'];
+      const h = box(words);
+      return [...document.querySelectorAll('.stage button, .walk-stick')].filter((e) => {
+        const b = box(e);
+        return b.width > 0 && Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5;
+      }).map((e) => e.getAttribute('aria-label') ?? e.className);
+    })).toEqual([]);
+    await page.getByRole('button', { name: button }).click();
+  }
+});

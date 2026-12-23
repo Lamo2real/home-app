@@ -2293,10 +2293,14 @@ input, textarea { caret-color: var(--accent); }
 /* From behind, or through your own eyes, and the "?" under it. On a phone it is by the right thumb, across from the stick. */
 .walk-view { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 6; height: var(--tap); }
 .walk-help { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + var(--tap) + 8px); z-index: 6; }
+/* A narrow window: the hint would reach under the button, so it goes one row down, where the "?" comes after it. */
+@media (max-width: 1040px) { .walk-hint { top: calc(var(--below-bar) + 8px + var(--tap) + 8px); } }
 @media (pointer: coarse) {
   .walk-view { top: auto; bottom: calc(12px + 60px + 20px + var(--safe-b)); right: max(var(--gutter-p), env(safe-area-inset-right)); }
-  .walk-help { top: calc(var(--below-bar) + 8px); }
+  .walk-help, .walk-hint { top: calc(var(--below-bar) + 8px); }
 }
+/* A phone on its side: the stick stands beside the hint (its 16 + 120 px and 8 more, left free on both sides). */
+@media (pointer: coarse) and (max-height: 500px) { .walk-hint { max-width: min(460px, calc(100% - 288px)); } }
 @media (max-width: 479px) { .walk-help { right: var(--gutter-p); } }
 /* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */
 .walk-stick {

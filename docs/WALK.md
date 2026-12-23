@@ -147,6 +147,8 @@ two and a half seconds.
   do. After the change a screen reader hears "You see through your own eyes." or "You see yourself from behind."
 - With the mouse freed mid-walk (and no sheet or card open), a small note in the hint's place: "Click the view to
   look around.", until it is locked again (the **?** still shows the hint).
+- The hint and the note never lie over a button: in a narrow window they take the row under the camera button (where
+  the **?** comes after them), and on a phone on its side the hint leaves the stick's width free.
 - Top bar: the room's name and **Leave**.
 
 ## Fix a wall from inside
