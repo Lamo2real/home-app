@@ -1,0 +1,316 @@
+/**
+ * The ground of the street (docs/STREET.md "The ground"): the carriageway, the pavement 12 cm over it, a granite kerb
+ * between them, painted lines, drains and covers, and the plain ground further out. Where the road ends is a map of
+ * distances, so its edge is a clean curve however close you stand. Up close the ground wears tiling pictures; from
+ * high up it wears the photo from above, when there is one.
+ */
+import * as THREE from 'three';
+import { groundAt, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
+import { outside, type Quality, type StreetLight } from './light';
+import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, simplify, toLine, type Area } from './maps';
+
+export const KERB_M = 0.12;
+const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
+/** Metres one picture covers, its own mean colour, and the colour it should have here. */
+const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#69703f'] } as const;
+const lin = (hex: string) => new THREE.Color(hex);
+
+type Mesh = { p: number[]; n: number[]; a: number[]; i: number[] };
+const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(m.n, 3));
+  g.setAttribute(name, new THREE.Float32BufferAttribute(m.a, size));
+  g.setIndex(m.i);
+  return g;
+};
+
+export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; dispose: () => void; roads: { map: Float32Array; area: Area } };
+
+const FINE: Record<Quality, [half: number, cells: number, grid: number]> = { high: [190, 760, 2.5], low: [150, 400, 5] };
+
+export function buildGround(spec: StreetSpec, light: StreetLight, quality: Quality): Ground {
+  const group = new THREE.Group(), [half, cells, grid] = FINE[quality], fine = areaOf(half, cells), road = roadMap(spec, fine);
+  const y = (e: number, n: number) => groundAt(spec.ground, e, n);
+  const slope = (e: number, n: number): [number, number, number] => { const s = 2, dx = (y(e + s, n) - y(e - s, n)) / (2 * s), dn = (y(e, n + s) - y(e, n - s)) / (2 * s), l = Math.hypot(dx, dn, 1); return [-dx / l, 1 / l, dn / l]; };
+  const covered = new Uint8Array(cells * cells);
+  for (const h of spec.houses) fillRing(fine, [h.outline, ...h.holes], (i) => { covered[i] = 1; });
+  if (spec.home) fillRing(fine, [spec.home.outline, ...spec.home.holes], (i) => { covered[i] = 1; });
+
+  // ---- the two levels
+  const near: Mesh = { p: [], n: [], a: [], i: [] }, n = Math.round((half * 2) / grid), at = new Map<number, number>();
+  const corner = (i: number, j: number, level: 0 | 1): number => {
+    const k = ((j * (n + 1) + i) << 1) | level;
+    let v = at.get(k);
+    if (v === undefined) {
+      const e = -half + i * grid, o = -half + j * grid;
+      v = near.a.length; at.set(k, v);
+      near.p.push(e, y(e, o) + level * KERB_M, -o); near.n.push(...slope(e, o)); near.a.push(level);
+    }
+    return v;
+  };
+  const hidden = (e: number, o: number) => { for (let q = 0; q < 9; q++) { const c = Math.floor((e + (q % 3) * grid * 0.5 - fine.x0) / fine.cell), r = Math.floor((o + Math.floor(q / 3) * grid * 0.5 - fine.y0) / fine.cell); if (!covered[Math.min(cells - 1, r) * cells + Math.min(cells - 1, c)]) return false; } return true; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const e = -half + i * grid, o = -half + j * grid, d = readMap(road, fine, e + grid / 2, o + grid / 2), r = grid * 0.75;
+    if (hidden(e, o)) continue;
+    for (const level of [0, 1] as const) {
+      if (level ? d < -r : d > r + 0.1) continue;
+      const a = corner(i, j, level), b = corner(i + 1, j, level), c = corner(i + 1, j + 1, level), f = corner(i, j + 1, level);
+      near.i.push(a, b, c, a, c, f);
+    }
+  }
+
+  // ---- what lies where: setts, gravel, grass, asphalt; nothing of these: slabs
+  const kinds = new Uint8Array(cells * cells * 4), put = (i: number, k: AreaKind) => { const o = i * 4; kinds[o] = k === 'setts' || k === 'rock' ? 255 : 0; kinds[o + 1] = k === 'gravel' || k === 'bed' ? 255 : 0; kinds[o + 2] = k === 'grass' ? 255 : 0; kinds[o + 3] = k === 'asphalt' || k === 'water' ? 255 : 0; };
+  {
+    // Behind the pavement lies a yard: fine gravel.
+    const paved = new Uint8Array(cells * cells), kerbs = spec.streets.filter(hasKerb);
+    for (const s of spec.streets) {
+      const reach = s.width / 2 + Math.max(...s.pavement) + 1, isRoad = kerbs.includes(s);
+      for (let q = 0; q + 1 < s.line.length; q++) {
+        const a = s.line[q]!, b = s.line[q + 1]!, i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - reach - fine.x0) / fine.cell)), i1 = Math.min(cells - 1, Math.ceil((Math.max(a[0], b[0]) + reach - fine.x0) / fine.cell)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - reach - fine.y0) / fine.cell)), j1 = Math.min(cells - 1, Math.ceil((Math.max(a[1], b[1]) + reach - fine.y0) / fine.cell));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const w = toLine([a, b], fine.x0 + (i + 0.5) * fine.cell, fine.y0 + (j + 0.5) * fine.cell), k = j * cells + i, wide = s.width / 2 + (isRoad ? s.pavement[w.side > 0 ? 0 : 1] : 0);
+          if (w.d > wide + (isRoad ? 0.4 : 0)) continue;
+          if (!isRoad && paved[k] === 1) continue; // a path never cuts a real pavement
+          paved[k] = isRoad ? 1 : 2;
+          if (w.d < s.width / 2 + 0.6 || !isRoad) put(k, isRoad ? (s.paving === 'setts' && w.d < s.width / 2 + 0.3 ? 'setts' : 'slabs') : s.paving);
+        }
+      }
+    }
+    for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
+    for (const a of spec.areas) fillRing(fine, [a.ring], (i) => { if (paved[i] !== 1 && road[i]! > 0) put(i, a.kind); });
+  }
+  const kindTex = new THREE.DataTexture(kinds, cells, cells, THREE.RGBAFormat), roadTex = new THREE.DataTexture(halfOf(road), cells, cells, THREE.RedFormat, THREE.HalfFloatType);
+  for (const t of [kindTex, roadTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
+
+  // ---- the material of both levels
+  const own = {
+    stTiles: { value: plainLayers(LAYERS.map((k) => TILE[k][1])) as THREE.Texture }, stBumps: { value: plainLayers(LAYERS.map(() => null)) as THREE.Texture },
+    stRoad: { value: roadTex }, stKinds: { value: kindTex }, stFine: { value: new THREE.Vector3(fine.x0, fine.y0, 1 / fine.size) },
+    stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) },
+    stTint: { value: LAYERS.map((k) => { const want = lin(TILE[k][2]), have = lin(TILE[k][1]); return new THREE.Vector3(want.r / have.r, want.g / have.g, want.b / have.b); }) },
+    stPhoto: { value: null as THREE.Texture | null }, stPhotoAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stPhotoTurn: { value: new THREE.Vector2(1, 0) },
+    stWide: { value: null as THREE.Texture | null }, stWideAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stWideTurn: { value: new THREE.Vector2(1, 0) },
+  };
+  const PHOTO = /* glsl */ `
+uniform sampler2D stPhoto; uniform vec4 stPhotoAt; uniform vec2 stPhotoTurn; uniform sampler2D stWide; uniform vec4 stWideAt; uniform vec2 stWideTurn;
+vec2 stPhotoUv(vec2 g, vec4 at, vec2 t) { vec2 q = g - at.xy; return vec2(t.x * q.x - t.y * q.y, t.y * q.x + t.x * q.y) * at.zw + 0.5; }
+float stIn(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.12, min(e.x, e.y)); }
+// The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim.
+vec3 stFromAbove(vec3 plainC, vec2 g, float high, vec3 near) {
+  vec3 c = plainC; vec2 dx = dFdx(g), dy = dFdy(g);
+  if (stWideAt.z > 0.0) { vec2 uv = stPhotoUv(g, stWideAt, stWideTurn); c = mix(c, texture2D(stWide, uv).rgb, stIn(uv) * high); }
+  if (stPhotoAt.z > 0.0) { vec2 uv = stPhotoUv(g, stPhotoAt, stPhotoTurn); float k = stIn(uv); vec3 soft = textureLod(stPhoto, uv, 4.5).rgb; c = mix(c, mix(near * soft, texture2D(stPhoto, uv).rgb, high), k); }
+  return c;
+}
+`;
+  const ground = outside(new THREE.MeshStandardMaterial({ roughness: 0.95 }), light, {
+    key: `ground-${quality}`, cars: true, off: 0.1, uniforms: own,
+    vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO;',
+    vertex: 'vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0);',
+    fragmentHead: /* glsl */ `
+varying float vLevel; varying vec3 vStE; varying vec3 vStO;
+uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
+${PHOTO}
+vec3 stBump; float stSoak; float stGrain;`,
+    color: /* glsl */ `
+  vec2 stG = vec2(vStP.x, -vStP.z), stF = (stG - stFine.xy) * stFine.z;
+  float stKerb = texture2D(stRoad, stF).r;
+  if (vLevel > 0.5 ? stKerb < 0.2 : stKerb > 0.05) discard;
+  vec4 stK = texture2D(stKinds, stF);
+  float stW[5];
+  if (vLevel > 0.5) { stW[0] = stK.a; stW[1] = max(0.0, 1.0 - stK.r - stK.g - stK.b - stK.a); stW[2] = stK.r; stW[3] = stK.g; stW[4] = stK.b; }
+  else { stW[0] = 1.0 - stK.r; stW[1] = 0.0; stW[2] = stK.r; stW[3] = 0.0; stW[4] = 0.0; }
+  int stA = 0; for (int i = 1; i < 5; i++) if (stW[i] > stW[stA]) stA = i;
+  int stB = stA == 0 ? 1 : 0; for (int i = 0; i < 5; i++) if (i != stA && stW[i] > stW[stB]) stB = i;
+  vec2 stDx = dFdx(stG), stDy = dFdy(stG);
+  float stFoot = length(vViewPosition);
+  // A wander in the picture's place keeps the eye from finding where it repeats.
+  float stN1 = stNoise(stG * 0.31), stN2 = stNoise(stG * 0.07 + 11.0), stN3 = stNoise(stG * 1.9 + 5.0);
+  float sa = stScale[stA], sb = stScale[stB], mixB = stW[stB] / max(stW[stA] + stW[stB], 1e-3);
+  vec3 stC = textureGrad(stTiles, vec3(stG * sa, float(stA)), stDx * sa, stDy * sa).rgb * stTint[stA];
+  stBump = textureGrad(stBumps, vec3(stG * sa, float(stA)), stDx * sa, stDy * sa).xyz * 2.0 - 1.0;
+  if (mixB > 0.02) {
+    stC = mix(stC, textureGrad(stTiles, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).rgb * stTint[stB], mixB);
+    stBump = mix(stBump, textureGrad(stBumps, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).xyz * 2.0 - 1.0, mixB);
+  }
+  bool stRoadHere = vLevel < 0.5;
+  // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
+  if (stRoadHere) {
+    float patchy = step(0.72, stHash(floor(stG * vec2(0.11, 0.17) + 3.0))) * step(0.3, stN1);
+    stC *= 0.9 + 0.2 * stN2 + 0.1 * (stN3 - 0.5);
+    stC *= mix(1.0, 0.82, patchy * 0.8);
+    float along = -stKerb;
+    stC *= 1.0 - 0.16 * smoothstep(0.45, 0.65, stN1) * smoothstep(0.4, 1.0, along) * (1.0 - smoothstep(1.4, 2.1, along));
+    stC = mix(stC, stC * vec3(1.16, 1.1, 1.0), (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
+  } else {
+    stC *= 0.88 + 0.2 * stN2 + 0.12 * (stN1 - 0.5) + 0.06 * (stN3 - 0.5);
+    if (stA == 1) { vec2 slab = floor(stG / 0.6); stC *= 0.94 + 0.12 * stHash(slab); stC *= 1.0 - 0.12 * smoothstep(0.62, 0.8, stN1); }
+    if (stA == 4) stC = mix(stC, vec3(0.36, 0.3, 0.16) * (0.7 + 0.5 * stN3), 0.42 * smoothstep(0.35, 0.75, stN1));
+  }
+  // How many metres of ground one pixel covers says whether the photo or the pictures speak.
+  float stMetres = length(fwidth(stG)), stHigh = smoothstep(0.05, 0.2, stMetres);
+  if (stPhotoAt.z + stWideAt.z > 0.0) stC = stFromAbove(stC, stG, stHigh, stC / max(stTint[stA] * vec3(0.2), vec3(0.02)));
+  // ---- weather
+  stSoak = 0.0; stGrain = 1.0 - smoothstep(14.0, 60.0, stFoot);
+  if (stWet > 0.5) {
+    float pool = smoothstep(0.6, 0.72, stN1 * 0.6 + stN2 * 0.4 + (stRoadHere ? 0.1 * (1.0 - smoothstep(0.0, 0.7, -stKerb)) : -0.02));
+    stSoak = mix(0.35, 1.0, pool) * (stA == 4 ? 0.3 : 1.0);
+    stC *= mix(0.62, 0.45, pool);
+    stGrain *= 1.0 - pool;
+  }
+  if (stSnow > 0.5) {
+    float track = stRoadHere ? smoothstep(1.9, 2.5, -stKerb) * (0.55 + 0.45 * sin(-stKerb * 3.6)) : 0.0;
+    float lie = stRoadHere ? mix(0.9, 0.35, clamp(track + 0.2 * stN1, 0.0, 1.0)) : mix(0.98, 0.72, smoothstep(0.5, 0.85, stN1) * (stA == 1 ? 1.0 : 0.2));
+    stC = mix(stC * 0.8, mix(vec3(0.8, 0.83, 0.88), vec3(0.56, 0.56, 0.55), stRoadHere ? 0.5 : 0.18 * stN3), lie);
+    stBump = normalize(mix(stBump, vec3((stN3 - 0.5) * 0.35, (stN1 - 0.5) * 0.35, 1.0), lie));
+  }
+  diffuseColor.rgb = stC;`,
+    normal: /* glsl */ `
+  normal = normalize(normal * max(stBump.z, 0.2) + (vStE * stBump.x + vStO * stBump.y) * stGrain);`,
+    rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
+    mirror: 'stSoak * 1.6',
+  });
+  const nearMesh = new THREE.Mesh(mesh(near, 'level', 1), ground);
+  nearMesh.name = 'street-ground';
+  group.add(nearMesh);
+
+  // ---- the kerb
+  const kerb: Mesh = { p: [], n: [], a: [], i: [] }, lines = contours(road, fine, 0, 2).map((l) => simplify(l, 0.05)), WIDE = 0.28;
+  for (const line of lines) {
+    const closed = Math.hypot(line[0]![0] - line.at(-1)![0], line[0]![1] - line.at(-1)![1]) < 1e-6;
+    let run = 0;
+    const m = line.length, dir = (i: number): P2 => { const a = line[i]!, b = line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    for (let i = 0; i < m; i++) {
+      const p = line[i]!, d0 = i > 0 ? dir(i - 1) : closed ? dir(m - 2) : dir(0), d1 = i < m - 1 ? dir(i) : closed ? dir(0) : dir(m - 2);
+      // The road is on the left, so the stone lies to the right of the way.
+      let nx = d0[1] + d1[1], ny = -d0[0] - d1[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      const k = 1 / Math.max(0.5, nx * d1[1] - ny * d1[0]), g = y(p[0], p[1]), v = kerb.a.length / 2;
+      if (i > 0) run += Math.hypot(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1]);
+      const qx = p[0] + nx * WIDE * k, qy = p[1] + ny * WIDE * k;
+      kerb.p.push(p[0], g - 0.06, -p[1], p[0], g + KERB_M + 0.004, -p[1], p[0], g + KERB_M + 0.004, -p[1], qx, g + KERB_M + 0.006, -qy);
+      kerb.n.push(-nx, 0.1, ny, -nx, 0.35, ny, 0, 1, 0, 0, 1, 0);
+      kerb.a.push(run, 0, run, 0.18, run, 0.2, run, 0.5);
+      if (i > 0) { const b = v - 4; kerb.i.push(b, b + 1, v, b + 1, v + 1, v, b + 2, b + 3, v + 2, b + 3, v + 3, v + 2); }
+    }
+  }
+  const stone = outside(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), light, {
+    key: 'kerb', cars: true, off: 0.12, vertexHead: 'attribute vec2 run; varying vec2 vRun;', vertex: 'vRun = run;', fragmentHead: 'varying vec2 vRun; float stSoak;',
+    color: /* glsl */ `
+  { float j = abs(fract(vRun.x / 1.05) - 0.5) * 1.05, w = fwidth(vRun.x), n = stNoise(vStP.xz * 9.0), id = stHash(vec2(floor(vRun.x / 1.05), 4.0));
+    vec3 c = vec3(0.315, 0.31, 0.3) * (0.8 + 0.3 * id) * (0.85 + 0.3 * n);
+    c *= 1.0 - 0.55 * (1.0 - smoothstep(0.008, 0.012 + w, j)) * (1.0 - smoothstep(0.03, 0.12, w));
+    c *= mix(0.62, 1.0, smoothstep(0.0, 0.16, vRun.y));
+    stSoak = stWet * 0.4; c *= 1.0 - 0.38 * stWet;
+    if (stSnow > 0.5) c = mix(c, vec3(0.78, 0.81, 0.86), smoothstep(0.17, 0.24, vRun.y) * (0.75 + 0.2 * n));
+    diffuseColor.rgb = c; }`,
+    rough: 'roughnessFactor = mix(0.85, 0.35, stSoak);', mirror: 'stSoak',
+  });
+  const kerbMesh = new THREE.Mesh(mesh(kerb, 'run', 2), stone);
+  kerbMesh.name = 'street-kerb';
+  group.add(kerbMesh);
+
+  // ---- paint, covers and drains
+  const marks: Mesh = { p: [], n: [], a: [], i: [] };
+  const quad = (c: P2, ux: number, uy: number, l: number, w: number, kind: number) => {
+    const v = marks.a.length / 3;
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const e = c[0] + (ux * s * l - uy * t * w) / 2, o = c[1] + (uy * s * l + ux * t * w) / 2;
+      marks.p.push(e, y(e, o) + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
+    }
+    marks.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  };
+  const far = (p: P2) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > half - 4;
+  for (const z of spec.crossings) {
+    if (far(z.at)) continue;
+    const w = (z.angle * Math.PI) / 180, ux = Math.sin(w), uy = Math.cos(w), k = Math.floor(z.length);
+    for (let i = 0; i < k; i++) { const s = i - (k - 1) / 2; quad([z.at[0] + ux * s, z.at[1] + uy * s], uy, -ux, z.width, 0.5, 0); }
+  }
+  const kerbs = spec.streets.filter(hasKerb);
+  for (const s of kerbs) {
+    let next = 2, cover = 9, drain = 5, run = 0;
+    for (let i = 0; i + 1 < s.line.length; i++) {
+      const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / (l || 1), uy = (b[1] - a[1]) / (l || 1);
+      const on = (t: number, off: number): P2 => [a[0] + ux * (t - run) - uy * off, a[1] + uy * (t - run) + ux * off];
+      const clear = (p: P2, m: number) => !far(p) && kerbs.every((o) => o === s || toLine(o.line, p[0], p[1]).d > o.width / 2 + m) && spec.crossings.every((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) > z.width / 2 + 3);
+      while (s.lanes && next < run + l) { const p = on(next, 0); if (clear(p, 3)) quad(p, ux, uy, 1.6, 0.12, 0); next += 4.8; }
+      while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.68, 0.68, 1); cover += 31; }
+      while (drain < run + l) { for (const e of [1, -1]) { const p = on(drain + e * 3, e * (s.width / 2 - 0.26)); if (clear(p, 1.5)) quad(p, ux, uy, 0.46, 0.36, 2); } drain += 27; }
+      run += l;
+    }
+  }
+  const paint = outside(new THREE.MeshStandardMaterial({ roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), light, {
+    key: 'marks', cars: true, off: 0.12, vertexHead: 'attribute vec3 mark; varying vec3 vMark;', vertex: 'vMark = mark;', fragmentHead: 'varying vec3 vMark; float stSoak;',
+    color: /* glsl */ `
+  { float n = stNoise(vStP.xz * 5.0), m = stNoise(vStP.xz * 24.0), a; vec3 c; float r = length(vMark.xy), px = fwidth(r);
+    if (vMark.z < 0.5) { c = vec3(0.62, 0.62, 0.6) * (0.85 + 0.2 * n); a = 0.9 * smoothstep(0.18, 0.5, n * 0.6 + m * 0.5); }
+    else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.085, 0.08, 0.075) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.17, 0.165, 0.16), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
+    else { float bar = smoothstep(0.3, 0.42, abs(fract(vMark.x * 3.5) - 0.5) * 2.0); c = mix(vec3(0.012), vec3(0.11, 0.105, 0.1), mix(bar, 0.5, smoothstep(0.05, 0.3, fwidth(vMark.x) * 3.5))); a = 1.0; }
+    stSoak = stWet * 0.5; c *= 1.0 - 0.35 * stWet; a *= 1.0 - stSnow * 0.93;
+    diffuseColor = vec4(c, a); }`,
+    rough: 'roughnessFactor = mix(0.75, 0.3, stSoak);', mirror: 'stSoak',
+  });
+  const markMesh = new THREE.Mesh(mesh(marks, 'mark', 3), paint);
+  markMesh.name = 'street-marks';
+  markMesh.renderOrder = 1;
+  if (marks.i.length) group.add(markMesh);
+
+  // ---- further out: plain ground, a little lower where it slips under the near part
+  const wide: Mesh = { p: [], n: [], a: [], i: [] }, stops: number[] = [], END = 1700;
+  for (let s = half - 8; s < END; s = s < 520 ? s + 45 : s * 1.3) stops.push(s);
+  stops.push(END);
+  const inner: number[] = []; for (let k = 1; k < 8; k++) inner.push(-(half - 8) + ((half - 8) * 2 * k) / 8);
+  const axis = [...stops.map((s) => -s).reverse(), ...inner, ...stops], na = axis.length;
+  for (const o of axis) for (const e of axis) { const rim = Math.max(Math.abs(e), Math.abs(o)) < half ? 0.5 : 0; wide.p.push(e, y(e, o) - 0.05 - rim, -o); wide.n.push(...slope(e, o)); wide.a.push(0); }
+  for (let j = 0; j + 1 < na; j++) for (let i = 0; i + 1 < na; i++) {
+    if (Math.max(Math.abs(axis[i]!), Math.abs(axis[i + 1]!)) < half && Math.max(Math.abs(axis[j]!), Math.abs(axis[j + 1]!)) < half) continue;
+    const a = j * na + i; wide.i.push(a, a + 1, a + na + 1, a, a + na + 1, a + na);
+  }
+  const outer = outside(new THREE.MeshStandardMaterial({ roughness: 0.95 }), light, {
+    key: 'outer', off: 0.2, uniforms: own, fragmentHead: PHOTO,
+    color: /* glsl */ `
+  { vec2 g = vec2(vStP.x, -vStP.z); float n = stNoise(g * 0.05), m = stNoise(g * 0.4);
+    vec3 c = mix(vec3(0.17, 0.165, 0.155), vec3(0.12, 0.135, 0.075), smoothstep(0.55, 0.75, n)) * (0.85 + 0.3 * m);
+    if (stPhotoAt.z + stWideAt.z > 0.0) c = stFromAbove(c, g, 1.0, vec3(1.0));
+    c *= 1.0 - 0.35 * stWet; c = mix(c, vec3(0.74, 0.77, 0.82), 0.75 * stSnow);
+    diffuseColor.rgb = c; }`,
+    light: 'stOpen *= 0.72;',
+  });
+  const outerMesh = new THREE.Mesh(mesh(wide, 'level', 1), outer);
+  outerMesh.name = 'street-outer';
+  group.add(outerMesh);
+
+  let gone = false;
+  return {
+    group, roads: { map: road, area: fine },
+    triangles: (near.i.length + kerb.i.length + marks.i.length + wide.i.length) / 3,
+    async load(anisotropy) {
+      const low = quality === 'low', dir = GROUND_FILES + setOf(low), size = low ? 512 : 1024;
+      const take = (u: { value: THREE.Texture | null }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } u.value?.dispose(); u.value = t; };
+      const shot = async (i: number, u: { value: THREE.Texture | null }, where: THREE.Vector4, turn: THREE.Vector2) => {
+        const p = spec.photos[i];
+        if (!p) return;
+        const t = new THREE.Texture(await picture(p.url));
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.needsUpdate = true;
+        take(u, t);
+        const w = (p.turn * Math.PI) / 180;
+        turn.set(Math.cos(w), Math.sin(w));
+        where.set((p.west + p.east) / 2, (p.south + p.north) / 2, 1 / (p.east - p.west), 1 / (p.north - p.south));
+      };
+      await Promise.allSettled([
+        layers(LAYERS.map((k) => `${dir}${k}-c.webp`), size, true, anisotropy).then((t) => take(own.stTiles, t)),
+        layers(LAYERS.map((k) => `${dir}${k}-n.webp`), size, false, anisotropy).then((t) => take(own.stBumps, t)),
+        shot(0, own.stPhoto, own.stPhotoAt.value, own.stPhotoTurn.value), shot(1, own.stWide, own.stWideAt.value, own.stWideTurn.value),
+      ]);
+    },
+    dispose() {
+      gone = true;
+      for (const t of [kindTex, roadTex, own.stTiles.value, own.stBumps.value, own.stPhoto.value, own.stWide.value]) t?.dispose();
+      for (const o of [nearMesh, kerbMesh, markMesh, outerMesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    },
+  };
+}
+
+function halfOf(m: Float32Array): Uint16Array { const out = new Uint16Array(m.length); for (let i = 0; i < m.length; i++) out[i] = THREE.DataUtils.toHalfFloat(m[i]!); return out; }
