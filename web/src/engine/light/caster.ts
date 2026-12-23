@@ -30,7 +30,7 @@ export class HomeCaster {
 
   /** Throws the meshes away: the parts throw their own shadows again. */
   clear() {
-    for (const m of this.off) m.castShadow = true;
+    for (const m of this.off) { m.castShadow = true; m.userData.casts = false; }
     this.off = [];
     for (const m of [this.things, this.walls]) if (m) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.removeFromParent(); }
     this.things = this.walls = null;
@@ -51,6 +51,7 @@ export class HomeCaster {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.castShadow || own.some((a) => under(m, a))) return;
       m.castShadow = false;
+      m.userData.casts = true; // a photograph has a scene of its own and asks each part (photo/set.ts)
       this.off.push(m);
       if (skip.has(m)) return;
       const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;

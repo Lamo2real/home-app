@@ -11,6 +11,7 @@ import { KELVIN_MAX, KELVIN_MIN, kelvinToRgb, rgbToHex } from '../lib/color';
 import {
   captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomDraft, type RoomUse,
 } from '../lib/modes';
+import { useGlow } from './parts/lamp';
 import { IntField } from './plan/fields';
 import { dialogKey, dialogOpener, nextFocus } from './settings/ConfirmDialog';
 
@@ -164,7 +165,7 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
               <li key={lid} className="mode-lamp">
                 <button type="button" className="mode-use" role="switch" aria-checked={!!t}
                   aria-label={`Use ${l.name}`} onClick={() => setLamp(t ? null : { ...rd.room })}>
-                  <span className="switch small" aria-hidden="true" data-on={!!t} />
+                  <span className="switch" aria-hidden="true" data-on={!!t} />
                   <span className="mode-lamp-name">{l.name}</span>
                   {!t && <span className="mode-hint">Left alone</span>}
                 </button>
@@ -183,12 +184,12 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
   const set = (patch: Partial<DraftTarget>) => onChange(cleanTarget({ ...value, ...patch }));
   const noWarmth = !!light && !light.supports.ct;
   const noDim = !!light && !light.supports.dimming;
-  const fill = rgbToHex(kelvinToRgb(value.kelvin));
+  const glow = useGlow()({ xy: value.xy, mirek: 1e6 / value.kelvin, brightness: value.brightness });
   return (
-    <div className="mode-target" data-on={value.on}>
+    <div className="mode-target" data-on={value.on} style={glow}>
       <button type="button" className="mode-use" role="switch" aria-checked={value.on} aria-label={`${label}: on`}
         onClick={() => set({ on: !value.on })}>
-        <span className="switch small" aria-hidden="true" data-on={value.on} />
+        <span className="switch" aria-hidden="true" data-on={value.on} style={glow} />
         <span>{value.on ? 'On' : 'Off'}</span>
       </button>
       {value.on && (
@@ -197,7 +198,7 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
             <input
               className="slider" type="range" min={0} max={100} step={1} value={value.brightness} disabled={noDim}
               aria-label={`${label}: brightness`}
-              style={{ ['--track' as string]: `linear-gradient(90deg, ${fill} 0%, ${fill} ${value.brightness}%, rgba(255,236,214,.08) ${value.brightness}%)` }}
+              style={{ ['--v' as string]: value.brightness, ...glow }}
               onChange={(e) => set({ brightness: Number(e.target.value) })}
             />
             <IntField label="Brightness" unit="%" value={value.brightness} min={0} max={100} disabled={noDim}
@@ -205,9 +206,9 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
           </div>
           <div className="mode-field">
             <input
-              className="slider" type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
+              className="slider" data-all type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
               aria-label={`${label}: warmth`} aria-valuetext={`${value.kelvin} Kelvin`}
-              style={{ ['--track' as string]: WARMTH_TRACK }}
+              style={{ ['--all' as string]: WARMTH_TRACK }}
               onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined })}
             />
             <IntField label="Warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX} disabled={noWarmth}

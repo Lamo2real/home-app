@@ -36,11 +36,14 @@ async function aimFrom(page: Page, from: [number, number], to: [number, number],
   }, [from, to, pitch] as const);
 }
 
-/** The living room's floor on screen: where its name sits (the names are buttons, so they are let through). */
+/** The living room's floor on screen, as the engine gives it: its name may stand beside it (docs/LOOK.md "Names never cover a lamp"). Buttons are let through. */
 async function livingFloor(page: Page) {
   await page.addStyleTag({ content: '.overlay, .overlay * { pointer-events: none !important; }' });
-  const box = (await page.locator('.room-tag', { hasText: 'Living room' }).boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  return page.evaluate(() => new Promise<{ x: number; y: number }>((res) => {
+    const h = window.__lumen!.house!, r = document.querySelector('.canvas-host')!.getBoundingClientRect();
+    const off = h.on('anchors', (a) => { off(); res({ x: r.left + a['room:living']!.x, y: r.top + a['room:living']!.y }); });
+    h.setActive(true);
+  }));
 }
 
 /** On a phone the two taps go in one go: two separate touchscreen.tap calls can land more than the

@@ -35,7 +35,7 @@ import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
 import { flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -47,6 +47,8 @@ import { FigureShadow } from './person-shadow';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
+import { createStudio, type Studio } from './photo/studio';
+import { uiHooks, type UiHooks } from './photo/ui-hooks';
 
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
@@ -229,6 +231,10 @@ export type House = {
   paceForTests(level: number): void;
   /** The home tour (CONTRACT v1.18). */
   readonly tour: TourControl;
+  /** For the interface round the home (engine/photo/ui-hooks.ts, docs/LOOK.md). */
+  readonly ui: UiHooks;
+  /** Photographs of the home (docs/LOOK.md "Photographs"). */
+  readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
@@ -359,6 +365,11 @@ export async function createHouse(
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, NEAR, 200);
+  const ui = uiHooks({
+    camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
+    room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
+    taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
+  });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -889,14 +900,14 @@ export async function createHouse(
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const dist = fitFrom(center, polar, azimuth, v.pos.distanceTo(center), pts);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center), pts);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
-    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
+    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }
 
   /** fitDistance for the canvas as it is now. */
   function fitFrom(center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[]) {
-    return fitDistance(camera, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, base, pts);
+    return fitDistance(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, base, pts);
   }
 
   /**
@@ -1089,9 +1100,12 @@ export async function createHouse(
     },
   };
   dressFor(rooms);
-  let furnitureWaits = false;
+  let furnitureWaits = false, furnished = false;
+  /** Asks for them, once: after the first picture, or for a photograph taken before it (photo/studio.ts). */
   function furnish() {
-    if (!disposed) startRooms(rooms);
+    if (disposed || furnished) return;
+    furnished = true;
+    startRooms(rooms);
   }
 
   /**
@@ -3261,6 +3275,8 @@ export async function createHouse(
   onDprChange();
 
   const house: House = {
+    ui,
+    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() ? 'coming' : 'here') }),
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }

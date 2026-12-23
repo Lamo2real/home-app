@@ -1,0 +1,132 @@
+/** Who makes the photographs (docs/LOOK.md "Photographs"): when it works, when it waits, when it stops for good. */
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { House } from '../src/engine';
+import type { PhotoSession, Studio } from '../src/engine/photo/studio';
+import { keepPhoto } from '../src/lib/photo-cache';
+import { askedPhotos, askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
+import { startPhotos } from '../src/ui/look/photos';
+import { Photo } from '../src/ui/parts/Photo';
+import { hueStore } from './helpers';
+
+vi.mock('../src/lib/photo-cache', async (real) => { const m = await real<typeof import('../src/lib/photo-cache')>(); return { ...m, keepPhoto: vi.fn(m.keepPhoto) }; });
+
+const CARD = 'scene:reading';
+type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: number };
+
+/** A home whose studio draws nothing but keeps count. `during` runs at each drawing, `print` hands over the picture. */
+function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }), finer = () => 'here' }: { during?: (s: Sitting, nth: number) => void; print?: () => Blob | null; finer?: Studio['finer'] } = {}) {
+  const sittings: Sitting[] = [];
+  const open = (): PhotoSession => {
+    const s: Sitting = { lost: false, closed: false, drawings: 0, prints: 0 };
+    const nth = sittings.push(s);
+    return {
+      get over() { return s.lost || s.closed; },
+      *draw() { for (let i = 0; i < 4; i++) { s.drawings++; during?.(s, nth); yield; } },
+      print: async () => { s.prints++; return print(); },
+      close() { s.closed = true; },
+    };
+  };
+  const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open, finer }, frames: 0, walking: false };
+  return { house: house as unknown as House, sittings };
+}
+
+describe('the photograph maker', () => {
+  const ends: (() => void)[] = [];
+  /** The maker at work for one card on the screen. */
+  async function begin(o?: Parameters<typeof fakeHouse>[0]) {
+    const { s } = await hueStore(null), f = fakeHouse(o);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    ends.push(askPhoto(CARD), startPhotos(s, f.house, 'high'));
+    return f;
+  }
+  let n = 0;
+  beforeEach(() => {
+    n = 0;
+    vi.mocked(keepPhoto).mockClear();
+    URL.createObjectURL = () => `blob:${++n}`;
+    URL.revokeObjectURL = () => {};
+  });
+  afterEach(() => { ends.splice(0).reverse().forEach((f) => f()); forgetPhotos(); vi.useRealTimers(); });
+
+  it('takes the photograph a card asks for once, and then nothing runs', async () => {
+    const { sittings } = await begin();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+    expect(sittings).toMatchObject([{ drawings: 4, prints: 1 }]);
+    expect(keepPhoto).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sittings).toMatchObject([{ drawings: 4, prints: 1, closed: true }]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('waits for as long as a finger is down', async () => {
+    const { sittings } = await begin();
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sittings.every((s) => s.drawings === 0)).toBe(true);
+    window.dispatchEvent(new Event('pointerup'));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('begins again when the graphics were lost half way: a half-made photograph is never shown', async () => {
+    const { sittings } = await begin({ during: (s, nth) => { if (nth === 1 && s.drawings === 2) s.lost = true; } });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(sittings).toMatchObject([{ prints: 0, closed: true }, { drawings: 4, prints: 1 }]);
+    expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('waits until the surfaces and the furniture of the home are in', async () => {
+    let state: ReturnType<Studio['finer']> = 'coming';
+    const { sittings } = await begin({ finer: () => state });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sittings).toEqual([]);
+    state = 'here';
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+    expect(keepPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a photograph with stand-ins in it when some of them never came, and does not keep it for the next visit', async () => {
+    await begin({ finer: () => 'missing' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+    expect(keepPhoto).not.toHaveBeenCalled();
+  });
+
+  it('signed out while a photograph is being printed: it is neither shown nor kept, and no other is taken', async () => {
+    let hand: (b: Blob) => void = () => {};
+    const { sittings } = await begin({ print: () => new Promise<Blob>((ok) => { hand = ok; }) as unknown as Blob });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sittings).toMatchObject([{ prints: 1 }]);
+    forgetPhotos();
+    hand(new Blob(['x'], { type: 'image/jpeg' }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(photoShown(CARD)).toBeNull();
+    expect(keepPhoto).not.toHaveBeenCalled();
+    expect(sittings).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {
+    const { sittings } = await begin({ print: () => null });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const tries = sittings.reduce((a, s) => a + s.prints, 0);
+    expect(tries).toBe(3);
+    expect(photoShown(CARD)).toBeNull();
+    expect(sittings.every((s) => s.closed)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+it('a card out of sight asks for no photograph; it asks when it is seen, and stops when it is not', () => {
+  const root = createRoot(document.createElement('div'));
+  const show = (ask: boolean) => flushSync(() => root.render(createElement(Photo, { of: { kind: 'scene', id: 'movie' }, ask })));
+  show(false); expect(askedPhotos()).toEqual([]);
+  show(true); expect(askedPhotos()).toEqual(['scene:movie']);
+  show(false); expect(askedPhotos()).toEqual([]);
+  root.unmount();
+});

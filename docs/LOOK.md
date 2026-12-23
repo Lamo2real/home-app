@@ -1,0 +1,257 @@
+# The look of the app
+
+The whole app is one plaster wall with solid parts on it: plates, keys, porcelain switches, dimmers, opal lamps,
+photographs. The same sun that lights the 3D home lights the wall. By day the plates are light; after dark they are
+dark and the lamps do the lighting. Nothing is see-through and nothing glints.
+
+Code comments cite this file as `docs/LOOK.md "Section"`. How things move is in docs/MOTION.md. The tour at `/tour`
+keeps its navy blueprint look (docs/TOUR.md "The look of the tour").
+
+## One light
+
+`uiLight()` in `web/src/ui/look/ui-light.ts` turns the sky into ten numbers and one word. `look/light.ts` writes them on
+`<html>`, and every colour, edge and shadow in `web/src/styles/light.css` follows from them. No component draws again
+when the light changes.
+
+| On `<html>` | Meaning |
+|---|---|
+| `data-light` | `day` or `night`. Dark when the sun is below −3°, light again above −1°, so it never flickers at dusk |
+| `--lx`, `--ly` | Where the light comes from: −1 left … 1 right, and above. Never from below |
+| `--reach`, `--soft` | How far a shadow falls and how soft it is. A low clear sun: long and sharp. Clouds: short and soft |
+| `--low-sun` | 0 % … 100 %: how far the day colours are warmed towards sunset |
+| `--spill`, `--lamps` | How far a lamp's glow falls on what is round it; how many lamps are on: after dark they light the wall |
+
+- The sky is the one the home shows: the real sun and clouds in Live, or the mood picked in "Time of day".
+- The direction is the home's own, seen from Home's first camera angle. That angle is a constant: turning the home by
+  hand never moves the shadows on the keys.
+- A change fades over 600 ms. With *Reduce motion* it is at once.
+- Before the app has started, a phone or computer that is set to dark starts dark (`firstLight`), so nothing flashes.
+
+## Colours
+
+All in `light.css`. There are two sets, day and night, and they are never mixed. Sunset is the day set with
+`--low-sun` mixed in.
+
+| Token | Day → sunset | Night | For |
+|---|---|---|---|
+| `--wall` | `#dcd9d3` → `#dacbbf` | `#212122` | the plaster behind everything |
+| `--plate` | `#f4f2ee` → `#f5eae1` | `#343435` | plates and keys |
+| `--slot` | `#cbc6be` → `#c9b5a6` | `#161617` | shallow cut-outs: fields, number windows, trays |
+| `--channel` | `#6b6359` → `#6a5547` | `#161617` | the deep slot a porcelain cap slides in |
+| `--rim` | `#7a7166` → `#7a6453` | `#8a847c` | the edge of everything cut out |
+| `--ink`, `--ink-2`, `--ink-3` | dark browns | creams | words, from most to least important |
+| `--enamel` | `#1f4fa8` → `#234c9c` | `#2a58b4` | blue enamel: where you are, and what to press next |
+| `--red` | `#a92a1f` | `#b53a2c` | red enamel: the ring round a lamp that did not answer, a code that is gone, north |
+| `--led-ok`, `--led-warn`, `--led-bad` | | | small status lamps, always beside words |
+
+Rules, checked by `web/test/look-contrast.test.ts` (from the stylesheet itself, at every step from midday to sunset and
+at night) and by `web/e2e/look.spec.ts` (on the real pages):
+
+- Words stand out at least 4.5 to 1 from what they lie on. Do not put `--ink-3` in a slot. Blue and red words are `--link`
+  and `--bad`, a little darker than the enamel by day.
+- Edges that show where a control is stand out at least 3 to 1.
+- Colour never says something alone: a word or a shape says it too.
+
+## The wall
+
+`base.css`. The plaster is a CC0 scan (Plaster001 by ambientCG), turned into light and shadow only and kept in two
+versions, lit from the left and from the right (`public/assets/ui/plaster-l-1.webp` and `plaster-r-1.webp`, 53 kB each,
+only one is loaded). `data-side` picks the one that fits the sun. The colour comes from `--wall`. If the picture does not
+load the wall is plain. It is not in the service worker's first download.
+
+## The parts
+
+`parts.css`. Anything new is put together from these.
+
+- **Plate** (`.plate`): a solid sheet standing a little off the wall. A plate never lies on a plate: inside one, a groove
+  divides (`box-shadow: var(--sh-row)`), and a cut-out (`--slot` with `--cut` and `--cut-rim`) holds things.
+- **Key** (`.btn`, `.chip`): goes down 1 px when pressed and catches a little more light under the pointer
+  (`--mat-lit`). `.primary` is blue enamel, `.ghost` is words alone, `.danger` red words.
+- **Switch** (`.switch`): a porcelain cap in a deep slot. On: the slot is filled with the lamp's own light and the cap
+  is on the right. The cap stretches a little under the finger.
+- **Dimmer** (`.slider`): the same cap on a long slot; the light fills it up to the cap. `.plain` (sounds) fills blue.
+- **Number window** (`.value`), **field** (`.input`), **tray** (`.segmented`): cut into the plate.
+- **Opal** (`<Opal>`, `.opal`): a lamp's glass. Off it is grey glass, on it shines. A ring round it (picked, failed, being
+  moved) is `--mark`, a layer of its own, so the lamp's light never puts it out.
+- **Photograph** (`<Photo>`, `.photo`): a picture on a mount, always 3 wide to 2 high.
+- **Room parts** (`ui/parts/room.tsx`): what a room's lamps do in words, its dimmer, one line per lamp.
+
+## True lamp light
+
+A lamp is brighter than a screen can show. A camera makes its middle white and keeps the colour round it, so
+`look/glow.ts` gives one lamp three colours: `--g-core` (the middle), `--g-body` (the glass, and the slot of its
+switch) and `--g-halo` (what falls on the wall). They come from the lamp's real colour (`lib/color.ts`), its brightness,
+and what the eye takes for white: daylight by day, lamplight after dark. The same bulb looks orange at noon and
+cream at night, as it does at home. Only a lamp that is on and answers shines.
+
+## Sizes
+
+- 48 × 48 px is the smallest key anywhere (`--tap`), also for a mouse.
+- 13 px (`--fs-s`) is the smallest text, with one exception: 12 px for the words under the Plan's tools, so that all of
+  them fit beside each other on a phone, and for what is written on the drawing itself. The tour's drawing has its own
+  sizes (docs/TOUR.md).
+- Corners: 6 (`--r1`), 10 (`--r2`), 14 (`--r3`), 20 (`--r4`).
+- One arrow cursor everywhere (docs/SOUNDS-AND-CURSOR.md).
+
+## The frame
+
+`shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
+key. A phone has the five pages at the bottom. The chosen page lies on a blue enamel plate that slides to the next one.
+
+## Home
+
+`home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
+Tour, Move, Whole home, Whole building; below, the shelf of scenes.
+
+- Every lamp is an opal you can press, 48 px, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
+  the keys.
+- The home stands in the middle of the free part, not of the screen, when it can be bigger there (`fitHome` in
+  `engine/camera-fit.ts`): on a short phone, and on one held sideways.
+- A phone held sideways has every bar as low as a finger allows: five small keys at the side, one row of keys, the
+  scenes by name, the sky at the right.
+- A room's name is a small plate. Press it to go to the room.
+
+### Names never cover a lamp
+
+`look/places.ts`. The lamps are placed first. Then each name takes the nearest free place round its room: 18 px or more
+from every lamp's middle, not on another name, not under a key, the shelf or a panel, and nearer to its own room than to
+any other. A name with no free place steps out until there is one. While the home turns, a name keeps its place as long
+as it can, so names do not jump.
+
+### The home makes room
+
+`lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
+smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet not every home fits: then the lamp
+you pressed is what stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
+engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
+move things (Move) it stands still, so nothing slips away from under your finger.
+
+### The lamp panel
+
+`ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
+words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
+
+### A room on Home
+
+`ui/RoomView.tsx`. The camera goes to the room and a plate stands beside it: the room's switch, its dimmer, its lamps,
+**Walk in**, and the room before and after. Esc or the arrow goes back. Scenes then change only this room; a line over
+the shelf says so.
+
+### The opening
+
+`lib/home-show.ts`, `ui/HomeShow.tsx`. Once each time the app starts, a home with a building is first seen from outside
+for 2 seconds, then the camera flies in for 2. A tap, a click or any key ends it at once. With *Reduce motion* it is not
+played (docs/BUILDING.md "The fly-in").
+
+## Pages
+
+`pages.css`, `ui/Pages.tsx`.
+
+- **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
+- **Scenes**: every scene is a photograph of your own living room (or the room you pick there) in that light. The one
+  that is on has a blue frame and says so. An idea has a plus on its corner.
+- **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
+
+## Settings
+
+`settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
+questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds.
+
+## Maps
+
+`maps.css`. Maps are dimmed after dark so they do not blind you; a photo from above stays as it is.
+
+## Sign in, get the app
+
+`account.css`. Sign in stands on the wall with a lamp above it. Before sign-in there is no home to ask for the sun, so
+the light is that of the clock.
+
+## Plan
+
+`plan.css`. The Plan is a drawing lying on the plaster wall; its tools are keys on a plate. The picture of the rooms has
+its own look (docs/LAYOUT-EDITOR.md).
+
+## Import
+
+`import.css`. "Use my own floor plan", the photo pages and the phone page at `/snap`: four numbered steps on the wall, one
+plate at a time.
+
+## Photographs
+
+Room and scene cards show the person's own 3D home. The app takes the pictures itself, on the device.
+
+**What each shows** (`lib/photo-plan.ts`)
+- A room: as its lamps are now (only what Hue has confirmed) under the sky of now.
+- A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
+  there) or the living room. A room that is not on the plan has no picture.
+- A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
+  the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
+
+**Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
+coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
+nothing right in front, and no bare wall or tall cupboard in the middle.
+
+**How it is taken** (`engine/photo/`)
+- The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
+- It is drawn once for each light, in white: a little light from everywhere, the sky in three parts, the sun, and each
+  lamp with its glow. Light that bounces off walls and floors is followed with a few hundred rays and added.
+- Every scene is then only a sum of those layers, each times its colour and brightness. Fifteen scenes cost hardly more
+  than one.
+- The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 25 kB.
+- Half-float targets, which iPhones can blend.
+
+**When** (`ui/look/photos.ts`)
+- Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
+  the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you walk, drag or the
+  page is hidden.
+- Then it stops: 0 frames.
+- What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
+  first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the
+  photograph is good for this visit and is not kept.
+- On a slow graphics card it uses fewer rays; when even that is too slow it stops and the mounts stay plain.
+- A phone may take the graphics away from an app that is in the background. A photograph begun before that is thrown away
+  and begun again, so a half-made one is never shown or kept. Three tries in a row without a picture, and it stops for
+  this visit.
+- `localStorage['lumen.photos']`: `off` (none), `quick` (small and coarse, for tests), anything else is on.
+
+**Where they stay**: in memory and in this browser's own store (`lib/photo-cache.ts`), up to 30 MB, the oldest go
+first. They are never sent anywhere and never logged. They are deleted at sign-out and when somebody else signs in, and
+one that was just being made is thrown away.
+
+**Until one is ready**, and where none can be taken, a scene's mount shows a bare wall in that scene's own light. A room's
+mount is empty. Nothing shimmers. A card says everything in words too, so a home that cannot take pictures loses nothing.
+
+## Words
+
+Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours have the names of the beads
+(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel.
+
+## Installed on an iPhone
+
+The page is as tall as iOS says it is (`height: 100%`). Do not make it `100lvh`: that was tried and taken back, because
+one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is left is a strip of bare
+wall under the tab bar.
+
+## Files
+
+| File | What |
+|---|---|
+| `web/src/styles/light.css` | tokens: day, sunset, night, sizes |
+| `web/src/styles/base.css`, `parts.css` | the wall, words, the parts |
+| `web/src/styles/shell.css`, `home.css`, `pages.css`, `modes.css`, `settings.css`, `maps.css`, `account.css`, `plan.css`, `import.css` | one per area |
+| `web/src/styles/motion.css` | every keyframe (docs/MOTION.md) |
+| `web/src/styles/tour.css` | the tour's own colours and parts |
+| `web/src/styles/app.css` | the list of these files, then walking, window views and the building page |
+| `web/src/ui/look/` | light, glow, names, make room, words, the photograph maker |
+| `web/src/ui/parts/` | `Opal`, room parts, `Photo` |
+| `web/src/lib/make-room.ts`, `photo-*.ts` | the sums |
+| `web/src/engine/photo/` | `set.ts` (the scene), `studio.ts` (the light layers), `prints.ts` (the darkroom), `ui-hooks.ts` (where things are on the screen, moving the picture) |
+
+Tests: `web/test/ui-light`, `glow`, `name-places`, `make-room`, `words`, `look-contrast`, `photo-rays`, `photo-spot`,
+`photo-sky`, `photo-plan`, `photos` (when they are made); `web/e2e/look.spec.ts` (every screen in every light),
+`web/e2e/photos.spec.ts` and `web/e2e/home-show.spec.ts` (the opening, and a room on Home).
+
+## Credits
+
+- Plaster001 by ambientCG (https://ambientcg.com/a/Plaster001), CC0 1.0. No credit is required; it is given gladly.
+- Everything else is made by code.

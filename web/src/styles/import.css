@@ -1,0 +1,236 @@
+/*
+ * Your own floor plan, the phone camera, photos of the rooms and out of the windows (docs/LAYOUT-IMPORT.md,
+ * docs/ROOM-PHOTOS.md, docs/LOOK.md "Import"): one plate on the wall, prints on plain mounts, grooves between things.
+ */
+
+/* ---------- your plan's picture under the plan ---------- */
+.pl-underlay { image-rendering: auto; }
+.own-plan { display: grid; gap: 10px; margin-top: 12px; }
+.plan-group .own-plan { margin-top: 0; }
+.own-plan .btn { justify-content: flex-start; text-align: left; white-space: normal; }
+/* Settings → My home: its keys fit their words, like the two below them. */
+.own-plan:not([data-compact]) > .btn, .own-plan:not([data-compact]) .own-plan-picture > .btn { justify-self: start; }
+.own-plan-picture { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.own-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); }
+.own-plan-opacity { display: grid; gap: 2px; }
+.own-plan-opacity > span { display: flex; justify-content: space-between; }
+.own-plan-move { display: grid; gap: 6px; }
+.own-plan-move-title { font-weight: 600; }
+.own-plan-move-help { color: var(--ink-2); }
+.own-plan-move-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------- the pages ---------- */
+.imp-inner { max-width: 900px; margin: 0 auto; }
+.btn.imp-back { margin-left: -10px; padding: 0 12px 0 8px; }
+.imp .page-title { margin: 6px 0 14px; }
+/* Four steps: a small lamp for each, blue where you are, green when done. */
+.imp-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; counter-reset: st; }
+.imp-steps li { counter-increment: st; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-steps li::before { content: counter(st); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); color: var(--ink); font-size: var(--fs-s); font-weight: 650; }
+.imp-steps li[data-done]::before { background: var(--led-ok); box-shadow: none; color: #fff; }
+:root[data-light='night'] .imp-steps li[data-done]::before { color: #10200f; }
+.imp-steps li[aria-current='step'] { color: var(--ink); }
+.imp-steps li[aria-current='step']::before { background: var(--mat-enamel); box-shadow: var(--sh-enamel); color: var(--on-enamel); }
+@media (max-width: 479px) { .imp-steps li { display: grid; justify-items: center; font-size: var(--fs-s); } }
+
+.imp-card { display: grid; gap: 16px; align-content: start; padding: 20px; background: var(--mat-plate); border-radius: var(--r3); box-shadow: var(--sh-plate); }
+@media (min-width: 768px) { .imp-card { padding: 24px; } }
+.imp-card > * { min-width: 0; }
+.imp-card .notice { margin-top: 0; }
+.imp-lead { font-size: var(--fs-l); line-height: 1.5; margin: 0; max-width: 58ch; }
+.imp-help, .imp-count { color: var(--ink-2); line-height: 1.45; margin: 0; }
+.imp-retake-tip { margin-bottom: 12px; }
+.imp-cost { margin: 0; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.imp-sub { font-size: var(--fs-l); font-weight: 650; margin: 8px 0 0; }
+.imp-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.imp-file { position: relative; justify-self: start; }
+.imp-file[data-busy] { opacity: 0.7; }
+.imp-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* The picture and its measure: on white paper, marked in blue. */
+.imp-image { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px var(--rim); touch-action: none; user-select: none; -webkit-user-select: none; }
+.imp-scale-halo { stroke: rgba(255, 255, 255, 0.85); stroke-linecap: round; }
+.imp-scale-line { stroke: #1f4fa8; stroke-linecap: round; }
+.imp-scale-hit { fill: rgba(31, 79, 168, 0.18); stroke: none; }
+.imp-scale-hit:focus-visible { outline: none; fill: rgba(31, 79, 168, 0.42); }
+.imp-scale-knob { fill: #1f4fa8; stroke: #ffffff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.imp-cm { display: grid; gap: 6px; }
+.imp-cm label { font-weight: 600; }
+.imp-cm-field { display: inline-flex; align-items: center; gap: 8px; }
+.imp-input, .imp-select { height: var(--tap); }
+.imp-cm-field .imp-input { width: 120px; }
+.imp-select { max-width: none; }
+
+.imp-progress { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 28px 8px; }
+.imp-progress strong { font-size: var(--fs-l); }
+.imp-progress p { margin: 0; color: var(--ink-2); max-width: 42ch; }
+.imp-progress .imp-actions { justify-content: center; }
+/* Something is being worked on: a blue bead goes along a slot, there and back. */
+.imp-progress-bar { width: min(320px, 100%); height: 16px; border-radius: 8px; background: var(--mat-channel); box-shadow: var(--cut-rim), var(--cut); overflow: hidden; margin-bottom: 8px; }
+.imp-progress-bar span { display: block; width: 28%; height: 100%; border-radius: 8px; background: linear-gradient(180deg, var(--enamel-lit), var(--enamel)); animation: imp-slide 1.8s ease-in-out infinite alternate; }
+@keyframes imp-slide { to { transform: translateX(257%); } }
+@media (prefers-reduced-motion: reduce) { .imp-progress-bar span { animation: none; width: 100%; opacity: 0.6; } }
+
+/* What Lumen found, on the paper. */
+.imp-prop-room { fill: rgba(31, 79, 168, 0.12); stroke: rgba(31, 79, 168, 0.6); }
+.imp-prop-room[data-selected] { fill: rgba(31, 79, 168, 0.3); stroke: #1f4fa8; }
+.imp-prop-room[data-off] { fill: rgba(33, 29, 25, 0.1); stroke: rgba(33, 29, 25, 0.4); stroke-dasharray: 8 6; }
+.imp-prop-wall-line { stroke: #2b211a; stroke-linecap: square; }
+.imp-prop-wall[data-selected] .imp-prop-wall-line { stroke: #1f4fa8; }
+.imp-prop-wall[data-off] .imp-prop-wall-line { stroke: rgba(43, 33, 26, 0.25); }
+.imp-prop-opening[data-kind='door'] { stroke: #b5670a; }
+.imp-prop-opening[data-kind='window'] { stroke: #3f8fc4; }
+.imp-prop-hit { stroke: transparent; fill: none; }
+.imp-prop-label { fill: #17233d; font-weight: 700; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(255, 255, 255, 0.9); stroke-width: 4px; }
+.imp-flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.imp-flags li, .imp-flag { display: flex; gap: 8px; align-items: flex-start; }
+.imp-flag { margin: 4px 0 0; padding-left: 4px; font-size: var(--fs-s); }
+.imp-flags svg, .imp-flag svg { flex: none; margin-top: calc((1lh - 14px) / 2); color: var(--led-warn); }
+.imp-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.imp-rooms { list-style: none; margin: 0; padding: 0; }
+.imp-rooms li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 10px; align-items: center; padding: 10px 0; }
+.imp-rooms li + li { box-shadow: var(--sh-row); }
+.imp-rooms li[data-selected] { margin: 0 -10px; padding: 10px; border-radius: var(--r2); background: var(--slot); box-shadow: 0 0 0 2px var(--focus); }
+.imp-rooms li[data-off] { opacity: 0.55; }
+.imp-toggle { min-width: 96px; }
+@media (max-width: 560px) {
+  .imp-rooms li { grid-template-columns: minmax(0, 1fr) auto; }
+  .imp-rooms li > .imp-input { grid-column: 1 / -1; }
+}
+
+.imp-done { display: grid; justify-items: start; gap: 8px; }
+.imp-done h2 { font-size: var(--fs-xl); }
+.imp-done p { margin: 0; color: var(--ink-2); }
+.imp-done-mark { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--led-ok); color: #fff; box-shadow: var(--h1); }
+:root[data-light='night'] .imp-done-mark { color: #10200f; }
+.imp-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+
+/* ---------- the photo tour ---------- */
+.imp-tour, .imp-review, .imp-phone { display: grid; gap: 16px; }
+.imp-tour-count { margin: 0; color: var(--ink-2); }
+.imp-tour-count strong { color: var(--ink); margin-right: 4px; }
+.imp-tour-body { display: grid; gap: 18px; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 900px) { .imp-tour-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.imp-tour-side { display: grid; gap: 12px; align-content: start; }
+.imp-add-photo { justify-self: start; }
+.imp-tour-say { margin: 0; font-size: var(--fs-xl); line-height: 1.35; font-weight: 600; }
+.imp-tour-foot { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 14px; box-shadow: var(--sh-row); }
+/* A photo is a print: a hair of white round it, and a shadow. */
+.imp-thumb, .rp-viewer-box img { border-radius: 5px; background: var(--slot-2); box-shadow: 0 0 0 1px var(--rim); object-fit: contain; }
+.imp-thumb { display: block; width: 100%; max-height: min(52vh, 420px); }
+
+/* Look back, choose, save (docs/LAYOUT-IMPORT.md "Look back, choose, save"): the row of this room's shots, 48 px each. */
+.imp-strip { --sq: var(--tap); list-style: none; margin: 0; padding: 5px 5px 8px; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.imp-strip li { flex: none; scroll-snap-align: center; }
+.imp-strip-btn { width: var(--sq); height: var(--sq); display: grid; place-items: center; border-radius: 5px; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); overflow: hidden; }
+.imp-strip-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.imp-strip-btn[aria-current] { outline: 3px solid var(--focus); outline-offset: 1px; }
+.imp-strip-btn:disabled { opacity: 0.6; }
+.imp-photo { display: grid; gap: 10px; }
+.imp-phone-tip { margin: 0; }
+.imp-viewer .rp-viewer-box img { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.imp-viewer .imp-save { justify-self: center; }
+
+/* With the phone (docs/LAYOUT-IMPORT.md "Phone camera"): a QR code, then the photos as they arrive. */
+.imp-phone-title { margin: 0; font-size: var(--fs-xl); line-height: 1.25; }
+.imp-qr-row { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; }
+.imp-qr { display: block; width: min(300px, 100%); aspect-ratio: 1; height: auto; border-radius: var(--r1); background: #fff; box-shadow: 0 0 0 1px var(--rim); flex: none; }
+.imp-qr-wait { background: var(--slot); box-shadow: var(--cut); }
+.imp-qr-say { display: grid; gap: 10px; flex: 1 1 220px; }
+.imp-arrived { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.imp-arrived img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 5px; animation: imp-arrive var(--t-state) ease-out; }
+@keyframes imp-arrive { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .imp-arrived img { animation: none; } }
+.snap { min-height: 100%; }
+.snap-head { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-weight: 650; font-size: var(--fs-l); }
+.snap-done p { display: inline-flex; align-items: center; gap: 8px; }
+.imp-done-mark.snap-gone-mark { background: var(--mat-red); color: #fff; }
+
+/* The little plan: where to stand and which way to look. Drawn on paper too. */
+.imp-mini { width: 100%; max-height: 46vh; aspect-ratio: 4 / 3; border-radius: 5px; background: #f4f1ea; box-shadow: 0 0 0 1px var(--rim); }
+.imp-mini-other { fill: rgba(43, 33, 26, 0.04); stroke: rgba(43, 33, 26, 0.18); stroke-width: 0.03; }
+.imp-mini-room { fill: rgba(31, 79, 168, 0.12); stroke: rgba(31, 79, 168, 0.5); stroke-width: 0.04; }
+.imp-mini-wall { stroke: #4a3f35; stroke-linecap: square; }
+.imp-mini-arrow { fill: none; stroke: #1f4fa8; stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; }
+.imp-mini-halo { fill: rgba(31, 79, 168, 0.22); }
+.imp-mini-dot { fill: #1f4fa8; stroke: #ffffff; stroke-width: 0.04; }
+.imp-mini-up { fill: none; stroke: #1f4fa8; stroke-width: 0.05; stroke-dasharray: 0.12 0.1; }
+.imp-mini-item { fill: rgba(74, 63, 53, 0.16); stroke: #6b5d50; stroke-width: 0.03; }
+.imp-mini-item[data-on='false'], .imp-mini-lamp[data-on='false'] { opacity: 0.3; stroke-dasharray: 0.08 0.06; }
+.imp-mini-item[data-selected], .imp-mini-lamp[data-selected] { stroke: #1f4fa8; fill: rgba(31, 79, 168, 0.35); }
+.imp-mini-lamp { fill: #ffc46b; stroke: #8a531a; stroke-width: 0.03; }
+.imp-mini-mark { stroke: #1f4fa8; stroke-width: 0.16; stroke-linecap: round; }
+.imp-mini-mark-corner { fill: rgba(31, 79, 168, 0.3); stroke: #1f4fa8; stroke-width: 0.06; }
+
+/* ---------- what was found: a list with a groove between ---------- */
+.imp-items { list-style: none; margin: 0; padding: 0; }
+.imp-items li { padding: 6px 0; }
+.imp-items li + li { box-shadow: var(--sh-row); }
+.imp-items li[data-off] .imp-item { opacity: 0.5; text-decoration: line-through; }
+.imp-item-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.imp-item { display: flex; gap: 12px; align-items: center; min-height: var(--tap); text-align: left; padding: 0 4px; border-radius: var(--r2); min-width: 0; }
+.imp-item svg { flex: none; }
+.imp-item-text { display: grid; min-width: 0; }
+.imp-item-name { font-weight: 600; }
+.imp-item-sum { font-size: var(--fs-s); color: var(--ink-2); }
+.imp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 12px; padding: 8px 0 10px 4px; }
+.imp-field { display: grid; gap: 4px; }
+.imp-field .imp-cm-field .imp-input { width: 100%; }
+/* One unit width for cm and °, so the pockets in a column end at the same line. */
+.imp-field .imp-cm-field > span { flex: none; width: 1.5em; }
+.imp-field:first-child { grid-column: 1 / -1; }
+
+/* Drop a file, pick a page of a PDF, the size read from the plan. */
+.imp-card[data-drop] { outline: 3px dashed var(--focus); outline-offset: -8px; }
+@media (pointer: coarse) { .imp-drop-hint { display: none; } }
+.imp-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.imp-page { width: 100%; display: grid; gap: 8px; justify-items: center; padding: 8px; }
+.imp-page img { width: 100%; height: 150px; object-fit: contain; background: #fff; border-radius: 5px; }
+.imp-scale-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 4px 4px 4px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.imp-scale-note > span { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.imp-skip { display: grid; gap: 10px; margin-top: 8px; padding-top: 18px; box-shadow: var(--sh-row); justify-items: start; }
+
+/* ---------- the photos of a room (docs/ROOM-PHOTOS.md "Screens") ---------- */
+.rp-line { margin: 0; }
+.rp-sure { margin: 0; font-weight: 600; }
+.rp-reading .btn { margin-left: 6px; }
+.rp-asks, .rp-checks { display: grid; gap: 14px; padding: 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.rp-asks-title { margin: 0; font-size: var(--fs-l); font-weight: 650; line-height: 1.3; display: flex; gap: 8px; align-items: center; }
+.rp-ask-list, .rp-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rp-ask, .rp-check { display: grid; grid-template-columns: minmax(96px, 140px) 1fr; gap: 14px; align-items: center; }
+.rp-ask .imp-mini, .rp-check .imp-mini { max-height: 120px; }
+.rp-ask-say { display: grid; gap: 10px; justify-items: start; }
+.rp-ask-say p { margin: 0; line-height: 1.45; }
+.rp-ask[data-done] .rp-ask-say > p:first-child { color: var(--ink-2); }
+.rp-ask-done, .rp-check-used p { margin: 0; display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
+.rp-ask-done svg, .rp-check-used svg { color: var(--led-ok); }
+.rp-check-used { grid-template-columns: 1fr auto; }
+.rp-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px 14px; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+.rp-tile { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; align-content: start; }
+.rp-pic { position: relative; display: block; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px var(--rim); }
+.rp-pic img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--slot-2); }
+.rp-num { position: absolute; left: 6px; top: 6px; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 14px; display: grid; place-items: center; font-size: var(--fs-s); font-weight: 650; background: var(--plate); color: var(--ink); box-shadow: var(--h1); }
+.rp-words { margin: 0; font-size: var(--fs-s); color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-changed { margin: 0; font-size: var(--fs-s); font-weight: 560; }
+.rp-tile-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 8px; }
+.rp-act { min-width: 0; padding: 4px 8px; white-space: normal; text-align: center; }
+.btn[data-danger] { color: var(--bad); }
+.rp-main, .rp-end { margin-top: 4px; }
+.rp-sheet .imp-actions :is(.btn, .imp-file) { flex: 1 1 200px; }
+.confirm.rp-sheet-wide { width: min(640px, 100%); }
+.rp-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rp-close { width: var(--tap); padding: 0; }
+.rp-viewer-box { margin: 0; display: grid; gap: 14px; justify-items: center; max-width: min(1100px, 100%); }
+.rp-viewer-box img { max-width: 100%; max-height: 72vh; }
+.rp-viewer-box figcaption { padding: 8px 14px; border-radius: var(--r2); background: var(--plate); text-align: center; }
+.room-photos-btn { margin: 4px 0 8px; }
+@media (max-width: 640px) {
+  .rp-ask, .rp-check { grid-template-columns: 1fr; }
+  .rp-ask .imp-mini, .rp-check .imp-mini { max-height: 160px; }
+  .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Keys in the top bar say what they do; a piece of furniture has its own sheet. */
+.arrange-note .btn { margin-left: 6px; }
+.piece-sheet .plan-fields { margin-top: 12px; }
+.piece-sheet .insp-foot { gap: 10px; }

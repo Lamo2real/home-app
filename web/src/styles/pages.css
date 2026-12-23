@@ -1,0 +1,90 @@
+/* The pages (docs/LOOK.md "Pages"): plates on the plaster wall. Rooms, Scenes, and the frame Settings and the rest use. */
+.page {
+  --page-x: 16px;
+  position: absolute; inset: 0; overflow: auto;
+  padding: calc(18px + var(--safe-t)) max(var(--page-x), env(safe-area-inset-right)) 32px max(var(--page-x), env(safe-area-inset-left));
+}
+@media (min-width: 768px) { .page { --page-x: 40px; padding-top: calc(34px + var(--safe-t)); padding-bottom: 56px; } }
+@media (min-width: 1600px) { .page { --page-x: 56px; padding-top: calc(44px + var(--safe-t)); padding-bottom: 72px; } }
+.page-inner { max-width: 1120px; margin: 0 auto; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 16px; margin: 0 0 22px; }
+/* The title keeps a readable width; a long key drops below it on a narrow screen instead of squeezing it. */
+.page-head > div { flex: 1 1 16rem; min-width: 0; }
+.page-head > .page-head-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 10px; }
+.page-title { font: 660 var(--fs-2xl)/1.12 var(--font-display); letter-spacing: -0.02em; }
+.page-sub { margin-top: 5px; color: var(--ink-2); font-size: var(--fs-m); }
+.mode-now { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--ink); font-weight: 600; }
+.mode-now:empty { display: none; }
+
+.section { margin-top: 34px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.section-title { font: 640 var(--fs-l)/1.25 var(--font-display); }
+.section-sub { margin-top: 2px; font-size: var(--fs-m); color: var(--ink-2); }
+
+/* ---------- Rooms: one wide plate per room, its photograph on the left ---------- */
+.room-grid { display: grid; gap: 20px; }
+.room-panel { display: grid; gap: 14px; padding: 12px 12px 14px; border-radius: 18px; }
+.room-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 0 4px; }
+.room-panel .room-print { width: 100%; }
+.room-panel-head { display: flex; align-items: center; gap: 14px; }
+.room-panel-head > div { flex: 1; min-width: 0; }
+.room-panel-name { font: 650 var(--fs-xl)/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.room-panel-meta { margin-top: 2px; font-size: var(--fs-m); color: var(--ink-2); }
+.room-panel-bad { color: var(--bad); }
+.room-panel-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
+@media (min-width: 768px) {
+  .room-grid { gap: 24px; }
+  .room-panel { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 26px; padding: 18px 24px 18px 18px; }
+  .room-panel[data-print='false'] { grid-template-columns: minmax(0, 1fr); padding-left: 24px; }
+  .room-panel .room-print { align-self: start; }
+}
+@media (min-width: 768px) and (max-width: 1080px) { .room-panel { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); } }
+
+/* Lamps, one line each. */
+.light-rows { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1180px) { .room-panel .light-rows { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 28px; } }
+.light-row { display: flex; align-items: center; gap: 12px; min-height: 58px; box-shadow: var(--sh-row); }
+.room-view .light-row:first-child { box-shadow: none; }
+.light-row-btn { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; gap: 12px; text-align: left; border-radius: var(--r2); }
+.light-row-text { min-width: 0; }
+.light-row-name { display: block; font-weight: 580; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.light-row-meta { display: block; font-size: var(--fs-s); color: var(--ink-3); line-height: 1.35; }
+.light-row-meta[data-state='failed'] { color: var(--bad); }
+@media (hover: hover) { .light-row-btn:hover .light-row-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-3); } }
+
+/* ---------- Scenes: photographs of your own home in each light ---------- */
+.scope-picker { display: flex; gap: 4px; margin-bottom: 22px; padding: 4px; max-width: 100%; width: fit-content; overflow-x: auto; scrollbar-width: none; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+.scope-picker::-webkit-scrollbar { display: none; }
+.scope-picker .chip { border-radius: 11px; }
+.scope-picker .chip:not([aria-pressed='true']) { background: none; box-shadow: none; }
+@media (hover: hover) { .scope-picker .chip:not([aria-pressed='true']):hover:not(:disabled) { background: var(--groove); } }
+
+.scene-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 768px) { .scene-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); } }
+.scene-cell { position: relative; display: grid; }
+.scene-card {
+  position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 8px 8px 12px; border-radius: var(--r3); text-align: left;
+  background: var(--mat-plate); color: var(--ink); box-shadow: var(--sh-plate); transition: transform var(--t-press) ease-out, box-shadow var(--t-press) ease-out;
+}
+@media (min-width: 768px) { .scene-card { padding: 12px 12px 14px; } }
+.scene-card .photo { width: 100%; }
+.scene-card-text { display: block; min-width: 0; padding: 0 4px; }
+.scene-card-name { display: block; font-weight: 640; font-size: var(--fs-l); line-height: 1.25; overflow-wrap: anywhere; }
+.scene-card-meta { display: block; margin-top: 3px; font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
+@media (hover: hover) { .scene-card:hover:not(:disabled) { background: var(--mat-lit); } }
+.scene-card:active:not(:disabled) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
+.scene-card[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--enamel), 0 0 0 4px var(--enamel-lit), var(--h2); }
+.scene-card:disabled { opacity: 0.6; }
+/* "Showing now", on a tab of blue enamel. */
+.scene-now { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: var(--mat-enamel); color: var(--on-enamel); font-weight: 600; }
+/* Changing a mode of your own: a key on the corner of its photograph. */
+.scene-grid .card-actions { position: absolute; top: 14px; right: 14px; width: var(--tap); padding: 0; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
+@media (min-width: 768px) { .scene-grid .card-actions { top: 20px; right: 20px; } }
+/* An idea: not yours yet, so its photograph has a plus on its corner. */
+.idea-card .photo { display: grid; place-items: end; padding: 8px; }
+.idea-plus { position: relative; z-index: 1; display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+.hue-card { min-height: 84px; justify-content: center; padding: 14px 16px; }
+
+/* Naming how the lights are now. */
+.scene-save { display: flex; gap: 10px; margin-bottom: 22px; padding: 16px; }
+@media (max-width: 479px) { .scene-save { flex-wrap: wrap; } .scene-save .input { flex: 1 0 100%; } }

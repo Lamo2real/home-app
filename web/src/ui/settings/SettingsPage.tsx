@@ -10,7 +10,7 @@ import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, 
 import { BuildingScreen } from './BuildingScreen';
 import { PeopleScreen } from './People';
 import { SetupScreen, useSetup } from '../setup/Checklist';
-import { Eyebrow, SCREEN_EYEBROW, SubHeadingLevel } from './headings';
+import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
@@ -99,7 +99,6 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
         {(wide || !open) && (
           <header className="page-head">
             <div>
-              <Eyebrow>Your app</Eyebrow>
               <h1 className="page-title">Settings</h1>
               <p className="page-sub">{mode === 'demo' ? 'You are trying the demo home.' : 'Pick what you want to change.'}</p>
             </div>
@@ -116,7 +115,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
                     <li key={id}>
                       <button className="set-row-btn" data-screen={id} aria-current={shown === id ? 'page' : undefined}
                         onClick={() => navigate(settingsPath(id))}>
-                        <span className="set-row-icon" data-screen={id}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+                        <span className="set-row-icon" data-screen={id}><Icon size={22} aria-hidden="true" /></span>
                         <span className="set-row-text">
                           <span className="set-row-name">{screenLabel(id)}</span>
                           <StatusText tone={s.tone}>{s.text}</StatusText>
@@ -135,12 +134,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
                 <button className="btn ghost set-back" aria-label="Back to Settings" onClick={() => navigate(SETTINGS)}>
                   <ArrowLeft size={20} /> Settings
                 </button>
-              ) : wide && (
-                // Desktop keeps the Back slot even with nothing to go back to, so the title sits at the
-                // same y whether the screen opened by default or by a click (docs/drawings/settings.html M1).
-                <span className="set-back-slot" aria-hidden="true" />
-              )}
-              <Eyebrow>{SCREEN_EYEBROW[shown]}</Eyebrow>
+              ) : null}
               <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(shown)}</Title>
               <SubHeadingLevel value={wide ? 3 : 2}>
                 <Screen id={shown} {...props} />

@@ -1,7 +1,8 @@
+/** The time of day on Home (docs/TIME-AND-LOCATION.md): a key that shows the choice, and a plate with six rows under it. */
 import {
   Check, ChevronDown, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudSnow, CloudSun, MapPin, Moon, Sun, Sunrise, Sunset,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import type { SkyCondition, SkyResponse, TimeOfDay } from '../../../shared/contract';
 import { clock, type LiveView } from '../state/live';
 import { liveSelected } from '../state/store';
@@ -77,6 +78,7 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
   const [active, setActive] = useState(0);
   const pillRef = useRef<HTMLButtonElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLElement | null)[]>([]);
   const listId = useId();
 
@@ -89,6 +91,16 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
     if (refocus) pillRef.current?.focus({ preventScroll: true });
   };
   const openAt = (i: number) => { setActive(i); setOpen(true); };
+
+  // The menu hangs from the pill's right side; where that would reach past the left edge of the screen it moves in.
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current, menu = menuRef.current;
+    if (!open || !wrap || !menu) return;
+    const place = () => { menu.style.right = `${Math.min(0, Math.round(wrap.getBoundingClientRect().right - menu.offsetWidth - 8))}px`; };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
 
   // The row in reach gets focus as the menu opens and as the arrows move.
   useEffect(() => { if (open) rowRefs.current[active]?.focus({ preventScroll: true }); }, [open, active]);
@@ -149,15 +161,15 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
         onClick={() => (open ? close(true) : openAt(Math.max(0, chosenIndex)))}
         onKeyDown={onPillKey}
       >
-        {live ? <LiveIcon size={16} strokeWidth={1.8} aria-hidden="true" /> : <mood.Icon size={16} strokeWidth={1.8} aria-hidden="true" />}
+        {live ? <LiveIcon size={20} strokeWidth={1.8} aria-hidden="true" /> : <mood.Icon size={20} strokeWidth={1.8} aria-hidden="true" />}
         <span className="tod-label">{pillLabel}</span>
-        {live && Glyph && <Glyph className="tod-weather" size={13} strokeWidth={1.8} aria-hidden="true" />}
-        <ChevronDown className="tod-chev" size={14} strokeWidth={2} aria-hidden="true" />
+        {live && Glyph && <Glyph className="tod-weather" size={18} strokeWidth={1.8} aria-hidden="true" />}
+        <ChevronDown className="tod-chev" size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       {/* A tap anywhere else only closes the menu: it doesn't also press a lamp or turn the 3D view. */}
       {open && <div className="tod-scrim" aria-hidden="true" onClick={() => close(true)} />}
       {open && (
-        <div className="tod-menu glass" id={listId} role="listbox" aria-label="Time of day in the model" onKeyDown={onListKey}>
+        <div ref={menuRef} className="tod-menu glass" id={listId} role="listbox" aria-label="Time of day in the model" onKeyDown={onListKey}>
           {CHOICES.map((c, i) => {
             const m = c === 'live' ? null : MOODS.find((x) => x.id === c)!;
             const Icon = m ? m.Icon : site ? LiveIcon : MapPin;
@@ -170,12 +182,12 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
                 data-live={c === 'live'} data-unset={c === 'live' && !site}
                 onClick={() => pick(c)}
               >
-                <Icon className="tod-row-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
+                <Icon className="tod-row-icon" size={20} strokeWidth={1.8} aria-hidden="true" />
                 <span className="tod-row-text">
                   <span className="tod-row-name">{m ? m.label : 'Now'}</span>
                   {!m && <span className="tod-row-sub">{nowSub}</span>}
                 </span>
-                {selected ? <Check className="tod-check" size={16} strokeWidth={2.2} aria-hidden="true" /> : <span className="tod-check" aria-hidden="true" />}
+                {selected ? <Check className="tod-check" size={18} strokeWidth={2.2} aria-hidden="true" /> : <span className="tod-check" aria-hidden="true" />}
               </div>
             );
           })}

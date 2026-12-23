@@ -1,0 +1,65 @@
+/* Where the home is: address search, the map, its pin and keys (docs/TIME-AND-LOCATION.md §2, docs/LOOK.md "Maps"). */
+.loc-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 14px 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.loc-value { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--fs-l); }
+.loc-value svg { flex: none; align-self: center; }
+.loc-coords, .loc-north { color: var(--ink-2); }
+.loc-current .loc-north { flex-basis: 100%; }
+.loc-unset { font-weight: 500; }
+.loc-done, .loc-removed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 560; }
+.loc-done::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--led-ok); }
+
+.loc-search { display: grid; gap: 6px; }
+.loc-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.loc-osm { font-size: var(--fs-s); color: var(--ink-2); }
+.loc-osm a { color: var(--link); }
+.loc-results { display: grid; gap: 6px; }
+.loc-results ul, .bset-list { list-style: none; margin: 0; padding: 0; }
+.loc-results li + li, .bset-list li + li { box-shadow: var(--sh-row); }
+.loc-result { width: 100%; min-height: 60px; padding: 8px 10px; border-radius: var(--r2); text-align: left; display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; align-items: center; gap: 12px; }
+@media (hover: hover) { .loc-result:hover { background: var(--groove-lit); } }
+.loc-result[aria-pressed='true'] { background: var(--mat-enamel); box-shadow: var(--sh-enamel); color: var(--on-enamel); }
+.loc-result-text { display: grid; gap: 2px; min-width: 0; }
+.loc-result-title { font-weight: 600; overflow-wrap: anywhere; }
+.loc-result-detail { color: var(--ink-2); overflow-wrap: anywhere; }
+
+.loc-map { display: grid; gap: 12px; }
+.home-map-wrap { position: relative; }
+.home-map { height: 300px; border-radius: var(--r2); overflow: hidden; background: var(--slot-2); box-shadow: 0 0 0 1px var(--rim), 0 2px 0 var(--groove-lit); isolation: isolate; z-index: 0; }
+.home-map.leaflet-container { background: var(--slot-2); font: inherit; outline-offset: 3px; }
+@media (min-width: 768px) { .home-map { height: 360px; } }
+/* After dark the drawn map is dimmed with the room it is in; a photo from above keeps its own colours. */
+:root[data-light='night'] .home-map:not([data-photo='true']) .leaflet-tile-pane { filter: brightness(0.72) saturate(0.8); }
+/* The buildings and your rooms on them: light lines on a photo from above, ink on the demo's paper. */
+.bmap { --mark: var(--link); --other: var(--ink-2); }
+.bmap[data-photo='true'] { --mark: #8cbcff; --other: #ffffff; }
+.bmap .bmap-building { stroke: var(--other); fill: var(--other); }
+.bmap .bmap-picked, .bmap .bmap-home { stroke: var(--mark); fill: var(--mark); }
+.home-map-hint { margin: 8px 0 0; color: var(--ink-2); }
+.home-map-failed { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--ink); }
+/* The pin: 48 × 56, its point on the building. */
+.leaflet-marker-icon.home-pin { background: none; border: 0; }
+.home-pin svg { width: 48px; height: 56px; display: block; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)); }
+.home-pin path { fill: #1f4fa8; stroke: #ffffff; stroke-width: 2; }
+.home-pin circle { fill: #ffffff; }
+.leaflet-marker-icon.home-pin:focus-visible { outline: 3px solid #1f4fa8; outline-offset: 2px; border-radius: 50%; }
+/* Zoom keys, 48 px, and a credit line you can read. */
+.home-map.leaflet-container .leaflet-bar { border: 0; border-radius: var(--r2); overflow: hidden; box-shadow: var(--h2); }
+.home-map.leaflet-container .leaflet-bar a { width: var(--tap); height: var(--tap); line-height: var(--tap); font-size: 22px; background: var(--mat-plate); color: var(--ink); border-bottom: 1px solid var(--rim); }
+.home-map.leaflet-container .leaflet-bar a:last-child { border-bottom: 0; }
+.home-map.leaflet-container .leaflet-bar a.leaflet-disabled { color: var(--ink-3); background: var(--slot); }
+.home-map.leaflet-container .leaflet-control-attribution { font: 500 12px/1.5 var(--font); background: var(--plate); color: var(--ink-2); padding: 3px 9px; border-top-left-radius: var(--r1); }
+.home-map.leaflet-container .leaflet-control-attribution a { color: var(--link); }
+
+.loc-device .btn.ghost { padding-left: 0; padding-right: 0; text-align: left; justify-content: flex-start; }
+.loc-numbers { box-shadow: var(--sh-row); padding-top: 8px; }
+.loc-numbers-chev { flex: none; transition: transform var(--t-state) var(--ease-out); }
+.loc-numbers[open] .loc-numbers-chev { transform: rotate(90deg); }
+.loc-form { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+@media (max-width: 479px) {
+  .loc-search-row { grid-template-columns: 1fr; }
+  .loc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loc-form .btn { grid-column: 1 / -1; }
+  /* The two labels can take different heights; keep both pockets on one line. */
+  .loc-form .pf-label { min-height: 3em; display: flex; align-items: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .loc-numbers-chev { transition: none; } }

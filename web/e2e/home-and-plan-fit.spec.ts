@@ -54,6 +54,21 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
   }
 });
 
+test('no bar covers a lamp on any phone, upright or held sideways', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'phone sizes');
+  test.setTimeout(150_000);
+  for (const size of [{ width: 402, height: 874 }, { width: 402, height: 714 }, { width: 375, height: 667 }, { width: 320, height: 568 }, { width: 874, height: 402 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/?demo=1');
+    await hotspotsSettled(page);
+    const covered = await page.locator('.hotspot').evaluateAll((els, d) => els.filter((e) => {
+      const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !e.contains(document.elementFromPoint(x + dx!, y + dy!)));
+    }).map((e) => e.getAttribute('aria-label')), size.width === 320 ? 8 : 17); // the glass you see is 34 px; on the smallest phone its middle
+    expect(covered, `${size.width} x ${size.height}`).toEqual([]);
+  }
+});
+
 test('the live-sky readout is never cut off', async ({ page }) => {
   await page.goto('/?demo=1');
   const chip = page.locator('.sky-summary');
@@ -62,6 +77,24 @@ test('the live-sky readout is never cut off', async ({ page }) => {
   expect(sw).toBeLessThanOrEqual(cw);
   const box = (await page.locator('.sky-chip').boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
+  // Its card ends above the shelf of scenes, and its last line can be read there.
+  await page.locator('.sky-chip').click();
+  const card = page.locator('.sky-card');
+  await card.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  const [c, shelf] = [(await card.boundingBox())!, (await page.locator('.scenebar').boundingBox())!];
+  expect(c.y + c.height).toBeLessThanOrEqual(shelf.y);
+  expect(c.height).toBeGreaterThan(200);
+});
+
+test('a message with no button has as much room after its words as before them', async ({ page, context }) => {
+  await page.goto('/?demo=1');
+  await storeReady(page);
+  await context.setOffline(true);
+  const toast = page.locator('.toast', { hasText: 'offline' });
+  await expect(toast).toBeVisible();
+  const pad = await toast.evaluate((e) => { const s = getComputedStyle(e); return [s.paddingLeft, s.paddingRight]; });
+  expect(pad[1]).toBe(pad[0]);
+  await context.setOffline(false);
 });
 
 test('a new home with no lamps and no plan offers the floor plan first', async ({ page }) => {
