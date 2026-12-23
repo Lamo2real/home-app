@@ -17,7 +17,7 @@ import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
 import type { Mood } from './moods';
 import { smallScreen } from './pace';
-import type { RoomShape } from './rooms';
+import { windowKey, type RoomShape } from './rooms';
 import { lt, put } from './shared';
 import type { SkyView } from './sky';
 import type { Warmer } from './warm';
@@ -440,10 +440,11 @@ export class StillView {
       } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
+    const key = windowKey(lt.ltHaze.value[3]!);
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
         spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.3, penumbra: 1, color: sky.wallSky.clone(),
-        intensity: (w.w * w.h * 1.08) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
+        intensity: (w.w * w.h * key) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
       });
     }
     this.point.intensity = this.spot.intensity = 0;
@@ -495,7 +496,7 @@ export class StillView {
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
     let share = 1;
     if (isSun) {
-      const r = (mood.disc * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
+      const r = ((this.inside ? Math.max(1.1, mood.disc) : mood.disc) * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
       const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(side, dir).normalize();
       d.copy(dir).addScaledVector(side, r * Math.cos(t)).addScaledVector(up, r * Math.sin(t)).normalize();
       sun.color.setRGB(...mood.sun);
