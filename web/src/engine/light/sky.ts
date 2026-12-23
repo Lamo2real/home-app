@@ -13,6 +13,8 @@ import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from './skies';
 
 /** The sun in the soft light is cut at this: it shines by itself, with its own shadows. */
 const SUN_CUT = 4;
+/** At night the picture's light goes up to this, less than twice what is overhead; and what that takes from the whole sky's light, given back to all of it. */
+const MOON_CUT = 0.55, MOON_BACK = 1.16;
 
 const VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -23,7 +25,7 @@ void main() {
 }`;
 const FRAGMENT = /* glsl */ `
 #include <cube_uv_reflection_fragment>
-uniform sampler2D tLight; uniform sampler2D tSky; uniform sampler2D tSharp; uniform float uSharp; uniform float uYaw; uniform vec3 uGain; uniform float uSat; uniform float uClamp;
+uniform sampler2D tLight; uniform sampler2D tSky; uniform sampler2D tSharp; uniform float uSharp; uniform float uYaw; uniform vec3 uGain; uniform float uSat; uniform float uClamp; uniform float uMoon;
 uniform float uHeight; uniform vec3 uGround; uniform vec3 uCity; uniform vec4 ltHaze; uniform vec4 ltOut; uniform float uSeen;
 varying vec3 vDir;
 vec2 at(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494309 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618 + 0.5); }
@@ -41,8 +43,9 @@ vec3 skyAt(vec3 d) {
     col /= 1.0 - col;
   } else col = textureGrad(tSky, uv, dx, dy).rgb;
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col *= min(1.0, uClamp / max(l, 1e-4));
-  l = min(l, uClamp);
+  // The moon in the picture stands low and is far too bright for these exposures: a white glow. What is left is a paler sky there.
+  float cut = min(1.0, uClamp / max(l, 1e-4)) / pow(1.0 + pow(l * uMoon, 3.0), 0.3333);
+  col *= cut; l *= cut;
   // A town at night: its own warm glow along the horizon.
   return max(vec3(0.0), mix(vec3(l), col, uSat)) * uGain + uCity * exp(-max(d.y, 0.0) * 7.0);
 }
@@ -143,7 +146,7 @@ export class SkyView {
     private readonly came: () => void, private readonly load: SkyLoader = loadSky,
   ) {
     const own = {
-      tSky: { value: null }, tSharp: { value: null }, uSharp: { value: 0 }, uYaw: { value: 0 }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 },
+      tSky: { value: null }, tSharp: { value: null }, uSharp: { value: 0 }, uYaw: { value: 0 }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uMoon: { value: 0 },
       uGround: { value: new THREE.Color() }, uCity: { value: new THREE.Color() },
     };
     const material = (o: Record<string, THREE.IUniform>, toneMapped: boolean) => new THREE.ShaderMaterial({
@@ -178,9 +181,10 @@ export class SkyView {
     u.uSharp!.value = seen ? 1 : 0;
     // Turned so its sun stands where the light comes from (its height stays the picture's own).
     u.uYaw!.value = (p.sun[0] / 360 - 0.5) * Math.PI * 2 - Math.atan2(sun.z, sun.x);
-    const l = lum(p.light), k = mood.skyE / l;
-    (u.uGain!.value as THREE.Vector3).set(k * mood.tint[0], k * mood.tint[1], k * mood.tint[2]);
+    const l = lum(p.light), k = mood.skyE / l, up = name === 'night' ? k * MOON_BACK : k;
+    (u.uGain!.value as THREE.Vector3).set(up * mood.tint[0], up * mood.tint[1], up * mood.tint[2]);
     u.uSat!.value = mood.sat;
+    u.uMoon!.value = name === 'night' ? 1 / MOON_CUT : 0;
     const city = mood.street * 0.011 / Math.PI;
     (u.uCity!.value as THREE.Color).setRGB(1.7 * city, 1.15 * city, 0.7 * city);
     const flat = [0, 1, 2].map((i) => (l + (p.light[i]! - l) * mood.sat) * k * mood.tint[i]!) as Rgb;
@@ -273,7 +277,7 @@ export class SkyView {
 
   /** The sky from 32 x 16 directions of the upper half (rows from the horizon up), its sun cut. */
   private makeTable(t: THREE.DataTexture, yaw: number, gain: THREE.Vector3, sat: number, city: THREE.Color): Table {
-    const w = 32, h = 16, rgb = new Float32Array(w * h * 3), N = 4;
+    const w = 32, h = 16, rgb = new Float32Array(w * h * 3), N = 4, moon = this.envMat.uniforms.uMoon!.value as number;
     const src = t.image as unknown as { data: Uint16Array; width: number; height: number };
     // A loaded picture's rows run from the top; three.js turns it over when it reads it (flipY).
     const up = t.flipY;
@@ -287,8 +291,8 @@ export class SkyView {
         const k = (py * src.width + px) * 4;
         const c: Rgb = [full(src.data[k]!), full(src.data[k + 1]!), full(src.data[k + 2]!)];
         let l = lum(c);
-        const m = Math.min(1, SUN_CUT / Math.max(l, 1e-4));
-        l = Math.min(l, SUN_CUT);
+        const m = Math.min(1, SUN_CUT / Math.max(l, 1e-4)) / Math.cbrt(1 + (l * moon) ** 3);
+        l *= m;
         const e = Math.exp(-y * 7);
         rgb[o]! += (Math.max(0, l + (c[0] * m - l) * sat) * gain.x + city.r * e) / (N * N);
         rgb[o + 1]! += (Math.max(0, l + (c[1] * m - l) * sat) * gain.y + city.g * e) / (N * N);

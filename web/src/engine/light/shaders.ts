@@ -29,6 +29,7 @@ uniform sampler2D ltFloorMap;
 uniform vec4 ltStreet[${MAX_STREET_LAMPS}];
 uniform vec4 ltStreetTint;
 uniform vec4 ltOut;
+uniform vec4 ltHaze;
 vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
 // The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of that one, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
@@ -75,6 +76,14 @@ vec3 ltRoomLight() {
   vec3 c = ltRound(int(ltSpace.x));
   return ltSpace.z > 0.004 ? mix(c, ltRound(int(ltSpace.y)), ltSpace.z) : c;
 }
+// What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
+float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+// How much of the sky an upright wall outside gets by day: more on the sun's side, less down in the street, where the houses
+// across are in the way. Else all the walls in the shade would be one flat colour.
+float ltFront() {
+  float h = clamp((ltW.y - ltSkyIn.w) / 15.0, 0.0, 1.0), up = clamp(1.4 - 1.6 * abs(ltWn.y), 0.0, 1.0);
+  return mix(1.0, (0.8 + 0.3 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * ltFar * ltHaze.w);
+}
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
   float s = 0.0;
@@ -99,10 +108,9 @@ const SOFT = /* glsl */ `
     // Seen from above the rooms are open: less sky the deeper you look, more on what faces up. Standing inside: none.
     float ltOpen = mix(mix(0.38, 0.95, clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)), 0.0, ltHome.w);
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
-    iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltSky * getIBLIrradiance( geometryNormal );
-    // Corners and what faces up get a little less of what comes round.
+    iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
-    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * (0.92 - 0.18 * ltWn.y);
+    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned();
     if (ltStreetTint.w > 0.5 && ltFar > 0.5) iblIrradiance += ltStreetLight();`;
 
 /**
@@ -296,7 +304,10 @@ export function installLight() {
   swap(C, 'lights_fragment_maps', 'iblIrradiance += getIBLIrradiance( geometryNormal );', SOFT);
   // In a room the glass and the metal mirror the room, not the sky.
   swap(C, 'lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
-    `radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+    `vec3 ltMirror = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+		// Metal has only this to show: all of a sky's blue in it looks like paint.
+		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
+		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
 		if ( ltIn > 0.5 ) radiance += max( ltRoomLight(), vec3( 0.0 ) ) * RECIPROCAL_PI * ltUnder;`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif');
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
@@ -322,13 +333,13 @@ export function installLight() {
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
-			? max( ltRoomLight(), vec3( 0.0 ) ) * ( 0.92 - 0.18 * ltWn.y ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn );
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;
 #endif
 #if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`);
-  C.fog_pars_fragment = `#ifdef LT_LIT\nuniform vec4 ltHaze;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
+  C.fog_pars_fragment = `#ifndef LT_LIT\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
   swap(C, 'tonemapping_fragment', 'toneMapping( gl_FragColor.rgb )', 'toneMapping( gl_FragColor.rgb * ( ltWb.x > 0.0 ? ltWb.rgb : vec3( 1.0 ) ) )');
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
   swap(C, 'tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', CURVE);

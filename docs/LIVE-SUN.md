@@ -101,6 +101,8 @@ sharp picture only once you stand in a room (from above there is no sky to see).
   for twice, and the service worker does not store any of them ahead of time.
 - **The sun in the photograph is turned to where the sun really is**, and taken out of its light: the sun is a light of
   its own, with a shadow. Glass never mirrors it, so nothing glints.
+- **The moon in the night photograph is held back** (`MOON_CUT` in `sky.ts`): it stands low, and seen with a night's long
+  exposure it was a white glow over the roofs. The light this takes is given back to the whole sky.
 - No WebAssembly: the files are read by the browser itself, under the live security header.
 
 ## The moods
@@ -126,6 +128,15 @@ and windows, times what its walls send back, gives one soft colour (`rooms.ts`).
 black, and why a red lamp warms a whole room. Seen from above, the open rooms get the sky's light too: a little less
 under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
+
+By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
+`shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
+
+**No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
+one, as moonlight leaves a room with its lamps off; by day the light that finds its way into a hall or a bathroom with no
+window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
+of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
+different rooms neither counts, so the light has no edge there (`plan-map.ts`).
 
 ## Shadows
 

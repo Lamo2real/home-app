@@ -106,6 +106,8 @@ export function planHome(layout: HomeLayout): Home {
     const s = data[(j * n + i) * 4]!;
     return s === NOWHERE ? -1 : s;
   };
+  /** The same for the nearest doorway that leads elsewhere: where two are as near, neither counts, so no edge shows between them. */
+  const next = new Uint8Array(n * n);
   // Near a doorway a spot belongs a little to the space on its other side: half at the doorway itself, nothing further in.
   for (const w of layout.walls) {
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -123,9 +125,15 @@ export function planHome(layout: HomeLayout): Home {
         const c = (j * n + i) * 4, s = data[c]!;
         if (s !== p && s !== q) continue;
         const k = Math.round(127 * (1 - smoothstep(0, SHARE_M, fromLine([px(i), pz(j)], a, b))));
-        if (k > data[c + 3]!) { data[c + 3] = k; data[c + 2] = s === p ? q : p; }
+        const to = s === p ? q : p;
+        if (k > data[c + 3]!) { if (data[c + 2] !== to) next[c / 4] = data[c + 3]!; data[c + 3] = k; data[c + 2] = to; }
+        else if (data[c + 2] !== to && k > next[c / 4]!) next[c / 4] = k;
       }
     }
+  }
+  for (let c = 0; c < n * n; c++) {
+    const k = data[c * 4 + 3]!, l = next[c]!;
+    if (l) data[c * 4 + 3] = k > 126 ? k : Math.round((127 * (k - l)) / (127 - l));
   }
   return { spaces, map: { box, data }, at };
 }

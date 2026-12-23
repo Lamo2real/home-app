@@ -68,7 +68,7 @@ export function roomShapes(layout: HomeLayout): Rooms {
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
 const ROUND = 1.35;
 /** How one-sided the light that comes round is: it leans to where the lamp or the window is. */
-const LEAN = 0.6;
+export const LEAN = 0.6;
 
 export type RoomsLight = {
   /** Each room's light from its own lamps, windows and doorways (not from its open top: that follows the white balance). */
