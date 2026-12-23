@@ -152,7 +152,8 @@ export class StreetHost {
       await made.load();
     } catch (e) {
       console.warn('Lumen: the street around the home could not be made', e);
-      if (this.street === made) return;
+      // It stands already and only a late picture failed: it stays, plainer.
+      if (made && this.street === made) return;
       made?.dispose();
       if (current()) this.failed = true;
     } finally {

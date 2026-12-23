@@ -1,0 +1,98 @@
+/** The street in the home's own scene (docs/STREET.md "In the app"): when it is made, when it is thrown away, who gets none. */
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Street, StreetOptions } from '../src/engine/street';
+import { STREET_KEY, StreetHost, drawnBySoftware } from '../src/engine/street/in-home';
+import type { ResolvedSky } from '../src/engine/sun';
+import { readStreet } from '../src/lib/street-spec';
+import { memoryStorage } from './fake-provider';
+
+type Made = Street & { o: StreetOptions; gone: boolean; skies: object[]; shown: unknown[] };
+const made: Made[] = [];
+let fails = false, gate: Promise<void> | null = null;
+vi.mock('../src/engine/street/index', () => ({
+  createStreetSlowly: async (o: StreetOptions, rest: () => Promise<boolean>) => {
+    if (gate) await gate;
+    if (!(await rest())) return null;
+    if (fails) throw new Error('no');
+    const s = { o, group: new THREE.Group(), gone: false, skies: [o.sky], shown: [], reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
+    s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.dispose = () => { s.gone = true; };
+    made.push(s);
+    return s;
+  },
+}));
+
+const card = (name: string) => ({ getContext: () => ({ RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (k: number) => (k === 2 ? name : 'WebKit WebGL') }) }) as never;
+const SKY = { direction: new THREE.Vector3(0, 1, 0), sunColor: '#ffffff', sunIntensity: 3, castShadow: true, hemiSky: '#ffffff', hemiGround: '#777777', hemiIntensity: 1, lampGain: 0.6, exposure: 1 } as unknown as ResolvedSky;
+const town = (credits: string[] = [], more: object = {}) => readStreet({ v: 1, credits, ...more }).spec, SPOT = { origin: [3, 4] as [number, number], northDeg: 90, ground: -6 };
+const wake = vi.fn(), changed = vi.fn(), compile = vi.fn(async () => {});
+const host = (renderer = card('Apple GPU'), quality: 'high' | 'low' = 'high') => new StreetHost({ quality, renderer, wake, changed, compile });
+const ready = (h: StreetHost, spec = town()) => { h.setSky(SKY); h.place(SPOT); h.set(spec); h.show(true); return h; };
+const done = (h: StreetHost) => vi.waitFor(() => expect(h.stats.making).toBe(false));
+
+beforeEach(() => { made.length = 0; fails = false; gate = null; vi.stubGlobal('localStorage', memoryStorage()); vi.clearAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('the street in the home’s scene', () => {
+  it('is not made before it would be seen, and then once', async () => {
+    const h = host(); h.setSky(SKY); h.place(SPOT); h.set(town());
+    h.show(false); await new Promise((r) => setTimeout(r, 40));
+    expect(made).toHaveLength(0); expect(h.stats.making).toBe(false);
+    h.show(true); h.show(true); expect(h.stats.making).toBe(true); await done(h);
+    expect(made).toHaveLength(1); expect(h.stats).toMatchObject({ on: true, shown: true, triangles: 5 }); expect(compile).toHaveBeenCalledTimes(1); expect(changed).toHaveBeenCalledTimes(1);
+    h.show(false); expect(h.stats.shown).toBe(false); h.show(true); expect(made).toHaveLength(1);
+  });
+  it('stands on the building’s ground and is turned to the plan’s north', async () => {
+    const h = ready(host()); await done(h);
+    const g = made[0]!.group; expect(g.position.toArray()).toEqual([3, -6, 4]);
+    // North lies at the plan's right when it is 90 degrees round from up.
+    const north = new THREE.Vector3(0, 0, -1).applyEuler(g.rotation); expect(north.x).toBeCloseTo(1); expect(north.z).toBeCloseTo(0);
+  });
+  it('is thrown away when another comes, also while it is still being made', async () => {
+    let open = () => {}; gate = new Promise((r) => { open = r; });
+    const h = ready(host(), town(['one'])); await new Promise((r) => setTimeout(r, 30));
+    gate = null; h.set(town(['two'])); await done(h); open(); await new Promise((r) => setTimeout(r, 40));
+    expect(made.map((m) => m.o.spec.credits[0])).toEqual(['two']); expect(h.root.children).toEqual([made[0]!.group]);
+    h.set(null); expect(made[0]!.gone).toBe(true); expect(h.on).toBe(false);
+  });
+  it('that cannot be made is told once and not tried again on every picture; the next one is', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); fails = true;
+    const h = ready(host()); await done(h);
+    for (let i = 0; i < 5; i++) h.show(true);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(['Lumen: the street around the home could not be made']); expect(h.on).toBe(false);
+    fails = false; h.set(town(['two'])); await done(h); expect(h.on).toBe(true);
+  });
+  it('goes with the home: nothing comes after it has closed', async () => {
+    const h = ready(host()); h.dispose(); await new Promise((r) => setTimeout(r, 60)); expect(made).toHaveLength(0);
+  });
+  it('takes the sun only while it shines, and the weather with it', async () => {
+    const h = ready(host()); await done(h);
+    h.setWeather({ ground: 'snow', season: 'winter' }); expect(made[0]!.skies.at(-1)).toMatchObject({ ground: 'snow', season: 'winter', sunIntensity: 3 });
+    const n = wake.mock.calls.length; h.setWeather({ ground: 'snow', season: 'winter' }); expect(wake.mock.calls.length).toBe(n);
+    h.setSky({ ...SKY, castShadow: false }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
+  });
+  it('shows the photo from above only when it brings none of its own, and never the drawn ground as one', async () => {
+    const photo = { image: {} } as never, drawn = { image: {}, roof: false } as never;
+    const h = host(); h.setPhotos([photo, drawn]); ready(h); await done(h); expect(made[0]!.shown).toEqual([[photo]]);
+    h.set(town([], { photos: [{ url: '/a.jpg', west: 0, east: 50, south: 0, north: 50 }] })); await done(h); expect(made[1]!.shown).toEqual([]);
+    h.setPhotos([photo]); expect(made[1]!.shown).toEqual([]);
+  });
+});
+
+describe('who gets a street', () => {
+  it('knows a browser that draws without a graphics card', () => {
+    for (const n of ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)))', 'llvmpipe (LLVM 15)', 'Microsoft Basic Render Driver']) expect(drawnBySoftware(n), n).toBe(true);
+    for (const n of ['Apple GPU', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4)', 'Mali-G78', 'NVIDIA GeForce', '']) expect(drawnBySoftware(n), n).toBe(false);
+  });
+  it('without a graphics card there is none, unless this device asks for it; "off" turns it off anywhere', async () => {
+    const slow = ready(host(card('Google SwiftShader'))); await new Promise((r) => setTimeout(r, 40)); expect(slow.stats).toMatchObject({ able: false, on: false }); expect(made).toHaveLength(0);
+    localStorage.setItem(STREET_KEY, 'on'); const asked = ready(host(card('Google SwiftShader'))); await done(asked); expect(asked.stats).toMatchObject({ able: true, on: true });
+    localStorage.setItem(STREET_KEY, 'off'); expect(host().stats.able).toBe(false);
+  });
+  it('phones get the small set', async () => {
+    const wide = ready(host()); await done(wide); expect(made[0]!.o.quality).toBe('high');
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('767') })); const phone = ready(host()); await done(phone); expect(made[1]!.o.quality).toBe('low');
+  });
+  it('stands in with a renderer that knows nothing about itself', () => { expect(host({} as never).stats.able).toBe(true); });
+});
