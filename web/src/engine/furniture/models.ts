@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { PIECE_FILES } from '../materials/files';
-import { RELIEF, assetUrl, follow, picture, queue, shine, want, whole, type Picture } from '../materials/library';
+import { RELIEF, ask, follow, picture, queue, shine, want, whole, type Picture } from '../materials/library';
 import { shareMaterial } from '../materials/palette';
 import { bothSides, complete } from '../materials/shapes';
 import { readPiece, unzip, type PackedPiece } from './pack';
@@ -68,9 +68,7 @@ async function bring(id: PieceId) {
 }
 
 async function fetchPiece(file: string): Promise<PackedPiece | null> {
-  const res = await fetch(assetUrl(`furniture/${file}`));
-  if (!res.ok) return null;
-  const bytes = await unzip(res);
+  const bytes = await unzip(await ask(`furniture/${file}`));
   return bytes && readPiece(bytes);
 }
 

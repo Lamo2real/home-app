@@ -56,9 +56,17 @@ export type Picture = {
 };
 
 const ROOT = `${(import.meta.env?.BASE_URL as string | undefined) ?? '/'}assets/`;
-export const assetUrl = (path: string) => ROOT + path;
 
 let host: RoomHost | null = null;
+/** Lets go of the files on their way: their engine has gone, or the page. */
+let gone = new AbortController();
+
+/** A file of the rooms' own. It fails when it is let go of, and then nothing of it may be used. */
+export async function ask(path: string): Promise<Response> {
+  const res = await fetch(ROOT + path, { signal: gone.signal });
+  if (!res.ok) throw new Error(String(res.status));
+  return res;
+}
 
 // ---------- the queue ----------
 
@@ -116,6 +124,9 @@ export function startRooms(h: RoomHost) {
   if (h.plain) return;
   roomSkyOn(h);
   host = h;
+  gone = new AbortController();
+  addEventListener('beforeunload', leave);
+  addEventListener('pageshow', back);
   for (const p of pictures.values()) if (p.wanted) void want(p);
   for (const f of followers) f.start();
   pump();
@@ -129,8 +140,25 @@ export function stopRooms(h: RoomHost) {
   if (host !== h) return;
   host = null;
   jobs.length = 0;
+  gone.abort();
+  removeEventListener('beforeunload', leave);
+  removeEventListener('pageshow', back);
   for (const p of pictures.values()) blank(p);
   for (const f of followers) f.stop();
+}
+
+/**
+ * You leave the page while files are on their way: they are let go of, or Safari would write down an error for each. When
+ * the page is still there a moment later (the link was a download), or comes back, they are asked for again.
+ */
+function leave() {
+  if (!roomsLoading()) return;
+  gone.abort();
+  setTimeout(back, 3000);
+}
+function back() {
+  const h = host;
+  if (h && gone.signal.aborted) { stopRooms(h); startRooms(h); }
 }
 
 // ---------- pictures ----------
@@ -180,11 +208,10 @@ export function want(p: Picture): Promise<boolean> {
 
 async function bring(p: Picture) {
   p.state = 'coming';
-  const small = !!host?.small;
-  const res = await fetch(assetUrl(p.files[small ? 1 : 0]));
-  if (!res.ok) throw new Error(String(res.status));
-  const image = await decode(await res.blob());
+  const small = !!host?.small, { signal } = gone;
+  const image = await decode(await (await ask(p.files[small ? 1 : 0])).blob());
   await quiet();
+  signal.throwIfAborted();
   p.tex.dispose(); // its one pixel: a texture's size cannot change on the GPU
   p.tex.image = image;
   p.tex.anisotropy = host?.anisotropy ?? 1;

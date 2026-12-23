@@ -67,6 +67,9 @@ The pictures are not flipped on their way in. The reliefs' up and down is turned
 until the next start. When the engine goes, or the graphics card loses its memory, everything goes back to plain and
 comes in again from the browser's own store.
 
+When you leave the page while files are on their way they are let go of, or Safari would write down an error for each. If
+the page is still there three seconds later (the link was a download), or comes back, they are asked for again.
+
 Measured on the demo home, built for production, with the live site's security header (a Mac, 8 and 6 visits each,
 taking turns with the build before this):
 

@@ -16,9 +16,11 @@ beforeEach(() => {
   resetRoomsForTests(); resetModelsForTests();
   vi.stubGlobal('DecompressionStream', class {}); // a server that unzips on the way: nothing is left to do here
   vi.stubGlobal('createImageBitmap', async (b: { url: string }) => ({ width: 8, height: 8, url: b.url, close: vi.fn() }));
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, { signal }: { signal: AbortSignal }) => {
+    signal.throwIfAborted();
     asked.push(url);
     await new Promise((r) => setTimeout(r, 1));
+    signal.throwIfAborted();
     if (missing(url)) return { ok: false, status: 404 };
     return { ok: true, blob: async () => ({ url }), arrayBuffer: async () => unzipped(url.replace('/assets/', '')).buffer };
   });
@@ -82,6 +84,45 @@ describe('the rooms’ pictures', () => {
     startRooms(host); await settled();
     expect(state('oak_herringbone')).toEqual(['here', 'here', 'here']);
     expect(asked).toHaveLength(6);
+  });
+
+  it('you leave the page while files are on their way: they are let go, and asked for again if the page is still there or comes back', async () => {
+    const width = () => (M.herringbone.map!.image as { width: number }).width;
+    use(M.herringbone); startRooms(host);
+    expect(asked).toHaveLength(3);
+    dispatchEvent(new Event('beforeunload'));
+    use(M.counterTop); // too late: nothing more is asked for
+    await settled();
+    expect(asked).toHaveLength(3);
+    expect(host.uploads).toEqual([]);
+    expect(width()).toBe(1);
+    dispatchEvent(new Event('pageshow')); // back from the browser's own store of pages
+    expect(asked).toHaveLength(7);
+    // This time it was only a download: a moment later the page is still there.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    dispatchEvent(new Event('beforeunload'));
+    await settled();
+    expect(width()).toBe(1);
+    vi.advanceTimersByTime(3000);
+    await settled();
+    vi.useRealTimers();
+    expect(width()).toBe(8);
+    expect(state('oak_herringbone')).toEqual(['here', 'here', 'here']);
+    // With everything here there is nothing to let go of.
+    const n = asked.length;
+    dispatchEvent(new Event('beforeunload')); dispatchEvent(new Event('pageshow'));
+    expect(asked).toHaveLength(n);
+    expect(width()).toBe(8);
+  });
+
+  it('a file still on its way when its engine goes is of no use to the next one', async () => {
+    use(M.herringbone); startRooms(host);
+    stopRooms(host);
+    await new Promise((r) => setTimeout(r, 30));
+    expect((M.herringbone.map!.image as { width: number }).width).toBe(1);
+    expect(host.uploads).toEqual([]);
+    startRooms(host); await settled();
+    expect(state('oak_herringbone')).toEqual(['here', 'here', 'here']);
   });
 
   it('shiny things show a gentle sky, less of it at night, and none once the scene has its own', () => {
