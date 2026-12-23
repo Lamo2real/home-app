@@ -234,12 +234,16 @@ function skin(parts: readonly Skinned[], material: THREE.Material, bones: THREE.
   return mesh;
 }
 
+/**
+ * Its back is to the lamps you walk towards, and at night they may all be off: everything on it has a little light of its
+ * own, so you never lose yourself. Dark things have as much as they need to be seen: else only a jumper would be left of you.
+ */
+const ownLight = (c: THREE.Color) => Math.max(0.05, 0.008 / (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b));
 const cloth = (color: string, roughness = 0.95) => new THREE.MeshStandardMaterial({
   color, roughness, metalness: 0,
   // Fades grain by grain, not see-through (you never see into a head), and fading it changes a number, not its shader.
   alphaHash: true,
-  // Its back is to the lamps you walk towards: a little of its own colour, so you never lose yourself in the dark.
-  emissive: color, emissiveIntensity: 0.05,
+  emissive: color, emissiveIntensity: ownLight(new THREE.Color(color)),
 });
 
 class BuiltFigure implements Avatar {

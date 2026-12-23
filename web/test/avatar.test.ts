@@ -73,6 +73,15 @@ describe('the figure', () => {
     }
   });
 
+  it('is seen from head to foot also where every lamp is off, and is no lamp itself', () => {
+    for (const m of meshes(makeAvatar())) {
+      const { emissive: c, emissiveIntensity } = m.material as THREE.MeshStandardMaterial;
+      const own = emissiveIntensity * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+      expect(own).toBeGreaterThan(0.0079);
+      expect(own).toBeLessThan(0.03);
+    }
+  });
+
   it('stays light enough for a phone', () => {
     const list = meshes(makeAvatar());
     expect(list.length).toBeLessThanOrEqual(6);

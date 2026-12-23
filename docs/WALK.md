@@ -116,7 +116,8 @@ A grown-up of 1.75 m, hair included, in a jumper, trousers and socks, built from
   the floor never slides: a left and a right step together are 1.4 m at walking speed and 2.1 m running, as a real
   grown-up's are. When something holds it, its legs slow down too.
 - It casts a shadow from the sun, takes shadows and lamp light, and has a soft patch of shade under its feet, so it stands
-  on the floor also where there is no sun.
+  on the floor also where there is no sun. It has a little light of its own, dark hair and trousers as well, so you see
+  yourself from head to foot also at night with every lamp off.
 - It comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into its head).
 - It is not part of what can be tapped or picked, and it is not in Home, the tour or the Plan.
 - **A character from a file** can take its place without touching the rest: `Avatar` in `web/src/engine/avatar.ts` has
@@ -208,7 +209,7 @@ to add or see them (docs/WINDOW-VIEWS.md). Seen from behind, the windows of the 
 - `web/src/lib/gait.ts`: how the figure moves its body (`web/test/gait.test.ts`). `web/src/engine/avatar.ts`: the figure,
   behind the `Avatar` interface (`web/test/avatar.test.ts`).
 - `web/src/engine/walk-rig.ts`: you and the camera from frame to frame, the figure's fade and shade.
-  `web/test/engine-walk.test.ts` tests it in the engine.
+  `web/test/engine-walk.test.ts` tests it in the engine, `web/test/walk-rig.test.ts` with a character from a file.
 - `web/src/lib/layout-edit.ts`: `insideRun`, `setInsideLength`, `insideHold` (tested in `web/test/layout-edit.test.ts`);
   `web/src/lib/room-photos.ts`: `nearestPhoto`; `web/src/lib/shot-planner.ts`: `walkWallShot`.
 - `web/src/engine/index.ts`: `walk`, `leaveWalk`, `setWalkCamera`, keys, drag and mouse look (the lock, the
