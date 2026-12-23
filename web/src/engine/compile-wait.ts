@@ -4,7 +4,7 @@
  * meanwhile (a new building, a new photo): `currentProgram` is gone. Here each poll asks only the materials still
  * alive, skips the ones that were thrown away, stops when a newer build started, and never throws.
  */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 type Program = { isReady?: () => boolean };
 type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
@@ -12,12 +12,52 @@ type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined 
 export type Compiler = {
   compile(scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> | void;
   properties?: Props;
+  autoClear?: boolean;
+  render?(scene: THREE.Object3D, camera: THREE.Camera): void;
 };
 
 /** How often the materials are asked whether their shaders are ready, ms. */
 export const POLL_MS = 10;
 /** Waiting gives up after this long (a driver that never says ready), ms. */
 export const GIVE_UP_MS = 8000;
+
+/** Covers nothing: drawn only so that three.js counts its cutting planes. */
+const nothing = new THREE.Mesh(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array<number>(9).fill(0), 3)),
+  new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, depthWrite: false, depthTest: false }),
+);
+nothing.frustumCulled = false;
+
+/**
+ * three's compile() builds every shader for as many cutting planes as the last thing drawn had, whatever its own material says: what
+ * the fly-in cuts was built wrong, and then once more on the first picture, with the page standing still. So things are built in groups,
+ * by how many planes cut them, each right after something with as many was drawn.
+ */
+function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> {
+  const groups = new Map<number, { planes: THREE.Plane[]; things: THREE.Object3D[] }>();
+  scene.traverse((o) => {
+    const { material } = o as THREE.Mesh;
+    if (!material) return;
+    const planes = (Array.isArray(material) ? material[0] : material)?.clippingPlanes ?? [], n = planes.length;
+    (groups.get(n) ?? groups.set(n, { planes, things: [] }).get(n)!).things.push(o);
+  });
+  // (No stand-in renderer: it has nothing to count.)
+  if (!renderer.render || typeof WebGL2RenderingContext === 'undefined' || (groups.size < 2 && !groups.get(1))) return new Set(renderer.compile(scene, camera, lit) ?? []);
+  const all = new Set<THREE.Material>(), clear = renderer.autoClear;
+  try {
+    for (const { planes, things } of groups.values()) {
+      nothing.material.clippingPlanes = planes;
+      renderer.autoClear = false;
+      renderer.render(nothing, camera);
+      const only = { traverse: (f: (o: THREE.Object3D) => void) => things.forEach(f), traverseVisible: () => {} } as unknown as THREE.Object3D;
+      for (const m of renderer.compile(only, camera, lit ?? (scene as THREE.Scene)) ?? []) all.add(m);
+    }
+  } finally {
+    renderer.autoClear = clear;
+    nothing.material.clippingPlanes = null;
+  }
+  return all;
+}
 
 /**
  * Builds `scene`'s shaders for `camera` now, then resolves true once the GPU has finished them all (or there was
@@ -27,7 +67,7 @@ export const GIVE_UP_MS = 8000;
 export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene): Promise<boolean> {
   let left: Set<THREE.Material>;
   try {
-    left = new Set(renderer.compile(scene, camera, lit) ?? []);
+    left = compileCut(renderer, scene, camera, lit);
   } catch (e) {
     console.warn('Lumen: could not prepare the home view', e);
     return Promise.resolve(false);

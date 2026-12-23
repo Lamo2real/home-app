@@ -32,6 +32,8 @@ import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, ty
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
+import { smallScreen } from './light/pace';
+import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
@@ -333,8 +335,9 @@ export async function createHouse(
   scene.add(tourKey, tourKey.target);
   const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
-  const shadowMapSize = quality === 'high' ? 2048 : 1024;
+  const shadowMapSize = quality === 'high' && !smallScreen() ? 2048 : 1024;
   sun.shadow.mapSize.setScalar(shadowMapSize);
+  slimShadow(sun);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 2;
@@ -701,6 +704,7 @@ export async function createHouse(
       sun.shadow.mapSize.setScalar(side);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
+      slimShadow(sun);
     }
     sun.position.copy(fit.position);
     sun.target.position.copy(fit.target);
