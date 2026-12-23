@@ -64,6 +64,14 @@ async function walking() {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('you from frame to frame', () => {
+  it('breathes only while the camera itself moves, and asks for no frame for it', async () => {
+    const { frame } = await walking(), breath = () => (pose as { breath?: number }).breath;
+    frame(); const at = breath();
+    for (let i = 0; i < 30; i++) expect(frame().more).toBe(false);
+    expect(breath()).toBe(at); // something else draws, the camera is still
+    for (let i = 0; i < 30; i++) expect(frame(-Math.PI / 2 + i * 0.01).more).toBe(false);
+    expect(breath()! - at!).toBeCloseTo(30 * 0.016, 1);
+  });
   it('changing to your own eyes in mid-step, the body you still see walks on: it does not swing round or stand still', async () => {
     const { rig, go } = await walking();
     rig.enter(layout, world, [-3.9, 0], -Math.PI / 2, rig.startPitch, 1.25, false);

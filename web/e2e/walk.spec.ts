@@ -185,7 +185,9 @@ test('you see yourself from behind; V or the button shows it through your own ey
   const x = f.eye[0] - f.pos[0], z = f.eye[2] - f.pos[1];
   expect(x * Math.sin(yaw) + z * Math.cos(yaw)).toBeCloseTo(f.arm * Math.cos(pitch), 6);
   expect(x * Math.cos(yaw) - z * Math.sin(yaw)).toBeCloseTo(f.side, 6);
-  expect(f.eye[1]).toBeCloseTo(1.6 - f.arm * Math.sin(pitch), 6);
+  expect(f.eye[1]).toBeCloseTo(1.6 + f.up - f.arm * Math.sin(pitch), 6);
+  expect(f.up).toBeGreaterThan(0.05); // a little over your eyes, more by a door
+  expect(f.up).toBeLessThan(0.3);
   await page.screenshot({ path: `${SHOTS}/walk-behind-${info.project.name}.png` });
 
   const button = page.locator('.walk-view');

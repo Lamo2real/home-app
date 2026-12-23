@@ -152,6 +152,24 @@ describe('what opens', () => {
     expect(wallsOpen(stand(home, me, DOWN, { still: OPEN.still }))).toEqual([4, 5, 9]);
     expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9]);
   });
+  it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
+    // In the bathroom, over the right shoulder, it would stand level with the wall to the office, beside the hall's wall.
+    for (const aspect of [DESKTOP, PHONE]) {
+      const { rig, cam } = stand(home, [2.75, 2.1], DOWN + 0.25, { aspect });
+      expect(rig.arm).toBeGreaterThan(1.8);
+      expect(cam[0] - 1.86).toBeGreaterThan(0.25);
+    }
+    expect(stand(home, [2.75, 2.1], DOWN + 0.25).rig.side).toBeLessThan(0);
+  });
+  it('a lamp beside the way to you, nearer to the camera than you, goes; one further off than you stays', () => {
+    expect(thingsOpen(stand(home, [-0.1, 0.75], DOWN, { pitch: -0.08 }))).toContain('f-living-reading');
+    expect(thingsOpen(stand(home, [-0.3, -1.7], 1.15, { pitch: -0.1 }))).not.toContain('living-plant');
+  });
+  it('by a door the camera is higher, and never up in the ceiling', () => {
+    const door = stand(home, [-0.1, 0.75], DOWN).rig.up, room = stand(home, [-2.2, -2.8], DOWN).rig.up;
+    expect(door).toBeGreaterThan(room + 0.1);
+    expect(stand(home, [-0.1, 0.75], DOWN, { pitch: -1.2 }).rig.up).toBe(0);
+  });
   it('round the corner of an L-shaped room only what hides you: the camera is in that room too', () => {
     // The hall goes round the bathroom. You are in its arm to the left, the camera in the arm down, both in the hall.
     const plan = openPlan(home), me: Point = [4.4, -0.2], cam: Vec3 = [4.5, 1.9, 1.9];

@@ -21,10 +21,10 @@ import { makeAvatar, type Avatar, type AvatarPose } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
 export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch: number; aspect: number; dt: number };
-/** Tests: whose eyes, where you stand and what you do, the camera and its place beside and behind you, how much of the figure is drawn (0..1), and whether it is the person from his file. */
+/** Tests: whose eyes, where you stand and what you do, the camera and its place beside, behind and over you, how much of the figure is drawn (0..1), and whether it is the person from his file. */
 export type WalkFigure = {
   camera: WalkCamera; pos: Point; heading: number; speed: number; anim: Anim;
-  eye: Vec3; side: number; arm: number; shown: number; still: boolean; person: boolean;
+  eye: Vec3; side: number; arm: number; up: number; shown: number; still: boolean; person: boolean;
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
@@ -103,6 +103,9 @@ export class WalkRig {
   private faded = -1;
   private drawn: Figure | null = null;
   private last = 0;
+  /** How long you have been breathing, s, and where the last picture was taken from: you breathe only in frames the camera's own moving asks for, so at rest nothing is drawn for it. */
+  private breath = 0;
+  private seenFrom = { now: 0, key: '' };
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   /**
@@ -213,10 +216,10 @@ export class WalkRig {
     const half = (p: number) => Math.floor(p * 2) % 2;
     this.landed = gone && half(before) !== half(this.stride) ? (half(this.stride) as 0 | 1) : null;
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
-    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm }); };
+    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel }); };
     move();
     if (this.hold) {
-      const a = aimAt(this.rig.eye, this.rig.side, this.hold);
+      const a = aimAt(this.rig.eye, this.rig.side, this.hold, this.rig.up);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
       if (this.cut) move(); // its place for the way you look now
@@ -259,6 +262,12 @@ export class WalkRig {
     this.root.visible = this.shown > 0;
     let moves = false;
     this.moveHand(dt);
+    const key = [from.x, from.y, from.z, ...this.look].join();
+    if (key !== this.seenFrom.key) {
+      const gap = (now - this.seenFrom.now) / 1000;
+      if (gap > 0 && gap < 0.1 && !this.reduced()) this.breath += gap;
+      this.seenFrom = { now, key };
+    }
     if (this.root.visible) {
       this.avatar.setPose(this.pose());
       moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
@@ -279,8 +288,8 @@ export class WalkRig {
 
   get figure(): WalkFigure | null {
     if (!this.on) return null;
-    const { pos, heading, speed, anim } = this.fig, { side, arm, still } = this.rig;
-    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, shown: this.shown, still, person: !!this.avatar?.person };
+    const { pos, heading, speed, anim } = this.fig, { side, arm, up, still } = this.rig;
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, shown: this.shown, still, person: !!this.avatar?.person };
   }
 
   dispose() {
@@ -352,7 +361,7 @@ export class WalkRig {
 
   private pose(): AvatarPose {
     const k = this.hand && (handAt(this.hand.t) ?? 0) * this.hand.most;
-    return { ...this.fig, look: headLook(this.fig.heading, ...this.look), reach: k ? { at: this.hand!.at, k } : null };
+    return { ...this.fig, look: headLook(this.fig.heading, ...this.look), reach: k ? { at: this.hand!.at, k } : null, breath: this.breath };
   }
 
   /**
