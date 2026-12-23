@@ -161,6 +161,7 @@
   --below-bar: calc(var(--safe-t) + 12px + var(--ctl-h) + 8px);
   --shelf-h: 118px;            /* the shelf of scenes on Home; a phone's is lower */
   --above-scenes: calc(16px + var(--shelf-h) + 8px);
+  --tabs-h: 0px;               /* a phone's bar of five keys, below the screen */
   --gutter: 16px;
   --gutter-p: 12px;
   --panel-w: 356px;
@@ -177,7 +178,7 @@
   --radius-xs: var(--r1); --radius-s: var(--r2); --radius-m: var(--r2); --radius: var(--r2); --radius-l: var(--r3);
   --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near);
 }
-@media (max-width: 767px) { :root { --fs-2xl: 1.75rem; --shelf-h: 92px; --above-scenes: calc(12px + var(--shelf-h) + 8px); } }
+@media (max-width: 767px) { :root { --fs-2xl: 1.75rem; --shelf-h: 92px; --above-scenes: calc(12px + var(--shelf-h) + 8px); --tabs-h: calc(66px + var(--safe-b)); } }
 /* A phone held sideways: every bar as low as a finger allows. */
 @media (min-width: 768px) and (max-height: 500px) {
   :root {

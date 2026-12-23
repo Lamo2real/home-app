@@ -26,7 +26,8 @@
   .topbar .views { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; flex: 0 0 100%; pointer-events: none; }
   .views .chip { flex-direction: column; gap: 4px; min-height: 60px; padding: 0 2px; font-size: var(--fs-s); }
   .views .chip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .views .chip-text { text-transform: capitalize; max-width: 100%; }
+  .views .chip-text { max-width: 100%; }
+  .views .chip-text:has(.chip-long) { text-transform: capitalize; } /* "Whole home" is "Home" here */
   /* A panel is open: the row for the view steps aside until it closes. */
   .stage[data-panel] .views { display: none; }
 }
@@ -133,7 +134,7 @@
   .topbar { gap: 8px; padding-top: calc(8px + var(--safe-t)); flex-wrap: nowrap; }
   .topbar .chip { padding: 0 12px; }
   .topbar .chip-long { display: none; }
-  .views .chip-text { text-transform: capitalize; }
+  .views .chip-text:has(.chip-long) { text-transform: capitalize; }
   .tod-pill { min-width: 112px; }
   .scenebar-wrap { bottom: 8px; }
   .scenebar { padding: 6px; }
@@ -164,7 +165,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .sky-chip[data-sun='up'] .sky-dot { background: #f2a33a; }
 .sky-card {
   position: absolute; top: calc(100% + 8px); right: var(--gutter); width: min(360px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 18px; font-size: var(--fs-m);
-  max-height: calc(100dvh - var(--below-bar) - 140px); overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100dvh - var(--tabs-h) - var(--below-bar) - var(--ctl-h) - 8px - var(--above-scenes)); overflow-y: auto; overscroll-behavior: contain; /* it ends above the shelf */
 }
 .sky-card-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
 .sky-card-title { font-size: var(--fs-l); font-weight: 650; }

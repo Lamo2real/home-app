@@ -77,6 +77,24 @@ test('the live-sky readout is never cut off', async ({ page }) => {
   expect(sw).toBeLessThanOrEqual(cw);
   const box = (await page.locator('.sky-chip').boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
+  // Its card ends above the shelf of scenes, and its last line can be read there.
+  await page.locator('.sky-chip').click();
+  const card = page.locator('.sky-card');
+  await card.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  const [c, shelf] = [(await card.boundingBox())!, (await page.locator('.scenebar').boundingBox())!];
+  expect(c.y + c.height).toBeLessThanOrEqual(shelf.y);
+  expect(c.height).toBeGreaterThan(200);
+});
+
+test('a message with no button has as much room after its words as before them', async ({ page, context }) => {
+  await page.goto('/?demo=1');
+  await storeReady(page);
+  await context.setOffline(true);
+  const toast = page.locator('.toast', { hasText: 'offline' });
+  await expect(toast).toBeVisible();
+  const pad = await toast.evaluate((e) => { const s = getComputedStyle(e); return [s.paddingLeft, s.paddingRight]; });
+  expect(pad[1]).toBe(pad[0]);
+  await context.setOffline(false);
 });
 
 test('a new home with no lamps and no plan offers the floor plan first', async ({ page }) => {
