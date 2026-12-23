@@ -20,6 +20,8 @@ export type PhotoSession = {
   /** Draws the layers that are missing; each step is a drawing or two. Yields a promise when it has to wait. */
   draw(want: PhotoWant): Generator<void | Promise<unknown>, void>;
   print(light: PhotoLight): Promise<Blob | null>;
+  /** The graphics were lost since it was opened, and its layers with them: open another. */
+  readonly over: boolean;
   close(): void;
 };
 export type Studio = {
@@ -52,6 +54,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   // Asked for only when a photograph is wanted: a home that never takes one is not touched.
   const context = () => renderer.getContext() as WebGL2RenderingContext;
   const able = () => { if (gone()) return false; const gl = context(); return !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float'); };
+  // A phone takes the graphics from an app that was away. When they come back, what was drawn before is gone.
+  let life = 0;
+  renderer.domElement.addEventListener('webglcontextlost', () => { life++; });
   const clear = new THREE.Color();
   const own = <T>(go: () => T): T => {
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
@@ -64,7 +69,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   };
 
   const open: Studio['open'] = ({ roomId, spot, width: W, height: H, world: given, care = 1 }) => {
-    const world = given ?? photoWorld(home().layout);
+    const world = given ?? photoWorld(home().layout), born = life;
     const some = (n: number) => Math.max(4, Math.round(n * care));
     const rnd = dice(1234567);
     const layers = new Map<string, THREE.WebGLRenderTarget>();
@@ -246,9 +251,11 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       } finally { if (cap) cap.castShadow = true; }
     }
 
+    const over = () => closed || born !== life;
     return {
+      get over() { return over(); },
       *draw(want) {
-        if (closed || !able()) return;
+        if (over() || !able()) return;
         if (!set) {
           set = yield* buildSet(home(), world.top);
           set.scene.add(dir, dir.target, bulb, beam, beam.target, all);
@@ -258,7 +265,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           // The shaders are built off to the side, so the view on screen never stops for them.
           yield (() => { renderer.setRenderTarget(tmp); return renderer.compileAsync(set!.scene, cam); })();
         }
-        if (closed) return;
+        if (over()) return;
         if (!has.has('amb')) {
           has.add('amb');
           dimmed(); all.intensity = 1;
@@ -279,7 +286,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
         small(512);
       },
       async print({ sky: S, lamps, lit }) {
-        if (closed || !dark || !able()) return null;
+        if (over() || !dark || !able()) return null;
         const sum = paper(W, H);
         try {
           own(() => {
@@ -292,7 +299,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`lamp:${id}`, [l.rgb[0] * a, l.rgb[1] * a, l.rgb[2] * a]); put(`glow:${id}`, [l.rgb[0] * g, l.rgb[1] * g, l.rgb[2] * g]);
             }
           });
-          return await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low }, own);
+          return over() ? null : photo;
         } finally { sum.dispose(); }
       },
       close() {

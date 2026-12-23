@@ -49,9 +49,15 @@ export async function readPhoto(key: string): Promise<Blob | null> {
   return new Blob([r.data], { type: 'image/jpeg' });
 }
 
+/** Adding up what is kept means reading all of it: once a visit, and then after this many more. */
+const COUNT_EVERY = 40;
+let kept = 0;
+
 export async function keepPhoto(key: string, photo: Blob): Promise<void> {
-  const data = await photo.arrayBuffer();
+  let data: ArrayBuffer;
+  try { data = await photo.arrayBuffer(); } catch { return; } // it shows now; it is only not there next time
   await visit('readwrite', (s) => s.put({ key, data, size: data.byteLength, at: Date.now() } satisfies Row));
+  if (kept++ % COUNT_EVERY) return;
   const rows = await visit<Row[]>('readonly', (s) => s.getAll());
   const old = rows ? toDrop(rows) : [];
   if (old.length) await visit('readwrite', (s) => { old.forEach((k) => s.delete(k)); return null; });

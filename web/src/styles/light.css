@@ -19,6 +19,7 @@
 @property --ink { syntax: '<color>'; inherits: true; initial-value: #211d19; }
 @property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #4d463e; }
 @property --ink-3 { syntax: '<color>'; inherits: true; initial-value: #5b534a; }
+@property --lamps { syntax: '<number>'; inherits: true; initial-value: 0; }
 
 :root {
   /* Where the light comes from (ui/look/ui-light.ts): these are a clear afternoon, until the app says otherwise. */
@@ -27,7 +28,6 @@
   /* The wall and what stands on it. */
   --wall: color-mix(in srgb, #dcd9d3, #dacbbf var(--low-sun));
   --wall-2: color-mix(in srgb, #d1cdc6, #cebbad var(--low-sun));
-  --ground: color-mix(in srgb, #c3c0b8, #b3a09c var(--low-sun));
   --shell: color-mix(in srgb, #e4e0d9, #e4d6ca var(--low-sun));
   --plate: color-mix(in srgb, #f4f2ee, #f5eae1 var(--low-sun));
   --plate-2: color-mix(in srgb, #ebe8e2, #ecded2 var(--low-sun));
@@ -69,6 +69,8 @@
   --led-warn: #b5670a;
   --led-bad: #b3281c;
   --led-off: #8d857b;
+  /* The mark for a lamp that is on, where it is a sign and not the lamp itself (walking's small map). */
+  --lamp: #a5620c;
   /* Edges and shadows. */
   --lit: color-mix(in srgb, rgba(255, 255, 255, 0.95), rgba(255, 238, 214, 0.95) var(--low-sun));
   --unlit: color-mix(in srgb, rgba(60, 48, 36, 0.2), rgba(96, 58, 40, 0.28) var(--low-sun));
@@ -81,7 +83,7 @@
 }
 
 :root[data-light='night'] {
-  --wall: #212122; --wall-2: #19191a; --ground: #20252d; --shell: #282829;
+  --wall: #212122; --wall-2: #19191a; --shell: #282829;
   --plate: #343435; --plate-2: #2b2b2c;
   --slot: #161617; --slot-2: #0e0e0f; --channel: #161617; --channel-2: #0e0e0f; --rim: #8a847c;
   --cap-1: #c4bdb4; --cap-2: #8a837b; --cap-line: #56504a; --cap-rim: rgba(0, 0, 0, 0.55);
@@ -94,7 +96,10 @@
   --led-ok: #6fce90; --led-warn: #f0a94a; --led-bad: #f08f78; --led-off: #7d756b;
   --lit: rgba(255, 228, 192, 0.2); --unlit: rgba(0, 0, 0, 0.45);
   --shade-1: rgba(0, 0, 0, 0.42); --shade-2: rgba(0, 0, 0, 0.46);
-  --relief: 0.3; --pool: rgba(255, 206, 150, 0.085); --scrim: rgba(0, 0, 0, 0.55);
+  --relief: 0.3; --scrim: rgba(0, 0, 0, 0.55);
+  /* After dark the lamps light the wall: as many as are on. */
+  --pool: rgba(255, 206, 150, calc(0.02 + 0.095 * var(--lamps)));
+  --lamp: #f6c274;
   color-scheme: dark;
 }
 /* Before the app has said which light it is: a dark phone starts dark, so the first moment never flashes. */
@@ -104,7 +109,8 @@
 :root[data-lit] {
   transition: --wall 600ms ease-in-out, --wall-2 600ms ease-in-out, --shell 600ms ease-in-out, --plate 600ms ease-in-out,
     --plate-2 600ms ease-in-out, --slot 600ms ease-in-out, --channel 600ms ease-in-out, --channel-2 600ms ease-in-out,
-    --cap-1 600ms ease-in-out, --cap-2 600ms ease-in-out, --ink 600ms ease-in-out, --ink-2 600ms ease-in-out, --ink-3 600ms ease-in-out;
+    --cap-1 600ms ease-in-out, --cap-2 600ms ease-in-out, --ink 600ms ease-in-out, --ink-2 600ms ease-in-out, --ink-3 600ms ease-in-out,
+    --lamps 600ms ease-in-out;
 }
 
 :root {
@@ -165,7 +171,7 @@
   --text: var(--ink); --text-2: var(--ink-2); --text-3: var(--ink-3);
   --line: var(--groove); --line-strong: var(--rim);
   --accent: var(--link); --accent-ink: var(--on-enamel); --accent-soft: var(--groove);
-  --danger: var(--bad); --ok: var(--led-ok);
+  --danger: var(--bad); --ok: var(--led-ok); --font-body: var(--font);
   --radius-xs: var(--r1); --radius-s: var(--r2); --radius-m: var(--r2); --radius: var(--r2); --radius-l: var(--r3);
   --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near);
 }

@@ -23,7 +23,8 @@ export const photoShown = (name: string): string | null => urls.get(name) ?? nul
 export const askedPhotos = (): string[] => [...asked.keys()];
 export function onAsked(f: () => void): () => void { asking.add(f); return () => { asking.delete(f); }; }
 
-function ask(name: string): () => void {
+/** Asks for a photograph for as long as it is on the screen. Returns how to stop asking. */
+export function askPhoto(name: string): () => void {
   asked.set(name, (asked.get(name) ?? 0) + 1);
   asking.forEach((f) => f());
   return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else asked.delete(name); };
@@ -33,7 +34,7 @@ const subscribe = (f: () => void) => { seeing.add(f); return () => { seeing.dele
 /** The picture's address, or null until it is ready. */
 export function useHomePhoto(of: PhotoOf): string | null {
   const name = photoName(of);
-  useEffect(() => ask(name), [name]);
+  useEffect(() => askPhoto(name), [name]);
   return useSyncExternalStore(subscribe, () => photoShown(name), () => null);
 }
 

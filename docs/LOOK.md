@@ -19,7 +19,7 @@ when the light changes.
 | `--lx`, `--ly` | Where the light comes from: −1 left … 1 right, and above. Never from below |
 | `--reach`, `--soft` | How far a shadow falls and how soft it is. A low clear sun: long and sharp. Clouds: short and soft |
 | `--low-sun` | 0 % … 100 %: how far the day colours are warmed towards sunset |
-| `--spill`, `--lamps` | How much lamplight shows on the wall, from the lamps that are on |
+| `--spill`, `--lamps` | How far a lamp's glow falls on what is round it; how many lamps are on: after dark they light the wall |
 
 - The sky is the one the home shows: the real sun and clouds in Live, or the mood picked in "Time of day".
 - The direction is the home's own, seen from Home's first camera angle. That angle is a constant: turning the home by
@@ -86,7 +86,9 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 ## Sizes
 
 - 48 × 48 px is the smallest key anywhere (`--tap`), also for a mouse.
-- 13 px (`--fs-s`) is the smallest text. The words on the tour's drawing are its own (docs/TOUR.md).
+- 13 px (`--fs-s`) is the smallest text, with one exception: 12 px for the words under the Plan's tools, so that all of
+  them fit beside each other on a phone, and for what is written on the drawing itself. The tour's drawing has its own
+  sizes (docs/TOUR.md).
 - Corners: 6 (`--r1`), 10 (`--r2`), 14 (`--r3`), 20 (`--r4`).
 - One arrow cursor everywhere (docs/SOUNDS-AND-CURSOR.md).
 
@@ -196,13 +198,16 @@ nothing right in front and no bare wall in the middle.
   wait for the graphics card between them. Never while you walk, drag or the page is hidden.
 - Then it stops: 0 frames.
 - On a slow graphics card it uses fewer rays; when even that is too slow it stops and the mounts stay plain.
+- A phone may take the graphics away from an app that is in the background. A photograph begun before that is thrown away
+  and begun again, so a half-made one is never shown or kept. Three tries in a row without a picture, and it stops for
+  this visit.
 - `localStorage['lumen.photos']`: `off` (none), `quick` (small and coarse, for tests), anything else is on.
 
 **Where they stay**: in memory and in this browser's own store (`lib/photo-cache.ts`), up to 30 MB, the oldest go
 first. They are never sent anywhere and never logged. They are deleted at sign-out and when somebody else signs in.
 
-**Until one is ready** the mount is empty. It never shimmers. A card says everything in words too, so a home that
-cannot take pictures loses nothing.
+**Until one is ready**, and where none can be taken, a scene's mount shows a bare wall in that scene's own light. A room's
+mount is empty. Nothing shimmers. A card says everything in words too, so a home that cannot take pictures loses nothing.
 
 ## Words
 
@@ -230,7 +235,8 @@ The page must reach the bottom edge, and iOS softens the first 36 px under the c
 | `web/src/engine/photo/` | `set.ts` (the scene), `studio.ts` (the light layers), `prints.ts` (the darkroom), `ui-hooks.ts` (where things are on the screen, moving the picture) |
 
 Tests: `web/test/ui-light`, `glow`, `name-places`, `make-room`, `words`, `look-contrast`, `photo-rays`, `photo-spot`,
-`photo-sky`, `photo-plan`; `web/e2e/look.spec.ts` (every screen in every light) and `web/e2e/photos.spec.ts`.
+`photo-sky`, `photo-plan`, `photos` (when they are made); `web/e2e/look.spec.ts` (every screen in every light),
+`web/e2e/photos.spec.ts` and `web/e2e/home-show.spec.ts` (the opening, and a room on Home).
 
 ## Credits
 

@@ -54,7 +54,6 @@
 .set-lead { color: var(--ink-2); line-height: 1.5; max-width: 62ch; }
 .set-aside { color: var(--ink-2); font-weight: 400; }
 .set-sub { font-size: var(--fs-l); font-weight: 650; line-height: 1.25; margin-top: 8px; }
-.section-title { font-size: var(--fs-l); font-weight: 650; line-height: 1.25; }
 .set-label { font-weight: 600; }
 .set-help { color: var(--ink-2); font-size: var(--fs-m); line-height: 1.45; max-width: 66ch; }
 
@@ -76,10 +75,10 @@
 
 /* Numbered steps: the number in a small cut-out. */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: step; }
-.steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; line-height: 1.45; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; font-size: var(--fs-m); line-height: 1.45; color: var(--ink-2); }
 .steps li::before {
   content: counter(step); width: 28px; height: 28px; margin-top: -3px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-size: var(--fs-s); font-weight: 650; font-variant-numeric: tabular-nums;
+  background: var(--slot); box-shadow: var(--cut-rim), var(--cut); color: var(--ink); font-size: var(--fs-s); font-weight: 650; font-variant-numeric: tabular-nums;
 }
 .problem-steps { margin: 10px 0 0; }
 

@@ -232,6 +232,5 @@
 
 /* Keys in the top bar say what they do; a piece of furniture has its own sheet. */
 .arrange-note .btn { margin-left: 6px; }
-.insp-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
 .piece-sheet .plan-fields { margin-top: 12px; }
 .piece-sheet .insp-foot { gap: 10px; }

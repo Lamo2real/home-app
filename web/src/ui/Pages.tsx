@@ -1,5 +1,5 @@
 /**
- * The Rooms and Scenes pages (docs/LOOK.md "Rooms" and "Scenes", docs/MODES.md for light modes): one plate per room and
+ * The Rooms and Scenes pages (docs/LOOK.md "Pages", docs/MODES.md for light modes): one plate per room and
  * per scene, each with a photograph taken from the person's own 3D home.
  */
 import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
@@ -159,7 +159,7 @@ export function ScenesPage() {
   const card = (s: AppScene, meta: string) => (
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <Photo of={{ kind: 'scene', id: s.id }} />
+        <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} />
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
@@ -240,7 +240,7 @@ export function ScenesPage() {
                     await store.saveCustomScene(suggestionScene(idea, home, layout));
                     setAdding(null);
                   }}>
-                  <Photo of={{ kind: 'idea', id: idea.key }}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
+                  <Photo of={{ kind: 'idea', id: idea.key }} light={suggestionScene(idea, home, layout).swatch}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
                   <span className="scene-card-text">
                     <span className="scene-card-name">{idea.name}</span>
                     <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>

@@ -97,7 +97,7 @@ async function faults(page: Page, root = 'body'): Promise<string[]> {
       const ink = parse(s.color);
       if (!ink) { out.add(`colour not read, ${s.color}: ${say(el)}`); continue; } // never a silent pass
       const worst = Math.min(...ground(stack.slice(i)).map((g) => ratio(over([ink[0], ink[1], ink[2], ink[3] * fade], g), g)));
-      if (worst < 4.45) out.add(`contrast ${worst.toFixed(2)}: ${say(el)}`);
+      if (worst < 4.5) out.add(`contrast ${worst.toFixed(2)}: ${say(el)}`);
       if (parseFloat(s.fontSize) < 11.9) out.add(`tiny ${s.fontSize}: ${say(el)}`);
     }
     for (const el of top.querySelectorAll<HTMLElement>('button, [role="switch"], a[href], input:not([type="color"]), select, summary')) {
@@ -178,6 +178,10 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
   // Its photograph keeps its place while there is none: the same mount, 3 wide to 2 high.
   const box = await card('Evening').locator('.photo').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
   expect(box.width / box.height).toBeCloseTo(1.5, 1);
+  // Until then it shows a bare wall in the scene's own light, each its own.
+  const mount = (name: string) => card(name).locator('.photo').evaluate((e) => getComputedStyle(e).backgroundImage);
+  expect(await mount('Evening')).toContain('radial-gradient');
+  expect(await mount('Evening')).not.toBe(await mount('Work'));
   await inEveryLight(page, 'scenes', tag(info));
   await page.getByRole('button', { name: 'New mode' }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -251,6 +255,12 @@ test('one light: low sun warms the page and throws the shadows to one side, afte
   expect(low.side).toBe(-noon.side || low.side);
   expect(new Set([noon.wall, low.wall, dark.wall]).size).toBe(3);
   expect(dark.finish).toBe('night');
+
+  // After dark the lamps light the wall: all of them off, and it is darker.
+  const pool = () => page.locator('.shell').evaluate((e) => parseFloat(/rgba\(255, 206, 150, ([\d.]+)\)/.exec(getComputedStyle(e).backgroundImage)![1]!));
+  const lit = await pool();
+  await page.getByRole('button', { name: 'All off' }).click();
+  await expect.poll(pool).toBeLessThan(lit / 2);
 });
 
 test('light changes softly, and at once with Reduce motion', async ({ page }) => {

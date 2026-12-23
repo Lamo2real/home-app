@@ -1,4 +1,4 @@
-/** One room's lamps as one (docs/LOOK.md "Rooms"): what they do now, one switch, one dimmer, and a line per lamp. */
+/** One room's lamps as one (docs/LOOK.md "Pages"): what they do now, one switch, one dimmer, and a line per lamp. */
 import { useState, type CSSProperties } from 'react';
 import { describeLamp, useApp, useAppStore, viewLight, type LightView } from '../context';
 import { Opal, useGlow } from './lamp';

@@ -32,7 +32,7 @@ const SURFACES = ['--wall', '--wall-2', '--shell', '--plate', '--plate-2'];
 
 describe('words, 4.5 to 1', () => {
   it.each([
-    ['--ink', [...SURFACES, '--slot', '--slot-2', '--ground']],
+    ['--ink', [...SURFACES, '--slot', '--slot-2']],
     ['--ink-2', [...SURFACES, '--slot']],
     ['--ink-3', SURFACES],
     ['--on-enamel', ['--enamel', '--enamel-2', '--red', '--red-2']],
@@ -43,6 +43,13 @@ describe('words, 4.5 to 1', () => {
   });
 });
 
+it('the lamps light the wall after dark, and words can still be read on it with every lamp on', () => {
+  const pool = NIGHT.get('--pool')!.match(/^rgba\((\d+), (\d+), (\d+), calc\(([\d.]+) \+ ([\d.]+) \* var\(--lamps\)\)\)$/)!.slice(1).map(Number);
+  const lit = (lamps: number, wall: string) => { const a = pool[3]! + pool[4]! * lamps; return colour(wall, null).map((v, i) => v * (1 - a) + pool[i]! * a) as RGB; };
+  expect(lum(lit(1, '--wall'))).toBeGreaterThan(lum(lit(0, '--wall')) * 1.5);
+  for (const w of ['--wall', '--wall-2']) for (const ink of ['--ink', '--ink-2', '--ink-3', '--link', '--bad']) expect(ratio(colour(ink, null), lit(1, w)), `${ink} on ${w}`).toBeGreaterThanOrEqual(4.5);
+});
+
 describe('edges and marks, 3 to 1', () => {
   it.each([
     // The rim of everything cut out: fields, number windows, trays, dimmer slots.
@@ -51,6 +58,7 @@ describe('edges and marks, 3 to 1', () => {
     ['--led-ok', ['--plate', '--plate-2', '--shell']],
     ['--led-warn', ['--plate', '--plate-2']],
     ['--led-bad', ['--plate', '--plate-2']],
+    ['--lamp', ['--plate', '--plate-2']],
   ])('%s', (mark, grounds) => {
     for (const g of grounds) expect(worst(mark, g), `${mark} on ${g}`).toBeGreaterThanOrEqual(3);
   });

@@ -88,8 +88,3 @@
 /* Naming how the lights are now. */
 .scene-save { display: flex; gap: 10px; margin-bottom: 22px; padding: 16px; }
 @media (max-width: 479px) { .scene-save { flex-wrap: wrap; } .scene-save .input { flex: 1 0 100%; } }
-
-/* Numbered steps. */
-.steps { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
-.steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
-.steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--slot); box-shadow: var(--cut); color: var(--ink); font-size: var(--fs-s); font-weight: 650; }

@@ -22,6 +22,8 @@ const STEP_MS = 7;
 const TOO_SLOW_MS = 90;
 /** The light layers of the last room stay this long, so its next photograph is only a sum, ms. */
 const KEEP_MS = 20000;
+/** No picture this many times in a row: this device cannot do it, and the cards stay plain. */
+const GIVE_UP = 3;
 /** Photographs in memory at once. */
 const IN_MEMORY = 80;
 
@@ -42,7 +44,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const shows = new Map<string, string>();
   let session: { id: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
-  let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0;
+  let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0, misses = 0;
 
   const drop = () => { session?.s.close(); session = null; };
   const remember = (key: string, photo: Blob) => {
@@ -82,10 +84,10 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const calm = async () => { while (!stopped && !quiet()) await wait(160); return !stopped && studio.able; };
 
   /** Runs the drawings a few at a time. False when it had to stop. */
-  async function work(it: Generator<void | Promise<unknown>, void>): Promise<boolean> {
+  async function work(s: PhotoSession, it: Generator<void | Promise<unknown>, void>): Promise<boolean> {
     let most = 2;
     for (;;) {
-      if (!(await calm())) return false;
+      if (!(await calm()) || s.over) return false;
       const t0 = performance.now();
       let n = 0, done = false, hold: Promise<unknown> | null = null;
       studio!.own(() => {
@@ -107,9 +109,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const layout = store.get().layout, view = roomView(layout, spec.roomId);
     if (!view) return true;
     const id = `${layoutKey(layout)}.${spec.roomId}`;
-    if (session?.id !== id) { drop(); session = { id, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, care }) }; }
+    if (session?.id !== id || session.s.over) { drop(); session = { id, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, care }) }; }
     const mine = session, sky = photoSky(spec.sky);
-    if (!(await work(mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] })))) return false;
+    if (!(await work(mine.s, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] })))) return false;
     if (session !== mine || stopped) return false;
     const photo = await mine.s.print({ sky, lamps: spec.lamps, lit: spec.lit });
     if (!photo || stopped) return false;
@@ -137,7 +139,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
         const next = todo();
         const spec = next.find((x) => session?.id === `${layoutKey(store.get().layout)}.${x.roomId}`) ?? next[0];
         if (!spec) break;
-        if (!(await make(spec))) { if (stopped || !studio!.able) break; }
+        if (await make(spec)) misses = 0;
+        else if (stopped || !studio!.able) break;
+        else if (++misses >= GIVE_UP) stopped = true;
         again = true;
       } while (again && !stopped);
     } catch { stopped = true; } finally {
