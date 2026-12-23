@@ -159,7 +159,7 @@ const opened = (page: Page, name: string) => page.evaluate(async (file) => {
   await img.decode();
   return [img.naturalWidth, img.naturalHeight];
 }, name);
-const shot = (page: Page, info: TestInfo, step: string) => card(page).screenshot({ path: `${SHOTS}/place-${info.project.name}-${step}.png` });
+const shot = (page: Page, info: TestInfo, step: string) => card(page).screenshot({ path: `${SHOTS}/place-${info.project.name}-${step}.png`, animations: 'disabled' });
 
 test('the owner adds a place file, watches it being sent, and it is here at once next time', async ({ page }, info) => {
   const errors = watchErrors(page);
