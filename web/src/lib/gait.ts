@@ -198,8 +198,12 @@ type Planted = { at: Point; way: number; down: boolean; from: Shift };
 export type Moving = Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', Eased> & { feet: readonly [Planted, Planted] | null; was: Doing | null };
 export const AT_REST: Moving = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0], feet: null, was: null };
 
-/** The hand touches what is this near, m; its shoulder is about this high. Then: on its way, there, and back again, s. */
-export const REACH = { within: 0.95, shoulder: 1.37, out: 0.22, there: 0.1, back: 0.34 } as const;
+/**
+ * The hand touches what is this near, m, and between these heights; its shoulder is about this high. Anything else it
+ * points at, not quite so far. Then: on its way, there, and back again, s.
+ */
+export const REACH = { within: 0.95, low: 0.35, high: 1.95, shoulder: 1.37, points: 0.8, out: 0.22, there: 0.1, back: 0.34 } as const;
+export const canTouch = (pos: Point, at: Vec3) => Math.hypot(at[0] - pos[0], at[2] - pos[1]) <= REACH.within && at[1] >= REACH.low && at[1] <= REACH.high;
 /** How far the hand is on its way (0 hangs, 1 is there) this long after it set out, s; null when it is back. */
 export function handAt(t: number): number | null {
   const { out, there, back } = REACH;

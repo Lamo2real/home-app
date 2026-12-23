@@ -25,8 +25,8 @@ const NECK_BACK = (7 * Math.PI) / 180;
  * The light of his own: this share of each colour. His back is to the lamps you walk towards, and at night they may all
  * be off: you never lose yourself. Dark cloth and hair need more of it to be seen at all.
  */
-const OWN_LIGHT: Record<string, number> = { jeans: 0.16, hair: 0.2, fade: 0.2 };
-const OWN = 0.06;
+const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.24, fade: 0.24 };
+const OWN = 0.07;
 /** Too small to see in his shadow. */
 const NO_SHADOW = /^(eye|lace|fade)$/;
 
@@ -36,6 +36,7 @@ const about = (axis: V, a: number): Turn => new THREE.Quaternion().setFromAxisAn
 
 export class Person implements Avatar {
   readonly object = new THREE.Group();
+  readonly person = true;
   private readonly bones: Record<string, THREE.Object3D> = {};
   /** How each bone is turned when he stands straight, arms and legs hanging. */
   private readonly rest: Record<string, Turn> = {};

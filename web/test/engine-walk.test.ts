@@ -11,6 +11,8 @@ import { NEAR } from '../src/engine/camera-fit';
 import demo from '../src/engine/demo-layout.json';
 import { cameraWorld, inSun, THIRD, type Vec3, type WalkCamera } from '../src/lib/third-person';
 import { isFree, WALK, walkWorld } from '../src/lib/walk';
+import type { WalkWalls } from '../src/lib/walk-walls';
+import { hueHome, light } from './fake-provider';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
 const renders: Render[] = [];
@@ -90,12 +92,12 @@ afterEach(() => {
 
 const layout = demo as unknown as HomeLayout;
 
-async function house(o: { walkCamera?: WalkCamera; layout?: HomeLayout; timeOfDay?: TimeOfDay } = {}) {
+async function house(o: { walkCamera?: WalkCamera; walkWalls?: WalkWalls; layout?: HomeLayout; timeOfDay?: TimeOfDay } = {}) {
   const el = document.createElement('div');
   Object.defineProperty(el, 'clientWidth', { value: W });
   Object.defineProperty(el, 'clientHeight', { value: H });
   document.body.append(el);
-  const h = await createHouse(el, { layout: o.layout ?? layout, timeOfDay: o.timeOfDay ?? 'night', walkCamera: o.walkCamera });
+  const h = await createHouse(el, { layout: o.layout ?? layout, timeOfDay: o.timeOfDay ?? 'night', walkCamera: o.walkCamera, walkWalls: o.walkWalls });
   made.push(h);
   const canvas = el.querySelector('canvas')!;
   Object.defineProperty(canvas, 'clientWidth', { value: W });
@@ -645,5 +647,173 @@ describe('in and out', () => {
   it('looks north and south as well: the camera never leaves the home’s rooms behind you', async () => {
     const { h } = await walking([-3, -2.5], NORTH);
     expect(camera().position.z).toBeGreaterThan(h.walkSpot!.pos[1]);
+  });
+});
+
+describe('lamps within reach', () => {
+  const HUE = layout.fixtures.flatMap((f) => (f.hueLightId ? [f.hueLightId] : []));
+  const home = (over: Partial<ReturnType<typeof light>> = {}, of: string | undefined = LAMP.hueLightId) => hueHome(HUE.map((id) => light(id, id === of ? over : {})));
+  type Said = { aims: { fixtureId: string | null; near?: boolean }[]; picked: string[] };
+  async function beside(at: [number, number], yaw: number, state = home(), o: Parameters<typeof house>[0] = {}) {
+    const w = await walking([-3, -0.1], WEST, THIRD.pitch, o), said: Said = { aims: [], picked: [] };
+    w.h.setState(state, new Set());
+    settle();
+    w.h.on('aim', (e) => said.aims.push(e));
+    w.h.on('select', (e) => { if (e.kind === 'fixture') said.picked.push(e.id!); });
+    w.h.placeForTests(at, yaw, THIRD.pitch);
+    settle();
+    return { ...w, said };
+  }
+  const BY: [number, number] = [LAMP.position[0] - 0.65, LAMP.position[2]];
+  const yawOf = (h: House) => h.walkSpot!.yaw;
+
+  it('walking up to one puts a line round it and says so, once; walking away takes it off; then nothing is drawn', async () => {
+    const { h, said } = await beside(BY, EAST);
+    expect(said.aims.at(-1)).toEqual({ fixtureId: LAMP.id, near: true });
+    expect(said.aims).toHaveLength(1);
+    expect(h.walkFigure!.outline).toBe(1);
+    h.placeForTests([-3, -0.1], WEST, THIRD.pitch);
+    settle();
+    expect([said.aims.at(-1), h.walkFigure!.outline]).toEqual([{ fixtureId: null }, 0]);
+    expect(raf).toHaveLength(0);
+  });
+  it('E switches it, once however long it is held, and your hand goes there; it does not turn you', async () => {
+    const { h, said } = await beside(BY, EAST), yaw = yawOf(h);
+    key('KeyE');
+    for (let i = 0; i < 6; i++) { key('KeyE', 'keydown', { repeat: true }); frame(); }
+    expect(said.picked).toEqual([LAMP.id]);
+    expect(raf.length).toBeGreaterThan(0); // the hand is on its way
+    key('KeyE', 'keyup');
+    expect(settle()).toBeLessThan(1000);
+    expect(yawOf(h)).toBe(yaw);
+    key('KeyE'); key('KeyE', 'keyup'); key('Enter'); h.walkUse();
+    expect(said.picked).toHaveLength(4);
+    settle();
+  });
+  it('with no lamp near, E turns you to the right as it always did; one you come to on the way is not switched', async () => {
+    const { h, said } = await beside([-1.6, -0.12], 0.9);
+    expect(h.walkFigure!.outline).toBe(0);
+    const yaw = yawOf(h);
+    key('KeyE');
+    advance(1500);
+    for (let i = 0; i < 3; i++) key('KeyE', 'keydown', { repeat: true });
+    expect(yaw - yawOf(h)).toBeGreaterThan(1.5);
+    expect(said.aims.some((a) => a.fixtureId === LAMP.id)).toBe(true);
+    expect(said.picked).toEqual([]);
+    key('KeyE', 'keyup');
+    settle();
+  });
+  it('one that Hue can’t reach is named and pressed all the same, so the app can say so; your hand stays down', async () => {
+    const { h, said } = await beside(BY, EAST, home({ reachable: false }));
+    expect([said.aims.at(-1)?.fixtureId, h.walkFigure!.outline]).toEqual([LAMP.id, 1]);
+    key('KeyE');
+    expect(said.picked).toEqual([LAMP.id]);
+    expect(settle()).toBeLessThan(100);
+  });
+  it('a lamp with no Hue light behind it has no line, and E only turns you', async () => {
+    const { h, said } = await beside(BY, EAST, hueHome([])), yaw = yawOf(h);
+    expect([said.aims, h.walkFigure!.outline]).toEqual([[], 0]);
+    key('KeyE');
+    advance(300);
+    key('KeyE', 'keyup');
+    settle();
+    expect([said.picked, yaw - yawOf(h) > 0.3]).toEqual([[], true]);
+  });
+  it('a finger need not hit it: a tap just beside it will do, one further off is the wall behind', async () => {
+    const { h, said, canvas } = await beside([-3, -0.1], EAST), walls: number[] = [];
+    h.on('wall', (e) => walls.push(e.wallIndex));
+    const x = onScreen([LAMP.position[0], 1.45, LAMP.position[2]]).x;
+    let edge = 0;
+    const y = onScreen([LAMP.position[0], 1.45, LAMP.position[2]]).y;
+    for (let d = 0; d < 200 && !edge; d += 4) { said.picked.length = 0; tap(canvas, x + d, y); settle(); if (!said.picked.includes(LAMP.id)) edge = d; }
+    said.picked.length = 0;
+    tap(canvas, x + edge - 8, y);
+    expect(said.picked).toEqual([LAMP.id]);
+    settle();
+    tap(canvas, x + edge + 30, y);
+    expect(said.picked).toEqual([LAMP.id]);
+  });
+});
+
+describe('a stick that looks round, and your steps', () => {
+  it('turns the view as fast as it is pushed, stops at the top, and stops drawing when it is let go', async () => {
+    const { h } = await walking([-3, -0.1], EAST);
+    h.walkInput({ forward: 0, right: 0, look: [1, 0.5] });
+    const yaw = h.walkSpot!.yaw, pitch = h.walkSpot!.pitch;
+    advance(1000);
+    expect(h.walkSpot!.yaw - yaw).toBeCloseTo(1, 1);
+    expect(h.walkSpot!.pitch - pitch).toBeCloseTo(0.5, 1);
+    h.walkInput({ forward: 0, right: 0, look: [0, 5] });
+    advance(1000);
+    const top = h.walkSpot!.pitch;
+    advance(200);
+    expect(h.walkSpot!.pitch).toBe(top);
+    h.walkInput({ forward: 0, right: 0 });
+    settle();
+    expect(h.walkSpot!.pitch).toBe(top);
+    h.walkLevel();
+    settle();
+    expect(h.walkSpot!.pitch).toBeCloseTo(THIRD.pitch, 6);
+  });
+  it('each foot that comes down is told, with the floor under it, and whether you run', async () => {
+    const { h } = await walking([-4.2, -0.1], EAST), steps: { floor: string; run: boolean; left: boolean }[] = [];
+    h.on('step', (e) => steps.push(e));
+    key('KeyW');
+    advance(1100);
+    const walked = steps.splice(0);
+    key('ShiftLeft');
+    advance(700);
+    key('ShiftLeft', 'keyup'); key('KeyW', 'keyup');
+    settle();
+    expect(walked.length).toBeGreaterThanOrEqual(2);
+    expect(walked.every((s, i) => !s.run && s.floor === (layout.rooms.find((r) => r.id === 'living')!.floor ?? 'wood') && (!i || s.left !== walked[i - 1]!.left))).toBe(true);
+    expect(steps.some((s) => s.run)).toBe(true);
+  });
+});
+
+describe('walls that open for the camera behind you', () => {
+  it('with your back to a wall you still see yourself from two metres; the wall is open, and shut again when you go on; at rest nothing is drawn', async () => {
+    const { h } = await walking([-3, 0.1], NORTH, THIRD.pitch, { walkWalls: 'open' });
+    const f = h.walkFigure!;
+    expect(f.arm).toBeGreaterThan(1.8);
+    expect(f.open.walls.length).toBeGreaterThan(0);
+    expect(f.shown).toBe(1);
+    expect(raf).toHaveLength(0);
+    h.placeForTests([-2.9, -1.0], SOUTH, THIRD.pitch);
+    settle();
+    expect(h.walkFigure!.open.walls).toEqual([]);
+  });
+  it('set to stop the camera instead, they do at once; and back', async () => {
+    const { h } = await walking([-3, 0.1], NORTH, THIRD.pitch, { walkWalls: 'open' });
+    h.setWalkWalls('solid');
+    settle();
+    expect(h.walkWalls).toBe('solid');
+    expect(h.walkFigure!.arm).toBeLessThan(1);
+    expect(h.walkFigure!.open).toEqual({ walls: [], things: [] });
+    h.setWalkWalls('open');
+    settle();
+    expect(h.walkFigure!.arm).toBeGreaterThan(1.8);
+  });
+  it('with Reduce Motion changing eyes is one picture, open walls or not', async () => {
+    reduce = true;
+    const { h } = await walking([-3, 0.1], NORTH, THIRD.pitch, { walkWalls: 'open' });
+    expect(h.walkFigure!.open.walls.length).toBeGreaterThan(0);
+    for (const [camera, open] of [['first', false], ['third', true]] as const) {
+      const n = renders.length;
+      h.setWalkCamera(camera);
+      settle();
+      expect(renders.length - n, camera).toBeLessThanOrEqual(2);
+      expect(h.walkFigure!.open.walls.length > 0).toBe(open);
+    }
+  });
+  it('leaving shuts them all: the home is as it was', async () => {
+    const { h } = await walking([-3, 0.1], NORTH, THIRD.pitch, { walkWalls: 'open' });
+    const meshes = () => { const all: string[] = []; renders.at(-1)!.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.parent?.userData.wall) all.push(`${m.visible} ${(m.material as THREE.Material).uuid}`); }); return all; };
+    h.leaveWalk();
+    settle();
+    const after = meshes(), { h: other } = await house({ walkWalls: 'open' });
+    expect(other.walking).toBe(false);
+    expect(after.length).toBeGreaterThan(10);
+    expect(new Set(after.map((m) => m.split(' ')[0]))).toEqual(new Set(['true']));
   });
 });

@@ -9,7 +9,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
 import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
+import { canTouch, REACH } from '../lib/gait';
 import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
+import { lampBeside, lampsByDot, type Lamp } from '../lib/walk-aim';
+import { floorUnder, type StepFloor } from '../lib/footsteps';
 import { OPEN, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
@@ -33,6 +36,7 @@ import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, ty
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
+import { WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
@@ -61,8 +65,10 @@ export type EngineEvents = {
   frame: { count: number };
   /** Walking inside a room started, ended, or went into another room (docs/WALK.md). */
   walk: { on: boolean; roomId: string | null };
-  /** While walking: the lamp under the dot in the middle of the view. */
-  aim: { fixtureId: string | null };
+  /** While walking: the lamp under the dot in the middle of the view; or, `near`, one beside you that your hand can reach. Enter and E switch it. */
+  aim: { fixtureId: string | null; near?: boolean };
+  /** While walking: a foot came down, on this floor. */
+  step: { floor: StepFloor; run: boolean; left: boolean };
   /** The building view or the home: at the start of each flight, and when a building comes or goes. */
   view: { view: View };
   /**
@@ -109,6 +115,7 @@ export type TourControl = {
   /** Where a shot's camera lands for the canvas and insets as they are now; null for a room with no shape. */
   viewOf(shot: TourShot): CameraView | null;
 };
+export type { StepFloor } from '../lib/footsteps';
 export type WalkMouse = { locked: boolean; supported: boolean; asking: boolean };
 type Handler<K extends keyof EngineEvents> = (e: EngineEvents[K]) => void;
 
@@ -156,6 +163,11 @@ export type House = {
   leaveWalk(): void;
   /** The phone's stick: -1..1 forward and right; run when pushed all the way. */
   walkInput(input: WalkInput): void;
+  /** Walking: switches the lamp with the line round it, as Enter does; and what a click on the wall or window under the dot does. For a button or a game controller. */
+  walkUse(): void;
+  walkMeasure(): void;
+  /** Walking: look straight ahead again, neither up nor down. */
+  walkLevel(): void;
   /** Whose eyes you walk with: a camera behind you ('third') or your own ('first'). Any time; while walking it changes over. */
   setWalkCamera(camera: WalkCamera): void;
   readonly walkCamera: WalkCamera;
@@ -163,7 +175,7 @@ export type House = {
   setWalkWalls(walls: WalkWalls): void;
   readonly walkWalls: WalkWalls;
   /** Tests: your figure and the camera behind it, and what is open for it now; null when not walking. */
-  readonly walkFigure: (WalkFigure & { open: { walls: number[]; things: string[] } }) | null;
+  readonly walkFigure: (WalkFigure & { open: { walls: number[]; things: string[] }; outline: number }) | null;
   /** Turn the view by screen pixels, as a drag moves. (A mouse moved with no button held turns it too, by half.) */
   look(dx: number, dy: number): void;
   readonly walking: boolean;
@@ -386,6 +398,8 @@ export async function createHouse(
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
   const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
+  /** The line round the lamp you can switch. */
+  const lampLine = new WalkOutline(renderer);
   /** What has opened for that camera. */
   const walkOpen = new WalkOpen();
 
@@ -489,6 +503,7 @@ export async function createHouse(
     fitFar();
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     renderer.render(scene, camera);
+    if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
     emit('frame', { count: frames });
@@ -686,6 +701,7 @@ export async function createHouse(
       tweens.set(id, { from: fromColor, to, fromI, toI, t0: now, dur: 450, color: fromColor.clone(), intensity: fromI });
       changed = true;
     }
+    if (walkState && !poseTween && updateAim()) changed = true; // a lamp Hue has lost, or found again
     if (changed) requestRender();
   }
 
@@ -1054,7 +1070,9 @@ export async function createHouse(
     world: WalkWorld; yaw: number; pitch: number;
     /** The room you are in now (null in a doorway), and the room the camera goes back to. */
     roomId: string | null; back: string | null;
-    keys: Set<string>; stick: WalkInput; last: number; aim: string | null;
+    keys: Set<string>; stick: WalkInput; last: number;
+    /** The lamp that would be switched now: under the dot, or beside you (`near`). `thumb`: a stick aims, so near the dot will do. */
+    aim: string | null; near: boolean; thumb: boolean;
     /** Where the mouse rests over the view (canvas pixels), no button held; null when it is not over it. */
     hover: { x: number; y: number } | null;
     /** How long you have stood still, s. */
@@ -1126,7 +1144,7 @@ export async function createHouse(
     const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect));
     if (!s) return false;
     const back = walkState?.back ?? roomId;
-    walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null, stood: 0 };
+    walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0 };
     controls.enabled = false;
     fullWalls();
     updateGrid();
@@ -1159,6 +1177,7 @@ export async function createHouse(
     model.shadowRoof = skyMode === 'live';
     renderer.shadowMap.needsUpdate = true;
     if (ws.aim) emit('aim', { fixtureId: null });
+    lampLine.show(null);
     const v = (ws.back ? roomView(ws.back, 0.9, ws.yaw) : null) ?? homeView();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.pos, v.target, camera.up));
     glideTo(v.pos, q, BASE_FOV, 800, true, () => {
@@ -1190,23 +1209,25 @@ export async function createHouse(
       turn: k.turn,
       run: k.run || !!ws.stick.run,
     };
-    const turn = k.turn ?? 0;
+    const turn = k.turn ?? 0, [spin, tilt] = ws.stick.look ?? [0, 0];
     // The mouse resting near an edge keeps turning; looking up or down stops at its limit, and so do the frames.
     const edge = ws.hover ? edgeLook(ws.hover.x, ws.hover.y, canvas.clientWidth, canvas.clientHeight) : null;
-    const pitching = !!edge?.pitch && clampPitch(ws.pitch + Math.sign(edge.pitch) * 1e-3) !== ws.pitch;
-    const moving = Math.abs(input.forward) + Math.abs(input.right) > 1e-3 || turn !== 0 || !!edge?.yaw || pitching;
+    const upDown = (edge?.pitch ?? 0) + tilt, pitching = !!upDown && clampPitch(ws.pitch + Math.sign(upDown) * 1e-3) !== ws.pitch;
+    const moving = Math.abs(input.forward) + Math.abs(input.right) > 1e-3 || turn !== 0 || !!spin || !!edge?.yaw || pitching;
     const dt = ws.last ? (now - ws.last) / 1000 : 0, t = Math.min(dt, 0.1);
-    ws.yaw += (turn * WALK.turn + (edge?.yaw ?? 0)) * t;
-    if (pitching) ws.pitch = clampPitch(ws.pitch + edge!.pitch * t);
+    ws.yaw += (turn * WALK.turn + spin + (edge?.yaw ?? 0)) * t;
+    if (pitching) ws.pitch = clampPitch(ws.pitch + upDown * t);
     const from = walkRig.pos;
     const you = walkRig.step({ world: ws.world, input, yaw: ws.yaw, pitch: ws.pitch, aspect: camera.aspect, dt });
     ws.yaw = you.yaw;
     ws.pitch = you.pitch;
-    ws.stood = from[0] === walkRig.pos[0] && from[1] === walkRig.pos[1] ? ws.stood + t : 0;
-    const more = moving || you.more || (walkOpen.on && ws.stood < OPEN.still);
+    // Standing still for a moment opens the rest of what the camera has passed: seen from behind only, and at once with Reduce Motion.
+    ws.stood = from[0] === walkRig.pos[0] && from[1] === walkRig.pos[1] ? (reducedMotion() ? OPEN.still : ws.stood + t) : 0;
+    const more = moving || you.more || (walkOpen.on && behindYou() && ws.stood < OPEN.still);
     ws.last = more ? now : 0;
     const room = walkRoomAt(ws.world, walkRig.pos);
     if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
+    if (walkRig.landed !== null) emit('step', { floor: floorUnder(model.layout, ws.roomId, walkRig.pos), run: !!input.run, left: walkRig.landed === 0 });
     const v = walkRig.view(ws.yaw, ws.pitch);
     camera.position.copy(v.pos);
     camera.quaternion.copy(v.q);
@@ -1221,13 +1242,15 @@ export async function createHouse(
 
   /** Where you and the camera are, for what is in its way; null when nothing need be open. */
   let openSight: Sight | null = null;
+  /** The camera is behind you, or on its way there: through your own eyes nothing is in its way. */
+  const behindYou = () => walkRig.arm > THIRD.hide && walkRig.camera === 'third';
 
   /** The camera is at `cam` now, `dt` seconds after the last time (0: it was not there before). Through your own eyes nothing is in the way. */
   function seeFrom(ws: WalkState, cam: THREE.Vector3, dt: number) {
     const was = openSight?.cam, at = cam.toArray();
     // Where it will be a moment on, going on as it does: what it is about to go through is open by then.
     const on = (was && dt > 0 && dt < 0.1 ? at.map((v, i) => v + THREE.MathUtils.clamp(((v - was[i]!) / dt) * OPEN.soon, -1, 1)) : at) as Sight['on'];
-    openSight = walkRig.arm > THIRD.hide && walkRig.camera === 'third'
+    openSight = behindYou()
       ? { me: walkRig.pos, room: ws.roomId, cam: at, on, yaw: ws.yaw, pitch: ws.pitch, arm: walkRig.arm, still: ws.stood } : null;
   }
 
@@ -1313,7 +1336,7 @@ export async function createHouse(
     renderer.render(scene, camera);
   }
 
-  /** The whole scene once into a small corner of the canvas, nothing left out. The caller draws the picture again at once. */
+  /** The whole scene and the line round a lamp once into a small corner of the canvas, nothing left out. The caller draws the picture again at once. */
   function drawInCorner() {
     const culled: THREE.Object3D[] = [], scissor = renderer.getScissorTest(), box = renderer.getScissor(new THREE.Vector4()), port = renderer.getViewport?.(new THREE.Vector4());
     try {
@@ -1322,6 +1345,8 @@ export async function createHouse(
       renderer.setViewport?.(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
       renderer.setScissor(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
       renderer.render(scene, camera);
+      const lamp = [...views.values()][0]?.group;
+      if (lamp) lampLine.warm(lamp, camera);
     } catch (e) {
       console.warn('Lumen: could not prepare the walk', e);
     } finally {
@@ -1332,7 +1357,7 @@ export async function createHouse(
     }
   }
 
-  type WalkHit = { kind: 'fixture' | 'window'; id: string } | { kind: 'wall'; index: number; at: Point };
+  type WalkHit = { kind: 'fixture' | 'window'; id: string; point: THREE.Vector3 } | { kind: 'wall'; index: number; at: Point };
 
   /**
    * While walking, the first thing drawn under a screen point (the centre dot when none), within 12 m of you. What stands
@@ -1357,21 +1382,82 @@ export async function createHouse(
     let o: THREE.Object3D | null = h?.object ?? null;
     while (o && !o.userData?.kind && !o.userData?.wall) o = o.parent;
     if (!h || !o) return null;
-    if (o.userData.kind === 'fixture') return { kind: 'fixture', id: o.userData.id as string };
-    if (o.userData.kind === 'window') return { kind: 'window', id: o.userData.id as string };
+    if (o.userData.kind === 'fixture' || o.userData.kind === 'window') return { kind: o.userData.kind, id: o.userData.id as string, point: h.point };
     const index = o.userData.index as number, w = o.userData.wall ? model.layout.walls[index] : undefined;
     if (!w || !sameSide(w, walkRig.pos, [camera.position.x, camera.position.z])) return null;
     return { kind: 'wall', index, at: [h.point.x, h.point.z] };
   }
 
-  function updateAim() {
+  /** A finger is wider than a point: the first lamp up to this far round it, px, when there is none right under it. */
+  const FINGER = [12, 24] as const;
+  function tapHit(clientX: number, clientY: number): WalkHit | null {
+    const hit = walkHit(clientX, clientY);
+    if (hit?.kind === 'fixture') return hit;
+    for (const r of FINGER) for (let i = 0; i < 8; i++) {
+      const near = walkHit(clientX + r * Math.cos((i * Math.PI) / 4), clientY + r * Math.sin((i * Math.PI) / 4));
+      if (near?.kind === 'fixture') return near;
+    }
+    return hit;
+  }
+
+  /** The Hue light behind a lamp, as last told; none for a lamp that has none. */
+  const lightOf = (id: string): Light | undefined => {
+    const hue = views.get(id)?.fixture.hueLightId;
+    return hue ? lastHome?.lights.find((l) => l.id === hue) : undefined;
+  };
+
+  /** The lamps in the room you stand in that can be switched, and where their light comes from. */
+  const lampsHere = (ws: WalkState): Lamp[] => [...views.values()].filter((v) => v.fixture.roomId === ws.roomId && lightOf(v.fixture.id)).map((v) => ({ id: v.fixture.id, at: v.source.toArray() }));
+
+  /**
+   * Which lamp you would switch now: the one under the dot; else one beside you that your hand can reach; else, when a
+   * thumb aims, one very near the dot that you see. It gets a line round it. True when that line is to be drawn anew.
+   */
+  function updateAim(): boolean {
     const ws = walkState;
-    if (!ws) return;
+    if (!ws) return false;
     const hit = walkHit();
-    const id = hit?.kind === 'fixture' ? hit.id : null;
-    if (id === ws.aim) return;
-    ws.aim = id;
-    emit('aim', { fixtureId: id });
+    let id = hit?.kind === 'fixture' ? hit.id : null, near = false;
+    if (!id) {
+      const lamps = lampsHere(ws);
+      id = lampBeside(lamps, walkRig.pos, ws.yaw, ws.near ? ws.aim : null);
+      near = !!id;
+      if (!id && ws.thumb) id = lampsByDot(lamps, camera.position.toArray(), ws.yaw, ws.pitch).find((l) => seenLamp(l))?.id ?? null;
+    }
+    const light = id ? lightOf(id) : undefined;
+    const fresh = lampLine.show(light ? views.get(id!)!.group : null, light?.reachable);
+    if (id !== ws.aim || near !== ws.near) {
+      ws.aim = id;
+      ws.near = near;
+      emit('aim', near ? { fixtureId: id, near } : { fixtureId: id });
+    }
+    return fresh;
+  }
+
+  /** Nothing is between the camera and this lamp. */
+  function seenLamp(l: Lamp): boolean {
+    const p = new THREE.Vector3(...l.at).project(camera), r = canvas.getBoundingClientRect();
+    const hit = walkHit(r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
+    return hit?.kind === 'fixture' && hit.id === l.id;
+  }
+
+  /** A lamp's switch is under its shade, on the side you stand at: this far under where its light comes from, m, and this far over its foot. */
+  const SWITCH = { under: 0.24, over: 0.12 } as const;
+  /** The lamp is switched, at once. Your hand goes to it, or points at it. */
+  function switchLamp(id: string, at?: THREE.Vector3) {
+    emit('select', { kind: 'fixture', id });
+    const v = views.get(id);
+    if (!v || !lightOf(id)?.reachable) return;
+    let to = at && !canTouch(walkRig.pos, at.toArray()) ? at : null;
+    if (!to) {
+      const from = new THREE.Vector3(walkRig.pos[0], REACH.shoulder, walkRig.pos[1]), foot = v.fixture.kind === 'table_lamp' || v.fixture.kind === 'floor_lamp' ? v.fixture.position[1] + SWITCH.over : -Infinity;
+      to = v.source.clone();
+      to.y = Math.max(foot, to.y - SWITCH.under);
+      raycaster.set(from, to.clone().sub(from).normalize());
+      to = raycaster.intersectObject(v.group, true)[0]?.point ?? to;
+    }
+    walkRig.reachFor(to.toArray());
+    requestRender();
   }
 
   function look(dx: number, dy: number, perPx: number = WALK.lookPerPx) {
@@ -1516,9 +1602,12 @@ export async function createHouse(
     // Enter or Space with nothing else focused: switch the lamp under the dot (keyboard, screen readers).
     if ((e.code === 'Enter' || e.code === 'Space') && (e.target === document.body || e.target === canvas || e.target === document.documentElement)) {
       e.preventDefault();
-      if (ws.aim) emit('select', { kind: 'fixture', id: ws.aim });
+      if (ws.aim) switchLamp(ws.aim);
       return;
     }
+    // E switches the lamp with the line round it; with none it turns you to the right, as it always did.
+    if (e.code === 'KeyE' && ws.aim && lightOf(ws.aim) && !e.repeat && !ws.keys.has('KeyE')) { e.preventDefault(); switchLamp(ws.aim); return; }
+    if (e.code === 'KeyE' && e.repeat && !ws.keys.has('KeyE')) return; // still held down from that
     if (e.code === 'KeyV') { if (!e.repeat) setWalkCamera(walkRig.camera === 'third' ? 'first' : 'third'); return; }
     if (!WALK_KEYS.has(e.code)) return;
     e.preventDefault();
@@ -1801,7 +1890,7 @@ export async function createHouse(
   function walkClick(hit: WalkHit | null) {
     const ws = walkState;
     if (!ws || !hit) return;
-    if (hit.kind === 'fixture') { emit('select', { kind: 'fixture', id: hit.id }); return; }
+    if (hit.kind === 'fixture') { switchLamp(hit.id, hit.point); return; }
     freeMouse();
     if (hit.kind === 'wall') emit('wall', { roomId: ws.roomId, wallIndex: hit.index, at: hit.at });
     else emit('select', { kind: 'window', id: hit.id });
@@ -1820,7 +1909,7 @@ export async function createHouse(
       walkDrag = null;
       try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       if (wd.moved || eventTime(e) - wd.t > 600 || !walkState) return;
-      walkClick(walkHit(e.clientX, e.clientY));
+      walkClick(e.pointerType === 'mouse' ? walkHit(e.clientX, e.clientY) : tapHit(e.clientX, e.clientY));
       return;
     }
     const d = canvasDrag;
@@ -2602,6 +2691,7 @@ export async function createHouse(
     const fromBuilding = o.from === 'building' && view === 'building' && !!building && !walkState && !editMode;
     if (walkState) leaveWalk();
     walkRig.leave(true); // nobody stands in the tour's picture
+    lampLine.drop();
     walkOpen.undress();
     // Still gliding out of a walk: a tour that ends on Home flies on from there; one that gives the camera back lands it
     // first. Left running, the old glide would take the camera once the tour is over.
@@ -2969,14 +3059,19 @@ export async function createHouse(
     look: (dx, dy) => look(dx, dy),
     walkInput(input) {
       if (!walkState) return;
-      walkState.stick = { forward: Number(input.forward) || 0, right: Number(input.right) || 0, run: !!input.run };
+      const [yaw, pitch] = input.look ?? [0, 0];
+      walkState.stick = { forward: Number(input.forward) || 0, right: Number(input.right) || 0, run: !!input.run, look: [Number(yaw) || 0, Number(pitch) || 0] };
+      if (yaw || pitch) walkState.thumb = true;
       requestRender();
     },
+    walkUse() { if (walkState?.aim && lightOf(walkState.aim)) switchLamp(walkState.aim); },
+    walkLevel() { if (walkState && !poseTween) turnBy(0, walkRig.startPitch - walkState.pitch); },
+    walkMeasure() { const hit = walkState && walkHit(); if (hit && hit.kind !== 'fixture') walkClick(hit); },
     setWalkCamera,
     get walkCamera() { return walkRig.camera; },
     setWalkWalls,
     get walkWalls() { return walkRig.walls; },
-    get walkFigure() { const f = walkRig.figure; return f && { ...f, open: walkOpen.open }; },
+    get walkFigure() { const f = walkRig.figure; return f && { ...f, open: walkOpen.open, outline: lampLine.shown }; },
     get walking() { return !!walkState; },
     get walkMouse() { return { ...lastMouse }; },
     setWindowViews(list) { windowViews.setViews(list); requestRender(); },
@@ -3049,6 +3144,7 @@ export async function createHouse(
       if (warmTimer) clearTimeout(warmTimer);
       walkOpen.dispose();
       figureShadow.dispose();
+      lampLine.dispose();
       walkRig.dispose();
       disposeObject(scene);
       renderer.dispose();

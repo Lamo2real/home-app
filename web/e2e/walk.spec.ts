@@ -244,6 +244,7 @@ test('through your own eyes you stop the moment you let go, and what is dead ahe
 
 test('the camera behind you stays in the home: in a small room, in a doorway, at a wall, and with your back to one', async ({ page }, info) => {
   test.slow(!!process.env.CI); // four places, each with its picture, on CI's software GL
+  await page.evaluate(() => window.__lumen!.house!.setWalkWalls('solid')); // walls that stop it: "Walls open for you" is off
   await page.evaluate(() => window.__lumen!.house!.walk('bath'));
   await settled(page);
   // Where you stand, the way you look, and how much room there is behind you.
@@ -268,6 +269,51 @@ test('the camera behind you stays in the home: in a small room, in a doorway, at
     expect(f.eye[1], name).toBeLessThan(2.4);
     await page.screenshot({ path: `${SHOTS}/walk-${name}-${info.project.name}.png` });
   }
+});
+
+test('walls open for the camera behind you: with your back to one, in the bathroom and in a doorway you see yourself from two metres', async ({ page }, info) => {
+  test.slow(!!process.env.CI);
+  const ready = () => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown === 1);
+  await page.evaluate(() => window.__lumen!.house!.walk('bath'));
+  await expect.poll(ready, { timeout: 30_000 }).toBe(true);
+  await settled(page);
+  for (const [name, pos, yaw, walls] of [
+    ['small-room', [2.8, 2.6], 180, 1], ['back-to-a-wall', [-1.15, 0.4], 0, 1], ['doorway', [2.8, 0.7], 0, 0], ['bedroom', [-3.9, 1.3], 200, 1],
+  ] as const) {
+    await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests([...p], (y * Math.PI) / 180, -0.14), [pos, yaw] as const);
+    await settled(page);
+    const f = await figure(page);
+    expect(f.arm, name).toBeGreaterThanOrEqual(1.8);
+    expect(f.shown, name).toBe(1);
+    expect(f.open.walls.length, name).toBeGreaterThanOrEqual(walls);
+    // At most a metre outside the outer walls (x -5.2..5.2, z -3.8..3.8), over the floor and under the ceiling.
+    expect(Math.abs(f.eye[0]), name).toBeLessThan(6.31);
+    expect(Math.abs(f.eye[2]), name).toBeLessThan(4.91);
+    expect(f.eye[1], name).toBeGreaterThan(0.7);
+    expect(f.eye[1], name).toBeLessThan(2.4);
+    const n = await frames(page);
+    await page.waitForTimeout(400);
+    expect(await frames(page), name).toBe(n); // standing still draws nothing, open walls or not
+    await page.screenshot({ path: `${SHOTS}/walk-open-${name}-${info.project.name}.png` });
+  }
+  // From nine of ten places anywhere on the floor, looking anywhere (the same ones each time), it is as far away. Whether
+  // something still hides you there is walk-walls.test.ts's to say.
+  const far = await page.evaluate(() => {
+    const h = window.__lumen!.house!;
+    let seed = 7, good = 0, all = 0;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let tries = 0; all < 200 && tries < 2000; tries++) {
+      const p: [number, number] = [random() * 10 - 5, random() * 7.2 - 3.6];
+      h.placeForTests(p, random() * 2 * Math.PI, -0.14);
+      const s = h.walkSpot!;
+      if (s.pos[0] !== p[0] || s.pos[1] !== p[1]) continue; // furniture stands there: you were moved out of it
+      all++;
+      if (h.walkFigure!.arm >= 1.8) good++;
+    }
+    return { good, all };
+  });
+  expect(far.all).toBe(200);
+  expect(far.good).toBeGreaterThanOrEqual(180);
 });
 
 test('Reduce Motion: walking in and changing eyes are cuts, not moves', async ({ page }) => {
@@ -442,8 +488,8 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   if (!phone) await withLock(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
-  // Stand in the living room's north-east part, facing the solid stretch of the west wall (no window there).
-  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.6, -3.1], Math.PI / 2, 0));
+  // Stand in the living room, facing the solid stretch of the west wall (no window there), the dot beside the arc lamp.
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.6, -2.5], Math.PI / 2, 0));
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) await tap(page, await middle(page), phone);
@@ -726,4 +772,162 @@ test('the hint keeps clear of the buttons and the stick: in a narrow window, and
     })).toEqual([]);
     await page.getByRole('button', { name: button }).click();
   }
+});
+
+/** The live site's security header, out of infra/site.tf: nothing there but the site's own scripts, and no wasm. */
+async function liveHeader(page: Page) {
+  const { readFileSync } = await import('node:fs');
+  const list = readFileSync('../infra/site.tf', 'utf8').split('csp = join("; ", [')[1]!.split('])')[0]!;
+  const csp = [...list.matchAll(/^\s*"([^"]+)"/gm)].map((m) => m[1]!.replace(/https:\/\/\$\{[^}]+\}|\$\{[^}]+\}/g, 'https://example.com')).join('; ');
+  expect(csp).toContain("script-src 'self';");
+  await page.route((u) => u.port === new URL(page.url()).port && !u.pathname.startsWith('/assets'), async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const r = await route.fetch();
+    await route.fulfill({ response: r, headers: { ...r.headers(), 'content-security-policy': csp } });
+  });
+  return csp;
+}
+
+test('a real person walks in front of you, from his own file, under the live site’s security header; he is fetched only for a walk', async ({ page }, info) => {
+  test.slow(!!process.env.CI);
+  await liveHeader(page);
+  const asked: string[] = [], refused: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/assets/person/')) asked.push(new URL(r.url()).pathname); });
+  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text()); });
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  expect(await page.evaluate(() => { try { return new Function('return 1')(); } catch { return 'refused'; } })).toBe('refused'); // the header is there
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkFigure?.person), { timeout: 30_000 }).toBe(true);
+  await settled(page);
+  expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
+  expect(asked).toEqual([isPhone(info) ? '/assets/person/person-1-small.bin' : '/assets/person/person-1.bin']);
+  expect(refused.filter((r) => !/unsafe-eval|EvalError/i.test(r))).toEqual([]);
+  await page.screenshot({ path: `${SHOTS}/walk-person-${info.project.name}.png` });
+});
+
+test('without his file the figure built from code walks, and nothing else is missing', async ({ page }) => {
+  await page.route('**/assets/person/**', (r) => r.fulfill({ status: 404, body: '' }));
+  await reopen(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown), { timeout: 30_000 }).toBe(1);
+  expect(await figure(page)).toMatchObject({ person: false, shown: 1, camera: 'third' });
+});
+
+/** Half a metre from the reading lamp, with it in front of you but not under the dot. */
+const BY_THE_LAMP: [number, number] = [-1.55, 0.15];
+test('walk up to a lamp: it gets a line round it and a few words; E, or the button by your thumb, switches it', async ({ page }, info) => {
+  const phone = isPhone(info), words = page.locator('.walk-aim-state'), hand = page.getByRole('button', { name: /^Turn (on|off) Reading lamp$/ });
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await page.evaluate(([p]) => window.__lumen!.house!.placeForTests(p!, Math.PI / 2, -0.14), [BY_THE_SOFA]);
+  await settled(page);
+  expect((await figure(page)).outline).toBe(0);
+  await page.evaluate(([p]) => window.__lumen!.house!.placeForTests(p!, -1.26, -0.14), [BY_THE_LAMP]);
+  await settled(page);
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  await expect(page.locator('.walk-dot')).toHaveAttribute('data-aim', 'false');
+  expect((await figure(page)).outline).toBe(1);
+  const on = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
+  const before = await on(), yaw = (await spot(page))!.yaw;
+  await expect(words).toHaveText(phone ? `${before ? 'On' : 'Off'} · tap to turn ${before ? 'off' : 'on'}` : `${before ? 'On' : 'Off'} · E to turn ${before ? 'off' : 'on'}`);
+  if (phone) {
+    const b = (await hand.boundingBox())!;
+    expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(48);
+    await hand.click();
+  } else { await expect(hand).toHaveCount(0); await page.keyboard.press('e'); }
+  await expect.poll(on).toBe(!before);
+  await expect(words).toHaveText(new RegExp(`^${before ? 'Off' : 'On'} · `), { timeout: 20_000 });
+  expect((await spot(page))!.yaw).toBe(yaw);
+  await settled(page);
+  const n = await frames(page);
+  await page.waitForTimeout(400);
+  expect(await frames(page)).toBe(n); // his hand is down again and nothing is drawn
+  await page.screenshot({ path: `${SHOTS}/walk-lamp-${info.project.name}.png` });
+});
+
+test('the small map shows where you are and which rooms are lit; it can be hidden, and stays as you left it', async ({ page }, info) => {
+  const phone = isPhone(info), map = page.getByRole('img', { name: /^Map of your home\./ }), toggle = page.getByRole('switch', { name: /^Small map/ });
+  const settings = page.getByRole('button', { name: 'Walk settings' });
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await expect(settings).toBeVisible({ timeout: 15_000 }); // once the hint has gone
+  if (phone) { await expect(map).toHaveCount(0); await settings.click(); await toggle.click(); await page.getByRole('dialog', { name: 'Walk settings' }).getByRole('button', { name: 'Close' }).click(); }
+  await expect(map).toHaveAccessibleName(/You are in Living room\. Lights are on in .*Living room/);
+  const lit = page.locator('.walk-map svg');
+  await expect(lit).toHaveAttribute('data-lit', /\bliving\b/);
+  await page.locator('.scene-chip', { hasText: 'All off' }).click(); // the room you are in
+  await expect(lit).not.toHaveAttribute('data-lit', /\bliving\b/);
+  await expect(map).not.toHaveAccessibleName(/on in .*Living room/);
+  const you = () => page.locator('.walk-map-you').getAttribute('transform'), was = await you();
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([2.8, 2.2], 0, -0.14));
+  await expect.poll(you).toBe('translate(2.800 2.200) rotate(0.0)');
+  expect(was).not.toBe(await you());
+  if (phone) { await settings.click(); await expect(toggle).toHaveAttribute('aria-checked', 'true'); await toggle.click(); } else await page.keyboard.press('m');
+  await expect(map).toHaveCount(0);
+  await reopen(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect(settings).toBeVisible({ timeout: 15_000 });
+  await expect(map).toHaveCount(0);
+});
+
+test('you hear your steps while you walk; a switch in Walk settings turns them off, and they stay off', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __steps: number };
+    w.__steps = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a) { w.__steps++; return start.apply(this, a as []); };
+  });
+  await reopen(page);
+  const steps = () => page.evaluate(() => (window as unknown as { __steps: number }).__steps);
+  await tap(page, await middle(page), isPhone(info)); // a browser plays nothing before the first tap
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  const settings = page.getByRole('button', { name: 'Walk settings' });
+  await expect(settings).toBeVisible({ timeout: 15_000 });
+  await settings.click(); // a real press, so the browser lets sounds out
+  const toggle = page.getByRole('switch', { name: /^Footsteps/ });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  const go = async () => { await page.evaluate(() => window.__lumen!.house!.placeForTests([-4, -0.1], -Math.PI / 2, -0.14)); const n = await steps(); await hold(page, 'KeyW', 1500); await settled(page); return (await steps()) - n; };
+  expect(await go()).toBeGreaterThanOrEqual(2);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(await go()).toBe(0);
+  await reopen(page);
+  expect(await page.evaluate(() => localStorage.getItem('lumen.footsteps'))).toBe('off');
+});
+
+test('a game controller walks, looks, runs, switches lamps and leaves', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __pad: { axes: number[]; down: number[] } };
+    w.__pad = { axes: [0, 0, 0, 0], down: [] };
+    navigator.getGamepads = () => [{ id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: w.__pad.axes,
+      buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: w.__pad.down.includes(i), touched: false, value: w.__pad.down.includes(i) ? 1 : 0 })) } as unknown as Gamepad, null, null, null];
+  });
+  await reopen(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  const pad = (axes: number[], ...down: number[]) => page.evaluate(([a, d]) => { Object.assign((window as unknown as { __pad: object }).__pad, { axes: a, down: d }); }, [axes, down] as const);
+  const press = async (b: number) => { await pad([0, 0, 0, 0], b); await page.waitForTimeout(200); await pad([0, 0, 0, 0]); await page.waitForTimeout(200); };
+  await page.evaluate(([p]) => window.__lumen!.house!.placeForTests(p!, -1.26, -0.14), [BY_THE_LAMP]);
+  await settled(page);
+  await expect(page.locator('.walk-aim-state')).toContainText('A to turn');
+  const on = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on), before = await on();
+  await press(0);
+  await expect.poll(on).toBe(!before);
+  await page.evaluate(([p]) => window.__lumen!.house!.placeForTests(p!, Math.PI / 2, -0.14), [BY_THE_SOFA]);
+  const from = (await spot(page))!;
+  await pad([0, -1, 0, 0]);
+  await expect.poll(async () => from.pos[0] - (await spot(page))!.pos[0], { intervals: [50] }).toBeGreaterThan(0.4);
+  await pad([0, 0, 1, 0]);
+  await expect.poll(async () => from.yaw - (await spot(page))!.yaw, { intervals: [50] }).toBeGreaterThan(0.5);
+  await pad([0, 0, 0, 0]);
+  await settled(page);
+  const n = await frames(page);
+  await page.waitForTimeout(500);
+  expect(await frames(page)).toBe(n); // looked at now and then, and nothing drawn
+  await press(3);
+  expect(await page.evaluate(() => window.__lumen!.house!.walkCamera)).toBe('first');
+  await press(9);
+  await expect(page.locator('.walk-room')).toHaveCount(0);
 });

@@ -170,6 +170,19 @@ describe('the whole of it', () => {
   });
 });
 
+describe('with Reduce Motion', () => {
+  it('what was open is shut in one frame once the camera is in your eyes; it need not wait as it does otherwise', () => {
+    const { open, run } = dressed();
+    run(BATH, 400, true);
+    expect(open.shut).toBe(false);
+    expect(run(null, 16, true)).toBe(false);
+    expect(open.shut).toBe(true);
+    run(BATH, 400);
+    expect(run(null, 16)).toBe(true);
+    expect(open.shut).toBe(false);
+  });
+});
+
 describe('cutPiece', () => {
   it('cuts a box shut at the corner, and the picture on it stays where it was', () => {
     const box = new THREE.BoxGeometry(4, 2.5, 0.2), g = cutPiece(box, new THREE.Matrix4(), -1, 0.5);

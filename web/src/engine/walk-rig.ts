@@ -9,21 +9,22 @@
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
+import { canTouch, handAt, REACH } from '../lib/gait';
 import {
-  aimAt, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, standAt, standsStill, THIRD, turnBetween,
+  aimAt, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
 import { clampPitch, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
 import { openWorld, type WalkWalls } from '../lib/walk-walls';
-import { makeAvatar, type Avatar } from './avatar';
+import { makeAvatar, type Avatar, type AvatarPose } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
 export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch: number; aspect: number; dt: number };
-/** Tests: whose eyes, where you stand and what you do, the camera and its place beside and behind you, and how much of the figure is drawn (0..1). */
+/** Tests: whose eyes, where you stand and what you do, the camera and its place beside and behind you, how much of the figure is drawn (0..1), and whether it is the person from his file. */
 export type WalkFigure = {
   camera: WalkCamera; pos: Point; heading: number; speed: number; anim: Anim;
-  eye: Vec3; side: number; arm: number; shown: number; still: boolean;
+  eye: Vec3; side: number; arm: number; shown: number; still: boolean; person: boolean;
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
@@ -37,6 +38,8 @@ const HEAD = { some: 0.3, all: 0.2 } as const;
 const HOLD_FROM = 1.2;
 /** Moved further than this by a change of the plan, m, the camera is with you at once. */
 const CUT_FROM = 0.3;
+/** Further to the side than this, radians, the body turns to what the hand goes for; and after so long, s, the hand lets it be. */
+const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
 const OWN_PITCH = -0.06;
 /** The patch of shade under the feet: m across and along, m over the floor (over a rug and the lamps' pools of light), and how dark. */
@@ -77,6 +80,12 @@ export class WalkRig {
   /** The place under the dot when the camera began to change over: it stays there until you look or walk elsewhere. */
   private hold: Vec3 | null = null;
   private on = false;
+  /** Where the right hand goes, how far at most, how long it waited for the body to turn there, and for how long it is on its way, s. */
+  private hand: { at: Vec3; most: number; waited: number; t: number } | null = null;
+  /** A foot landed in the last step: which one (0 left, 1 right). */
+  landed: 0 | 1 | null = null;
+  /** Through your own eyes there is no body to go by: how far into a stride you are. */
+  private stride = 0;
   private avatar: Avatar | null = null;
   /** The person on his way from his file, and he himself when he came too late for this walk. */
   private coming: Promise<void> | null = null;
@@ -133,7 +142,7 @@ export class WalkRig {
     this.home = this.worldOf(layout);
     this.fig = standAt(pos, yaw);
     this.look = [yaw, pitch];
-    this.hold = null;
+    this.hold = this.hand = null;
     this.cut = this.reduced();
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
     if (!fades) this.shown = 1;
@@ -163,14 +172,33 @@ export class WalkRig {
   /** You stop walking: the figure fades (`now`: is gone at once), the camera is the engine's again. */
   leave(now = false) {
     this.on = false;
-    this.hold = null;
+    this.hold = this.hand = null;
     this.cut = this.reduced();
     if (now) { this.shown = 0; this.root.visible = false; }
   }
 
+  /**
+   * Your hand goes to this place in the room, or points at it when that is too far off; what it is for has happened by then.
+   * Standing, you turn to what is beside or behind you. Nobody sees it through your own eyes, and with Reduce Motion it stays down.
+   */
+  reachFor(at: Vec3) {
+    if (!this.on || this.eyes !== 'third' || this.reduced()) return;
+    this.hand = { at, most: canTouch(this.fig.pos, at) ? 1 : REACH.points, waited: 0, t: 0 };
+    if (standsStill(this.fig) && Math.abs(aside(this.fig, [at[0], at[2]])) > TO_THE_SIDE) this.fig = turnedTo(this.fig, [at[0], at[2]]);
+  }
+
+  /** The hand, `dt` seconds on. It sets out once the body faces the place, and not at all when you walk away from it. */
+  private moveHand(dt: number) {
+    const h = this.hand;
+    if (!h) return;
+    if (h.t || Math.abs(aside(this.fig, [h.at[0], h.at[2]])) <= TO_THE_SIDE) h.t += dt;
+    else if ((h.waited += dt) > GIVES_UP) this.hand = null;
+    if (handAt(h.t) === null) this.hand = null;
+  }
+
   /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
   step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
-    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos;
+    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos, before = this.eyes === 'third' ? this.fig.phase : this.stride;
     let { yaw, pitch } = o;
     if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, calm);
     else {
@@ -179,6 +207,11 @@ export class WalkRig {
       const body = this.shown ? moveFigure(world, this.fig, input, yaw, dt, calm) : standAt(pos, yaw);
       this.fig = { ...body, pos, vel: [(pos[0] - was[0]) * k, (pos[1] - was[1]) * k] };
     }
+    const gone = distance(this.fig.pos, was);
+    this.stride = this.eyes === 'third' ? this.fig.phase : gone ? (this.stride + gone / strideLength(gone / Math.max(dt, 1e-3))) % 1 : 0;
+    // Half a stride further on, or round to its start again: that is where a foot comes down. Not when it only stands up straight.
+    const half = (p: number) => Math.floor(p * 2) % 2;
+    this.landed = gone && half(before) !== half(this.stride) ? (half(this.stride) as 0 | 1) : null;
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
     const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm }); };
     move();
@@ -225,9 +258,10 @@ export class WalkRig {
     this.shown = Math.min(cut ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S), THREE.MathUtils.clamp((near - HEAD.all) / (HEAD.some - HEAD.all), 0, 1));
     this.root.visible = this.shown > 0;
     let moves = false;
+    this.moveHand(dt);
     if (this.root.visible) {
       this.avatar.setPose(this.pose());
-      moves = this.avatar.tick(this.reduced() ? 10 : dt);
+      moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.z = this.fig.heading;
     }
@@ -239,14 +273,14 @@ export class WalkRig {
     }
     this.drawn = this.fig;
     const more = moves || this.shown !== want;
-    this.last = more || !standsStill(this.fig) ? now : 0;
+    this.last = more || !standsStill(this.fig) || this.hand ? now : 0;
     return more;
   }
 
   get figure(): WalkFigure | null {
     if (!this.on) return null;
     const { pos, heading, speed, anim } = this.fig, { side, arm, still } = this.rig;
-    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, shown: this.shown, still };
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, shown: this.shown, still, person: !!this.avatar?.person };
   }
 
   dispose() {
@@ -314,8 +348,9 @@ export class WalkRig {
     this.ready = false;
   }
 
-  private pose() {
-    return { ...this.fig, look: headLook(this.fig.heading, ...this.look) };
+  private pose(): AvatarPose {
+    const k = this.hand && (handAt(this.hand.t) ?? 0) * this.hand.most;
+    return { ...this.fig, look: headLook(this.fig.heading, ...this.look), reach: k ? { at: this.hand!.at, k } : null };
   }
 
   /**

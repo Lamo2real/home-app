@@ -243,3 +243,89 @@ describe('the person from his file', () => {
     expect(him.gone).toBe(1);
   });
 });
+
+describe('your hand', () => {
+  type Pose = Figure & { reach?: { at: number[]; k: number } | null };
+  const now = () => pose as Pose;
+  /** Standing in the living room, looking east; frames of 1/60 s that also take a step of `input`. */
+  async function there(calm = false) {
+    const w = walkIn();
+    file.came();
+    await vi.waitFor(() => expect(w.changed).toHaveBeenCalled());
+    w.frames(20);
+    const go = (n: number, input: WalkInput = { forward: 0, right: 0 }) => Array.from({ length: n }, () => {
+      w.rig.step({ world, input, yaw: -Math.PI / 2, pitch: -0.14, aspect: 1.25, dt: 1 / 60 });
+      const { more } = w.frame();
+      return { more, k: now().reach?.k ?? 0, heading: now().heading };
+    });
+    if (calm) vi.spyOn(w.rig as unknown as { reduced: () => boolean }, 'reduced').mockReturnValue(true);
+    return { ...w, go };
+  }
+  const lamp: [number, number, number] = [-2.3, 1.2, -0.1], over: [number, number, number] = [-2, 2.45, -0.3];
+
+  it('gets to a lamp in a quarter of a second and is back in under one; then nothing more is drawn', async () => {
+    const { rig, go } = await there();
+    expect(go(5).at(-1)).toMatchObject({ more: false, k: 0 });
+    rig.reachFor(lamp);
+    const all = go(60), at = all.findIndex((f) => f.k === 1);
+    expect(at).toBeGreaterThan(8); expect(at).toBeLessThan(17);
+    expect(all.slice(0, at).every((f, i) => !i || f.k >= all[i - 1]!.k)).toBe(true);
+    const back = all.findIndex((f, i) => i > at && f.k === 0);
+    expect(back).toBeLessThan(48);
+    expect(all.at(-1)).toMatchObject({ more: false, k: 0 });
+    expect(now().reach).toBeNull();
+  });
+  it('only points at what is out of reach, not quite so far', async () => {
+    const { rig, go } = await there();
+    rig.reachFor(over);
+    expect(Math.max(...go(60).map((f) => f.k))).toBeCloseTo(0.8, 6);
+  });
+  it('a lamp behind you: you turn to it first, then reach; you stay turned to it', async () => {
+    const { rig, go } = await there(), east = go(1)[0]!.heading;
+    rig.reachFor([-3.7, 1.2, -0.1]);
+    const all = go(90), sets = all.findIndex((f) => f.k > 0);
+    expect(sets).toBeGreaterThan(3);
+    expect(Math.abs(turnBetween(east, all[sets]!.heading))).toBeGreaterThan(1);
+    expect(all.some((f) => f.k === 1)).toBe(true);
+    expect(Math.abs(turnBetween(all.at(-1)!.heading, Math.PI / 2))).toBeLessThan(0.01);
+    expect(all.at(-1)!.more).toBe(false);
+  });
+  it('walking past, a lamp in front gets a hand and one behind is let be', async () => {
+    const { rig, go } = await there(), walk: WalkInput = { forward: 1, right: 0 };
+    go(20, walk);
+    rig.reachFor([rig.pos[0] - 1.5, 1.2, rig.pos[1]]);
+    expect(go(80, { forward: 0.3, right: 0 }).every((f) => f.k === 0)).toBe(true);
+    rig.reachFor([rig.pos[0] + 0.7, 1.2, rig.pos[1]]);
+    expect(go(30, { forward: 0.3, right: 0 }).some((f) => f.k === 1)).toBe(true);
+  });
+  it('stays down with Reduce Motion, through your own eyes, and when you do not walk', async () => {
+    const calm = await there(true);
+    calm.rig.reachFor(lamp);
+    expect(calm.go(30).every((f) => f.k === 0)).toBe(true);
+    const { rig, go } = await there();
+    rig.setCamera('first');
+    go(60);
+    rig.reachFor(lamp);
+    rig.setCamera('third');
+    expect(go(60).every((f) => f.k === 0)).toBe(true);
+    rig.reachFor(lamp);
+    rig.leave(true);
+    rig.enter(layout, world, [-3, -0.1], -Math.PI / 2, rig.startPitch, 1.25);
+    expect(go(30).every((f) => f.k === 0)).toBe(true);
+  });
+});
+
+describe('your steps', () => {
+  /** Which feet came down on the way, over `s` seconds of this. */
+  const feet = (rig: WalkRig, s: number, input: WalkInput) => Array.from({ length: Math.round(s * 60) }, () => { rig.step({ world, input, yaw: -Math.PI / 2, pitch: -0.14, aspect: 1.25, dt: 1 / 60 }); return rig.landed; }).filter((f) => f !== null);
+  it.each(['third', 'first'] as const)('left, right, left, seen from behind and through your own eyes; as many as your legs need (%s)', (camera) => {
+    const rig = new WalkRig(camera, () => false, () => {});
+    rig.enter(layout, world, [-4.3, -0.1], -Math.PI / 2, rig.startPitch, 1.25);
+    const from = rig.pos[0], all = feet(rig, 1.9, { forward: 1, right: 0 }), gone = rig.pos[0] - from;
+    expect(gone).toBeGreaterThan(2);
+    expect(all.every((f, i) => !i || f !== all[i - 1])).toBe(true);
+    expect(Math.abs(all.length - gone / 0.7)).toBeLessThan(1.6); // a step of 0.7 m
+    expect(feet(rig, 0.6, { forward: 0, right: 0 }).length).toBeLessThan(2);
+    expect(feet(rig, 1, { forward: 0, right: 0 })).toEqual([]);
+  });
+});

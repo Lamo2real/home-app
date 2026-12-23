@@ -52,7 +52,11 @@ export type Seg = { a: Point; b: Point; r: number; past: [number, number] };
 /** A piece of furniture's footprint: centre, half width and depth, and its turn. */
 export type Footprint = { c: Point; hw: number; hd: number; cos: number; sin: number };
 export type WalkWorld = { segs: Seg[]; boxes: Footprint[]; rooms: LayoutRoom[] };
-export type WalkInput = { forward: number; right: number; turn?: number; run?: boolean };
+export type WalkInput = {
+  forward: number; right: number; turn?: number; run?: boolean;
+  /** A stick that turns the view (a game controller's): to the left and up, radians a second. */
+  look?: readonly [yaw: number, pitch: number];
+};
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finiteP = (p: unknown): p is Point => Array.isArray(p) && finite(p[0]) && finite(p[1]);

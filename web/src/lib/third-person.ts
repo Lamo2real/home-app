@@ -208,6 +208,10 @@ export function moveFigure(world: WalkWorld, f: Figure, input: WalkInput, yaw: n
 }
 
 /** You stand still, turned the way you want: nothing left to draw. */
+/** How far a place is to the side of the way the body faces, radians: to its left is more than 0. */
+export const aside = (f: Figure, at: Point) => turnBetween(f.heading, Math.atan2(f.pos[0] - at[0], f.pos[1] - at[1]));
+/** Standing, the body turns to a place. */
+export const turnedTo = (f: Figure, at: Point): Figure => ({ ...f, want: f.heading + aside(f, at) });
 export const standsStill = (f: Figure) => !f.speed && !f.vel[0] && !f.vel[1] && !f.turn && f.heading === f.want;
 
 /** How far the head turns from the body to look where the camera looks: as far as a neck goes, and back to straight ahead when that is behind you. */

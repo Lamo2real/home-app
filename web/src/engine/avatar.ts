@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { reachTo, type Arm } from './person-reach';
 import { AT_REST, hipJoint, LEG, moveOn, STAND, tipOf, type BodyPose, type Doing } from '../lib/gait';
 
 /** Where the figure is and what it does now, and where it looks: from the way its body faces, radians. */
@@ -16,6 +17,8 @@ export type AvatarPose = Doing;
 export interface Avatar {
   /** Goes in the scene. Everything in it casts a shadow; its materials may be faded (opacity) from outside. */
   readonly object: THREE.Object3D;
+  /** The person from his file, not the figure built from code. */
+  readonly person?: boolean;
   /** Ready to be drawn: at once for the one built here, after its file for one that has a file. Rejects when it can't be. */
   load(): Promise<void>;
   setPose(pose: AvatarPose): void;
@@ -260,6 +263,7 @@ const cloth = (color: string, roughness = 0.95) => new THREE.MeshStandardMateria
 });
 
 const FOOT = new THREE.Quaternion(), EULER = new THREE.Euler();
+const ARM: Arm = { upper: SHOULDER[1] - ELBOW[1], lower: ELBOW[1] - WRIST, hand: 0.15 };
 
 class BuiltFigure implements Avatar {
   readonly object = new THREE.Group();
@@ -369,6 +373,16 @@ class BuiltFigure implements Avatar {
       shoulder.rotation.set(a.swing, a.inward, a.out);
       elbow.rotation.x = a.elbow;
     });
+    const { reach } = this.pose;
+    if (reach?.k) {
+      // From the shoulder as it hangs to where its hand should be, `k` of the way.
+      this.object.updateMatrixWorld(true);
+      const [shoulder, elbow] = this.bones.slice(armBone(1)) as [THREE.Bone, THREE.Bone], frame = this.object.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const [upper, lower] = reachTo(this.object.worldToLocal(shoulder.getWorldPosition(new THREE.Vector3())), this.object.worldToLocal(new THREE.Vector3(...reach.at)), ARM);
+      const inFrame = frame.multiply(chest.getWorldQuaternion(new THREE.Quaternion())).invert();
+      shoulder.quaternion.slerp(inFrame.multiply(upper), reach.k);
+      elbow.quaternion.slerp(upper.clone().invert().multiply(lower), reach.k);
+    }
     // The skin follows here and now. three.js does it once a frame, but takes a frame after one that drew the shadows for
     // the same one: without a new shadow pass the body would be drawn where it was a frame ago, after a cut far off.
     this.object.updateMatrixWorld(true);

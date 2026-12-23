@@ -8,6 +8,7 @@ import { withWindowIds, type Point } from '../src/lib/layout-edit';
 import { createImportApi, importErrorText } from '../src/lib/layoutImport';
 import { cameraAt, cameraWorld, moveRig, ownEyes, THIRD } from '../src/lib/third-person';
 import { isFree, walkRoomAt, walkWorld } from '../src/lib/walk';
+import { openWorld } from '../src/lib/walk-walls';
 import { ProviderError } from '../src/providers/types';
 import {
   ANGLE_DEG, BACKDROP, DAY_AT_NIGHT, FADE_MS, LIST_FRESH_MS, cachedWindowViews, findWindow, missingViews, nightAt, nightOf, refreshWindowViews, rememberAllWindowViews,
@@ -170,7 +171,7 @@ describe('the backdrop', () => {
   });
 
   it('two windows side by side never show the same strip of the view, through your own eyes or from behind you', () => {
-    const l = demo as unknown as HomeLayout, ground = walkWorld(l), home = cameraWorld(l);
+    const l = demo as unknown as HomeLayout, ground = walkWorld(l), solid = cameraWorld(l), open = openWorld(l);
     const panes = l.walls.flatMap((w, wall) => (w.openings ?? []).flatMap((_, i) => {
       const f = windowFrame(l, wall, i);
       return f ? [{ ...f, wall, deep: (w.thickness ?? 0) / 2 }] : [];
@@ -190,7 +191,7 @@ describe('the backdrop', () => {
       return [Math.max(lands(-1, -1), lands(-1, 1)), Math.min(lands(1, -1), lands(1, 1))];
     };
     /** The widest strip any of the pairs shows twice, degrees, from anywhere in their room, looking their way. */
-    const twice = (radius: number, third: boolean) => {
+    const twice = (radius: number, third: boolean, home = solid) => {
       let most = 0;
       for (const [a, b] of pairs) for (let x = -5.1; x < 5.3; x += 0.25) for (let y = -3.7; y < 3.8; y += 0.25) {
         if (walkRoomAt(ground, [x, y]) !== a.roomId || !isFree(ground, [x, y])) continue;
@@ -205,6 +206,7 @@ describe('the backdrop', () => {
     };
     expect(twice(BACKDROP.radius, false)).toBe(0);
     expect(twice(BACKDROP.radius, true)).toBe(0);
+    expect(twice(BACKDROP.radius, true, open)).toBe(0); // walls open for the camera: it is further back in more places
     // At a third of that they did, and more from behind you: the camera is further back.
     expect(twice(BACKDROP.radius / 3, false)).toBeGreaterThan(5);
     expect(twice(BACKDROP.radius / 3, true)).toBeGreaterThan(twice(BACKDROP.radius / 3, false));

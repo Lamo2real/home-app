@@ -160,7 +160,8 @@ export class WalkOpen {
   /** One drawn frame. `s`: where you and the camera are; null when nothing need be open (through your own eyes, on the way out). True while there is more to draw. */
   tick(s: Sight | null, now: number, instant: boolean): boolean {
     if (!this.plan || !this.state) return false;
-    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
+    // With Reduce Motion the camera is in your eyes, or away, in one cut: what was open for it need not wait to shut.
+    const dt = !s && instant ? OPEN.hold : this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
     const more = moveOpen(this.plan, this.state, s, dt, instant || !this.warm);
     this.last = more ? now : 0;
     this.apply();
