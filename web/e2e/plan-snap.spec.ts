@@ -85,7 +85,7 @@ test('dragging a strip end makes it longer or shorter and snaps it into the wall
   expect(Math.abs(endOf(g)[0] - 5.1)).toBeLessThan(1e-6);
 });
 
-test('Alt drags freely, and with the magnet's walls and corners off only the grid is used', async ({ page }) => {
+test('Alt drags freely, and with jumping to walls off only the grid is used', async ({ page }) => {
   const { B, ppm } = await handles(page);
   const near = { x: B.x + 2, y: B.y - 0.25 * ppm + 2 };
   await page.keyboard.down('Alt');
