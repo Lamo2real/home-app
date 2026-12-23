@@ -257,6 +257,12 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(u.hsLamps.value[0]!.toArray().slice(0, 3)).toEqual([1, 2, 3]);
     expect(u.hsLamps.value[0]!.w).toBeGreaterThan(1);
     expect(u.hsLamps.value.slice(1).every((l) => l.w === 0)).toBe(true);
+    // How bright they are told to be stays when the night falls further or the lamps move.
+    v.setGlow(0.9, 2, 12);
+    v.setGlow(0.9);
+    v.setLamps([[1, 2, 3], [4, 5, 6]]);
+    expect(u.hsGain.value).toBe(2);
+    expect(street().slice(0, 3)).toEqual([12, 12, 0]);
     // Every wall shares one material, and every window another: two shader programs for the whole house.
     expect(mesh(v, 'above').material).toBe(mesh(v, 'below').material);
     expect(mesh(v, 'above-windows').material).toBe(mesh(v, 'below-windows').material);

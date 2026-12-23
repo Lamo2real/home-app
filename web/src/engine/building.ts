@@ -127,6 +127,7 @@ export class BuildingView {
   private photoReach = 0;
   private fade = 1;
   private night = 0;
+  private bright = { room: ROOM_LIGHT, street: STREET_LIGHT };
 
   constructor(private readonly building: Building, rooms: LayoutRoom[], private readonly anisotropy: number, northDeg = 0, o: BuildingOptions = {}) {
     this.root.name = 'building';
@@ -284,10 +285,11 @@ export class BuildingView {
 
   /**
    * Night falls: `g` 0 by day .. 0.9 at night (engine/index.ts). Rooms light up one after another, then the street lamps.
-   * `room` and `street`: how bright they are next to the sun's and the sky's light.
+   * `room` and `street`: how bright they are next to the sun's and the sky's light; once given, they stay.
    */
-  setGlow(g: number, room = ROOM_LIGHT, street = STREET_LIGHT) {
+  setGlow(g: number, room = this.bright.room, street = this.bright.street) {
     this.night = g;
+    this.bright = { room, street };
     const k = clamp01(g / 0.9);
     this.house.setNight(k, room, street * smooth(0.5, 0.85, k));
   }
