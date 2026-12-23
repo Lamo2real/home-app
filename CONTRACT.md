@@ -946,3 +946,23 @@ Rules (what v1.10, v1.12 and v1.15 say about walking stays, with these changes):
   dot stays there while the camera moves.
 - The windows of the room the camera is in show their views too (`setWindowViews`).
 - The figure is never in a pick, and is drawn only while walking with `'third'`. Still 0 frames when nothing moves.
+
+## v1.22 (2026-12-23) — a real house
+
+Spec: `docs/BUILDING.md` ("How it is drawn"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged). The building round the home can wear a HouseSpec: a file that says what the
+house looks like (`web/src/lib/house-spec.ts`, version 1). Engine (§6), added:
+
+```ts
+createHouse(el, { /* …as before… */ house?: HouseSpec | null });  // what the building looks like (default null)
+house.setHouse(spec: HouseSpec | null): void;                     // at any time; the building is drawn afresh
+```
+
+Rules:
+
+- Without a spec (null), the house is worked out from `HomeLayout.building`. A spec without a building shows nothing: the
+  building in the layout says whether there is one, and where.
+- The caller checks a spec that came from outside first (`cleanHouse`); the engine builds what it is given. A spec that is
+  not the picked building (30 % bigger or smaller, or 40 m away) is left out, and the house is worked out from the outline.
+- A real home's spec is private: it is fetched at run time and never committed.
+- The pictures of the materials load after the first view. Still 0 frames when nothing moves.
