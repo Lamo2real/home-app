@@ -251,6 +251,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   }
   .sheet-handle { display: block; justify-self: center; width: 40px; height: 5px; margin: -8px 0 0; border-radius: 3px; background: var(--slot-2); box-shadow: var(--cut); }
   .page .inspector { max-height: calc(100% - var(--safe-t) - 80px); }
+  /* While you arrange, the lamp you drag has to stand clear of the sheet: its place is what you are changing right here. */
+  .inspector[data-arrange] .insp-place { display: none; }
   .room-view { max-height: min(434px, calc(100% - var(--safe-t) - 300px)); gap: 10px; }
   .room-view .light-row { min-height: 51px; }
 }

@@ -42,6 +42,8 @@ const AIR = 0.0014;
 
 const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
 
+/** By day the houses outside are brighter than the room, as from inside while you walk. */
+const DAY_LIFT = 2.2;
 /** The street in the photograph of a scene: every one of them is taken at night. */
 const NIGHT: StreetSky = {
   direction: { x: 0.35, y: 0.8, z: 0.45 }, sunColor: '#a9bbdc', sunIntensity: 0.05, hemiSky: '#64759c', hemiGround: '#2a2620', hemiIntensity: 0.16,
@@ -159,7 +161,7 @@ export class StreetHost {
       // A night outside looks the same in every photograph, whatever the home's own picture is set for now.
       if (night) { s.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set([0.6, 0.6, 0.6, 1]); lt.ltHome.value[3] = 0; }
       if (this.clear) s.clearView(false, true); // whatever steps aside in the building view stands in a window
-      use(scene, sky.exposure ?? 1);
+      use(scene, (sky.exposure ?? 1) * (night ? 1 : DAY_LIFT));
     } finally {
       home.add(this.root);
       this.root.visible = was; s.dome.visible = false;

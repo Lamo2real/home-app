@@ -48,6 +48,8 @@ export function uiHooks(e: {
   /** Who has the camera, when it isn't Home. */
   taken: () => 'tour' | 'walk' | null;
   redraw: () => void;
+  /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
+  steady?: (c: THREE.PerspectiveCamera) => void;
 }): UiHooks {
   let at: Move | null = null;
   const still = () => {
@@ -73,7 +75,10 @@ export function uiHooks(e: {
     plain: () => (at && !e.taken() ? still() : e.camera),
     sight() {
       const { w, h } = e.size();
-      return e.taken() || !w || !h ? null : sightOf(e.camera, w, h);
+      if (e.taken() || !w || !h) return null;
+      const c = e.camera.clone();
+      e.steady?.(c);
+      return sightOf(c, w, h);
     },
     homeBox() {
       const { w, h } = e.size(), b = e.bounds();

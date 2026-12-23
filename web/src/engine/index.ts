@@ -371,6 +371,7 @@ export async function createHouse(
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
+    steady: (c) => light.still?.steady(c),
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;

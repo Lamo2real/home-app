@@ -55,7 +55,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const waiting = view.state === 'pending';
 
   return (
-    <section className="inspector plate near" aria-label={`${light.name} controls`} role="dialog"
+    <section className="inspector plate near" aria-label={`${light.name} controls`} role="dialog" data-arrange={editMode || undefined}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <span className="sheet-handle" aria-hidden="true" />
       <div className="insp-head">

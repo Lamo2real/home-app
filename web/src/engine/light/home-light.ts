@@ -465,10 +465,10 @@ export class HomeLight {
   // ---------- each frame ----------
 
   /** How the picture is taken, for where the camera is now. True while the eye is still getting used to it. `now`: ms. */
-  frame(now: number, exposure: number): boolean {
+  frame(now: number, exposure: number, again = false): boolean {
     const { renderer, camera, model } = this.h;
     if (this.aside) { renderer.toneMappingExposure = this.software ? exposure : -exposure; return false; }
-    const m = this.mood, room = this.h.walkRoom(), cut = !this.at || this.h.reducedMotion();
+    const m = this.mood, room = this.h.walkRoom(), cut = again || !this.at || this.h.reducedMotion();
     const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000)), slide = cut ? 1 : 1 - Math.exp(-dt * EYE), ease = this.eye ? slide : 1;
     this.at = now;
     if (this.near !== (room !== undefined && !this.h.gliding())) this.h.refit();
@@ -534,7 +534,8 @@ export class HomeLight {
     state.outside.setRGB(...out);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); }
-    return !still;
+    // A cut is one picture: what follows from the eye's new white balance is worked out at once, not in a second frame.
+    return !still && (!cut || again || this.frame(now, exposure, true));
   }
 
   /** No room is darker than `least`; one with light of its own hardly gets any more. */

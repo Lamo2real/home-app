@@ -380,12 +380,17 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
   const steps = useRef(new Map<string, { dx: number; dy: number }>());
+  /** The anchors every name stands settled for. */
+  const stoodAt = useRef<object | null>(null);
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(stillTimer.current), []);
 
   /** `settled`: the home has stopped, so every name takes its best place again. */
   function placeHotspots(settled = false) {
     placeHomeButton();
+    // Drawn again by React while the home stands still: nothing has moved, so no name leaves its whole pixels for a moment.
+    if (!settled && !editModeRef.current && stoodAt.current === anchorsRef.current) settled = true;
+    stoodAt.current = settled ? anchorsRef.current : null;
     const host = hostRef.current;
     if (!host || !host.clientWidth) return;
     const arranging = editModeRef.current;

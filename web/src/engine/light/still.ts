@@ -359,6 +359,13 @@ export class StillView {
     return true;
   }
 
+  /** The camera as the view is framed, without the part of a point each picture of a still view is moved by. */
+  steady(c: THREE.PerspectiveCamera) {
+    if (!this.running) return;
+    const f = this.frame;
+    if (f) c.setViewOffset(f.fullWidth, f.fullHeight, f.offsetX, f.offsetY, f.width, f.height); else c.clearViewOffset();
+  }
+
   /** Two tries went wrong a moment ago: the plain view is what there is for now. */
   get resigned() { return this.failed > 1 && performance.now() - this.failedAt < RETRY_MS; }
 
