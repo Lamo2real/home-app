@@ -322,6 +322,11 @@ test('walls open for the camera behind you: with your back to one, in the bathro
 test('Reduce Motion: walking in and changing eyes are cuts, not moves', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await settled(page);
+  // The first walk also fetches the sharp sky out of the windows, drawn once more when it comes: a file, not a move.
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page, 1500);
+  await page.evaluate(() => window.__lumen!.house!.leaveWalk());
+  await settled(page);
   let n = await frames(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);

@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
-import type { HomeLayout, Place, PlaceData } from '../../shared/contract';
+import type { Building, HomeLayout, Place, PlaceData } from '../../shared/contract';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { clearSounds, homeFor, isPhone, recordSounds, SHOTS, signedIn, sounds, storeReady, TILE, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
@@ -20,6 +20,13 @@ const CSP = [...readFileSync(new URL('../../infra/site.tf', import.meta.url), 'u
 
 const HOUSE = DEMO_HOUSE; // one Lumen can build: any other is refused before it is sent
 const STREET = { v: 1, trees: [[4, -7.25]], photos: [{ url: 'above.jpg' }] };
+/** The building that house was made for, picked on the map, and a street made for it: its zero is the home's pin, north is up. */
+const BLOCK: Building = { footprint: [[-12, -4], [22, -4], [22, 22], [-12, 22]], holes: [[[0, 8], [12, 8], [12, 16], [0, 16]]], levels: 6, levelHeight: 3, floor: 3, roof: 'flat', origin: [0, 0], osmId: 'way/1' };
+const AROUND = {
+  v: 1, home: { outline: BLOCK.footprint.map(([x, z]) => [x, -z]), top: 22 },
+  streets: [{ line: [[-60, 14], [60, 14]], width: 9, pavement: [3, 3], paving: 'asphalt', lanes: true }],
+  trees: [{ at: [-8, 9], height: 8, crown: 2.5, kind: 'lime' }], lamps: [{ at: [6, 9], height: 7, kind: 'post', angle: 0 }],
+};
 const DROPLET = 900, STEP_DOWN = 440;
 /** On `/` the 3D home is drawn first, which holds everything else up on a busy machine. */
 const AFTER_3D = { timeout: 30_000 };
@@ -56,7 +63,7 @@ type World = {
 };
 
 /** Signed in, with a copy of the demo home, under the live security header. */
-async function deployed(page: Page, seed?: { data: PlaceData; files: Record<string, Buffer> }): Promise<World> {
+async function deployed(page: Page, seed?: { data: PlaceData; files: Record<string, Buffer> }, building?: Building): Promise<World> {
   const w: World = { kept: null, bucket: new Map(), asked: [], refuse: [], gate: null, sent: [] };
   let n = 0;
   const keep = (data: PlaceData, files: (name: string) => Buffer) => {
@@ -84,7 +91,7 @@ async function deployed(page: Page, seed?: { data: PlaceData; files: Record<stri
     return r.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': CSP } });
   });
   // In the middle of a field.
-  const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { lat: 46.5, lon: 8.25, northDeg: 0 } };
+  const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { lat: 46.5, lon: 8.25, northDeg: 0 }, ...(building && { building }) };
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/layout', (r) => r.fulfill({ json: layout }));
@@ -276,6 +283,22 @@ test('what is wrong with a file is said in plain words, and what was there stays
   await expect(card(page).getByText('Add a new place file')).toBeVisible();
   await expect(card(page).getByRole('alert')).toHaveCount(0);
   expect((await place(page))?.house).toEqual(HOUSE);
+});
+
+test('its house and street stand in the 3D home, and the map is not asked for a street', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => { localStorage.setItem('lumen.street', 'on'); localStorage.setItem('lumen.startView', 'building'); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await deployed(page, { data: { v: 1, house: HOUSE, street: AROUND, files: [] }, files: {} }, BLOCK);
+  const asked: string[] = [], warned: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('overpass')) asked.push(r.url()); });
+  page.on('console', (m) => { if (/place file cannot be used/.test(m.text())) warned.push(m.text()); });
+  await page.goto('/');
+  await storeReady(page);
+  await expect.poll(() => page.evaluate(() => window.__lumen?.house?.street), { timeout: 200_000, intervals: [500] }).toMatchObject({ on: true, shown: true, making: false });
+  expect(await page.evaluate(() => window.__lumen!.house!.street.triangles)).toBeGreaterThan(500);
+  expect(asked).toEqual([]);
+  expect(warned).toEqual([]);
 });
 
 test('a photo taken with the phone held upright stays upright', async ({ page }) => {

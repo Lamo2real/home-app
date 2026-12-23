@@ -617,6 +617,7 @@ export async function createHouse(
     if (cameraTween?.clear && !tourRun && !walkState) overTheWalls();
     lookOut();
     showStreet();
+    hideSlab();
     // The views out of the windows show once you stand in the room, not while the camera glides there; only the
     // windows of the room you stand in, and of the one the camera behind you is in.
     windowViews.root.visible = !!walkState && !poseTween;
@@ -1006,6 +1007,12 @@ export async function createHouse(
     light.surfaces.far.visible = !light.aside && !!mask;
     ground.layers.mask = mask;
     for (const o of building?.root.children ?? []) if (/^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)) o.layers.mask = mask;
+  }
+
+  /** The dark slab a home of its own sits on; inside its house the floor below is the house's (else a black band sticks out round the walls). */
+  function hideSlab() {
+    const slab = model.root.getObjectByName('slab');
+    if (slab) slab.layers.mask = building && !light.aside ? 0 : 1;
   }
 
   /** The street's own lamps light the house and the ground round it; without a street, the usual eight round the block. */
@@ -3300,8 +3307,8 @@ export async function createHouse(
       if (!a) clearKeys();
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!a) return;
-      // Nothing changed while it was hidden: the finished picture once more, nothing is worked out again.
-      if (!asked && !anchorsDirty && !tourRun && light.still?.redraw()) return;
+      // Nothing changed while it was hidden: the finished picture once more, nothing is worked out again. The lamp buttons may be new: they hear where they go.
+      if (!asked && !anchorsDirty && !tourRun && light.still?.redraw()) { emit('anchors', computeAnchors()); return; }
       // Shadows too: a context restored while hidden comes back with empty shadow maps.
       renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender();
     },

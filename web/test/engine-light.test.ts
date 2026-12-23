@@ -15,6 +15,7 @@ import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
 import { paintedSky, SkyView } from '../src/engine/light/sky';
+import { nudged } from '../src/engine/light/still';
 import { Warmer } from '../src/engine/light/warm';
 import type { ResolvedSky } from '../src/engine/sun';
 import { kelvinToRgb, xyToRgb } from '../src/lib/color';
@@ -372,5 +373,16 @@ describe('joining the light (docs/LIVE-SUN.md "Joining the light")', () => {
     requestRender();
     expect(a.requestRender).toHaveBeenCalledTimes(1);
     leaveA();
+  });
+});
+
+describe('the still view beside an open panel', () => {
+  it('keeps the home moved aside and as small as it was, however many points its picture has', () => {
+    expect(nudged(null, 200, 100, 0.25, -0.25)).toEqual([200, 100, 0.25, -0.25, 200, 100]);
+    const c = new THREE.PerspectiveCamera(40, 2, 0.1, 100), p = new THREE.Vector3(1, 0.5, -10), at = () => p.clone().project(c).toArray();
+    c.setViewOffset(1000, 500, 120, -30, 1250, 625); // aside, at 0.8 of its size
+    const was = at();
+    c.setViewOffset(...nudged(c.view!, 2000, 1000, 0, 0));
+    at().forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 5));
   });
 });

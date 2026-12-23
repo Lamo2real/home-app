@@ -60,6 +60,16 @@ type Lamp = {
 const FRAME_MS = 7;
 /** The working pictures are given back this long after the still view is done (the finished one stays). */
 const REST_MS = 10_000;
+type Frame = { fullWidth: number; fullHeight: number; offsetX: number; offsetY: number; width: number; height: number };
+/**
+ * The camera's window for a picture of `w` x `h` points, moved by a part of a point: moved aside and made smaller as it
+ * was (`f`: Home beside an open panel), or the whole picture. For setViewOffset.
+ */
+export function nudged(f: Frame | null, w: number, h: number, dx: number, dy: number): [number, number, number, number, number, number] {
+  const kx = f ? w / f.width : 1, ky = f ? h / f.height : 1;
+  return [f ? f.fullWidth * kx : w, f ? f.fullHeight * ky : h, (f?.offsetX ?? 0) * kx + dx, (f?.offsetY ?? 0) * ky + dy, w, h];
+}
+
 /** Bigger than this and the working pictures would take too much memory: no still view, pixels. */
 const MAX_PIXELS = 9_500_000;
 
@@ -102,7 +112,7 @@ export class StillView {
   private rest = 0;
   private readonly size = new THREE.Vector2();
   /** Where the picture is framed off the middle, as a share of the canvas (Home's room view beside its card). */
-  private off: [number, number] = [0, 0];
+  private frame: Frame | null = null;
 
   constructor(private readonly h: StillHost, public total: number, private readonly tooSlow: () => void) {
     this.add = new THREE.ShaderMaterial({
@@ -336,7 +346,7 @@ export class StillView {
     const set = <T extends object, K extends keyof T>(o: T, k: K, v: T[K]) => { const was = o[k]; o[k] = v; undo.push(() => { o[k] = was; }); };
     // A picture that is framed off the middle (Home's room view, beside its card) stays framed so.
     const frame = camera.view?.enabled ? { ...camera.view } : null;
-    this.off = frame ? [frame.offsetX / frame.fullWidth, frame.offsetY / frame.fullHeight] : [0, 0];
+    this.frame = frame;
     const s = sun.shadow, c = s.camera;
     const keep = { color: sun.color.clone(), intensity: sun.intensity, pos: sun.position.clone(), target: sun.target.position.clone(), radius: s.radius, bias: s.bias, normalBias: s.normalBias, box: [c.left, c.right, c.top, c.bottom, c.near, c.far] as const };
     const mode = lt.ltMode.value.slice(), shade = lt.ltShade.value.slice(), lampRoom = lt.ltLampRoom.value.slice();
@@ -416,7 +426,7 @@ export class StillView {
   private one(i: number) {
     const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
     const { x: w, y: h } = this.size;
-    camera.setViewOffset(w, h, this.off[0] * w + r2(i, 0) - 0.5, this.off[1] * h + r2(i, 1) - 0.5, w, h);
+    camera.setViewOffset(...nudged(this.frame, w, h, r2(i, 0) - 0.5, r2(i, 1) - 0.5));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
     const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
     const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);

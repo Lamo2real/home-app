@@ -217,6 +217,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     expect(outside.visible).toBe(true);
     expect(cutOf().at).toBe(CUT_FLOOR);
     expect(h.groundGrid.shown).toBe(false);
+    expect(scene.getObjectByName('slab')!.layers.mask).toBe(0); // the house's own floor carries it
     built = false; // a slow graphics card
     h.showBuilding();
     for (let i = 0; i < 5; i++) frame();

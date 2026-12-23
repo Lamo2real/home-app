@@ -67,12 +67,10 @@ test('the sample home stands in a made-up street: round the building and outside
   await expect.poll(async () => (await street(page)).shown).toBe(false);
 });
 
-test('you see the street out of your windows while you walk; it is not made before', async ({ page }, info) => {
+test('the street stands round the open home, and you see it out of your windows while you walk', async ({ page }, info) => {
   await withStreet(page, 'home');
   await page.goto('/?demo=1');
-  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await settled(page, 600, 60_000);
-  expect(await street(page)).toMatchObject({ able: true, on: false, making: false });
+  await stands(page);
   await page.evaluate(() => { const h = window.__lumen!.house!; h.setWalkCamera('first'); h.walk('living'); });
   await stands(page);
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.6, -3], 0, -0.15));

@@ -9,8 +9,7 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
 ## In the app
 
 - **Where it shows:** wherever the building shows (docs/BUILDING.md), in the flight between the building and the home,
-  and while you walk inside. Never in the tour's navy blueprint look (docs/TOUR.md), and not while you only look down
-  into the home.
+  round the open home, and while you walk inside. Never in the tour's navy blueprint look (docs/TOUR.md).
 - **When it comes:** nothing is loaded, asked for or built before the first time it would show. Then it is made a
   piece at a time, so the page never stands still, and appears when it is ready. Nothing waits for it.
 - **What it replaces:** the building's own ground (the plate, the photo, the soft shadows) and the home's disc are
