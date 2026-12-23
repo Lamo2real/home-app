@@ -26,11 +26,11 @@ export function useHomeMakesRoom(
       if (!on || (lamp === null && !room)) return STAY;
       const w = box.clientWidth, hh = box.clientHeight, stage = box.parentElement;
       // Where they will stand, not where they are on their way in: offsets leave a sliding panel's movement out.
-      const at = (sel: string) => { const e = stage?.querySelector<HTMLElement>(sel); return e?.offsetHeight ? { l: e.offsetLeft, t: e.offsetTop, b: e.offsetTop + e.offsetHeight } : null; };
-      const panel = at('.inspector');
+      const place = (sel: string) => { const e = stage?.querySelector<HTMLElement>(sel); return e?.offsetHeight ? { l: e.offsetLeft, t: e.offsetTop, b: e.offsetTop + e.offsetHeight } : null; };
+      const panel = place('.inspector');
       if (!panel || !w || !hh) return STAY;
       const phone = matchesNow(PHONE_QUERY);
-      const bar = at('.topbar'), shelf = phone ? null : at('.scenebar-wrap');
+      const bar = place('.topbar'), shelf = phone ? null : place('.scenebar-wrap');
       const top = bar ? bar.b + 8 : 16;
       const free: Rect = phone
         ? { l: 8, t: top, r: w - 8, b: panel.t - 8 }

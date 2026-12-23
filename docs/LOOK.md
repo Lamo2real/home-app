@@ -41,7 +41,7 @@ All in `light.css`. There are two sets, day and night, and they are never mixed.
 | `--rim` | `#7a7166` → `#7a6453` | `#8a847c` | the edge of everything cut out |
 | `--ink`, `--ink-2`, `--ink-3` | dark browns | creams | words, from most to least important |
 | `--enamel` | `#1f4fa8` → `#234c9c` | `#2a58b4` | blue enamel: where you are, and what to press next |
-| `--red` | `#a92a1f` | `#b53a2c` | red enamel: takes something away |
+| `--red` | `#a92a1f` | `#b53a2c` | red enamel: the ring round a lamp that did not answer, a code that is gone, north |
 | `--led-ok`, `--led-warn`, `--led-bad` | | | small status lamps, always beside words |
 
 Rules, checked by `web/test/look-contrast.test.ts` (from the stylesheet itself, at every step from midday to sunset and
@@ -65,13 +65,14 @@ load the wall is plain. It is not in the service worker's first download.
 
 - **Plate** (`.plate`): a solid sheet standing a little off the wall. A plate never lies on a plate: inside one, a groove
   divides (`box-shadow: var(--sh-row)`), and a cut-out (`--slot` with `--cut` and `--cut-rim`) holds things.
-- **Key** (`.btn`, `.chip`): goes down 1 px when pressed. `.primary` is blue enamel, `.ghost` is words alone,
-  `.danger` red words, `.danger.primary` red enamel.
+- **Key** (`.btn`, `.chip`): goes down 1 px when pressed and catches a little more light under the pointer
+  (`--mat-lit`). `.primary` is blue enamel, `.ghost` is words alone, `.danger` red words.
 - **Switch** (`.switch`): a porcelain cap in a deep slot. On: the slot is filled with the lamp's own light and the cap
   is on the right. The cap stretches a little under the finger.
 - **Dimmer** (`.slider`): the same cap on a long slot; the light fills it up to the cap. `.plain` (sounds) fills blue.
 - **Number window** (`.value`), **field** (`.input`), **tray** (`.segmented`): cut into the plate.
-- **Opal** (`<Opal>`, `.opal`): a lamp's glass. Off it is grey glass, on it shines.
+- **Opal** (`<Opal>`, `.opal`): a lamp's glass. Off it is grey glass, on it shines. A ring round it (picked, failed, being
+  moved) is `--mark`, a layer of its own, so the lamp's light never puts it out.
 - **Photograph** (`<Photo>`, `.photo`): a picture on a mount, always 3 wide to 2 high.
 - **Room parts** (`ui/parts/room.tsx`): what a room's lamps do in words, its dimmer, one line per lamp.
 
