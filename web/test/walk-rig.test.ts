@@ -1,23 +1,27 @@
 /**
- * A character from a file behind the small door of engine/avatar.ts (docs/WALK.md "The figure"): it comes later than you
- * do, it may not come at all, and its hair may be cut out of a picture. A stand-in plays it here; the figure built from code
- * has its own tests (avatar), and so has walking in the engine (engine-walk).
+ * You from frame to frame (docs/WALK.md "Seen from behind"): the figure walks on when you change eyes, and is gone before the
+ * camera is in its head. And a character from a file behind the small door of engine/avatar.ts ("The figure"): it comes later
+ * than you do, it may not come at all, and its hair may be cut out of a picture. A stand-in plays it here; the figure built
+ * from code has its own tests (avatar), and so has walking in the engine (engine-walk).
  */
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { WalkRig } from '../src/engine/walk-rig';
-import { walkWorld } from '../src/lib/walk';
+import { turnBetween, type Figure } from '../src/lib/third-person';
+import { WALK, walkWorld, type WalkInput } from '../src/lib/walk';
 
 const skin = new THREE.MeshStandardMaterial(), hair = new THREE.MeshStandardMaterial({ alphaTest: 0.34 });
 let file: { came: () => void; failed: (e: Error) => void };
+/** What the figure was asked to look like last. */
+let pose: Figure;
 
 vi.mock('../src/engine/avatar', () => ({
   makeAvatar: () => {
     const object = new THREE.Group();
     object.add(new THREE.Mesh(new THREE.BoxGeometry(), skin), new THREE.Mesh(new THREE.BoxGeometry(), [hair]));
-    return { object, load: () => new Promise<void>((came, failed) => { file = { came, failed }; }), setPose() {}, tick: () => false, dispose() {} };
+    return { object, load: () => new Promise<void>((came, failed) => { file = { came, failed }; }), setPose(p: Figure) { pose = p; }, tick: () => false, dispose() {} };
   },
 }));
 
@@ -30,11 +34,69 @@ function walkIn(prepare?: (o: THREE.Object3D) => Promise<unknown>) {
   expect(rig.arm).toBeGreaterThan(1.5);
   let now = 1000;
   /** One frame: how much of it is drawn, and whether another frame is asked for. */
-  const frame = () => { const more = rig.tick(now += 16, null); return { more, shown: rig.figure!.shown }; };
-  return { rig, changed, frame, frames: (n: number) => Array.from({ length: n }, frame) };
+  const frame = (yaw = -Math.PI / 2, pitch = rig.startPitch) => { const more = rig.tick(now += 16, null, rig.view(yaw, pitch).pos); return { more, shown: rig.figure!.shown }; };
+  return { rig, changed, frame, frames: (n: number) => Array.from({ length: n }, () => frame()) };
+}
+/** The same, the figure there; `go`: a frame of walking, 1/60 s, looking this way. */
+async function walking() {
+  const w = walkIn();
+  file.came();
+  await vi.waitFor(() => expect(w.changed).toHaveBeenCalled());
+  expect(w.frames(20).at(-1)!.shown).toBe(1);
+  const go = (input: WalkInput, yaw = -Math.PI / 2, pitch = w.rig.startPitch) => {
+    w.rig.step({ world, input, yaw, pitch, aspect: 1.25, dt: 1 / 60 });
+    return { ...w.frame(yaw, pitch), body: pose, far: w.rig.view(yaw, pitch).pos.distanceTo(new THREE.Vector3(w.rig.pos[0], WALK.eye, w.rig.pos[1])) };
+  };
+  return { ...w, go };
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+describe('you from frame to frame', () => {
+  it('changing to your own eyes in mid-step, the body you still see walks on: it does not swing round or stand still', async () => {
+    const { rig, go } = await walking();
+    rig.enter(layout, world, [-3.9, 0], -Math.PI / 2, rig.startPitch, 1.25, false);
+    const left: WalkInput = { forward: 0, right: -1 }; // you look east and walk north, past the coffee table
+    for (let i = 0; i < 40; i++) go(left);
+    const before = go(left).body;
+    expect(Math.abs(turnBetween(before.heading, -Math.PI / 2))).toBeGreaterThan(1.4);
+    rig.setCamera('first');
+    let was = before, seen = 0;
+    for (let i = 0; i < 60; i++) {
+      const { shown, body } = go(left);
+      if (!shown) break;
+      seen++;
+      expect(Math.abs(turnBetween(was.heading, body.heading))).toBeLessThan(0.1);
+      expect(body.anim).toBe('walk');
+      expect((body.phase - was.phase + 1) % 1).toBeGreaterThan(0.005);
+      expect((body.phase - was.phase + 1) % 1).toBeLessThan(0.04);
+      was = body;
+    }
+    expect(seen).toBeGreaterThan(4);
+    // Gone, you just stand where you look, and stop the moment you let go.
+    go(left);
+    expect(rig.figure!.heading).toBeCloseTo(-Math.PI / 2, 6);
+    const at = rig.pos;
+    go({ forward: 0, right: 0 });
+    expect(rig.pos).toEqual(at);
+  });
+
+  it('is gone before the camera is in its head: running, turning quickly and walking towards the camera', async () => {
+    const { go } = await walking();
+    let seed = 11, inside = 0, yaw = -Math.PI / 2, pitch = -0.14, turn = 0, input: WalkInput = { forward: 1, right: 0, run: true };
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 60 * 150; i++) {
+      if (i % 20 === 0) turn = rnd() < 0.3 ? (rnd() - 0.5) * 0.7 : 0; // a flick of the mouse over a few frames
+      if (i % 20 < 6) yaw += turn;
+      if (i % 90 === 0) { input = { forward: rnd() < 0.3 ? -1 : 1, right: Math.round(rnd() * 2 - 1), run: rnd() < 0.6 }; pitch = -0.5 + rnd() * 0.9; }
+      const { shown, far } = go(input, yaw, pitch);
+      if (far > 0.2) continue;
+      inside++;
+      expect(shown).toBe(0);
+    }
+    expect(inside).toBeGreaterThan(200);
+  });
+});
 
 describe('a character from a file', () => {
   it('is not there before its file is, and waiting for it costs no frames; then it comes in softly', async () => {

@@ -123,7 +123,8 @@ once the graphics chip is ready to draw it, so it never holds up the camera on i
 - It casts a shadow from the sun, takes shadows and lamp light, and has a soft patch of shade under its feet, so it stands
   on the floor also where there is no sun. It has a little light of its own, dark hair and trousers as well, so you see
   yourself from head to foot also at night with every lamp off.
-- It comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into its head).
+- It comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into its head), and is gone
+  before the camera is 0.2 m from its head, however fast that comes in. When you change eyes it walks on until it is gone.
 - It is not part of what can be tapped or picked, and it is not in Home, the tour or the Plan.
 - **A character from a file** can take its place without touching the rest: `Avatar` in `web/src/engine/avatar.ts` has
   `load`, `setPose`, `tick` and `dispose`. Its feet are at the origin and it faces −z. `web/src/lib/gait.ts` moves it on

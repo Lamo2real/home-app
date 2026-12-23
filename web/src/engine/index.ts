@@ -448,7 +448,7 @@ export async function createHouse(
     windowViews.root.visible = !!walkState && !poseTween;
     windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
-    if (walkRig.tick(now, sun.intensity > 0 ? currentSky.direction : null)) more = true;
+    if (walkRig.tick(now, sun.intensity > 0 ? currentSky.direction : null, camera.position)) more = true;
     if (walkRig.castsNew) renderer.shadowMap.needsUpdate = true;
 
     for (const [id, tw] of tweens) {

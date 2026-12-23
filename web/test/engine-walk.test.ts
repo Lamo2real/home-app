@@ -227,6 +227,23 @@ describe('seen from behind', () => {
     expect(aimed.at(-1)).toBe(LAMP.id);
   });
 
+  it('changed while still gliding in, you do not blink: the figure that is there fades, or comes back from what is left', async () => {
+    const { h } = await house();
+    h.walk('living');
+    await dressed();
+    advance(400);
+    expect(h.walkFigure!.shown).toBe(1);
+    key('KeyV'); key('KeyV', 'keyup');
+    const shown = Array.from({ length: 5 }, () => { frame(); return h.walkFigure!.shown; });
+    expect(shown[0]).toBeGreaterThan(0.8);
+    shown.reduce((was, now) => { expect(was - now).toBeGreaterThan(0.05); expect(was - now).toBeLessThan(0.2); return now; });
+    key('KeyV'); key('KeyV', 'keyup');
+    frame();
+    expect(h.walkFigure!.shown).toBeGreaterThan(shown[4]!);
+    settle();
+    expect(h.walkFigure!.shown).toBe(1);
+  });
+
   it('changed while still gliding in, it lands in the new place', async () => {
     const { h } = await house();
     h.walk('living');

@@ -14,7 +14,7 @@ import {
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
-import { clampPitch, pushOut, step, type WalkInput, type WalkWorld } from '../lib/walk';
+import { clampPitch, pushOut, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
 import { makeAvatar, type Avatar } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
@@ -25,8 +25,9 @@ export type WalkFigure = {
   eye: Vec3; side: number; arm: number; shown: number; still: boolean;
 };
 
-/** The figure comes and goes in this long, s. */
+/** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
 const FADE_S = 0.14;
+const HEAD = { some: 0.3, all: 0.2 } as const;
 /** What you aim at stays under the dot only when it is at least this far from you, m: nearer, the view would swing round for it. */
 const HOLD_FROM = 1.2;
 /** You look a little down when you walk in with your own eyes, radians. */
@@ -95,6 +96,7 @@ export class WalkRig {
 
   /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. */
   enter(layout: HomeLayout, world: WalkWorld, pos: Point, yaw: number, pitch: number, aspect: number, fades = true) {
+    const there = this.on && pos[0] === this.fig.pos[0] && pos[1] === this.fig.pos[1];
     this.on = true;
     this.layout = layout;
     this.home = cameraWorld(layout);
@@ -102,7 +104,8 @@ export class WalkRig {
     this.look = [yaw, pitch];
     this.hold = null;
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
-    this.shown = fades ? 0 : 1;
+    if (!fades) this.shown = 1;
+    else if (!there) this.shown = 0; // changing eyes on the way in, you stand there already
     if (this.eyes === 'third') this.dress();
     this.avatar?.setPose(this.pose());
     this.avatar?.tick(10); // standing, not on its way to it
@@ -136,8 +139,9 @@ export class WalkRig {
     if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, instant);
     else {
       const pos = step(world, was, yaw, input, dt), k = dt > 0 ? 1 / Math.min(dt, 0.1) : 0;
-      // The speed is kept for the moment you step out of your eyes: you walk on.
-      this.fig = { ...standAt(pos, yaw), vel: [(pos[0] - was[0]) * k, (pos[1] - was[1]) * k] };
+      // While you still see yourself your body walks on as it was; the speed is kept for the moment you step out of your eyes again.
+      const body = this.shown ? moveFigure(world, this.fig, input, yaw, dt, instant) : standAt(pos, yaw);
+      this.fig = { ...body, pos, vel: [(pos[0] - was[0]) * k, (pos[1] - was[1]) * k] };
     }
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
     const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant }); };
@@ -170,14 +174,15 @@ export class WalkRig {
     return this.rig.arm > 0 && inBetween(this.rig, this.look[0], this.look[1], [p.x, p.y, p.z]);
   }
 
-  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. True while something still moves. */
-  tick(now: number, sun: THREE.Vector3 | null): boolean {
+  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. True while something still moves. */
+  tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3): boolean {
     this.castsNew = false;
     if (!this.on && !this.shown) { this.castsNew = this.sunny; this.sunny = false; }
     if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0, quick = this.reduced();
     const want = this.on && this.ready && this.rig.seen ? 1 : 0, was = this.shown;
-    this.shown = quick ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S);
+    const near = Math.hypot(from.x - this.fig.pos[0], from.y - WALK.eye, from.z - this.fig.pos[1]);
+    this.shown = Math.min(quick ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S), THREE.MathUtils.clamp((near - HEAD.all) / (HEAD.some - HEAD.all), 0, 1));
     this.root.visible = this.shown > 0;
     let moves = false;
     if (this.root.visible) {
