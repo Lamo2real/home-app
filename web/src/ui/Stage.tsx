@@ -38,6 +38,7 @@ import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
 import { RoomView } from './RoomView';
 import { useHomeMakesRoom } from './look/make-room';
+import { startPhotos } from './look/photos';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
@@ -133,6 +134,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // ----- engine lifecycle -----
   useEffect(() => {
     let house: House | null = null;
+    let stopPhotos: (() => void) | null = null;
     let cancelled = false;
     const host = hostRef.current!;
     createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera() })
@@ -142,6 +144,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         if (h.ui) setHomeHeading(h.ui.heading);
+        if (h.photos) stopPhotos = startPhotos(store, h, quality);
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
         h.on('view', (e) => {
@@ -199,7 +202,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       })
       .catch((e) => { setFailed(e instanceof Error ? e.message : 'WebGL is not available.'); onEngine?.({ house: null, failed: true, quality }); });
     const s0 = () => store.get();
-    return () => { cancelled = true; house?.dispose(); houseRef.current = null; window.__lumen = undefined; onEngine?.({ house: null, failed: false, quality }); };
+    return () => { cancelled = true; stopPhotos?.(); house?.dispose(); houseRef.current = null; window.__lumen = undefined; onEngine?.({ house: null, failed: false, quality }); };
     // The engine is made once, on mount.
   }, []);
 

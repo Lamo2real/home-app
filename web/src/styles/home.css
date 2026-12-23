@@ -120,7 +120,11 @@
   .stage[data-panel] .scenebar-wrap { display: none; }
 }
 /* The shelf stands clear of a panel on a computer. */
-@media (min-width: 768px) { .stage[data-panel] .scenebar-wrap { right: calc(var(--panel-w) + var(--gutter)); } }
+@media (min-width: 768px) {
+  .stage[data-panel] .scenebar-wrap { right: calc(var(--panel-w) + var(--gutter)); }
+  .stage[data-panel] .scene-chip { width: 106px; }
+  .stage[data-panel] .scene-chip .photo { height: 62px; }
+}
 
 /* ---------- notes over the home ---------- */
 .scope-note {
@@ -201,7 +205,8 @@
     max-height: calc(100% - var(--safe-t) - 250px);
   }
   .page .inspector { max-height: calc(100% - var(--safe-t) - 80px); }
-  .room-view { max-height: min(430px, calc(100% - var(--safe-t) - 300px)); }
+  .room-view { max-height: min(434px, calc(100% - var(--safe-t) - 300px)); gap: 10px; }
+  .room-view .light-row { min-height: 51px; }
 }
 
 /* ---------- the opening ---------- */

@@ -2,6 +2,7 @@
  * One device, more than one account (docs/PEOPLE.md "On a shared device"): what this browser keeps about a home is
  * forgotten when somebody else signs in, so nobody sees another person's floor plan picture or backup.
  */
+import { forgetPhotos } from './photo-store';
 import { readItem, writeItem } from './storage';
 
 export const ACCOUNT_KEY = 'lumen.account';
@@ -19,5 +20,6 @@ export function noteAccount(sub: string): boolean {
   PERSONAL.forEach((k) => writeItem(k, null));
   PERSONAL_SESSION.forEach((k) => writeItem(k, null, 'session'));
   try { indexedDB.deleteDatabase(PERSONAL_DB); } catch { /* no IndexedDB: nothing is kept there */ }
+  forgetPhotos();
   return true;
 }

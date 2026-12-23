@@ -1,0 +1,62 @@
+/**
+ * The light of the sky in a photograph (docs/LOOK.md "Photographs"): from bright day to moonlight, from the same sun and
+ * clouds the rest of the interface follows. Steps are coarse on purpose, so a photograph is only made again when the
+ * light has really changed: 5 degrees of sun (about 20 minutes), four steps of cloud, and one step for the whole night.
+ * Pure.
+ */
+import type { P3, RGB3 } from './photo-rays';
+
+export type SkyIn = { altitude: number; dir: P3; direct: number };
+export type PhotoSky = {
+  zenith: RGB3; horizon: RGB3; ground: RGB3;
+  /** A little light from everywhere. */
+  amb: RGB3;
+  sun: RGB3 | null;
+  /** Towards the sun. */
+  dir: P3;
+  /** 0 night .. 1 day. */
+  day: number;
+  /** 0..1: how low and warm the sun is. */
+  low: number;
+};
+
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const NIGHT = { zenith: [0.004, 0.007, 0.016], horizon: [0.02, 0.022, 0.03], ground: [0.02, 0.014, 0.007], amb: [0.03, 0.024, 0.018] } as const;
+const DAY = { zenith: [9, 12, 17], horizon: [15, 17, 19], ground: [4.2, 4, 3.4], amb: [1.2, 1.18, 1.13] } as const;
+/** Below this the whole night is one light, degrees. */
+export const NIGHT_BELOW = -6;
+
+/** The sky in steps: what a photograph's key says, and the light it is taken in. */
+export function skyStep(s: SkyIn): SkyIn & { key: string } {
+  if (s.altitude < NIGHT_BELOW) return { altitude: -20, dir: [0, 1, 0], direct: 0, key: 'night' };
+  const flat = Math.hypot(s.dir[0], s.dir[2]);
+  const up = Math.atan2(s.dir[1], flat) * (180 / Math.PI), way = Math.atan2(s.dir[0], s.dir[2]) * (180 / Math.PI);
+  const alt = Math.round(s.altitude / 5) * 5, u = Math.max(3, Math.round(up / 5) * 5), w = (Math.round(way / 5) * 5 + 360) % 360;
+  const direct = alt > -3 ? Math.round(clamp(s.direct) * 4) / 4 : 0;
+  const a = (u * Math.PI) / 180, b = (w * Math.PI) / 180;
+  return { altitude: alt, dir: [Math.sin(b) * Math.cos(a), Math.sin(a), Math.cos(b) * Math.cos(a)], direct, key: direct ? `${alt}/${u}/${w}/${direct}` : `${alt}/-` };
+}
+
+export function photoSky(s: SkyIn): PhotoSky {
+  const day = smooth(-7, 14, s.altitude), low = (1 - smooth(3, 16, s.altitude)) * day;
+  const mix = (a: RGB3, b: RGB3): RGB3 => [0, 1, 2].map((i) => Math.exp(Math.log(a[i]!) * (1 - day) + Math.log(b[i]!) * day)) as unknown as RGB3;
+  const tint = (c: RGB3, t: RGB3, k: number): RGB3 => [0, 1, 2].map((i) => c[i]! * (1 + (t[i]! - 1) * k)) as unknown as RGB3;
+  const horizon = tint(mix(NIGHT.horizon, DAY.horizon), [1.35, 0.95, 0.62], low * (0.35 + 0.65 * s.direct));
+  // Clouds: the blue goes out of the sky above and it turns as bright as the edge.
+  const zenith = tint(mix(NIGHT.zenith, DAY.zenith), [1.35, 1.12, 0.84], (1 - s.direct) * day);
+  const strong = smooth(-1, 12, s.altitude) * s.direct;
+  return {
+    zenith, horizon, ground: tint(mix(NIGHT.ground, DAY.ground), [1.2, 0.96, 0.72], low * s.direct), amb: mix(NIGHT.amb, DAY.amb),
+    sun: strong > 0.02 ? (tint([62, 57, 48], [0.95, 0.56, 0.24], low).map((v) => v * strong) as unknown as RGB3) : null,
+    dir: s.dir, day, low,
+  };
+}
+
+/** How much the picture is lifted, from its average brightness: a bright scene stays brighter, a night light stays dim. */
+export function exposure(average: number, day: number): number {
+  const a = Math.log(Math.max(1e-4, average));
+  return Math.exp((Math.log(0.46) - 0.62 * a) * (1 - day) + (Math.log(0.4) - a) * day);
+}
+/** What counts as white: lamplight after dark, daylight by day. */
+export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];

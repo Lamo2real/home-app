@@ -33,6 +33,7 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
+import { createStudio, type Studio } from './photo/studio';
 import { uiHooks, type UiHooks } from './photo/ui-hooks';
 
 export type { EngineRef } from './layout-view';
@@ -196,6 +197,8 @@ export type House = {
   readonly tour: TourControl;
   /** For the interface round the home (engine/photo/ui-hooks.ts, docs/LOOK.md). */
   readonly ui: UiHooks;
+  /** Photographs of the home (docs/LOOK.md "Photographs"). */
+  readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
@@ -311,6 +314,7 @@ export async function createHouse(
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, NEAR, 200);
   const ui = uiHooks({
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
+    room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
   });
   const controls = new OrbitControls(camera, canvas);
@@ -2762,6 +2766,7 @@ export async function createHouse(
 
   const house: House = {
     ui,
+    photos: createStudio(renderer, () => model, () => disposed),
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }

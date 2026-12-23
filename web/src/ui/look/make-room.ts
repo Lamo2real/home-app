@@ -24,20 +24,20 @@ export function useHomeMakesRoom(
     if (!h?.ui || !box) return;
     const goal = (): Move => {
       if (!on || (lamp === null && !room)) return STAY;
-      const w = box.clientWidth, hh = box.clientHeight;
-      const f = box.getBoundingClientRect();
-      const panel = box.parentElement?.querySelector('.inspector')?.getBoundingClientRect();
+      const w = box.clientWidth, hh = box.clientHeight, stage = box.parentElement;
+      // Where they will stand, not where they are on their way in: offsets leave a sliding panel's movement out.
+      const at = (sel: string) => { const e = stage?.querySelector<HTMLElement>(sel); return e?.offsetHeight ? { l: e.offsetLeft, t: e.offsetTop, b: e.offsetTop + e.offsetHeight } : null; };
+      const panel = at('.inspector');
       if (!panel || !w || !hh) return STAY;
       const phone = matchesNow(PHONE_QUERY);
-      const bar = box.parentElement?.querySelector('.topbar')?.getBoundingClientRect();
-      const top = bar && bar.height ? bar.bottom - f.top + 8 : 16;
+      const bar = at('.topbar'), shelf = phone ? null : at('.scenebar-wrap');
+      const top = bar ? bar.b + 8 : 16;
       const free: Rect = phone
-        ? { l: 8, t: top, r: w - 8, b: panel.top - f.top - 8 }
-        : { l: 16, t: 0, r: panel.left - f.left - 16, b: hh };
+        ? { l: 8, t: top, r: w - 8, b: panel.t - 8 }
+        : { l: 16, t: room ? top : 0, r: panel.l - 16, b: room && shelf ? shelf.t - 8 : hh };
       if (room) {
-        // The camera frames a room for the whole screen: about nine tenths of its shorter side, in the middle.
-        const s = Math.min(w, hh) * 0.45;
-        return makeRoom({ l: w / 2 - s, r: w / 2 + s, t: hh / 2 - s * 0.8, b: hh / 2 + s * 0.8 }, free, w, hh, 0.72);
+        const shape = h.ui.roomBox(room);
+        return shape ? makeRoom(shape, free, w, hh, 0.5) : STAY;
       }
       if (phone) {
         // A phone is too small to show the whole home beside a sheet: the lamp itself stays in sight.
