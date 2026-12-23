@@ -20,6 +20,8 @@ import {
 import type { Provider } from '../providers/types';
 import { ProviderError } from '../providers/types';
 import { SKY_REFRESH_MS, SUN_STEP_MS } from './live';
+import { PlaceKeeper, type PlacePack, type PlaceState, type PlaceStep } from '../lib/place';
+import type { PlaceParcel } from '../lib/place-file';
 import { playSound } from '../lib/sound';
 import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
@@ -72,6 +74,12 @@ export type AppState = {
    * screen with a quiet note, and polling slows down until Hue answers again.
    */
   hueBusy: boolean;
+  /**
+   * What the real building and the street around the home look like (docs/PLACE.md), or null: not loaded yet, or none
+   * was added. It comes after the home shows and may never come; `placeStatus` says where that stands.
+   */
+  place: PlacePack | null;
+  placeStatus: PlaceState['placeStatus'];
 };
 
 const CONFIRM_TIMEOUT = 4000;
@@ -467,9 +475,11 @@ export class Store {
   /** Hue busy before the first load: the automatic retry, and the gap before the next one. */
   private busyRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private busyRetryMs = 0;
+  private places: PlaceKeeper;
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     const chosen = readSkyPref();
+    this.places = new PlaceKeeper(provider, () => (this.state.status === 'signed_out' ? null : this.state.me?.user.sub ?? null), (s) => this.set(s));
     this.state = {
       status: opts.status ?? 'booting',
       mode: provider.kind,
@@ -495,8 +505,10 @@ export class Store {
       northConfirmed: false,
       setup: NO_SETUP,
       hueBusy: false,
+      ...this.places.start,
     };
     this.history = new History(this.state.layout);
+    if (this.state.status === 'signed_out') void this.places.forget();
   }
 
   get = () => this.state;
@@ -507,6 +519,7 @@ export class Store {
     // A new problem shown to the owner (the toast) is an error: one sound per new message.
     const s = this.state;
     if (s.message && s.message !== was.message && (s.status === 'ready' || s.status === 'unlinked')) playSound('error');
+    if (s.status === 'signed_out' && was.status !== 'signed_out') void this.places.forget();
     this.listeners.forEach((l) => l());
     this.syncLive();
   }
@@ -584,6 +597,7 @@ export class Store {
       this.busyRetryMs = 0;
       this.set({ status: 'ready', message: null });
       this.schedule();
+      void this.loadPlace();
     } catch (e) {
       this.fail(e);
     }
@@ -1018,6 +1032,23 @@ export class Store {
     writeFlag(this.northKey(), on);
     this.set({ northConfirmed: on });
   }
+
+  // ---------- the place pack (docs/PLACE.md) ----------
+
+  /** Asks for the home's place pack: when the home shows, and again when its card in Settings opens. Never throws. */
+  loadPlace() { return this.places.load(); }
+
+  /** Sends a new place pack (lib/place-file reads it) in place of the one before. Throws when that did not work. */
+  addPlace(parcel: PlaceParcel, onStep: (s: PlaceStep) => void, signal: AbortSignal) { return this.places.add(parcel, onStep, signal); }
+
+  /** Deletes the place pack everywhere. Throws when that did not work. */
+  removePlace() { return this.places.remove(); }
+
+  /** A picture `place.files` names, as a `blob:` link that works until `place` changes. Null when it can't be had now. */
+  placePicture(name: string) { return this.places.picture(name); }
+
+  /** Before a sign-out: nothing of the place stays on this device. */
+  forgetPlace() { return this.places.forget(); }
 
   // ---------- live sky ----------
 

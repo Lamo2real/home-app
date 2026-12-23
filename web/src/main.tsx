@@ -104,7 +104,7 @@ function Gate({ auth }: { auth: Auth | null }) {
   const store = useAppStore();
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
-  const signOut = auth ? () => void auth.signOut() : undefined;
+  const signOut = auth ? () => void store.forgetPlace().then(() => auth.signOut()) : undefined;
   const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {

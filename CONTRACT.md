@@ -946,3 +946,35 @@ Rules (what v1.10, v1.12 and v1.15 say about walking stays, with these changes):
   dot stays there while the camera moves.
 - The windows of the room the camera is in show their views too (`setWindowViews`).
 - The figure is never in a pick, and is drawn only while walking with `'third'`. Still 0 frames when nothing moves.
+
+## v1.22 (2026-12-23) — the place pack
+
+Spec: `docs/PLACE.md`. What the real building and street around a home look like, as private data the app gets at run
+time: one JSON and its pictures, kept per home. Types: `PlaceSpec`, `PlaceData`, `PlaceFile`, `Place`, `PlaceResponse`,
+`PlaceUploads` and `PLACE_LIMITS` in `shared/contract.ts`; the Python mirror is `Place…` in `models.py` and `PLACE_…`
+in `importer/limits.py`. Nothing else in the app needs a pack: without one everything looks as before.
+
+```ts
+type PlaceData = { v: 1; house?: PlaceSpec; street?: PlaceSpec; files: string[] };  // the JSON; at least one of the two
+```
+
+`house` and `street` are opaque to the API and the store. Their size, depth, texts and numbers are checked; what they
+mean is checked by what draws them. `files` names the pack's pictures, and a spec points at a picture by that name.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| GET | `/api/place` | | `PlaceResponse`: `{ place: Place \| null, expiresAt }`, with 15-minute links to the JSON and each picture |
+| POST | `/api/place/uploads` | `{ dataBytes, files: { name, bytes }[] }` | 201 `PlaceUploads`: an `id`, and one presigned PUT for the JSON (`application/json`) and for each picture (its own type), good for 30 minutes |
+| PUT | `/api/place` | `{ id }` | `PlaceResponse`: the files sent under `id` are checked and become the home's one pack, in place of the old one. Asking again with the same `id` gives the same answer |
+| DELETE | `/api/place` | | `{ deleted }`: how many files went |
+
+Errors: 400 `place_data` (the JSON), `place_picture` (its name is in the message), `place_too_big`; 404 `no_place_upload`
+(an unknown or day-old `id`); 409 `place_not_sent` (a file is missing or has another size), `place_busy` (another device
+changed the pack meanwhile: ask again); 429 `place_daily_limit`; 500 `place_not_removed` (ask again); 403 `not_owner`.
+
+Rules:
+
+- **Only the home's owner**, reading included: `household` people, who share the first home, get 403 `not_owner` on all
+  four routes. Everybody else owns their own home, and only that one.
+- A pack changes as a whole. Its `id` changes with it, and a file's content never changes under one `id`.
+- Deleting a person deletes their pack.
