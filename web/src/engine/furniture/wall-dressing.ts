@@ -254,8 +254,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       // An oak shelf on two brackets, with what stands by a bath; under it a rail with a towel over it.
       const { x, y, w } = i, deep = 0.13, z = (d: number) => i.s * (t / 2 + 0.01 + d);
       on(k, M.trim, t, i.s, w, 0.022, deep, x, y, 0.01, 0.004, OAK);
-      for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.075, 0.1, x + q * (w / 2 - 0.07), y - 0.075, 0.01, 0.003, TRIM.black);
-      k.bar(M.trim, [x - w / 2 + 0.07, y - 0.06, z(0.085)], [x + w / 2 - 0.07, y - 0.06, z(0.085)], 0.007, 10, TRIM.black);
+      for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.026, 0.1, x + q * (w / 2 - 0.07), y - 0.026, 0.01, 0.003, TRIM.black);
+      k.bar(M.trim, [x - w / 2 + 0.07, y - 0.045, z(0.085)], [x + w / 2 - 0.07, y - 0.045, z(0.085)], 0.007, 10, TRIM.black);
       const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
       const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.68], [r * 0.8, h * 0.75], [r * 0.34, h * 0.79], [r * 0.34, h * 0.86], [r * 0.5, h * 0.87], [r * 0.5, h], [0.001, h]];
       put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
@@ -263,8 +263,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
       // Two rolled hand towels.
       for (const [dx, dy, c] of [[0.24, 0.036, '#dcd5c6'], [0.375, 0.036, '#8a9c98'], [0.307, 0.095, '#e8e3d9']] as const) k.add(M.small, new THREE.CylinderGeometry(0.036, 0.036, 0.11, 20).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
-      for (const q of [-1, 1]) k.add(M.small, roundBox(0.3, 0.46 - (q > 0 ? 0 : 0.06), 0.012, 0.005, 2).translate(x + 0.02, y - 0.06 - 0.22 + (q > 0 ? 0 : 0.03), z(0.085 + q * 0.012)), '#b9836a');
-      k.add(M.small, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14).rotateZ(Math.PI / 2).translate(x + 0.02, y - 0.058, z(0.085)), '#b9836a');
+      for (const q of [-1, 1]) k.add(M.small, roundBox(0.3, 0.46 - (q > 0 ? 0 : 0.06), 0.012, 0.005, 2).translate(x + 0.02, y - 0.045 - 0.22 + (q > 0 ? 0 : 0.03), z(0.085 + q * 0.012)), '#b9836a');
+      k.add(M.small, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14).rotateZ(Math.PI / 2).translate(x + 0.02, y - 0.043, z(0.085)), '#b9836a');
       return;
     }
     case 'coats': {

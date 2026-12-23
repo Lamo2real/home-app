@@ -275,15 +275,18 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
       const at = x + (i - (n - 1) / 2) * (w + gap);
       put(wall.f, { k: 'art', s: wall.c.s, x: cm(at), y: 1.52, w, h, n: (room.id.length * 7 + room.id.charCodeAt(0) + i) % 6 }, { x0: at - w / 2, x1: at + w / 2, y0: 1, y1: 2 });
     }
-    // A big room has more walls than one: a smaller picture on up to two other stretches, away from the first and each other.
-    if (!SITTING.has(room.archetype)) continue;
-    const hung = [place(wall.f, x)];
+    // A big room has more walls than one: smaller pictures on up to two other stretches, over what stands there, away from
+    // the first and each other. Two side by side where the stretch is long.
+    const floor = Math.abs(room.polygon.reduce((sum, p, i) => { const q = room.polygon[(i + 1) % room.polygon.length]!; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    if (!SITTING.has(room.archetype) || floor < 22) continue;
+    const hung = [place(wall.f, x)], first = (room.id.length * 7 + room.id.charCodeAt(0) + n) % 6;
+    let more = 0;
     for (let i = 0; i < 2; i++) {
-      const more = best(1.2, 1.9, 0.3, 0.62, (f, at) => { const p = place(f, at); return 4 * Math.max(0, 2 - Math.min(...hung.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])))); });
-      if (!more || more.score < 0.5) break;
-      const at = (more.span[0] + more.span[1]) / 2, wide = more.span[1] - more.span[0] > 1.1 ? 0.6 : 0.42, tall = wide > 0.5 ? 0.8 : 0.56;
-      hung.push(place(more.f, at));
-      put(more.f, { k: 'art', s: more.c.s, x: cm(at), y: 1.55, w: wide, h: tall, n: (room.id.length * 7 + room.id.charCodeAt(0) + 3 + i * 2) % 6 }, { x0: at - wide / 2, x1: at + wide / 2, y0: 1, y1: 2 });
+      const spot = best(1.56, 2.1, 0.3, 0.62, (f, at) => { const p = place(f, at); return 4 * Math.max(0, 1.5 - Math.min(...hung.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])))); });
+      if (!spot || spot.score < 0.5) break;
+      const mid = (spot.span[0] + spot.span[1]) / 2, two = spot.span[1] - spot.span[0] > 1.15;
+      hung.push(place(spot.f, mid));
+      for (const at of two ? [mid - 0.27, mid + 0.27] : [mid]) put(spot.f, { k: 'art', s: spot.c.s, x: cm(at), y: 1.83, w: 0.4, h: 0.5, n: (first + more++) % 6 }, { x0: at - 0.2, x1: at + 0.2, y0: 1.5, y1: 2.15 });
     }
   }
   return out;

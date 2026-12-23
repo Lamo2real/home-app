@@ -606,8 +606,16 @@ function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
   // It lies on the back only: from where that ends in front it would have to follow the seat.
   while (line.length && line[line.length - 1]![1] < crest - 0.3) line.pop();
   if (!back || line.length < 4 || crest < 0.5) return;
-  const path: [number, number][] = [...[0.42, 0.3, 0.18, 0.08].map((q): [number, number] => [back[0] - 0.016, back[1] - q]), ...line.map(([z, y]): [number, number] => [z, y + 0.012])];
-  const cols = 28, pos: number[] = [], uv: number[] = [], index: number[] = [];
+  /** Where the sofa's back is at a height, felt from behind. */
+  const behind = (y: number) => {
+    let z = back[0];
+    for (const x of [at - wide / 2, at, at + wide / 2]) { ray.set(new THREE.Vector3(x, y, -d), new THREE.Vector3(0, 0, 1)); z = Math.min(z, ray.intersectObject(own, true)[0]?.point.z ?? z); }
+    return z - 0.014;
+  };
+  const path: [number, number][] = [...[0.5, 0.36, 0.22, 0.09].map((q): [number, number] => [behind(back[1] - q), back[1] - q]), ...line.map(([z, y]): [number, number] => [z, y + 0.012])];
+  const cols = 28, pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
+  // The same wool as the cushions', in a quiet grey-brown, paler at its end: lighter and darker on its corners.
+  const wool = new THREE.Color('#b27e5c'), [brown, pale] = ['#7a7262', '#b9b09d'].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color];
   let run = 0;
   path.forEach(([z, y], j) => {
     if (j) run += Math.hypot(z - path[j - 1]![0], y - path[j - 1]![1]);
@@ -615,7 +623,9 @@ function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
     for (let i = 0; i <= cols; i++) {
       const u = i / cols, fold = Math.sin(u * 19 + 0.6) * 0.5 + Math.sin(u * 8.3 + 2) * 0.5, x = at + (u - 0.5) * wide * (1 - 0.06 * hang) + 0.012 * Math.sin(j * 0.7);
       const lift = 0.004 + 0.005 * (1 + fold);
-      pos.push(x, y + (j > 3 ? lift : 0) + (j ? 0 : 0.012 * Math.sin(u * 6)), z - (0.004 + 0.013 * hang * (1 + fold)));
+      pos.push(x, y + (j > 3 ? lift : 0) + (j ? 0 : 0.012 * Math.sin(u * 6)), z - (0.004 + 0.017 * hang * (1 + fold)));
+      const c = j ? brown : pale;
+      col.push(c.r / wool.r, c.g / wool.g, c.b / wool.b);
       uv.push(u * wide, run);
     }
   });
@@ -623,6 +633,7 @@ function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   dress.kit.add(M.fabricWarm, bothSides(inMetres(g)));

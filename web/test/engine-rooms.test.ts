@@ -289,7 +289,8 @@ describe('one shader for nearly everything (docs/MATERIALS.md "One shader")', ()
       shaders.set(`${slots} side ${mat.side}${mat.alphaTest ? ' cut out' : ''}`, m.name || String(m.parent?.name));
       for (const a of ['position', 'normal', 'uv', 'color']) expect(m.geometry.getAttribute(a)?.array, `${a} of ${m.parent?.name}`).toBeInstanceOf(Float32Array);
     });
-    expect([...shaders.keys()]).toEqual(['11111010 side 0']);
+    // A lamp's shade is the one other: seen from inside too, and it glows through its weave.
+    expect([...shaders.keys()].sort()).toEqual(['11111010 side 0', '11111110 side 2']);
     v.dispose();
   });
 

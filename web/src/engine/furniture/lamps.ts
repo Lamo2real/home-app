@@ -114,11 +114,11 @@ function shadeGlow(): THREE.DataTexture {
 function shadeMaterial(s: Shade) {
   const glass = GLASS.has(s.style);
   use(M.linen);
-  return new THREE.MeshStandardMaterial({
+  return whole(new THREE.MeshStandardMaterial({
     color: s.color, roughness: glass ? 0.38 : 0.95, metalness: 0, side: THREE.DoubleSide,
     normalMap: M.linen.normalMap, normalScale: RELIEF(glass ? 0 : 0.8),
     emissive: new THREE.Color('#000000'), emissiveIntensity: 0, emissiveMap: shadeGlow(),
-  });
+  }));
 }
 
 /** The shade itself, with a hem round both openings of a cloth one. */

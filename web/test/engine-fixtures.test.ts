@@ -275,7 +275,8 @@ describe('engine fixtures: shades', () => {
     for (const kind of ['pendant', 'wall', 'floor_lamp', 'table_lamp'] as FixtureKind[]) {
       const def = buildFixture(lamp(kind), false);
       expect(def.shades, kind).toHaveLength(1);
-      expect(def.shades[0]!.transparent).toBe(true);
+      // Solid: neither the bulb nor the shade's far side shows through it.
+      expect(def.shades[0]!.transparent).toBe(false);
       expect(buildFixture(lamp(kind, { shade: null }), false).shades).toHaveLength(0);
     }
     const v = buildFixture(lamp('pendant', { shade: { style: 'cone', color: '#336699', diameter: 0.5, height: 0.3 } }), false);
