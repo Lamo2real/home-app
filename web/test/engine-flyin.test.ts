@@ -114,8 +114,8 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     const h = await house(layout, 'building');
     expect(h.view).toBe('building');
     await wait(20);
-    // One corner draw with the home shown (the prewarm), then the building again at once.
-    expect(compiles.length).toBe(1);
+    // Two corner draws with the home shown (the prewarm: the house solid, then see-through), then the building again at once.
+    expect(compiles.length).toBe(2);
     const prewarm = compiles[0] as THREE.Scene;
     expect(prewarm.getObjectByName('building')).toBeTruthy();
     // The corner showed the opened house, and so did its shadow: the whole house's is drawn again with it.
@@ -124,7 +124,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.setTimeOfDay('afternoon');
     settle();
     await wait(400);
-    expect(compiles.length).toBe(2);
+    expect(compiles.length).toBe(4);
     settle();
     expect(h.frames - frames).toBeLessThan(4);
     h.dispose();

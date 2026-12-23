@@ -889,14 +889,14 @@ export async function createHouse(
     const port = renderer.getViewport?.(new THREE.Vector4());
     try {
       world.visible = ground.visible = true;
-      building.setFade(0.5);
       scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
       renderer.setScissorTest(true);
       renderer.setViewport?.(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
       renderer.setScissor(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
       uploadTextures();
       renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, camera);
+      // As the flight will: the house solid, then, late in it, see-through. The graphics card builds code for each.
+      for (const s of [0.5, 0.08]) { building.setFade(s); renderer.render(scene, camera); }
     } catch (e) {
       console.warn('Lumen: could not prepare the fly-in', e);
     } finally {
