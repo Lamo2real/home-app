@@ -374,7 +374,7 @@ class BuiltFigure implements Avatar {
   }
 }
 
-/** The figure you walk with. A character from a file goes here (its load() then fetches it, its phase drives the clip). */
+/** The figure you walk with. A character from a file goes here: its load() fetches it, and lib/gait.ts moves it on its own legs. */
 export const makeAvatar = (): Avatar => new BuiltFigure();
 
 /** How high its eyes are over the floor, m: tests hold it to WALK.eye. */

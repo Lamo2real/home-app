@@ -1,6 +1,6 @@
 /** How the figure moves its body: feet that stay where they are put, hips, arms (docs/WALK.md "The figure"). */
 import { describe, expect, it } from 'vitest';
-import { bodyPose, hipJoint, LEG, STAND, type Blend, type BodyPose } from '../src/lib/gait';
+import { bodyPose, hipJoint, hipsUp, LEG, STAND, type Blend, type BodyPose, type Legs } from '../src/lib/gait';
 import { strideLength } from '../src/lib/third-person';
 
 const STANDING: Blend = { go: 0, run: 0, turn: 0 };
@@ -9,22 +9,27 @@ const RUNNING: Blend = { go: 1, run: 1, turn: 0 };
 const TURNING: Blend = { go: 0, run: 0, turn: 1 };
 
 /** Where the joints of a leg end up, from its angles: as the figure's own bones do it. */
-function legPoints(b: BodyPose, i: 0 | 1) {
-  const h = hipJoint(b.hips, i), l = b.legs[i];
+function legPoints(b: BodyPose, i: 0 | 1, L: Legs = LEG) {
+  const h = hipJoint(b.hips, i, L), l = b.legs[i];
   const shin = l.swing - l.knee, pitch = shin + l.foot;
-  const down = LEG.thigh * Math.cos(l.swing) + LEG.shin * Math.cos(shin);
+  const down = L.thigh * Math.cos(l.swing) + L.shin * Math.cos(shin);
   const ankle = {
-    fwd: h.fwd + LEG.thigh * Math.sin(l.swing) + LEG.shin * Math.sin(shin),
+    fwd: h.fwd + L.thigh * Math.sin(l.swing) + L.shin * Math.sin(shin),
     up: h.up - down * Math.cos(l.out), x: h.x + down * Math.sin(l.out),
   };
   /** A point of the sole, `ahead` of the ankle. */
   const sole = (ahead: number) => ({
-    fwd: ankle.fwd + ahead * Math.cos(pitch) + LEG.ankle * Math.sin(pitch),
-    up: ankle.up + ahead * Math.sin(pitch) - LEG.ankle * Math.cos(pitch),
+    fwd: ankle.fwd + ahead * Math.cos(pitch) + L.ankle * Math.sin(pitch),
+    up: ankle.up + ahead * Math.sin(pitch) - L.ankle * Math.cos(pitch),
   });
-  const ball = sole(LEG.ball);
-  return { ankle, pitch, heel: sole(LEG.heel), ball, toe: { up: ball.up + (LEG.toe - LEG.ball) * Math.sin(pitch + l.toes) } };
+  const ball = sole(L.ball);
+  return { ankle, pitch, heel: sole(L.heel), ball, toe: { up: ball.up + (L.toe - L.ball) * Math.sin(pitch + l.toes) } };
 }
+/** The code-built figure, and a character from a file: shorter thighs than shins, a higher ankle, a longer shoe. */
+const BODIES: { who: string; L: Legs }[] = [
+  { who: 'built', L: LEG },
+  { who: 'from a file', L: { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.06, ball: 0.141, toe: 0.2, hip: 0.085 } },
+];
 /** Every number of a pose in a row. */
 const flat = (b: BodyPose) => [
   b.hips.x, b.hips.up, b.hips.yaw, b.hips.roll, b.lean, b.twist,
@@ -37,16 +42,16 @@ const PACES = [
 ];
 
 describe('the feet', () => {
-  it('a foot on the floor stays where it is: it never slides more than 1.5 cm', () => {
+  it.each(BODIES)('a foot on the floor stays where it is: it never slides more than 1.5 cm ($who)', ({ L }) => {
     for (const { name, speed, b, down } of PACES) {
       const stride = strideLength(speed);
       for (const i of [0, 1] as const) {
         const at: number[] = [];
         for (let s = 0; s <= 1.0001; s += 0.02) {
           const phase = (s * down + (i ? 0.5 : 0)) % 1;
-          const f = legPoints(bodyPose(phase, speed, 0, b), i);
+          const f = legPoints(bodyPose(phase, speed, 0, b, L), i, L);
           // What touches the floor: the heel first, then all of it, then the ball. The body has come this far meanwhile.
-          const touch = s < 0.16 ? f.heel.fwd - LEG.heel : f.ball.fwd - LEG.ball;
+          const touch = s < 0.16 ? f.heel.fwd - L.heel : f.ball.fwd - L.ball;
           at.push(touch + s * down * stride);
           expect(Math.abs(Math.min(f.heel.up, f.ball.up)), `${name}, foot ${i} at ${s.toFixed(2)}`).toBeLessThan(0.015);
         }
@@ -55,12 +60,12 @@ describe('the feet', () => {
     }
   });
 
-  it('no foot goes through the floor, and in the air it is lifted', () => {
+  it.each(BODIES)('no foot goes through the floor, and in the air it is lifted ($who)', ({ L }) => {
     for (const { name, speed, b, down } of [...PACES, { name: 'turning', speed: 0, b: TURNING, down: 0.6 }]) {
       for (const i of [0, 1] as const) {
         let most = 0;
         for (let p = 0; p < 1; p += 0.01) {
-          const f = legPoints(bodyPose((p + (i ? 0.5 : 0)) % 1, speed, 2, b), i);
+          const f = legPoints(bodyPose((p + (i ? 0.5 : 0)) % 1, speed, 2, b, L), i, L);
           for (const [part, q] of Object.entries({ heel: f.heel, ball: f.ball, toe: f.toe })) {
             expect(q.up, `${name}: the ${part} of foot ${i} at ${p.toFixed(2)}`).toBeGreaterThan(-0.02);
           }
@@ -86,17 +91,18 @@ describe('the feet', () => {
     expect(air(2.8, RUNNING)).toBeGreaterThan(6);
   });
 
-  it('standing: both flat on the floor, a little apart, and the legs almost straight', () => {
-    const b = bodyPose(0.3, 0, 0, STANDING);
-    const [l, r] = [legPoints(b, 0), legPoints(b, 1)];
+  it.each(BODIES)('standing: both flat on the floor, a little apart, and the legs almost straight ($who)', ({ L }) => {
+    const b = bodyPose(0.3, 0, 0, STANDING, L);
+    const [l, r] = [legPoints(b, 0, L), legPoints(b, 1, L)];
     for (const f of [l, r]) {
-      expect(f.ankle.up).toBeCloseTo(LEG.ankle, 3);
+      expect(f.ankle.up).toBeCloseTo(L.ankle, 3);
       expect(f.pitch).toBeCloseTo(0, 6);
     }
+    expect(b.hips.up).toBeCloseTo(hipsUp(L), 9);
     expect(r.ankle.x - l.ankle.x).toBeGreaterThan(0.15);
     for (const leg of b.legs) { expect(leg.knee).toBeGreaterThan(0.05); expect(leg.knee).toBeLessThan(0.35); }
     // It is the same wherever the stride stopped: the figure stands still, not in the middle of a step.
-    flat(bodyPose(0.8, 0, 0, STANDING)).forEach((v, k) => expect(v).toBeCloseTo(flat(b)[k]!, 9));
+    flat(bodyPose(0.8, 0, 0, STANDING, L)).forEach((v, k) => expect(v).toBeCloseTo(flat(b)[k]!, 9));
   });
 });
 

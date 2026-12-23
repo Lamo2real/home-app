@@ -120,9 +120,11 @@ A grown-up of 1.75 m, hair included, in a jumper, trousers and socks, built from
 - It comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into its head).
 - It is not part of what can be tapped or picked, and it is not in Home, the tour or the Plan.
 - **A character from a file** can take its place without touching the rest: `Avatar` in `web/src/engine/avatar.ts` has
-  `load`, `setPose`, `tick` and `dispose`. Its feet are at the origin and it faces −z. `Figure.phase` (0: the left heel
-  lands, 0.5: the right one) is where its walking clip has to be. If its file does not load you still walk, without a
-  figure.
+  `load`, `setPose`, `tick` and `dispose`. Its feet are at the origin and it faces −z. `web/src/lib/gait.ts` moves it on
+  its own legs (`Legs`: how long they are), so its feet stay put at every speed; a recorded walk fits only the speed it
+  was made for. One that is played anyway has to be at `Figure.phase` (0: the left heel lands, 0.5: the right one). It
+  isn't there before its file is; if that does not load you still walk, without a figure. Hair cut out of a picture
+  (`alphaTest`) stays a cut-out while the rest comes and goes grain by grain, or it would look grainy for good.
 
 ## Motion
 

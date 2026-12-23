@@ -221,13 +221,16 @@ export class WalkRig {
     return { ...this.fig, look: headLook(this.fig.heading, ...this.look) };
   }
 
-  /** Grain by grain (alphaHash, for a character from a file too), not see-through: half gone, you never see into its head. */
+  /**
+   * Grain by grain (alphaHash, for a character from a file too), not see-through: half gone, you never see into its head.
+   * Hair cut out of a picture (alphaTest) stays a cut-out, gone half-way: its soft edges would be grainy for good.
+   */
   private fade() {
     this.faded = this.shown;
     this.shade.material.opacity = this.shown * SHADE.dark;
     this.avatar?.object.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = true; x.opacity = this.shown; }
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = !x.alphaTest; x.opacity = this.shown; }
     });
   }
 }
