@@ -464,7 +464,7 @@ export class StillView {
   dispose() {
     this.stop();
     this.free();
-    this.add.dispose(); this.show.dispose(); this.quad.dispose();
+    this.add.dispose(); this.show.dispose();
     this.point.dispose(); this.spot.dispose();
     this.point.removeFromParent(); this.spot.removeFromParent(); this.spot.target.removeFromParent();
   }

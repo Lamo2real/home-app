@@ -81,7 +81,8 @@ export class FloorContact {
     renderer.setRenderTarget(was.target);
     renderer.setClearColor(was.color, was.alpha);
     renderer.shadowMap.needsUpdate = was.auto;
-    quad.dispose(); smear.dispose(); low.dispose(); from.dispose(); mid.dispose();
+    // (Not the quad: every such quad in the app draws the same triangle.)
+    smear.dispose(); low.dispose(); from.dispose(); mid.dispose();
   }
 
   dispose() { this.to.dispose(); }

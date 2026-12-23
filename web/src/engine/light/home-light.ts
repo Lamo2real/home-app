@@ -457,8 +457,9 @@ export class HomeLight {
 
   // ---------- the graphics card ----------
 
-  contextLost() { this.still?.lost(); this.sky.lost(); this.warmer.lost(); }
-  contextRestored() { this.caster.clear(); if (!this.aside) this.lightSky(); }
+  // What it held is thrown away while it is gone: afterwards the new one would be asked for things it never had.
+  contextLost() { this.still?.lost(); this.sky.lost(); this.warmer.lost(); this.caster.clear(); }
+  contextRestored() { if (!this.aside) this.lightSky(); }
 
   dispose() {
     this.leave();
