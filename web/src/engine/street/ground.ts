@@ -15,6 +15,8 @@ export const KERB_M = 0.12;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#54663a'] } as const;
+/** Kinds of ground that are no picture but a look of their own, in the order of their place in `stOver`. */
+const OWN_LOOK: readonly AreaKind[] = ['bed', 'water', 'rock'];
 const lin = (hex: string) => new THREE.Color(hex);
 
 type Mesh = { p: number[]; n: number[]; a: number[]; i: number[] };
@@ -67,7 +69,13 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   yield;
 
   // ---- what lies where: setts, gravel, grass, asphalt; nothing of these: slabs
-  const kinds = new Uint8Array(cells * cells * 4), put = (i: number, k: AreaKind) => { const o = i * 4; kinds[o] = k === 'setts' || k === 'rock' ? 255 : 0; kinds[o + 1] = k === 'gravel' || k === 'bed' ? 255 : 0; kinds[o + 2] = k === 'grass' ? 255 : 0; kinds[o + 3] = k === 'asphalt' || k === 'water' ? 255 : 0; };
+  // Beds, water and rock have no picture of their own: they lie as a second layer over the one that comes nearest.
+  const special = spec.areas.some((a) => OWN_LOOK.includes(a.kind)), kinds = new Uint8Array(cells * cells * 4), over = new Uint8Array(special ? cells * cells * 4 : 4);
+  const put = (i: number, k: AreaKind) => {
+    const o = i * 4, own = OWN_LOOK.indexOf(k);
+    kinds[o] = k === 'setts' ? 255 : 0; kinds[o + 1] = k === 'gravel' || k === 'bed' ? 255 : 0; kinds[o + 2] = k === 'grass' ? 255 : 0; kinds[o + 3] = k === 'asphalt' || k === 'water' || k === 'rock' ? 255 : 0;
+    if (special) for (let q = 0; q < 3; q++) over[o + q] = q === own ? 255 : 0;
+  };
   {
     // Behind the pavement lies a yard: fine gravel.
     const paved = new Uint8Array(cells * cells), kerbs = spec.streets.filter(hasKerb);
@@ -87,15 +95,15 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
     for (const a of spec.areas) fillRing(fine, [a.ring], (i) => { if (paved[i] !== 1 && road[i]! > 0) put(i, a.kind); });
   }
-  const kindTex = new THREE.DataTexture(kinds, cells, cells, THREE.RGBAFormat), roadTex = new THREE.DataTexture(halfOf(road), cells, cells, THREE.RedFormat, THREE.HalfFloatType);
-  for (const t of [kindTex, roadTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
+  const kindTex = new THREE.DataTexture(kinds, cells, cells, THREE.RGBAFormat), overTex = new THREE.DataTexture(over, special ? cells : 1, special ? cells : 1, THREE.RGBAFormat), roadTex = new THREE.DataTexture(halfOf(road), cells, cells, THREE.RedFormat, THREE.HalfFloatType);
+  for (const t of [kindTex, overTex, roadTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
 
   yield;
 
   // ---- the material of both levels
   const own = {
     stTiles: { value: plainLayers(LAYERS.map((k) => TILE[k][1])) as THREE.Texture }, stBumps: { value: plainLayers(LAYERS.map(() => null)) as THREE.Texture },
-    stRoad: { value: roadTex }, stKinds: { value: kindTex }, stFine: { value: new THREE.Vector3(fine.x0, fine.y0, 1 / fine.size) },
+    stRoad: { value: roadTex }, stKinds: { value: kindTex }, stOver: { value: overTex }, stFine: { value: new THREE.Vector3(fine.x0, fine.y0, 1 / fine.size) },
     stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) },
     stTint: { value: LAYERS.map((k) => { const want = lin(TILE[k][2]), have = lin(TILE[k][1]); return new THREE.Vector3(want.r / have.r, want.g / have.g, want.b / have.b); }) },
     stPhoto: { value: null as THREE.Texture | null }, stPhotoAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stPhotoTurn: { value: new THREE.Vector2(1, 0) },
@@ -122,9 +130,9 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
     vertex: `vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
     fragmentHead: /* glsl */ `
 varying float vLevel; varying vec3 vStE; varying vec3 vStO;
-uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
+uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
-vec3 stBump; float stSoak; float stGrain;`,
+vec3 stBump; float stSoak; float stShine; float stGrain;`,
     color: /* glsl */ `
   vec2 stG = vec2(vStP.x, -vStP.z), stF = (stG - stFine.xy) * stFine.z;
   float stKerb = texture2D(stRoad, stF).r;
@@ -165,6 +173,22 @@ vec3 stBump; float stSoak; float stGrain;`,
       stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
     }
   }
+  // A bed is dark earth with low plants, fewer in winter; rock is pale and cracked; water is dark and mirrors the sky.
+  vec3 stO = stRoadHere ? vec3(0.0) : smoothstep(0.32, 0.68, texture2D(stOver, stF).rgb + vec3(0.24, 0.08, 0.16) * (stN3 - 0.5));
+  float stGrit = dot(stC, vec3(0.34)), stFine2 = stNoise(stG * 5.3 + 7.0);
+  if (stO.r > 0.01) {
+    float plants = smoothstep(0.42, 0.62, stN3 * 0.55 + stFine2 * 0.45) * mix(0.85, 0.3, stBare);
+    vec3 bed = mix(vec3(0.125, 0.092, 0.066), mix(vec3(0.075, 0.115, 0.032), vec3(0.12, 0.105, 0.05), stBare), plants) * (0.35 + 1.9 * stGrit) * (0.75 + 0.5 * stFine2);
+    stC = mix(stC, bed, stO.r);
+  }
+  if (stO.b > 0.01) {
+    float crack = smoothstep(0.0, 0.07, abs(stNoise(stG * 0.45 + 3.0 * stN3) - 0.5)), moss = smoothstep(0.6, 0.8, stN1);
+    stC = mix(stC, mix(vec3(0.27, 0.255, 0.24), vec3(0.15, 0.16, 0.1), moss * 0.6) * (0.55 + 0.45 * crack) * (0.7 + 0.45 * stN3 + 1.2 * stGrit), stO.b);
+  }
+  if (stO.g > 0.01) { stC = mix(stC, vec3(0.022, 0.034, 0.032) * (0.8 + 0.4 * stN1), stO.g); 
+    // Small waves, stronger where a breath of wind runs over it: they break the mirror up, so it reads as water.
+    float breeze = 0.05 + 0.22 * smoothstep(0.35, 0.75, stN1);
+    stBump = normalize(mix(stBump, vec3((stNoise(stG * vec2(3.1, 7.7) + 2.0) - 0.5) * breeze, (stNoise(stG * vec2(2.3, 9.1) + 9.0) - 0.5) * breeze * 1.6, 1.0), stO.g)); }
   // How high the eye is and how many metres of ground one pixel covers say whether the photo or the pictures speak.
   float stMetres = length(fwidth(stG)), stHigh = smoothstep(0.05, 0.2, stMetres);
   if (stPhotoAt.z + stWideAt.z > 0.0) stC = stFromAbove(stC, stG, stHigh);
@@ -182,11 +206,13 @@ vec3 stBump; float stSoak; float stGrain;`,
     stC = mix(stC * 0.8, mix(vec3(0.8, 0.83, 0.88), vec3(0.56, 0.56, 0.55), stRoadHere ? 0.5 : 0.18 * stN3), lie);
     stBump = normalize(mix(stBump, vec3((stN3 - 0.5) * 0.35, (stN1 - 0.5) * 0.35, 1.0), lie));
   }
+  stShine = mix(stSoak * 1.6, 0.8 * (1.0 - 0.9 * stSnow), stO.g); stSoak = max(stSoak, stO.g * (1.0 - 0.9 * stSnow));
+  stGrain = max(stGrain, 0.6 * stO.g);
   diffuseColor.rgb = stC;`,
     normal: /* glsl */ `
   normal = normalize(normal * max(stBump.z, 0.2) + (vStE * stBump.x + vStO * stBump.y) * stGrain);`,
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
-    mirror: 'stSoak * 1.6',
+    mirror: 'stShine',
   });
   const nearMesh = new THREE.Mesh(mesh(near, 'level', 1), ground);
   nearMesh.name = 'street-ground';
@@ -328,7 +354,7 @@ vec3 stBump; float stSoak; float stGrain;`,
     },
     dispose() {
       gone = true;
-      for (const t of [kindTex, roadTex, own.stTiles.value, own.stBumps.value, own.stPhoto.value, own.stWide.value]) t?.dispose();
+      for (const t of [kindTex, overTex, roadTex, own.stTiles.value, own.stBumps.value, own.stPhoto.value, own.stWide.value]) t?.dispose();
       for (const o of [nearMesh, kerbMesh, markMesh, outerMesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     },
   };

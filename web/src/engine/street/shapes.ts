@@ -27,6 +27,13 @@ export class Shape {
     for (let i = 0; i < n; i++) { const a = points[i]!, b = points[(i + 1) % n]!, wa = w / 2 - tuck * a[1], wb = w / 2 - tuck * b[1]; this.s.face([[-wa, a[1], a[0]], [wa, a[1], a[0]], [wb, b[1], b[0]], [-wb, b[1], b[0]]], ...m); }
     return this;
   }
+  /** Half a ball on the flat, `r` wide and `h` high. */
+  bowl(x: number, y: number, z: number, r: number, h: number, c: Tone, rough: number, n = 14, rows = 4): this {
+    const m = this.more(c, rough, LOOK.plain), v: number[][] = [];
+    for (let j = 0; j <= rows; j++) { const a = (j / rows) * 0.5 * Math.PI, row: number[] = []; for (let i = 0; i <= n; i++) { const w = (i / n) * Math.PI * 2, k = Math.cos(a), up = (Math.sin(a) * r) / h, l = Math.hypot(k, up); row.push(this.s.corner(x + Math.cos(w) * k * r, y + Math.sin(a) * h, z + Math.sin(w) * k * r, (Math.cos(w) * k) / l, up / l, (Math.sin(w) * k) / l, ...m)); } v.push(row); }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { this.s.tri(v[j]![i]!, v[j + 1]![i]!, v[j + 1]![i + 1]!); this.s.tri(v[j]![i]!, v[j + 1]![i + 1]!, v[j]![i + 1]!); }
+    return this;
+  }
   /** A flat round plate that looks to the south. */
   disc(x: number, y: number, z: number, r: number, c: Tone, n = 16, kind: number = LOOK.plain): this { const m = this.more(c, 0.6, kind), v: number[] = []; for (let i = 0; i < n; i++) { const w = (i / n) * Math.PI * 2; v.push(this.s.corner(x + Math.cos(w) * r, y + Math.sin(w) * r, z, 0, 0, 1, ...m)); } for (let i = 1; i + 1 < n; i++) this.s.tri(v[0]!, v[i]!, v[i + 1]!); return this; }
   /** Colours are kept as the models have them: 0..1, linear. */
@@ -73,7 +80,44 @@ export function bush(n: number): THREE.BufferGeometry {
   }
   return s.geometry();
 }
-export function hedge(): THREE.BufferGeometry { return new Shape().box(0, 0.6, 0, 2, 1.2, 0.7, linear('#4d5638'), 0.95, LOOK.leaf).done(); }
+/** 2.2 m of clipped hedge: a dark box with `n` leafy twigs on its sides and top. Pieces in a row close up to one hedge. */
+export function hedge(n: number): THREE.BufferGeometry {
+  const s = new Solid({ tone: 4, look: 4, uv: 2 }), L = 1.12, H = 1.12, D = 0.31, sides: [area: number, at: (a: number, b: number) => number[], out: number[]][] = [
+    [2 * L * H, (a, b) => [a * L, b * H, D], [0, 0, 1]], [2 * L * H, (a, b) => [a * L, b * H, -D], [0, 0, -1]], [4 * L * D, (a, b) => [a * L, H, (b * 2 - 1) * D], [0, 1, 0]], [2 * D * H, (a, b) => [L, b * H, a * D], [1, 0, 0]], [2 * D * H, (a, b) => [-L, b * H, a * D], [-1, 0, 0]],
+  ], all = sides.reduce((v, q) => v + q[0], 0);
+  s.box(0, H / 2, 0, L, H / 2, D, 1, 0, [[...linear(n ? '#2b3518' : '#4a5430'), 1], [240, 0, LOOK.plain, 0], [0, 0]]);
+  for (let i = 0; i < n; i++) {
+    let v = ((i + 0.5) / n) * all, k = 0;
+    while (v > sides[k]![0]) v -= sides[k++]![0];
+    const [px, py, pz] = sides[k]![1](chance(i, 5) * 2 - 1, Math.sqrt(chance(i, 6))) as [number, number, number], d = new THREE.Vector3(...(sides[k]![2] as [number, number, number])), size = (n > 100 ? 0.27 : 0.4) * (0.8 + 0.4 * chance(i, 7));
+    const way = d.clone().multiplyScalar(0.5).add(new THREE.Vector3(chance(i, 8) - 0.5, 0.55 * chance(i, 9), chance(i, 10) - 0.5)).normalize(), side = new THREE.Vector3().crossVectors(way, d.y ? new THREE.Vector3(Math.cos(i), 0, Math.sin(i)) : new THREE.Vector3(d.z, 0.4 - 0.8 * chance(i, 11), d.x)).normalize();
+    const q = Math.floor(chance(i, 12) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, tone = d.y ? 1.05 : 0.8 + 0.4 * (py / H), at = new THREE.Vector3(px, py, pz).addScaledVector(d, -0.05);
+    const c = ([[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const).map(([x, y]) => { const p = at.clone().addScaledVector(side, x * size).addScaledVector(way, y * size); return s.corner(p.x, Math.max(0.01, p.y), p.z, d.x, d.y || 0.3, d.z, [tone * (0.75 + 0.35 * y), tone * (0.75 + 0.35 * y), tone * (0.75 + 0.35 * y), 1], [240, 0, LOOK.leaf, 0], [u0 + (x + 0.5) * 0.5, v0 + y * 0.5]); });
+    s.tri(c[0]!, c[1]!, c[2]!); s.tri(c[0]!, c[2]!, c[3]!);
+  }
+  return s.geometry();
+}
+/** A picnic table 1.8 m long with a bench on each side. */
+export function table(): THREE.BufferGeometry {
+  const s = new Shape(), wood = linear('#8d7459'), old = linear('#77624c');
+  for (let k = 0; k < 5; k++) s.box(0, 0.73, (k - 2) * 0.15, 1.8, 0.035, 0.138, k % 2 ? wood : old, 0.85);
+  for (const z of [-0.68, 0.68]) for (const o of [-0.075, 0.075]) s.box(0, 0.44, z + o, 1.8, 0.035, 0.138, o > 0 ? wood : old, 0.85);
+  for (const x of [-0.62, 0.62]) { s.box(x, 0.39, 0, 0.07, 0.07, 1.5, old, 0.9).box(x, 0.68, 0, 0.07, 0.07, 0.7, old, 0.9); for (const z of [-0.3, 0.3]) s.box(x, 0.36, z, 0.08, 0.72, 0.08, old, 0.9); for (const z of [-0.68, 0.68]) s.box(x, 0.21, z, 0.08, 0.42, 0.08, old, 0.9); }
+  return s.done();
+}
+/** An open shelter: four posts, beams and a pale roof with a small edge. Side by side they make a long one. */
+export function shelter(): THREE.BufferGeometry {
+  const s = new Shape(), post2 = linear('#b9b4a8'), roof = linear('#dad8d0');
+  for (const x of [-1.42, 1.42]) for (const z of [-1.42, 1.42]) s.box(x, 1.2, z, 0.1, 2.4, 0.1, post2, 0.8);
+  for (const z of [-1.42, 0, 1.42]) s.box(0, 2.42, z, 3, 0.14, 0.07, post2, 0.8);
+  for (const x of [-1.42, 1.42]) s.box(x, 2.3, 0, 0.07, 0.12, 2.9, post2, 0.8);
+  s.box(0, 2.53, 0, 3.02, 0.08, 3.02, roof, 0.7).box(0, 2.5, 1.5, 3.02, 0.16, 0.03, roof, 0.7).box(0, 2.5, -1.5, 3.02, 0.16, 0.03, roof, 0.7);
+  return s.done();
+}
+/** A roof light in the ground: a white dome on a low frame. */
+export function dome(): THREE.BufferGeometry {
+  return new Shape().box(0, 0.14, 0, 1.24, 0.28, 1.24, linear('#a9aaa6'), 0.8).bowl(0, 0.28, 0, 0.56, 0.34, linear('#e3e5e2'), 0.45).done();
+}
 export function pine(n: number): THREE.BufferGeometry { const s = new Shape().pole(0, 0, 0.3, 0, 0.022, 0.018, linear('#5a4636'), 6), c = linear('#33452f'); for (let k = 0; k < 6; k++) { const y = 0.16 + k * 0.135; s.pole(0, y, y + 0.24 - k * 0.012, 0, 0.21 - k * 0.032, 0.012, [c[0] * (0.7 + k * 0.08), c[1] * (0.7 + k * 0.08), c[2] * (0.7 + k * 0.08)], n, 0.95, LOOK.leaf, 0, false); } return s.done(); }
 /** A bare tree in a few strokes, one metre high: only until the grown ones have come. */
 export function treeStandIn(): THREE.BufferGeometry { const s = new Shape().pole(0, 0, 0.72, 0, 0.016, 0.006, linear('#4a3d34'), 6, 0.95, LOOK.plain, 0, false); return s.done(); }

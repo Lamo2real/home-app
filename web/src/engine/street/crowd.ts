@@ -11,7 +11,7 @@ import { KERB_M } from './ground';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { bin, bollard, bush, cabinet, farCar, hedge, lampStandIn, parkLamp, pine, post, sign, signal, treeStandIn } from './shapes';
+import { bin, bollard, bush, cabinet, dome, farCar, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
 import { Solid, chance } from './solid';
 
 type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number; card?: boolean };
@@ -43,7 +43,9 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'stand', looks: [{ file: 'things', mesh: 'stand', stand: none, upTo: 40 * f }] },
     { name: 'bench', looks: [{ file: 'things', mesh: 'bench', stand: none, upTo: 20 * f }, { file: 'things', mesh: 'bench-far', stand: none, upTo: 90 * f }] },
     { name: 'bin', looks: [{ stand: bin, upTo: 90 * f }] }, { name: 'box', looks: [{ stand: cabinet, upTo: 110 * f }] }, { name: 'bollard', looks: [{ stand: bollard, upTo: 70 * f }] },
-    { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, { name: 'hedge', looks: [{ stand: hedge, upTo: 220 * f }] },
+    { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
+    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(0), upTo: 220 * f }] },
+    { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
   ];
 };
 function none(): THREE.BufferGeometry { const g = new Solid({ tone: 4, look: 4 }).geometry(); g.setIndex([]); return g; }
@@ -109,8 +111,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     } else if (l.kind === 'park') add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height);
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
   });
-  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.15] };
-  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75); });
+  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75] };
+  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75); });
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -139,7 +141,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   things.onBeforeCompile = (s, r) => { seen(s, r); s.vertexShader = s.vertexShader.replace('attribute vec4 body;', 'attribute vec4 body;\n#ifndef USE_INSTANCING_COLOR\n#define instanceColor vec3(1.0)\n#endif\n'); };
   const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
   const wood = (name: string) => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stLeaf: leaf, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' ? bushTint : leafTint },
+    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stLeaf: leaf, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint },
     vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; attribute vec2 uv1x; varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree;', vertex: 'vTone = tone.rgb; vKind = look.z; vLeafUv = uv1x; vTree = body.w;',
     fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; float stThin;',
     color: /* glsl */ `
@@ -258,7 +260,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
     const [lime, cherry, bush] = LEAVES[season];
     leafTint.value.setRGB(...lime); cherryTint.value.setRGB(...cherry); bushTint.value.setRGB(...bush);
-    if (byKind[of('bush')] && !leafAsked) { leafAsked = true; void leafPicture().then((t) => wear(leaf, t)).then(wake, () => {}); }
+    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; void leafPicture().then((t) => wear(leaf, t)).then(wake, () => {}); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;

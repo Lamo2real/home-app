@@ -64,11 +64,11 @@ is flat.
 |---|---|
 | `ground` | Up to 4 square grids of heights in centimetres, finest first |
 | `streets` | Middle line, width, pavements left and right, paving, painted lanes |
-| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings |
+| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings. A later area lies over an earlier one |
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
 | `far` | Plain blocks for the skyline |
-| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face |
+| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard) |
 | `photos` | Photos of the ground from straight above, with where their edges lie |
 | `credits`, `latitude` | Whom to thank; for the seasons |
 
@@ -125,6 +125,13 @@ Tiling pictures cover the ground near you. **A photo from above** takes over bet
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md).
 
+Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
+still waves that mirror the sky) and rock are worked out over the picture that comes nearest; a street without any
+of them keeps no map for it.
+
+**A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
+put bushes, hedges, tables, benches, bikes and a low lamp in it.
+
 ## The houses
 
 `houses.ts`. A wall is one flat sheet. Its windows are worked out for every pixel: glass set back in the wall, a room
@@ -138,8 +145,8 @@ behind it are worked out for every pixel too.
 
 ## Trees, cars and small things
 
-`crowd.ts`, `shapes.ts`. Limes, cherries, bushes, pines; parked cars; bicycles, benches, bins, signs and lamps, each
-kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
+`crowd.ts`, `shapes.ts`. Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
+lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
 posts, or are low ones for a park.
 
 ## Far away
@@ -156,8 +163,8 @@ first when there is not room for all.
 
 ## The sample street
 
-`demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 400 trees
-and a park, the same on every visit. No place in it is real.
+`demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 580 trees
+and bushes, furnished yards and a park with a pond, the same on every visit. No place in it is real.
 
 ## Files
 

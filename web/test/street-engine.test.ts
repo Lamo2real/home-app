@@ -5,7 +5,8 @@ import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Stre
 import { demoStreet } from '../src/engine/street/demo';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap } from '../src/engine/street/maps';
-import { gunzip, readPack } from '../src/engine/street/pack';
+import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
+import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
 import { isShipped, listed, serveShipped, shipped } from './street-files';
@@ -45,7 +46,7 @@ function fullest(): StreetSpec {
     houses: many(STREET_MAX.houses, (i) => ({ outline: star(spot(i + 3, 420, 330), 9), holes: many(STREET_MAX.holes, (h) => star([spot(i + 3, 420, 330)[0] + (h - 2.5) * 2, spot(i + 3, 420, 330)[1]], 0.95)), base: null, eaves: 190, roof: { kind: 'mansard' as const, top: 196, look: 'seam' as const, color: '#556066', ridge: null }, wall: { look: 'brick' as const, color: '#8a6153' }, windows: { style: 'cross' as const, floors: 60, ground: 3, bay: 1.4, width: 1, height: 1.6, frame: '#eeeeee' }, shops: true })),
     far: many(STREET_MAX.far, (i) => ({ ring: star(spot(i, 2600, 1500), 20), base: 0, top: 30 })),
     trees: many(STREET_MAX.trees, (i) => ({ at: spot(i, 1400, 160), height: 14, crown: 4, kind: 'lime' as const })), lamps: many(STREET_MAX.lamps, (i) => ({ at: spot(i, 700, 180), height: 8, kind: (['wire', 'post', 'park'] as const)[i % 3]!, angle: i })),
-    cars: many(STREET_MAX.cars, (i) => ({ at: spot(i, 700, 120), angle: i * 7, kind: 'estate' as const, color: '#334455' })), things: many(STREET_MAX.things, (i) => ({ at: spot(i, 1200, 90), angle: i, kind: (['bike', 'bench', 'stand', 'bin', 'signal', 'hedge'] as const)[i % 6]! })), photos: [],
+    cars: many(STREET_MAX.cars, (i) => ({ at: spot(i, 700, 120), angle: i * 7, kind: 'estate' as const, color: '#334455' })), things: many(STREET_MAX.things, (i) => ({ at: spot(i, 1200, 90), angle: i, kind: (['bike', 'bench', 'stand', 'bin', 'signal', 'hedge', 'table', 'shelter', 'dome'] as const)[i % 9]! })), photos: [],
   };
 }
 
@@ -131,6 +132,46 @@ describe('files', () => {
     expect(all.reduce((n, f) => n + f.size, 0)).toBeLessThan(5_000_000);
     for (const f of all) { expect(f.path).toMatch(/\.(webp|pack|txt)$/); expect(f.size, f.path).toBeLessThan(700_000); }
     expect(isShipped(`${STREET_FILES}CREDITS.txt`) && isShipped(`${GROUND_FILES}CREDITS.txt`)).toBe(true);
+  });
+});
+
+describe('the ground', () => {
+  const kinds = ['grass', 'gravel', 'setts', 'slabs', 'asphalt', 'rock', 'bed', 'water'] as const, side = 12;
+  const square = (i: number): P2[] => [[i * 14, 30], [i * 14 + side, 30], [i * 14 + side, 30 + side], [i * 14, 30 + side]];
+  /** The two flat maps that tell the ground's shader what lies at a place. */
+  function lies(areas: readonly (typeof kinds)[number][], quality: Quality) {
+    const spec = readStreet({ v: 1, areas: areas.map((kind, i) => ({ ring: square(i - 4), kind })) }).spec, s = createStreet({ spec, sky: SKY, quality });
+    const m = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.MeshStandardMaterial, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const at = (name: string, i: number): number[] => { const t = shader.uniforms[name]!.value as THREE.DataTexture, n = t.image.width as number, f = shader.uniforms.stFine!.value as THREE.Vector3, e = (i - 4) * 14 + side / 2, k = Math.floor((30 + side / 2 - f.y) * f.z * n) * n + Math.floor((e - f.x) * f.z * n); return n === 1 ? [0, 0, 0, 0] : [...(t.image.data as Uint8Array).slice(k * 4, k * 4 + 4)]; };
+    return { s, look: (i: number) => JSON.stringify([at('stKinds', i), at('stOver', i)]), over: shader.uniforms.stOver!.value as THREE.DataTexture, code: shader.fragmentShader };
+  }
+  for (const quality of ['high', 'low'] as Quality[]) it(`gives every kind of ground a look of its own (${quality}): a pond is no asphalt, a bed no gravel, rock no setts`, () => {
+    const { s, look, code } = lies(kinds, quality);
+    expect(new Set(kinds.map((_, i) => look(i))).size).toBe(kinds.length);
+    expect(code).toContain('texture2D(stOver, stF)');
+    s.dispose();
+  });
+  it('keeps no second map where nothing needs one', () => {
+    const { s, over } = lies(['grass', 'gravel'], 'high');
+    expect(over.image.width).toBe(1);
+    s.dispose();
+  });
+});
+
+describe('small things', () => {
+  const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
+  it('lets a row of hedges close up: every piece fills its 2.2 m, at each level, and is leafy up close', () => {
+    for (const n of [210, 120, 0]) { const b = box(hedge(n)); expect(b.max.x, `${n}`).toBeGreaterThanOrEqual(1.1); expect(b.min.x, `${n}`).toBeLessThanOrEqual(-1.1); expect(b.max.y).toBeLessThan(1.7); expect(b.min.y).toBeGreaterThanOrEqual(0); }
+    expect([...(hedge(210).getAttribute('look').array as Float32Array)].filter((_, i) => i % 4 === 2).filter((k) => k === LOOK.leaf).length).toBe(210 * 4);
+  });
+  it('makes things as big as people know them, on the ground, facing outward', () => {
+    for (const [g, w, h, d] of [[table(), 1.8, 0.75, 1.5], [shelter(), 3, 2.6, 3], [dome(), 1.24, 0.62, 1.24]] as const) {
+      const b = box(g), p = g.getAttribute('position'), nrm = g.getAttribute('normal'), i = g.index!;
+      expect(b.max.x - b.min.x).toBeCloseTo(w, 0); expect(b.max.y).toBeGreaterThan(h - 0.15); expect(b.max.y).toBeLessThan(h + 0.15); expect(b.max.z - b.min.z).toBeCloseTo(d, 0); expect(b.min.y).toBeGreaterThanOrEqual(-1e-6);
+      const v = (k: number) => new THREE.Vector3().fromBufferAttribute(p, i.getX(k)), n = new THREE.Vector3();
+      for (let k = 0; k < i.count; k += 3) { const a = v(k), c = v(k + 1).sub(a).cross(v(k + 2).sub(a)); if (c.length() > 1e-9) expect(c.dot(n.fromBufferAttribute(nrm, i.getX(k)))).toBeGreaterThan(0); }
+    }
   });
 });
 

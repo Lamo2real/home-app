@@ -50,7 +50,8 @@ export type LampKind = 'wire' | 'post' | 'park';
 export type StreetLamp = { at: P2; height: number; kind: LampKind; angle: number };
 export type CarKind = 'estate' | 'hatch' | 'suv' | 'van';
 export type StreetCar = { at: P2; angle: number; kind: CarKind; color: string };
-export type ThingKind = 'bin' | 'bench' | 'bike' | 'stand' | 'sign' | 'box' | 'bollard' | 'signal' | 'hedge';
+export type ThingKind = 'bin' | 'bench' | 'bike' | 'stand' | 'sign' | 'box' | 'bollard' | 'signal' | 'hedge' | 'table' | 'shelter' | 'dome';
+/** `hedge`: 2.2 m of it, `table`: with its two benches, `shelter`: an open roof on posts, 3 m square, `dome`: a roof light over a cellar. */
 export type StreetThing = { at: P2; angle: number; kind: ThingKind };
 /** A photo from straight above. `turn`: degrees clockwise it has to turn for its top to point north. */
 export type StreetPhoto = { url: string; west: number; east: number; south: number; north: number; turn: number };
@@ -238,7 +239,7 @@ export function readStreet(raw: unknown): { spec: StreetSpec; lost: number } {
   };
   return { spec, lost: lost.n };
 }
-const THINGS: readonly ThingKind[] = ['bin', 'bench', 'bike', 'stand', 'sign', 'box', 'bollard', 'signal', 'hedge'];
+const THINGS: readonly ThingKind[] = ['bin', 'bench', 'bike', 'stand', 'sign', 'box', 'bollard', 'signal', 'hedge', 'table', 'shelter', 'dome'];
 
 /** The same from text, as a file or an answer of the server brings it. */
 export function parseStreet(text: string): { spec: StreetSpec; lost: number } {
