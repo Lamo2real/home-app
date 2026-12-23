@@ -661,13 +661,15 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
 
   it('a sky change while a step is read draws nothing; the newest one lands when the tour ends', async () => {
     const { h } = await house();
-    const night = hemi().intensity;
+    const sun = () => scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const night = sun().intensity;
     h.setTimeOfDay('afternoon');
     settle();
-    const day = hemi().intensity;
-    expect(day).not.toBeCloseTo(night);
+    const day = sun().intensity;
+    expect(day).toBeGreaterThan(night + 1);
     h.setTimeOfDay('night');
     settle();
+    expect(sun().intensity).toBeCloseTo(night);
     h.tour.start(INSETS);
     run(h, { kind: 'room', roomId: 'kitchen' }, { instant: true });
     settle();
@@ -680,7 +682,8 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     expect(h.skyMode).toBe('preset');
     h.tour.end();
     settle();
-    expect(hemi().intensity).toBeCloseTo(day);
+    expect(sun().intensity).toBeCloseTo(day);
+    expect(h.light.aside).toBe(false);
     h.dispose();
   });
 
@@ -789,15 +792,23 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
 describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.18)', () => {
   const grid = () => scene().getObjectByName('ground-grid')!;
 
-  it('shows under the home by default, hides while walking and comes back after', async () => {
+  it('belongs to the blueprint look: never on Home or while walking, always on the tour, and gone again after it', async () => {
     const { h } = await house(layout, 'home');
-    expect(grid().visible).toBe(true);
+    expect(grid().visible).toBe(false);
+    expect(h.groundGrid.shown).toBe(false);
     expect(h.walk('living')).toBe(true);
     settle();
     expect(grid().visible).toBe(false);
     h.leaveWalk();
     settle();
+    expect(grid().visible).toBe(false);
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
     expect(grid().visible).toBe(true);
+    expect(h.groundGrid).toMatchObject({ shown: true, opacity: 1 });
+    h.tour.end();
+    settle();
+    expect(grid().visible).toBe(false);
     h.dispose();
   });
 

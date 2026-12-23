@@ -592,6 +592,7 @@ export async function createHouse(
   /** Every outer wall at full height (walking inside: no dollhouse cut). */
   function fullWalls() {
     model.walls?.traverse((o) => { if ((o.userData as { wall?: boolean }).wall) o.scale.y = 1; });
+    model.walls?.updateMatrixWorld(true); // a tap before the next picture already finds them standing
   }
 
   // ---------- building ----------

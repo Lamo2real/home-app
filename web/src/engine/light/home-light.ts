@@ -14,7 +14,7 @@ import { M } from '../build';
 import type { LayoutView } from '../layout-view';
 import type { ResolvedSky } from '../sun';
 import { HomeCaster } from './caster';
-import { adaptTo, EXPOSURE, liveMood, lum, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
+import { adaptTo, EXPOSURE, liveMood, lum, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
 import { lightRooms, roomShapes, type RoomShape, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
@@ -52,8 +52,8 @@ export type LightHost = {
   reducedMotion(): boolean;
 };
 
-/** Live's sun moves all the time: less than this and there is nothing new to see (degrees, share of the exposure). */
-const CREEP = { turn: 0.5, light: 0.01 } as const;
+/** Live's sun moves all the time: less than this and there is nothing new to see (degrees, share of the light). */
+const CREEP = { turn: 0.5, light: 0.012 } as const;
 /** Up to this the new picture comes in quietly over the old one. */
 const QUIET = { turn: 1.5, light: 0.05 } as const;
 /** How fast the picture's exposure follows a door opened or a lamp lit, per second. */
@@ -174,11 +174,13 @@ export class HomeLight {
     const was = this.mode;
     const compass = (Math.atan2(sky.direction.x, -sky.direction.z) * 180) / Math.PI - northDeg;
     const next: Mode = { kind: 'live', sky, morning: ((compass % 360) + 360) % 360 < 180 };
+    this.creep = false;
     if (was.kind === 'live' && !this.aside) {
-      const turn = (sky.direction.angleTo(was.sky.direction) * 180) / Math.PI, light = Math.abs(sky.exposure / was.sky.exposure - 1);
-      if (turn < CREEP.turn && light < CREEP.light) return false;
-      this.creep = turn < QUIET.turn && light < QUIET.light;
-    } else this.creep = false;
+      const turn = (sky.direction.angleTo(was.sky.direction) * 180) / Math.PI;
+      const step = Math.max(moodStep(this.mood, liveMood(sky, next.morning)), Math.abs(sky.shadowSoftness - was.sky.shadowSoftness));
+      if (turn < CREEP.turn && step < CREEP.light) return false;
+      this.creep = turn < QUIET.turn && step < QUIET.light;
+    }
     this.mode = next;
     this.resky();
     return true;
@@ -199,6 +201,8 @@ export class HomeLight {
       this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
     }
     if (this.aside) return;
+    // Another mood is a cut, for the eye too; Live's sun creeping on is not.
+    if (!this.creep) this.eye = null;
     const m = this.mood, { sun, hemi } = this.h;
     hemi.intensity = 0;
     sun.color.setRGB(...m.sun);
@@ -332,13 +336,13 @@ export class HomeLight {
   frame(now: number, exposure: number): boolean {
     const { renderer, camera, model } = this.h;
     if (this.aside) { renderer.toneMappingExposure = -exposure; return false; }
-    const m = this.mood, room = this.h.walkRoom(), jump = !this.eye || this.h.reducedMotion();
-    const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000)), ease = jump ? 1 : 1 - Math.exp(-dt * EYE);
+    const m = this.mood, room = this.h.walkRoom(), cut = !this.at || this.h.reducedMotion();
+    const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000)), slide = cut ? 1 : 1 - Math.exp(-dt * EYE), ease = this.eye ? slide : 1;
     this.at = now;
     if (this.near !== (room !== undefined && !this.h.gliding())) this.h.refit();
     // Stepping in, the picture goes over from the look from above to the look inside, and back.
     const target = room !== undefined ? 1 : 0;
-    this.shut += (target - this.shut) * ease;
+    this.shut += (target - this.shut) * slide;
     if (Math.abs(this.shut - target) < 0.004) this.shut = target;
     const k = this.shut, mix = (a: number, b: number) => a * Math.pow(b / a, k);
     const lamp = mix(m.home.lamp, m.walk.lamp);
@@ -353,7 +357,7 @@ export class HomeLight {
     put('ltSkyIn', ...inHome);
     this.flat.copy(this.sky.flatSun).multiplyScalar(model.roof?.visible ? 0 : 0.55);
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
-    if (!this.light || k !== target || !jump) {
+    if (!this.light || k !== target || !cut) {
       this.points ??= this.findPoints();
       this.light = lightRooms(this.rooms ?? [], model.fixtures.values(), this.points, this.sky.wallSky, this.open);
     }

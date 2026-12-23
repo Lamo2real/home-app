@@ -10,7 +10,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy } from '../src/lib/facade';
-import { FLIGHT_MS } from '../src/lib/flight';
+import { FLY_MS } from '../src/engine/light/cut';
 import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
@@ -152,7 +152,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
-  it('goes in in two stages over about 2 s: high over the roof until the floors above have gone, then down', async () => {
+  it('goes in in under two and a half seconds: high over the roof until the floors above are cut away, then down', async () => {
     const h = await house(layout, 'building');
     const hh = buildingHeights(DEMO_BUILDING);
     const start = camera().position.clone();
@@ -167,12 +167,12 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
       const cam = camera();
       // Stage 1 (the first 40 % of the time, while the floors above still show): over the eaves, never at a wall or
       // the courtyard's ground.
-      if (now - t0 < FLIGHT_MS * 0.4) expect(cam.position.y, `at ${now - t0} ms`).toBeGreaterThanOrEqual(hh.eaves);
+      if (now - t0 < FLY_MS * 0.4) expect(cam.position.y, `at ${now - t0} ms`).toBeGreaterThanOrEqual(hh.eaves);
       ended = now - t0;
     }
     expect(h.view).toBe('home');
-    expect(ended).toBeGreaterThanOrEqual(FLIGHT_MS - 20);
-    expect(ended).toBeLessThan(FLIGHT_MS + 400);
+    expect(ended).toBeGreaterThanOrEqual(FLY_MS - 20);
+    expect(ended).toBeLessThan(FLY_MS + 400);
     h.dispose();
   });
 

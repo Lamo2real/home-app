@@ -172,15 +172,29 @@ function veilOf(s: ResolvedSky, el: number): number {
 /** Live's mood (docs/LIVE-SUN.md): the sun's height and colour and the clouds as they are now; `morning`: the sun is still rising. */
 export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   const el = (Math.asin(THREE.MathUtils.clamp(s.direction.y, -1, 1)) * 180) / Math.PI;
-  const clear = clearMood(el, morning), veil = veilOf(s, el);
+  const clear = { ...clearMood(el, morning) }, veil = veilOf(s, el);
   const own = smoothstep(-0.5, 3, el);
   const sun = mix3(clear.sun, linear(s.sunColor), own);
   // Under a grey sky there are no shadows to speak of, and the light is even and white.
   const grey = smoothstep(0.35, 0.85, veil) * own;
   const k = clamp01(el / 30);
+  // The sun comes up from nothing: under the horizon it (and the moon, whose place Live does not know) throws no light.
+  clear.sunE *= s.castShadow ? smoothstep(0, 1.5, el) : 0;
   const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 });
   cloudy.lit = lerp(0.3, 0.1, k);
   return mixMood({ ...clear, sun, sunE: clear.sunE * (1 - 0.5 * veil * own) }, { ...cloudy, sun }, grey);
+}
+
+/** How far apart two moods are as pictures: the largest share any of the light in them changes by. */
+export function moodStep(a: Mood, b: Mood): number {
+  if (a.sky !== b.sky) return 1;
+  // What a white thing gets in the street, in the open home and in a room, from the sun and from the sky; then the lamps.
+  const lights = (m: Mood) => [
+    ...m.sun.map((c) => c * m.sunE * m.out.exposure), ...m.tint.map((c) => c * m.skyE * m.out.exposure), m.sunE * m.home.exposure,
+    m.skyE * m.home.exposure * m.home.sky, m.skyE * m.walk.exposure, m.lit, m.street, m.home.lamp * m.home.exposure, m.walk.lamp * m.walk.exposure,
+  ];
+  const p = lights(a), q = lights(b);
+  return Math.max(...p.map((v, i) => Math.abs(v - q[i]!) / Math.max(v, q[i]!, 0.2)));
 }
 
 /** Where a fixed mood's sun stands: degrees round from the way the building faces you, and up. It lights one of the two walls you see. */

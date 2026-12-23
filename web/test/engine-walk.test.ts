@@ -41,7 +41,7 @@ vi.mock('three', async (importOriginal) => {
   return { ...real, WebGLRenderer: FakeRenderer };
 });
 
-const { createHouse, presetSky } = await import('../src/engine');
+const { createHouse } = await import('../src/engine');
 type House = Awaited<ReturnType<typeof createHouse>>;
 
 // ---------- time and frames under the test's control ----------
@@ -373,8 +373,16 @@ describe('what the dot and a tap reach', () => {
 });
 
 describe('the figure and the sun', () => {
-  const sun = presetSky('sunset').direction.toArray() as Vec3;
+  /** Toward the sun as the engine draws it: a mood's own stands where it lights a wall you see (docs/LIVE-SUN.md "The moods"). */
+  let sun: Vec3 = [0, 1, 0];
   const lit = (p: readonly [number, number]) => inSun(layout, [...p], sun);
+  async function findSun() {
+    const { h } = await house({ timeOfDay: 'sunset' });
+    settle();
+    const s = renders.at(-1)!.scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    sun = s.position.clone().sub(s.target.position).normalize().toArray() as Vec3;
+    h.dispose();
+  }
   /** Walks sideways (left) from a place, and says for every drawn frame whether you stood in the sun and the shadow was drawn again. */
   async function walkLeft(at: [number, number], timeOfDay: TimeOfDay, camera: WalkCamera = 'third') {
     const { h } = await walking(at, WEST, THIRD.pitch, { timeOfDay, walkCamera: camera });
@@ -391,7 +399,8 @@ describe('the figure and the sun', () => {
   }
 
   it('its shadow is drawn again while it walks through the light from a window, and no longer than that', async () => {
-    // The low sun comes in by the west window: from the patch of light out into the shade, with nothing in the way.
+    // The low sun comes in by a window: from the patch of light out into the shade, with nothing in the way.
+    await findSun();
     const ground = walkWorld(layout), path = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4];
     let at: [number, number] | null = null;
     for (let x = -4.8; x < 0.4 && !at; x += 0.1) for (let z = -3.4; z < -0.8 && !at; z += 0.1) {
