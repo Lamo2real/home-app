@@ -174,15 +174,17 @@ export function PlanPage() {
   const panWaiting = useRef(false);
   /** How far the plan was moved to show the selection above the open sheet; moved back when it closes. */
   const sheetShift = useRef({ x: 0, y: 0 });
-  const latestView = useRef({ size, phone, insets });
-  latestView.current = { size, phone, insets };
+  const latestView = useRef({ size, phone, insets, pickingTool });
+  latestView.current = { size, phone, insets, pickingTool };
   const revealSelection = useCallback(() => {
-    const { size: sz, phone: ph, insets: ins } = latestView.current;
+    const { size: sz, phone: ph, insets: ins, pickingTool: choosing } = latestView.current;
     const sel = store.get().planSelection;
     const l = store.get().layout;
     // A lamp's box as drawn: a strip or track its whole length, a shade its diameter.
     const fx = sel?.type === 'fixture' ? l.fixtures.find((x) => x.id === sel.id) : undefined;
-    const b = fx ? fixtureBounds(fx) : sel ? elementBounds(l, sel) : null;
+    // On a phone, choosing a piece or a lamp from the sheet: the whole plan is where it can go, so all of it is in view.
+    const all = ph && choosing && l.walls.length ? layoutBounds(l) : null;
+    const b = fx ? fixtureBounds(fx) : sel ? elementBounds(l, sel) : all && ([all.x0, all.y0, all.x1, all.y1] as const);
     if (!b || !sz.w || !sz.h) return;
     const i = ins();
     const panel = planRef.current?.querySelector<HTMLElement>('.plan-panel');

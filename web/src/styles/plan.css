@@ -494,6 +494,7 @@
   .plan[data-sheet='true'] .plan-hint { bottom: auto; top: calc(var(--plan-inset) + var(--plan-bar-h) + 54px + var(--safe-t)); }
 
   /* Solid: the ruler and the words under it must never show through. */
+  .plan-panel:has(.plan-lamp-picker) { max-height: 42%; }
   .plan-panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; max-height: 56%; border-radius: 22px 22px 0 0; box-shadow: var(--edge), 0 -8px 24px var(--shade-1); animation: sheet var(--t-glide) var(--ease-out); }
   .plan-panel-head { position: relative; padding: 18px 8px 8px 18px; min-height: 74px; }
   /* The grab spans the top of the sheet, title included, left of the keys: three keys and their gaps, 156 px. */
@@ -508,6 +509,15 @@
   .plan-panel[data-open='true'] .plan-panel-chevron { transform: rotate(180deg); }
   .plan-panel[data-open='false'] .plan-panel-body { display: none; }
   .plan-panel-body { padding: 14px max(18px, var(--safe-r)) calc(20px + var(--safe-b)) max(18px, var(--safe-l)); }
+  /* Picking a piece or a lamp: one row to flick through, so the sheet is low and the plan it goes on stays in sight. */
+  .plan-panel-body:has(> .plan-catalog, > .plan-lamp-picker) { padding-top: 10px; padding-bottom: calc(14px + var(--safe-b)); }
+  .plan-panel-body:has(> .plan-catalog) > .plan-tool-help { font-size: var(--fs-s); line-height: 1.35; }
+  .plan-cats, .plan-catalog { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 8px -18px 0; padding: 2px 18px 4px; scroll-padding-inline: 18px; }
+  .plan-cats::-webkit-scrollbar, .plan-catalog::-webkit-scrollbar { display: none; }
+  .plan-cat { flex: none; }
+  .plan-catalog { display: flex; }
+  .plan-cat-item { flex: none; width: 124px; grid-template-rows: 30px auto auto; padding: 8px 12px 10px; }
+  .plan-cat-name { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .plan-keys { display: none; }
 }
 
