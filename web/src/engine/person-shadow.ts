@@ -1,6 +1,6 @@
 /**
  * Your shadow in the sun while you walk (docs/WALK.md "Cheap"). The home's shadows are drawn once and kept, so a figure
- * that moves would leave its own behind; drawing the whole home's again for it costs three times a frame. So the home's
+ * that moves would leave its own behind; drawing the whole home's again for it takes 700 draw calls a frame, not 290. So the home's
  * sun map is kept without the figure: for each step it is copied back and only the figure is drawn over it. The picture is
  * the same to the last pixel.
  *

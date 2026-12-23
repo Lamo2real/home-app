@@ -127,9 +127,9 @@ shadow falls where the sun falls: it is drawn again only while you stand in the 
 
 ## Walls open for the camera
 
-With walls that stop it, the camera had room behind you in half of all places and you lost sight of yourself in one of
-four. So they open: from 97 of 100 places in the demo home, looking any way, the camera is at least 1.8 m away and you see
-yourself (`web/test/walk-walls.test.ts` asks 1,500 places; the rest are nearly all close to the front door's corner). The
+With walls that stop it, the camera has 1.5 m behind you in only half of all places, and in one of ten you are not in the
+picture at all. So they open: from 97 of 100 places in the demo home, looking any way, the camera is at least 1.8 m away
+and you see yourself (`web/test/walk-walls.test.ts` asks 1,500 places; in the rest your back is against an outer wall). The
 numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 
 - **Inner walls** never stop the camera. **An outer wall** lets it 1 m out and no further, and only where there is a
@@ -151,7 +151,7 @@ numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 ## The figure
 
 **A person** of 1.75 m in a sweater, jeans and shoes, and nobody in particular. He comes from a file of the app's own
-(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 26,000 triangles). All of him is free
+(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 49,000 triangles). All of him is free
 of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every browser unpacks by
 itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home is at rest, or as you walk
 in, never before the first view, and is not kept by the service worker. `web/scripts/person.mjs` makes it.
@@ -234,10 +234,10 @@ badges: walking is for looking at your lamps.
 
 - **Nothing moves, nothing is drawn.** Also with walls open, a line round a lamp, the map or a controller there.
 - **The first walk does not stall.** While Home is at rest the person is fetched and every wall, lamp and piece of furniture is made
-  ready in its fading look, with the line round a lamp, once, in a corner nobody sees. Asked again when the lights change what that needs. Measured on the
-  owner's kind of Mac: no frame over 17 ms on a walk through all the rooms.
+  ready in its fading look, with the line round a lamp, once, in a corner nobody sees. Asked again when the lights change what
+  that needs. Measured on a MacBook Pro: walking in skips a frame or two, and then a walk through all the rooms none.
 - **Only his own shadow is drawn again when he moves** (`web/src/engine/person-shadow.ts`): the sun's map of the home is kept without him, copied back
-  for each step, and he is drawn over it. The picture is the same to the last pixel and costs a third.
+  for each step, and he is drawn over it. The picture is the same to the last pixel, with 290 draw calls instead of 700.
 
 ## Motion
 
