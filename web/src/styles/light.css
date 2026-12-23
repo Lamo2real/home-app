@@ -167,7 +167,7 @@
   --accent: var(--link); --accent-ink: var(--on-enamel); --accent-soft: var(--groove);
   --danger: var(--bad); --ok: var(--led-ok);
   --radius-xs: var(--r1); --radius-s: var(--r2); --radius-m: var(--r2); --radius: var(--r2); --radius-l: var(--r3);
-  --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near); --t-press-old: var(--t-press);
+  --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near);
 }
 @media (max-width: 767px) { :root { --fs-2xl: 1.75rem; --shelf-h: 92px; --above-scenes: calc(12px + var(--shelf-h) + 8px); } }
 @media (min-width: 1440px) { :root { --sidebar: 288px; } }

@@ -36,6 +36,11 @@
 @media (max-width: 767px) { .stage > .inspector { animation-name: sheet-in; animation-duration: 0.3s; } }
 @keyframes sheet-in { from { opacity: 0; clip-path: inset(48px 0 0 0); } }
 
+/* Dialogs and notes come a few pixels up out of the page; what lies behind them darkens. */
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sheet { from { opacity: 0; transform: translateY(24px); } }
+
 /* The home comes up out of the wall's colour the first time it draws, never again on coming back. */
 .canvas-host:not([data-drawn]) canvas { animation: stage-in 0.6s ease-out backwards; }
 @keyframes stage-in { from { opacity: 0; } }
@@ -43,4 +48,3 @@
 .toast { animation: toast-in 0.3s var(--ease-glide); }
 @keyframes toast-in { from { opacity: 0; clip-path: inset(0 0 100% 0 round var(--r3)); } to { clip-path: inset(0 0 0 0 round var(--r3)); } }
 
-input, textarea { caret-color: var(--link); }
