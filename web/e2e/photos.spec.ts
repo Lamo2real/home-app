@@ -57,6 +57,13 @@ test('Scenes: every card shows the living room in that light, taken here, and th
   expect(sent).toEqual([]); // they never leave the device
   expect(errors).toEqual([]);
 
+  // Another room: every card shows that one instead.
+  await page.locator('.scope-picker').getByRole('button', { name: 'Kitchen', exact: true }).click();
+  await expect.poll(async () => (await shown(page)).every((p) => p && !pics.some((q) => q.src === p.src)), { timeout: LONG, intervals: [400] }).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/photos-kitchen-${info.project.name}.png` });
+  await page.locator('.scope-picker').getByRole('button', { name: 'Whole home', exact: true }).click();
+  await expect.poll(async () => (await shown(page)).every((p) => p && pics.some((q) => q.src === p.src)), { timeout: LONG, intervals: [400] }).toBe(true);
+
   // The next time they are simply there: kept in this browser, not taken again.
   await page.reload();
   await storeReady(page);
@@ -73,6 +80,8 @@ test('Rooms: a room’s photograph follows its lamps, and only its own', async (
   const src = (room: string) => page.getByRole('region', { name: room, exact: true }).locator('.photo img').last().getAttribute('src', { timeout: 1000 }).catch(() => null);
   const ready = (room: string) => expect.poll(() => src(room), { timeout: LONG, intervals: [400] }).toMatch(/^blob:/);
   await ready('Living room');
+  // The page on the screen goes first: Home, out of sight, asked for none of its own.
+  expect(await page.locator('.stage .photo img').count()).toBe(0);
   const lit = await look(page, '.room-panel:has(h2:text-is("Living room")) .photo');
   const was = await src('Living room');
   await page.getByRole('switch', { name: 'Living room', exact: true }).last().click();

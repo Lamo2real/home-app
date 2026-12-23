@@ -1,10 +1,14 @@
 /** Who makes the photographs (docs/LOOK.md "Photographs"): when it works, when it waits, when it stops for good. */
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
 import type { PhotoSession, Studio } from '../src/engine/photo/studio';
 import { keepPhoto } from '../src/lib/photo-cache';
-import { askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
+import { askedPhotos, askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
 import { startPhotos } from '../src/ui/look/photos';
+import { Photo } from '../src/ui/parts/Photo';
 import { hueStore } from './helpers';
 
 vi.mock('../src/lib/photo-cache', async (real) => { const m = await real<typeof import('../src/lib/photo-cache')>(); return { ...m, keepPhoto: vi.fn(m.keepPhoto) }; });
@@ -116,4 +120,13 @@ describe('the photograph maker', () => {
     expect(sittings.every((s) => s.closed)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+it('a card out of sight asks for no photograph; it asks when it is seen, and stops when it is not', () => {
+  const root = createRoot(document.createElement('div'));
+  const show = (ask: boolean) => flushSync(() => root.render(createElement(Photo, { of: { kind: 'scene', id: 'movie' }, ask })));
+  show(false); expect(askedPhotos()).toEqual([]);
+  show(true); expect(askedPhotos()).toEqual(['scene:movie']);
+  show(false); expect(askedPhotos()).toEqual([]);
+  root.unmount();
 });

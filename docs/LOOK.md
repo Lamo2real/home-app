@@ -148,8 +148,8 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
-- **Scenes**: every scene is a photograph of your own living room (or the room you pick there) in that light. The one that is
-  on has a blue frame and says so. An idea has a plus on its corner.
+- **Scenes**: every scene is a photograph of your own living room (or the room you pick there) in that light. The one
+  that is on has a blue frame and says so. An idea has a plus on its corner.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
 ## Settings
@@ -182,13 +182,14 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 
 **What each shows** (`lib/photo-plan.ts`)
 - A room: as its lamps are now (only what Hue has confirmed) under the sky of now.
-- A scene or an idea: always after dark, so scenes can be compared, in the room you picked or the living room.
+- A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
+  there) or the living room. A room that is not on the plan has no picture.
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
 **Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
-nothing right in front and no bare wall in the middle.
+nothing right in front, and no bare wall or tall cupboard in the middle.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
@@ -200,7 +201,7 @@ nothing right in front and no bare wall in the middle.
 - Half-float targets, which iPhones can blend.
 
 **When** (`ui/look/photos.ts`)
-- Only for cards on the screen, only while nothing else goes on: 450 ms after the last touch, in slices of 7 ms with a
+- Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after the last touch, in slices of 7 ms with a
   wait for the graphics card between them. Never while you walk, drag or the page is hidden.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
@@ -213,7 +214,8 @@ nothing right in front and no bare wall in the middle.
 - `localStorage['lumen.photos']`: `off` (none), `quick` (small and coarse, for tests), anything else is on.
 
 **Where they stay**: in memory and in this browser's own store (`lib/photo-cache.ts`), up to 30 MB, the oldest go
-first. They are never sent anywhere and never logged. They are deleted at sign-out and when somebody else signs in.
+first. They are never sent anywhere and never logged. They are deleted at sign-out and when somebody else signs in, and
+one that was just being made is thrown away.
 
 **Until one is ready**, and where none can be taken, a scene's mount shows a bare wall in that scene's own light. A room's
 mount is empty. Nothing shimmers. A card says everything in words too, so a home that cannot take pictures loses nothing.
