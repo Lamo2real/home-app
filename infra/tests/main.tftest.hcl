@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 55
+    condition     = length(aws_apigatewayv2_route.routes) == 59
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {
@@ -317,7 +317,7 @@ run "import" {
       for r in aws_s3_bucket_lifecycle_configuration.import.rule :
       length(r.expiration) > 0 && (length(r.filter) == 0 || startswith(try(r.filter[0].prefix, ""), "rooms") || try(r.filter[0].prefix, "") == "")
     ]) && length([for r in aws_s3_bucket_lifecycle_configuration.import.rule : r if length(r.expiration) > 0]) == 2
-    error_message = "Kept room photos (rooms/) never expire: only scans/ (30 days) and gone/ (1 day) have an expiry rule"
+    error_message = "Kept room photos (rooms/) and the place pack (place/) never expire: only scans/ (30 days) and gone/ (1 day) have an expiry rule"
   }
   assert {
     condition = alltrue([
@@ -437,6 +437,38 @@ run "import" {
       ])
     ])
     error_message = "API keeps room photos (rooms/) and window views (windows/), and moves a deleted room's or window's to gone/"
+  }
+
+  # ---- The place pack (docs/PLACE.md): where somebody lives, so one role reaches it and nothing else does
+  assert {
+    condition = alltrue([
+      for k in ["GET /api/place", "POST /api/place/uploads", "PUT /api/place", "DELETE /api/place"] :
+      try(aws_apigatewayv2_route.routes[k].authorization_type, "") == "JWT"
+    ]) && length([for k, r in aws_apigatewayv2_route.routes : k if strcontains(k, "/api/place")]) == 4
+    error_message = "The place pack has four routes, each behind sign-in"
+  }
+  assert {
+    condition = [
+      for st in jsondecode(aws_iam_role_policy.api.policy).Statement : st if strcontains(jsonencode(st), "place/")
+      ] == [
+      {
+        Sid      = "PlaceFiles", Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+        Resource = "arn:aws:s3:::home-app-import-123456789012/place/*"
+      },
+      {
+        Sid       = "PlaceList", Effect = "Allow", Action = ["s3:ListBucket"],
+        Resource  = "arn:aws:s3:::home-app-import-123456789012",
+        Condition = { StringLike = { "s3:prefix" = ["place/*"] } }
+      },
+    ]
+    error_message = "The API reads, writes, deletes and lists place packs, and gets nothing else for them"
+  }
+  assert {
+    condition = alltrue([
+      for policy in [aws_iam_role_policy.import.policy, aws_iam_role_policy.daylight.policy, aws_iam_role_policy.mail.policy] :
+      !strcontains(policy, "place") && !strcontains(policy, "${aws_s3_bucket.import.arn}/*")
+    ])
+    error_message = "The worker that talks to the AI, the daylight worker and the mailer never reach a place pack"
   }
 
   # ---- API: starts the worker, signs uploads

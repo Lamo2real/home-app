@@ -19,7 +19,7 @@ from home_api.services import Services
 
 Role = Literal["owner", "household", "member"]
 Status = Literal["invited", "active", "off"]
-PHOTO_FOLDERS = ("scans", "rooms", "gone", "windows", "underlay")
+PHOTO_FOLDERS = ("scans", "rooms", "gone", "windows", "underlay", "place")
 
 
 def _role(groups: set[str]) -> Role:

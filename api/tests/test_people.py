@@ -129,7 +129,7 @@ def test_turning_off_works_at_once_and_back_on(pool: dict[str, Any]) -> None:
     path = f"/api/users/{sam['id']}/active"
     status, out, _ = call(event("PUT", path, claims=pool["owner"], body={"active": False}))
     assert (status, out["person"]["status"]) == (200, "off")
-    for route in ("/api/scenes", "/api/me", "/api/layout", "/api/import"):
+    for route in ("/api/scenes", "/api/me", "/api/layout", "/api/import", "/api/place"):
         status, out, _ = call(event("GET", route, claims=claims))
         assert (status, out["error"]["code"]) == (401, "account_off"), route
     status, out, _ = call(event("PUT", path, claims=pool["owner"], body={"active": True}))
@@ -171,9 +171,11 @@ def test_deleting_takes_their_data_and_nobody_elses(pool: dict[str, Any], svc: S
     assert status == 201
     theirs = svc.for_home(sub)
     theirs.tokens._store.put_json("x", {"accessToken": "a", "refreshToken": "r", "appKey": "k"})
-    for key in ("underlay/plan.jpg", "rooms/r1/p.jpg", "windows/w1/p.jpg", f"scans/{out['scan']['id']}/photo/p.jpg"):
+    scan = f"scans/{out['scan']['id']}/photo/p.jpg"
+    for key in ("underlay/plan.jpg", "rooms/r1/p.jpg", "windows/w1/p.jpg", "place/l_0000000000000001/f.json", scan):
         theirs.photos.put(key, b"x")
         svc.photos.put(key, b"owner")
+    theirs.imports.put_place({"id": "l_0000000000000001"}, 0)
     assert sub in theirs.daylight.homes()
 
     assert call(event("DELETE", f"/api/users/{sam['id']}", claims=pool["owner"]))[0] == 200
@@ -181,7 +183,7 @@ def test_deleting_takes_their_data_and_nobody_elses(pool: dict[str, Any], svc: S
     items = pool["ddb"].scan(TableName=TABLE)["Items"]
     assert [i for i in items if i["pk"]["S"] == f"HOME#{sub}"] == []
     keys = [o["Key"] for o in pool["s3"].list_objects_v2(Bucket=IMPORT_BUCKET).get("Contents", [])]
-    assert len(keys) == 4 and not any(".u/" in k for k in keys)
+    assert len(keys) == 5 and not any(".u/" in k for k in keys)
     assert theirs.daylight.homes() == ["default"]
     assert len(call(event("GET", "/api/scenes", claims=pool["owner"]))[1]["scenes"]) == 1
     assert [p["role"] for p in people(pool)] == ["owner"]

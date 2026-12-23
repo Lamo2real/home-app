@@ -74,6 +74,11 @@ locals {
     "PUT /api/import/windows/{id}/views/{time}/{angle}"    = true
     "DELETE /api/import/windows/{id}/views/{time}/{angle}" = true
     "DELETE /api/import/windows/{id}/views"                = true
+    # The place pack (docs/PLACE.md): the home's owner only.
+    "GET /api/place"          = true
+    "POST /api/place/uploads" = true
+    "PUT /api/place"          = true
+    "DELETE /api/place"       = true
   }
 
   # The phone camera (docs/LAYOUT-IMPORT.md "Phone camera"): the phone has no sign-in. The pairing code in the
