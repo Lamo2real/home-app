@@ -252,12 +252,14 @@ class Builder {
       steps.slice(1).forEach(([t, k, o], i) => { const q = steps[i]!; this.loft(low, w, shrink(q[1], q[2]), z0 - q[0] * b.foot!.down, shrink(k, o), z0 - t * b.foot!.down, m, i ? 0.55 : 0.8, -1); });
     } else this.loft(low, w, line, z0, line.map(([x]) => [x, 0]), z0, this.m(b.faces[0]!.walls[0]!.material), 0.45, -1);
     const m = this.m(b.roof?.material ?? b.faces[0]!.walls.at(-1)!.material), eave = shrink(1 + 0.12 / (b.x[1] - b.x[0]), 1 + 0.08 / b.out);
+    high.lid = true;
     if (b.roof) {
       // A lip all round, then up to the wall.
       this.loft(high, w, line, z1, eave, z1, m, 0.5, -1);
       this.loft(high, w, eave, z1, eave, z1 + 0.09, m, 1, 1);
       this.loft(high, w, eave, z1 + 0.09, line.map(([x]) => [mid + (x - mid) * (b.roof!.rise > 0.3 ? 0.62 : 0.98), 0]), z1 + 0.09 + b.roof.rise, m, 1, 1);
     } else this.loft(high, w, line, z1, line.map(([x]) => [x, 0]), z1, m, 1, 1);
+    high.lid = false;
   }
 
   private balcony(w: Wall, b: HouseBalcony, z: number) {
@@ -385,8 +387,12 @@ class Builder {
         for (const [r0, z0, r1, z1, n, shade] of strip) s.face([p3(r0[k]!, z0), p3(r0[j]!, z0), p3(r1[j]!, z1), p3(r1[k]!, z1)], [[w.shift, 0], [w.shift + L, 0], [w.shift + L, 0.3], [w.shift, 0.3]], cap, shade, n);
       });
     });
+  }
+
+  private dormers(body: HouseBody) {
+    const s = this.solid.roof;
     const edges = houseEdges(body);
-    for (const d of r.dormers ?? []) {
+    for (const d of body.roof.dormers ?? []) {
       const e = edges[d.edge]!, w = this.edgeWall(e.a, e.b), t = this.spec.windows[d.window]!, m = this.m(d.material), rm = this.m(d.roof);
       for (const x of d.x) {
         const p = w.at(x - d.width / 2, 0, -d.back), f = new Wall([p[0], p[2]], w.u, d.width, w.zero, 0), top2 = d.z + d.height, W = d.width;
@@ -427,24 +433,24 @@ class Builder {
     const c = Math.cos(a), n = Math.sin(a), at = (x: number, y: number): HousePoint => [t.at[0] + x * c - y * n, t.at[1] + x * n + y * c];
     // It stands on a sloping roof: its walls start a little under it.
     const ring = (rx: number, ry: number, sides = 4): HousePoint[] => (sides === 4 ? [at(-rx, -ry), at(rx, -ry), at(rx, ry), at(-rx, ry)] : Array.from({ length: sides }, (_, i) => { const q = (i / sides) * Math.PI * 2; return at(Math.cos(q) * rx, Math.sin(q) * ry); }));
-    const prism = (r: HousePoint[], z0: number, z1: number, mat: number, under = false) => {
+    const prism = (r: HousePoint[], z0: number, z1: number, mat: number, o: { under?: boolean; open?: boolean } = {}) => {
       r.forEach((p, i) => { const e = this.edgeWall(p, r[(i + 1) % r.length]!); this.rect(s, e, 0, e.length, z0, z1, 0, mat, [z0 < z + 0.01 ? 0.7 : 1, z0 < z + 0.01 ? 0.7 : 1, 1, 1]); });
       const lid = (y: number): V3[] => r.map((p) => { const q = this.plan(p); return [q[0], y - this.heights.zero, q[1]]; });
-      s.flat(lid(z1), [], (p) => [p[0], -p[2]], mat, true);
-      if (under) s.flat(lid(z0), [], (p) => [p[0], -p[2]], mat, false, 0.5);
+      if (!o.open) s.flat(lid(z1), [], (p) => [p[0], -p[2]], mat, true);
+      if (o.under) s.flat(lid(z0), [], (p) => [p[0], -p[2]], mat, false, 0.5);
     };
     const low = z - 0.6;
     if (t.kind === 'chimney') {
-      prism(ring(w / 2, d / 2), low, z + h, m);
-      prism(ring(w / 2 + 0.07, d / 2 + 0.07), z + h - 0.12, z + h + 0.05, cap, true);
+      prism(ring(w / 2, d / 2), low, z + h, m, { open: true });
+      prism(ring(w / 2 + 0.07, d / 2 + 0.07), z + h - 0.12, z + h + 0.05, cap, { under: true });
       const k = Math.max(1, Math.round(w / 0.55));
       for (let i = 0; i < k; i++) { const p = at(((i + 0.5) / k - 0.5) * w, 0); prism(Array.from({ length: 8 }, (_, q) => [p[0] + Math.cos(q * Math.PI / 4) * 0.12, p[1] + Math.sin(q * Math.PI / 4) * 0.12] as HousePoint), z + h, z + h + 0.32, cap); }
     } else if (t.kind === 'box' || t.kind === 'hatch') {
-      prism(ring(w / 2, d / 2), low, z + h, m);
-      prism(ring(w / 2 + 0.08, d / 2 + 0.08), z + h, z + h + (t.kind === 'box' ? 0.12 : 0.05), cap, true);
+      prism(ring(w / 2, d / 2), low, z + h, m, { open: true });
+      prism(ring(w / 2 + 0.08, d / 2 + 0.08), z + h, z + h + (t.kind === 'box' ? 0.12 : 0.05), cap, { under: true });
     } else if (t.kind === 'cowl') {
       prism(ring(w / 2, d / 2, 10), low, z + h * 0.72, m);
-      prism(ring(w * 0.72, d * 0.72, 10), z + h * 0.78, z + h, cap, true);
+      prism(ring(w * 0.72, d * 0.72, 10), z + h * 0.78, z + h, cap, { under: true });
     } else prism(ring(w / 2, d / 2, t.kind === 'mast' ? 4 : 8), low, z + h, m);
   }
 
@@ -492,8 +498,12 @@ class Builder {
       }
       for (const t of b.trims ?? []) this.trim(b, t);
       this.quoins(b);
-      this.roof(b);
+      // In this order: what closes the house comes before what stands on it (house/material.ts, the cut).
+      this.solid.roof.lid = true;
       this.section(b);
+      this.roof(b);
+      this.solid.roof.lid = false;
+      this.dormers(b);
       for (const t of b.things ?? []) this.thing(b, t);
     }
     const panes = Object.values(this.panes);

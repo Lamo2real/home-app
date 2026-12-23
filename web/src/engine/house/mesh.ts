@@ -19,6 +19,8 @@ export class Solid {
   readonly uv: number[] = [];
   readonly mat: number[] = [];
   readonly index: number[] = [];
+  /** What is added now closes the house from above (its roof, a bay's roof): where the house is cut open it stays on top. */
+  lid = false;
 
   /** A flat shape with its corners in order round it, facing `n` (worked out from the corners when left out: then counter-clockwise from its front). */
   face(p: V3[], uv: HousePoint[], mat: number, shade: number | number[] = 1, n?: V3) {
@@ -29,7 +31,7 @@ export class Solid {
       this.pos.push(q[0], q[1], q[2]);
       this.nor.push(f[0], f[1], f[2]);
       this.uv.push(uv[i]![0], uv[i]![1]);
-      this.mat.push(mat, Math.round(255 * Math.max(0, Math.min(1, typeof shade === 'number' ? shade : shade[i]!))));
+      this.mat.push(mat, Math.round(255 * Math.max(0, Math.min(1, typeof shade === 'number' ? shade : shade[i]!))), this.lid ? 1 : 0);
     });
     const front = dot(own, f) >= 0;
     for (let i = 1; i < p.length - 1; i++) if (front) this.index.push(k, k + i, k + i + 1); else this.index.push(k, k + i + 1, k + i);
@@ -40,7 +42,7 @@ export class Solid {
     const flat = (r: V3[]) => r.map((p) => new THREE.Vector2(p[0], -p[2]));
     const tris = THREE.ShapeUtils.triangulateShape(flat(outline), holes.map(flat));
     const all = [...outline, ...holes.flat()], k = this.pos.length / 3;
-    for (const p of all) { this.pos.push(...p); this.nor.push(0, up ? 1 : -1, 0); this.uv.push(...uv(p)); this.mat.push(mat, Math.round(255 * shade)); }
+    for (const p of all) { this.pos.push(...p); this.nor.push(0, up ? 1 : -1, 0); this.uv.push(...uv(p)); this.mat.push(mat, Math.round(255 * shade), this.lid ? 1 : 0); }
     for (const [a, b, c] of tris as [number, number, number][]) {
       const n = cross(sub(all[b]!, all[a]!), sub(all[c]!, all[a]!));
       if (n[1] > 0 === up) this.index.push(k + a, k + b, k + c); else this.index.push(k + a, k + c, k + b);
@@ -54,7 +56,7 @@ export class Solid {
     const nor = new Int8Array(n * 4), mat = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(127 * this.nor[i * 3 + k]!);
-      mat[i * 4] = this.mat[i * 2]!; mat[i * 4 + 1] = this.mat[i * 2 + 1]!;
+      for (let k = 0; k < 3; k++) mat[i * 4 + k] = this.mat[i * 3 + k]!;
     }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));

@@ -338,7 +338,7 @@ const VERTEX_HEAD = /* glsl */ `
 uniform float hsCut; uniform float hsTop;
 varying vec3 vHsP; varying vec3 vHsN;
 // What stands over the cut lies just under it, the highest on top.
-float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.004; }
+float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.008; }
 `;
 const VERTEX_BODY = /* glsl */ `
 vHsP = position; vHsN = normal;
@@ -367,7 +367,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5 && hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid);`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5) { if (hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && hsMat.z < 0.5) transformed.y -= 0.15 * hsLid;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhsSurface();\ndiffuseColor.rgb = hsColour;')
@@ -416,7 +416,7 @@ export function shadowMaterial(u: HouseUniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
     s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.004;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;');
   };
   m.customProgramCacheKey = () => 'house-shadow';
   return m;

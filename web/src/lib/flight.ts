@@ -108,15 +108,15 @@ export function flightFade(e: number, inward: boolean): number {
 /**
  * What still stands of the building at fade `s` (1: the whole building, 0: none), each part from 0 at its first number
  * to 1 at its second. The house is cut from the top down: `above` is how much of what is over the home still stands,
- * `home` how much of the home's own floor. Once the home stands open the rest fades out under it: the photo from above
- * (into the plain ground), the floors below, and the ground last.
+ * `home` how much of the home's own floor. Once the home stands open the rest fades out under it: first the photo from
+ * above, into the plain ground, then the floors below and the ground together.
  */
 export const FADE_PARTS = {
   above: [0.45, 1],
   home: [0.2, 0.6],
-  photo: [0.05, 0.2],
+  photo: [0.16, 0.24],
   rest: [0, 0.16],
-  plate: [0, 0.05],
+  plate: [0, 0.16],
 } as const;
 
 const smoothstep = (a: number, b: number, s: number) => {
