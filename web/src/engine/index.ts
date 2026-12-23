@@ -20,6 +20,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
+import { roomSkyOn, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -466,6 +467,7 @@ export async function createHouse(
     renderer.render(scene, camera);
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
+    if (frames === 1) setTimeout(furnish, 0);
     emit('frame', { count: frames });
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     if (more) requestRender();
@@ -618,6 +620,7 @@ export async function createHouse(
     // The building's windows glow from dusk (lamps count for more) to night.
     glow = Math.min(1, Math.max(0, (s.lampGain - 0.6) / 0.4)) * 0.9;
     building?.setGlow(glow);
+    setRoomSky((s.lampGain - 0.55) / 0.45);
     if (frames > 0) schedulePrewarm();
     requestRender();
   }
@@ -831,6 +834,25 @@ export async function createHouse(
     groundGrid = buildGroundGrid({ minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }, ground.position.y + 0.004);
     scene.add(groundGrid);
     updateGrid();
+  }
+
+  /** The rooms' pictures and furniture models come in once the first frame is on screen (docs/MATERIALS.md "Loading"). */
+  const rooms: RoomHost = {
+    small: quality === 'low' || (!!window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600),
+    anisotropy: renderer.capabilities?.getMaxAnisotropy?.() ?? 1,
+    upload: (t) => renderer.initTexture(t),
+    changed: (rebuild) => {
+      if (disposed) return;
+      // While a piece is being dragged the drawing stands still: what came in waits for the drop, as an edit does.
+      if (rebuild) { if (dragging) queuedLayout ??= model.layout; else build(model.layout); }
+      schedulePrewarm();
+      requestRender();
+    },
+  };
+  function furnish() {
+    if (disposed) return;
+    roomSkyOn();
+    startRooms(rooms);
   }
 
   /**
@@ -2862,7 +2884,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || roomsLoading(); },
     get groundGrid() {
       return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };
     },
@@ -2887,6 +2909,7 @@ export async function createHouse(
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      stopRooms(rooms);
       model.dispose();
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);

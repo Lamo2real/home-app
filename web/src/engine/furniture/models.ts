@@ -1,0 +1,129 @@
+/**
+ * Furniture from real models (docs/MATERIALS.md "Furniture"): which piece takes which, whether it fits, and bringing it
+ * in. The owner's size always wins: a model is stretched to it, by a quarter at most; past that, and until a model is
+ * here, the piece is the code-built one (pieces.ts).
+ */
+import * as THREE from 'three';
+import { PIECE_FILES } from '../materials/files';
+import { RELIEF, assetUrl, follow, picture, queue, shine, want, type Picture } from '../materials/library';
+import { shareMaterial } from '../materials/palette';
+import { readPiece, unzip, type PackedPiece } from './pack';
+
+export type PieceId = keyof typeof PIECE_FILES;
+type Files = readonly [string, string];
+type Mat = { rough: number; metal: number; color?: Files; normal?: Files; orm?: Files; ao?: boolean; two?: boolean; cut?: number };
+type Model = { parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[] };
+
+/** How far a model may be stretched one way against another. */
+export const STRETCH = 1.25;
+
+const ready = new Map<PieceId, Model>();
+const asked = new Set<PieceId>();
+/** Asked for of an engine that is gone: the next one asks again. */
+let again: PieceId[] = [];
+follow({
+  start() { for (const id of again.splice(0)) haveModel(id); },
+  stop() {
+    for (const m of ready.values()) for (const p of m.parts) p.geometry.dispose();
+    again = [...new Set([...again, ...asked])];
+    ready.clear();
+    asked.clear();
+  },
+});
+
+/** The size of a model's middle part, m: what the owner's size is held against. */
+export const modelSize = (id: PieceId) => PIECE_FILES[id].size as unknown as readonly [number, number, number];
+
+/**
+ * How much to stretch a model to the owner's size, or null when it would look wrong: its footprint is made exact, and
+ * its height too, but none of the three may differ from the footprint's own mean by more than a quarter.
+ */
+export function fitTo(id: PieceId, w: number, h: number, d: number): [number, number, number] | null {
+  const [mw, mh, md] = modelSize(id), s = [w / mw, h / mh, d / md] as [number, number, number], mean = Math.sqrt(s[0] * s[2]);
+  return s.every((k) => k / mean <= STRETCH && mean / k <= STRETCH) ? s : null;
+}
+
+/** Whether a model is here. Asks for it when it is not. */
+export function haveModel(id: PieceId): boolean {
+  if (ready.has(id)) return true;
+  if (!asked.has(id)) { asked.add(id); void bring(id); }
+  return false;
+}
+
+/**
+ * Brings a model in: its shape, then its pictures, and only then is it shown, all at once: never grey first, and never
+ * when a file is missing. Each step is a job of its own, so models waiting for pictures never hold the queue up.
+ */
+async function bring(id: PieceId) {
+  const spec = PIECE_FILES[id] as unknown as { file: string; mats: Record<string, Mat> };
+  const piece = await new Promise<PackedPiece | null>((done) => queue(async () => {
+    done(await fetchPiece(spec.file).catch(() => null));
+    return false;
+  }));
+  if (!piece) return;
+  const model = dress(id, piece);
+  if ((await Promise.all(model.pictures.map(want))).includes(false)) return;
+  queue(async () => { ready.set(id, model); return true; });
+}
+
+async function fetchPiece(file: string): Promise<PackedPiece | null> {
+  const res = await fetch(assetUrl(`furniture/${file}`));
+  if (!res.ok) return null;
+  const bytes = await unzip(res);
+  return bytes && readPiece(bytes);
+}
+
+function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] } {
+  const mats = PIECE_FILES[id].mats as unknown as Record<string, Mat>, pictures: Picture[] = [];
+  const parts = piece.parts.map((p) => {
+    const m = materialOf(mats[p.material]!);
+    pictures.push(...m.pictures);
+    return { geometry: p.geometry, material: m.material };
+  });
+  return { parts, pictures };
+}
+
+/** A model's meshes, stretched; null while it is not here. Its shapes and materials are shared by every copy. */
+export function modelMeshes(id: PieceId, scale: readonly [number, number, number] = [1, 1, 1]): THREE.Group | null {
+  const m = ready.get(id);
+  if (!m) return null;
+  const g = new THREE.Group();
+  for (const p of m.parts) {
+    const o = new THREE.Mesh(p.geometry, p.material);
+    o.castShadow = o.receiveShadow = true;
+    g.add(o);
+  }
+  g.scale.set(...scale);
+  return g;
+}
+
+const made = new Map<string, THREE.MeshStandardMaterial>();
+
+/** A model's material. Pieces that share their pictures share it too. */
+function materialOf(mat: Mat): { material: THREE.MeshStandardMaterial; pictures: Picture[] } {
+  const pic = (f: Files | undefined, colour: boolean) => (f ? picture([`furniture/${f[0]}`, `furniture/${f[1]}`], colour) : null);
+  const color = pic(mat.color, true), normal = pic(mat.normal, false), orm = pic(mat.orm, false);
+  const key = JSON.stringify(mat);
+  let m = made.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({
+      color: '#ffffff', roughness: mat.rough, metalness: mat.metal, vertexColors: true, map: color?.tex ?? null, normalMap: normal?.tex ?? null,
+      roughnessMap: orm?.tex ?? null, metalnessMap: orm && mat.metal > 0 ? orm.tex : null, aoMap: mat.ao ? orm?.tex ?? null : null,
+      side: mat.two ? THREE.DoubleSide : THREE.FrontSide, alphaTest: mat.cut ?? 0,
+    });
+    m.normalScale.copy(RELIEF());
+    shine(m, mat.metal === 1 && !orm ? 2 : 1);
+    made.set(key, shareMaterial(m));
+  }
+  return { material: m, pictures: [color, normal, orm].filter((p) => p !== null) };
+}
+
+/** Tests only: puts a model in place without fetching it, or forgets them all. */
+export function setModelForTests(id: PieceId, bytes: Uint8Array) {
+  ready.set(id, dress(id, readPiece(bytes)));
+}
+export function resetModelsForTests() {
+  ready.clear();
+  asked.clear();
+  again = [];
+}

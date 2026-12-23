@@ -175,7 +175,7 @@ export function walkWorld(layout: HomeLayout): WalkWorld {
     if (!finite(x) || !finite(z)) continue;
     const base = finite(y) ? y : 0;
     const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a);
-    for (const p of furnitureParts(f)) {
+    for (const p of furnitureParts(f, layout.furniture)) {
       if (![p.hw, p.hd, p.y1].every(finite) || p.y1 - p.y0 < WALK.stepOver || base + p.y0 > WALK.headroom) continue;
       boxes.push({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin });
     }

@@ -256,7 +256,7 @@ export function cameraWorld(layout: HomeLayout): CameraWorld {
     const [x, y, z] = f.position ?? [];
     if (!finite(x) || !finite(z)) continue;
     const a = (finite(f.rotation) ? f.rotation : 0) * DEG, cos = Math.cos(a), sin = Math.sin(a), base = finite(y) ? y : 0;
-    for (const p of furnitureParts(f)) {
+    for (const p of furnitureParts(f, layout.furniture)) {
       if (![p.hw, p.hd, p.y1].every(finite)) continue;
       solid.push({ c: [x + p.x * cos + p.z * sin, z - p.x * sin + p.z * cos], hw: p.hw, hd: p.hd, cos, sin, y0: base + p.y0, y1: base + p.y1 });
     }

@@ -1,0 +1,335 @@
+/**
+ * The rooms' pictures (wood, plaster, tiles, cloth, metal) and the queue that brings them in (docs/MATERIALS.md
+ * "Loading"). Nothing here is fetched before the first picture of the home is on screen: until then, and for good when
+ * a file does not come, every surface shows its plain colour from palette.ts, as it always did.
+ *
+ * A picture's texture exists from the start with one pixel of its own mean colour, so its material's shader is built
+ * once and a picture coming in changes no program.
+ */
+import * as THREE from 'three';
+import { SURFACE_FILES } from './files';
+import type { Grain } from './uv';
+
+export type SurfaceId = keyof typeof SURFACE_FILES;
+type Slot = 'color' | 'normal' | 'orm';
+
+/** What the engine lends the queue once its first frame is drawn. */
+export type RoomHost = {
+  /** The small set, for phones (docs/MATERIALS.md "Two sizes"). */
+  small: boolean;
+  /** The sharpest filter the GPU gives for pictures seen at a slant. */
+  anisotropy: number;
+  /** Hands one picture to the GPU, outside a frame. */
+  upload(t: THREE.Texture): void;
+  /** Something new to show; `rebuild` when furniture models came in and their pieces must be built again. */
+  changed(rebuild: boolean): void;
+};
+
+/** One picture file (large, small) and its texture. */
+export type Picture = {
+  readonly tex: THREE.Texture;
+  readonly files: readonly [string, string];
+  /** What shows until the file is here. */
+  readonly stand: unknown;
+  state: 'blank' | 'coming' | 'here' | 'failed';
+  /** Something drawn uses it. */
+  wanted: boolean;
+  wait: Promise<boolean> | null;
+};
+
+const ROOT = `${(import.meta.env?.BASE_URL as string | undefined) ?? '/'}assets/`;
+export const assetUrl = (path: string) => ROOT + path;
+
+let host: RoomHost | null = null;
+
+// ---------- the queue ----------
+
+type Job = () => Promise<boolean>;
+const jobs: Job[] = [];
+/** Files on their way at once. */
+const LANES = 4;
+/** Something new is shown at most this often while files come in, ms: a few pictures of the home, not one per file. */
+const SHOW_EVERY = 350;
+let running = 0, rebuild = false, news = false, shown = 0;
+
+/** Whether files are still on their way (the engine says it is still drawing then). */
+export const roomsLoading = () => !!host && (running > 0 || jobs.length > 0);
+
+/** Puts a job in the queue; it answers whether furniture must be built again. */
+export function queue(job: Job) {
+  jobs.push(job);
+  pump();
+}
+
+function pump() {
+  if (!host) return;
+  while (running < LANES && jobs.length) {
+    const job = jobs.shift()!;
+    running++;
+    job().catch(() => false).then((again) => {
+      running--; news = true; rebuild ||= again;
+      pump();
+      show(!running && !jobs.length);
+    });
+  }
+}
+
+function show(now: boolean) {
+  if (!host || !news || (!now && performance.now() - shown < SHOW_EVERY)) return;
+  shown = performance.now();
+  const again = rebuild;
+  news = rebuild = false;
+  host.changed(again);
+}
+
+/** The next quiet moment: a picture goes to the GPU then, never in the middle of a move. */
+const quiet = () => new Promise<void>((done) => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => done(), { timeout: 250 });
+  else setTimeout(done, 8);
+});
+
+/** Others that bring things in through the queue (furniture/models.ts): told when an engine comes and when it goes. */
+type Follower = { start(): void; stop(): void };
+const followers: Follower[] = [];
+export const follow = (f: Follower) => { followers.push(f); };
+
+/** Starts bringing in what the drawn home uses. Called once its first frame is on screen. */
+export function startRooms(h: RoomHost) {
+  host = h;
+  for (const p of pictures.values()) if (p.wanted) void want(p);
+  for (const f of followers) f.start();
+  pump();
+}
+
+/**
+ * The engine is gone, and what it held on the GPU with it. Everything goes back to its plain colour, so the next
+ * engine's first frame is as quick as this one's was; the files then come out of the browser's own store.
+ */
+export function stopRooms(h: RoomHost) {
+  if (host !== h) return;
+  host = null;
+  jobs.length = 0;
+  for (const p of pictures.values()) blank(p);
+  for (const f of followers) f.stop();
+}
+
+// ---------- pictures ----------
+
+const pictures = new Map<string, Picture>();
+
+/** One pixel (or a small made pattern) that stands in for a picture. */
+function still(px: Uint8ClampedArray, n: number): unknown {
+  return typeof ImageData === 'function' ? new ImageData(px as Uint8ClampedArray<ArrayBuffer>, n, n) : { data: px, width: n, height: n };
+}
+const dot = (r: number, g: number, b: number) => still(new Uint8ClampedArray([r, g, b, 255]), 1);
+
+function blank(p: Picture) {
+  p.tex.dispose();
+  p.tex.image = p.stand;
+  p.tex.needsUpdate = true;
+  p.state = 'blank';
+  p.wait = null;
+}
+
+/** The texture for a picture file; the same files always give the same texture. `stand`: what shows until it is here. */
+export function picture(files: readonly [string, string], colour: boolean, stand: unknown = dot(128, 128, 255)): Picture {
+  let p = pictures.get(files[0]);
+  if (p) return p;
+  const tex = new THREE.Texture();
+  // The files' first row is v = 0 for the furniture (as glTF has it) and does not matter for the surfaces: nothing is
+  // flipped, and the reliefs' up and down is turned in `normalScale` instead (`RELIEF`).
+  tex.flipY = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  p = { tex, files, stand, state: 'blank', wanted: false, wait: null };
+  pictures.set(files[0], p);
+  blank(p);
+  return p;
+}
+
+/** Asks for a picture; answers whether it is here. Asking again costs nothing. */
+export function want(p: Picture): Promise<boolean> {
+  p.wanted = true;
+  p.wait ??= new Promise((done) => queue(async () => {
+    try { await bring(p); } catch { p.state = 'failed'; }
+    done(p.state === 'here');
+    return false;
+  }));
+  return p.wait;
+}
+
+async function bring(p: Picture) {
+  p.state = 'coming';
+  const small = !!host?.small;
+  const res = await fetch(assetUrl(p.files[small ? 1 : 0]));
+  if (!res.ok) throw new Error(String(res.status));
+  const image = await decode(await res.blob());
+  await quiet();
+  p.tex.dispose(); // its one pixel: a texture's size cannot change on the GPU
+  p.tex.image = image;
+  p.tex.anisotropy = Math.min(small ? 4 : 8, host?.anisotropy ?? 1);
+  p.tex.needsUpdate = true;
+  p.state = 'here';
+  host?.upload(p.tex);
+  // A phone keeps one copy, the GPU's.
+  if (small && host && 'close' in image) image.close();
+}
+
+async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { /* an older browser: below */ }
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- surfaces on materials ----------
+
+/** Which way up the reliefs are: their pictures are not flipped, so up and down are. */
+export const RELIEF = (strength = 1) => new THREE.Vector2(strength, -strength);
+
+export type Skin = {
+  /** The colour wanted; without one the picture's own colours show. */
+  tint?: string;
+  /** Lighter or darker than the picture (1 as it is). */
+  gain?: number;
+  /** How strong the relief is. */
+  relief?: number;
+  /** Metres one repeat covers, when not the picture's own size. */
+  metres?: number;
+  /** The colour a tile floor's stand-in pattern has. */
+  stand?: unknown;
+};
+
+const GRAIN: Partial<Record<SurfaceId, Grain>> = { oak_veneer: 'v', walnut_veneer: 'v' };
+const worn = new WeakMap<THREE.Material, Picture[]>();
+
+/** Puts a surface's pictures on a material. They are fetched when something made of it is first drawn (`use`). */
+export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {}): THREE.MeshStandardMaterial {
+  const s = SURFACE_FILES[id] as { size: number; mean: string; tint?: number; large: Partial<Record<Slot, string>>; small: Partial<Record<Slot, string>> };
+  const pics: Picture[] = [];
+  const of = (slot: Slot, stand: unknown) => {
+    const large = s.large[slot], small = s.small[slot];
+    if (!large || !small) return null;
+    const p = picture([`room/${large}`, `room/${small}`], slot === 'color', stand);
+    pics.push(p);
+    return p.tex;
+  };
+  const mean = new THREE.Color(s.mean);
+  // A grey picture is there to be coloured: it holds light and dark round a middle grey (`tint`).
+  const grey = s.tint ? Math.round(255 * new THREE.Color(s.tint, s.tint, s.tint).convertLinearToSRGB().r) : 0;
+  const bytes = new THREE.Color(s.mean).convertLinearToSRGB();
+  m.map = of('color', how.stand ?? (s.tint ? dot(grey, grey, grey) : dot(bytes.r * 255, bytes.g * 255, bytes.b * 255)));
+  m.normalMap = of('normal', dot(128, 128, 255));
+  if (m.normalMap) m.normalScale.copy(RELIEF(how.relief));
+  const orm = of('orm', dot(255, Math.round(m.roughness * 255), Math.round(m.metalness * 255)));
+  if (orm) {
+    m.aoMap = orm; m.roughnessMap = orm; m.roughness = 1;
+    if (m.metalness > 0) { m.metalnessMap = orm; m.metalness = 1; }
+  }
+  if (m.map) {
+    if (how.tint && s.tint) m.color.set(how.tint).multiplyScalar(1 / s.tint);
+    else if (how.tint) { const t = new THREE.Color(how.tint); m.color.setRGB(t.r / mean.r, t.g / mean.g, t.b / mean.b); }
+    else m.color.setScalar(1);
+    m.color.multiplyScalar(how.gain ?? 1);
+  } else if (how.tint) m.color.set(how.tint);
+  m.userData.metres = how.metres ?? s.size;
+  if (GRAIN[id]) m.userData.grain = GRAIN[id];
+  worn.set(m, pics);
+  return m;
+}
+
+/** Something made of this material is drawn: its pictures are wanted. */
+export function use(m: THREE.Material) {
+  const pics = worn.get(m);
+  if (pics) for (const p of pics) if (!p.wait) void want(p);
+}
+
+/** A made tile pattern (light squares, thin darker joints) that stands in for a tile picture. */
+export function tilesStand(colour: string, across: number): unknown {
+  const N = 128, px = new Uint8ClampedArray(N * N * 4), cell = N / across, c = new THREE.Color(colour).convertLinearToSRGB();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const line = x % cell < 1.5 || y % cell < 1.5;
+    const k = line ? 0.72 : (Math.floor(x / cell) + Math.floor(y / cell)) % 2 ? 0.965 : 1;
+    px.set([c.r * 255 * k, c.g * 255 * k, c.b * 255 * k, 255], (y * N + x) * 4);
+  }
+  return still(px, N);
+}
+
+// ---------- the sky in shiny things ----------
+
+/**
+ * A soft made-up room to reflect (docs/MATERIALS.md "The sky in shiny things"): light from above and from two broad
+ * windows, darker below. Without it steel, chrome and glaze are black where no lamp stands in them. Made of numbers.
+ * It stays gentle until the light lane's own surroundings come in (`sceneSky`).
+ */
+export const ROOM_SKY = { day: 0.3, night: 0.15 };
+const shiny = new Map<THREE.MeshStandardMaterial, number>();
+let sky: THREE.DataTexture | null = null;
+let level = ROOM_SKY.night, on = false, off = false;
+
+function makeSky(): THREE.DataTexture {
+  const W = 128, H = 64, data = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const up = (j + 0.5) / H * 2 - 1, a = ((i + 0.5) / W) * Math.PI * 2; // the first row is straight down
+    const smooth = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    const base = 0.34 + 0.76 * smooth(-0.5, 0.9, up);
+    const pane = (at: number, wide: number) => smooth(wide + 0.25, wide - 0.1, Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at)))) * smooth(-0.15, 0.02, up) * smooth(0.72, 0.5, up);
+    const win = 3.4 * (pane(0.9, 0.5) + 0.8 * pane(3.7, 0.6));
+    const k = (j * W + i) * 4;
+    data[k] = half(base * 1.02 + win * 0.98); data[k + 1] = half(base + win); data[k + 2] = half(base * 0.95 + win * 1.04); data[k + 3] = half(1);
+  }
+  // Half-size numbers: a phone cannot smooth pictures of 32-bit ones.
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Lets a material reflect the made room, `weight` times as strong as most. */
+export function shine<T extends THREE.MeshStandardMaterial>(m: T, weight = 1): T {
+  shiny.set(m, weight);
+  if (on && !off) wearSky(m, weight);
+  return m;
+}
+function wearSky(m: THREE.MeshStandardMaterial, weight: number) {
+  m.envMap = sky ??= makeSky();
+  m.envMapIntensity = level * weight;
+  m.needsUpdate = true;
+}
+
+/** Turned on after the first frame: its one-time work must not hold that up. */
+export function roomSkyOn() {
+  if (on || off) return;
+  on = true;
+  for (const [m, w] of shiny) wearSky(m, w);
+}
+
+/** How dark it is outside: 0 by day, 1 at night. */
+export function setRoomSky(dark: number) {
+  level = ROOM_SKY.day + (ROOM_SKY.night - ROOM_SKY.day) * Math.min(1, Math.max(0, dark));
+  if (on && !off) for (const [m, w] of shiny) m.envMapIntensity = level * w;
+}
+
+/** The scene has surroundings of its own (`scene.environment`): these materials take those, as every other does. */
+export function sceneSky() {
+  off = true;
+  for (const m of shiny.keys()) if (m.envMap) { m.envMap = null; m.envMapIntensity = 1; m.needsUpdate = true; }
+}
+
+/** Tests only: as a fresh page has it. */
+export function resetRoomsForTests() {
+  host = null; jobs.length = 0; running = 0; rebuild = news = false; shown = 0; off = false; level = ROOM_SKY.night;
+  for (const p of pictures.values()) { blank(p); p.wanted = false; }
+  for (const f of followers) f.stop();
+}
+
+/** Tests and the pictures in docs/MATERIALS.md: what came and what did not. */
+export const roomPictures = () => [...pictures.values()].map((p) => ({ file: p.files[0], state: p.state }));

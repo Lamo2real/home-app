@@ -8,6 +8,8 @@ import {
   EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildShadowRoof, buildWallShadows, buildWalls, disposeObject,
   fixtureShapeKey, placeFurniture, wallTop, type FixtureView,
 } from './build';
+import { aroundOf } from './furniture/context';
+import { modelsHere } from './furniture/pieces';
 import { pointInPolygon } from '../lib/layout-edit';
 
 /** Something in the model the owner can pick, drag and highlight. */
@@ -53,7 +55,8 @@ export function defaultBounds() {
 
 /**
  * Everything the layout draws, kept in step with the layout by diffing: an edit rebuilds only what
- * it touched (floors, walls, one piece of furniture, one lamp) and frees what it replaced.
+ * it touched (floors, walls, one piece of furniture, one lamp) and frees what it replaced. Syncing the same layout again
+ * puts in the furniture models that have come in since (docs/MATERIALS.md "Loading").
  * No renderer here, so it is unit-testable.
  */
 export class LayoutView {
@@ -103,12 +106,13 @@ export class LayoutView {
       structure = true;
     }
 
-    const wallsKey = JSON.stringify(walls);
+    // The walls' two sides are painted by which of them is a room.
+    const wallsKey = JSON.stringify([walls, rooms.map((r) => r.polygon)]);
     if (wallsKey !== this.wallsKey) {
       // The twins share the walls' geometry: unhook them first, the walls free it.
       this.wallShadows?.removeFromParent();
       this.drop(this.walls);
-      this.walls = buildWalls(walls);
+      this.walls = buildWalls(walls, rooms);
       this.root.add(this.walls);
       this.wallShadows = buildWallShadows(this.walls);
       this.root.add(this.wallShadows);
@@ -134,12 +138,13 @@ export class LayoutView {
       structure = true;
     }
 
-    // Furniture: a piece whose kind and size are unchanged is only moved, never rebuilt.
+    // Furniture: a piece whose kind, size and surroundings (furniture/context.ts) are unchanged is only moved, never
+    // rebuilt; one whose model has come in meanwhile is.
     const seen = new Set<string>();
     for (const f of next.furniture) {
       if (seen.has(f.id)) continue;
       seen.add(f.id);
-      const shape = JSON.stringify([f.kind, f.size ?? null]);
+      const around = aroundOf(f, next), shape = JSON.stringify([f.kind, f.size ?? null, around, modelsHere(f, around)]);
       const e = this.furniture.get(f.id);
       if (e && e.shape === shape) {
         if (JSON.stringify(e.item) !== JSON.stringify(f)) {
@@ -151,7 +156,7 @@ export class LayoutView {
         continue;
       }
       if (e) this.drop(e.obj);
-      const obj = buildFurnitureItem(f);
+      const obj = buildFurnitureItem(f, around);
       this.furnitureGroup.add(obj);
       this.furniture.set(f.id, { item: f, shape, obj });
       structure = true;

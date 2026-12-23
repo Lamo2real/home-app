@@ -1,0 +1,130 @@
+/**
+ * What the home is made of: one set of materials for every room, shared by every piece (docs/MATERIALS.md "Which
+ * surface goes where"). The colours are the ones the home has always had; the pictures give them wood, plaster, tile
+ * and cloth in real size (library.ts).
+ */
+import * as THREE from 'three';
+import type { LayoutRoom } from '../../../../shared/contract';
+import { shine, skin, tilesStand } from './library';
+
+const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
+
+export const M = {
+  /** Every wall. Its colour is on its corners (`WALL_COLOR`): one material, one draw for a wall's two sides. */
+  wall: skin(std('#ffffff', 0.92, { vertexColors: true }), 'wall_paint', { relief: 0.55 }),
+  ceiling: skin(std('#f1ece5', 0.95), 'wall_paint', { relief: 0.4 }),
+  /** Painted woodwork: skirting, door and window frames, doors, radiators, switches. Coloured on its corners. */
+  trim: std('#ffffff', 0.42, { vertexColors: true }),
+  wallCap: std('#3a322c', 0.9),
+  slab: std('#2a2420', 0.95),
+  // Floors.
+  herringbone: skin(std('#9a7b5e', 0.62), 'oak_herringbone', { relief: 0.8 }),
+  plank: skin(std('#a5876a', 0.62), 'oak_plank', { relief: 0.8 }),
+  tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
+  tileBath: skin(std('#ecebe8', 0.3), 'tile_wall', { stand: tilesStand('#ecebe8', 5) }),
+  carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
+  stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
+  // Wood.
+  woodLight: skin(std('#c9a27e', 0.6), 'oak_veneer', { tint: '#bd9a76' }),
+  woodDark: skin(std('#5e4030', 0.6), 'walnut_veneer', { tint: '#6a4a37' }),
+  // Cloth.
+  fabric: skin(std('#8e8578', 1), 'fabric_linen', { tint: '#8e8578' }),
+  fabricLight: skin(std('#e6dfd3', 1), 'fabric_linen', { tint: '#e6dfd3' }),
+  linen: skin(std('#f1ece3', 1), 'fabric_linen', { tint: '#f1ece3' }),
+  fabricWarm: skin(std('#b27e5c', 1), 'fabric_weave', { tint: '#b27e5c' }),
+  rug: skin(std('#7d6b5a', 1), 'rug_wool', { tint: '#8a7867' }),
+  // Metal.
+  metal: shine(skin(std('#2b2b2b', 0.42, { metalness: 0.7 }), 'metal_brushed', { tint: '#4a4b4d' })),
+  brass: shine(skin(std('#b08a52', 0.38, { metalness: 0.9 }), 'metal_brushed', { tint: '#c39a5e' }), 1.6),
+  chrome: shine(std('#d5d8da', 0.2, { metalness: 1 }), 2),
+  // Kitchen and bath.
+  ceramic: shine(std('#f4f2ee', 0.2)),
+  counterTop: shine(skin(std('#e8e4dc', 0.3), 'marble', { metres: 1.5 })),
+  cabinet: std('#cfc3b1', 0.55),
+  appliance: shine(std('#f2f1ee', 0.35)),
+  /** A hob, an oven's door, a kettle: black glass that only the made room shows in, softly. */
+  blackGlass: shine(std('#101114', 0.24)),
+  // Matte: a glossy screen caught each lamp as a hot spot (the owner wants no glints).
+  screen: std('#0c0c0e', 0.92),
+  leaf: std('#4f6b3a', 0.85),
+  leafDark: std('#3c5530', 0.85),
+  pot: std('#a46e4f', 0.9),
+  /** Small coloured things drawn together: book spines, picture frames, bottles. Coloured on their corners. */
+  small: std('#ffffff', 0.78, { vertexColors: true }),
+  // Window glass marks the stencil with its window's number where it is seen: that window's view draws only there
+  // (window-views.ts). Each pane sets the number just before it is drawn (buildWalls).
+  glass: new THREE.MeshStandardMaterial({
+    color: '#a8c3cf', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false,
+    stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  }),
+  water: std('#dfe9ec', 0.1),
+  mirror: shine(std('#c9d3db', 0.08, { metalness: 0.9 }), 2),
+  /** Shower screens: clear, seen from both sides, and never in the way of light. */
+  showerGlass: new THREE.MeshStandardMaterial({
+    color: '#c4d8e0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
+    // One pass: three draws a see-through two-sided material twice and looks its program up again both times.
+    forceSinglePass: true,
+  }),
+  /** A washer's round door: dark grey and rough, so with no reflections to show it reads as a surface, never as a
+   *  black hole in the model, and catches no glint (docs/TOUR.md "The real room"). */
+  basin: std('#59616c', 0.85),
+  neutral: std('#c4b9aa', 0.85),
+  neutralBase: std('#5a4d42', 0.9),
+  /** Shadow-only stand-ins (SHADOW_LAYER): never drawn, only their depth matters. */
+  shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+};
+
+/** The walls' paint: towards the rooms, and towards the street. */
+export const WALL_COLOR = { inside: '#ebe4da', outside: '#d9d0c4' };
+/** The woodwork's white, its shadow lines, the steel and the black of small parts. */
+export const TRIM = { white: '#f3f0ea', line: '#8f887d', steel: '#a7a9aa', black: '#1d1c1b', radiator: '#f5f4f0' };
+
+const WET = new Set<LayoutRoom['archetype']>(['bathroom', 'toilet']);
+const PLANKS = new Set<LayoutRoom['archetype']>(['bedroom', 'kids_bedroom', 'closet', 'balcony']);
+
+/**
+ * A room's floor: the kind the owner chose, laid as such a room has it. Wood is planks where you sleep and herringbone
+ * elsewhere, so rooms that run into each other share one floor; tiles are small and white in a bathroom, large and warm
+ * in a kitchen or a hall.
+ */
+export function floorMaterial(room: Pick<LayoutRoom, 'floor' | 'archetype'>): THREE.MeshStandardMaterial {
+  switch (room.floor ?? 'wood') {
+    case 'tile': return WET.has(room.archetype) ? M.tileBath : M.tile;
+    case 'carpet': return M.carpet;
+    case 'stone': return M.stone;
+    default: return PLANKS.has(room.archetype) ? M.plank : M.herringbone;
+  }
+}
+
+/** Materials that live for the whole app and are reused by every build: never disposed per edit. */
+const SHARED = new Set<THREE.Material>(Object.values(M));
+
+export function isSharedMaterial(m: THREE.Material) {
+  return SHARED.has(m);
+}
+
+/** Marks a material that lives for the whole app (the tour's blueprint look, engine/blueprint.ts): never freed per edit. */
+export function shareMaterial<T extends THREE.Material>(m: T): T {
+  SHARED.add(m);
+  return m;
+}
+
+/**
+ * Frees what a built object owns on the GPU: every geometry and every material made for it alone.
+ * The shared palette and the furniture models stay (the next build uses them again); textures are shared and stay too.
+ */
+export function disposeObject(o: THREE.Object3D) {
+  // Shadow stand-ins share their geometry with the drawn piece: free each thing once.
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (m.geometry && !m.geometry.userData.shared) geos.add(m.geometry);
+    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (!mat) return;
+    for (const x of Array.isArray(mat) ? mat : [mat]) if (!SHARED.has(x)) mats.add(x);
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
