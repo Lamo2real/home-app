@@ -185,23 +185,36 @@ test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ pag
   expect(after[1]).toBe(before[1]);
 });
 
-test('room labels sit centred on their room', async ({ page }, info) => {
-  test.skip(isPhone(info), 'room tags are desktop-only');
+test('room names stand by their own room, never on a lamp and never on each other', async ({ page }) => {
   await lampsSettled(page);
   await settled(page);
-  const { anchor, canvas } = await page.evaluate(() => new Promise<{ anchor: { x: number; y: number }; canvas: { x: number; y: number } }>((res) => {
+  const { rooms, canvas } = await page.evaluate(() => new Promise<{ rooms: Record<string, { x: number; y: number }>; canvas: { x: number; y: number } }>((res) => {
     const h = window.__lumen!.house!;
     const off = h.on('anchors', (a) => {
       off();
       const r = document.querySelector('.canvas-host canvas')!.getBoundingClientRect();
-      res({ anchor: a['room:kitchen']!, canvas: { x: r.left, y: r.top } });
+      res({ rooms: Object.fromEntries(Object.entries(a).filter(([k]) => k.startsWith('room:')).map(([k, v]) => [k.slice(5), { x: v.x, y: v.y }])), canvas: { x: r.left, y: r.top } });
     });
     h.setActive(true);
   }));
+  await settled(page);
   await stopsMoving(page.locator('.room-tag', { hasText: 'Kitchen' }));
-  const b = (await page.locator('.room-tag', { hasText: 'Kitchen' }).boundingBox())!;
-  expect(Math.abs(b.x + b.width / 2 - (canvas.x + anchor.x))).toBeLessThan(2);
-  expect(Math.abs(b.y + b.height / 2 - (canvas.y + anchor.y))).toBeLessThan(2);
+  const names = await page.evaluate(() => {
+    const ids = window.__lumenStore!.get().layout.rooms;
+    return [...document.querySelectorAll<HTMLElement>('.overlay .room-tag:not(.building-home)')].filter((e) => e.style.visibility !== 'hidden').map((e) => {
+      const r = e.querySelector('.room-tag-pill')!.getBoundingClientRect();
+      return { id: ids.find((x) => x.name === e.textContent)!.id, l: r.left, r: r.right, t: r.top, b: r.bottom };
+    });
+  });
+  expect(names.length).toBeGreaterThanOrEqual(3);
+  const lamps = await page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, name: e.getAttribute('aria-label') }; }));
+  for (const n of names) {
+    const x = (n.l + n.r) / 2, y = (n.t + n.b) / 2, far = (id: string) => Math.hypot(x - canvas.x - rooms[id]!.x, y - canvas.y - rooms[id]!.y);
+    for (const id of Object.keys(rooms)) if (id !== n.id) expect(far(n.id), `${n.id} stands nearer to ${id}`).toBeLessThanOrEqual(far(id) + 1);
+    // 14 px: a lamp's ball stays whole.
+    for (const p of lamps) expect(Math.hypot(Math.max(n.l - p.x, p.x - n.r, 0), Math.max(n.t - p.y, p.y - n.b, 0)), `${n.id} covers ${p.name}`).toBeGreaterThanOrEqual(14);
+    for (const o of names) if (o !== n) expect(o.l >= n.r || o.r <= n.l || o.t >= n.b || o.b <= n.t, `${n.id} covers ${o.id}`).toBe(true);
+  }
 });
 
 test('the model redraws after the GPU context is lost and restored', async ({ page }) => {
@@ -257,14 +270,19 @@ test('the canvas follows the screen pixel density when the window changes screen
   await expect.poll(ratio).toBeCloseTo(next, 1);
 });
 
-test('topbar buttons keep a full tap target with a room focused', async ({ page }) => {
+test('every key keeps a full tap target with a room picked', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
-  await expect(page.getByRole('button', { name: 'Leave Living room' })).toBeVisible();
+  const plate = page.getByRole('region', { name: 'Living room lights' });
+  await expect(plate).toBeVisible();
+  await expect(plate.getByRole('button', { name: 'Back to the whole home' })).toBeVisible();
+  await stopsMoving(plate);
   const vw = page.viewportSize()!.width;
-  for (const name of ['Arrange lamps', 'Show the whole home']) {
-    const b = (await page.getByRole('button', { name }).boundingBox())!;
-    expect(b.width, name).toBeGreaterThanOrEqual(35.5);
-    expect(b.x + b.width, name).toBeLessThanOrEqual(vw);
+  const keys = page.locator('.topbar button:visible, .room-view button:not([role="switch"]):visible');
+  expect(await keys.count()).toBeGreaterThanOrEqual(6);
+  for (const b of await keys.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') ?? e.textContent, w: r.width, h: r.height, l: r.left, r: r.right }; }))) {
+    expect(Math.min(b.w, b.h), `${b.name}`).toBeGreaterThanOrEqual(47.5);
+    expect(b.l, `${b.name}`).toBeGreaterThanOrEqual(0);
+    expect(b.r, `${b.name}`).toBeLessThanOrEqual(vw);
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);

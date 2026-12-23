@@ -140,6 +140,8 @@
 /* ---------- the sky, in Live ---------- */
 .sky-row { position: absolute; left: 0; right: 0; top: var(--below-bar); z-index: 11; display: flex; justify-content: flex-end; padding: 0 var(--gutter); pointer-events: none; }
 .sky-row > * { pointer-events: auto; }
+/* The open "Time of day" menu hangs over this spot: the chip steps out of the way instead of peeping out round it. */
+body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .sky-chip.chip { max-width: 100%; white-space: normal; text-align: left; box-shadow: var(--edge), var(--h2); }
 .sky-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--led-off); }
 .sky-chip[data-sun='direct'] .sky-dot { background: #f2a33a; box-shadow: 0 0 6px 1px rgba(242, 163, 58, 0.55); }

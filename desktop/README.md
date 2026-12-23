@@ -26,7 +26,7 @@ The newest builds are on the GitHub Release `desktop-latest`. The file names nev
 - **The site is a build-time setting**: `LUMEN_ORIGIN`, default the CloudFront URL above
   (`src-tauri/src/nav.rs`). `build.rs` refuses anything but `https://` (or `http://localhost`).
   In GitHub Actions, set the repository variable `LUMEN_ORIGIN` to change it.
-- **Window:** titled "Lumen", 1280 × 820, never smaller than 960 × 640, dark `#14100d` before the page
+- **Window:** titled "Lumen", 1280 × 820, never smaller than 960 × 640, dark `#212122` before the page
   paints (no white flash). It remembers its size, place and whether it was maximised
   (`tauri-plugin-window-state`).
 - **What stays in the window** (`src-tauri/src/nav.rs`, with unit tests):

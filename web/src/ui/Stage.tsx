@@ -369,7 +369,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       if (p) steps.current.set(n.id, { dx: p.x - n.x, dy: p.y - n.y });
       const at = p ?? n;
       el.toggleAttribute('data-settle', settled);
-      el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      // At rest on whole pixels, so its words are sharp; on the way in between, so it glides.
+      const [x, y] = settled ? [Math.round(at.x), Math.round(at.y)] : [at.x.toFixed(1), at.y.toFixed(1)];
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
       el.dataset.offscreen = String(!seen[n.id]!.visible);
       // A name with no free place steps out rather than cover a lamp.
       el.style.visibility = p?.clear ? '' : 'hidden';

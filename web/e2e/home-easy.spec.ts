@@ -1,6 +1,5 @@
 import { expect, test } from './test';
 import { isPhone, settled, SHOTS } from './helpers';
-import { ROOM_ACCENTS } from '../src/lib/tour';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
 // sheet leads to where the lamp is, and nothing sits on top of that sheet.
@@ -80,13 +79,13 @@ test('/snap with no code asks for one instead of saying the code does not work',
   await expect(page.getByText('This code does not work')).toHaveCount(0);
 });
 
-// Home takes on the tour's look (docs/TOUR.md "How the pages take it on"): the ground grid under the 3D home, room
-// tags with the room's accent dot on a 1 px glass chip, the building on navy, and still 0 frames while nothing moves.
-test('Home: the grid, accent room tags and the Tour chip, on navy, with no frames while idle', async ({ page }, info) => {
+// Home's own look (docs/LOOK.md "Home"): the home is the picture, the keys round it are quiet, each room has its name on
+// a small solid plate, nothing is drawn while nothing moves, and the tour's blueprint grid stays in the tour.
+test('Home: room names on solid plates, the Tour key with its word, no blueprint grid, no frames while idle', async ({ page }, info) => {
   const phone = isPhone(info);
   await settled(page);
   expect(await page.evaluate(() => window.__lumen!.house!.view)).toBe('home');
-  expect(await page.evaluate(() => window.__lumen!.house!.groundGrid)).toEqual({ shown: true, opacity: 1 });
+  expect(await page.evaluate(() => window.__lumen!.house!.groundGrid.shown)).toBe(false);
 
   // The Tour chip is in the top bar at every size, with its word "Tour" on a phone too (plain words, not a bare icon).
   const tour = page.getByRole('button', { name: 'Take a tour of your home' });
@@ -96,36 +95,28 @@ test('Home: the grid, accent room tags and the Tour chip, on navy, with no frame
   const tb = (await tour.boundingBox())!;
   expect(Math.min(tb.width, tb.height)).toBeGreaterThanOrEqual(48);
 
-  // Room tags: a dot in the room's accent, then the name, on a glass chip with a 1 px line.
+  // Room names: every room's, as it is called, on a plate nothing shines through.
   const rooms = await page.evaluate(() => window.__lumenStore!.get().layout.rooms.map((r) => r.name));
   const tags = page.locator('.overlay .room-tag:not(.building-home)');
   await expect(tags).toHaveCount(rooms.length);
   const seen = await tags.evaluateAll((els) => els.map((el) => {
-    const pill = el.querySelector('.room-tag-pill') as HTMLElement;
-    const dot = el.querySelector('.room-tag-dot') as HTMLElement;
-    const p = getComputedStyle(pill), d = getComputedStyle(dot);
-    const box = el.getBoundingClientRect();
+    const pill = el.querySelector('.room-tag-pill') as HTMLElement, p = getComputedStyle(pill), box = el.getBoundingClientRect();
     return {
-      name: pill.textContent, dot: d.backgroundColor, dotW: dot.getBoundingClientRect().width, size: p.fontSize, weight: p.fontWeight,
-      border: p.borderTopWidth, bg: p.backgroundColor, w: box.width, h: box.height, shown: el.style.visibility !== 'hidden',
-      root: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      name: pill.textContent, size: parseFloat(p.fontSize), weight: Number(p.fontWeight), ground: p.backgroundImage, w: box.width, h: box.height,
+      shown: el.style.visibility !== 'hidden', root: parseFloat(getComputedStyle(document.documentElement).fontSize),
     };
   }));
-  const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
   expect(seen.map((t) => t.name)).toEqual(rooms);
-  seen.forEach((t, i) => {
-    expect(t.dot).toBe(rgb(ROOM_ACCENTS[i % ROOM_ACCENTS.length]!));
-    expect(t.dotW).toBeGreaterThanOrEqual(5);
-    // --fs-xs and --fs-s are rem: 12 and 13 px at the usual 16 px root, more on a big screen (17 px from 2200 px wide).
-    expect(parseFloat(t.size)).toBeCloseTo((phone ? 0.75 : 0.8125) * t.root, 3);
-    expect(t.weight).toBe('600');
-    expect(t.border).toBe('1px');
-    expect(t.bg).toBe('rgba(8, 14, 28, 0.76)');
-    expect(Math.min(t.w, t.h)).toBeGreaterThanOrEqual(48);
-  });
+  for (const t of seen) {
+    expect(t.size).toBeGreaterThanOrEqual(0.8125 * t.root - 0.01); // 13 px at the usual size, more on a big screen
+    expect(t.weight).toBeGreaterThanOrEqual(560);
+    expect(t.ground).toMatch(/^linear-gradient\(/);
+    expect(t.ground).not.toMatch(/rgba\([^)]*, 0?\.\d+\)|\/ 0?\.\d/); // solid: no colour in it is see-through
+    expect(Math.min(t.w, t.h)).toBeGreaterThanOrEqual(47.9);
+  }
   expect(seen.filter((t) => t.shown).length).toBeGreaterThanOrEqual(phone ? 2 : rooms.length);
 
-  // The cursor is the plain arrow over a tag.
+  // The cursor is the plain arrow over a name.
   expect(await tags.first().evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
 
   // Idle: nothing is drawn.
@@ -134,7 +125,7 @@ test('Home: the grid, accent room tags and the Tour chip, on navy, with no frame
   expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
   await page.screenshot({ path: `${SHOTS}/home-look-${info.project.name}.png` });
 
-  // The whole building: it stands on the navy plate, and the home's own grid fades out with the fly-out.
+  // The whole building, and back.
   await page.getByRole('button', { name: /whole building/i }).click();
   await expect.poll(() => page.evaluate(() => window.__lumen!.house!.view)).toBe('building');
   await settled(page);

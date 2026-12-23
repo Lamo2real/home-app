@@ -84,7 +84,10 @@ test('the time of day is one pill and a menu: Now first, a check on the choice, 
   await expect(options.nth(0)).toContainText(/\d\d:\d\d · cloudy · at home/);
   // Nothing shows through the menu: the sky chip under it is hidden while it is open, and the menu is solid.
   await expect(page.locator('.sky-chip')).toBeHidden();
-  expect(await menu(page).evaluate((el) => { const cs = getComputedStyle(el); return [cs.backgroundColor, cs.backdropFilter || 'none']; })).toEqual(['rgb(26, 21, 17)', 'none']);
+  const ground = await menu(page).evaluate((el) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, opacity: cs.opacity, blur: cs.backdropFilter || 'none' }; });
+  expect(ground).toMatchObject({ opacity: '1', blur: 'none' });
+  expect(ground.image).toMatch(/^linear-gradient\(/); // a plate (docs/LOOK.md "The parts"), and no colour in it is see-through
+  expect(ground.image).not.toMatch(/rgba\([^)]*, 0?\.\d+\)|\/ 0?\.\d/);
   for (const b of await options.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(b).toBeGreaterThanOrEqual(47.5);
   expect(await cursorOf(page, '.tod-row')).toBe('default');
   // The menu fits on the screen.

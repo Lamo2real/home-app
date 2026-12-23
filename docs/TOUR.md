@@ -1,8 +1,8 @@
-# The home tour, and the blueprint look
+# The home tour, and its blueprint look
 
 Lumen shows your home like a calm, well made presentation: a blueprint on a dark grid, walls that rise
 out of it, then one room at a time in its real colours, with a few honest numbers beside it. This file
-says what the owner sees, how it moves, the look the whole app takes on, and what was left out on
+says what the owner sees, how it moves, how it looks, and what was left out on
 purpose. Code comments cite it as `docs/TOUR.md "Section"`. The drawing is `docs/drawings/tour.html`
 (UI-TOUR-001, Rev B: its values are measured on the build).
 
@@ -189,17 +189,16 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   Kitchen, 7.0 square metres, lamps on 1 of 2" once per step. Counting numbers are `aria-hidden`, the
   final value is in the region.
 
-## The look of the whole app
+## The look of the tour
 
-The owner wants the whole app to feel like this, so the tokens change everywhere; the tour is just where
-it is strongest. The 3D home on the Home tab keeps its real materials and real lamp light (that is what
-Lumen is for), but sits on the same grid and navy.
+The navy blueprint look is the tour's own (`web/src/styles/tour.css`). The rest of the app looks like the real thing:
+docs/LOOK.md. On `/tour` the tokens below take the place of the app's.
 
-### Colour tokens (`app.css :root`)
+### Colour tokens (`tour.css`)
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#05080f` | near-black navy, every page |
+| `--bg` | `#05080f` | near-black navy behind the tour |
 | `--bg-raised` | `#0a1120` | cards, sidebar |
 | `--bg-sunken` | `#03050a` | inputs, wells |
 | `--glass` | `rgba(8, 14, 28, 0.76)` | chips and bars over the 3D view |
@@ -216,8 +215,7 @@ Lumen is for), but sits on the same grid and navy.
 
 Room accents, in layout order, repeating after eight: `#38d6ff` cyan, `#5b8cff` blue, `#a98bff` violet,
 `#2fe0c0` teal, `#7be07a` green, `#e8c27a` sand, `#ff8a7a` coral, `#ff7ac8` pink (`ROOM_ACCENTS` in
-`lib/tour.ts`). The same colour marks that room in the tour, the legend, the Rooms page and the room tags
-on Home.
+`lib/tour.ts`). The same colour marks that room in the tour and its legend.
 
 ### Type
 
@@ -246,35 +244,8 @@ tabular-nums` (the `.num` class already exists).
 
 ### The grid backdrop
 
-- Pages (Rooms, Scenes, Settings, Get the app): a flat CSS grid on `.page`: 1 px lines every 24 px in
-  `--grid`, every 120 px in `--grid-major`, fading out toward the bottom with a mask. Fixed to the page,
-  not scrolling with it. Drawn once, costs nothing.
-- The 3D view (Home and the tour): a ground grid in the engine (1 m cells, a stronger line every 5 m),
-  fading to nothing 12 m from the home, so it sits in perspective like the reference. One `LineSegments`,
-  built once per layout.
-
-### How the pages take it on
-
-- **Sidebar and tab bar**: `--bg-raised`, 1 px `--line` edge, the chosen tab's highlight is a 1 px
-  `--accent` outline with a faint fill (no amber).
-- **Rooms**: each room card has its accent dot and caps index (`01`) before the name; the lamps-on count
-  is a thin numeral (`2` big, `of 4 on` small). Switches on stay `--lamp`.
-- **Scenes**: the scene cards keep their own swatch colours (they are light colours); borders become 1 px
-  lines; the chosen scene gets bracket corners in its swatch colour instead of a glow.
-- **Settings**: headings get a caps eyebrow over the bold title; cards are the 1 px card, no shadow.
-  Error text and help stay in plain sentence case.
-- **Inspector and sheets**: the 1 px card; the lamp orb keeps its real colour.
-- **Home**: navy background with the ground grid (the engine's `grid` option, on by default, off while
-  walking); room tags become a 6 px dot in the room's accent (`layoutRoomAccents`, so the same colour as its
-  tour step) and the name in 13px 600 on a `--glass` pill with a 1 px `--line` border (12px and a 5 px dot
-  below 768 wide, where tags crowd; the button round it stays 48 px). Hover brightens the fill and line in
-  200 ms. No backdrop blur on the tags: they move with every camera frame. The 3D home keeps real materials.
-- **The whole building** (docs/BUILDING.md) stands on a navy plate (`--bg-raised`, unlit, so the same navy
-  by day and by night) whose rim fades into the page behind the canvas, with a faint 5 m grid round the
-  building (a major line every 25 m, out to 45 m, at 70 % of the home grid's strength). The photo from
-  above, when there is one, lies on top.
-- **Plan**: unchanged in this work (its picture look is its own design, docs/LAYOUT-EDITOR.md). The
-  page around the canvas takes the new tokens.
+A ground grid in the engine (1 m cells, a stronger line every 5 m), fading to nothing 12 m from the home, so it sits
+in perspective. One `LineSegments`, built once per layout. Only the tour shows it.
 
 Readability rules: body copy never goes below 13px or into caps; contrast stays AA (4.5 : 1 for text,
 3 : 1 for lines that carry meaning); touch targets stay at least 48 px (`--tap`).
@@ -296,7 +267,6 @@ Same rules as docs/MOTION.md (one-shot, idle costs nothing, entrances never use 
 | The card's big number counts up | 900 ms from 0 (from 2000 K for a colour temperature, where its gauge starts). The HUD's stats (floor area, size, facing) are facts and show at their final values as they fade in | `easeOut` (cubic), tabular so nothing shifts |
 | Charts draw in | 700 ms: lines by `stroke-dashoffset`, bars and arcs by `clip-path` | `--ease-out` |
 | Step mark fill | the step's hold time | linear |
-| Between Rooms, Scenes and Settings | the existing page entrance (fade up out of soft focus) | unchanged |
 
 The blue wash is a full-view radial gradient of `--bp` at the centre, nothing else: no streaks, no
 sweeps, no glints. The wash and blur layers stay on screen at 0; each flight plays `flightFrames` on them with Web
@@ -467,8 +437,8 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
 - `web/src/engine/index.ts`: `house.tour` (CONTRACT v1.18).
 - `web/src/lib/tour-play.ts`: the autoplay clock, keys and swipe, what each step says, the layout sizes.
 - `web/src/ui/Tour.tsx`, `web/src/ui/tour-charts.tsx`: HUD, card, charts, legend, controls.
-- `web/src/styles/app.css`: tokens, and the sections "tour" and "blueprint look".
-- `web/src/ui/Stage.tsx`: the Tour button and the room tags on Home.
+- `web/src/styles/tour.css`: the tour's tokens, type, card, brackets and layout.
+- `web/src/ui/Stage.tsx`: the Tour button on Home.
 - Tests: `web/test/tour.test.ts`, `web/test/tour-play.test.ts`, `web/test/tour-shots.test.ts`, `web/test/engine-tour.test.ts`,
   `web/e2e/tour-engine.spec.ts` (the engine shots alone), `web/e2e/tour.spec.ts`, `web/e2e/home-easy.spec.ts`
-  (Home's grid, room tags and Tour chip, the building on navy, 0 frames idle).
+  (the Tour button; no blueprint grid on Home).

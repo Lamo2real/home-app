@@ -19,8 +19,8 @@ use tauri::{
 };
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 
-/// The window's colour before the page paints (the app's dark background), so there is no white flash.
-const BACKGROUND: Color = Color(0x14, 0x10, 0x0d, 0xff);
+/// The window's colour before the page paints (the app's wall after dark, docs/LOOK.md), so there is no white flash.
+const BACKGROUND: Color = Color(0x21, 0x21, 0x22, 0xff);
 
 /// WebKitGTK's DMA-BUF renderer shows a blank window on some graphics drivers (often NVIDIA).
 #[cfg(target_os = "linux")]

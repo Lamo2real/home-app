@@ -1,0 +1,82 @@
+/**
+ * Photographs of the person's own home on the room and scene cards (docs/LOOK.md "Photographs"), in demo mode and in
+ * the small quick size: taken on the device while nothing else goes on, kept there, made again only when something in
+ * them changes, and nothing is drawn once they are ready. Other specs leave them out (e2e/test.ts).
+ */
+import { expect, test, type Page } from './test';
+import { SHOTS, storeReady, watchErrors } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lumen.photos', 'quick'));
+});
+/** Software WebGL (GitHub's runners) takes them slowly. */
+const LONG = process.env.CI ? 150_000 : 60_000;
+
+const shown = (page: Page) => page.locator('.page .photo').evaluateAll((els) => els.map((e) => { const i = e.querySelector<HTMLImageElement>('img:last-of-type'); return i?.complete && i.naturalWidth ? { src: i.src, w: i.naturalWidth, h: i.naturalHeight } : null; }));
+/** Waits until every card on the screen has its picture. */
+async function all(page: Page) {
+  await expect.poll(async () => (await shown(page)).filter((p) => !p).length, { timeout: LONG, intervals: [400] }).toBe(0);
+  return (await shown(page)).map((p) => p!);
+}
+/** The average colour and how much there is to see (the spread of brightness) of the first card's picture. */
+const look = (page: Page, sel: string) => page.locator(sel).first().evaluate(async (e) => {
+  const i = e.querySelector<HTMLImageElement>('img:last-of-type')!;
+  const c = document.createElement('canvas');
+  c.width = 48; c.height = 32;
+  const g = c.getContext('2d')!;
+  g.drawImage(i, 0, 0, 48, 32);
+  const d = g.getImageData(0, 0, 48, 32).data;
+  let r = 0, gr = 0, b = 0, sq = 0, n = 0;
+  for (let k = 0; k < d.length; k += 4) { r += d[k]!; gr += d[k + 1]!; b += d[k + 2]!; const l = (d[k]! + d[k + 1]! + d[k + 2]!) / 3; sq += l * l; n++; }
+  const mean = (r + gr + b) / 3 / n;
+  return { r: r / n, b: b / n, mean, spread: Math.sqrt(Math.max(0, sq / n - mean * mean)) };
+});
+
+test('Scenes: every card shows the living room in that light, taken here, and then nothing is drawn', async ({ page }, info) => {
+  test.setTimeout(LONG * 2);
+  const errors = watchErrors(page), sent: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && !r.url().startsWith('blob:')) sent.push(r.url()); });
+  await page.goto('/scenes?demo=1');
+  await storeReady(page);
+  const pics = await all(page);
+  expect(pics.length).toBeGreaterThan(8);
+  for (const p of pics) { expect(p.src).toMatch(/^blob:/); expect(p.w / p.h).toBeCloseTo(1.5, 2); }
+
+  // A warm scene is warm, a cool one is not; a dim one is darker; each has something in it.
+  const card = (name: string) => `.scene-card:has(.scene-card-name:text-is("${name}")) .photo`;
+  const warm = await look(page, card('Dinner')), cool = await look(page, card('Work')), off = await look(page, card('All off'));
+  expect(warm.r - warm.b).toBeGreaterThan(cool.r - cool.b + 10);
+  expect(off.mean).toBeLessThan(cool.mean * 0.6);
+  for (const p of [warm, cool]) expect(p.spread).toBeGreaterThan(12);
+  await page.screenshot({ path: `${SHOTS}/photos-scenes-${info.project.name}.png` });
+
+  // Then the home rests: not one frame, on the page and back on Home.
+  const f0 = await page.evaluate(() => window.__lumen!.frames());
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  expect(sent).toEqual([]); // they never leave the device
+  expect(errors).toEqual([]);
+
+  // The next time they are simply there: kept in this browser, not taken again.
+  await page.reload();
+  await storeReady(page);
+  const t0 = Date.now();
+  await expect.poll(async () => (await shown(page)).filter(Boolean).length, { timeout: 20_000, intervals: [100] }).toBe(pics.length);
+  expect(Date.now() - t0).toBeLessThan(process.env.CI ? 15_000 : 6000);
+});
+
+test('Rooms: a room’s photograph follows its lamps, and only its own', async ({ page }, info) => {
+  test.setTimeout(LONG * 3);
+  await page.goto('/rooms?demo=1');
+  await storeReady(page);
+  await page.evaluate(() => window.__lumenStore!.setTimeOfDay('night'));
+  const src = (room: string) => page.getByRole('region', { name: room, exact: true }).locator('.photo img').last().getAttribute('src', { timeout: 1000 }).catch(() => null);
+  const ready = (room: string) => expect.poll(() => src(room), { timeout: LONG, intervals: [400] }).toMatch(/^blob:/);
+  await ready('Living room');
+  const lit = await look(page, '.room-panel:has(h2:text-is("Living room")) .photo');
+  const was = await src('Living room');
+  await page.getByRole('switch', { name: 'Living room', exact: true }).last().click();
+  await expect.poll(() => src('Living room'), { timeout: LONG, intervals: [400] }).not.toBe(was);
+  await expect.poll(async () => (await look(page, '.room-panel:has(h2:text-is("Living room")) .photo')).mean, { timeout: LONG, intervals: [400] }).toBeLessThan(lit.mean * 0.75);
+  await page.screenshot({ path: `${SHOTS}/photos-rooms-${info.project.name}.png` });
+});
