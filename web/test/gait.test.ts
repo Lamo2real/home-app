@@ -28,7 +28,7 @@ function legPoints(b: BodyPose, i: 0 | 1, L: Legs = LEG) {
 /** The code-built figure, and a character from a file: shorter thighs than shins, a higher ankle, a longer shoe. */
 const BODIES: { who: string; L: Legs }[] = [
   { who: 'built', L: LEG },
-  { who: 'from a file', L: { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.06, ball: 0.141, toe: 0.2, hip: 0.085 } },
+  { who: 'from a file', L: { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.052, ball: 0.141, toe: 0.219, hip: 0.085 } },
 ];
 /** Every number of a pose in a row. */
 const flat = (b: BodyPose) => [
