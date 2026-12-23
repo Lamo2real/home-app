@@ -342,6 +342,14 @@ describe('engine fixtures: the 3D view follows every edit', () => {
     }
   });
 
+  it('a glow that lies on the floor is drawn in front of it; a strip’s halo hangs free and stays behind what is before it', () => {
+    for (const kind of LAMP_KINDS.map((k) => k.kind)) {
+      const v = buildFixture(lamp(kind), true);
+      expect((v.pool.material as THREE.MeshBasicMaterial).polygonOffset, kind).toBe(kind !== 'strip');
+      disposeObject(v.group);
+    }
+  });
+
   it('writing a default explicitly draws the same lamp (no rebuild); null shade differs from absent', () => {
     const f = lamp('pendant');
     expect(fixtureShapeKey({ ...f, shade: { style: 'dome', color: '#efe6d6', diameter: 0.35, height: 0.22 } }, true)).toBe(fixtureShapeKey(f, true));
