@@ -244,12 +244,14 @@ in the account. There are no goals, no points and no badges: walking is for look
 
 - **Nothing moves, nothing is drawn.** Also with walls open, a line round a lamp, the map or a controller there.
 - **The first walk does not stall.** While Home is at rest the person is fetched and every wall, lamp and piece of
-  furniture is made ready in its fading look, with the line round a lamp, once, in a corner nobody sees. Asked again
+  furniture is made ready in its fading look, with the line round a lamp, once, in a corner nobody sees, and the picture
+  is drawn again as it was. The app's frame counter leaves those two drawings out, as it does the fly-in's. Done again
   when the lights change what that needs. Measured on a MacBook Pro: walking in skips a frame or two, and then a walk
   through all the rooms none.
 - **Only his own shadow is drawn again when he moves** (`web/src/engine/person-shadow.ts`): the sun's map of the home is
   kept without him, copied back for each step, and he is drawn over it. The picture is the same to the last pixel, with
   290 draw calls instead of 700.
+
 ## Motion
 
 Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view
