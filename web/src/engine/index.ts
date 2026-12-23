@@ -20,7 +20,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
-import { roomSkyOn, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
+import { dressFor, roomSkyOn, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -855,6 +855,7 @@ export async function createHouse(
       requestRender();
     },
   };
+  dressFor(rooms);
   let furnitureWaits = false;
   function furnish() {
     if (!disposed) startRooms(rooms);

@@ -112,7 +112,8 @@ made sky is stored in half-size numbers, because iPhones cannot smooth pictures 
 
 **Without a graphics card** (a remote desktop, a test machine) the processor works out every dot, and the full look takes
 two and a half times as long to draw. There nothing comes in: the plain colours and the code-built furniture stay
-(`roomsFit`). The browser tests on GitHub run that way. To see the full look in one, start Chromium with
+(`roomsFit`), and the materials look no picture up, not even one dot (`dressFor`): that alone saves a fifth of the time.
+The browser tests on GitHub run that way. To see the full look in one, start Chromium with
 `--use-angle=metal --enable-gpu --ignore-gpu-blocklist` on a Mac.
 
 ## The sky in shiny things

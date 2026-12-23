@@ -252,10 +252,36 @@ const WHITE = neutral(255, 255, 255, true), FLAT = neutral(128, 128, 255, false)
  */
 export function whole<T extends THREE.MeshStandardMaterial>(m: T): T {
   m.vertexColors = true;
+  if (!without.has(m)) without.set(m, { map: m.map, color: m.color.clone(), roughness: m.roughness, metalness: m.metalness });
+  if (bare) { undress(m); return m; }
+  made?.add(m);
   m.map ??= WHITE;
   if (!m.normalMap) { m.normalMap = FLAT; m.normalScale.set(0, 0); }
   m.aoMap ??= EVEN; m.roughnessMap ??= EVEN; m.metalnessMap ??= EVEN;
   return m;
+}
+
+/** What a material is without any picture: its colour, its gloss and, for tiles, their made pattern. */
+const without = new WeakMap<THREE.MeshStandardMaterial, Pick<THREE.MeshStandardMaterial, 'map' | 'color' | 'roughness' | 'metalness'>>();
+/** The materials made before the engine knew its machine; null once it does. */
+let made: Set<THREE.MeshStandardMaterial> | null = new Set();
+let bare = false;
+
+/**
+ * The engine tells its machine, before it draws anything. Where the processor does the drawing (`plain`) looking a picture
+ * up is dear, even one dot, so there the materials have none: they all change alike, and still share a shader.
+ */
+export function dressFor({ plain }: Pick<RoomHost, 'plain'>) {
+  bare ||= !!plain;
+  if (bare) for (const m of made ?? []) undress(m);
+  made = null;
+}
+function undress(m: THREE.MeshStandardMaterial) {
+  const p = without.get(m)!;
+  m.color.copy(p.color);
+  m.map = p.map; m.roughness = p.roughness; m.metalness = p.metalness;
+  m.normalMap = m.aoMap = m.roughnessMap = m.metalnessMap = null;
+  m.needsUpdate = true;
 }
 
 /** Which way up the reliefs are: their pictures are not flipped, so up and down are. */
@@ -280,7 +306,7 @@ const worn = new WeakMap<THREE.Material, Picture[]>();
 /** Puts a surface's pictures on a material. They are fetched when something made of it is first drawn (`use`). */
 export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {}): THREE.MeshStandardMaterial {
   const s = SURFACE_FILES[id] as { size: number; mean: string; tint?: number; large: Partial<Record<Slot, string>>; small: Partial<Record<Slot, string>> };
-  const pics: Picture[] = [];
+  const pics: Picture[] = [], { roughness, metalness } = m;
   const of = (slot: Slot, stand: unknown) => {
     const large = s.large[slot], small = s.small[slot];
     if (!large || !small) return null;
@@ -309,6 +335,9 @@ export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {
   m.userData.metres = how.metres ?? s.size;
   if (GRAIN[id]) m.userData.grain = GRAIN[id];
   worn.set(m, pics);
+  // Without pictures: the colour that shows until they are here. A tile floor keeps its made pattern, a relief its own colour.
+  const shown = how.stand || !m.map ? m.color.clone() : (how.tint ? new THREE.Color(how.tint) : mean).multiplyScalar(how.gain ?? 1);
+  without.set(m, { map: how.stand ? m.map : null, color: shown, roughness, metalness });
   return whole(m);
 }
 
