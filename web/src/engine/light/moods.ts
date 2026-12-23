@@ -115,7 +115,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     lit: 1, street: 0.8, haze: 0.0014, disc: 2,
   },
   night: {
-    sky: 'night', sun: linear('#c4c8d2'), sunE: 0.012, skyE: 0.044, tint: [1.08, 1, 0.87], sat: 0.16,
+    sky: 'night', sun: linear('#c4c8d2'), sunE: 0.012, skyE: 0.03, tint: [0.93, 0.99, 1.09], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
     home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.72, sky: 5 },
     walk: { exposure: 1.7, lamp: 1, wb: NONE, adapt: 0.72, view: 0.3 },
@@ -213,5 +213,5 @@ export function moodStep(a: Mood, b: Mood): number {
 
 /** Where a fixed mood's sun stands: degrees round from the way the building faces you, and up. It lights one of the two walls you see. */
 export const PRESET_SUN: Record<TimeOfDay, [number, number]> = {
-  sunrise: [-62, 9], afternoon: [-48, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-35, 48],
+  sunrise: [-62, 9], afternoon: [-116, 40], sunset: [-58, 8], blue_hour: [-50, 40], night: [-35, 48],
 };

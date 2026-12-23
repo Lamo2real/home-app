@@ -29,6 +29,8 @@ export const lt = {
   ltOut: vec(),
   /** The picture's white balance, rgb. */
   ltWb: vec(),
+  /** On a sunny day: how much more of the sky's light, rgb, the shade outside gets than the sky alone gives (0: none); w: the warm light the pavement throws up a wall. */
+  ltFill: vec(),
   /** The sky's strength and tint inside the open home, rgb; w: how high the ground outside is. */
   ltSkyIn: vec(),
   /** Only while the still view is made: what its curve multiplies light by (rgb), and that it is on (w). For finished pictures. */

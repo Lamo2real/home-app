@@ -108,7 +108,7 @@ vec3 hsStreet(vec3 p, vec3 n) {
   }
   all /= ${LAMPS}.0;
   float high = max(p.y - hsGround, 0.0) / 9.0;
-  return hsLampTint * (e + all * 0.0075 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0022, 0.0024, 0.0031) * (0.75 + 0.5 * n.y);
+  return hsLampTint * (e + all * 0.0016 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
 }
 // The sky's light on a surface facing n (in the world), whatever makes it here: the light map, the hemisphere light, or both.
 vec3 hsSky(vec3 n) {

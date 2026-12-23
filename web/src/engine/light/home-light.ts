@@ -324,6 +324,9 @@ export class HomeLight {
     s.ground.setRGB(grey, grey, grey).lerp(this.surfaces.albedo, 0.35);
     s.set(m, this.toSun);
     put('ltHaze', m.haze, 0, 0);
+    // What the sunlit town sends back into the shade; none under a grey sky, where all the light is the sky's already.
+    const fill = daylight(m) * smoothstep(0.2, 1.8, m.sunE);
+    put('ltFill', 1.05 * fill, 0.96 * fill, 0.86 * fill, 0.6 * fill);
     Object.assign(state, { sunStrength: m.sunE, night: m.lit });
     state.direction.copy(this.toSun);
     state.sunColor.setRGB(...m.sun);
@@ -428,7 +431,7 @@ export class HomeLight {
     this.sky.dome.visible = this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 

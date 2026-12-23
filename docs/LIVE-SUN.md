@@ -121,6 +121,10 @@ Each mood says how bright the street is seen, how the open home from above, and 
 different places to take a photograph (`out`, `home`, `walk`). Between two moods the light slides; the photograph of the sky
 is the nearer one's.
 
+Afternoon's sun stands where it rakes along the building's front and still lies in patches on the home's floors. On a
+sunny day the shade outside gets about twice the sky's own light (`ltFill`), warmest low on a wall, as the lit street
+and houses send it back; under a grey sky it gets none extra.
+
 ## The rooms
 
 Rooms with no wall between them are one space (an open kitchen and living room). For each space the light of its lamps
