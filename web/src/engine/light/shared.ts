@@ -1,0 +1,100 @@
+/**
+ * The numbers every surface's shader reads (docs/LIVE-SUN.md "One light for everything"), in one place.
+ *
+ * Each is a plain Float32Array. three copies a material's uniforms when it builds its shader, but hands such an array on
+ * as it is: one write here reaches every material at once, whoever made it, with nothing to register. All zeros always
+ * means "as three.js draws it": that is how the light steps aside for the tour's blueprint look (docs/TOUR.md).
+ */
+import * as THREE from 'three';
+
+export const MAX_ROOMS = 12;
+/** Lamps that light by themselves (engine/index.ts maxLights), and street lamps. */
+export const MAX_POINTS = 16;
+export const MAX_STREET_LAMPS = 12;
+
+const vec = () => ({ value: new Float32Array(4) });
+const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
+
+export const lt = {
+  /** The still view: x: the sky's light comes from one shadowed direction after another, not from its map; y: this is one. */
+  ltMode: vec(),
+  /** x: the still view's picture number + 1 (0: the moving view); y: smooth edges for the sun's shadow. */
+  ltShade: vec(),
+  /** The haze's colour, and how thick it is per metre. */
+  ltHaze: vec(),
+  /** What the haze takes on toward the sun, and the way to the sun as the camera sees it. */
+  ltHazeSun: vec(),
+  ltSunView: vec(),
+  /** Everything outside the home is seen with its own exposure and white balance: rgb over the picture's own; w: on. */
+  ltOut: vec(),
+  /** The picture's white balance, rgb. */
+  ltWb: vec(),
+  /** The sky's strength and tint inside the open home, rgb. */
+  ltSkyIn: vec(),
+  /** The home: its lowest and highest point, 1 when its rooms have their light, and how shut it is (0 seen from above, 1 inside). */
+  ltHome: vec(),
+  /** The home on the plan: min x, min z, max x, max z. */
+  ltPlan: vec(),
+  /** Per room: its box (min x, min z, max x, max z), the light that comes round, the middle of its light and how one-sided it is. */
+  ltRoomBox: vecs(MAX_ROOMS),
+  ltRoomAmb: vecs(MAX_ROOMS),
+  ltRoomFrom: vecs(MAX_ROOMS),
+  /** Per lamp, in three's own order: its room's box. */
+  ltLampBox: vecs(MAX_POINTS),
+  /** Street lamps: where, and how strong; their colour, w: any lit. */
+  ltStreet: vecs(MAX_STREET_LAMPS),
+  ltStreetTint: vec(),
+};
+export type LightUniform = keyof typeof lt;
+
+/** Writes one vector (of an array: the `i`th). */
+export function put(k: LightUniform, x: number, y: number, z: number, w = 0, i = 0) {
+  const a = lt[k].value, o = i * 4;
+  a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = w;
+}
+
+/** An empty room's box is inside out, so nothing is ever in it. */
+export function clearRooms(from = 0) {
+  for (let i = from; i < MAX_ROOMS; i++) put('ltRoomBox', 1, 1, -1, -1, i);
+}
+clearRooms();
+for (let i = 0; i < MAX_POINTS; i++) put('ltLampBox', -1e6, -1e6, 1e6, 1e6, i);
+
+/** The sky as it stands now, for whatever stands outside (light/index.ts `skyState`). */
+export type SkyState = {
+  /** Toward the sun (or the moon), plan axes: x right, y up, z plan down. */
+  direction: THREE.Vector3;
+  /** The sun's light on a surface that faces it (linear rgb times strength), and the sky's on flat ground. */
+  sun: THREE.Color;
+  sky: THREE.Color;
+  /** The sun's colour and strength apart. */
+  sunColor: THREE.Color;
+  sunStrength: number;
+  /** 0 by day .. 1 at night: how far street lamps and windows are lit. */
+  night: number;
+  /** Fog's colour just over the horizon, linear. */
+  haze: THREE.Color;
+  /** The exposure and white balance the outside is seen with: a material three.js does not light multiplies by it. */
+  outside: THREE.Color;
+};
+export const sky: SkyState = {
+  direction: new THREE.Vector3(0, 1, 0), sun: new THREE.Color(), sky: new THREE.Color(), sunColor: new THREE.Color(), sunStrength: 0,
+  night: 0, haze: new THREE.Color(), outside: new THREE.Color(1, 1, 1),
+};
+const listeners = new Set<(s: SkyState) => void>();
+export function onSkyChange(fn: (s: SkyState) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export function skyChanged() { for (const fn of [...listeners]) fn(sky); }
+
+/** What a running engine offers the other parts (light/index.ts `requestRender`): the newest one is asked. */
+const engines: { requestRender: () => void }[] = [];
+export function joinEngine(e: { requestRender: () => void }): () => void {
+  engines.push(e);
+  return () => { const i = engines.indexOf(e); if (i >= 0) engines.splice(i, 1); };
+}
+export function askForRender() { engines[engines.length - 1]?.requestRender(); }
+
+/** What the fly-in cuts away: everything of the building above this height (light/cut.ts). */
+export const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);

@@ -26,10 +26,12 @@ import {
 } from './blueprint';
 import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
-import { flightEase, flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
+import { flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
 import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
+import { cutEase, flyEase, FLY_MS } from './light/cut';
+import { HomeLight } from './light';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
@@ -197,6 +199,8 @@ export type House = {
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
   readonly drawing: boolean;
+  /** Tests: the still view (none without a graphics card), how many pictures it has, how far a slow device stepped down (0: not), and the tour's old look. */
+  readonly light: { still: 'none' | 'waiting' | 'working' | 'done'; pictures: number; level: number; exposure: number; aside: boolean };
   /** Tests: the ground grid under the home is drawn now, and its strength 0..1 (docs/TOUR.md "The grid backdrop"). */
   readonly groundGrid: { shown: boolean; opacity: number };
   dispose(): void;
@@ -271,11 +275,13 @@ const TOUR_BG = '#05080f';
  * The lamps' warm pools stay on top. Only while the tour runs.
  */
 const TOUR_FILL = { sky: '#eef0f4', ground: '#5a4c3e', hemi: 0.72, key: '#ffe9d2', keyIntensity: 0.9 } as const;
-/** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"): two stages on one eased clock (lib/flight.ts). */
-const FLY_IN_MS = FLIGHT_MS;
+/** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"): the camera and the cut through the building on one clock (light/cut.ts). */
+const FLY_IN_MS = FLY_MS;
 /** Home's opening: the building view settles in this long, from this much further out, higher and turned. */
 const SETTLE_MS = 2000;
 const SETTLE_FROM = { radius: 1.18, phi: 0.1, theta: 0.42 } as const;
+/** The picture reaches at least this far, metres: the street and the ground end in haze, never in a line. */
+const FAR_M = 1500;
 /** How far over the walls that still show the fly-in keeps the camera, metres: the roof never fills the view. */
 const FLY_CLEAR_M = 6;
 
@@ -290,7 +296,6 @@ export async function createHouse(
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   // PCF (not PCFSoft): the only filter that honours shadow.radius, which Live drives from cloud cover.
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -365,6 +370,14 @@ export async function createHouse(
   const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender(),
     (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene));
   scene.add(walkRig.root);
+  /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
+  const light = new HomeLight({
+    renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root,
+    building: () => building, standing: () => fade, facing: () => homeAngles().azimuth,
+    walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
+    relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
+    requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
+  }, opts.layout);
 
   // ---------- render on demand ----------
 
@@ -400,13 +413,63 @@ export async function createHouse(
     return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /** Something asked for a new picture since the last one (a step of the still view does not). */
+  let asked = true;
+  /** Only Live's sun asked, a hair further on: the finished picture may stay until the new one is ready (setLiveSky). */
+  let quiet = false;
+  let creeping = false;
+  /** The picture gets another size on the next frame (never between two: the canvas would show empty). */
+  let resizeDue = false;
+  /** The first picture waits for its shaders, so the page never stands still for them: 'yes', then 'building', then ''. */
+  let hold: 'yes' | 'building' | '' = light.real ? 'yes' : '';
+
   function requestRender() {
+    quiet = creeping && (!asked || quiet);
+    asked = true;
     if (!active || disposed || raf) return;
     raf = requestAnimationFrame(frame);
   }
 
+  /** Home's opening and its room view (tours without the blueprint page's own fill): every room is real there. */
+  const showsHome = (r: { fill: boolean }) => !r.fill;
+  /** Nothing moves by itself: a still picture may be made. */
+  const atRest = () => !poseTween && !cameraTween && !fadeTween && !tweens.size && !anchorsDirty && (!tourRun || (showsHome(tourRun) && tourRun.settled));
+
+  /** The first picture's shaders, built in the background; then it is drawn. */
+  function buildFirst() {
+    hold = 'building';
+    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
+    const aside = scene.children.filter((o) => !o.visible);
+    for (const o of aside) scene.remove(o);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
+    for (const o of aside) scene.add(o);
+    void built.then(() => { hold = ''; requestRender(); });
+  }
+
   function frame(now: number) {
     raf = 0;
+    const still = light.still;
+    if (still?.running && !asked) {
+      // Nothing moved since the last frame: a few pictures more of the still view.
+      const more = still.step();
+      frames++;
+      emit('frame', { count: frames });
+      if (more && !raf) raf = requestAnimationFrame(frame);
+      return;
+    }
+    asked = false;
+    if (resizeDue) { resizeDue = false; sizeCanvas(); }
+    if (quiet) {
+      quiet = false;
+      if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position))) {
+        light.frame(now, currentSky.exposure);
+        still.begin(true);
+        frames++;
+        emit('frame', { count: frames });
+        if (still.running) { if (!raf) raf = requestAnimationFrame(frame); return; }
+      }
+    }
+    still?.drop();
     // The tour's shaders are still being built on the GPU: draw nothing until they are (tourStart).
     if (tourRun?.warming) return;
     let more = false;
@@ -428,8 +491,8 @@ export async function createHouse(
       if (cameraTween) {
         const k = Math.min(1, (now - cameraTween.t0) / cameraTween.dur);
         const fl = cameraTween.flight;
-        // A fly-in or fly-out moves from its first frame (lib/flight.ts flightEase); other moves ease in and out.
-        const e = fl ? flightEase(k) : easeInOut(k);
+        // A fly-in or fly-out moves from its first frame (light/cut.ts flyEase); other moves ease in and out.
+        const e = fl ? flyEase(k) : easeInOut(k);
         if (!fl) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         if (fl) poseTo(flightPose(fl.a, fl.via, fl.b, e));
         else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
@@ -449,11 +512,11 @@ export async function createHouse(
     windowViews.root.visible = !!walkState && !poseTween;
     windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
-    if (walkRig.tick(now, sun.intensity > 0 ? currentSky.direction : null, camera.position)) more = true;
+    if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
     if (walkRig.castsNew) renderer.shadowMap.needsUpdate = true;
 
     for (const [id, tw] of tweens) {
-      const k = Math.min(1, (now - tw.t0) / tw.dur);
+      const k = Math.max(0, Math.min(1, (now - tw.t0) / tw.dur)); // a frame's clock can be a hair behind the click
       const e = easeOut(k);
       tw.color.copy(tw.from).lerp(tw.to, e);
       tw.intensity = tw.fromI + (tw.toI - tw.fromI) * e;
@@ -463,12 +526,25 @@ export async function createHouse(
 
     fitNear();
     fitFar();
+    if (light.frame(now, currentSky.exposure)) more = true;
+    if (hold) {
+      if (hold === 'yes') buildFirst();
+      if (more) requestRender();
+      return;
+    }
     renderer.render(scene, camera);
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
     emit('frame', { count: frames });
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
-    if (more) requestRender();
+    // A sky that came while the camera flew to a room on Home: taken now it has landed.
+    if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
+    if (more) { light.pace.frame(now); requestRender(); return; }
+    light.pace.rest();
+    if (still && !asked && !light.aside && active && atRest()) {
+      still.begin();
+      if (still.running && !raf) raf = requestAnimationFrame(frame);
+    }
   }
 
   /** The camera swung round the target: distance in proportion (a long way out shrinks smoothly), angles the short way. */
@@ -525,6 +601,7 @@ export async function createHouse(
     const rebuilt = syncBuilding(next);
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
+    if (r.changed) light.layoutChanged(model.layout, r.structure);
     if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
     if (tourRun && r.changed) retouchTour(r.structure);
     if (walkState && r.changed) {
@@ -546,26 +623,28 @@ export async function createHouse(
   function applyLamp(fixtureId: string, color: THREE.Color, intensity: number) {
     const v = views.get(fixtureId);
     if (!v) return;
-    const gain = GAIN[v.fixture.kind] ?? 4;
+    const gain = GAIN[v.fixture.kind] ?? 4, k = light.lamp(currentSky.lampGain);
+    light.lampsChanged();
     for (const m of v.emitters) {
       m.emissive.copy(color);
-      m.emissiveIntensity = intensity > 0 ? 0.25 + intensity * 2.2 : 0;
+      m.emissiveIntensity = (intensity > 0 ? 0.25 + intensity * 2.2 : 0) * k.bulb;
       m.color.set(intensity > 0 ? '#fffaf2' : ((m.userData.off as string | undefined) ?? '#d8d1c6'));
     }
     // Shades keep their own colour and glow through it, tinted by the lamp.
     for (const m of v.shades) {
       m.emissive.copy(color).multiply(m.color);
-      m.emissiveIntensity = intensity > 0 ? 0.2 + intensity * 1.4 : 0;
+      m.emissiveIntensity = (intensity > 0 ? 0.2 + intensity * 1.4 : 0) * k.shade;
     }
     if (v.light) {
       v.light.color.copy(color);
-      v.light.intensity = Math.pow(intensity, 1.15) * gain * currentSky.lampGain;
+      v.light.intensity = Math.pow(intensity, 1.15) * gain * k.light;
     }
     for (const p of [v.pool, ...v.glows]) {
       const weight = (p.userData.glow as number | undefined) ?? 1;
       (p.material as THREE.MeshBasicMaterial).color.copy(color).multiplyScalar(intensity * 0.42 * weight * currentSky.lampGain);
-      // A lamp in the tour's blueprint look shows no glow (docs/TOUR.md "01 … R, one room").
-      p.visible = intensity > 0.002 && weight > 0 && lookOfGroup(v.group) === 'real';
+      // Painted pools and washes belong to the tour's look: elsewhere the light itself draws them. A lamp in blueprint
+      // shows none either (docs/TOUR.md "01 … R, one room").
+      p.visible = light.aside && intensity > 0.002 && weight > 0 && lookOfGroup(v.group) === 'real';
     }
   }
 
@@ -575,9 +654,16 @@ export async function createHouse(
   let skyMode: SkyMode = 'preset';
   let lastHome: HomeState | null = null;
 
-  /** Fits the sun's shadow box tightly around the home, the light along the sun from its centre. */
+  /** Fits the sun's shadow box tightly around what it falls on: the home, and seen from outside the building with it. */
   function fitShadow() {
-    const fit = fitSunShadow(model.bounds, currentSky.direction, ground.position.y);
+    const box = light.aside ? model.bounds : light.boxes().sun, whole = box !== model.bounds && !!building;
+    const fit = fitSunShadow(box, light.aside ? currentSky.direction : light.toSun, whole ? building!.bounds.min.y : ground.position.y);
+    const side = Math.round(light.shadowSize(shadowMapSize));
+    if (sun.shadow.mapSize.x !== side) {
+      sun.shadow.mapSize.setScalar(side);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
     sun.position.copy(fit.position);
     sun.target.position.copy(fit.target);
     sun.updateMatrixWorld();
@@ -585,7 +671,7 @@ export async function createHouse(
     sc.left = fit.left; sc.right = fit.right; sc.top = fit.top; sc.bottom = fit.bottom;
     sc.near = fit.near; sc.far = fit.far;
     sc.updateProjectionMatrix();
-    const texel = Math.max(fit.right - fit.left, fit.top - fit.bottom) / shadowMapSize;
+    const texel = Math.max(fit.right - fit.left, fit.top - fit.bottom) / side;
     sun.shadow.radius = shadowRadiusFor(currentSky.shadowSoftness, texel);
     sun.shadow.bias = shadowBiasFor(fit.near, fit.far);
   }
@@ -598,41 +684,52 @@ export async function createHouse(
     }
   }
 
-  function applySky(s: ResolvedSky, mode: SkyMode) {
-    const lampGainChanged = Math.abs(s.lampGain - currentSky.lampGain) > 1e-6;
-    currentSky = s;
-    skyMode = mode;
-    model.shadowRoof = mode === 'live' || !!walkState;
+  /** The tour's own light on the real parts (docs/TOUR.md): the sky's plain numbers, as three.js draws them. */
+  function tourSky(s: ResolvedSky) {
     sun.color.set(s.sunColor);
     sun.intensity = s.castShadow ? s.sunIntensity : 0;
-    sun.castShadow = s.castShadow;
     hemi.color.set(s.hemiSky);
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
-    if (tourRun) applyTourFill(true);
-    renderer.toneMappingExposure = s.exposure;
+    applyTourFill(true);
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
+  }
+
+  /** The sky was changed (light.preset or light.live), or the light stepped aside or back: everything takes it. */
+  function applySky(s: ResolvedSky, mode: SkyMode) {
+    currentSky = s;
+    skyMode = mode;
+    model.shadowRoof = mode === 'live' || !!walkState;
+    if (light.aside) tourSky(s);
     fitShadow();
     renderer.shadowMap.needsUpdate = true;
-    if (lampGainChanged) reapplyLamps();
-    // The building's windows glow from dusk (lamps count for more) to night.
-    glow = Math.min(1, Math.max(0, (s.lampGain - 0.6) / 0.4)) * 0.9;
-    building?.setGlow(glow);
-    if (frames > 0) schedulePrewarm();
+    reapplyLamps();
+    if (frames > 0 && !creeping) schedulePrewarm();
     requestRender();
   }
 
+  /**
+   * A room left open on Home follows the sky as Home does. While it still moves, in Home's opening and on /tour the newest
+   * sky waits (TourRun.sky).
+   */
+  const skyWaits = () => !!tourRun && !(showsHome(tourRun) && tourRun.settled && tourRun.shot?.kind === 'room');
+
   function setTimeOfDay(t: TimeOfDay) {
-    if (tourRun) { tourRun.sky = () => setTimeOfDay(t); return; }
+    if (skyWaits()) { tourRun!.sky = () => setTimeOfDay(t); return; }
+    light.preset(t);
     applySky(presetSky(t), 'preset');
     windowViews.setNight(nightOf(t), reducedMotion());
   }
 
   function setLiveSky(p: LiveSky) {
-    if (tourRun) { tourRun.sky = () => setLiveSky(p); return; }
+    if (skyWaits()) { tourRun!.sky = () => setLiveSky(p); return; }
     const s = resolveLiveSky(p);
+    // Too little changed to see: the last picture stays, and nothing is drawn at all.
+    if (!light.live(s, model.layout.site?.northDeg ?? 0)) return;
+    creeping = light.creeping;
     applySky(s, 'live');
     windowViews.setNight(nightAt((Math.asin(Math.max(-1, Math.min(1, s.direction.y))) * 180) / Math.PI), reducedMotion());
+    creeping = false;
   }
 
   function setState(home: HomeState | null, nextPending: Set<string>, instant = false, only?: Set<string>) {
@@ -701,7 +798,7 @@ export async function createHouse(
   function overTheWalls() {
     if (!building) return;
     const { outline: ring, holes } = building.rings;
-    const floor = flightFloor([camera.position.x, camera.position.z], ring, holes, building.solidTop(), FLY_CLEAR_M);
+    const floor = flightFloor([camera.position.x, camera.position.z], ring, holes, Math.min(building.bounds.max.y, light.surfaces.cutAt), FLY_CLEAR_M);
     if (camera.position.y < floor) {
       camera.position.y = floor;
       camera.lookAt(controls.target);
@@ -758,7 +855,6 @@ export async function createHouse(
   let fade = view === 'building' ? 1 : 0;
   let fadeTween: { from: number; to: number; t0: number; flight?: boolean } | null = null;
   let groundPhoto: GroundPhoto | readonly GroundPhoto[] | null = null;
-  let glow = 0;
   /** The photo from above is seen at a slant: as sharp as the GPU allows on the high path, plain on the low one. */
   const photoAnisotropy = quality === 'high' ? Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() ?? 4) : 1;
 
@@ -768,11 +864,11 @@ export async function createHouse(
    * ends in a hard line. Checked before every frame, so a new limit or a new photo takes it along.
    */
   function fitFar() {
-    if (!building || (tourRun && !tourRun.outside)) return;
-    const reach = building.reach * 1.15 + Math.max(0, building.bounds.max.y);
+    if (light.aside) return;
+    const reach = building ? building.reach * 1.15 + Math.max(0, building.bounds.max.y) : 0;
     const d = camera.position.distanceTo(controls.target);
     const out = Number.isFinite(controls.maxDistance) ? Math.max(controls.maxDistance, d) : d;
-    const far = Math.max(200, out + reach + 10);
+    const far = Math.max(FAR_M, out + reach + 10);
     if (Math.abs(far - camera.far) > camera.far * 0.02 || far > camera.far) {
       camera.far = far;
       camera.updateProjectionMatrix();
@@ -802,23 +898,26 @@ export async function createHouse(
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
 
-  /** The building view shows only the building: the home inside is drawn from the first moment of a flight. */
+  /**
+   * `s` of the building stands (1 all of it, 0 its home lies open): the rest is cut away from the top down
+   * (docs/BUILDING.md "The fly-in"). The home is drawn from when the cut comes down to its ceiling: before that it is
+   * inside a solid house. On /tour nothing of the building shows.
+   */
   function applyFade(s: number) {
     fade = s;
-    building?.setFade(s);
-    const whole = !!building && s >= 0.999;
+    light.surfaces.slice(s);
+    if (building) building.root.visible = !light.aside;
+    const whole = !!building && (light.aside ? s >= 0.999 : s > 0.001 && light.surfaces.cutAt > model.bounds.max.y + 0.25);
     world.visible = !whole;
-    ground.visible = !whole;
+    ground.visible = !whole && light.aside;
+    if (building) renderer.shadowMap.needsUpdate = true;
     updateGrid();
   }
 
-  /**
-   * The ground grid shows under the home (unless `grid: false`; the tour always has it), fades out with the fly-out to
-   * the building, and hides while walking (docs/TOUR.md "The grid backdrop").
-   */
+  /** The ground grid belongs to the blueprint look: on /tour only (docs/TOUR.md "The grid backdrop"). */
   function updateGrid() {
     if (!groundGrid) return;
-    groundGrid.visible = (opts.grid !== false || !!tourRun) && !walkState && fade < 0.999;
+    groundGrid.visible = light.aside && !walkState && fade < 0.999;
     (groundGrid.material as THREE.LineBasicMaterial).opacity = 1 - fade;
   }
 
@@ -855,7 +954,8 @@ export async function createHouse(
     prewarmTimer = window.setTimeout(() => {
       prewarmTimer = 0;
       if (disposed || tourRun || walkState || view !== 'building' || !building || world.visible) return;
-      world.visible = ground.visible = true;
+      light.surfaces.slice(0);
+      world.visible = true;
       // Not three's compileAsync: it throws from its timer when a material it waits on is thrown away meanwhile
       // (a new building or photo). A newer prewarm makes this one stop waiting (compile-wait.ts).
       const gen = ++prewarmGen;
@@ -877,9 +977,11 @@ export async function createHouse(
     const scissor = renderer.getScissorTest();
     const box = renderer.getScissor(new THREE.Vector4());
     const port = renderer.getViewport?.(new THREE.Vector4());
+    // This draws on the canvas: the still view makes way, and starts afresh after it.
+    light.still?.drop();
     try {
-      world.visible = ground.visible = true;
-      building.setFade(0.5);
+      light.surfaces.slice(0);
+      world.visible = true;
       scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
       renderer.setScissorTest(true);
       renderer.setViewport?.(0, 0, PREWARM_PX[0], PREWARM_PX[1]);
@@ -896,16 +998,15 @@ export async function createHouse(
       renderer.setScissorTest(scissor);
       applyFade(fade);
       renderer.render(scene, camera);
+      if (light.still) requestRender();
     }
   }
 
   function stepFade(now: number): boolean {
     const f = fadeTween!;
     const k = Math.min(1, (now - f.t0) / FLY_IN_MS);
-    // In a flight the fade runs on the camera's own eased clock, ahead of it going in and behind it coming out
-    // (lib/flight.ts flightFade).
-    const e = flightEase(k);
-    const p = f.flight ? (f.to < f.from ? 1 - flightFade(e, true) : flightFade(e, false)) : easeInOut(k);
+    // In a flight the cut runs ahead of the camera going in, and behind it coming out (light/cut.ts cutEase).
+    const p = f.flight ? (f.to < f.from ? 1 - cutEase(k, true) : cutEase(k, false)) : easeInOut(k);
     applyFade(f.from + (f.to - f.from) * p);
     anchorsDirty = true;
     if (k < 1) return true;
@@ -942,11 +1043,12 @@ export async function createHouse(
     if (building) { scene.remove(building.root); building.dispose(); building = null; }
     if (next.building) {
       building = new BuildingView(next.building, next.rooms, photoAnisotropy, north);
-      building.setGlow(glow);
       if (groundPhoto) building.setGround(groundPhoto, north);
       scene.add(building.root);
       fitFar();
     }
+    light.dress(groundPhoto, north);
+    if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
@@ -984,7 +1086,7 @@ export async function createHouse(
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
     fadeTo(0, true);
-    flyTo(to, FLY_IN_MS, { via: overHome(camera.position, to.pos.distanceTo(to.target)) });
+    flyTo(to, FLY_IN_MS, { via: null });
   }
 
   /**
@@ -1010,7 +1112,7 @@ export async function createHouse(
     building.root.visible = true;
     fadeTo(1, true);
     const to = buildingCamera();
-    flyTo(to, FLY_IN_MS, { via: overHome(to.pos, camera.position.distanceTo(controls.target)) });
+    flyTo(to, FLY_IN_MS, { via: null });
   }
 
   /** A tap in the building view: on the home's floor (the first thing under it) it goes inside; elsewhere nothing. */
@@ -2292,7 +2394,7 @@ export async function createHouse(
     if (warm) r.t0 = -1;
     else if (r.t0 < 0) r.t0 = now - Math.min(dt, 17);
     let elapsed = r.t0 < 0 ? 0 : now - r.t0;
-    // The plan flown into from the building takes the fly-in's own time (lib/flight.ts FLIGHT_MS), on the same clock.
+    // The plan flown into from the building takes the fly-in's own time (light/cut.ts FLY_MS), on the same clock.
     const fly = r.outside && shot.kind === 'plan' ? r.outside : null;
     if (fly) elapsed *= TOUR_MS.plan / FLY_IN_MS;
     const st = shotTime(shot.kind, elapsed, r.instant);
@@ -2303,11 +2405,10 @@ export async function createHouse(
     }
     const e = easeInOut(st.move);
     if (fly && r.cam) {
-      // The fly-in (docs/BUILDING.md "The fly-in"): one eased move through the pose over the home, the building fading
-      // on the same clock, ending straight above the plan; never through a wall.
-      const fe = flightEase(st.move);
-      poseTo(flightPose(fly.a, fly.via, poseOf({ pos: new THREE.Vector3().setFromSpherical(r.cam.s1).add(r.cam.t1v), target: r.cam.t1v }), fe));
-      applyFade(flightFade(fe, true));
+      // The fly-in (docs/BUILDING.md "The fly-in"): one eased move through the pose over the home, the building cut
+      // away on the same clock, ending straight above the plan; never through a wall.
+      poseTo(flightPose(fly.a, fly.via, poseOf({ pos: new THREE.Vector3().setFromSpherical(r.cam.s1).add(r.cam.t1v), target: r.cam.t1v }), flyEase(st.move)));
+      applyFade(cutEase(st.move, true));
       ground.visible = false;
       overTheWalls();
     } else if (r.cam) {
@@ -2392,8 +2493,8 @@ export async function createHouse(
       t0v: controls.target.clone(), t1v: v.target.clone(),
     };
     r.level0 = r.level;
-    r.level1 = shotLevel(shot.kind);
-    const real: 'all' | Set<string> = shot.kind === 'whole' || shot.kind === 'home' ? 'all' : new Set(shot.kind === 'room' ? [shot.roomId] : []);
+    r.level1 = showsHome(r) ? 1 : shotLevel(shot.kind);
+    const real: 'all' | Set<string> = showsHome(r) || shot.kind === 'whole' || shot.kind === 'home' ? 'all' : new Set(shot.kind === 'room' ? [shot.roomId] : []);
     const off = camera.view?.enabled ? [camera.view.offsetX, camera.view.offsetY] as [number, number] : [0, 0] as [number, number];
     r.offset0 = off;
     // Not from the building: a shot asked for mid-fly-in lands the fly-in at once.
@@ -2475,8 +2576,11 @@ export async function createHouse(
       fill: o.fill !== false, outside: fromBuilding ? { a: poseOf({ pos: camera.position.clone(), target: controls.target.clone() }), via: null } : null,
       offset0: [0, 0],
     };
-    // From the building the home starts flat: the plan is what the fly-in finds as the building fades.
-    if (fromBuilding) { tourRun.level = 0; tourRun.lampsShown = false; }
+    // From the building the home starts flat: the plan is what the fly-in finds as the building goes. With real rooms it
+    // keeps its height: flat it would lie hidden under the cut until the very end.
+    if (fromBuilding && !showsHome(tourRun)) { tourRun.level = 0; tourRun.lampsShown = false; }
+    // The blueprint page keeps its own light, as it was drawn.
+    if (tourRun.fill) { light.setAside(true); applySky(currentSky, skyMode); }
     controls.enabled = false;
     setFov(BASE_FOV);
     // The tour is all navy (docs/TOUR.md "Colour tokens", --bg): an opaque canvas lets the blueprint add light.
@@ -2492,7 +2596,7 @@ export async function createHouse(
     compileTour();
     // The tour opens in blueprint (the screen changes round it at the same moment), so its first move draws the light
     // blueprint and not the whole real home under a wash.
-    tourRun.real = new Set();
+    tourRun.real = showsHome(tourRun) ? 'all' : new Set();
     tourRun.realWalls = wallsOf(tourRun.real);
     for (const p of model.tourParts()) applyPartLook(p, lookFor(tourRun, p));
     warmUp(tourRun);
@@ -2650,7 +2754,7 @@ export async function createHouse(
     applyLevel(r, null);
     const outline = model.outlineObject;
     if (outline) outline.visible = false;
-    if (building) building.root.visible = false;
+    if (building && light.aside) building.root.visible = false;
   }
 
   function tourEnd() {
@@ -2679,8 +2783,8 @@ export async function createHouse(
     controls.update();
     fullWalls();
     updateCutaway();
+    if (light.aside) { light.setAside(false); applySky(currentSky, skyMode); }
     applyFade(r.saved.fade);
-    ground.visible = r.saved.ground && world.visible;
     for (const [id, v] of views) if (v.userColor && v.userIntensity !== undefined && !tweens.has(id)) applyLamp(id, v.userColor, v.userIntensity);
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
@@ -2692,6 +2796,13 @@ export async function createHouse(
 
   // ---------- size ----------
 
+  /** The canvas as large as its place, with as many points as the screen has and the device keeps up with (light/pace.ts). */
+  function sizeCanvas() {
+    const pr = light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
+    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+    renderer.setSize(el.clientWidth, el.clientHeight, false);
+  }
+
   let framed = false;
   const ro = new ResizeObserver(() => {
     const w = el.clientWidth;
@@ -2699,9 +2810,7 @@ export async function createHouse(
     if (!w || !h) return;
     const first = !framed;
     framed = true;
-    const pr = pixelRatioFor(window.devicePixelRatio, quality);
-    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
-    renderer.setSize(w, h, false);
+    sizeCanvas();
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     camera.aspect = w / h;
@@ -2719,12 +2828,8 @@ export async function createHouse(
     dprQuery?.removeEventListener('change', onDprChange);
     dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`) ?? null;
     dprQuery?.addEventListener('change', onDprChange);
-    const pr = pixelRatioFor(window.devicePixelRatio, quality);
-    const w = el.clientWidth;
-    const h = el.clientHeight;
-    if (disposed || !w || !h || renderer.getPixelRatio() === pr) return;
-    renderer.setPixelRatio(pr);
-    renderer.setSize(w, h, false);
+    if (disposed || !el.clientWidth || !el.clientHeight || renderer.getPixelRatio() === light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality))) return;
+    sizeCanvas();
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
     requestRender();
@@ -2735,9 +2840,12 @@ export async function createHouse(
   const onContextLost = (e: Event) => {
     e.preventDefault();
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    light.contextLost();
   };
   const onContextRestored = () => {
     renderer.shadowMap.needsUpdate = true;
+    light.contextRestored();
+    hold = '';
     anchorsDirty = true;
     requestRender();
   };
@@ -2775,8 +2883,11 @@ export async function createHouse(
       active = a;
       if (!a) clearKeys();
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (!a) return;
+      // Nothing changed while it was hidden: the finished picture once more, nothing is worked out again.
+      if (!asked && !anchorsDirty && !tourRun && light.still?.redraw()) return;
       // Shadows too: a context restored while hidden comes back with empty shadow maps.
-      if (a) { renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender(); }
+      renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender();
     },
     beginDrag, dragTo, endDrag, pick,
     highlight(ref) {
@@ -2796,6 +2907,7 @@ export async function createHouse(
     setGround(photo) {
       groundPhoto = photo;
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
+      light.dress(photo, model.layout.site?.northDeg ?? 0);
       fitFar();
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));
@@ -2862,7 +2974,11 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold; },
+    get light() {
+      const { still, pace } = light;
+      return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
+    },
     get groundGrid() {
       return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };
     },
@@ -2887,6 +3003,7 @@ export async function createHouse(
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      light.dispose();
       model.dispose();
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);
