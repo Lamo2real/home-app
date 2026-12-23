@@ -167,14 +167,30 @@ const SHADOW = /* glsl */ `
 				return mix( 1.0, s / 9.0, shadowIntensity );
 			}`;
 
+/**
+ * What is far fades into the sky right behind it: the sky's light map, looked up just over the horizon. The nearer it is
+ * (`t`, how much of it still comes through the haze), the more the broad light of that side of the sky counts instead: a
+ * cloud at the horizon must not draw a stripe over the fields. The dome asks the same for the ground beyond the ground
+ * (sky.ts), so nothing shows where the two meet.
+ */
+const BEHIND = /* glsl */ `
+#ifdef ENVMAP_TYPE_CUBE_UV
+vec3 ltBehind(sampler2D light, vec3 d, float t) {
+  float r = max(length(d.xz), 1e-4);
+  return mix(textureCubeUV(light, normalize(vec3(d.x, 0.012 * r, d.z)), 0.01).rgb, textureCubeUV(light, normalize(vec3(d.x, 0.6 * r, d.z)), 0.6).rgb, t);
+}
+#endif`;
+
 /** Haze goes in before the tone curve, in light, as air does; then the outside's own exposure. */
 const AIR = /* glsl */ `
 #ifdef STANDARD
-  if (ltHaze.w > 0.0 && ltFar > 0.5) {
-    float ltD = length(vViewPosition) * ltHaze.w;
-    float ltS = pow(saturate(dot(-normalize(vViewPosition), ltSunView.xyz)), 6.0);
-    gl_FragColor.rgb = mix(ltHaze.rgb + ltHazeSun.rgb * ltS, gl_FragColor.rgb, exp(-ltD * ltD));
+  #ifdef ENVMAP_TYPE_CUBE_UV
+  if (ltHaze.x > 0.0 && ltFar > 0.5) {
+    vec3 ltD = ltW - cameraPosition;
+    float ltT = exp(-dot(ltD, ltD) * ltHaze.x * ltHaze.x);
+    if (ltT < 0.998) gl_FragColor.rgb = mix(ltBehind(envMap, ltD, ltT), gl_FragColor.rgb, ltT);
   }
+  #endif
   if (ltOut.w > 0.5 && ltFar > 0.5) gl_FragColor.rgb *= ltOut.rgb;
 #elif defined( LT_OUTSIDE )
   if (ltOut.w > 0.5) gl_FragColor.rgb *= ltOut.rgb;
@@ -269,6 +285,7 @@ export function installLight() {
   if (done) return;
   done = true;
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  C.cube_uv_reflection_fragment += BEHIND;
   C.envmap_physical_pars_fragment = PLACE + C.envmap_physical_pars_fragment;
   swap(C, 'lights_fragment_maps', 'iblIrradiance += getIBLIrradiance( geometryNormal );', SOFT);
   // In a room the glass and the metal mirror the room, not the sky.
@@ -305,7 +322,7 @@ export function installLight() {
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;
 #endif
 #if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`);
-  C.fog_pars_fragment = `#ifdef STANDARD\nuniform vec4 ltHaze;\nuniform vec4 ltHazeSun;\nuniform vec4 ltSunView;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
+  C.fog_pars_fragment = `#ifdef STANDARD\nuniform vec4 ltHaze;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
   swap(C, 'tonemapping_fragment', 'toneMapping( gl_FragColor.rgb )', 'toneMapping( gl_FragColor.rgb * ( ltWb.x > 0.0 ? ltWb.rgb : vec3( 1.0 ) ) )');
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
   swap(C, 'tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', CURVE);

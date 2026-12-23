@@ -86,11 +86,16 @@ wall as a coloured one the colour is paler, as in a real room.
 
 Eight photographs of real skies from Poly Haven, all CC0 (`web/public/assets/sky/CREDITS.md` names each one and who took
 it): `morning`, `day`, `low`, `winter`, `golden`, `blue`, `night`, `overcast`. For each there are two files: the sky's
-light (`_env.jpg`, 1024 × 512, a JPEG with a gain map, so it holds far more light than a screen can show) and the sky as a
-finished picture (`_sky.webp`, 4096 × 1152, from straight up to 11° under the horizon). Phones and slow computers get
-half the size from `s/`. All full ones are 1.0 MB together, all small ones 0.4 MB; a visit loads only the skies it shows,
-and the finished picture only once you stand in a room (from above there is no sky to see).
+light (`_env.jpg`, 1024 × 512, a JPEG with a gain map, so it holds far more light than a screen can show) and the sky as
+you see it (`_sky.webp`, up to 4096 × 1152, from straight up to 11° under the horizon). Phones and slow computers get half
+the size from `s/`. All full ones are 0.9 MB together, all small ones 0.4 MB; a visit loads only the skies it shows, and the
+sharp picture only once you stand in a room (from above there is no sky to see).
 
+- **The sky you see is the light that falls on the home.** Both files of a sky are made from the same photograph with the
+  same colours and hold the same light, the sharp one as c = L / (1 + L). Measured over each height of the sky they are
+  within 3 % of each other. A new sky must keep to that, or the horizon shows a line.
+- **What is far fades into the sky right behind it**, in its own direction: warm toward the sunset, dark away from it. The
+  ground, and the ground beyond the ground in the sky's own shader, ask the same function (`ltBehind`), so there is no edge.
 - **Nothing waits for a picture.** `skies.ts` holds a small table of each sky's colours. The first picture is lit by that,
   and the photograph takes its place when it is there. If it does not load, the painted one stays. A file is never asked
   for twice, and the service worker does not store any of them ahead of time.

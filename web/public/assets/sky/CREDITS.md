@@ -18,7 +18,7 @@ For each there are two pictures, and a smaller set for phones in `s/`:
 
 - `<name>_env.jpg`: the sky's light, in a JPEG with a gain map (it holds far more than a screen can show). The home is lit
   from it. **Never save it again with a picture tool:** the gain map is lost, and so is the light.
-- `<name>_sky.webp`: the same sky as a finished picture, from straight up to a little under the horizon. It is what you see
-  through a window.
+- `<name>_sky.webp`: the same sky, sharp, from straight up to a little under the horizon. It is what you see through a
+  window. It holds the very same light, squeezed into a picture as c = L / (1 + L).
 
-They were made from Poly Haven's 4K HDR files. How they are used: `docs/LIVE-SUN.md` "The skies".
+They were made from Poly Haven's HDR files (4K, and 2K for the four smooth skies). How they are used: `docs/LIVE-SUN.md` "The skies".

@@ -255,9 +255,7 @@ export class HomeLight {
     const { r, g, b } = this.surfaces.albedo, grey = lum([r, g, b]);
     s.ground.setRGB(grey, grey, grey).lerp(this.surfaces.albedo, 0.35);
     s.set(m, this.toSun);
-    const haze = s.horizon, glow = Math.min(0.5, m.sunE * 0.04);
-    put('ltHaze', haze.r, haze.g, haze.b, m.haze);
-    put('ltHazeSun', m.sun[0] * glow, m.sun[1] * glow, m.sun[2] * glow);
+    put('ltHaze', m.haze, 0, 0);
     // What the windows mirror, and what lights the rooms behind them.
     town.twSun.value.set(this.toSun.x, this.toSun.y, this.toSun.z, m.sunE);
     town.twBeam.value.copy(this.toSun);
@@ -353,7 +351,7 @@ export class HomeLight {
     scene.environmentIntensity = on ? 0 : 1;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltHazeSun', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -435,8 +433,6 @@ export class HomeLight {
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]!) / this.eye![i]!) as Rgb;
     put('ltOut', ...out, 1);
     state.outside.setRGB(...out);
-    const v = this.toSun.clone().transformDirection(camera.matrixWorldInverse);
-    put('ltSunView', v.x, v.y, v.z);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); }
     return !still;

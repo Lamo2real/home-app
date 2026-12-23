@@ -22,17 +22,10 @@ void main() {
   gl_Position = p.xyww;
 }`;
 const FRAGMENT = /* glsl */ `
-uniform sampler2D tSky; uniform sampler2D tSharp; uniform float uSharp; uniform float uYaw; uniform vec3 uGain; uniform float uSat; uniform float uClamp;
+#include <cube_uv_reflection_fragment>
+uniform sampler2D tLight; uniform sampler2D tSky; uniform sampler2D tSharp; uniform float uSharp; uniform float uYaw; uniform vec3 uGain; uniform float uSat; uniform float uClamp;
 uniform float uHeight; uniform vec3 uGround; uniform vec3 uCity; uniform vec4 ltHaze; uniform vec4 ltOut; uniform float uSeen;
 varying vec3 vDir;
-// A finished picture brought back to light: the ACES curve (three.js's fit) the other way round.
-vec3 toLight(vec3 c) {
-  c = mat3(0.64304, 0.05927, 0.00596, 0.31119, 0.93144, 0.06393, 0.04578, 0.00930, 0.93012) * c;
-  c = clamp(c, 0.0, 0.985);
-  vec3 a = 1.0 - 0.983729 * c, b = 0.0245786 - 0.4329510 * c, d = -0.000090537 - 0.238081 * c;
-  vec3 v = (-b + sqrt(max(b * b - 4.0 * a * d, 0.0))) / (2.0 * a);
-  return max(mat3(1.76474, -0.14702, -0.03634, -0.67578, 1.16025, -0.16244, -0.08896, -0.01322, 1.19877) * v, 0.0) * 0.6;
-}
 vec2 at(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494309 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618 + 0.5); }
 vec3 skyAt(vec3 d) {
   float c = cos(uYaw), s = sin(uYaw);
@@ -40,13 +33,13 @@ vec3 skyAt(vec3 d) {
   // The seam behind the camera's back: no jump of the picture's fine levels where it closes.
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
-  vec3 col = textureGrad(tSky, uv, dx, dy).rgb;
-  if (uSharp > 0.0) {
-    vec2 k = vec2(1.0, 1.7778); // the sharp picture leaves out what is far below the horizon
-    vec3 fine = toLight(textureGrad(tSharp, vec2(uv.x, (uv.y * 180.0 - 78.75) / 101.25), dx * k, dy * k).rgb) * uSharp;
-    // Its brightest parts are cut (it is a finished picture): there the light map's own light stays.
-    col = mix(fine, max(fine, col), smoothstep(0.6, 1.4, dot(col, vec3(0.2126, 0.7152, 0.0722))));
-  }
+  vec3 col;
+  if (uSharp > 0.5) {
+    // The sharp picture holds the very light of the light map, as c = L / (1 + L), but leaves out what is far below the horizon.
+    vec2 k = vec2(1.0, 1.7778);
+    col = min(textureGrad(tSharp, vec2(uv.x, (uv.y * 180.0 - 78.75) / 101.25), dx * k, dy * k).rgb, 0.985);
+    col /= 1.0 - col;
+  } else col = textureGrad(tSky, uv, dx, dy).rgb;
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col *= min(1.0, uClamp / max(l, 1e-4));
   l = min(l, uClamp);
@@ -55,12 +48,14 @@ vec3 skyAt(vec3 d) {
 }
 void main() {
   vec3 d = normalize(vDir);
-  vec3 col;
-  if (d.y >= 0.0) col = skyAt(d);
-  else {
+  vec3 col = skyAt(normalize(vec3(d.x, max(d.y, 1e-4), d.z)));
+  if (d.y < 0.0) {
     // Below the horizon the plain ground goes on for ever, lost in the same haze as everything else.
-    float far = uHeight / max(-d.y, 1e-4) * ltHaze.w;
-    col = mix(skyAt(normalize(vec3(d.x, 0.004, d.z))), uGround, exp(-far * far));
+    float far = uHeight / max(-d.y, 1e-4) * ltHaze.x, t = exp(-far * far);
+    #ifdef ENVMAP_TYPE_CUBE_UV
+    col = ltBehind(tLight, d, t);
+    #endif
+    col = mix(col, uGround, t);
   }
   gl_FragColor = vec4(uSeen > 0.5 && ltOut.w > 0.5 ? col * ltOut.rgb : col, 1.0);
   #include <tonemapping_fragment>
@@ -100,9 +95,6 @@ function settle<T extends THREE.Texture>(t: T): T {
   t.needsUpdate = true;
   return t;
 }
-
-/** The sharp pictures' light against the light maps' (they were finished at their own exposures): measured once each. */
-const SHARP: Record<SkyName, number> = { morning: 1, day: 1, low: 1, winter: 1, golden: 1, blue: 1, night: 1, overcast: 1 };
 
 /** Where the skies are served from; phones get the smaller set. */
 const FOLDER = '/assets/sky/';
@@ -157,7 +149,9 @@ export class SkyView {
       uniforms: { ...own, ltHaze: lt.ltHaze, ltOut: lt.ltOut, ltWb: lt.ltWb, ...o }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
       side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped,
     });
-    this.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), material({ uClamp: { value: 12 }, uHeight: { value: 60 }, uSeen: { value: 1 } }, true));
+    this.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), material({ uClamp: { value: 12 }, uHeight: { value: 60 }, uSeen: { value: 1 }, tLight: { value: null } }, true));
+    // It reads the light map as three.js's own materials do: made of cube sides of 256.
+    this.dome.material.defines = { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / 768, CUBEUV_TEXEL_HEIGHT: 1 / 1024, CUBEUV_MAX_MIP: '8.0' };
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1000;
@@ -180,7 +174,7 @@ export class SkyView {
     u.tSky!.value = picture;
     const sharp = this.sharp.get(name), seen = !!sharp && this.ready.has(sharp);
     u.tSharp!.value = seen ? sharp : null;
-    u.uSharp!.value = seen ? SHARP[name] : 0;
+    u.uSharp!.value = seen ? 1 : 0;
     // Turned so its sun stands where the light comes from (its height stays the picture's own).
     u.uYaw!.value = (p.sun[0] / 360 - 0.5) * Math.PI * 2 - Math.atan2(sun.z, sun.x);
     const l = lum(p.light), k = mood.skyE / l;
@@ -216,6 +210,7 @@ export class SkyView {
     this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
     old?.dispose();
     this.scene.environment = this.env.texture;
+    this.dome.material.uniforms.tLight!.value = this.env.texture;
     this.made++;
   }
 
@@ -225,6 +220,7 @@ export class SkyView {
     this.pmrem = null;
     this.env?.dispose();
     this.env = null;
+    this.dome.material.uniforms.tLight!.value = null;
   }
 
   /** The picture of a sky as far as it has come: the photograph, or the painted one while that loads. */

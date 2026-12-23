@@ -23,11 +23,8 @@ export const lt = {
   ltMode: vec(),
   /** x: the still view's picture number + 1 (0: the moving view); y: smooth edges for the sun's shadow. */
   ltShade: vec(),
-  /** The haze's colour, and how thick it is per metre. */
+  /** x: how thick the haze is, per metre. */
   ltHaze: vec(),
-  /** What the haze takes on toward the sun, and the way to the sun as the camera sees it. */
-  ltHazeSun: vec(),
-  ltSunView: vec(),
   /** Everything outside the home is seen with its own exposure and white balance: rgb over the picture's own; w: on. */
   ltOut: vec(),
   /** The picture's white balance, rgb. */
