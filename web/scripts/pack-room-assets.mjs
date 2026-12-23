@@ -9,8 +9,10 @@
  * src/engine/materials/files.ts (the list the app reads). Every file name carries its content's hash, because the live
  * site keeps /assets/ for a year. No wasm and no new package: the live site's security header allows neither.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -41,6 +43,40 @@ const MODELS = {
   washing_machine: { parts: { chrome: PAINT(0.14, 1), '*': PAINT(0.3) } },
   vase_a: {}, vase_b: {}, bowl: {}, plant_small: {},
 };
+
+/**
+ * How many dots across a picture may have (docs/MATERIALS.md "Two sizes"): a floor you stand on needs the most, a
+ * relief half of what its colours need, and how glossy something is a quarter.
+ */
+export function most(dir, id, slot, small) {
+  const floor = /^oak_(herringbone|plank)$/.test(id);
+  if (dir === 'room') {
+    if (slot === 'color') return small ? 1024 : floor ? 1280 : id === 'metal_brushed' ? 384 : /^fabric/.test(id) ? 768 : 1024;
+    return slot === 'orm' ? 256 : floor && !small ? 1024 : 512;
+  }
+  if (slot === 'color') return small ? 512 : 768;
+  return (slot === 'orm' ? 256 : 512) / (small ? 2 : 1);
+}
+
+const across = (b) => {
+  const id = b.toString('latin1', 12, 16);
+  return id === 'VP8X' ? b.readUIntLE(24, 3) + 1 : id === 'VP8L' ? (b.readUInt32LE(21) & 0x3fff) + 1 : b.readUInt16LE(26) & 0x3fff;
+};
+/** A picture made smaller, with `cwebp` (Homebrew: webp). One with see-through parts stays: it would get a dark rim. */
+export function shrink(b, n) {
+  if (across(b) <= n || b.includes('ALPH') || (b.toString('latin1', 12, 16) === 'VP8L' && b.readUInt32LE(21) & (1 << 28))) return b;
+  const dir = mkdtempSync(join(tmpdir(), 'room-')), from = join(dir, 'a.webp'), to = join(dir, 'b.webp');
+  writeFileSync(from, b);
+  execFileSync('cwebp', ['-quiet', '-metadata', 'none', '-m', '6', '-q', '90', '-resize', String(n), '0', from, '-o', to]);
+  const out = readFileSync(to);
+  rmSync(dir, { recursive: true });
+  return out;
+}
+/** The large and the small file of a picture; one file for both when they may be the same size. */
+export function pair(dir, id, slot, large, small) {
+  const [l, s] = [most(dir, id, slot, false), most(dir, id, slot, true)], little = shrink(small, s);
+  return [across(small) >= l && across(large) > l ? shrink(small, l) : shrink(large, l), little];
+}
 
 // ---------- the container (read by src/engine/furniture/pack.ts) ----------
 
@@ -154,8 +190,9 @@ async function main() {
   const surfaces = {};
   for (const [id, maps] of Object.entries(SURFACES)) {
     const m = found.find((x) => x.id === id);
-    const files = (dir, end) => Object.fromEntries(maps.map((k) => [k, put(room, `${id}-${k}${end}`, 'webp', readFileSync(join(materials, dir, `${id}_${k}.webp`)))]));
-    surfaces[id] = { size: m.sizeMetres[0], mean: m.meanColour ?? '#ffffff', ...(m.tintMean ? { tint: m.tintMean } : {}), large: files('indoor', ''), small: files('s/indoor', '-s') };
+    const both = maps.map((k) => [k, pair('room', id, k, ...['indoor', 's/indoor'].map((dir) => readFileSync(join(materials, dir, `${id}_${k}.webp`))))]);
+    const files = (i, end) => Object.fromEntries(both.map(([k, b]) => [k, put(room, `${id}-${k}${end}`, 'webp', b[i])]));
+    surfaces[id] = { size: m.sizeMetres[0], mean: m.meanColour ?? '#ffffff', ...(m.tintMean ? { tint: m.tintMean } : {}), large: files(0, ''), small: files(1, '-s') };
   }
 
   const pieces = {};
@@ -182,7 +219,8 @@ async function main() {
             if (i === undefined) return {};
             const k = small.j.materials.find((x) => x.name === mat.name), s = slot === 'color' ? k.pbrMetallicRoughness.baseColorTexture : slot === 'normal' ? k.normalTexture : k.pbrMetallicRoughness.metallicRoughnessTexture;
             const name = `${id}-${key === 'main' ? '' : `${key}-`}${slot}`;
-            return { [slot]: [put(furniture, name, 'webp', g.image(i)), put(furniture, `${name}-s`, 'webp', small.image(imageOf(small.j, s)))] };
+            const [big, little] = pair('furniture', id, slot, g.image(i), small.image(imageOf(small.j, s)));
+            return { [slot]: [put(furniture, name, 'webp', big), put(furniture, `${name}-s`, 'webp', little)] };
           };
           mats[key] = {
             rough: textured ? pbr.roughnessFactor ?? 1 : to.rough, metal: textured ? pbr.metallicFactor ?? 1 : to.metal,
