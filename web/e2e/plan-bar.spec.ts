@@ -139,3 +139,17 @@ test('a room name is typed on the plan: Name on the bar opens a box right there'
   await page.evaluate(() => window.__lumenStore!.undoLayout());
   await expect.poll(named).toBe(office!.name);
 });
+
+test('the bar never covers the length tags of the picked room: they are buttons', async ({ page }, info) => {
+  test.skip(isPhone(info), 'on the phone the sheet is open and the bar is not shown');
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'room', id: 'office' }));
+  await expect(bar(page)).toBeVisible();
+  await stopsMoving(bar(page));
+  const b = (await bar(page).boundingBox())!;
+  const tags = await page.locator('[data-hit="edge"]').all();
+  expect(tags.length).toBeGreaterThan(0);
+  for (const t of tags) {
+    const r = (await t.boundingBox())!;
+    expect(b.x + b.width <= r.x || b.x >= r.x + r.width || b.y + b.height <= r.y || b.y >= r.y + r.height).toBe(true);
+  }
+});
