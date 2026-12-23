@@ -41,6 +41,7 @@ another's data.
 |---|---|---|
 | Table items (layout, scenes, scans, jobs, photos lists, daylight, Hue cache) | as before v1.16 | pk `HOME#<sub>` |
 | Photos in S3 | `scans/…`, `rooms/…`, `windows/…`, `underlay/…` | the same folders, then `.u/<sub>/` |
+| Place pack (docs/PLACE.md) | `place/…`; for the `owner` only, `household` is refused | `place/.u/<sub>/…`; the person's own |
 | Hue tokens | the `home-app/hue-tokens` secret | the item `HOME#<sub>` / `HUELINK` |
 
 Shared by everyone, on purpose: the Hue app's daily call allowance, and the daily budget of AI floor-plan reads
@@ -72,7 +73,8 @@ own password.
 ## On a shared device
 
 When somebody else signs in on a device, what it kept about the last person's home (floor-plan picture, import
-backup, sky choice) is forgotten and the app starts again (`lib/account.ts`).
+backup, sky choice) is forgotten and the app starts again (`lib/account.ts`). The copy of the place pack goes already
+when they sign out (docs/PLACE.md "On the device").
 
 ## The invite email
 
