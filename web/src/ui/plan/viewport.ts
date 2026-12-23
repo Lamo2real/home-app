@@ -63,7 +63,8 @@ export const cm = (m: number) => {
   const v = Math.round(m * 100);
   return Object.is(v, -0) ? 0 : v;
 };
-export const fmtCm = (m: number) => String(cm(m));
+/** A length as people say it, exact to the centimetre: "10.4 m", "3.47 m", "81 cm". */
+export const fmtLen = (m: number) => { const v = cm(m); return Math.abs(v) < 100 ? `${v} cm` : `${v / 100} m`; };
 /** Degrees with at most one decimal. */
 export const fmtDeg = (d: number) => {
   const v = Math.round(d * 10) / 10;

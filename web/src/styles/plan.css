@@ -50,12 +50,13 @@
 .pl-room[data-selected='true'] { fill: color-mix(in srgb, var(--plan-mark) 16%, transparent); }
 .pl-room[data-warn='true'] { stroke: var(--plan-bad); stroke-width: 1.5; stroke-dasharray: 5 4; }
 /* One quiet italic weight, on a soft light glow (no outline), as names sit on a rendered plan. */
-.pl-room-label { transition: opacity var(--t-press); fill: var(--plan-label); font: italic 500 13px var(--font); letter-spacing: 0.01em; pointer-events: none; filter: drop-shadow(0 0 2.5px rgba(255, 248, 238, 0.7)) drop-shadow(0 0 1px rgba(255, 248, 238, 0.5)); }
-.plan-canvas[data-low] .pl-room-label { paint-order: stroke; stroke: var(--plan-halo); stroke-width: 2.5px; stroke-linejoin: round; filter: none; }
-.pl-room-label[data-under='true'] { opacity: 0.25; }
+.pl-room-tag { transition: opacity var(--t-press); pointer-events: none; }
+.pl-room-tag[data-under='true'] { opacity: 0.25; }
+.pl-room-plate { fill: rgba(250, 247, 241, 0.9); stroke: rgba(43, 32, 22, 0.2); stroke-width: 0.75; }
+.pl-room-label { fill: var(--plan-label); font: 600 12.5px var(--font); }
 .pl-room-area { fill: rgba(42, 33, 27, 0.72); font-style: normal; font-weight: 500; font-size: 11px; font-variant-numeric: tabular-nums; }
 /* Phones: smaller names, and the area only in the panel, so names never crowd the drawing. */
-@media (max-width: 767px) { .pl-room-label { font-size: 11.5px; } .pl-room-area { display: none; } }
+@media (max-width: 767px) { .pl-room-label { font-size: 10.5px; } .pl-room-area { display: none; } }
 
 .pl-wall { stroke: var(--plan-ink); stroke-linecap: square; pointer-events: none; }
 .pl-hit { stroke: transparent; fill: none; pointer-events: stroke; }
@@ -121,23 +122,27 @@
 /* Lamps keep their symbols, each with its own soft dark edge so it shows on a light floor. */
 .pl-lamps .pl-lamp { filter: drop-shadow(0 0.5px 0.8px rgba(29, 26, 23, 0.3)); }
 .plan-canvas[data-low] .pl-lamps .pl-lamp { filter: none; }
-@media (prefers-reduced-motion: reduce) { .pl-room, .pl-room-label, .pl-furn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-room, .pl-room-tag, .pl-furn { transition: none; } }
 
 /* A lamp that is off: a quiet dark ring the floor shows through. A linked one: a small warm core in a soft halo. */
 .pl-lamp { fill: rgba(43, 32, 22, 0.16); stroke: rgba(36, 26, 18, 0.62); stroke-width: 1.2; pointer-events: none; }
-.pl-lamp[data-linked='true'] { fill: #ffd796; stroke: rgba(122, 72, 26, 0.7); stroke-width: 1; }
+.pl-lamp[data-lit='true'] { fill: #ffd796; stroke: rgba(122, 72, 26, 0.7); stroke-width: 1; }
+/* Off: a plain grey symbol. Dashed: no light is linked to it yet. */
+.pl-lamp[data-lit='false'] { fill: #a9a59e; stroke: #57524b; }
+.pl-lamp[data-linked='false'] { stroke-dasharray: 2.5 2; }
+.pl-shade[data-lit='false'] { fill: #c9c5bd; fill-opacity: 0.72; stroke: #6b665e; }
 .pl-lamp[data-warn='true'] { stroke: var(--plan-bad); }
 .pl-lamp-glow { fill: none; pointer-events: none; }
 /* A warm pool of light on the floor round a linked lamp. */
-.pl-lamp-glow[data-linked='true'] { fill: url(#pl-g-lampglow); transform-box: fill-box; transform-origin: center; transform: scale(2.2); }
+.pl-lamp-glow[data-lit='true'] { fill: url(#pl-g-lampglow); transform-box: fill-box; transform-origin: center; transform: scale(2.2); }
 .pl-lamp-dot { fill: rgba(36, 26, 18, 0.7); pointer-events: none; }
-.pl-lamp-dot[data-linked='true'] { fill: #fff6e4; }
+.pl-lamp-dot[data-lit='true'] { fill: #fff6e4; }
 .pl-fixture * { pointer-events: none; }
 .pl-fixture [data-hit] { pointer-events: stroke; }
 .pl-fixture circle[data-hit] { pointer-events: all; }
 /* A ceiling light covers its real 30 cm: see-through, so the furniture under it still shows. */
-.pl-ceiling { fill: rgba(43, 32, 22, 0.1); }
-.pl-ceiling[data-linked='true'] { fill: rgba(255, 214, 150, 0.42); stroke: rgba(150, 92, 34, 0.55); }
+.pl-ceiling[data-lit='false'] { fill: rgba(201, 197, 189, 0.72); }
+.pl-ceiling[data-lit='true'] { fill: rgba(255, 214, 150, 0.42); stroke: rgba(150, 92, 34, 0.55); }
 .pl-recessed { fill: rgba(42, 35, 29, 0.7); stroke-width: 1.2; }
 .pl-recessed-lens { fill: #0f0c0a; pointer-events: none; }
 .pl-spot-lens { fill: rgba(255, 246, 234, 0.85); pointer-events: none; }
@@ -146,12 +151,13 @@
 .pl-base { fill: rgba(36, 26, 18, 0.6); }
 .pl-shade { fill-opacity: 0.32; stroke: rgba(36, 26, 18, 0.4); stroke-width: 1; }
 .pl-wall-lamp[data-shade='true'] { fill-opacity: 0.85; }
-.pl-strip { stroke: rgba(36, 26, 18, 0.62); stroke-width: 4; stroke-linecap: round; fill: none; }
-.pl-strip[data-linked='true'] { stroke: #ffc46b; }
+.pl-strip { stroke: #8b867e; stroke-width: 4; stroke-linecap: round; fill: none; }
+.pl-strip[data-lit='true'] { stroke: #ffc46b; }
 .pl-strip[data-warn='true'] { stroke: var(--plan-bad); }
 .pl-strip-glow { stroke: none; stroke-width: 14; stroke-linecap: round; }
-.pl-strip-glow[data-linked='true'] { stroke: rgba(255, 196, 110, 0.4); }
-.pl-strip-start { fill: var(--plan-bg); stroke: #b26a1c; stroke-width: 1.5; }
+.pl-strip-glow[data-lit='true'] { stroke: rgba(255, 196, 110, 0.4); }
+.pl-strip-start { fill: var(--plan-bg); stroke: #57524b; stroke-width: 1.5; }
+.pl-strip-start[data-lit='true'] { stroke: #b26a1c; }
 .pl-track { stroke: rgba(255, 236, 214, 0.75); stroke-width: 3; stroke-linecap: square; fill: none; }
 .pl-track[data-selected='true'] { stroke: var(--plan-mark); }
 .pl-track[data-warn='true'] { stroke: var(--plan-bad); }
@@ -238,19 +244,18 @@
 /* Every tool says what it is: a short word under the icon, beside it on wide screens. */
 .plan-tool:has(.plan-tool-label) { flex-direction: column; gap: 3px; padding: 0 6px; }
 .plan-tool-label { display: block; font-size: 0.75rem; line-height: 1; font-weight: 600; white-space: nowrap; }
-.plan-snap-label { font-size: 0.75rem; font-weight: 600; margin-left: 4px; }
 .plan-sep { flex: none; width: 2px; height: 32px; margin: 0 5px; background: linear-gradient(90deg, var(--groove) 50%, var(--groove-lit) 50%); }
-.plan-snap { flex: none; display: inline-flex; align-items: center; gap: 2px; height: var(--tap); padding: 0 0 0 10px; border-radius: 9px; }
-.plan-snap-select {
-  height: var(--tap); border: 0; color: inherit; font: inherit; font-size: var(--fs-s); font-weight: 560;
-  -webkit-appearance: none; appearance: none; border-radius: 9px; padding: 0 22px 0 6px;
-  background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 13px) 50% / 5px 5px no-repeat,
-    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 8px) 50% / 5px 5px no-repeat;
-}
-.plan-snap-select option { background: var(--plate); color: var(--ink); }
+/* The magnet: one button that says how it is set, and a small card with its two choices. */
+.plan-magnet { min-width: 74px; }
+.plan-magnet-card { position: absolute; z-index: 7; width: 272px; padding: 12px; border-radius: var(--r3); display: grid; gap: 10px; }
+.plan-magnet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); width: 100%; text-align: left; font-size: var(--fs-s); font-weight: 560; color: var(--ink); }
+.plan-magnet-row .switch { pointer-events: none; }
+.plan-magnet-card h3 { margin: 0; font-size: var(--fs-s); font-weight: 560; }
+.plan-magnet-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.plan-magnet-steps .plan-tool { padding: 0; }
 @media (min-width: 1600px) {
   .plan-tool:has(.plan-tool-label) { flex-direction: row; gap: 7px; padding: 0 12px 0 10px; }
-  .plan-tool-label, .plan-snap-label { display: inline; font-size: var(--fs-s); }
+  .plan-tool-label { display: inline; font-size: var(--fs-s); }
 }
 
 /* A line of words over the drawing: what to do now. */
@@ -466,7 +471,7 @@
   .plan-svg[data-tool='select'] .pl-furn:not([data-selected='true']):hover { stroke: rgba(29, 26, 23, 0.55); fill: rgba(255, 248, 238, 0.08); }
   .pl-mid:hover .pl-mid-dot { fill: var(--plan-mark); }
   .pl-mid:hover .pl-mid-plus { stroke: var(--plan-mark-ink); }
-  :is(.plan-tool, .plan-icon-btn, .plan-selbar-btn):hover:not(:disabled, [aria-pressed='true'], [aria-expanded='true']), .plan-snap:hover, .plan-list-btn:not([aria-pressed='true']):hover { background: var(--groove-lit); }
+  :is(.plan-tool, .plan-icon-btn, .plan-selbar-btn):hover:not(:disabled, [aria-pressed='true'], [aria-expanded='true']), .plan-list-btn:not([aria-pressed='true']):hover { background: var(--groove-lit); }
 }
 
 @media (max-width: 767px) {
@@ -486,7 +491,6 @@
   .plan-tool { padding: 0 8px; }
   .plan-tool:has(.plan-tool-label) { padding: 0 2px; }
   .plan-tool-label { font-size: 0.75rem; letter-spacing: -0.02em; }
-  .plan-snap-select { font-size: 16px; }
   .plan-scale { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); }
   .plan-hint { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 4px); }
   /* The open sheet covers up to 56 % of the drawing: the empty-plan card centres in what is left. */

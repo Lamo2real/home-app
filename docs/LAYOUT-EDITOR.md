@@ -80,7 +80,7 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   lifts, and the plan moves up so the chosen item stays in view above the sheet (and back when it closes).
   A wall's length label is a tap target for that wall.
 - **Tools** show a short word under each icon (Select, Wall, Room, Door, Window, Furniture, Lamp, Undo,
-  Redo, Show all, Snap). After picking a piece or lamp, the sheet steps down and a pill says "Tap the
+  Redo, Magnet, Show all). After picking a piece or lamp, the sheet steps down and a pill says "Tap the
   plan to place the bed", with **Change** to pick again.
 - **The 3D home.** Top bar buttons have words ("Move", "Whole home"); the home name opens the lights
   settings. A lamp's sheet says how high the lamp hangs and has **Change where it is**, which opens that
@@ -130,9 +130,10 @@ pure and tested in `web/src/lib/snap.ts`; the canvas builds the targets once whe
 - **What it shows.** While snapped, a small marker sits on the target (a square on a corner, a circle on
   an end, a diamond on a wall face, a cross on a guide), the wall face being hugged is drawn as a thin line,
   and thin dashed guide lines run from the thing it lines up with. They go when the drag ends.
-- **Turning it off.** Hold Alt (Option on a Mac) to drag freely: whole centimetres, nothing pulls. On a
-  phone or tablet, the tool bar's **Stick** button turns snapping to things off and on (kept on this
-  device); with it off, drags use only the grid and wall ends still join within 15 cm.
+- **Turning it off.** Hold Alt (Option on a Mac) to drag freely: whole centimetres, nothing pulls. The tool
+  bar's **Magnet** button holds both choices in one small card (kept on this device): **Jump to walls and
+  corners**, on or off, and **Move in steps of** None, 1, 5 or 10 cm. With jumping off, drags use only the
+  steps, and wall ends still join within 15 cm.
 
 ## The picture look
 
@@ -161,6 +162,8 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   tuft a little lighter or darker, with soft shading where it lies. No light is painted into a floor
   (no glints or sweeps). Each texture is made once per floor and zoom step and then reused, so moving
   and zooming stay smooth.
+- **Wood** floors then take the photograph the 3D home's floor is made of (the small one, already here from the 3D
+  view): planks in bedrooms, herringbone elsewhere. The worked-out planks show until it is here.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
   **Windows** are a pale glass pane inside the wall, the wall's two faces as hairline frames and a
   mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
@@ -171,7 +174,13 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   soft edges: no bars, stripes, glints or streaks. The other outside windows get a soft glow inside. Floors are
   a little darker along the walls and in the corners. All of it is painted once on a canvas and laid on
   the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
-- **Furniture:** every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
+- **Furniture:** each piece is a picture of the 3D home's own model and materials seen from straight above, so the
+  Plan and the 3D view show the same things. `web/scripts/plan-tops.mjs` makes them (about 50 small files in
+  `public/assets/furniture/top`; run it again when a model, a material or a catalogue size changes), and
+  `lib/plan-tops.ts` picks the one nearest a piece's shape. A long table has a picture of its own, a counter gets
+  its sink and hob where the 3D home puts them, a chair at a desk is the desk's. Until a picture is here, when it
+  does not come, or when a piece would have to be stretched by more than a third, its drawing shows instead:
+  every kind has its own top-down drawing (a sofa has a back, arms and cushions, a
   plant has leaves in three tones, a bed has shaded pillows and a turned-down duvet, a worktop is
   flecked quartz with a darker front edge and a sink and hob, or a chopping board and a bowl when it is
   too short for both, an island has a fruit bowl, a wardrobe or cabinet shows its door splits and bar
@@ -183,19 +192,19 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   A bed's headboard and pillows and a desk's screen are on the piece's front (local +z), as the 3D
   view and the importer have them, so a bed with its back to a wall shows its head there. The demo's table has four chairs. A kind
   the app does not know is a tidy rounded block with its name. Names show only on the selected piece.
-- **Room names** are italic in one quiet weight on a soft light glow (no outline), in empty floor
+- **Room names** stand on small light plates, in empty floor
   where the room has some (clear of furniture and rugs, then of the standing furniture), with the
   area under them. Phones show smaller names and no area line, and on phones a name keeps clear of
   the lamp symbol itself rather than its whole glow, so small rooms still have empty floor for it. The
   length of a wall inside the home shows only while that wall is selected or under the mouse, as a
   thin dimension line with a tick at each end and the number on it; the outer lengths of the home
-  always show. A wall length that would sit on furniture moves to the other side of its wall.
+  always show. Lengths say their unit and are exact to the centimetre: "10.4 m", "3.47 m", "81 cm". A wall length that would sit on furniture moves to the other side of its wall.
   **Overlays** (the tool bar, the drawing note, hints, the scale, the compass, the phone's sheet) are
   kept clear: room names find floor outside them, and a wall length that would sit under one hides
   until the wall is in the clear (a selected wall's always shows).
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
-- **Lamps** keep their symbols and sizes. A lamp with no light linked is a quiet dark ring the floor
-  and furniture show through; a linked one is a small warm core in a soft warm halo. A ceiling light's
+- **Lamps** keep their symbols and sizes. Only a lamp that is on is warm and glows; one that is off is a plain grey
+  symbol, and one with no light linked is grey with a dashed edge. A ceiling light's
   30 cm disc is see-through, so the piece under it still shows. Selection, handles and lengths get a dark edge or a light
   halo for the same reason.
 - **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image

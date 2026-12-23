@@ -85,7 +85,7 @@ test('dragging a strip end makes it longer or shorter and snaps it into the wall
   expect(Math.abs(endOf(g)[0] - 5.1)).toBeLessThan(1e-6);
 });
 
-test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
+test('Alt drags freely, and with the magnet's walls and corners off only the grid is used', async ({ page }) => {
   const { B, ppm } = await handles(page);
   const near = { x: B.x + 2, y: B.y - 0.25 * ppm + 2 };
   await page.keyboard.down('Alt');
@@ -96,10 +96,14 @@ test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
   expect(Number.isInteger(Math.round(f.length! * 1e6) / 1e4)).toBe(true); // whole centimetres
   await page.evaluate(() => window.__lumenStore!.undoLayout());
 
-  const stick = page.getByRole('button', { name: 'Stick to walls and corners' });
-  await expect(stick).toHaveAttribute('aria-pressed', 'true');
+  const magnet = page.getByRole('button', { name: /^Magnet:/ }), stick = page.getByRole('switch', { name: 'Jump to walls and corners' });
+  await magnet.click();
+  await expect(stick).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('dialog', { name: 'Magnet' }).getByRole('button')).toHaveText(['None', '1 cm', '5 cm', '10 cm']);
   await stick.click();
-  await expect(stick).toHaveAttribute('aria-pressed', 'false');
+  await expect(stick).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(stick).toHaveCount(0);
   const h = await handles(page);
   await dragFrom(page, h.B, { x: h.B.x + 2, y: h.B.y - 0.25 * h.ppm + 2 }, async () => {
     await expect(page.locator('.pl-snap-mark')).toHaveCount(0);
@@ -107,5 +111,6 @@ test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
   f = await strip(page);
   expect(Math.round(f.length! * 1e4) % 500).toBe(0); // a 5 cm step
   expect(Math.round(f.rotation! * 10)).toBe(f.rotation! * 10); // one decimal
+  await magnet.click();
   await stick.click();
 });
