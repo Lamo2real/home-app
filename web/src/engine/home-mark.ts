@@ -1,15 +1,15 @@
 /**
  * The soft light round the home, seen from outside (docs/BUILDING.md "Your home"): on the walls of the home's floor, along
- * the home's own stretch of them, brightest at its edge and gone 40 cm in. It is in the scene, so what stands in
+ * the home's own stretch of them, brightest at its edge and gone 70 cm in. It is in the scene, so what stands in
  * front of the house covers it. One draw call.
  */
 import * as THREE from 'three';
 
 type P = readonly [number, number];
-const OUT = 0.16, SOFT = 0.4, EDGE = 0.8;
+const OUT = 0.16, SOFT = 0.7, EDGE = 0.62;
 
 /** Its colour in the picture's own balance: after dark the picture is cooled, so a warm light is painted warmer. */
-const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(1.5, 0.56, 0.09);
+const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(0.75, 0.3, 0.06);
 export const markNight = (m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, night: number) => { m.material.color.lerpColors(DAY, NIGHT, night); };
 
 /** `rooms`: the home on the plan; only the walls beside it are marked. */

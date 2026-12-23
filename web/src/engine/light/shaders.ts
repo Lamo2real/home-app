@@ -117,9 +117,11 @@ float ltCorner() {
 // On a sunny day the street and the houses in the sun light the shade as well: more of it everywhere, and low on a wall the
 // warm light the pavement throws up.
 vec3 ltFront() {
+  // The outer side of the home's own cut walls is outside too.
+  float out_ = max(ltFar, ltIn * step(ltSpace.x, -0.5));
   float h = clamp((ltW.y - ltSkyIn.w) / 15.0, 0.0, 1.0), up = clamp(1.4 - 1.6 * abs(ltWn.y), 0.0, 1.0);
-  float own = mix(1.0, (0.86 + 0.22 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * ltFar * ltHaze.w);
-  return own * (1.0 + ltFar * (ltFill.rgb + ltFill.w * up * (1.0 - h) * (1.0 - h) * vec3(1.0, 0.74, 0.45)));
+  float own = mix(1.0, (0.86 + 0.22 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * out_ * ltHaze.w);
+  return own * (1.0 + out_ * (ltFill.rgb + ltFill.w * up * (1.0 - h) * (1.0 - h) * vec3(1.0, 0.74, 0.45)));
 }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
@@ -149,7 +151,10 @@ const SOFT = /* glsl */ `
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
     iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
     if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltWindows();
-    if (ltStreetTint.w > 0.5 && ltFar > 0.5) iblIrradiance += ltStreetLight();`;
+    // The home's walls cut open from above: their outer side gets the street's lamps, their dark tops never go black.
+    float ltCut = ltIn * (1.0 - ltInRoom);
+    iblIrradiance += ltCut * ltInside.z * smoothstep(0.7, 0.9, ltWn.y) * ltSkyIn.rgb / max(ltSkyIn.g, 0.01) * min(1.0, 0.04 / max(material.diffuseColor.g, 0.001));
+    if (ltStreetTint.w > 0.5 && ltFar + ltCut > 0.5) iblIrradiance += ltStreetLight() * (ltFar > 0.5 ? vec3(1.0) : ltOut.rgb);`;
 
 /**
  * One look at the sun's shadow, three times over: a turning disc of taps for the still view's sun, rays into a piece of the

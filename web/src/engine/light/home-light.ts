@@ -20,7 +20,7 @@ import { smoothstep } from './ease';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
 import { CELLS } from './plan-map';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, windowKey, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
@@ -482,7 +482,7 @@ export class HomeLight {
     const eyeNow = this.eye ?? NEUTRAL, moved = this.coloured && eyeNow.some((v, i) => Math.abs(v / this.balanced[i]! - 1) > 0.004);
     if (Math.abs(lamp / this.lampK - 1) > 1e-4 || moved) { this.lampK = lamp; this.balanced = eyeNow; this.coloured = false; this.h.relight(); }
     const b = model.bounds, top = b.max.y;
-    put('ltHome', -0.4, top + 0.05, 1, k);
+    put('ltHome', -0.4, top + 0.1, 1, k); // the walls' dark tops lie just over the rooms
     put('ltPlan', b.min.x, b.min.z, b.max.x, b.max.z);
     // The sky inside the open home, seen with the lamps' own white balance: it stays the sky's colour.
     const look: Rgb = [0, 1, 2].map((i) => mix(m.home.wb[i]!, m.walk.wb[i]!)) as Rgb;
@@ -518,14 +518,14 @@ export class HomeLight {
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);
-    put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, 0);
+    put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
     // The windows you see light their rooms: the same light as in the still view, without its shadows.
-    const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, { wallSky } = this.sky;
+    const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, pane = windowLight([r, g, blue], this.eye, day);
     seenNow.forEach((w, i) => {
       put('ltWindow', w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep, w.w * w.h, i);
       put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, 0, i);
     });
-    put('ltDay', wallSky.r * glass, wallSky.g * glass, wallSky.b * glass, seenNow.length);
+    put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
     const seen = (m.out.exposure * Math.pow(m.walk.view, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.

@@ -118,6 +118,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     }
     v.setFade(0.8);
     expect(v.opening).toBe(false); // the roof stays on at first
+    expect(v.hidesHome).toBe(true);
     v.setFade(0.4);
     expect(roof.position.y).toBeGreaterThan(1);
     expect(roof.material.transparent).toBe(true);
@@ -156,6 +157,7 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(now()).toEqual([1e6, 1e6, 0, 1]);
     expect(v.root.visible).toBe(true);
     expect(v.shadowCut).toBe(Infinity); // so the engine draws the sun's shadow anew
+    expect(v.hidesHome).toBe(false); // you stand in it: the rooms are drawn, however whole the house is
     // Only what stands before the rooms is marked, and there is some of it.
     const marked = (name: string, at: string, k: number) => { const a = mesh(v, name).geometry.getAttribute(at), all = Array.from({ length: a.count }, (_, i) => (a.getComponent(i, k) & 2) > 0); return all.some((m) => m) && all.some((m) => !m); };
     expect(marked('home-floor', 'hsMat', 2)).toBe(true);

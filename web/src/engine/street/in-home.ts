@@ -9,6 +9,7 @@ import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
+import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
 
 export type StreetWeather = { ground: GroundWeather; season: Season };
@@ -149,13 +150,14 @@ export class StreetHost {
   lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean {
     const s = this.street, now = this.sky, home = this.root.parent;
     if (!s || !now || !home) return false;
-    const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible;
+    const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible, out = lt.ltOut.value.slice(), walking = lt.ltHome.value[3]!;
     const sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity), hemi = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGround, sky.hemiIntensity);
     sun.position.set(sky.direction.x, sky.direction.y, sky.direction.z);
     try {
       scene.add(sun, hemi, this.root);
       this.root.visible = s.dome.visible = true;
-      if (night) s.setSky({ ...sky, ...this.weather });
+      // A night outside looks the same in every photograph, whatever the home's own picture is set for now.
+      if (night) { s.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set([0.6, 0.6, 0.6, 1]); lt.ltHome.value[3] = 0; }
       if (this.clear) s.clearView(false, true); // whatever steps aside in the building view stands in a window
       use(scene, sky.exposure ?? 1);
     } finally {
@@ -163,6 +165,7 @@ export class StreetHost {
       this.root.visible = was; s.dome.visible = false;
       if (night) this.light();
       if (this.clear) s.clearView(true, true);
+      lt.ltOut.value.set(out); lt.ltHome.value[3] = walking;
       sun.dispose(); hemi.dispose();
     }
     return true;

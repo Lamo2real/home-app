@@ -346,6 +346,9 @@ export class BuildingView {
     this.setFade(this.fade);
   }
 
+  /** The home is inside a solid house, so nothing of it is drawn. Not when it lies open, nor while you walk in it (`lookOut`). */
+  get hidesHome(): boolean { return this.fade > 0.001 && !this.opening; }
+
   /** Whether the flat roof shows the photo from above now (tests). */
   get roofShowsPhoto(): boolean { return this.house.uniforms.hsPhotoU.value.w > 0; }
 

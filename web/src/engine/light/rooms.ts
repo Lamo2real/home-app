@@ -35,6 +35,10 @@ const HIGH = 2.6;
 const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
 export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
 
+/** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
+export const windowLight = (sky: Readonly<Rgb>, wb: ArrayLike<number>, day: number): Rgb =>
+  sky.map((v, i) => v * Math.pow(Math.max(0.05, wb[i] || 1), -0.8 * (1 - day))) as Rgb;
+
 /** The spaces with their windows and doorways, from the layout. */
 export function roomShapes(layout: HomeLayout): Rooms {
   const home = planHome(layout), at = home.at;

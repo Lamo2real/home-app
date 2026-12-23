@@ -11,7 +11,7 @@ import {
 } from '../src/engine/light/moods';
 import { PACE, Pace, smallScreen, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
-import { lightRooms, windowKey, roomShapes } from '../src/engine/light/rooms';
+import { lightRooms, windowKey, windowLight, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
@@ -253,6 +253,9 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(back(bath)).toBeGreaterThan(2 * back(bath ? 0 : 1));
     // By day the windows are what lights a room; at night they only let the street's glow in.
     expect(windowKey(1)).toBeGreaterThan(3 * windowKey(0));
+    // An eye set for warm lamps does not turn moonlight blue; by day the light is what it is.
+    const wb = [0.8, 1, 2.2], night = windowLight([0.9, 1, 1.1], wb, 0).map((v, i) => v * wb[i]!);
+    expect(night[2]! / night[0]!).toBeLessThan(1.6); expect(windowLight([0.9, 1, 1.1], wb, 1)).toEqual([0.9, 1, 1.1]);
   });
 
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
