@@ -181,12 +181,29 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
       if (!clear) continue;
       // Soft to nothing at the rim, so no lamp ends in a ring.
-      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 1.6)) / Math.pow(d2 + up * up, 2.3); // most of a lamp's light falls straight down: each has a pool of its own
+      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 2.2)) / Math.pow(d2 + up * up, 2.6); // most of a lamp's light falls straight down: each has a pool of its own
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;
     }
   }
+  // Shop windows and doorways light the pavement right before them.
+  const spill = (ring: readonly P2[], power: number) => {
+    for (let k = 0; k < ring.length; k++) {
+      const p = ring[k]!, q = ring[(k + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), many = Math.floor(l / 4);
+      for (let m = 0; m < many; m++) for (const side of [1, -1]) {
+        const t = (m + 0.5) / many, x = p[0] + (q[0] - p[0]) * t + (side * (q[1] - p[1])) / l, y = p[1] + (q[1] - p[1]) * t - (side * (q[0] - p[0])) / l;
+        const ci = (x - a.x0) / a.cell - 0.5, cj = (y - a.y0) / a.cell - 0.5, r = Math.ceil(6 / a.cell), mi = Math.round(ci), mj = Math.round(cj), at = mj * n + mi;
+        if (mi < r || mj < r || mi >= n - r || mj >= n - r || h[at]! > ground[at]! + 0.5) continue;
+        for (let j = mj - r; j <= mj + r; j++) for (let i = mi - r; i <= mi + r; i++) {
+          const d2 = ((ci - i) ** 2 + (cj - j) ** 2) * a.cell * a.cell, edge = 1 - d2 / 36, o = j * n + i;
+          if (edge > 0 && h[o]! <= ground[o]! + 0.5) flat[o]! += (power * edge * edge) / (1 + d2 / 3);
+        }
+      }
+    }
+  };
+  for (const o of spec.houses) if (o.shops) spill(o.outline, 0.3);
+  if (spec.home) spill(spec.home.outline, 0.22);
   return { flat, east, north };
 }
 

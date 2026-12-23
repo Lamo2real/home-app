@@ -30,7 +30,7 @@ const inWorld = (vertex: string) => vertex
 const OPENS_M = 0.5;
 /** A lit room behind the glass, and a street lamp, as the picture shows them whatever its exposure is. */
 const ROOM_LIGHT = 1.9;
-const STREET_LAMP = 13;
+const STREET_LAMP = 11;
 
 /** The ground past the photo: what the photo shows at its rim goes on, evens out, and gets a grain of its own. */
 type FarUniforms = { faMap: { value: THREE.Texture | null }; faBox: { value: THREE.Vector4 }; faTurn: { value: THREE.Vector2 }; faMean: { value: THREE.Color }; faLawn: { value: number } };
