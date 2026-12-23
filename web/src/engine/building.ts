@@ -18,7 +18,7 @@ import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
-import { homeMark } from './home-mark';
+import { homeMark, markNight } from './home-mark';
 import { groundMaterial } from './house/material';
 import { CUT_FLOOR, cutHeight } from './light/cut';
 
@@ -174,7 +174,7 @@ export class BuildingView {
   private readonly plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   /** The soft line round the home's floor: shown while you look at the whole building. */
-  readonly mark: THREE.Mesh;
+  readonly mark: ReturnType<typeof homeMark>;
   /** The yards' ground, until a real photo from above shows them. */
   private readonly yard: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly fadeMap = edgeFadeTexture();
@@ -367,6 +367,7 @@ export class BuildingView {
     this.bright = { room, street };
     const k = clamp01(g / 0.9);
     this.house.setNight(k, room, street * smooth(0.5, 0.85, k));
+    markNight(this.mark, k);
   }
 
   /** Where the street lamps' heads are (plan x, height, plan z); none: eight along the pavement round the house. */

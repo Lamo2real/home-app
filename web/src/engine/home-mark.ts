@@ -1,15 +1,19 @@
 /**
  * The soft light round the home, seen from outside (docs/BUILDING.md "Your home"): on the walls of the home's floor, along
- * the home's own stretch of them, brightest at its edge and gone half a metre in. It is in the scene, so what stands in
+ * the home's own stretch of them, brightest at its edge and gone 40 cm in. It is in the scene, so what stands in
  * front of the house covers it. One draw call.
  */
 import * as THREE from 'three';
 
 type P = readonly [number, number];
-const OUT = 0.16, SOFT = 0.7, EDGE = 0.62;
+const OUT = 0.16, SOFT = 0.4, EDGE = 0.8;
+
+/** Its colour in the picture's own balance: after dark the picture is cooled, so a warm light is painted warmer. */
+const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(1, 0.6, 0.24);
+export const markNight = (m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, night: number) => { m.material.color.lerpColors(DAY, NIGHT, night); };
 
 /** `rooms`: the home on the plan; only the walls beside it are marked. */
-export function homeMark(rings: readonly (readonly P[])[], rooms: readonly (readonly P[])[], foot: number, head: number): THREE.Mesh {
+export function homeMark(rings: readonly (readonly P[])[], rooms: readonly (readonly P[])[], foot: number, head: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const at: number[] = [], tint: number[] = [];
   const all = rooms.flat(), near = 1.2;
   const lo = [Math.min(...all.map((p) => p[0])) - near, Math.min(...all.map((p) => p[1])) - near], hi = [Math.max(...all.map((p) => p[0])) + near, Math.max(...all.map((p) => p[1])) + near];
@@ -43,7 +47,7 @@ export function homeMark(rings: readonly (readonly P[])[], rooms: readonly (read
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 4));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffedca', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: DAY, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   m.name = 'home-mark';
   m.visible = false;
   m.raycast = () => {};

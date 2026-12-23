@@ -754,7 +754,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           )}
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
-            {walking && !unlinkedFocus && <p className="scene-for plate near"><span>{walkName}</span> scenes</p>}
+            {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes">
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />

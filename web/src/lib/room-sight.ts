@@ -13,7 +13,7 @@ type V3 = readonly [number, number, number];
 export type Sight = { eye: V3; d: V3; dx: V3; dy: V3 };
 
 /** Px between two spots looked through: closer on a small screen, where rooms are small. */
-const cellFor = (w: number) => (w < 768 ? 5 : 8);
+const cellFor = (w: number) => (w < 768 ? 4 : 8);
 /** What a spot shows, when it isn't a room's number: nothing of the home, or the top or outside of a wall. */
 const NONE = -1, WALL = -2;
 /** A wall facing you is drawn this low (engine/index.ts updateCutaway). */
@@ -127,7 +127,7 @@ export type Name = { id: string; w: number; h: number };
 export type Stand = { x: number; y: number; tip: { x: number; y: number } | null };
 export type Lamp = { x: number; y: number; r: number };
 
-const PAD = 1, LEAD = 260;
+const LEAD = 260;
 
 /**
  * Where each room's name stands: wholly on its own room, clear of lamps, as near the middle of the floor you can see as it
@@ -151,12 +151,13 @@ export function standNames(
     const sums = new Int32Array((cols + 1) * (rows + 1));
     for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (at[j * cols + i] !== id) run++; sums[(j + 1) * (cols + 1) + i + 1] = sums[j * (cols + 1) + i + 1]! + run; }
     const own = (r: Box) => {
-      const i0 = Math.floor((r.l - l) / CELL), i1 = Math.ceil((r.r - l) / CELL), j0 = Math.floor((r.t - t) / CELL), j1 = Math.ceil((r.b - t) / CELL);
+      // Every spot whose middle is in it: right to half a spot, which is the margin asked for below.
+      const i0 = Math.ceil((r.l - l) / CELL - 0.5), i1 = Math.floor((r.r - l) / CELL + 0.5), j0 = Math.ceil((r.t - t) / CELL - 0.5), j1 = Math.floor((r.b - t) / CELL + 0.5);
       if (i0 < 0 || j0 < 0 || i1 > cols || j1 > rows) return false;
       const q = cols + 1;
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
-    const good = (x: number, y: number) => own(rect(x, y, n, PAD)) && clear(rect(x, y, n));
+    const good = (x: number, y: number) => own(rect(x, y, n, CELL / 2)) && clear(rect(x, y, n));
     let best: { x: number; y: number } | null = null, far = Infinity;
     const kept = last?.get(n.id);
     if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
