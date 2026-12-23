@@ -179,8 +179,9 @@ Keeping things in step:
   photo: then what stands on it is what really stands there.
 - **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
-- **Your home button** sits on the wall between the middle of your rooms and the camera, so it marks the part of the
-  building you can see. The camera looks at the building from your home's side.
+- **Your home button** stands over the roof. A thin stem comes down from it to the wall between the middle of your
+  rooms and the camera, on your own floor. A soft line runs round that floor beside your rooms (`engine/home-mark.ts`); it
+  is in the scene, so what stands in front covers it. The camera looks at the building from your home's side.
 
 ### How it is built
 

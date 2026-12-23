@@ -9,7 +9,7 @@ type P = readonly [number, number];
 const OUT = 0.16, SOFT = 0.4, EDGE = 0.8;
 
 /** Its colour in the picture's own balance: after dark the picture is cooled, so a warm light is painted warmer. */
-const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(1, 0.6, 0.24);
+const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(1.5, 0.56, 0.09);
 export const markNight = (m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, night: number) => { m.material.color.lerpColors(DAY, NIGHT, night); };
 
 /** `rooms`: the home on the plan; only the walls beside it are marked. */

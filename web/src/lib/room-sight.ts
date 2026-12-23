@@ -74,7 +74,9 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
       else if ((starts || u1 >= 0) && u2 >= 0 && u2 < best && top * (1 - u2) < q.top && on(u2)) { best = Math.max(0, starts ? 0 : u1); hit = true; cap = true; }
     }
     if (cap) return [WALL, false];
-    const u = hit ? Math.max(0, best - 0.004) : 1, room = roomAt(ax + vx * u, az + vz * u);
+    // A hair before the wall; in a corner, where two walls meet, a little further back.
+    let room = -1;
+    for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
     return [room < 0 && hit ? WALL : room, !hit];
   };
 
