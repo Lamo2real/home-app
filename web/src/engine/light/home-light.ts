@@ -21,7 +21,7 @@ import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
-import { installLight } from './shaders';
+import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
@@ -156,7 +156,8 @@ export class HomeLight {
     const gl = this.gl();
     this.software = noCard(gl);
     drawPlain(this.software);
-    if (!this.software) { installLight(); clearGlass(M.glass); }
+    if (this.software) installPlain();
+    else { installLight(); clearGlass(M.glass); }
     this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
     this.pace = new Pace((l) => { this.level = l; this.stepped(); }, this.software ? PACE.length - 1 : 0);

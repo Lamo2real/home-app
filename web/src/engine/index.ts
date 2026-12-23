@@ -40,6 +40,7 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
+import { noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
 import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
@@ -349,7 +350,11 @@ export async function createHouse(
   // A phone or a tablet gets his pictures at half the size: from behind him nobody sees the difference.
   const personFile = opts.walkPerson ? PERSON_FILE[quality === 'low' || window.matchMedia?.('(pointer: coarse)').matches ? 'small' : 'full'] : undefined;
   // The stencil: window glass marks where the views out of the windows may draw (window-views.ts).
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
+  const newRenderer = (antialias: boolean) => new THREE.WebGLRenderer({ antialias, alpha: true, stencil: true, powerPreference: 'high-performance' });
+  let made = newRenderer(true);
+  // Without a graphics card (docs/LIVE-SUN.md) smooth edges cost as much as the picture: another one, without them.
+  if (noCard(made.getContext?.() as WebGL2RenderingContext | undefined)) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
+  const renderer = made;
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;

@@ -288,6 +288,28 @@ function swap(chunks: Record<string, string>, name: string, from: string, to: st
   chunks[name] = text.replace(from, () => to);
 }
 
+let plainly = false;
+/**
+ * Without a graphics card (docs/LIVE-SUN.md): three's own shaders, but for the lamps. three writes each of the sixteen out in
+ * full in every shader, which takes seconds to build; here they are one short loop, and one that is off or too far away is passed
+ * over. The picture is the same. (No lamp throws a shadow there: that part would need them written out.)
+ */
+export function installPlain() {
+  if (plainly || done) return;
+  plainly = true;
+  const C = THREE.ShaderChunk as unknown as Record<string, string>, text = C.lights_fragment_begin!;
+  const from = text.indexOf('#pragma unroll_loop_start', text.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )')), end = '#pragma unroll_loop_end';
+  const to = text.indexOf(end, from) + end.length;
+  if (from < 0 || !text.slice(from, to).includes('getPointLightInfo( pointLight, geometryPosition, directLight );')) throw new Error('Lumen: three.js changed its shader text "lights_fragment_begin"');
+  C.lights_fragment_begin = `${text.slice(0, from)}for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+		if ( pointLights[ i ].color == vec3( 0.0 ) ) continue;
+		pointLight = pointLights[ i ];
+		getPointLightInfo( pointLight, geometryPosition, directLight );
+		if ( ! directLight.visible ) continue;
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+	}${text.slice(to)}`;
+}
+
 let done = false;
 /**
  * Changes three.js's shader text and gives every kind of material the light's numbers. Once; safe to call again. All that
