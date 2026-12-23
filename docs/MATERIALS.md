@@ -56,7 +56,7 @@ The pictures are not flipped on their way in. The reliefs' up and down is turned
 
 1. The home is drawn as it always was, in plain colours. A surface already has its picture's place, one dot of its own
    mean colour, so its shader is built once and a picture coming in changes no program.
-2. After the first frame the engine calls `startRooms`. Four files come at once. A picture goes to the graphics card in
+2. After the first frame the engine calls `startRooms`. Four files come at a time. A picture goes to the graphics card in
    a quiet moment (`requestIdleCallback`), never in the middle of a move.
 3. The home is drawn again at most every 350 ms while files come in, and then rests: 0 frames.
 4. A furniture model shows only when its shape and all its pictures are here. Its piece is then built again
@@ -94,6 +94,11 @@ two sizes:
 
 `web/test/room-assets.test.ts` fails when the small set passes 120 MB. A phone keeps one copy, the graphics card's. The
 made sky is stored in half-size numbers, because iPhones cannot smooth pictures of 32-bit ones.
+
+**Without a graphics card** (a remote desktop, a test machine) the processor works out every dot, and the full look takes
+two and a half times as long to draw. There nothing comes in: the plain colours and the code-built furniture stay
+(`roomsFit`). The browser tests on GitHub run that way. To see the full look in one, start Chromium with
+`--use-angle=metal --enable-gpu --ignore-gpu-blocklist` on a Mac.
 
 ## The sky in shiny things
 

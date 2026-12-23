@@ -17,13 +17,29 @@ type Slot = 'color' | 'normal' | 'orm';
 export type RoomHost = {
   /** The small set, for phones (docs/MATERIALS.md "Two sizes"). */
   small: boolean;
-  /** The sharpest filter the GPU gives for pictures seen at a slant. */
+  /** How sharp pictures seen at a slant are drawn (1: as quick as can be). */
   anisotropy: number;
+  /** Nothing comes in: a machine without a graphics card keeps the plain look (docs/MATERIALS.md "Two sizes"). */
+  plain?: boolean;
   /** Hands one picture to the GPU, outside a frame. */
   upload(t: THREE.Texture): void;
   /** Something new to show; `rebuild` when furniture models came in and their pieces must be built again. */
   changed(rebuild: boolean): void;
 };
+
+/** No graphics card: the processor works every dot out (a remote desktop, a test machine). */
+const NO_CARD = /swiftshader|llvmpipe|software|basic render/i;
+
+/** What suits this machine: a phone or low quality takes the small set, and without a graphics card nothing comes in at all. */
+export function roomsFit(renderer: THREE.WebGLRenderer, low: boolean): Pick<RoomHost, 'small' | 'anisotropy' | 'plain'> {
+  const gl = renderer.getContext?.() as WebGL2RenderingContext | undefined;
+  let card = String(gl?.getParameter?.(gl.RENDERER) ?? '');
+  // Chrome and Safari keep the card's name in an extension; Firefox says it straight away.
+  if (/^webkit/i.test(card)) { const more = gl!.getExtension('WEBGL_debug_renderer_info'); if (more) card = String(gl!.getParameter(more.UNMASKED_RENDERER_WEBGL)); }
+  const plain = NO_CARD.test(card), phone = !!window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+  const small = low || plain || phone;
+  return { small, anisotropy: plain ? 1 : Math.min(small ? 4 : 8, renderer.capabilities?.getMaxAnisotropy?.() ?? 1), plain };
+}
 
 /** One picture file (large, small) and its texture. */
 export type Picture = {
@@ -93,8 +109,10 @@ type Follower = { start(): void; stop(): void };
 const followers: Follower[] = [];
 export const follow = (f: Follower) => { followers.push(f); };
 
-/** Starts bringing in what the drawn home uses. Called once its first frame is on screen. */
+/** Starts bringing in what the drawn home uses, and shiny things get their sky. Called once its first frame is on screen. */
 export function startRooms(h: RoomHost) {
+  if (h.plain) return;
+  roomSkyOn();
   host = h;
   for (const p of pictures.values()) if (p.wanted) void want(p);
   for (const f of followers) f.start();
@@ -167,7 +185,7 @@ async function bring(p: Picture) {
   await quiet();
   p.tex.dispose(); // its one pixel: a texture's size cannot change on the GPU
   p.tex.image = image;
-  p.tex.anisotropy = Math.min(small ? 4 : 8, host?.anisotropy ?? 1);
+  p.tex.anisotropy = host?.anisotropy ?? 1;
   p.tex.needsUpdate = true;
   p.state = 'here';
   host?.upload(p.tex);
@@ -330,7 +348,7 @@ function wearSky(m: THREE.MeshStandardMaterial, weight: number) {
 }
 
 /** Turned on after the first frame: its one-time work must not hold that up. */
-export function roomSkyOn() {
+function roomSkyOn() {
   if (on || off) return;
   on = true;
   for (const [m, w] of shiny) wearSky(m, w);
@@ -350,7 +368,8 @@ export function sceneSky() {
 
 /** Tests only: as a fresh page has it. */
 export function resetRoomsForTests() {
-  host = null; jobs.length = 0; running = 0; rebuild = news = false; shown = 0; off = false; level = ROOM_SKY.night;
+  host = null; jobs.length = 0; running = 0; rebuild = news = false; shown = 0; on = off = false; level = ROOM_SKY.night;
+  for (const m of shiny.keys()) { m.envMap = null; m.envMapIntensity = 1; }
   for (const p of pictures.values()) { blank(p); p.wanted = false; }
   for (const f of followers) f.stop();
 }

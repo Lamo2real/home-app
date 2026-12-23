@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { haveModel, modelMeshes, resetModelsForTests } from '../src/engine/furniture/models';
 import { M, disposeObject } from '../src/engine/materials/palette';
-import { ROOM_SKY, resetRoomsForTests, roomPictures, roomSkyOn, roomsLoading, sceneSky, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
+import { ROOM_SKY, resetRoomsForTests, roomPictures, roomsFit, roomsLoading, sceneSky, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
 import { unzipped } from './files';
 
 let asked: string[] = [], missing: (url: string) => boolean, host: RoomHost & { uploads: THREE.Texture[]; news: boolean[] };
@@ -86,7 +86,7 @@ describe('the rooms’ pictures', () => {
 
   it('shiny things show a gentle sky, less of it at night, and none once the scene has its own', () => {
     expect(M.chrome.envMap).toBeNull(); // not before the first frame
-    roomSkyOn();
+    startRooms(host);
     setRoomSky(0);
     expect(M.ceramic.envMapIntensity).toBeCloseTo(ROOM_SKY.day);
     setRoomSky(1);
@@ -95,6 +95,44 @@ describe('the rooms’ pictures', () => {
     sceneSky();
     expect(M.ceramic.envMap).toBeNull();
     expect(M.ceramic.envMapIntensity).toBe(1);
+  });
+});
+
+describe('what suits a machine', () => {
+  const card = (name: string, how: 'said' | 'kept') => {
+    const more = { UNMASKED_RENDERER_WEBGL: 2 }, gl = { RENDERER: 1, getExtension: () => more, getParameter: (k: number) => (k === 2 ? name : how === 'said' ? name : 'WebKit WebGL') };
+    return { getContext: () => gl, capabilities: { getMaxAnisotropy: () => 16 } } as unknown as THREE.WebGLRenderer;
+  };
+  const screenOf = (coarse: boolean, width: number, height: number) => { vi.stubGlobal('matchMedia', () => ({ matches: coarse })); vi.stubGlobal('screen', { width, height }); };
+
+  it('a computer takes the large set, a phone and low quality the small one', () => {
+    screenOf(false, 1512, 982);
+    expect(roomsFit(card('ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)', 'kept'), false)).toEqual({ small: false, anisotropy: 8, plain: false });
+    expect(roomsFit(card('Apple GPU', 'said'), true)).toEqual({ small: true, anisotropy: 4, plain: false });
+    screenOf(true, 402, 874);
+    expect(roomsFit(card('Apple GPU', 'said'), false)).toEqual({ small: true, anisotropy: 4, plain: false });
+    screenOf(true, 1024, 1366); // a tablet
+    expect(roomsFit(card('Apple GPU', 'said'), false).small).toBe(false);
+  });
+
+  it('one without a graphics card keeps the plain look and asks for nothing, whoever says so', async () => {
+    screenOf(false, 1512, 982);
+    for (const [name, how] of [['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', 'kept'], ['llvmpipe (LLVM 15.0.7, 256 bits)', 'said'], ['ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)', 'kept']] as const) {
+      const fit = roomsFit(card(name, how), false);
+      expect(fit.plain).toBe(true);
+      use(M.herringbone); haveModel('armchair');
+      startRooms({ ...host, ...fit });
+      expect(roomsLoading()).toBe(false);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(asked).toEqual([]);
+    expect(M.chrome.envMap).toBeNull();
+    expect(host.news).toEqual([]);
+  });
+
+  it('a renderer that says nothing (tests) counts as a computer', () => {
+    screenOf(false, 1512, 982);
+    expect(roomsFit({} as THREE.WebGLRenderer, false)).toEqual({ small: false, anisotropy: 1, plain: false });
   });
 });
 

@@ -20,7 +20,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
-import { roomSkyOn, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
+import { roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -838,8 +838,7 @@ export async function createHouse(
 
   /** The rooms' pictures and furniture models come in once the first frame is on screen (docs/MATERIALS.md "Loading"). */
   const rooms: RoomHost = {
-    small: quality === 'low' || (!!window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600),
-    anisotropy: renderer.capabilities?.getMaxAnisotropy?.() ?? 1,
+    ...roomsFit(renderer, quality === 'low'),
     upload: (t) => renderer.initTexture(t),
     changed: (rebuild) => {
       if (disposed) return;
@@ -853,9 +852,7 @@ export async function createHouse(
     },
   };
   function furnish() {
-    if (disposed) return;
-    roomSkyOn();
-    startRooms(rooms);
+    if (!disposed) startRooms(rooms);
   }
 
   /**
