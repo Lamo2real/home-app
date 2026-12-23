@@ -12,12 +12,12 @@ const MOST = 1.35;
 
 /** `x`, `w`: the middle and width of the part it covers, m along the piece. */
 export type Top = { url: string; x: number; w: number; d: number; over: number };
-type Entry = { key: string; kind: string; w: number; d: number };
+type Entry = { key: string; kind: string; w: number; d: number; file: string };
 /** Kinds whose picture may be stretched as far as needed: an even surface, with nothing on it that would look wrong. */
 const EVEN = new Set(['rug', 'counter']);
 const PARTS = new Set(['counter-sink', 'counter-hob', 'chair-desk']);
 
-const url = (key: string) => `${(import.meta.env?.BASE_URL as string | undefined) ?? '/'}assets/furniture/top/${key}.webp`;
+const url = (key: string) => `${(import.meta.env?.BASE_URL as string | undefined) ?? '/'}assets/plan/${(tops as Entry[]).find((t) => t.key === key)!.file}`;
 
 /** The pictures that make up a piece `w` × `d` m; `around`: a chair at a desk, or where a counter's sink and hob are. */
 export function planTops(kind: string, w: number, d: number, around: { atDesk?: boolean; sink?: number | null; hob?: number | null } = {}): Top[] | null {

@@ -3,8 +3,9 @@
  * Makes the Plan's furniture pictures: every piece seen straight from above, drawn from the 3D home's own models and
  * materials (docs/LAYOUT-EDITOR.md "The picture look"). Run it again when a model, a material or a size changes:
  *   cd web && node scripts/plan-tops.mjs [port]
- * Writes public/assets/furniture/top/*.webp and src/lib/plan-tops.json. Needs a real graphics card.
+ * Writes public/assets/plan/*.webp, named by their content as the browser keeps them for good, and src/lib/plan-tops.json. Needs a real graphics card.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -31,15 +32,16 @@ try {
   await page.goto(`http://localhost:${port}/plan-tops`);
   await page.waitForFunction(() => 'tops' in window, null, { timeout: 60_000 });
   const tops = await page.evaluate(() => window.tops);
-  const dir = `${root}public/assets/furniture/top/`;
+  const dir = `${root}public/assets/plan/`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   let bytes = 0;
   const list = tops.map(({ key, kind, w, d, url }) => {
     const b = Buffer.from(url.split(',')[1], 'base64');
     bytes += b.length;
-    writeFileSync(`${dir}${key}.webp`, b);
-    return `  ${JSON.stringify({ key, kind, w, d })}`;
+    const file = `${key}.${createHash('sha256').update(b).digest('hex').slice(0, 8)}.webp`;
+    writeFileSync(dir + file, b);
+    return `  ${JSON.stringify({ key, kind, w, d, file })}`;
   });
   writeFileSync(`${root}src/lib/plan-tops.json`, `[\n${list.join(',\n')}\n]\n`);
   console.log(`${tops.length} pictures, ${Math.round(bytes / 1024)} KB`);

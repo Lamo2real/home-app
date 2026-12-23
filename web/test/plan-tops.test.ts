@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import demo from '../src/engine/demo-layout.json';
 import { FURNITURE_CATALOG } from '../src/lib/catalog';
+import tops from '../src/lib/plan-tops.json';
 import { planTops } from '../src/lib/plan-tops';
 import { fmtLen } from '../src/ui/plan/viewport';
+import { asset, assetsIn, sha256 } from './files';
 
-const files = new Set(Object.keys(import.meta.glob('../public/assets/furniture/top/*.webp')).map((f) => f.replace('../public', '')));
+const files = new Set(assetsIn('plan').map((f) => `/assets/plan/${f}`));
 
 describe('the Plan shows the same pieces as the 3D home', () => {
   it('has a picture for every kind in the list and every piece of the demo home', () => {
@@ -13,6 +15,11 @@ describe('the Plan shows the same pieces as the 3D home', () => {
       expect(tops, f.kind).not.toBeNull();
       for (const t of tops!) expect(files.has(t.url), t.url).toBe(true);
     }
+  });
+
+  it('ships every picture it lists and no other, each named by its content', () => {
+    expect(assetsIn('plan').sort()).toEqual(tops.map((t) => t.file).sort());
+    for (const t of tops) expect(t.file).toBe(`${t.key}.${sha256(asset(`plan/${t.file}`)).slice(0, 8)}.webp`);
   });
 
   it('never squeezes a piece into a shape it does not have: the drawing stays then', () => {

@@ -176,7 +176,7 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   the plan as one image, made again only when walls, windows or rooms change: no filter while moving.
 - **Furniture:** each piece is a picture of the 3D home's own model and materials seen from straight above, so the
   Plan and the 3D view show the same things. `web/scripts/plan-tops.mjs` makes them (about 50 small files in
-  `public/assets/furniture/top`; run it again when a model, a material or a catalogue size changes), and
+  `public/assets/plan`; run it again when a model, a material or a catalogue size changes), and
   `lib/plan-tops.ts` picks the one nearest a piece's shape. A long table has a picture of its own, a counter gets
   its sink and hob where the 3D home puts them, a chair at a desk is the desk's. Until a picture is here, when it
   does not come, or when a piece would have to be stretched by more than a third, its drawing shows instead:
