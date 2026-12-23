@@ -14,7 +14,7 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
-export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void }>({
+export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void; tipsSeen: void }>({
   /**
    * The mouse lock while walking (docs/WALK.md "Moving") is the browser's own: headless Chromium refuses it on macOS
    * and grants it on Linux (GitHub's runners), then lets go or keeps it as it likes. So no spec leans on it: every page
@@ -43,6 +43,17 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
         if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home');
         if (!localStorage.getItem('lumen.intro')) localStorage.setItem('lumen.intro', 'off');
       });
+      await use();
+    },
+    { auto: true },
+  ],
+  /**
+   * The Plan's first-use tips (docs/LAYOUT-EDITOR.md "First-use tips") show once per device. Specs start with them
+   * seen, so no tip sits over what they click; plan-tips.spec.ts sets `lumen.plan.hints` itself and sees them.
+   */
+  tipsSeen: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => { if (localStorage.getItem('lumen.plan.hints') === null) localStorage.setItem('lumen.plan.hints', '["plan","bar","many"]'); });
       await use();
     },
     { auto: true },

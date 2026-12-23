@@ -235,7 +235,7 @@ test('phone: the inspector is a bottom sheet inside the screen; desktop: a colum
     expect(box.y + box.height).toBeLessThanOrEqual(tabbar.y + 0.5);
     expect(box.height).toBeLessThan(vp.height * 0.6);
     // Touch targets in the tool bar.
-    for (const b of await page.locator('.plan-toolbar button').all()) {
+    for (const b of await page.locator('.plan-toolbar button:visible').all()) {
       const r = (await b.boundingBox())!;
       expect(r.height).toBeGreaterThanOrEqual(40);
       expect(r.width).toBeGreaterThanOrEqual(40);

@@ -940,6 +940,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .pl-rot-icon { fill: none; stroke: var(--accent-ink); stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
 /* End handles (a line lamp's, a wall's): a soft ring under the mouse, filled while dragged. The cursor stays the arrow. */
 .pl-handle-halo { fill: var(--accent); opacity: 0; pointer-events: none; }
+.pl-pick-box { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 5 4; pointer-events: none; }
+.pl-group-item { stroke-dasharray: 4 3; }
 .pl-end-handle:hover .pl-handle-halo { opacity: 0.28; }
 .pl-end-handle[data-active='true'] .pl-handle-halo { opacity: 0.4; }
 .pl-end-handle[data-active='true'] .pl-handle { fill: var(--accent); stroke: #fff6ea; }
@@ -1027,6 +1029,45 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   position: absolute; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: 52px; z-index: 4; max-width: 440px;
   padding: 9px 14px; border-radius: 14px; font-size: var(--fs-s); color: var(--text); text-align: center; animation: fade 0.2s var(--ease-out);
 }
+/* The bar next to what is picked, its menu, and the keys sheet (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
+.plan-selbar {
+  position: absolute; left: 0; top: 0; z-index: 6; display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-l);
+  transition: transform 0.16s var(--ease-out); will-change: transform;
+}
+.plan-selbar-btn {
+  flex: none; min-width: 56px; height: 52px; padding: 0 8px; border-radius: var(--radius-m); display: inline-flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; color: var(--text); font-size: 11px; font-weight: 600; line-height: 1;
+}
+.plan-selbar-btn:hover, .plan-selbar-btn[aria-expanded='true'] { background: rgba(150, 190, 255, 0.13); }
+.plan-selbar-btn[data-danger] svg { color: var(--danger); }
+.plan-menu {
+  position: absolute; left: 0; top: 0; z-index: 7; min-width: 232px; max-height: calc(100% - 16px); overflow-y: auto; padding: 6px;
+  border-radius: var(--radius-l); display: flex; flex-direction: column;
+}
+.plan-menu-item {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: var(--radius-m);
+  color: var(--text); font-size: var(--fs-s); text-align: left;
+}
+.plan-menu-item:hover:not(:disabled), .plan-menu-item:focus-visible { background: rgba(150, 190, 255, 0.13); }
+.plan-menu-item:disabled { opacity: 0.4; }
+.plan-menu-item[data-danger] { color: var(--danger); }
+.plan-menu-label { flex: 1; }
+.plan-menu-keys, .plan-keysheet kbd {
+  font: 600 11px/1 var(--font, inherit); color: var(--text-2); padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line-strong);
+}
+.plan-menu-sep { height: 1px; margin: 4px 6px; background: var(--line-strong); flex: none; }
+.plan-menu-heading { padding: 10px 12px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.plan-keysheet-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(8, 6, 5, 0.55); }
+.plan-keysheet { background: rgb(27, 22, 18); width: min(680px, 100%); max-height: calc(100% - 32px); overflow-y: auto; padding: 18px 20px 20px; border-radius: var(--radius-l); }
+.plan-keysheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan-keysheet-head h2 { margin: 0; font-size: var(--fs-l, 1.25rem); }
+.plan-keysheet-lead { margin: 6px 0 10px; color: var(--text-2); font-size: var(--fs-s); }
+.plan-keysheet-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 4px 24px; }
+.plan-keysheet dl { margin: 0; display: block; }
+.plan-keysheet section { min-width: 0; }
+.plan-keysheet-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.plan-keysheet-row dt { display: flex; flex-wrap: wrap; gap: 3px; }
+.plan-keysheet-row dd { margin: 0; font-size: var(--fs-s); }
 .plan-scale {
   position: absolute; left: calc(var(--plan-inset) + var(--safe-l)); bottom: var(--plan-inset); z-index: 3; display: flex; align-items: center; gap: 8px;
   font-size: var(--fs-xs); color: var(--text-2); pointer-events: none; font-variant-numeric: tabular-nums;
@@ -1133,7 +1174,26 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .plan-warnings .plan-list-btn > span:last-of-type:not(:first-of-type) { grid-column: 2; white-space: normal; color: var(--text-2); }
 
 .plan-actions { display: flex; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* Many at once (docs/LAYOUT-EDITOR.md "Many at once"): "Line these up" and "Space these evenly", an icon over a word. */
+.plan-arrange { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 4px; }
+.plan-arrange-btn { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: var(--radius-m); background: rgba(255, 236, 214, 0.06); color: var(--text); font-size: var(--fs-s); }
+.plan-arrange-btn:disabled { opacity: 0.4; }
+@media (hover: hover) { .plan-arrange-btn:not(:disabled):hover { background: rgba(255, 236, 214, 0.12); } }
+.plan-arrange-btn svg { color: var(--accent); }
 .plan-actions .btn { flex: 1; height: var(--tap); }
+/* Layers, lock and groups (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+.plan-keep { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.plan-lockable { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plan-lockable:disabled { opacity: 0.55; }
+.plan-locked-note { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.plan-locked-note svg { flex: none; color: var(--accent); margin-top: 2px; }
+.plan-layer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.plan-layer { display: grid; grid-template-columns: minmax(0, 1fr) var(--tap) var(--tap); align-items: center; min-height: var(--tap); }
+.plan-layer[data-hidden] .plan-layer-name { color: var(--text-3); }
+.plan-layer .plan-icon-btn[aria-pressed='true'] { color: var(--text); }
+.pl-overlay[data-locked] :is(.pl-handle, .pl-handle-halo, .pl-hit-area, .pl-rot-stem, .pl-rot-icon, .pl-mid, .pl-pin) { display: none; }
+.pl-lock rect { fill: rgba(29, 26, 23, 0.85); stroke: var(--accent); stroke-width: 1.2; }
+.pl-lock path { fill: none; stroke: var(--accent); stroke-width: 1.6; }
 .plan-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .plan-inline-actions .btn { min-height: var(--tap); font-size: var(--fs-s); padding: 0 14px; }
 .plan-start { display: grid; gap: 8px; }
@@ -1226,6 +1286,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   .plan-tools { flex-wrap: wrap; flex-basis: 100%; }
   /* The tools fill row 1; Undo starts row 2, so no divider is left dangling at the end of a row. */
   .plan-tools + .plan-sep { display: none; }
+  /* The bar keeps its rows: on a phone, "Pick more" in the sheet turns picking many on instead. */
+  .plan-tool-many { display: none; }
   .plan-tool { padding: 0 8px; }
   .plan-tool:has(.plan-tool-label) { padding: 0 3px; }
   .plan-snap-select { font-size: 16px; }

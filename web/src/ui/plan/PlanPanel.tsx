@@ -1,4 +1,8 @@
-import { AlertTriangle, Camera, ChevronDown, ChevronUp, Copy, Eraser, Home as HomeIcon, Images, Lightbulb, Mountain, Plus, Trash2, X } from 'lucide-react';
+import {
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
+  AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, CopyPlus,
+} from 'lucide-react';
+import { AlertTriangle, BringToFront, Camera, ChevronDown, ChevronUp, Copy, Eraser, Eye, EyeOff, Group as GroupIcon, Home as HomeIcon, Images, Lightbulb, Lock, LockOpen, Mountain, Plus, SendToBack, Trash2, Ungroup, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
@@ -17,6 +21,9 @@ import { photosUrl, roomPhotosSupported, useRoomPhotoCount } from '../../lib/roo
 import { importApiFor } from '../../lib/layoutImport';
 import { refreshWindowViews, useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
+import { refKey, type AlignMode } from '../../lib/multi';
+import { canGroup, canReorder, inAnyGroup, isLocked, LAYERS, toggleLayer, type LayerView } from '../../lib/arrange';
+import type { ActionId } from '../../lib/plan-actions';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { OwnPlanControls } from '../import/OwnPlanControls';
@@ -55,7 +62,74 @@ type Props = {
   alsoHere: ElementRef[];
   /** Leaves the tool in use (the big Cancel while drawing or placing). */
   onCancelTool: () => void;
+  /** Two or more things picked at once, and what can be done to them (docs/LAYOUT-EDITOR.md "Many at once"). */
+  group?: ElementRef[];
+  onGroup?: (refs: ElementRef[]) => void;
+  onAlign?: (m: AlignMode) => void;
+  onSpread?: (axis: 'x' | 'y') => void;
+  onCopy?: () => void;
+  onSelectSimilar?: () => void;
+  /** Turn on picking many from the one thing picked: each next tap adds or takes away. */
+  onPickMore?: () => void;
+  /** Picking many is on. */
+  picking?: boolean;
+  /** Opens the sheet of every key (also the ? key). */
+  onShowKeys?: () => void;
+  /** Lock, group and order (docs/LAYOUT-EDITOR.md "Layers, lock and groups"): the same actions as the bar's. */
+  onAction?: (id: ActionId) => void;
+  /** Which kinds of thing are hidden or locked on this device, and how to change that. */
+  layers?: LayerView;
+  onLayers?: (v: LayerView) => void;
 };
+
+/** Lock it, group these, to the front or back: big buttons with words. */
+function KeepRow(p: Props & { refs: ElementRef[] }) {
+  const { layout, refs, onAction } = p;
+  if (!onAction || !refs.length) return null;
+  const locked = refs.some((r) => isLocked(layout, r));
+  const many = refs.length > 1;
+  return (
+    <div className="plan-arrange plan-keep" role="group" aria-label="Keep it">
+      {locked
+        ? <button className="plan-arrange-btn" onClick={() => onAction('unlock')}><LockOpen size={20} aria-hidden="true" /><span>Unlock</span></button>
+        : <button className="plan-arrange-btn" onClick={() => onAction('lock')} aria-label={many ? 'Lock them' : 'Lock it'}><Lock size={20} aria-hidden="true" /><span>Lock</span></button>}
+      {many && canGroup(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('group')} aria-label="Group these"><GroupIcon size={20} aria-hidden="true" /><span>Group</span></button>}
+      {inAnyGroup(layout, refs) && <button className="plan-arrange-btn" onClick={() => onAction('ungroup')}><Ungroup size={20} aria-hidden="true" /><span>Ungroup</span></button>}
+      {canReorder(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('front')} aria-label="To the front"><BringToFront size={20} aria-hidden="true" /><span>Front</span></button>}
+      {canReorder(refs) && !locked && <button className="plan-arrange-btn" onClick={() => onAction('back')} aria-label="To the back"><SendToBack size={20} aria-hidden="true" /><span>Back</span></button>}
+    </div>
+  );
+}
+
+/** Show or hide each kind of thing, and lock a whole kind so a tap goes past it. */
+function LayerRows(p: Props) {
+  const v = p.layers, set = p.onLayers;
+  if (!v || !set) return null;
+  return (
+    <section className="plan-group plan-layers" aria-labelledby="plan-layers-h">
+      <h3 className="plan-group-title" id="plan-layers-h">Show and lock</h3>
+      <ul className="plan-layer-list">
+        {LAYERS.map(({ id, label }) => {
+          const hidden = v.hidden.includes(id), locked = v.locked.includes(id);
+          return (
+            <li key={id} className="plan-layer" data-layer={id} data-hidden={hidden || undefined}>
+              <span className="plan-layer-name">{label}</span>
+              <button className="plan-icon-btn" aria-pressed={!hidden} aria-label={hidden ? `Show ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`}
+                title={hidden ? 'Show' : 'Hide'} onClick={() => set(toggleLayer(v, id, 'hidden'))}>
+                {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              <button className="plan-icon-btn" aria-pressed={locked} aria-label={locked ? `Unlock ${label.toLowerCase()}` : `Lock ${label.toLowerCase()}`}
+                title={locked ? 'Unlock' : 'Lock'} onClick={() => set(toggleLayer(v, id, 'locked'))}>
+                {locked ? <Lock size={18} /> : <LockOpen size={18} />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="field-help">Hidden things are not drawn. Locked ones can be seen, but a tap goes past them.</p>
+    </section>
+  );
+}
 
 /** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
 const useCommit = (store: Store) =>
@@ -109,16 +183,28 @@ function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: str
 
 export function PlanPanel(p: Props) {
   const { layout, selection: sel, tool } = p;
-  const { title, sub } = titleFor(layout, sel, tool);
+  const group = p.group ?? [];
+  const many = group.length > 1;
+  const { title, sub } = many ? { title: `${group.length} things picked`, sub: undefined } : titleFor(layout, sel, tool);
   const what = sel ? whatIs(layout, sel) : '';
   const canDuplicate = sel?.type === 'furniture' || sel?.type === 'fixture';
   const selWarnings = sel ? p.warnings.filter((w) => sameRef(w.ref, sel)) : [];
   const others = sel && p.alsoHere.some((r) => sameRef(r, sel)) ? p.alsoHere.filter((r) => !sameRef(r, sel)) : [];
+  const selLocked = !!sel && isLocked(layout, sel);
 
   let body: ReactNode;
-  if (sel) {
+  if (many) body = <GroupInspector {...p} group={group} />;
+  else if (sel) {
     body = (
       <>
+        {p.onSelectSimilar && sel.type !== 'opening' && (
+          <div className="plan-also" role="group" aria-label="Pick more">
+            {p.onPickMore && (
+              <button className="chip plan-also-btn" aria-pressed={!!p.picking} onClick={p.onPickMore}>{p.picking ? 'Tap more to add them' : 'Pick more'}</button>
+            )}
+            <button className="chip plan-also-btn" onClick={p.onSelectSimilar}>Pick all like this</button>
+          </div>
+        )}
         {others.length > 0 && (
           <div className="plan-also" role="group" aria-label="Also here">
             <span>Also here:</span>
@@ -128,11 +214,15 @@ export function PlanPanel(p: Props) {
           </div>
         )}
         {selWarnings.map((w, i) => <p key={i} className="notice warn plan-warn"><AlertTriangle size={16} /><span>{w.message}</span></p>)}
-        {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
-        {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
-        {sel.type === 'room' && <RoomInspector {...p} id={sel.id} />}
-        {sel.type === 'furniture' && <FurnitureInspector {...p} id={sel.id} />}
-        {sel.type === 'fixture' && <FixtureInspector {...p} id={sel.id} />}
+        {selLocked && <p className="notice plan-locked-note"><Lock size={16} /><span>Locked, so it cannot be moved, changed or deleted. Tap Unlock to change it.</span></p>}
+        <KeepRow {...p} refs={[sel]} />
+        <fieldset className="plan-lockable" disabled={selLocked}>
+          {sel.type === 'wall' && <WallInspector {...p} index={sel.index} />}
+          {sel.type === 'opening' && <OpeningInspector {...p} wall={sel.wall} index={sel.index} />}
+          {sel.type === 'room' && <RoomInspector {...p} id={sel.id} />}
+          {sel.type === 'furniture' && <FurnitureInspector {...p} id={sel.id} />}
+          {sel.type === 'fixture' && <FixtureInspector {...p} id={sel.id} />}
+        </fieldset>
       </>
     );
   } else if (tool === 'furniture') body = <FurniturePicker {...p} />;
@@ -170,7 +260,13 @@ export function PlanPanel(p: Props) {
           <h2>{title}</h2>
           {sub && <span className="num">{sub}</span>}
         </div>
-        {sel ? (
+        {many ? (
+          <div className="plan-panel-tools">
+            <button className="plan-icon-btn plan-head-action" onClick={p.onDuplicate} aria-label="Duplicate these" title="Duplicate"><Copy size={18} /></button>
+            <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete these ${group.length}`} title="Delete"><Trash2 size={18} /></button>
+            <button className="insp-close" onClick={() => p.onGroup?.([])} aria-label="Clear the selection"><X size={18} /></button>
+          </div>
+        ) : sel ? (
           <div className="plan-panel-tools">
             {/* On the phone the actions sit here, not at the end of a long form. */}
             {canDuplicate && (
@@ -178,9 +274,11 @@ export function PlanPanel(p: Props) {
                 <Copy size={18} />
               </button>
             )}
-            <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
-              <Trash2 size={18} />
-            </button>
+            {!selLocked && (
+              <button className="plan-icon-btn plan-head-action" data-danger onClick={p.onDelete} aria-label={`Delete this ${what}`} title="Delete">
+                <Trash2 size={18} />
+              </button>
+            )}
             <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
           </div>
         ) : (
@@ -190,8 +288,54 @@ export function PlanPanel(p: Props) {
         )}
       </div>
       {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
-      <div className="plan-panel-body" id="plan-panel-body" key={sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
+      <div className="plan-panel-body" id="plan-panel-body" key={many ? 'group' : sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
     </aside>
+  );
+}
+
+const ALIGN: { m: AlignMode; label: string; Icon: typeof AlignStartVertical }[] = [
+  { m: 'left', label: 'Left', Icon: AlignStartVertical },
+  { m: 'centre', label: 'Centre', Icon: AlignCenterVertical },
+  { m: 'right', label: 'Right', Icon: AlignEndVertical },
+  { m: 'top', label: 'Top', Icon: AlignStartHorizontal },
+  { m: 'middle', label: 'Middle', Icon: AlignCenterHorizontal },
+  { m: 'bottom', label: 'Bottom', Icon: AlignEndHorizontal },
+];
+
+/** Many things picked: line them up, space them evenly, copy, duplicate or delete them all. */
+function GroupInspector(p: Props & { group: ElementRef[] }) {
+  const { group, layout } = p;
+  const lights = p.home?.lights;
+  const shown = group.slice(0, 12);
+  const room = group.filter((r) => r.type !== 'opening').length;
+  return (
+    <>
+      <p className="field-help">Drag any of them to move them all. Tap a name to pick just that one.</p>
+      <div className="plan-also" role="group" aria-label="Picked">
+        {shown.map((r) => <button key={refKey(r)} className="chip plan-also-btn" onClick={() => p.onSelect(r)}>{nameOf(layout, r, lights)}</button>)}
+        {group.length > shown.length && <span>and {group.length - shown.length} more</span>}
+      </div>
+      <h3 className="plan-group-title">Line these up</h3>
+      <div className="plan-arrange" role="group" aria-label="Line these up">
+        {ALIGN.map(({ m, label, Icon }) => (
+          <button key={m} className="plan-arrange-btn" onClick={() => p.onAlign?.(m)} disabled={room < 2} aria-label={`Line up the ${label.toLowerCase()} edges`} title={`Line up the ${label.toLowerCase()} edges`}>
+            <Icon size={20} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <h3 className="plan-group-title">Space these evenly</h3>
+      <div className="plan-arrange" role="group" aria-label="Space these evenly">
+        <button className="plan-arrange-btn" onClick={() => p.onSpread?.('x')} disabled={room < 3} aria-label="Space them evenly across"><AlignHorizontalSpaceAround size={20} aria-hidden="true" /><span>Across</span></button>
+        <button className="plan-arrange-btn" onClick={() => p.onSpread?.('y')} disabled={room < 3} aria-label="Space them evenly up and down"><AlignVerticalSpaceAround size={20} aria-hidden="true" /><span>Up and down</span></button>
+      </div>
+      {room < 3 && <p className="field-help">Pick 3 or more to space them evenly.</p>}
+      <KeepRow {...p} refs={group} />
+      <div className="plan-actions">
+        <button className="btn" onClick={p.onCopy}><ClipboardCopy size={16} /> Copy</button>
+        <button className="btn" onClick={p.onDuplicate}><CopyPlus size={16} /> Duplicate</button>
+        <button className="btn danger" onClick={p.onDelete} aria-label={`Delete these ${group.length}`}><Trash2 size={16} /> Delete all</button>
+      </div>
+    </>
   );
 }
 
@@ -869,6 +1013,7 @@ function Overview(p: Props) {
           <button className="btn" onClick={() => p.onConfirm('sample')}><HomeIcon size={16} /> Restore the sample home</button>
         </div>
       </section>
+      <LayerRows {...p} />
       {!touch && <section className="plan-group plan-keys" aria-label="Keyboard shortcuts">
         <h3 className="plan-group-title">Keys</h3>
         <dl>
@@ -878,6 +1023,7 @@ function Overview(p: Props) {
           <dt>⌘ Z / ⇧⌘ Z</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Finish drawing, clear the selection</dd>
         </dl>
+        {p.onShowKeys && <button className="btn small ghost plan-keys-all" onClick={p.onShowKeys}>All the keys <kbd>?</kbd></button>}
       </section>}
     </>
   );

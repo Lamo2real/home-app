@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
 import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
@@ -6,14 +6,18 @@ import {
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
   removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
-  slideOpening, snap, snapPoint, snapToWallEnds, wallAngle, wallEndsAt, wallJoints, wallLength,
+  slideOpening, snap, snapPoint, snapToWallEnds, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
   wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
+import { boundsOf, refKey, refsInBox, translateMany, unionBounds } from '../../lib/multi';
+import { ALL_SHOWN, changeable, groupOf, isLocked, layerOf, lockedRefs, pickable, withGroups, type LayerId, type LayerView } from '../../lib/arrange';
+import { arrangeRows, barActions, menuRows, placeBar, type ActionId } from '../../lib/plan-actions';
+import { PlanMenu, SelectionBar } from './SelectionBar';
 import { playSound } from '../../lib/sound';
 import type { Store } from '../../state/store';
 import { navigate } from '../context';
-import { CmField } from './fields';
+import { CmField, TextField } from './fields';
 import { isTouchNow } from './input';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop, UnderLayer } from './look';
 import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
@@ -56,7 +60,7 @@ type Hit =
  * frame (`sig`): if the wall changes under them (another device's edit merged in), they stop.
  */
 type Gesture =
-  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; alt: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
+  | { type: 'pending'; id: number; sx: number; sy: number; plan: Point; hit: Hit | null; shift: boolean; meta: boolean; alt: boolean; wasSelected: boolean; stack: ElementRef[]; touch: boolean }
   | { type: 'pan'; id: number; sx: number; sy: number; ox: number; oy: number }
   | { type: 'move'; id: number; key: string; ref: ElementRef; sx: number; sy: number; origin: Point; joints?: { a: WallEndRef[]; b: WallEndRef[] }; sig?: string; snap?: Smart & { anchors: Point[] } }
   | { type: 'slide'; id: number; key: string; wall: number; index: number; sx: number; sy: number; edge: number; sig: string }
@@ -68,6 +72,8 @@ type Gesture =
   | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { type: 'rect'; id: number; start: Point }
   | { type: 'line'; id: number; start: Point; snap: Smart; exact: boolean }
+  | { type: 'box'; id: number; start: Point; add: boolean }
+  | { type: 'moveMany'; id: number; key: string; refs: ElementRef[]; sx: number; sy: number; applied: Point }
   | { type: 'pinch'; d0: number; m0: Point; v0: View };
 
 let gestureSeq = 0;
@@ -113,8 +119,21 @@ type Props = {
   onTouchTap?: () => void;
   /** Snap to walls, corners and other things while dragging (the tool bar's Stick); off: the grid only. */
   stick?: boolean;
+  /** Two or more things picked at once (docs/LAYOUT-EDITOR.md "Many at once"), and how to change that. */
+  group?: ElementRef[];
+  onGroup?: (refs: ElementRef[]) => void;
+  /** "Many" is on: taps add and take away, and a drag on the floor draws a box, also with a finger. */
+  many?: boolean;
   /** Which end of a selected wall stays put when its length is typed (drawn as a pin). */
   wallKeep?: 'a' | 'b' | 'mid';
+  /** Runs an action from the bar next to the selection or the menu (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
+  onAction?: (id: ActionId) => void;
+  /** Something has been copied, so Paste can be offered. */
+  canPaste?: boolean;
+  /** Changes when something over the plan opens or closes (the phone's sheet): what covers the plan is measured again. */
+  coverKey?: string;
+  /** Which kinds of thing are hidden or locked on this device (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
+  layers?: LayerView;
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
   children?: ReactNode;
@@ -154,6 +173,19 @@ function constrain(from: Point, p: Point, step: number): Point {
   const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
   const l = step > 0 ? snap(len, step) : Math.round(len * 100) / 100;
   return [from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l];
+}
+
+/** The thing a hit belongs to: a handle's owner, or the thing itself. */
+function ownerOf(h: Hit): ElementRef {
+  switch (h.kind) {
+    case 'element': return h.ref;
+    case 'end': case 'wlen': return { type: 'wall', index: h.wall };
+    case 'oend': return { type: 'opening', wall: h.wall, index: h.index };
+    case 'fend': return { type: 'fixture', id: h.id };
+    case 'vertex': case 'edge': return { type: 'room', id: h.room };
+    case 'mid': return { type: 'room', id: h.room };
+    case 'rotate': case 'fside': return { type: 'furniture', id: h.id };
+  }
 }
 
 const readHit = (target: EventTarget | null): Hit | null => {
@@ -206,6 +238,10 @@ export function PlanCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
+  const busyRef = useRef<((busy: boolean) => void) | null>(null);
+  /** A drag or a drawing is under way: the bar next to the selection hides meanwhile. */
+  const [busy, setBusy] = useState(false);
+  busyRef.current = setBusy;
   /** The current press; setting it tells the page when a press starts and ends. */
   const gesture = useMemo(() => ({
     get current() { return gestureRef.current; },
@@ -213,6 +249,8 @@ export function PlanCanvas(p: Props) {
       const was = gestureRef.current !== null;
       gestureRef.current = g;
       if (was !== (g !== null)) latest.current.onGesture?.(g !== null);
+      // The bar next to the selection steps aside while something is dragged or drawn.
+      busyRef.current?.(g !== null && g.type !== 'pending');
     },
   }), []);
   const pointers = useRef(new Map<number, Point>());
@@ -220,6 +258,10 @@ export function PlanCanvas(p: Props) {
   // The wall under the mouse (selecting): a wall inside the home shows its length only then, or when selected.
   const [hoverWall, setHoverWall] = useState<number | null>(null);
   const [rect, setRect] = useState<[Point, Point] | null>(null);
+  /** A box being drawn to pick what is inside it: its two corners on the plan. */
+  const [pickBox, setPickBox] = useState<[Point, Point] | null>(null);
+  const group = p.group ?? [];
+  const inGroup = (r: ElementRef) => group.some((x) => sameRef(x, r));
   /** A strip or track being dragged out: start and end on the plan. */
   const [line, setLine] = useState<[Point, Point] | null>(null);
   const [moving, setMoving] = useState<ElementRef | null>(null);
@@ -232,6 +274,7 @@ export function PlanCanvas(p: Props) {
   const [editing, setEditing] = useState<
     | { kind: 'edge'; room: string; edge: number; at: Point }
     | { kind: 'wall'; wall: number; at: Point }
+    | { kind: 'name'; room: string; at: Point }
     | null
   >(null);
   /** The focus ring shows only after a key press, never after a click or a tap. */
@@ -239,6 +282,8 @@ export function PlanCanvas(p: Props) {
   const lastTap = useRef<Point | null>(null);
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
+  const layers = p.layers ?? ALL_SHOWN;
+  const lockedNote = () => refuse(`It is locked. Tap Unlock to change it.`);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const low = useMemo(lowEnd, []);
 
@@ -263,6 +308,7 @@ export function PlanCanvas(p: Props) {
   // look"). Measured when the canvas or the tool changes, never while the plan moves.
   const [cover, setCover] = useState<Rect[]>([]);
   useLayoutEffect(() => {
+    const measure = () => {
     const el = wrapRef.current;
     if (!el) return;
     const w = el.getBoundingClientRect();
@@ -273,7 +319,12 @@ export function PlanCanvas(p: Props) {
     // The phone's sheet along the bottom (not the inspector column beside the plan).
     if (panel && panel.left <= w.left + 1 && panel.top > w.top + 40) add(panel);
     setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
-  }, [size.w, size.h, tool, hint, !!draft, !!selection]);
+    };
+    measure();
+    // Again once the phone's sheet has finished sliding.
+    const t = setTimeout(measure, 360);
+    return () => clearTimeout(t);
+  }, [size.w, size.h, tool, hint, !!draft, !!selection, p.coverKey]);
 
   // ----- wheel and trackpad: pinch (ctrl/meta wheel, Safari gestures) zooms, two-finger scroll pans -----
   useEffect(() => {
@@ -399,7 +450,20 @@ export function PlanCanvas(p: Props) {
     const at = g.plan;
     switch (tool) {
       case 'select': {
+        // Shift or Cmd click, or any tap with Many on: add it to what is picked, or take it away.
+        if ((g.shift || g.meta || p.many) && p.onGroup) {
+          // A handle of the one picked thing can sit over its neighbour: the tap goes to what is under it.
+          const ref = g.hit?.kind === 'element' ? g.hit.ref : g.hit ? g.stack[0] : undefined;
+          if (!ref) { if (!p.many) { p.onSelect(null); p.onAlsoHere?.([]); } return; }
+          const base = group.length ? group : selection ? [selection] : [];
+          // A thing in a group comes and goes with the rest of its group.
+          const all = groupOf(l, ref);
+          const had = base.some((b) => sameRef(b, ref));
+          p.onGroup(had ? base.filter((b) => !all.some((r) => sameRef(r, b))) : [...base, ...all.filter((r) => !base.some((b) => sameRef(b, r)))]);
+          return;
+        }
         if (!g.hit) { p.onSelect(null); p.onAlsoHere?.([]); return; }
+        if (g.hit.kind !== 'element' && isLocked(l, ownerOf(g.hit))) { lockedNote(); return; }
         if (g.hit.kind === 'mid') { setHint('Drag the + to add a corner there.'); return; }
         if (g.hit.kind === 'edge') { setEditing({ kind: 'edge', room: g.hit.room, edge: g.hit.edge, at: [g.sx, g.sy] }); return; }
         if (g.hit.kind === 'wlen') { setEditing({ kind: 'wall', wall: g.hit.wall, at: [g.sx, g.sy] }); return; }
@@ -507,7 +571,29 @@ export function PlanCanvas(p: Props) {
       const [start, s] = smartPoint(g.plan, sm, g.alt);
       return { type: 'line', id: g.id, start, snap: smartFor(g.touch, 'faces', {}, [start]), exact: !!s };
     }
+    // A drag on the floor (empty, or a room not picked) draws a box that picks what is inside it:
+    // with the mouse always, with a finger when Many is on (a finger otherwise moves the plan).
+    const onFloor = !g.hit || (g.hit.kind === 'element' && g.hit.ref.type === 'room' && !g.wasSelected && !inGroup(g.hit.ref));
+    if (tool === 'select' && onFloor && (!g.touch || p.many) && p.onGroup) return { type: 'box', id: g.id, start: g.plan, add: g.shift || g.meta };
+    // Pressing one of many picked things moves them all.
+    if (tool === 'select' && g.hit?.kind === 'element' && group.length > 1 && inGroup(g.hit.ref)) {
+      const refs = changeable(l, group, layers);
+      if (!refs.length) { lockedNote(); return pan; }
+      return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
+    }
     if (tool !== 'select' || !g.hit) return pan;
+    // A locked thing stays where it is: the drag moves the plan instead.
+    if (isLocked(l, ownerOf(g.hit))) { if (g.wasSelected) lockedNote(); return pan; }
+    // One of a group moves the whole group.
+    if (g.hit.kind === 'element') {
+      const mates = groupOf(l, g.hit.ref);
+      if (mates.length > 1) {
+        const refs = changeable(l, mates, layers);
+        if (!refs.length) return pan;
+        p.onGroup?.(mates);
+        return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
+      }
+    }
     const h = g.hit;
     switch (h.kind) {
       case 'end': {
@@ -607,6 +693,19 @@ export function PlanCanvas(p: Props) {
       case 'rect':
         setRect([g.start, snapAt(cur, { ends: true })]);
         return;
+      case 'box':
+        setPickBox([g.start, cur]);
+        return;
+      case 'moveMany': {
+        const start = toPlan(view, g.sx, g.sy);
+        const raw: Point = [cur[0] - start[0], cur[1] - start[1]];
+        const d: Point = alt ? [roundCm(raw[0]), roundCm(raw[1])] : [gridV(raw[0]), gridV(raw[1])];
+        const step: Point = [r6(d[0] - g.applied[0]), r6(d[1] - g.applied[1])];
+        if (step[0] === 0 && step[1] === 0) return;
+        edit((l) => translateMany(l, g.refs, step[0], step[1]), g.key);
+        g.applied = d;
+        return;
+      }
       case 'line': {
         if (shift) { setLine([g.start, constrain(g.start, cur, snapStep)]); show(null); return; }
         const [q, s] = smartPoint(cur, g.snap, alt);
@@ -772,8 +871,10 @@ export function PlanCanvas(p: Props) {
     const hit = readHit(e.target);
     const wasSelected = hit?.kind === 'element' && sameRef(hit.ref, selection);
     // Pressing an element selects it at once, so a drag that follows moves what is shown selected.
-    if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room') p.onSelect(hit.ref);
-    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, alt: e.altKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
+    // Not while adding to many (Shift, Cmd, Many), and not on one of many: a drag then moves them all.
+    const adding = e.shiftKey || e.metaKey || e.ctrlKey || !!p.many;
+    if (tool === 'select' && hit?.kind === 'element' && !wasSelected && hit.ref.type !== 'room' && !adding && !(group.length > 1 && inGroup(hit.ref))) p.onSelect(hit.ref);
+    gesture.current = { type: 'pending', id: e.pointerId, sx: x, sy: y, plan: toPlan(view, x, y), hit, shift: e.shiftKey, meta: e.metaKey || e.ctrlKey, alt: e.altKey, wasSelected, stack: hitsAt(e.clientX, e.clientY), touch: e.pointerType === 'touch' };
   };
 
   /** Every item under a point, top first; rooms are left out (they are picked by tapping open floor). */
@@ -790,7 +891,8 @@ export function PlanCanvas(p: Props) {
 
   function startPinch() {
     const g = gesture.current;
-    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect' && g.type !== 'line') store.endLayoutGesture();
+    if (g && g.type !== 'pending' && g.type !== 'pan' && g.type !== 'pinch' && g.type !== 'rect' && g.type !== 'line' && g.type !== 'box') store.endLayoutGesture();
+    setPickBox(null);
     setMoving(null);
     setRect(null);
     setLine(null);
@@ -855,6 +957,18 @@ export function PlanCanvas(p: Props) {
       if (!cancelled) tap(g);
       return;
     }
+    if (g.type === 'box') {
+      setPickBox(null);
+      if (cancelled) return;
+      const end = toPlan(view, ...localOf(e));
+      const lay = store.get().layout;
+      const found = withGroups(lay, refsInBox(lay, [g.start[0], g.start[1], end[0], end[1]], { rooms: true }).filter((r) => pickable(layers, r)));
+      const base = g.add ? (group.length ? group : selection ? [selection] : []) : [];
+      const list = [...base, ...found.filter((r) => !base.some((b) => sameRef(b, r)))];
+      p.onGroup?.(list);
+      if (list.length) playSound('success');
+      return;
+    }
     if (g.type === 'rect') {
       setRect(null);
       if (cancelled) return;
@@ -914,6 +1028,8 @@ export function PlanCanvas(p: Props) {
     // Double-click a room corner to remove it.
     const hit = readHit(e.target);
     if (tool === 'select' && hit?.kind === 'vertex') edit((l) => removeVertex(l, hit.room, hit.index));
+    // Double-click a room's floor to type its name right there.
+    if (tool === 'select' && hit?.kind === 'element' && hit.ref.type === 'room') setEditing({ kind: 'name', room: hit.ref.id, at: localOf(e) });
   };
 
   // ----- drawing -----
@@ -945,6 +1061,59 @@ export function PlanCanvas(p: Props) {
       </g>
     );
   });
+
+  // ----- the bar next to what is picked, and the menu behind More or a right-click -----
+  const [barSize, setBarSize] = useState({ w: 0, h: 0 });
+  const onBarSize = useCallback((n: { w: number; h: number }) => setBarSize((o) => (o.w === n.w && o.h === n.h ? o : n)), []);
+  const [menu, setMenu] = useState<{ kind: 'more' | 'lineup' | 'context'; at: { x: number; y: number } } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const manyPicked = group.length > 1;
+  const pickedBox = useMemo(() => {
+    let b: [number, number, number, number] | null = null;
+    if (manyPicked) b = unionBounds(layout, group);
+    else if (sel?.type === 'fixture') { const f = layout.fixtures.find((x) => x.id === sel.id); b = f ? fixtureBounds(f) : null; }
+    else if (sel) b = elementBounds(layout, sel);
+    if (!b) return null;
+    const A = toScreen(view, [b[0], b[1]]), B = toScreen(view, [b[2], b[3]]);
+    // Clear of the rotate handle, and of the length tags beside a room or wall: those are buttons, 48 px tall.
+    const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? 34 : 16;
+    return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
+  }, [manyPicked, group, sel, layout, view]);
+  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox
+    ? barActions(layout, manyPicked ? null : sel, manyPicked ? group : []) : [];
+  const placed = barList.length && pickedBox && barSize.w ? placeBar(pickedBox, size, barSize, cover) : null;
+  // Hidden, not squeezed, when nothing near the selection is free (a phone with its sheet open has its own buttons).
+  const barAt = placed?.clear ? placed : null;
+  const onBarAction = (id: ActionId, from: HTMLElement) => {
+    if (id === 'more' || id === 'line-up') {
+      const w = wrapRef.current!.getBoundingClientRect(), r = from.getBoundingClientRect();
+      setMenu((m) => (m && m.kind === (id === 'more' ? 'more' : 'lineup') ? null : { kind: id === 'more' ? 'more' : 'lineup', at: { x: r.left - w.left, y: r.bottom - w.top + 6 } }));
+      return;
+    }
+    setMenu(null);
+    runAction(id);
+  };
+  /** Naming a room happens on the plan itself; everything else goes to the page. */
+  const runAction = (id: ActionId) => {
+    if (id === 'rename' && sel?.type === 'room') {
+      const b = pickedBox;
+      setEditing({ kind: 'name', room: sel.id, at: b ? [(b.l + b.r) / 2, (b.t + b.b) / 2] : [size.w / 2, size.h / 2] });
+      return;
+    }
+    p.onAction?.(id);
+  };
+  const menuList = menu
+    ? menu.kind === 'lineup' ? arrangeRows(group.length) : menuRows(layout, manyPicked ? null : sel, manyPicked ? group : [], !!p.canPaste)
+    : [];
+  const onContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    if (!p.onAction || tool !== 'select' || draft) return;
+    const hit = readHit(e.target);
+    if (hit?.kind === 'element') { if (!inGroup(hit.ref) && !sameRef(hit.ref, selection)) p.onSelect(hit.ref); }
+    else if (!hit) p.onSelect(null);
+    const [x, y] = localOf(e);
+    setMenu({ kind: 'context', at: { x, y } });
+  };
 
   // Screen box of the selected piece, door or lamp: room names over it fade, so it reads clearly.
   const selBox = useMemo(() => {
@@ -1194,6 +1363,21 @@ export function PlanCanvas(p: Props) {
   });
 
   // ----- selection overlay and handles -----
+  const shown = (id: LayerId) => !layers.hidden.includes(id);
+  const off = (id: LayerId) => (layers.locked.includes(id) ? 'none' : undefined);
+  // A small padlock on each locked thing that is shown.
+  const lockMarks = lockedRefs(layout).filter((r) => shown(layerOf(r))).map((r) => {
+    const b = boundsOf(layout, r);
+    if (!b) return null;
+    const q = S([b[2], b[1]]);
+    return (
+      <g key={refKey(r)} className="pl-lock" transform={`translate(${q[0] + 2} ${q[1] - 2})`} data-ref={refKey(r)}>
+        <rect x={-7} y={-9} width={14} height={11} rx={2.5} /><path d="M-4 -9 v-3 a4 4 0 0 1 8 0 v3" />
+      </g>
+    );
+  });
+  // A locked thing shows that it is picked, but none of its handles.
+  const selLocked = !!selection && !group.length && isLocked(layout, selection);
   const overlay: ReactNode[] = [];
   if (sel?.type === 'wall' && layout.walls[sel.index]) {
     const w = layout.walls[sel.index]!;
@@ -1377,6 +1561,21 @@ export function PlanCanvas(p: Props) {
     }
   }
 
+  // ----- many picked: a dashed box round each, and the box being drawn -----
+  if (group.length > 1) {
+    for (const r of group) {
+      const b = boundsOf(layout, r);
+      if (!b) continue;
+      const A = S([b[0], b[1]]), B = S([b[2], b[3]]);
+      overlay.push(<rect key={`g-${refKey(r)}`} className="pl-sel-rect pl-group-item" x={A[0] - 4} y={A[1] - 4} width={B[0] - A[0] + 8} height={B[1] - A[1] + 8} rx={4} />);
+    }
+  }
+  if (pickBox) {
+    const [a, b] = pickBox;
+    const A = S([Math.min(a[0], b[0]), Math.min(a[1], b[1])]), B = S([Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+    overlay.push(<rect key="pickbox" className="pl-pick-box" x={A[0]} y={A[1]} width={B[0] - A[0]} height={B[1] - A[1]} />);
+  }
+
   // ----- distance to the walls while moving furniture or a lamp -----
   const guides: ReactNode[] = [];
   if (moving && (moving.type === 'furniture' || moving.type === 'fixture')) {
@@ -1526,7 +1725,7 @@ export function PlanCanvas(p: Props) {
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}
         onPointerLeave={() => { setHoverWall(null); if (!gesture.current) setCursor(null); }}
         onDoubleClick={onDoubleClick}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={onContextMenu}
       >
         <defs>
           <pattern id={`${uid}-minor`} width={M / 10} height={M / 10} patternUnits="userSpaceOnUse" x={view.ox} y={view.oy}>
@@ -1557,21 +1756,22 @@ export function PlanCanvas(p: Props) {
         {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
         {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
         <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
-        <g>{roomNodes}</g>
-        <g filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>
-        <LightLayer layout={layout} view={view} low={low} />
-        <g>{wallNodes}</g>
-        <g>{dimHits}</g>
-        <g>{openingNodes}</g>
-        <FrontDoorMarks layout={layout} view={view} size={size} />
-        {!low && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
-        <g className="pl-furniture">{furnitureNodes}</g>
-        <g pointerEvents="none">{roomLabels}</g>
-        <g className="pl-lamps">{fixtureNodes}</g>
+        {shown('rooms') && <g data-layer="rooms" pointerEvents={off('rooms')}>{roomNodes}</g>}
+        {shown('furniture') && <g data-layer="furniture" pointerEvents={off('furniture')} filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>}
+        {shown('lamps') && <LightLayer layout={layout} view={view} low={low} />}
+        {shown('walls') && <g data-layer="walls" pointerEvents={off('walls')}>{wallNodes}</g>}
+        {shown('walls') && <g pointerEvents={off('walls')}>{dimHits}</g>}
+        {shown('openings') && <g data-layer="openings" pointerEvents={off('openings')}>{openingNodes}</g>}
+        {shown('openings') && <FrontDoorMarks layout={layout} view={view} size={size} />}
+        {!low && shown('furniture') && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
+        {shown('furniture') && <g className="pl-furniture" data-layer="furniture" pointerEvents={off('furniture')}>{furnitureNodes}</g>}
+        {shown('rooms') && <g pointerEvents="none">{roomLabels}</g>}
+        {shown('lamps') && <g className="pl-lamps" data-layer="lamps" pointerEvents={off('lamps')}>{fixtureNodes}</g>}
+        <g pointerEvents="none">{lockMarks}</g>
         <g pointerEvents="none">{dimNodes}</g>
         <g pointerEvents="none">{guides}</g>
         <g pointerEvents="none">{preview}</g>
-        <g>{overlay}</g>
+        <g className="pl-overlay" data-locked={selLocked || undefined}>{overlay}</g>
       </svg>
       <div className="plan-scale" aria-hidden="true">
         <span className="plan-scale-bar" style={{ width: bar.m * s }} />
@@ -1579,6 +1779,14 @@ export function PlanCanvas(p: Props) {
         <span className="plan-scale-unit">Sizes in cm</span>
       </div>
       {hint && <div className="plan-hint glass" role="status">{hint}</div>}
+      {barList.length > 0 && (
+        <SelectionBar actions={barList} at={barAt} onAction={onBarAction} onSize={onBarSize}
+          open={menu?.kind === 'more' ? 'more' : menu?.kind === 'lineup' ? 'line-up' : null} />
+      )}
+      {menu && menuList.length > 0 && (
+        <PlanMenu rows={menuList} at={menu.at} canvas={size} onClose={closeMenu} label={menu.kind === 'lineup' ? 'Line up' : 'More'}
+          onAction={(id) => { setMenu(null); runAction(id); }} />
+      )}
       {editing && <SizeEditor store={store} layout={layout} editing={editing} size={size} wallKeep={p.wallKeep ?? 'a'} onClose={() => setEditing(null)} />}
       {empty && (
         <div className="plan-empty">
@@ -1841,7 +2049,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
 /** A size typed straight on the plan, where it was tapped: one side of a room, or a wall's length. */
 function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   store: Store; layout: HomeLayout; size: Size; wallKeep: 'a' | 'b' | 'mid';
-  editing: { kind: 'edge'; room: string; edge: number; at: Point } | { kind: 'wall'; wall: number; at: Point };
+  editing: { kind: 'edge'; room: string; edge: number; at: Point } | { kind: 'wall'; wall: number; at: Point } | { kind: 'name'; room: string; at: Point };
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1860,11 +2068,17 @@ function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   });
   useEffect(() => {
     // A mouse click puts the cursor in the box; a finger gets the − and + first (no keyboard popping up).
-    if (!isTouchNow()) ref.current?.querySelector<HTMLInputElement>('input')?.focus();
+    // A name is typed, so its box gets the keyboard on a phone too.
+    if (!isTouchNow() || editing.kind === 'name') ref.current?.querySelector<HTMLInputElement>('input')?.focus();
   }, []);
+  const nameOf = editing.kind === 'name' ? layout.rooms.find((x) => x.id === editing.room) : undefined;
   let label = '', value = 0;
   let apply: (l: HomeLayout, v: number) => HomeLayout;
-  if (editing.kind === 'edge') {
+  if (editing.kind === 'name') {
+    if (!nameOf) return null;
+    label = 'Room name';
+    apply = (l) => l;
+  } else if (editing.kind === 'edge') {
     const r = layout.rooms.find((x) => x.id === editing.room);
     const a = r?.polygon[editing.edge], b = r?.polygon[(editing.edge + 1) % (r?.polygon.length ?? 1)];
     if (!r || !a || !b) return null;
@@ -1886,10 +2100,19 @@ function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
   const top = Math.max(8, below + fit.h <= bottom ? below : above >= 8 ? above : bottom - fit.h);
   return (
     <div ref={ref} className="plan-size-edit glass" style={{ left, top, width: W }} role="dialog" aria-label={label}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+        // Enter keeps the name and closes the box (the field has kept it by now).
+        if (e.key === 'Enter' && editing.kind === 'name' && (e.target as HTMLElement).tagName === 'INPUT') { e.stopPropagation(); setTimeout(onClose, 0); playSound('success'); }
+      }}>
       <div className="plan-fields">
-        <CmField label={label} value={value} min={1} max={Math.round(LIMITS.size * 100)}
-          onCommit={(v, o) => { store.editLayout((l) => apply(l, v), o); }} />
+        {editing.kind === 'name' && nameOf ? (
+          <TextField label={label} value={nameOf.name} maxLength={LIMITS.name} emptyError="Give the room a name."
+            onCommit={(v) => { store.editLayout((l) => updateRoom(l, editing.room, { name: v })); }} />
+        ) : (
+          <CmField label={label} value={value} min={1} max={Math.round(LIMITS.size * 100)}
+            onCommit={(v, o) => { store.editLayout((l) => apply(l, v), o); }} />
+        )}
       </div>
       <div className="plan-size-edit-actions">
         <button className="btn small primary" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); playSound('success'); }}>Done</button>

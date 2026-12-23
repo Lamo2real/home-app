@@ -222,3 +222,149 @@ does not fit on its wall, furniture or a lamp outside every room. The API reject
 cannot be drawn: non-finite numbers, sizes ≤ 0 or > 50 m, coordinates beyond ±200 m (an opening's offset
 along its wall: up to the longest wall two such ends allow, about 566 m), rooms with fewer
 than 3 corners, more than 500 walls / 200 rooms / 1000 furniture / 500 fixtures, duplicate ids.
+
+## Many at once
+
+Like draw.io, more than one thing can be picked and changed together (`lib/multi.ts`, docs drawing
+`drawings/plan-many.html`, UI-PLAN-004).
+
+- **Picking.** A mouse drag that starts on the floor (open space or a room that is not picked) draws a
+  dashed box; everything wholly inside it is picked, rooms included. Shift or Cmd click adds a thing or
+  takes it away; Shift with a box adds to what is picked. **Many** in the tool bar (on a computer), or
+  **Pick more** in the panel once one thing is picked (on a phone, where the bar has no room), turns
+  taps into "add or take away" and lets a finger draw the box; on a phone the sheet goes down while
+  picking, and its bar says how many are picked. Letting go of everything turns it off again. Cmd+A picks everything; **Pick all like this** on one thing picks
+  every one of its kind (all chairs, all ceiling lamps, all walls). Esc lets go.
+- **What can be done.** Drag any picked thing to move them all (one undo step); arrow keys nudge them all
+  (1 cm, Shift 10 cm). The panel lists them as chips (tap one to pick just that), and offers **Line these
+  up** (left, centre, right, top, middle, bottom edges, against the box round them all) and **Space these
+  evenly** (across or up and down; three or more; the first and last stay put, the gaps come out equal).
+  Copy, Duplicate and Delete all work on the lot, and so do Cmd+C, Cmd+X, Cmd+V and Delete.
+- **Pasting.** A paste lands 30 cm to the right and down, and each further paste 30 cm more, so copies
+  never sit on top of each other; the first paste after a cut lands where the things were. Pasted rooms
+  get "(copy)" on their name and no Hue room; pasted lamps have no Hue light yet; doors and windows go
+  with their wall. Nothing is added when it would pass the layout's limits.
+- **Order.** Walls and doors are kept by number, so a delete of many takes doors and windows first,
+  then walls, highest number first, then the rest; a door whose wall is picked too goes with the wall.
+
+## The bar, the menu and the keys
+
+Next to whatever is picked floats a small bar (`ui/plan/SelectionBar.tsx`; the lists and its place are
+`lib/plan-actions.ts`; drawing `drawings/plan-bar.html`, UI-PLAN-005). Every button has an icon and a
+word and is at least 48 px.
+
+- **The bar.** One thing: **Turn** (a quarter to the right; furniture, strips and tracks), **Copy** (a
+  copy beside it; not for doors and windows), **Delete**, **More**. Many: **Line up**, **Copy**,
+  **Delete**, **More**. It sits above the selection, or under it when the tool bar is in the way, and
+  stays inside the plan. It hides while something is dragged or drawn, and when no spot near the
+  selection is free. On a phone the open sheet has its own buttons, so the bar shows when the sheet is down.
+- **The menu.** More, or a right-click on a thing or on the floor, opens one menu. On a thing: Turn a
+  quarter, Make a copy, Copy to paste later, Cut to paste later, Paste, Pick all like this, Pick more,
+  Delete, Keys. On many: Line these up (six edges), Space these evenly (across, up and down; three or
+  more), then the same copy, paste and delete. On the floor: Paste, Pick everything, Show the whole
+  plan, Keys. Each row shows its key. Arrow keys move through it, Esc or a tap outside closes it.
+- **The keys sheet.** `?` (or More → Keys, or "All the keys" in the panel) lists every key in plain
+  sentences: picking, changing, moving around. R turns what is picked a quarter.
+- **A room's name on the plan.** Double-click a room's floor, or pick the room and tap **Name** on the
+  bar (More → Change the name), and a box opens right there with the name ready to type; Enter or Done
+  keeps it, Esc leaves it. One undo step.
+
+## First-use tips
+
+Each tool says what a tap does while it is on (the line under the tool bar). On top of that, the first
+time something new shows, one sentence says what to do with it, with **Got it** (`lib/first-hints.ts`):
+the plan itself ("Click a thing to pick it…", or "Tap…" on a phone), the bar next to a picked thing,
+and many picked. One shows at a time, the newest first. A tip counts as seen once the owner does what it
+says (picking a thing passes the first, using the bar passes the second) or taps Got it, and it is kept
+as seen on this device (`lumen.plan.hints`). Nothing shows while a tool is on, something is being drawn,
+or the plan is empty (the empty plan has its own card). Browser tests start with every tip seen.
+
+## Layers, lock and groups
+
+`lib/arrange.ts`, CONTRACT v1.19.
+
+- **Lock one thing.** Pick it and tap **Lock** in the panel (or More → Lock it, or the L key). A small
+  padlock shows on the plan. A locked thing can still be picked and copied, but it has no handles, a drag
+  on it moves the plan instead, the arrows and Delete do nothing (with the error sound), and its fields
+  in the panel are greyed out under "Locked, so it cannot be moved, changed or deleted." The bar shows
+  only **Unlock** and More. A door or window locks with its wall. Many picked: Lock them / Unlock them,
+  and Line up, Space evenly and Delete leave the locked ones where they are.
+- **Groups.** Pick two or more pieces of furniture or lamps and tap **Group** (⌘G). From then on a tap on
+  any of them picks the whole group, and a drag moves it all. **Ungroup** (⇧⌘G) takes the group apart.
+  In the panel's "N things picked" a chip still picks just one. Groups are kept in the layout
+  (`group` on furniture and lamps); a group of one is no group.
+- **To the front, to the back.** Furniture is drawn in list order and so are lamps: **Front** draws the
+  picked ones over the rest of their kind, **Back** under. Rugs stay under all furniture, and lamps over
+  furniture.
+- **Show and lock** (the panel with nothing picked): one row each for Rooms, Walls, Doors and windows,
+  Furniture and Lamps, with an eye to hide or show it and a padlock to lock the whole kind. Hidden kinds
+  are not drawn; a locked kind is drawn but a tap goes through it to what is under it, and Pick
+  everything leaves it out. This is a choice on this device (`lumen.plan.layers`), not part of the home.
+
+## Draw.io and beyond: the gap table (audit 2026-12-18)
+
+The owner asked for "every feature that Draw.io has ... and even more", and "stupid user friendly ...
+even an 8-year-old should be able to use it". This table maps draw.io's drawing and editing features
+against the Plan as it stood on 2026-12-18 (after PR #58), and says which PR closes each gap. **Have**
+= already there, **Part** = partly there, **Gap** = missing. "Plan PR" names the step in the build
+order below; the table is updated as each one ships.
+
+| Area | draw.io feature | Plan today | Status | Plan PR |
+|---|---|---|---|---|
+| Selection | Click to select | one tap picks the top thing; a second tap picks the next one down; "Also here" chips | Have | — |
+| Selection | Marquee (drag a box on empty space) | a mouse drag on the floor draws a box; with Many or Pick more on, a finger drag does | Have | 1 |
+| Selection | Shift / Cmd click to add or remove | Shift or Cmd click; on a phone, Pick more and tap | Have | 1 |
+| Selection | Select all (Cmd+A), select similar (same kind) | Cmd+A; "Pick all like this" | Have | 1 |
+| Editing | Move by drag, arrow keys nudge (1 cm, Shift 10 cm) | every element, one or many | Have | 1 |
+| Editing | Resize handles | furniture sides and corners, door/window ends, strip ends, wall ends, room corners | Have | — |
+| Editing | Rotate handle | furniture by handle; Turn (and R) a quarter for furniture and strips; lamps and walls by typed degrees | Part | 6 |
+| Editing | Duplicate (Cmd+D) | anything but doors and windows, one or many | Have | 1 |
+| Editing | Copy, cut, paste (Cmd+C/X/V), paste in place | Cmd+C/X/V; a paste after a cut lands in place | Have | 1 |
+| Editing | Delete | one or many | Have | 1 |
+| Editing | Multi-level undo / redo, history | 200 steps, one drag = one step | Have | — |
+| Arranging | Align left / centre / right / top / middle / bottom | "Line these up" | Have | 1 |
+| Arranging | Distribute horizontally / vertically | "Space these evenly" | Have | 1 |
+| Arranging | Group / ungroup | furniture and lamps; a tap picks the group, a drag moves it (⌘G, ⇧⌘G) | Have | 3 |
+| Arranging | Lock | any one thing, or many (L); a padlock on the plan; no handles, no moving, no delete | Have | 3 |
+| Arranging | Z-order (to front / back) | To the front / To the back within furniture and within lamps; kinds stay in order (rugs, furniture, lamps) | Have | 3 |
+| Arranging | Layers with show / hide / lock | "Show and lock" in the panel: rooms, walls, doors and windows, furniture, lamps; kept on this device | Have | 3 |
+| Walls | Connectors that stay joined when one end moves | wall ends joined at a point move together; a dragged wall carries its joints | Have | — |
+| Walls | Corner and T joins | corners join by end snapping (15 cm); a T is drawn but a wall end on the middle of another wall is not kept on it | Part | 4 |
+| Walls | Split a wall, merge two walls in a line | none | Gap | 4 |
+| In-place | Edit labels in place | wall lengths and room sides are buttons with a box to type; a room's name: double-click its floor, or Name on the bar | Have | 2 |
+| Canvas | Grid, snap to grid | Snap off / 1 / 5 / 10 cm; grid shown while drawing | Have | — |
+| Canvas | Zoom, pan, fit (Show all) | wheel, pinch, trackpad, Show all | Have | — |
+| Canvas | Rulers | the scale bar only | Gap | 4 |
+| Canvas | Minimap (outline) | none | Gap | 4 |
+| Adding | Shape library with search | furniture picker grouped by room, no search; lamp picker by group | Part | 5 |
+| Adding | Drag from the library onto the canvas | pick, then tap the plan | Part | 5 |
+| Adding | Arrays (repeat N) | none | Gap | 5 |
+| Adding | Mirror / flip | none | Gap | 5 |
+| Adding | Format painter (copy style) | none | Gap | 5 (copy size and look) |
+| Help | Keyboard shortcuts and a cheat sheet | the Keys sheet (`?`, or More → Keys, or "All the keys" in the panel) | Have | 2 |
+| Help | Right-click context menu | right-click on a thing or the floor; the bar's More opens the same menu | Have | 2 |
+| 3D | Edit in 3D | Arrange drags lamps and furniture on the floor only | Part | 6 (select, move, turn, raise, place on a wall or ceiling) |
+| Beyond | Draw a room by tapping corners, closes itself | Room tool: tap corners, tap the first again, or drag a box | Have | — |
+| Beyond | Walls into a room automatically | rooms put walls round themselves; not the other way | Gap | 4 |
+| Beyond | Measuring tape | none | Gap | 4 |
+| Beyond | Doors and windows slide along walls, snap to centre | they slide and stop at neighbours; no centre snap | Part | 4 |
+| Beyond | Smart lamp spots: room centre, along a wall, evenly spaced | none | Gap | 5 |
+| Beyond | One-tap "line these up" and "space these evenly" | in the panel for many | Have | 1 |
+| Beyond | Room templates | "Restore the sample home" only | Gap | 5 |
+| Beyond | Clear hints for overlaps and wall gaps | warnings for crossing outlines, openings that don't fit, things outside rooms | Part | 4 (wall gaps, overlaps) |
+| Simple | Icon + word on every tool | yes | Have | — |
+| Simple | A floating bar next to the selection with 4–5 actions and More | Turn, Copy, Delete, More (many: Line up, Copy, Delete, More) | Have | 2 |
+| Simple | First-use hint per tool | each tool's line while it is on, and first-use tips for picking, the bar and many | Have | 2 |
+| Simple | Big visible Undo; everything undoable | Undo in the tool bar; every edit undoable | Have | 2 (bigger on phones) |
+| Simple | Touch-first, 48 px targets, one arrow cursor | yes | Have | — |
+
+**Build order (small PRs from main, each merged green, deployed and checked live on `?demo=1`):**
+1. Many at once: marquee, Shift/Cmd click, select all and similar; move, nudge, delete, duplicate,
+   copy, cut and paste many; "Line these up" and "Space these evenly".
+2. The floating bar next to the selection, right-click menu, shortcut sheet (`?`), first-use tips,
+   room names typed on the plan. (Lamps turn with Turn and R; a lamp rotate handle moves to step 6.)
+3. Layers (show, hide, lock), lock one thing, group and ungroup, to front / to back — shipped.
+4. Walls: split, merge, T joins that stay, walls into a room, wall gap and overlap hints, doors and
+   windows snap to a wall's centre, measuring tape, rulers, minimap.
+5. The library: search, drag onto the plan, room templates, repeat N, mirror, copy the look, smart lamp spots.
+6. 3D: tap to pick, a simple gizmo to move, turn and raise, lamps placed on a wall or the ceiling.
