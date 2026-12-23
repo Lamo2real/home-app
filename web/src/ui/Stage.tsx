@@ -26,6 +26,8 @@ import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
 import type { TourEngine } from './Tour';
+import { HomeIntro, RoomShow } from './HomeShow';
+import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
@@ -193,7 +195,21 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     if (!h) return;
     if (sunView) h.setLiveSky(sunView.engine); else h.setTimeOfDay(timeOfDay);
   }, [sunView, timeOfDay, ready]);
-  useEffect(() => { houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready]);
+  // Home's opening, once per launch (docs/BUILDING.md "Opening Home"), and a room tapped on Home shown the tour's way
+  // (docs/TOUR.md "Rooms on Home"): both on the engine's tour, played by ui/HomeShow.tsx.
+  const [intro, setIntro] = useState(false);
+  useEffect(() => {
+    let off = false;
+    try { off = localStorage.getItem(INTRO_KEY) === 'off'; } catch { /* storage blocked: it plays */ }
+    if (shouldPlayIntro({ played: introPlayed(), off, path: touring ? '/tour' : '/', visible, ready, failed: !!failed, layout, editMode })) setIntro(true);
+  }, [ready, visible, touring, failed, layout, editMode]);
+  const showRooms = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home';
+  const showRoomId = showRooms && showsRoom(layout, focusRoom) ? focusRoom : null;
+  // The room view flies the camera itself; the engine's own focus move is for everything else.
+  useEffect(() => {
+    if (intro || (showRooms && (showRoomId || !focusRoom))) return;
+    houseRef.current?.focusRoom(focusRoom);
+  }, [focusRoom, ready, showRooms, intro]);
   // The photo from above, once the first frame is up. Its sharp layer is centred on the building and reaches past
   // its corners; a photo that can't load leaves the plain ground (docs/BUILDING.md "How it is drawn"). The demo's
   // building is made up: it stands on a made-up ground instead (lib/demo-ground.ts), never on a real place's photo.
@@ -438,7 +454,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   };
 
   return (
-    <div className="stage" data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-cinema={touring || intro || !!showRoomId || undefined} data-show={!!showRoomId || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -454,8 +470,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </div>
       )}
 
-      <div className="overlay" hidden={!!walking || inBuilding || touring}>
-        {!editMode && layout.rooms.map((r) => (
+      <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
+        {!editMode && !showRoomId && layout.rooms.map((r) => (
           <button
             key={r.id} className="room-tag" data-hidden={!!focusRoom}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
@@ -466,7 +482,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </button>
         ))}
 
-        {fixtures.map((f) => {
+        {fixtures.filter((f) => !showRoomId || f.roomId === showRoomId).map((f) => {
           const v = f.hueLightId ? viewLight(lights, f.hueLightId) : null;
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v && v.shown.on && v.light.reachable;
@@ -501,7 +517,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         })}
       </div>
 
-      <div className="topbar" ref={topbarRef} hidden={touring}>
+      <div className="topbar" ref={topbarRef} hidden={touring || intro || !!showRoomId}>
         {/* Looks like a button, so it is one: it opens the lights settings (how Lumen is connected). */}
         <button className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}
           onClick={() => navigate('/settings/lights')}>
@@ -572,10 +588,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {inBuilding && credit && !touring && <p className="building-credit">{credit}</p>}
 
-      {!touring && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
+      {intro && houseRef.current && <HomeIntro house={houseRef.current} quality={quality} onDone={() => setIntro(false)} />}
+      {showRooms && houseRef.current && (
+        <RoomShow house={houseRef.current} quality={quality} roomId={showRoomId}
+          onWalk={(id) => { const h = houseRef.current; if (!h) return; h.tour.end(); h.walk(id); }} />
+      )}
+
+      {!touring && !intro && !showRoomId && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
       {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. */}
-      {!touring && !selectedLight && !(walking && wallPick) && (
+      {!touring && !intro && !showRoomId && !selectedLight && !(walking && wallPick) && (
         <div className="scenebar-wrap">
           {editMode ? (
             !piece && (
@@ -645,7 +667,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </div>
       )}
 
-      {selectedLight && !touring && <Inspector key={selectedLight} lightId={selectedLight} onClose={() => store.select(null)} />}
+      {selectedLight && !touring && !intro && <Inspector key={selectedLight} lightId={selectedLight} onClose={() => store.select(null)} />}
       {editMode && piece && <PieceSheet id={piece} onClose={() => { setPiece(null); store.setPlanSelection(null); }} />}
     </div>
   );

@@ -16,7 +16,7 @@ import { homeBox, labelPoint, roomWalls, tourRooms, WALL_REACH } from '../lib/to
 import {
   easeInOut as tourEase, azimuthDir, bestAzimuth, blockOccluders, CUT, dollyAmount, dollyAt, eventProgress, fillGlow, maskFeather,
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
-  swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot,
+  swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, disposeObject } from './build';
 import {
@@ -35,7 +35,7 @@ import { WindowViewLayer } from './window-views';
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
 export type { GroundPhoto } from '../lib/aerial';
-export type { MaskRect, TourEvent, TourInsets, TourPhase, TourShot } from '../lib/tour-shots';
+export type { MaskRect, TourEvent, TourInsets, TourPhase, TourShot, TourStartOptions } from '../lib/tour-shots';
 
 export type Quality = 'high' | 'low';
 /** The whole building around the home, or the home itself (docs/BUILDING.md). */
@@ -80,9 +80,10 @@ export type TourControl = {
   /**
    * Starts the tour: the controls go off, the building hides, walking and arranging stop, and the blueprint shaders are
    * compiled. `insets` is the space the HUD and card cover (CSS px); the home is framed in the rest. Called again
-   * while it runs, it only takes new insets and frames the shot again.
+   * while it runs, it only takes new insets and frames the shot again. `opts` (lib/tour-shots.ts TourStartOptions):
+   * Home's opening and its rooms use the tour with the sky's own light, flying in from the building, ending on Home.
    */
-  start(insets: TourInsets): void;
+  start(insets: TourInsets, opts?: TourStartOptions): void;
   /**
    * The boxes on screen (CSS px from the canvas's top left) the blueprint fades away from: the HUD, the card, the
    * controls. Uniforms only; null goes back to the insets. At most MAX_MASK_RECTS.
@@ -164,6 +165,11 @@ export type House = {
   goInside(roomId?: string): void;
   /** The fly-out from the home to the whole building. */
   showBuilding(): void;
+  /**
+   * The building view's opening settle (docs/BUILDING.md "Opening Home"): the camera starts a little further out and
+   * turned, and glides to the building view in `ms`. Returns how long it takes (0: nothing to settle, or Reduce motion).
+   */
+  settleOutside(ms?: number): number;
   /** 'home' whenever the layout has no building. */
   readonly view: View;
   /** Tests only: stand at a plan point (out of anything in the way), facing yaw, looking pitch. */
@@ -255,6 +261,9 @@ const TOUR_BG = '#05080f';
 const TOUR_FILL = { sky: '#eef0f4', ground: '#5a4c3e', hemi: 0.72, key: '#ffe9d2', keyIntensity: 0.9 } as const;
 /** The fly-in and the fly-out (docs/BUILDING.md "The fly-in"): two stages on one eased clock (lib/flight.ts). */
 const FLY_IN_MS = FLIGHT_MS;
+/** Home's opening: the building view settles in this long, from this much further out, higher and turned. */
+const SETTLE_MS = 2000;
+const SETTLE_FROM = { radius: 1.18, phi: 0.1, theta: 0.42 } as const;
 /** How far over the walls that still show the fly-in keeps the camera, metres: the roof never fills the view. */
 const FLY_CLEAR_M = 6;
 
@@ -738,7 +747,7 @@ export async function createHouse(
    * ends in a hard line. Checked before every frame, so a new limit or a new photo takes it along.
    */
   function fitFar() {
-    if (!building || tourRun) return;
+    if (!building || (tourRun && !tourRun.outside)) return;
     const reach = building.reach * 1.15 + Math.max(0, building.bounds.max.y);
     const d = camera.position.distanceTo(controls.target);
     const out = Number.isFinite(controls.maxDistance) ? Math.max(controls.maxDistance, d) : d;
@@ -1711,6 +1720,12 @@ export async function createHouse(
     /** The GPU is still building the tour's shaders (compileTour): no frames yet, and the first shot waits. */
     warming: boolean;
     pending: { shot: TourShot; o?: { instant?: boolean } } | null;
+    /** The tour's own fill light on the real parts (off: the sky's light, as on Home). */
+    fill: boolean;
+    /** The plan's fly-in from the building view (TourStartOptions `from`): the flight's poses; null once landed. */
+    outside: { a: Pose; via: Pose | null } | null;
+    /** The projection's offset when a 'home' shot started (it eases to none: Home's own view has none). */
+    offset0: [number, number];
   };
   let tourRun: TourRun | null = null;
   /** A room's own wall on a room shot: which way is out of the room, and the middle of its stretch along the room. */
@@ -1845,10 +1860,17 @@ export async function createHouse(
    */
   function applyTourOffset() {
     const { w, h } = canvasSize();
-    const ins = tourFitInsets();
     if (!w || !h) return;
-    camera.setViewOffset(w, h, (ins.r - ins.l) / 2, (ins.b - ins.t) / 2, w, h);
+    const [x, y] = tourOffset();
+    // Home's own view has no offset: a 'home' shot eases it away (tourFrame), and keeps none once there.
+    const k = tourRun?.shot?.kind === 'home' ? (tourRun.settled ? 0 : 1) : 1;
+    camera.setViewOffset(w, h, x * k, y * k, w, h);
     applyTourMask();
+  }
+  /** The projection's offset that centres the free space between the tour's insets, px. */
+  function tourOffset(): [number, number] {
+    const ins = tourFitInsets();
+    return [(ins.r - ins.l) / 2, (ins.b - ins.t) / 2];
   }
 
   /**
@@ -1941,6 +1963,8 @@ export async function createHouse(
 
   /** Where a shot's camera lands (docs/TOUR.md "What the owner sees"). */
   function shotView(shot: TourShot): CameraView | null {
+    // Home's own view, exactly: the opening and Back from a room end where Home's camera rests (no jump at end()).
+    if (shot.kind === 'home') return homeView();
     const b = model.bounds;
     const center = b.getCenter(new THREE.Vector3());
     center.y = 0;
@@ -2165,6 +2189,8 @@ export async function createHouse(
       camera.lookAt(controls.target);
     }
     r.level = r.level1;
+    if (r.outside) landOutside(r);
+    if (r.shot?.kind === 'home') { const { w, h } = canvasSize(); if (w && h) camera.setViewOffset(w, h, 0, 0, w, h); }
     // Instant: the cut lands too. Otherwise it goes on easing in the frames after (tourFrame).
     if (r.instant) applyLevel(r, null);
     finishFades(r);
@@ -2175,7 +2201,7 @@ export async function createHouse(
     ground.visible = r.real === 'all';
     // One shadow pass now the room has filled in, not during the flight (docs/TOUR.md "Performance"); the plan and the
     // risen walls are all blueprint, which casts none.
-    if (r.shot?.kind === 'room' || r.shot?.kind === 'whole') renderer.shadowMap.needsUpdate = true;
+    if (r.shot?.kind === 'room' || r.shot?.kind === 'whole' || r.shot?.kind === 'home') renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
     r.settled = true;
   }
@@ -2207,7 +2233,10 @@ export async function createHouse(
     const warm = r.t0 === WARM_FRAME;
     if (warm) r.t0 = -1;
     else if (r.t0 < 0) r.t0 = now - Math.min(dt, 17);
-    const elapsed = r.t0 < 0 ? 0 : now - r.t0;
+    let elapsed = r.t0 < 0 ? 0 : now - r.t0;
+    // The plan flown into from the building takes the fly-in's own time (lib/flight.ts FLIGHT_MS), on the same clock.
+    const fly = r.outside && shot.kind === 'plan' ? r.outside : null;
+    if (fly) elapsed *= TOUR_MS.plan / FLY_IN_MS;
     const st = shotTime(shot.kind, elapsed, r.instant);
     if (st.phase === 'still') {
       settleShot(r);
@@ -2215,7 +2244,15 @@ export async function createHouse(
       return applyLevel(r, dt);
     }
     const e = easeInOut(st.move);
-    if (r.cam) {
+    if (fly && r.cam) {
+      // The fly-in (docs/BUILDING.md "The fly-in"): one eased move through the pose over the home, the building fading
+      // on the same clock, ending straight above the plan; never through a wall.
+      const fe = flightEase(st.move);
+      poseTo(flightPose(fly.a, fly.via, poseOf({ pos: new THREE.Vector3().setFromSpherical(r.cam.s1).add(r.cam.t1v), target: r.cam.t1v }), fe));
+      applyFade(flightFade(fe, true));
+      ground.visible = false;
+      overTheWalls();
+    } else if (r.cam) {
       controls.target.lerpVectors(r.cam.t0v, r.cam.t1v, e);
       if (r.dolly > 0) {
         // A flight to a room at about the same distance: a dolly that pulls back and up, then pushes into the room.
@@ -2233,6 +2270,10 @@ export async function createHouse(
       }
     }
     camera.lookAt(controls.target);
+    if (shot.kind === 'home') {
+      const { w, h } = canvasSize();
+      if (w && h) camera.setViewOffset(w, h, r.offset0[0] * (1 - e), r.offset0[1] * (1 - e), w, h);
+    }
     r.level = r.level0 + (r.level1 - r.level0) * e;
     applyLevel(r, dt);
     if (r.unfilling.length) {
@@ -2276,6 +2317,10 @@ export async function createHouse(
     // The room's angle as picked from where the camera is now: kept for every reframe of this shot.
     r.azimuth = shot.kind === 'room' ? new THREE.Spherical().setFromVector3(v.pos.clone().sub(v.target)).theta : null;
     r.instant = !!o?.instant || reducedMotion();
+    if (r.outside && shot.kind === 'plan') {
+      if (r.instant) landOutside(r);
+      else r.outside = { a: poseOf({ pos: camera.position.clone(), target: controls.target.clone() }), via: overHome(camera.position, v.pos.distanceTo(v.target)) };
+    }
     // The move's clock starts after its first drawn frame (tourFrame), not here: the work done between the ask and that
     // frame (the screen changing round it, the look swaps) never shows as a jump at the start of the move.
     r.t0 = WARM_FRAME;
@@ -2290,7 +2335,11 @@ export async function createHouse(
     };
     r.level0 = r.level;
     r.level1 = shotLevel(shot.kind);
-    const real: 'all' | Set<string> = shot.kind === 'whole' ? 'all' : new Set(shot.kind === 'room' ? [shot.roomId] : []);
+    const real: 'all' | Set<string> = shot.kind === 'whole' || shot.kind === 'home' ? 'all' : new Set(shot.kind === 'room' ? [shot.roomId] : []);
+    const off = camera.view?.enabled ? [camera.view.offsetX, camera.view.offsetY] as [number, number] : [0, 0] as [number, number];
+    r.offset0 = off;
+    // Not from the building: a shot asked for mid-fly-in lands the fly-in at once.
+    if (r.outside && shot.kind !== 'plan') landOutside(r);
     const walls = wallsOf(real);
     const parts = model.tourParts();
     // A wall real now and at the end, but along another span (a long outside wall from one room to the next).
@@ -2321,6 +2370,7 @@ export async function createHouse(
     r.mask1 = shot.kind === 'room' ? 1 : 0;
     r.dolly = shot.kind === 'room' && !r.instant ? dollyAmount(r.cam.s0.radius, r.cam.s1.radius) : 0;
     if (r.instant) { setFocus(r, 1); setMask(r, r.mask1); }
+    if (r.instant && shot.kind === 'home') { const { w, h } = canvasSize(); if (w && h) camera.setViewOffset(w, h, 0, 0, w, h); }
     if (r.ring1 > 0) ensureRing();
     ground.visible = false;
     for (const p of r.unfilling) setGlow(p, true);
@@ -2329,32 +2379,49 @@ export async function createHouse(
     requestRender();
   }
 
-  function tourStart(insets: TourInsets) {
+  /** The fly-in from the building has landed (or is cut short): the building is gone, the tour's navy look is on. */
+  function landOutside(r: TourRun) {
+    r.outside = null;
+    applyFade(0);
+    ground.visible = false;
+    if (r.fill) applyTourFill(true);
+    anchorsDirty = true;
+  }
+
+  function tourStart(insets: TourInsets, o: TourStartOptions = {}) {
     if (disposed) return;
     if (tourRun) { tourRun.insets = { ...insets }; reframeTour(); requestRender(); return; }
+    const fromBuilding = o.from === 'building' && view === 'building' && !!building && !walkState && !editMode;
     if (walkState) { leaveWalk(); finishGlide(); }
     if (dragging) cancelDrag();
     if (editMode) { editMode = false; canvasDrag = null; }
     endTween();
     fadeTween = null;
     const outline = model.outlineObject;
+    if (o.endAt === 'home' || fromBuilding) setView('home');
+    // Ending on Home: its own view, the home itself (no building), the controls on.
+    const home = o.endAt === 'home' ? homeView() : null;
     tourRun = {
       insets: { ...insets }, rects: null,
-      saved: {
-        pos: camera.position.clone(), target: controls.target.clone(), fade, controls: controls.enabled,
-        ground: ground.visible, fov: camera.fov,
-      },
+      saved: home
+        ? { pos: home.pos, target: home.target, fade: 0, controls: true, ground: true, fov: BASE_FOV }
+        : { pos: camera.position.clone(), target: controls.target.clone(), fade, controls: controls.enabled, ground: ground.visible, fov: camera.fov },
       shot: null, t0: 0, typical: 16.7, instant: false, settled: true, cam: null, level0: 1, level1: 1, level: 1,
       real: 'all', realWalls: null, azimuth: null, roomCut: new Map(), roomCentre: [0, 0], roomPoly: [], mask0: 0, mask1: 0, mask: 0, dolly: 0, filling: [], unfilling: [], fillStarted: true, ring0: 0, ring1: 0,
       focus0: [1, 1, 1, 0], focus1: [1, 1, 1, 0], focus: [1, 1, 1, 0],
       cut: new WeakMap(), lampsShown: true, last: 0, phase: null, warming: false, pending: null,
+      fill: o.fill !== false, outside: fromBuilding ? { a: poseOf({ pos: camera.position.clone(), target: controls.target.clone() }), via: null } : null,
+      offset0: [0, 0],
     };
+    // From the building the home starts flat: the plan is what the fly-in finds as the building fades.
+    if (fromBuilding) { tourRun.level = 0; tourRun.lampsShown = false; }
     controls.enabled = false;
     setFov(BASE_FOV);
     // The tour is all navy (docs/TOUR.md "Colour tokens", --bg): an opaque canvas lets the blueprint add light.
     renderer.setClearColor(TOUR_BG, 1);
-    applyTourFill(true);
-    applyFade(0); // the building hides, the home shows
+    // From the building the tour's fill light waits until the building has gone (landOutside): it would light it too.
+    if (tourRun.fill && !fromBuilding) applyTourFill(true);
+    if (!fromBuilding) applyFade(0); // the building hides, the home shows
     if (outline) outline.visible = false;
     ground.visible = false;
     applyTourOffset();
@@ -2436,6 +2503,9 @@ export async function createHouse(
       () => { for (const p of parts) { setGlow(p, false); applyPartLook(p, 'blueprint'); } },
     ];
     const culled: THREE.Object3D[] = [];
+    // From the building the home is not drawn yet (fade 1): it is drawn for the compile too.
+    const worldWas = world.visible;
+    world.visible = true;
     scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     const scissor = renderer.getScissorTest();
     const box = renderer.getScissor(new THREE.Vector4());
@@ -2467,6 +2537,7 @@ export async function createHouse(
     }
     for (const [g, was] of glowsWere) g.visible = was;
     ground.visible = groundWas;
+    world.visible = worldWas;
     for (const p of walls) { setGlow(p, false); setWallSpan(p, null); }
     for (const p of parts) setGlow(p, false);
     if (tourRun) tourRun.lampsShown = lampsWere;
@@ -2523,12 +2594,13 @@ export async function createHouse(
   function tourEnd() {
     const r = tourRun;
     if (!r) return;
+    if (r.outside) landOutside(r);
     finishFades(r);
     tourRun = null;
     for (const p of model.tourParts()) { setGlow(p, false); applyPartLook(p, 'real'); }
     setGlowStrength(0);
     setBlueprintStrength(1, 1);
-    applyTourFill(false);
+    if (r.fill) applyTourFill(false);
     setRing(0);
     model.furnitureRoot.scale.y = 1;
     for (const obj of model.furnitureRoot.children) if ((obj.userData as { kind?: string }).kind === 'furniture') obj.scale.y = 1;
@@ -2669,6 +2741,16 @@ export async function createHouse(
     },
     goInside: (roomId) => goInside(roomId),
     showBuilding,
+    settleOutside(ms = SETTLE_MS) {
+      if (view !== 'building' || !building || tourRun || walkState || editMode || reducedMotion() || !framed) return 0;
+      // From a little further out and turned, as a presentation's first shot settles (docs/BUILDING.md "Opening Home").
+      const end = buildingCamera();
+      const s = new THREE.Spherical().setFromVector3(end.pos.clone().sub(end.target));
+      const from = new THREE.Spherical(s.radius * SETTLE_FROM.radius, Math.max(0.2, s.phi - SETTLE_FROM.phi), s.theta + SETTLE_FROM.theta);
+      jumpTo({ pos: new THREE.Vector3().setFromSpherical(from).add(end.target), target: end.target.clone() });
+      flyTo(end, ms, { via: null });
+      return ms;
+    },
     get view() { return view; },
     walk, leaveWalk,
     look: (dx, dy) => look(dx, dy),

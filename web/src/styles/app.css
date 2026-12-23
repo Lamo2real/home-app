@@ -182,13 +182,18 @@ p { margin: 0; text-wrap: pretty; }
 
 /* ---------- stage (3D) ---------- */
 
-.stage { position: absolute; inset: 0; overflow: hidden; transition: background 1.2s var(--ease-out); }
-/* The sky behind the home: navy at the bottom, a hint of the time of day at the top (docs/TOUR.md "Home"). */
-.stage[data-tod='sunrise'] { background: radial-gradient(120% 90% at 70% 0%, #4a3a4a 0%, #121a2c 55%, #05080f 100%); }
-.stage[data-tod='afternoon'] { background: radial-gradient(120% 90% at 60% 0%, #3c4e68 0%, #111a2b 55%, #05080f 100%); }
-.stage[data-tod='sunset'] { background: radial-gradient(120% 90% at 20% 0%, #4b3044 0%, #111527 55%, #05080f 100%); }
-.stage[data-tod='blue_hour'] { background: radial-gradient(120% 90% at 50% 0%, #24365e 0%, #0d1426 55%, #05080f 100%); }
-.stage[data-tod='night'] { background: radial-gradient(120% 90% at 50% 0%, #16213c 0%, #0a0f1c 55%, #05080f 100%); }
+.stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+/* The sky behind the home: navy at the bottom, a hint of the time of day at the top (docs/TOUR.md "Home"). It sits on
+   a layer of its own, so it can fade: while the opening, a room on Home or the tour plays, the canvas is opaque navy
+   (--bg) and the sky is off; when they end it comes back over 600 ms, so the end of a move never snaps the backdrop. */
+.stage::before { content: ''; position: absolute; inset: 0; background: inherit; opacity: 1; transition: opacity 600ms var(--ease-out); pointer-events: none; }
+.stage[data-tod]::before { background: var(--sky); }
+.stage[data-cinema]::before { opacity: 0; transition-duration: 0ms; }
+.stage[data-tod='sunrise'] { --sky: radial-gradient(120% 90% at 70% 0%, #4a3a4a 0%, #121a2c 55%, #05080f 100%); }
+.stage[data-tod='afternoon'] { --sky: radial-gradient(120% 90% at 60% 0%, #3c4e68 0%, #111a2b 55%, #05080f 100%); }
+.stage[data-tod='sunset'] { --sky: radial-gradient(120% 90% at 20% 0%, #4b3044 0%, #111527 55%, #05080f 100%); }
+.stage[data-tod='blue_hour'] { --sky: radial-gradient(120% 90% at 50% 0%, #24365e 0%, #0d1426 55%, #05080f 100%); }
+.stage[data-tod='night'] { --sky: radial-gradient(120% 90% at 50% 0%, #16213c 0%, #0a0f1c 55%, #05080f 100%); }
 .canvas-host { position: absolute; inset: 0; }
 .stage-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--text-2); }
 
@@ -2558,6 +2563,34 @@ input, textarea { caret-color: var(--accent); }
 .tour-mark-fill[data-run] { animation-play-state: running; }
 @keyframes tour-mark { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .tour-buttons { display: flex; gap: 8px; }
+
+/* ----- Home's opening and a room on Home (docs/BUILDING.md "Opening Home", docs/TOUR.md "Rooms on Home") ----- */
+/* The opening: the view takes taps and clicks (each one skips), and a quiet line says so. */
+.home-intro { position: absolute; inset: 0; z-index: 15; touch-action: none; user-select: none; -webkit-user-select: none; }
+.home-intro > .tour-flight { position: absolute; }
+.home-intro-skip {
+  position: absolute; left: 0; right: 0; bottom: calc(24px + var(--safe-b)); margin: 0; text-align: center; color: var(--text-3);
+  pointer-events: none; animation: fade 600ms var(--ease-out) 800ms both;
+}
+/* A room on Home sits in the 3D view, beside the sidebar and above the tab bar: the tour's own layout in that box. */
+.stage[data-show] .overlay { z-index: 16; pointer-events: none; }
+.room-show-walk { height: var(--tap); }
+.room-show-controls .tour-buttons { align-items: center; max-width: calc(100% - 24px); }
+.room-lamps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.room-lamps::-webkit-scrollbar { display: none; }
+.room-lamp {
+  display: grid; grid-template-columns: 10px auto auto; align-items: center; gap: 8px; height: var(--tap); padding: 0 14px;
+  border-radius: 24px; border: 1px solid var(--line-strong); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  color: var(--text-2); white-space: nowrap; transition: border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+}
+.room-lamp:hover:not(:disabled) { border-color: var(--accent); }
+.room-lamp[aria-pressed='true'] { color: var(--text); border-color: color-mix(in srgb, var(--lamp) 55%, transparent); }
+.room-lamp:disabled { opacity: 0.45; }
+.room-lamp-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--light); box-shadow: 0 0 0 1px var(--line-strong); }
+.room-lamp-name { font-size: 13px; font-weight: 600; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.room-lamp-state { font-size: 12px; color: var(--text-3); }
+.room-lamp[data-state='pending'] .room-lamp-state { color: var(--text-2); }
+.tour:not([data-wide]).room-show .room-lamp-name { max-width: 10ch; }
 
 /* ----- the plan's dimension lines and room labels ----- */
 .tour-plan-marks { inset: 0; pointer-events: none; animation: fade 300ms var(--ease-out) both; }

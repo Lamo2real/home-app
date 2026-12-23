@@ -9,7 +9,9 @@ export type TourShot =
   | { kind: 'plan' }
   | { kind: 'rise' }
   | { kind: 'room'; roomId: string }
-  | { kind: 'whole' };
+  | { kind: 'whole' }
+  /** Home's own view (docs/BUILDING.md "Opening Home"): every room real, framed as Home frames it, no ring. */
+  | { kind: 'home' };
 
 export type TourPhase = 'moving' | 'filling' | 'still';
 
@@ -23,6 +25,14 @@ export type TourEvent = { shot: TourShot; phase: TourPhase; progress: number };
  */
 export type TourInsets = { top: number; right: number; bottom: number; left: number; planLeft?: number };
 
+/**
+ * How the tour starts (docs/BUILDING.md "Opening Home"). `from: 'building'`: the first shot (the plan) flies in from
+ * the building view, the building fading on the fly-in's own clock, so the glowing blueprint home is what is left.
+ * `fill: false`: the sky's own light stays (Home's real look), no tour fill light. `endAt: 'home'`: end() lands on
+ * Home's own view, not where the camera was when the tour started.
+ */
+export type TourStartOptions = { from?: 'building'; fill?: boolean; endAt?: 'home' };
+
 /** Times, ms (docs/TOUR.md "Motion" and "Controls"). */
 export const TOUR_MS = {
   /** Into the plan: walls lower and the camera turns to straight above. */
@@ -33,6 +43,8 @@ export const TOUR_MS = {
   room: 2000,
   /** Fly out to the whole home. */
   whole: 2400,
+  /** Back to Home's own view (the opening's last beat, and Back from a room on Home). */
+  home: 1800,
   /** A room (or, on the whole-home shot, the rest of the home) fills in as the camera lands (from FILL_AT of the move). */
   fill: 800,
   /** A room that was real goes back to blueprint at the start of the next flight. */
@@ -46,7 +58,7 @@ export const PLAN_WALL = 0.02;
 export const moveMs = (kind: TourShot['kind']): number => TOUR_MS[kind];
 
 /** Whether a shot ends with parts filling in (a room; the rest of the home on the whole-home shot). */
-export const shotFills = (kind: TourShot['kind']): boolean => kind === 'room' || kind === 'whole';
+export const shotFills = (kind: TourShot['kind']): boolean => kind === 'room' || kind === 'whole' || kind === 'home';
 
 export type ShotTime = {
   phase: TourPhase;

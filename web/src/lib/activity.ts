@@ -32,9 +32,20 @@ export function setWalkActive(on: boolean): void {
   tell();
 }
 
-/** Walking inside a room: a card over the view would block the room and the keys. */
+/**
+ * Home's opening plays (docs/BUILDING.md "Opening Home"): like walking, nothing pops up over it. ui/HomeShow.tsx
+ * reports it here.
+ */
+let opening = false;
+export function setOpeningActive(on: boolean): void {
+  if (opening === on) return;
+  opening = on;
+  tell();
+}
+
+/** Walking inside a room, or Home's opening playing: a card over the view would block the room and the keys. */
 export function walkingNow(): boolean {
-  return walking;
+  return walking || opening;
 }
 
 /** Re-renders while walking starts and stops. */

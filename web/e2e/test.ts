@@ -34,10 +34,15 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
   /**
    * Lumen opens on the whole building when the home has one (docs/BUILDING.md), and the demo home does. Specs open
    * inside the home, as they always have; a spec that sets `lumen.startView` itself (building.spec.ts) keeps it.
+   * Home's opening (docs/BUILDING.md "Opening Home") is off too, unless a spec sets `lumen.intro` itself
+   * (home-show.spec.ts sets 'on').
    */
   startInside: [
     async ({ context }, use) => {
-      await context.addInitScript(() => { if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home'); });
+      await context.addInitScript(() => {
+        if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home');
+        if (!localStorage.getItem('lumen.intro')) localStorage.setItem('lumen.intro', 'off');
+      });
       await use();
     },
     { auto: true },
