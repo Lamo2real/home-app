@@ -27,7 +27,7 @@ const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: 
   ashlar: { tile: [3.2, 3.2], rough: 0.82, relief: 1, stain: 0.7 },
   rustic: { tile: [2.6, 2.6], rough: 0.93, relief: 1, stain: 0.5 },
   granite: { tile: [1.1, 1.1], rough: 0.5, relief: 0.5, stain: 0.3, grain: 0.45 },
-  tiles: { tile: [1.9, 2.8], rough: 0.72, relief: 1, stain: 0.7 },
+  tiles: { tile: [1.3, 1.92], rough: 0.72, relief: 1, stain: 0.7 },
   seam: { tile: [2.4, 2.4], rough: 0.46, relief: 1, stain: 0.6 },
   felt: { tile: [2.2, 2.2], rough: 0.92, relief: 0.8, stain: 0.8 },
 };

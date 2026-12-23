@@ -227,7 +227,9 @@ repository: the app gets it at run time (`house.setHouse`, CONTRACT v1.22). Only
 `auto.ts` makes a believable house from what the map knows: outline, courtyards, floors and kind of roof. A number made
 from the outline picks the rest, so a house looks the same every time and its neighbours look different: old plaster with
 stone round the windows, brick, or a newer rendered block; shops on the ground floor of some; a small house with a tiled
-roof; a tower with big plain windows. The front door is on the street wall the first view looks at. A big block (700 windows
+roof; a tower with big plain windows. An old street front of four floors or more is dressed by the same number: bay windows
+one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
+newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
 or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable
 house of that size, not your house.
 
@@ -312,8 +314,7 @@ is never laid on the roof.
 - `web/src/lib/building.ts`: pure rules. The Overpass query and its answer, metres around a point, outline to plan,
   turning and moving, the camera's start view, `cleanBuilding`. Tested in `web/test/building.test.ts`.
 - `web/src/lib/house-spec.ts`: the HouseSpec, its checks, where the house stands. Tested in `web/test/house-spec.test.ts`.
-- `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. (Its rules
-  for the first, plain look of the building, such as `windowTable` and `roofShade`, are not used by it any more.) Tested in
+- `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. Tested in
   `web/test/facade.test.ts`.
 - `web/src/lib/aerial.ts`: which photo tiles cover an area and where they lie; loads them into one picture; how
   sharp Esri's photo is there and which zoom to ask for; the two layers and their soft edge.

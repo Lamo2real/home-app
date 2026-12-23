@@ -133,6 +133,25 @@ describe('a house from its spec', () => {
     for (const s of all(m)) for (const t of triangles(s)) if (t.area > 1e-5) expect(t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2]).toBeGreaterThan(0.5);
   });
 
+  it('dresses a house without a spec as such houses are: all of it within the spec\'s own rules, whatever the outline', () => {
+    const seen = { bays: 0, balconies: 0, gables: 0, dormers: 0, quoins: 0 };
+    for (let k = 0; k < 240; k++) {
+      const a = 8 + ((k * 7.3) % 60), d = 7 + ((k * 3.7) % 24), flat = k % 2 === 0;
+      const footprint: [number, number][] = k % 3 ? [[0, 0], [a, 0], [a, d], [0, d]] : [[0, 0], [a, 0], [a, d], [a / 2, d], [a / 2, d + 9], [0, d + 9]];
+      const s = autoHouse({ ...DEMO_BUILDING, footprint, holes: undefined, levels: 1 + (k % 11), floor: 0, levelHeight: 2.6 + (k % 7) * 0.15, roof: flat ? 'flat' : 'pitched' }), b = s.bodies[0]!;
+      expect(cleanHouse(structuredClone(s)), `${a} x ${d}`).toEqual({ spec: s, error: null });
+      if (b.fronts.some((f) => f.bays?.length)) seen.bays++;
+      if (b.fronts.some((f) => f.balconies?.length)) seen.balconies++;
+      if (b.roof.gable) seen.gables++;
+      if (b.roof.dormers?.length) seen.dormers++;
+      if (b.quoins?.length) seen.quoins++;
+      if (flat) expect(b.roof.gable ?? b.roof.dormers).toBeUndefined();
+      expect(autoHouse({ ...DEMO_BUILDING, footprint, holes: undefined, levels: 1 + (k % 11), floor: 0, levelHeight: 2.6 + (k % 7) * 0.15, roof: flat ? 'flat' : 'pitched' })).toEqual(s);
+    }
+    // Some have each of these, never all of them.
+    for (const [what, n] of Object.entries(seen)) { expect(n, what).toBeGreaterThan(15); expect(n, what).toBeLessThan(225); }
+  });
+
   it('stands wherever the frame puts it: turned, moved, and the same size', () => {
     const s = plain(), m = buildHouse(s, housePlace({ frame: { on: 'map', at: [40, 20], turn: 30 } }, 0, [0, 0])), xs = m.solid.home.pos.filter((_, i) => i % 3 === 0), zs = m.solid.home.pos.filter((_, i) => i % 3 === 2);
     expect(Math.hypot(xs[0]! - 40, zs[0]! + 20)).toBeLessThan(0.01);
