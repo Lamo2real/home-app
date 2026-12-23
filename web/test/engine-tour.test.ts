@@ -858,16 +858,18 @@ describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1
     h.dispose();
   });
 
-  it('the building view: the home grid fades out, the building has its navy plate and its own grid', async () => {
+  it('the building view: the home grid fades out, and the building stands on plain lit ground, not on a grid', async () => {
     const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'building');
     expect(grid().visible).toBe(false);
     const b = scene().getObjectByName('building')!;
     const plate = b.getObjectByName('ground') as THREE.Mesh;
-    const mat = plate.material as THREE.MeshBasicMaterial;
-    expect(mat.isMeshBasicMaterial).toBe(true);
+    const mat = plate.material as THREE.MeshStandardMaterial;
+    expect(mat.isMeshStandardMaterial).toBe(true);
+    expect(plate.receiveShadow).toBe(true);
     expect(mat.depthWrite).toBe(false);
     expect(plate.renderOrder).toBeLessThan(0);
-    expect(b.getObjectByName('building-grid')).toBeTruthy();
+    // The blueprint look is the tour's alone (docs/TOUR.md).
+    expect(b.getObjectByName('building-grid')).toBeUndefined();
     h.dispose();
   });
 });

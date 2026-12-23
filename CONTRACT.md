@@ -1008,3 +1008,24 @@ Rules (what v1.21 says stays, with these changes):
 - The app switches the lamp on `select`, as before; the figure's hand follows by itself.
 - `walkFigure` (tests) also says what is `open`, how much of the line is there (`outline`, 0..1), and whether the figure is the `person`.
 - Still 0 frames when nothing moves.
+
+## v1.24 (2026-12-23) — a real house
+
+Spec: `docs/BUILDING.md` ("How it is drawn"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged). The building round the home can wear a HouseSpec: a file that says what the
+house looks like (`web/src/lib/house-spec.ts`, version 1). Engine (§6), added:
+
+```ts
+createHouse(el, { /* …as before… */ house?: HouseSpec | null });  // what the building looks like (default null)
+house.setHouse(spec: HouseSpec | null): void;                     // at any time; the building is drawn afresh
+```
+
+Rules:
+
+- Without a spec (null), the house is worked out from `HomeLayout.building`. A spec without a building shows nothing: the
+  building in the layout says whether there is one, and where.
+- The caller checks a spec that came from outside first (`cleanHouse`); the engine builds what it is given. A spec that is
+  not the picked building (30 % bigger or smaller, or 40 m away) is left out, and the house is worked out from the outline.
+- A real home's spec is private: it is fetched at run time and never committed.
+- The pictures of the materials are fetched once the 3D view is there and go into the graphics card one a frame: they
+  never hold the first view or a flight up. Still 0 frames when nothing moves.

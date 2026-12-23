@@ -1,6 +1,7 @@
 import { Building2, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
+import { demoHouse } from '../engine/house/demo-house';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
@@ -123,7 +124,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: store.get().mode === 'demo' ? demoHouse(store.get().layout.building) : null })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;
@@ -191,6 +192,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, []);
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
+  // The demo's house is made up (docs/BUILDING.md "The demo house"), as long as its own building stands.
+  useEffect(() => { houseRef.current?.setHouse(mode === 'demo' ? demoHouse(layout.building) : null); }, [mode, layout.building, ready]);
   useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
   // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
   const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);

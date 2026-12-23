@@ -13,9 +13,11 @@ import { outsideBy } from '../src/lib/facade';
 import { FLIGHT_MS } from '../src/lib/flight';
 import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 
-type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
+/** Whether the graphics card has finished the shaders it was asked for. */
+let built = true;
 
 vi.mock('three', async (importOriginal) => {
   const real = await importOriginal<typeof import('three')>();
@@ -31,7 +33,8 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     setSize() {}
     dispose() {}
-    compile() { return new Set<THREE.Material>(); }
+    compile() { return new Set<THREE.Material>(built ? [] : [new real.MeshBasicMaterial()]); }
+    properties = { has: () => true, get: () => ({ currentProgram: { isReady: () => built } }) };
     private scissorTest = false;
     getScissorTest() { return this.scissorTest; }
     setScissorTest(on: boolean) { this.scissorTest = on; }
@@ -40,7 +43,7 @@ vi.mock('three', async (importOriginal) => {
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
-      renders.push({ scene, camera });
+      renders.push({ scene, camera, shadow: this.shadowMap.needsUpdate });
       this.shadowMap.needsUpdate = false;
     }
   }
@@ -78,6 +81,7 @@ beforeEach(() => {
   compiles.length = 0;
   rafQueue = [];
   reduce = false;
+  built = true;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
   vi.stubGlobal('cancelAnimationFrame', () => { rafQueue = []; });
@@ -114,15 +118,17 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     const h = await house(layout, 'building');
     expect(h.view).toBe('building');
     await wait(20);
-    // One corner draw with the home shown (the prewarm), then the building again at once.
-    expect(compiles.length).toBe(1);
+    // Two corner draws with the home shown (the prewarm: the house solid, then see-through), then the building again at once.
+    expect(compiles.length).toBe(2);
     const prewarm = compiles[0] as THREE.Scene;
     expect(prewarm.getObjectByName('building')).toBeTruthy();
+    // The corner showed the opened house, and so did its shadow: the whole house's is drawn again with it.
+    expect(renders.at(-1)!.shadow).toBe(true);
     const frames = h.frames;
     h.setTimeOfDay('afternoon');
     settle();
     await wait(400);
-    expect(compiles.length).toBe(2);
+    expect(compiles.length).toBe(4);
     settle();
     expect(h.frames - frames).toBeLessThan(4);
     h.dispose();
@@ -176,6 +182,74 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
+  it('opened inside the home, the camera leaves at once and the house comes in when it can be drawn: no frame waits for it', async () => {
+    const h = await house(layout, 'home');
+    const start = camera().position.clone(), outside = renders.at(-1)!.scene.getObjectByName('building')!;
+    expect(outside.visible).toBe(false);
+    built = false;
+    h.showBuilding();
+    for (let i = 0; i < 40; i++) frame();
+    expect(camera().position.distanceTo(start)).toBeGreaterThan(3);
+    expect(outside.visible).toBe(false);
+    built = true;
+    await wait(40);
+    frame();
+    expect(outside.visible).toBe(true);
+    expect(renders.at(-1)!.shadow).toBe(true);
+    settle();
+    expect(h.view).toBe('building');
+    // From then on it is there from the first frame, both ways.
+    h.goInside();
+    frame();
+    expect(outside.visible).toBe(true);
+    settle();
+    expect(outside.visible).toBe(false);
+    h.showBuilding();
+    for (let i = 0; i < 4; i++) frame();
+    expect(outside.visible).toBe(true);
+    h.dispose();
+  });
+
+  it('the light changed while you were inside: the next flight out waits for the house in that light; in a flight it stays', async () => {
+    const h = await house(layout, 'building');
+    const outside = renders.at(-1)!.scene.getObjectByName('building')!;
+    h.goInside();
+    for (let i = 0; i < 5; i++) frame();
+    h.setTimeOfDay('sunset');
+    frame();
+    expect(outside.visible).toBe(true);
+    settle();
+    h.setTimeOfDay('afternoon');
+    settle();
+    built = false;
+    h.showBuilding();
+    for (let i = 0; i < 10; i++) frame();
+    expect(outside.visible).toBe(false);
+    built = true;
+    await wait(40);
+    frame();
+    expect(outside.visible).toBe(true);
+    h.dispose();
+  });
+
+  it('a slow graphics card: landed outside, your home stays in view until the house is there', async () => {
+    const h = await house(layout, 'home');
+    const scene = renders.at(-1)!.scene, outside = scene.getObjectByName('building')!;
+    const homes = () => scene.children.filter((o) => o !== outside && o.visible && !(o as THREE.Light).isLight).length;
+    const inside = homes();
+    built = false;
+    h.showBuilding();
+    settle();
+    expect(outside.visible).toBe(false);
+    expect(homes()).toBeGreaterThanOrEqual(inside - 1); // the grid has gone, the home has not
+    built = true;
+    await wait(40);
+    settle();
+    expect(outside.visible).toBe(true);
+    expect(homes()).toBeLessThan(inside - 1);
+    h.dispose();
+  });
+
   it('frames a building afresh when another one is chosen while the building view shows', async () => {
     const h = await house(layout, 'building');
     const before = camera().position.clone();
@@ -185,6 +259,33 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     expect(h.view).toBe('building');
     const after = camera().position;
     expect(after.distanceTo(before)).toBeGreaterThan(20);
+    h.dispose();
+  });
+
+  it('is not built anew for every step of a drag on the Plan, only once when Home shows again', async () => {
+    const h = await house(layout, 'building');
+    const standing = () => (renders.at(-1)!.scene as THREE.Scene).getObjectByName('building')!;
+    const before = standing(), scene = renders.at(-1)!.scene;
+    h.setActive(false);
+    let l = layout;
+    for (let i = 1; i <= 5; i++) {
+      l = { ...l, rooms: l.rooms.map((r, k) => (k ? r : { ...r, polygon: r.polygon.map(([x, z]) => [x, z + 0.01] as [number, number]) })) };
+      h.setLayout(l);
+      expect(scene.getObjectByName('building')).toBe(before);
+    }
+    h.setActive(true);
+    settle();
+    const after = standing();
+    expect(after).not.toBe(before);
+    // Nothing changed since: it stays.
+    h.setActive(false);
+    h.setActive(true);
+    settle();
+    expect(standing()).toBe(after);
+    // A building taken away goes at once.
+    h.setActive(false);
+    h.setLayout({ ...l, building: undefined });
+    expect(scene.getObjectByName('building')).toBeUndefined();
     h.dispose();
   });
 
