@@ -63,6 +63,13 @@ describe('reading a street', () => {
     expect(read({ houses: [{ outline: Array.from({ length: 500 }, (_, i): P2 => [Math.cos(i / 80) * 20, Math.sin(i / 80) * 20]), eaves: 9 }] }).spec.houses[0]!.outline.length).toBeLessThanOrEqual(STREET_MAX.points);
   });
 
+  it('stands a tower whose ground is not known on the street’s own ground, and still leaves out one without a top', () => {
+    const hill = [{ x: -100, y: -100, cell: 100, cols: 3, rows: 3, cm: Array(9).fill(500) }], tower = { ring: box(300, 300), base: null, top: 90 };
+    const { spec, lost } = read({ ground: hill, far: [tower, { ...tower, top: null }, { ...tower, base: 'low' }, { ...tower, base: undefined }] });
+    expect(spec.far).toEqual([{ ring: box(300, 300), base: 5, top: 90 }]); expect(lost).toBe(3);
+    expect(read({ far: [tower] }).spec.far[0]!.base).toBe(0);
+  });
+
   it('opens photos from this site, this device and safe links only', () => {
     const at = { west: 0, east: 50, south: 0, north: 50 }, urls = ['/ground.jpg', 'blob:https://x/1', 'data:image/png;base64,AA', 'https://example.org/a.jpg', 'http://example.org/a.jpg', '//example.org/a.jpg', 'javascript:alert(1)', 'data:text/html,x', 'ground.jpg'];
     expect(read({ photos: urls.slice(0, 4).map((url) => ({ url, ...at })) }).spec.photos.map((p) => p.url)).toEqual(urls.slice(0, 4));
@@ -148,8 +155,12 @@ describe('the sample street', () => {
     expect(fitStreet(spec, DEMO_BUILDING.footprint.map((p) => planToEnu([p[0], p[1]], DEMO_SITE.northDeg, DEMO_BUILDING.origin)))).toEqual([0, 0]);
   });
   it('thanks nobody and shows no photo: all of it is made up', () => { expect(spec.credits).toEqual([]); expect(spec.photos).toEqual([]); });
-  it('leaves the home’s own place free', () => {
+  it('leaves the home’s own place free, all but the yard inside it', () => {
     const own = spec.home!.outline, x = own.map((p) => p[0]), y = own.map((p) => p[1]), inside = (p: P2) => p[0] > Math.min(...x) + 0.1 && p[0] < Math.max(...x) - 0.1 && p[1] > Math.min(...y) + 0.1 && p[1] < Math.max(...y) - 0.1;
-    for (const o of [...spec.trees, ...spec.cars, ...spec.lamps, ...spec.things]) expect(inside(o.at), JSON.stringify(o)).toBe(false);
+    // In the yard everything keeps clear of the walls round it.
+    const yard = spec.home!.holes[0]!, yx = yard.map((p) => p[0]), yy = yard.map((p) => p[1]), inYard = (p: P2) => p[0] > Math.min(...yx) + 0.3 && p[0] < Math.max(...yx) - 0.3 && p[1] > Math.min(...yy) + 0.3 && p[1] < Math.max(...yy) - 0.3;
+    for (const o of [...spec.trees, ...spec.cars, ...spec.lamps, ...spec.things]) expect(inside(o.at) && !inYard(o.at), JSON.stringify(o)).toBe(false);
+    expect(spec.trees.filter((t) => inYard(t.at)).length).toBeGreaterThan(5); expect(spec.things.filter((t) => inYard(t.at)).map((t) => t.kind)).toEqual(expect.arrayContaining(['table', 'bench', 'bike', 'bin'])); expect(spec.lamps.filter((l) => inYard(l.at))).toHaveLength(1);
+    expect(spec.cars.some((c) => inYard(c.at))).toBe(false);
   });
 });

@@ -86,12 +86,16 @@ export function demoStreet(): StreetSpec {
     if (mx > 110 && mx < 180 && my > 115 && my < 180) { areas.push({ ring: [[w, s], [e, s], [e, n], [w, n]].map((p) => bend(p as P2)), kind: 'grass' }); for (let k = 0; k < 26; k++) tree([between(chance(seed, k, 1), w + 4, e - 4), between(chance(seed, k, 2), s + 4, n - 4)], chance(seed, k, 3) < 0.65 ? 'lime' : 'pine', chance(seed, k, 4)); continue; }
     const { yard } = block(w, s, e, n, seed, houses, shop);
     if (yard) {
-      areas.push({ ring: yard, kind: pick(chance(seed, 9), ['gravel', 'setts', 'grass', 'asphalt', 'gravel'] as const) });
+      // Setts along the walls, so people walk dry from door to door, and something softer in the middle.
+      const inside = pick(chance(seed, 9), ['gravel', 'grass', 'grass', 'asphalt', 'grass'] as const), hx = (e - w) / 2 - 14.4, hy = (n - s) / 2 - 14.4;
+      areas.push({ ring: yard, kind: 'setts' });
+      if (hx > 3 && hy > 3) areas.push({ ring: rounded(mx, my, hx, hy, 2.2).map(bend), kind: inside });
       const c: P2 = [mx, my];
       for (let k = 0; k < 2 + Math.floor(chance(seed, 10) * 3); k++) { const p: P2 = [c[0] + (chance(seed, k, 11) - 0.5) * (e - w - 40), c[1] + (chance(seed, k, 12) - 0.5) * (n - s - 40)]; if (Math.abs(p[0] - mx) < (e - w) / 2 - 16 && Math.abs(p[1] - my) < (n - s) / 2 - 16) { tree(p, chance(seed, k, 13) < 0.5 ? 'cherry' : 'lime', chance(seed, k, 14)); things.push({ at: bend([p[0] + 3.4, p[1] + 1]), angle: 90 * Math.floor(chance(seed, k, 15) * 4), kind: chance(seed, k, 16) < 0.5 ? 'bench' : 'hedge' }); } }
       furnish(mx, my, (e - w) / 2 - 13, (n - s) / 2 - 13, seed, areas, trees, things, lamps);
     }
   }
+  for (const hole of home.holes) ownYard(hole, areas, trees, things, lamps);
   // ---------- along the streets: cars, lamps, trees, small things
   const COLORS = ['#e6e7e8', '#e6e7e8', '#8d9297', '#8d9297', '#5b6066', '#17191c', '#17191c', '#1d2a3f', '#2b3a4c', '#b9bdc0', '#6e1f1c', '#3c4a40'] as const, KINDS: readonly CarKind[] = ['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'];
   const all = [...NORTH, ...EAST];
@@ -159,7 +163,36 @@ function furnish(mx: number, my: number, hw: number, hd: number, seed: number, a
   for (let k = 0; k < 2 + Math.floor(c(4) * 4); k++) put(mx - hw + 1.2, my - hd * 0.3 + k * 0.62, k % 3 === 2 ? 'stand' : 'bike', 270);
   if (c(5) < 0.6) { put(mx - hw + 2.4, my - hd + 2.2, 'shelter', 0); put(mx - hw + 5.4, my - hd + 2.2, 'shelter', 0); }
   put(mx + hw - 1, my - hd + 1.2, 'bin', 0);
-  lamps.push({ at: bend([mx + hw * 0.35, my + hd - 5.6]), height: 3.6, kind: 'park', angle: 0 });
+  // Gravel under the tables, a path to them, and lamps where people come in.
+  const last = from + 1.4 + Math.floor(c(3) * 2.4) * 2.9 + 1.9;
+  areas.push({ ring: rounded((from + last) / 2 - 0.2, my + hd - 6.3, (last - from) / 2 + 0.5, 1.7, 0.9).map(bend), kind: 'gravel' }, { ring: [[from + 0.9, my - hd], [from + 2.3, my - hd], [from + 2.3, my + hd - 7.4], [from + 0.9, my + hd - 7.4]].map((p) => bend(p as P2)), kind: 'gravel' });
+  for (const p of [[mx + hw * 0.35, my + hd - 5.6], [from + 2.7, my - hd * 0.25], [mx + hw * 0.75, my - hd * 0.45]] as P2[]) lamps.push({ at: bend(p), height: 3.6, kind: 'park', angle: 0 });
+}
+
+/** A rectangle with round corners, by its middle and half its width and depth. */
+function rounded(x: number, y: number, hw: number, hd: number, r: number): P2[] {
+  const out: P2[] = [], k = Math.min(r, hw, hd);
+  for (const [a, b, from] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] as const) for (let i = 0; i <= 4; i++) { const v = ((from + i * 22.5) * Math.PI) / 180; out.push([x + a * (hw - k) + Math.cos(v) * k, y + b * (hd - k) + Math.sin(v) * k]); }
+  return out;
+}
+
+/**
+ * The yard inside the home's own block, which its back windows look down on: setts, a small lawn with a tree that
+ * blooms, beds under two walls, a table, bikes and a lamp. It fits itself to the yard's size.
+ */
+function ownYard(hole: P2[], areas: { ring: P2[]; kind: AreaKind }[], trees: StreetTree[], things: StreetThing[], lamps: StreetLamp[]): void {
+  const xs = hole.map((p) => p[0]), ys = hole.map((p) => p[1]), w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
+  if (e - w < 7 || n - s < 6) return;
+  const put = (x: number, y: number, kind: StreetThing['kind'], angle: number) => things.push({ at: [x, y], angle, kind }), box = (a: number, b: number, c: number, d: number): P2[] => [[a, b], [c, b], [c, d], [a, d]];
+  const lawn: P2 = [w + (e - w) * 0.36, s + (n - s) * 0.44], lw = (e - w) * 0.26, ld = (n - s) * 0.27;
+  areas.push({ ring: hole, kind: 'setts' }, { ring: rounded(lawn[0], lawn[1], lw + 0.25, ld + 0.25, 1.6), kind: 'slabs' }, { ring: rounded(lawn[0], lawn[1], lw, ld, 1.4), kind: 'grass' }, { ring: box(w + 0.5, n - 1.7, e - 2.6, n - 0.25), kind: 'bed' }, { ring: box(w + 0.25, s + 0.4, w + 1.1, n - 2.4), kind: 'bed' });
+  trees.push({ at: [lawn[0] - lw * 0.55, lawn[1] + ld * 0.45], kind: 'cherry', height: 4.7, crown: 1.9 });
+  for (let x = w + 1.2, k = 0; x < e - 3; x += 1.15, k++) trees.push({ at: [x, n - 0.85 - 0.25 * (k % 2)], kind: 'bush', height: between(chance(k, 811), 0.7, 1.7), crown: between(chance(k, 812), 0.5, 0.85) });
+  for (let y = s + 1.1, k = 0; y < n - 2.6; y += 1.2, k++) trees.push({ at: [w + 0.7, y], kind: 'bush', height: between(chance(k, 813), 0.6, 1.2), crown: between(chance(k, 814), 0.4, 0.6) });
+  put(e - 2.6, s + (n - s) * 0.5, 'table', 90); put(lawn[0] + lw * 0.4, lawn[1] - ld * 0.35, 'bench', 0);
+  for (let k = 0; k < 4; k++) put(e - 0.95, n - 0.9 - k * 0.62, k === 1 ? 'stand' : 'bike', 90);
+  put(e - 0.6, s + 0.7, 'bin', 270); put(e - 1.3, s + 0.6, 'bin', 0);
+  lamps.push({ at: [lawn[0] + lw + 0.7, lawn[1] + ld * 0.75], height: 3.4, kind: 'park', angle: 0 });
 }
 
 /** A small park with winding paths, old trees, benches, and a church with its tower at one end. */

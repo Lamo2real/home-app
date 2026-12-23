@@ -136,13 +136,22 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
   const UP = 'vStUp = cameraPosition.y - modelMatrix[3].y;';
   const ground = outside(new THREE.MeshStandardMaterial({ roughness: 0.95 }), light, {
     key: `ground-${quality}`, cars: true, off: 0.1, uniforms: own,
-    vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying float vStUp;',
-    vertex: `vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
+    vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying float vStUp; varying vec3 vStEye;',
+    vertex: `vStEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
     fragmentHead: /* glsl */ `
-varying float vLevel; varying vec3 vStE; varying vec3 vStO;
+varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
-vec3 stBump; float stSoak; float stShine; float stGrain;`,
+vec3 stBump; float stSoak; float stShine; float stGrain; float stPool; vec2 stRipple;
+// What still water shows from a direction: its far bank, trees and houses over that, then the sky. Where the way would end
+// decides how tall they are, so they stay in their places while the eye moves.
+vec3 stMirrored(vec2 from, vec3 d) {
+  vec2 way = normalize(d.xz + 1e-5), end = from + vec2(way.x, -way.y) * 26.0; float up = d.y / max(length(d.xz), 1e-3);
+  float crowns = 0.05 + 0.5 * pow(stNoise(end * 0.13), 1.6) * (0.6 + 0.8 * stNoise(end * 0.7 + 8.0)), gap = stNoise(end * 0.23 + 17.0);
+  vec3 sky = mix(stHaze, stZenith, pow(clamp(d.y, 0.0, 1.0), 0.6)), lit = stAcross + 0.12 * stHaze;
+  vec3 wood = lit * (0.3 + 0.35 * stNoise(end * 1.3 + up * 9.0)) * mix(mix(vec3(0.42, 0.55, 0.2), vec3(0.5, 0.42, 0.34), stBare), vec3(0.95, 0.85, 0.74), smoothstep(0.5, 0.62, gap)), bank = lit * 0.4 * mix(vec3(0.4, 0.5, 0.18), vec3(0.42, 0.4, 0.24), stBare);
+  return mix(mix(bank, wood, smoothstep(0.03, 0.07, up)), sky, smoothstep(crowns - 0.02, crowns + 0.04, up));
+}`,
     color: /* glsl */ `
   vec2 stG = vec2(vStP.x, -vStP.z), stF = (stG - stFine.xy) * stFine.z;
   float stKerb = texture2D(stRoad, stF).r;
@@ -195,10 +204,14 @@ vec3 stBump; float stSoak; float stShine; float stGrain;`,
     float crack = smoothstep(0.0, 0.07, abs(stNoise(stG * 0.45 + 3.0 * stN3) - 0.5)), moss = smoothstep(0.6, 0.8, stN1);
     stC = mix(stC, mix(vec3(0.27, 0.255, 0.24), vec3(0.15, 0.16, 0.1), moss * 0.6) * (0.55 + 0.45 * crack) * (0.7 + 0.45 * stN3 + 1.2 * stGrit), stO.b);
   }
-  if (stO.g > 0.01) { stC = mix(stC, vec3(0.022, 0.034, 0.032) * (0.8 + 0.4 * stN1), stO.g); 
-    // Small waves, stronger where a breath of wind runs over it: they break the mirror up, so it reads as water.
-    float breeze = 0.05 + 0.22 * smoothstep(0.35, 0.75, stN1);
-    stBump = normalize(mix(stBump, vec3((stNoise(stG * vec2(3.1, 7.7) + 2.0) - 0.5) * breeze, (stNoise(stG * vec2(2.3, 9.1) + 9.0) - 0.5) * breeze * 1.6, 1.0), stO.g)); }
+  stPool = stO.g; stRipple = vec2(0.0);
+  if (stO.g > 0.01) {
+    stC *= 1.0 - 0.5 * smoothstep(0.02, 0.4, stO.g); // the wet rim
+    stC = mix(stC, vec3(0.016, 0.026, 0.022) * (0.8 + 0.4 * stN1), stO.g);
+    // Small waves, stronger where a breath of wind runs over it; far off they are finer than a pixel and only blur.
+    float breeze = (0.03 + 0.09 * smoothstep(0.4, 0.75, stN1)) * (1.0 - smoothstep(0.4, 2.0, max(length(stDx), length(stDy))));
+    stRipple = (vec2(stNoise(stG * vec2(1.3, 2.3) + 2.0), stNoise(stG * vec2(2.1, 1.2) + 9.0)) - 0.5) * breeze + (vec2(stNoise(stG * 7.1 + 4.0), stNoise(stG * 7.7 + 1.0)) - 0.5) * breeze * 0.5;
+    stBump = normalize(mix(stBump, vec3(0.0, 0.0, 1.0), stO.g)); }
   // How high the eye is and how many metres of ground one pixel covers say whether the photo or the pictures speak.
   float stMetres = length(fwidth(stG)), stHigh = smoothstep(0.05, 0.2, stMetres);
   if (stPhotoAt.z + stWideAt.z > 0.0) stC = stFromAbove(stC, stG, stHigh);
@@ -216,13 +229,19 @@ vec3 stBump; float stSoak; float stShine; float stGrain;`,
     stC = mix(stC * 0.8, mix(vec3(0.8, 0.83, 0.88), vec3(0.56, 0.56, 0.55), stRoadHere ? 0.5 : 0.18 * stN3), lie);
     stBump = normalize(mix(stBump, vec3((stN3 - 0.5) * 0.35, (stN1 - 0.5) * 0.35, 1.0), lie));
   }
-  stShine = mix(stSoak * 1.6, 0.8 * (1.0 - 0.9 * stSnow), stO.g); stSoak = max(stSoak, stO.g * (1.0 - 0.9 * stSnow));
-  stGrain = max(stGrain, 0.6 * stO.g);
+  stPool *= 1.0 - 0.9 * stSnow; stShine = stSoak * 1.6 * (1.0 - stPool); stSoak = mix(stSoak, 0.4, stPool);
   diffuseColor.rgb = stC;`,
     normal: /* glsl */ `
   normal = normalize(normal * max(stBump.z, 0.2) + (vStE * stBump.x + vStO * stBump.y) * stGrain);`,
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
+    glow: /* glsl */ `
+  if (stPool > 0.01) {
+    vec3 stLook = normalize(vStEye), stFlatUp = normalize(vec3(stRipple.x, 1.0, -stRipple.y)), stBack = reflect(stLook, stFlatUp); stBack.y = max(stBack.y, 0.004);
+    float stRim = 0.03 + 0.97 * pow(1.0 - clamp(-stLook.y, 0.0, 1.0), 4.0);
+    totalEmissiveRadiance += stPool * stRim * stMirrored(vec2(vStP.x, -vStP.z), stBack);
+    diffuseColor.rgb *= 1.0 - stPool * stRim;
+  }`,
   });
   const nearMesh = new THREE.Mesh(mesh(near, 'level', 1), ground);
   nearMesh.name = 'street-ground';

@@ -107,6 +107,10 @@ describe('light without shadow passes', () => {
     const l = lampMap(spec, a, h, ground);
     expect(at(l.flat, 20, -20)).toBeGreaterThan(at(l.flat, 34, -20) * 2); expect(at(l.flat, -8, 12)).toBeLessThan(at(l.flat, 20, -20) * 0.02);
   });
+  it('gives each lamp a pool of its own: half way to the next one little is left', () => {
+    const l = lampMap(spec, a, h, ground);
+    expect(at(l.flat, 20, -20)).toBeGreaterThan(at(l.flat, 32, -20) * 6);
+  });
   it('knows where the road ends', () => {
     const m = roadMap(spec, a);
     expect(readMap(m, a, 0, -20)).toBeLessThan(0); expect(readMap(m, a, 0, -14)).toBeGreaterThan(0); expect(Math.abs(readMap(m, a, 0, -16))).toBeLessThan(0.6);
