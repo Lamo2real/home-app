@@ -139,7 +139,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       for (const x of [i.x0 + b / 2, i.x1 - b / 2]) k.box(M.trim, b, i.y1, deep, x, 0, 0, 0, white);
       k.box(M.trim, w - b * 2, b, deep, (i.x0 + i.x1) / 2, i.y1 - b, 0, 0, white);
       // Where two floors meet: an oak strip over the seam.
-      if (i.sill) k.box(M.trim, w - b * 2, 0.012, Math.min(deep, 0.14), (i.x0 + i.x1) / 2, 0, 0, 0.005, OAK);
+      if (i.sill) k.box(M.woodLight, w - b * 2, 0.01, Math.min(deep, 0.12), (i.x0 + i.x1) / 2, 0, 0, 0.005);
       return;
     }
     case 'leaf': {

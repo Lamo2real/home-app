@@ -1001,15 +1001,16 @@
    "kind": "sink",
    "roomId": "bath",
    "position": [
-    3.5,
+    3.52,
     0,
-    1.15
+    1.2
    ],
    "size": [
     0.6,
     0.85,
     0.45
-   ]
+   ],
+   "rotation": -90
   },
   {
    "id": "bath-toilet",

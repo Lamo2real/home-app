@@ -239,7 +239,7 @@ const FURNITURE: Record<string, Make> = {
     }
     // A cushion at one end, shoes on the slats below.
     dress.kit.box(M.fabricWarm, Math.min(0.44, w * 0.4), 0.06, d - 0.03, -w / 2 + Math.min(0.26, w * 0.24), h, 0, 0.025, undefined, 2);
-    if (h > 0.3 && w > 0.7) for (const [x, colour] of [[-0.3, '#2c2a2a'], [0.02, '#e2ddd3'], [0.32, '#6b4a36']] as const) for (const s of [-1, 1]) shoe(dress.kit, x * w + s * 0.052, h * 0.32 + 0.014, 0.0, colour);
+    if (h > 0.3 && w > 0.7) for (const [x, colour, sole] of [[-0.3, '#2f3337', '#e8e4da'], [0.02, '#dcd6ca', '#f2efe8'], [0.32, '#6b4630', '#2a211b']] as const) for (const s of [-1, 1]) shoe(dress.kit, x * w + s * 0.052, h * 0.32 + 0.014, 0, colour, sole);
   },
   bed: (k, w, h, d) => {
     k.box(M.woodLight, w + 0.06, 0.2, d + 0.02, 0, 0.1, 0, 0.012, undefined, 2);
@@ -330,12 +330,27 @@ function deskChair(k: Kit, w: number, h: number, d: number) {
   k.add(M.fabric, roundBox(w - 0.1, h - seat - 0.1, 0.05, 0.024, 3).rotateX(-0.08).translate(0, seat + 0.1 + (h - seat - 0.1) / 2, -d / 2 + 0.05));
 }
 
-function shoe(k: Kit, x: number, y: number, z: number, colour: string) {
-  const g = roundBox(0.085, 0.07, 0.26, 0.032, 2), p = g.getAttribute('position');
-  // Lower towards the toe.
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, p.getY(i) * (p.getZ(i) > 0 ? 0.35 + 0.65 * (1 - p.getZ(i) / 0.13) : 1.25));
+/** A low shoe, its toe at +z: a sole, a soft upper that falls towards the toe, and the dark opening for the foot. */
+function shoe(k: Kit, x: number, y: number, z: number, colour: string, under: string) {
+  const long = 18, round = 12, pos: number[] = [], col: number[] = [], index: number[] = [], [upper, sole, inside] = [colour, under, '#1d1a18'].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color];
+  const put = (px: number, py: number, pz: number, c: THREE.Color) => { pos.push(x + px, y + py, z + pz); col.push(c.r, c.g, c.b); };
+  for (let i = 0; i <= long; i++) {
+    const t = i / long, ball = THREE.MathUtils.smoothstep(t, 0.25, 0.7);
+    // Rounded at the heel and, longer, at the toe.
+    const end = Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - t / 0.13, (t - 0.74) / 0.26) ** 2)), w = (0.032 + 0.013 * ball) * end, h = (0.082 - 0.036 * ball) * (0.45 + 0.55 * end), pz = (t - 0.5) * 0.27;
+    put(-w * 1.06, 0, pz, sole); put(-w * 1.06, 0.02, pz, sole);
+    for (let j = 0; j <= round; j++) {
+      const a = Math.PI * (1 - j / round), cx = Math.cos(a), foot = t > 0.08 && t < 0.42 && Math.abs(cx) < 0.7;
+      put(Math.sign(cx) * Math.abs(cx) ** 0.75 * w, 0.02 + (h - 0.02) * Math.sin(a) ** 0.7 - (foot ? 0.022 : 0), pz, foot ? inside : upper);
+    }
+    put(w * 1.06, 0.02, pz, sole); put(w * 1.06, 0, pz, sole);
+  }
+  const n = round + 5;
+  for (let i = 0; i < long; i++) for (let j = 0; j < n - 1; j++) { const q = i * n + j; index.push(q, q + n + 1, q + 1, q, q + n, q + n + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(index);
   g.computeVertexNormals();
-  k.add(M.small, g.translate(x, y + 0.035, z), colour);
+  k.add(M.small, g);
 }
 
 function onTable(dress: Dress, w: number, h: number, d: number, rnd: () => number) {
