@@ -32,8 +32,6 @@ export type HouseMesh = {
   walls: [number, number, number][];
 };
 
-/** The material number of the cut itself (house/material.ts), how thick the outside walls show there, and where it lies until then. */
-export const CUT = 255;
 
 type Hole = { x0: number; x1: number; z0: number; z1: number };
 const EPS = 1e-4;

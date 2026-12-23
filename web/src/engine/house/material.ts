@@ -9,8 +9,8 @@
  *
  * Both take their light from whatever lights the scene (the sun, the sky's light map or the hemisphere light) and leave
  * out the home's own lamps, which are inside. Street lamps are added up in the shader: no real lights. Both are cut off
- * at `hsCut`: all above that height is pressed flat onto it, so the roof rides down as the lid of what is left (docs/
- * BUILDING.md "The fly-in"). With `hsOut`, for the view out of the home, the wall right before its rooms is not there, nor is any wall you are behind.
+ * at `hsCut`, the home's floor line, once the fly-in has opened the house; what lifts off has a material of its own that fades
+ * (docs/BUILDING.md "The fly-in"). With `hsOut`, for the view out of the home, the wall right before its rooms is not there, nor is any wall you are behind.
  */
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
@@ -72,8 +72,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */
     hsBehind: { value: new Uint32Array(8) },
     /** How much of the house shows, 0..1. */
-    hsFade: { value: 1 },
-    /** 1: the lid is an architect's plain cut (dark walls, pale floor) instead of the roof. */
+    hsFade: { value: 1 }, hsShadowFade: { value: 1 },
+    /** 1: the house is open: what lies pressed on the cut is plain and dark. */
     hsLid: { value: 0 },
     hsGround: { value: ground },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
@@ -153,8 +153,7 @@ uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
 void hsSurface() {
-  // The cut's own band of wall (house/build.ts CUT) has no material.
-  bool cut = vHsMat > 254.5; int i = cut ? 0 : int(vHsMat + 0.5);
+  int i = int(vHsMat + 0.5);
   vec4 A = hsMatA[i], B = hsMatB[i], C = hsMatC[i], D = hsMatD[i];
   int layer = int(max(A.w, 0.0) + 0.5);
   float on = A.w < -0.5 ? 0.0 : hsReady[layer];
@@ -181,10 +180,10 @@ void hsSurface() {
   hsOpen = vHsShade;
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
-  // Pressed flat onto the cut: the roof as it is, or, near the home, the bare floor (hsLid) inside the cut walls' band.
-  hsFlat = cut ? 1.0 : step(hsCut + 1e-3, vHsY) * hsLid;
+  // Pressed flat onto the cut: what little of the floors below stands over it.
+  hsFlat = step(hsCut + 1e-3, vHsY) * hsLid;
   float grit = 0.9 + 0.12 * hsNoise(vHsP.xz * 0.7) + 0.1 * (hsNoise(vHsP.xz * 9.0) - 0.5);
-  c = mix(c, (cut ? vec3(0.20, 0.172, 0.150) : vec3(0.36, 0.345, 0.32)) * grit, hsFlat);
+  c = mix(c, vec3(0.20, 0.172, 0.150) * grit, hsFlat);
   hsRough = mix(hsRough, 0.95, hsFlat); hsBump.xy *= 1.0 - hsFlat; hsOpen = mix(hsOpen, 1.0, hsFlat); hsMetal *= 1.0 - hsFlat;
   hsColour = c;
 }
@@ -412,7 +411,7 @@ if (vHsOver > 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.0671
 /** Below the home's ceiling the cut, and all that is pressed onto it, is open over the home's rooms: you see into them (engine/light keeps their map). Under their floor it is whole: no gap round the home. */
 const OPEN_CUT = `
 #ifdef LT_LIT
-if (hsCutOpen > 0.0 && hsCut > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
+if (hsCutOpen > 0.0 && hsCut > 0.0 && vHsY > hsCut - 0.1) {
   vec2 hsAt = (vHsP.xz - ltMapBox.xy) * ltMapBox.zw;
   if (all(greaterThan(hsAt, vec2(0.0))) && all(lessThan(hsAt, vec2(1.0))) && texelFetch(ltPlanMap, ivec2(hsAt * ${CELLS}.0), 0).r < 0.99
     && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsCutOpen) discard;
@@ -431,7 +430,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 && hsMat.x < 254.5 ? 1.0 : 0.0;\nif (hsMat.x > 254.5) { if (hsLid > 0.0 && hsCut < uv.y) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid); // the walls end at the cut, the bare floor just under their band\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
@@ -489,10 +488,10 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
 export function shadowMaterial(u: HouseUniforms, of: 'walls' | 'panes'): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
-    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut; s.uniforms.hsFade = u.hsFade;
+    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut; s.uniforms.hsFade = u.hsShadowFade;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float hsCut; uniform float hsTop; uniform float hsOut; attribute vec4 ${of === 'walls' ? 'hsMat' : 'hsInfo'};${of === 'walls' ? ' varying float vHsOver;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${of === 'walls' ? 'vHsOver = transformed.y > hsCut && abs(hsMat.z - 1.0) > 0.5 && hsMat.x < 254.5 ? 1.0 : 0.0;\n' : ''}if (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${of === 'walls' ? 'vHsOver = transformed.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\n' : ''}if (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 float hsToward = normalize((modelViewMatrix * vec4(normal, 0.0)).xyz).z;
 if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hsToward) / max(hsToward, 0.05), 5.0); gl_Position = projectionMatrix * mvPosition; }`);
@@ -527,13 +526,15 @@ const SECTION = /* glsl */ `
 {
   vec2 at = vHsP.xz; float px = max(fwidth(at.x), fwidth(at.y)), near = 1.0 - smoothstep(0.02, 0.09, px);
   diffuseColor.rgb *= 0.94 + 0.12 * hsNoise(at * 2.3);
-  if (vHsKind > 0.5 && vHsN.y > 0.5) {
+  if (vHsKind > 0.5 && vHsKind < 2.5 && vHsN.y > 0.5) {
     vec2 size = vHsKind > 1.5 ? vec2(0.4) : vec2(1.3, 0.13), c = at / size;
     c.x += vHsKind > 1.5 ? 0.0 : 0.37 * floor(c.y);
     vec2 f = (0.5 - abs(fract(c) - 0.5)) * size; float joint = 1.0 - smoothstep(0.003, 0.008 + px, min(f.x, f.y));
-    diffuseColor.rgb *= 1.0 + near * ((vHsKind > 1.5 ? 0.1 : 0.32) * (hsHash2(floor(c)) - 0.5) - 0.3 * joint);
+    diffuseColor.rgb *= 1.0 + near * ((vHsKind > 1.5 ? 0.08 : 0.26) * (hsHash2(floor(c)) - 0.5) - (vHsKind > 1.5 ? 0.16 : 0.26) * joint);
   }
 }`;
+/** At night a dark cut is soft dark, never a black hole. `hsGain` is in step with the eye. */
+const SOFT = '\nif (vHsKind > 2.5) reflectedLight.directDiffuse += vec3(1.0, 0.93, 0.86) * 0.011 * hsLit * hsGain;';
 
 /**
  * What lies on the ground round the house, the photo from above, plain worn paving or a yard (`kind`), lit by the same sun, sky
@@ -555,7 +556,7 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
       .replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'section' ? SECTION : yard ? YARD : kind === 'ground' ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);' + (kind === 'section' ? SOFT : ''));
   };
   m.customProgramCacheKey = () => m.name;
   return m;

@@ -13,8 +13,8 @@ export const SECTION_Y = -0.02;
 export const ROOM_DEEP = 0.5;
 const OUTER = 0.42, INNER = 0.14, SKIN = 0.32;
 /** The cut walls; plaster on their sides; floors: oak, dark oak, grey tile, pale carpet, smoked oak. */
-const TOP = '#4a413a', SIDE = '#a39a8c', FLOORS = [['#8d6f50', 1], ['#6f543c', 1], ['#807c74', 2], ['#8b8172', 0], ['#7c6248', 1]] as const;
-const CLOTH = ['#767c80', '#8a7a68', '#68705f', '#80685c', '#9a9184'] as const, WOOD = ['#5d4632', '#7d6248', '#8f8778'] as const;
+const TOP = '#453d37', SIDE = '#857d72', FLOORS = [['#6a5642', 1], ['#57453a', 1], ['#625f5a', 2], ['#6b645a', 0], ['#604e3e', 1], ['#645240', 1]] as const;
+const CLOTH = ['#6b665f', '#74685a', '#66644f', '#6e594f', '#7f776b'] as const, WOOD = ['#4b3a2c', '#66523f', '#767064'] as const;
 
 /** `mine`: the home's rooms on the plan; the section leaves them their own floor. */
 export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): THREE.BufferGeometry | null {
@@ -49,7 +49,7 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
       const inner = offsetRing(q, -OUTER);
       q.forEach((a, i) => {
         const j = (i + 1) % q.length, b = q[j]!, p = inner[i]!, r = inner[j]!, l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1;
-        quad([[a[0], SECTION_Y, a[1]], [b[0], SECTION_Y, b[1]], [r[0], SECTION_Y, r[1]], [p[0], SECTION_Y, p[1]]], [0, 1, 0], TOP);
+        quad([[a[0], SECTION_Y, a[1]], [b[0], SECTION_Y, b[1]], [r[0], SECTION_Y, r[1]], [p[0], SECTION_Y, p[1]]], [0, 1, 0], TOP, 3);
         const n: P2 = [(r[1] - p[1]) / l, -(r[0] - p[0]) / l], in_ = insideBy([(p[0] + r[0]) / 2 + n[0] * 0.05, (p[1] + r[1]) / 2 + n[1] * 0.05], outline, holes) > OUTER;
         side(p, r, in_ ? n : [-n[0], -n[1]], low, SECTION_Y, SIDE);
       });
@@ -77,7 +77,7 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
     /** A low block: `[s0, s1, t0, t1]` on the rows' own axes, from `y0` to `y1` over the rooms' floor. */
     const block = (b: readonly [number, number, number, number], y0: number, y1: number, top: string, sides = top) => {
       const [a, e, f, g] = b, q = [at(a, f), at(e, f), at(e, g), at(a, g)], n: P2[] = [[u[1], -u[0]], [u[0], u[1]], [-u[1], u[0]], [-u[0], -u[1]]];
-      quad(q.map((p) => [p[0], low + y1, p[1]]), [0, 1, 0], top);
+      quad(q.map((p) => [p[0], low + y1, p[1]]), [0, 1, 0], top, top === TOP ? 3 : 0);
       q.forEach((p, i) => side(p, q[(i + 1) % 4]!, n[i]!, low + y0, low + y1, sides));
     };
     /** A wall between rooms with a doorway in each longer stretch. */
@@ -113,12 +113,15 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
           if (!strip || m !== strip[2]) { lay(k); strip = [k, k, m]; }
         }
         lay(end);
-        const w = end - s, d = next - t, h = hash32(row, cell, which, 9), cloth = CLOTH[h % CLOTH.length]!, wood = WOOD[(h >> 4) % WOOD.length]!;
-        if (d > 2.4 && w > 2.4 && [[0.3, 0.3], [w - 0.3, 0.3], [0.3, d - 0.3], [w - 0.3, d - 0.3], [w / 2, d / 2]].every(([a, b]) => free(at(s + a!, t + b!), OUTER))) {
-          const x = s + 0.2, y = t + 0.2, mx = s + w / 2, my = t + d / 2;
+        // The part of it that is free, for its furniture.
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let a = s + 0.1; a < end; a += 0.3) for (let b = t + 0.1; b < next; b += 0.3) if (free(at(a, b), OUTER)) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+        const w = x1 - x0, d = y1 - y0, h = hash32(row, cell, which, 9), cloth = CLOTH[h % CLOTH.length]!, wood = WOOD[(h >> 4) % WOOD.length]!;
+        if (d > 2.1 && w > 2.2 && [[0, 0], [w, 0], [0, d], [w, d], [w / 2, d / 2]].every(([a, b]) => free(at(x0 + a!, y0 + b!), OUTER))) {
+          const x = x0 + 0.05, y = y0 + 0.05, mx = x0 + w / 2, my = y0 + d / 2;
           if (h % 3 === 0) { // a bedroom
             block([x + 0.5, x + 2.1, y, y + 2.05], 0, 0.26, wood); block([x + 0.52, x + 2.08, y + 0.02, y + 2.03], 0.26, 0.42, cloth);
-            for (const a of [0.6, 1.36]) block([x + a, x + a + 0.64, y + 0.08, y + 0.48], 0.42, 0.52, '#aaa498');
+            for (const a of [0.6, 1.36]) block([x + a, x + a + 0.64, y + 0.08, y + 0.48], 0.42, 0.52, '#918b80');
             block([x, x + 0.42, y, y + 0.4], 0, 0.42, wood);
           } else if (h % 3 === 1) { // a living room
             block([mx - 1.2, mx + 1.2, my - 0.9, my + 0.9], 0, 0.012, cloth);

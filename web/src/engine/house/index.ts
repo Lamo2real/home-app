@@ -36,7 +36,7 @@ export class HouseModel {
   private readonly veil: THREE.Mesh[] = [];
   private readonly veilMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   /** What the upper piece's shaders read of their own: it is never cut. */
-  private readonly upperOwn = { hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 } };
+  private readonly upperOwn = { hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsShadowFade: { value: 1 } };
   /** The open house seen from above (section.ts). */
   readonly section: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null;
 
@@ -108,6 +108,7 @@ export class HouseModel {
     this.uniforms.hsCut.value = this.uniforms.hsShadowCut.value = open ? y : 1e6;
     this.uniforms.hsLid.value = open ? 1 : 0;
     this.upperOwn.hsFade.value = k;
+    this.upperOwn.hsShadowFade.value = Math.min(1, Math.max(0, (k - 0.3) / 0.3));
     if (this.section) this.section.visible = open;
     for (const m of this.upper) {
       m.visible = k > 0.004;

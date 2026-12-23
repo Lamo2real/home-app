@@ -252,7 +252,7 @@ export class HomeLight {
     // It counts as a light with a shadow even when it is down: day and night share one set of shaders.
     sun.castShadow = true;
     this.lightSky();
-    this.surfaces.light(m.street, m.lit, m.out.exposure * EXPOSURE);
+    this.surfaces.light(m.street, m.lit, m.out.exposure * EXPOSURE, m.home.exposure * EXPOSURE);
   }
 
   /** The way the building faces you: from its middle to the home's. */
@@ -378,6 +378,7 @@ export class HomeLight {
     this.sky.dome.visible = this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
+    if (on) M.wallCap.emissive.set(0);
     if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }

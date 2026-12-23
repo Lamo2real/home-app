@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
+import { M } from '../build';
 import { lampsRound } from '../house';
 import { clamp01 } from './ease';
 import { registerMaterial } from './materials';
@@ -103,6 +104,8 @@ async function rimOf(photo: GroundPhoto): Promise<{ map: THREE.DataTexture; mean
   return { map, mean: mean.multiplyScalar(1 / Math.max(1, count)) };
 }
 
+/** How light the home's cut walls are at night, as the eye sees them. */
+const CUT_GLOW = 0.011;
 /** The ground the house brings along: the ground of this light lies there instead. */
 const RESTS = 'ground';
 
@@ -196,9 +199,12 @@ export class Surfaces {
     this.lamps = at;
     this.placeLamps();
   }
-  private night = { street: 0, lit: 0, exposure: 1 };
-  /** How bright the street lamps are and how many rooms are lit, 0..1, and the exposure the outside is seen with. */
-  light(street: number, lit: number, exposure: number) { this.night = { street, lit, exposure }; this.placeLamps(); }
+  private night = { street: 0, lit: 0, exposure: 1, home: 1 };
+  /** How bright the street lamps are and how many rooms are lit, 0..1, and the exposures the outside and the home are seen with. */
+  light(street: number, lit: number, exposure: number, home = exposure) { this.night = { street, lit, exposure, home }; this.softCuts(); this.placeLamps(); }
+
+  /** The home's cut walls seen from above: soft dark at night, never black (house/material.ts does it for the house's own). */
+  private softCuts() { M.wallCap.emissive.setRGB(1, 0.93, 0.86).multiplyScalar((CUT_GLOW * this.night.lit) / Math.max(0.2, this.night.home)); }
 
   private placeLamps() {
     const b = this.building?.bounds, { street, lit, exposure } = this.night;

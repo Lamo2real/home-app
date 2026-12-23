@@ -43,15 +43,15 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
   up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
   on a monotone cubic, so nothing overshoots.
-- **The house opens from the top down** (`flightFade`, `fadeParts`, on the same eased clock). A cut comes down through it,
-  and everything over the cut is pressed flat onto it, so the roof rides down like the lid of a doll's house. On its way
-  it turns into a pale bare floor with the cut walls as a darker band. When the cut has come down to your ceiling your
-  home is drawn, and the cut sinks past it to your floor: your home stands on the open house. Then what is left (the
-  photo first, then the floors below and the ground) fades out under it. Going out runs it backwards: the floors
-  above come back only once the camera is over the roof.
-- **Nothing sticks through:** below the lid the house is hidden while it fades (the parts are drawn from the top down), and
-  things that stand on the roof sink a little further than the roof itself.
-- **The sun follows:** the house's shadow is cut with it, and once your home is open the sun shines into it.
+- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). The real roof with its chimneys stays on
+  until the camera is near (about 1 s in). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
+  and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
+  keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
+  for that half second). Going out runs it backwards. Reduce Motion: at once.
+- **What you see then is a section** (`house/section.ts`): the walls end in one soft dark cut, and behind them lie the
+  neighbours' rooms, half a metre lower, with a plain floor, a bed, a sofa or a table. They are made up from the outline
+  alone. They are dim, so your lit home stands out. One draw call, in the place of the five of what lifted off.
+- **The sun follows:** the shadow of what lifts off thins out with it, and once your home is open the sun shines into it.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
@@ -325,7 +325,7 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
   `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.

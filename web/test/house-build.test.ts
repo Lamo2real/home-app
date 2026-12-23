@@ -205,8 +205,8 @@ describe('a house from its spec', () => {
     for (const p of PIECES) for (const t of triangles(m.solid[p])) {
       const k = m.solid[p].mat[t.first * 4 + 3]!, w = m.walls[k - 1], off = (q: V, [nx, nz, c]: [number, number, number]) => nx * q[0] + nz * q[2] - c;
       seen.add(k);
-      // Its own wall's bays stand out of it, its windows are sunk, its slope of the roof and its dormers lie behind it.
-      if (w) for (const q of t.p) { expect(off(q, w)).toBeLessThan(1.6); expect(off(q, w)).toBeGreaterThan(p === 'roof' ? -3.2 : -0.6); }
+      // Its own wall's bays stand out of it, its windows are sunk, its slope of the roof and its dormers lie behind it (a house lower than the home's floor keeps its roof with the floors below).
+      if (w) for (const q of t.p) { expect(off(q, w)).toBeLessThan(1.6); expect(off(q, w)).toBeGreaterThan(p === 'roof' || p === 'below' ? -3.2 : -0.6); }
       const flat = p === 'roof' ? undefined : m.walls.find((n) => t.said[0] * n[0] + t.said[2] * n[1] > 0.999 && t.p.every((q) => Math.abs(off(q, n)) < 1e-4));
       if (flat) { if (w && same(w, flat)) right += t.area; else wrong += t.area; }
     }
@@ -279,8 +279,8 @@ describe('a house from its spec', () => {
   it('tells what closes the house from above from what stands on it, for the cut', () => {
     const m = build({ ...plain({ things: [{ kind: 'chimney', at: [5, 4], size: [0.8, 0.8, 1.2], material: 'wall' }] }) }), r = m.solid.roof, lids = new Set<number>(), rest = new Set<number>();
     for (let i = 0; i < r.pos.length / 3; i++) (r.mat[i * 4 + 2] ? lids : rest).add(Math.round(at(r.pos, i)[1] * 100) / 100);
-    // The band where the walls are cut lies just under the home's floor, the roof on the walls' top.
-    expect([...lids].sort((a, b) => a - b)).toEqual([-0.02, 3]);
+    // The roof lies on the walls' top. The cut's own look is a piece apart (house-section.test.ts).
+    expect([...lids]).toEqual([3]);
     expect(Math.max(...rest)).toBeGreaterThan(4.2);
     for (const p of ['below', 'home', 'above'] as const) expect(m.solid[p].mat.filter((_, i) => i % 4 === 2)).not.toContain(1);
   });

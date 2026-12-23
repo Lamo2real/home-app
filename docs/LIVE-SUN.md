@@ -158,10 +158,9 @@ block when there is no street.
 
 ## The fly-in
 
-Going in, the building stays solid and is taken off from the top down, as a knife goes through a model, until the home's
-rooms stand open; going out it is put back. Nothing turns see-through. It takes 2.4 s, the camera moves at once and holds
-an even speed, and the rooms are open before it arrives (`cut.ts`). The cut face is raw concrete with the outer wall round
-it, and it opens over the home as soon as it is below the ceiling, so you look into the rooms and never onto a lid. Street,
+Going in, the building stays whole until the camera is near; then all from the home's floor up lifts off as one piece and
+fades (docs/BUILDING.md "The fly-in"), and going out it is put back. It takes 2.4 s, the camera moves at once and holds an
+even speed, and the rooms are open before it arrives (`cut.ts`). The cut walls are soft dark, at night too, never black. Street,
 sky and exposure go over from one to the other on the way. Reduce Motion: a cut to the end, one picture.
 
 ## A still view gets better

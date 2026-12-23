@@ -29,8 +29,8 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
       expect(v.root.getObjectByName(name), name).toBeTruthy();
     }
     let calls = 0, triangles = 0;
-    v.root.traverse((o) => { if (o instanceof THREE.Mesh) { calls++; triangles += (o.geometry.getIndex()?.count ?? o.geometry.getAttribute('position').count) / 3; } });
-    expect(calls).toBeLessThan(12);
+    v.root.traverse((o) => { if (o instanceof THREE.Mesh && o.name !== 'veil' && o.name !== 'section') { calls++; triangles += (o.geometry.getIndex()?.count ?? o.geometry.getAttribute('position').count) / 3; } });
+    expect(calls).toBeLessThan(12); // and the open house's rooms, which are drawn in the place of the upper pieces
     expect(triangles).toBeLessThan(80_000);
     const h = buildingHeights(DEMO_BUILDING);
     expect(v.bounds.min.y).toBeCloseTo(h.ground);
@@ -92,9 +92,10 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
-  it('is cut open from the top down, then what is left fades, and everything is hidden at 0', () => {
-    const v = new BuildingView(DEMO_BUILDING, rooms, 1), u = uni(v), [floor, ceiling] = v.house.heights.home;
+  it('opens in one piece on the home\'s floor line, then what is left fades, and everything is hidden at 0', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1), u = uni(v), [floor] = v.house.heights.home, roof = mesh(v, 'roof'), section = mesh(v, 'section');
     v.setFade(1);
+    expect([roof.visible, roof.position.y, section.visible]).toEqual([true, 0, false]);
     // Whole: nothing is cut and nothing is see-through.
     expect(v.cutAt).toBe(Infinity);
     expect(u.hsCut.value).toBeGreaterThan(1e5);
@@ -106,14 +107,24 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
       // It only ever comes down, never under the home's floor.
       expect(v.cutAt).toBeLessThanOrEqual(last + 1e-9);
       expect(v.cutAt).toBeGreaterThan(floor - 0.02);
-      expect(u.hsCut.value).toBe(v.cutAt);
+      // No height in between: a window or a balcony is never cut through. The upper piece goes up and away whole.
+      expect(u.hsCut.value).toBe(v.opening ? -0.015 : 1e6);
+      expect(section.visible).toBe(v.opening);
+      expect(new Set(['home-floor', 'home-floor-windows', 'above', 'above-windows', 'roof'].map((n) => mesh(v, n).position.y)).size).toBe(1);
+      expect(mesh(v, 'below').position.y).toBe(0);
       // Nothing fades before the home stands open.
       if (u.hsFade.value < 1) expect(v.cutAt).toBeLessThan(floor + 0.05);
       last = v.cutAt;
     }
-    v.setFade(0.5);
-    expect(v.cutAt).toBeLessThan(ceiling + 2);
+    v.setFade(0.8);
+    expect(v.opening).toBe(false); // the roof stays on at first
+    v.setFade(0.4);
+    expect(roof.position.y).toBeGreaterThan(1);
+    expect(roof.material.transparent).toBe(true);
+    expect(mesh(v, 'below').material.transparent).toBe(false);
     expect(u.hsFade.value).toBe(1);
+    v.setFade(0.17);
+    expect(roof.visible).toBe(false);
     v.setFade(0.05);
     expect(mesh(v, 'below').material.transparent).toBe(true);
     v.setFade(0);
@@ -334,9 +345,11 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.setLamps([[1, 2, 3], [4, 5, 6]]);
     expect(u.hsGain.value).toBe(2);
     expect(street().slice(0, 3)).toEqual([12, 12, 0]);
-    // Every wall shares one material, and every window another: two shader programs for the whole house.
-    expect(mesh(v, 'above').material).toBe(mesh(v, 'below').material);
-    expect(mesh(v, 'above-windows').material).toBe(mesh(v, 'below-windows').material);
+    // What lifts off has materials of its own (it fades alone), but every wall shares one shader program, and every window another.
+    const key = (n: string) => (mesh(v, n).material as THREE.Material).customProgramCacheKey();
+    expect(mesh(v, 'above').material).toBe(mesh(v, 'roof').material);
+    expect(key('above')).toBe(key('below'));
+    expect(key('above-windows')).toBe(key('below-windows'));
     v.dispose();
   });
 
@@ -390,11 +403,12 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const h = buildingHeights(DEMO_BUILDING);
     v.setFade(1);
     expect(v.solidTop()).toBeCloseTo(h.top + PARAPET_M);
-    v.setFade(0.6); // the floors above are gone, or nearly
-    expect(v.solidTop()).toBeLessThan(h.top);
-    v.setFade(0.44); // the floors above have gone, the home's floor still stands
-    expect(v.solidTop()).toBeLessThanOrEqual(v.house.heights.home[1]);
-    expect(v.solidTop()).toBeGreaterThan(1);
+    v.setFade(0.7); // the roof is still on
+    expect(v.solidTop()).toBeCloseTo(h.top + PARAPET_M);
+    v.setFade(0.3); // the upper piece is nearly away
+    expect(v.solidTop()).toBeLessThan(v.house.heights.home[1]);
+    v.setFade(0.17);
+    expect(v.solidTop()).toBeCloseTo(-0.015);
     v.setFade(0);
     expect(v.solidTop()).toBeCloseTo(h.ground);
     v.dispose();
