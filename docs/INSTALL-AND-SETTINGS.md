@@ -31,6 +31,16 @@ download file, no installer and no security warnings. Once installed it gets:
 | iPhone / iPad | Safari, and any browser on iOS 26+ | 3 picture steps: **Share** (□↑) → **Add to Home Screen** → **Add**. |
 | Android | Chrome, Edge, Samsung Internet | **Install Lumen** button (prompt). Fallback: **⋮ menu → Install app** (Add to Home screen). |
 
+### On an iPhone's Home Screen
+
+The installed app runs behind the clock (`black-translucent` in `web/index.html`). Two rules in `app.css`, only for
+`display-mode: standalone`, belong to that:
+- The page is `100lvh` high. `100%` leaves out the clock's height (62 px), which showed as an empty strip under the tab bar.
+- `--safe-t` adds up to 28 px under the clock, because iOS draws the first 36 px or so there soft.
+
+No browser test can act as an installed app, so `web/test/installed-phone.test.ts` checks the rules as written. Look once
+on an iPhone or in the simulator after changing them.
+
 ### The "Get the app" page (`/get-app`)
 
 - **Top card, "This device":** the detected OS and browser ("Your Mac · Safari"), highlighted with the

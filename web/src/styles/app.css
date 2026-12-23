@@ -74,6 +74,15 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
+/*
+ * Installed on an iPhone the page runs behind the clock (index.html: black-translucent), but 100% leaves out the clock's
+ * height, so an empty strip stood under the tab bar: 100lvh is the whole screen. iOS also draws the first 36 px or so
+ * under the clock soft, so the top row starts up to 28 px lower. Where there is no top inset nothing moves.
+ */
+@media (display-mode: standalone) {
+  html, body, #root { height: 100lvh; }
+  :root { --safe-t: calc(env(safe-area-inset-top, 0px) + min(28px, env(safe-area-inset-top, 0px))); }
+}
 body {
   margin: 0;
   background: var(--bg);
