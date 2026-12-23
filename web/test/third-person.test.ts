@@ -561,6 +561,21 @@ describe('the camera behind you', () => {
     }
   });
 
+  it('out of one door and at once through the next: changing shoulder it does not run into the post of the first', () => {
+    const layout = demo as unknown as HomeLayout, w = cameraWorld(layout), g = walkWorld(layout), dt = 1 / 60;
+    for (const aspect of [DESKTOP, PHONE]) for (let degrees = 3; degrees <= 15; degrees++) {
+      const yaw = (degrees * Math.PI) / 180;
+      let f = standAt([2.71, 1.01], yaw), r = settled(f.pos, yaw, THIRD.pitch, aspect, w, g), most = 0;
+      for (let i = 0; i < 90; i++) {
+        f = moveFigure(g, f, FORWARD, yaw, dt);
+        const n = moveRig(w, g, r, f.pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt });
+        most = Math.max(most, r.arm - n.arm);
+        r = n;
+      }
+      expect(most, `${degrees} degrees to the left`).toBeLessThan(0.3);
+    }
+  });
+
   it('through the doors of a home, slanting and round corners: you stay in the picture, never on past your face, in even steps', () => {
     const ways: Point[][] = [
       [[-0.4, -0.9], [0.2, 0.1], [2.8, 0.1], [2.8, 2.2], [2.8, 0.1], [0.1, 0.1], [-0.1, 0], [-0.1, 1.5], [0.6, 2.2]],

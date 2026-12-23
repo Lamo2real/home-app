@@ -466,14 +466,15 @@ export function moveRig(
   const inwards = back < r.arm;
   let [arm, armV] = o.instant ? [back, 0] : ease(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards ? THIRD.pullIn : THIRD.easeOut, dt);
   if (inwards && arm < back) { arm = back; armV = 0; }
-  // A door post on its way: come in from now on, just fast enough to be in front of it in time.
+  // A door post on its way (also when it is the camera that moves over, to your other shoulder): come in from now on, just
+  // fast enough to be in front of it in time.
   if (moves && dt) {
     const spin = Math.abs(turn), time = Math.min(RUSH.time, RUSH.turn / Math.max(spin, 1e-6));
-    const n = Math.ceil(time * Math.max(spin / RUSH.step, Math.hypot(...eyeV) / RUSH.walk));
+    const n = Math.ceil(time * Math.max(spin / RUSH.step, (Math.hypot(...eyeV) + Math.abs(sideV)) / RUSH.walk));
     let speed = 0;
     for (let i = 1; i <= n; i++) {
-      const t = (time * i) / n;
-      speed = Math.max(speed, (arm - armAt(w, [eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], side, yaw + turn * t, pitch)) / (t + dt));
+      const t = (time * i) / n, over = spring(side, sideV, to.side, THIRD.swap, t)[0];
+      speed = Math.max(speed, (arm - armAt(w, [eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], over, yaw + turn * t, pitch)) / (t + dt));
     }
     if (speed > RUSH.speed) { arm -= speed * dt; armV = Math.min(armV, 0); }
   }
