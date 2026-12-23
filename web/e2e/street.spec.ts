@@ -51,9 +51,9 @@ test('the sample home stands in a made-up street: round the building and outside
   const s = await street(page);
   expect(s.triangles).toBeGreaterThan(20_000);
   expect(s.triangles).toBeLessThanOrEqual(phone ? 200_000 : 600_000);
-  // The phone's own small set, or the computer's; all from Lumen itself.
+  // The phone's own small set, or the computer's (whose bumps come from the small set too); all from Lumen itself.
   expect(files.some((f) => f.includes(phone ? '/lo/' : '/hi/'))).toBe(true);
-  expect(files.filter((f) => f.includes(phone ? '/hi/' : '/lo/'))).toEqual([]);
+  expect(files.filter((f) => f.includes(phone ? '/hi/' : '/lo/') && !(!phone && f.endsWith('-n.webp')))).toEqual([]);
   expect(elsewhere).toEqual([]);
   // Standing still draws nothing.
   const still = await page.evaluate(() => window.__lumen!.frames());

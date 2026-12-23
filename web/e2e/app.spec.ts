@@ -99,7 +99,7 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
   await expect(card.getByText('Waiting for the lamp')).toBeVisible();
   await lampsSettled(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(card.getByText('Off', { exact: true })).toBeVisible();
+  await expect(card.locator('.state-line')).toHaveText('Off');
 });
 
 test('idle draws nothing', async ({ page }) => {

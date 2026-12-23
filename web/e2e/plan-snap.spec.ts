@@ -4,8 +4,8 @@ import { isPhone, layout, openPlan, SHOTS, stopsMoving } from './helpers';
 
 // The owner's words: a strip's end can be dragged to make it longer or shorter, and a drag "should
 // jump into a point if it's a corner, if it's a wall ... like draw.io" (docs/LAYOUT-EDITOR.md "Line
-// lamps" and "Smart snapping"). The demo kitchen's under-cabinet strip runs 1 m right from (4.1, -3.45);
-// the kitchen's inside corner, where the top and right walls meet, is at (5.1, -3.7).
+// lamps" and "Smart snapping"). The demo kitchen's under-cabinet strip is put 1 m right from (4.1, -3.45), clear of
+// the worktops; the kitchen's inside corner, where the top and right walls meet, is at (5.1, -3.7).
 
 const STRIP = 'f-kitchen-strip';
 const CORNER: [number, number] = [5.1, -3.7];
@@ -38,7 +38,10 @@ async function dragFrom(page: Page, from: { x: number; y: number }, to: { x: num
   await page.mouse.up();
 }
 
-test.beforeEach(async ({ page }) => { await openPlan(page); });
+test.beforeEach(async ({ page }) => {
+  await openPlan(page);
+  await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.map((f) => (f.id === id ? { ...f, position: [4.1, f.position[1], -3.45], length: undefined } : f)) })), STRIP);
+});
 
 test('dragging a strip end makes it longer or shorter and snaps it into the wall corner', async ({ page }, info) => {
   const { A, B, ppm } = await handles(page);
