@@ -335,5 +335,7 @@ export function drawLamp(group: THREE.Group, d: DrawnFixture, src: readonly [num
     if (d.kind !== 'floor_lamp' && d.kind !== 'table_lamp') k.noShadow(M.metal, M.brass, M.trim, M.ceramic);
     k.build(group);
   }
+  // The tour's outlines show a lamp by its shade or its glass, not by its cord, wire and rings; a spotlight by its can.
+  if (d.kind !== 'spot' && d.kind !== 'track') group.traverse((o) => { const m = (o as THREE.Mesh).material; if (m === M.metal || m === M.brass || m === M.trim) o.userData.bpThin = true; });
   return { emitters: [glow], shades };
 }

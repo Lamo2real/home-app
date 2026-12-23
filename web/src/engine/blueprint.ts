@@ -274,6 +274,7 @@ function boxProxy(part: THREE.Object3D): THREE.Mesh | null {
   proxy.visible = false;
   proxy.renderOrder = 3;
   part.add(proxy);
+  proxy.updateWorldMatrix(false, false); // its lines are taken from where it stands (buildEdges)
   part.userData.bpBox = proxy;
   return proxy;
 }

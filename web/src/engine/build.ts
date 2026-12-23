@@ -32,8 +32,8 @@ export const SHADOW_LAYER = 1;
 const DEG = Math.PI / 180;
 
 /** A shadow-only twin of a geometry: blocks the sun, is never drawn and never picked. */
-function shadowCaster(geo: THREE.BufferGeometry): THREE.Mesh {
-  const m = new THREE.Mesh(geo, M.shadowOnly);
+function shadowCaster(geo: THREE.BufferGeometry, mat: THREE.Material = M.shadowOnly): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
   m.receiveShadow = false;
   m.layers.set(SHADOW_LAYER);
@@ -253,6 +253,8 @@ export function wallTop(walls: Wall[]): number {
   return top;
 }
 
+/** How thick the lid over a room is, m: as far as light would have to creep to get in under it. */
+const LID = 0.3;
 /** Rooms open to the sky: no roof over them. */
 const OPEN_AIR = new Set<LayoutRoom['archetype']>(['balcony']);
 
@@ -270,7 +272,7 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
   for (const room of rooms) {
     const pts = OPEN_AIR.has(room.archetype) ? null : roomPoints(room);
     if (!pts) continue;
-    const lid = shadowCaster(extrudedRoom(pts, 0.06));
+    const lid = shadowCaster(extrudedRoom(pts, LID), M.shadowFront);
     lid.position.y = top;
     lid.name = `roof:${room.id}`;
     group.add(lid);
@@ -334,6 +336,8 @@ export function buildShutDoors(layout: HomeLayout) {
       }
       add(M.showerGlass, leaves.map((l) => [l.wide - 2 * rim, tall - rim - foot, 0.012, l.x, foot]));
     }
+    // The sun is kept out by one block as deep as the doorway, not by the thin leaf: no light creeps in round its edge.
+    if (solid) door.add(shadowCaster(new THREE.BoxGeometry(o.width, high, 0.19).translate(o.at, high / 2, 0), M.shadowFront));
     add(M.woodLight, wood);
     // The handles, on both faces.
     add(M.metal, leaves.flatMap((l) => [-1, 1].flatMap((s): Parameters<typeof add>[1] => {

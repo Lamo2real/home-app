@@ -76,6 +76,9 @@ export const M = {
   neutralBase: std('#5a4d42', 0.9),
   /** Shadow-only stand-ins (SHADOW_LAYER): never drawn, only their depth matters. */
   shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+  /** The same, by the side that faces the sun: for what lies right on a surface seen from inside (a lid on a room). Its
+   *  far side would be so close to that surface that light crept in along the edge. */
+  shadowFront: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide }),
 };
 
 /** The walls' paint: towards the rooms, and towards the street. */

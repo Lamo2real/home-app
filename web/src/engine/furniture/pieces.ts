@@ -161,8 +161,8 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.woodLight, w, 0.034, d, 0, h - 0.034, 0, 0.012, undefined, 2);
     const apron = 0.07;
     if (h > 0.4) for (const s of [-1, 1]) {
-      k.box(M.woodLight, w - 0.24, apron, 0.02, 0, h - 0.034 - apron, s * (d / 2 - 0.09), 0.003);
-      k.box(M.woodLight, 0.02, apron, d - 0.2, s * (w / 2 - 0.11), h - 0.034 - apron, 0, 0.003);
+      k.detail.box(M.woodLight, w - 0.24, apron, 0.02, 0, h - 0.034 - apron, s * (d / 2 - 0.09), 0.003);
+      k.detail.box(M.woodLight, 0.02, apron, d - 0.2, s * (w / 2 - 0.11), h - 0.034 - apron, 0, 0.003);
     }
     legs(k, M.woodLight, w, d, h - 0.03, 0.09, 0.032, 0.035);
     dress.put('bowl', w > 1.2 ? -w * 0.12 : 0, h, 0, 0.4, 1.15, 0.16);
@@ -223,8 +223,8 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.woodLight, w, 0.034, d, 0, h - 0.034, 0, 0.01, undefined, 2);
     if (h > 0.3) k.box(M.woodLight, w - 0.12, 0.014, d - 0.1, 0, h * 0.32, 0, 0.003);
     for (const s of [-1, 1]) {
-      for (const z of [-1, 1]) k.box(M.metal, 0.02, h - 0.034, 0.02, s * (w / 2 - 0.05), 0, z * (d / 2 - 0.04), 0.003);
-      k.box(M.metal, 0.02, 0.02, d - 0.1, s * (w / 2 - 0.05), h * 0.3, 0, 0.003);
+      for (const z of [-1, 1]) k.detail.box(M.metal, 0.02, h - 0.034, 0.02, s * (w / 2 - 0.05), 0, z * (d / 2 - 0.04), 0.003);
+      k.detail.box(M.metal, 0.02, 0.02, d - 0.1, s * (w / 2 - 0.05), h * 0.3, 0, 0.003);
     }
     // A cushion at one end, shoes on the slats below.
     dress.kit.box(M.fabricWarm, Math.min(0.44, w * 0.4), 0.06, d - 0.03, -w / 2 + Math.min(0.26, w * 0.24), h, 0, 0.025, undefined, 2);
@@ -309,13 +309,13 @@ function deskChair(k: Kit, w: number, h: number, d: number) {
   const seat = 0.46, r = Math.min(w, d) / 2 - 0.03;
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    k.bar(M.metal, [0, 0.1, 0], [x, 0.065, z], 0.014, 8);
-    k.add(M.metal, new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12).rotateX(Math.PI / 2).rotateY(-a).translate(x, 0.026, z));
+    k.detail.bar(M.metal, [0, 0.1, 0], [x, 0.065, z], 0.014, 8);
+    k.detail.add(M.metal, new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12).rotateX(Math.PI / 2).rotateY(-a).translate(x, 0.026, z));
   }
-  k.post(M.metal, 0.024, seat - 0.16, 0, 0.09, 0, 0.018, 12);
-  k.box(M.metal, w * 0.4, 0.03, d * 0.4, 0, seat - 0.07, 0, 0.006);
+  k.detail.post(M.metal, 0.024, seat - 0.16, 0, 0.09, 0, 0.018, 12);
+  k.detail.box(M.metal, w * 0.4, 0.03, d * 0.4, 0, seat - 0.07, 0, 0.006);
   k.box(M.fabric, w - 0.08, 0.07, d - 0.1, 0, seat - 0.04, 0.02, 0.032, undefined, 3);
-  k.box(M.metal, 0.05, h - seat - 0.12, 0.014, 0, seat - 0.05, -d / 2 + 0.035, 0.004);
+  k.detail.box(M.metal, 0.05, h - seat - 0.12, 0.014, 0, seat - 0.05, -d / 2 + 0.035, 0.004);
   k.add(M.fabric, roundBox(w - 0.1, h - seat - 0.1, 0.05, 0.024, 3).rotateX(-0.08).translate(0, seat + 0.1 + (h - seat - 0.1) / 2, -d / 2 + 0.05));
 }
 
@@ -395,9 +395,9 @@ function bookshelf(k: Kit, w: number, h: number, d: number, rnd: () => number, d
 function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => number, dress: Dress) {
   k.box(M.woodLight, w, 0.026, d, 0, h - 0.026, 0, 0.006, undefined, 2);
   for (const s of [-1, 1]) {
-    for (const z of [-1, 1]) k.box(M.metal, 0.03, h - 0.026, 0.03, s * (w / 2 - 0.04), 0, z * (d / 2 - 0.04), 0.003);
-    k.box(M.metal, 0.024, 0.03, d - 0.1, s * (w / 2 - 0.04), h - 0.058, 0, 0.002);
-    k.box(M.metal, 0.024, 0.024, d - 0.1, s * (w / 2 - 0.04), 0.06, 0, 0.002);
+    for (const z of [-1, 1]) k.detail.box(M.metal, 0.03, h - 0.026, 0.03, s * (w / 2 - 0.04), 0, z * (d / 2 - 0.04), 0.003);
+    k.detail.box(M.metal, 0.024, 0.03, d - 0.1, s * (w / 2 - 0.04), h - 0.058, 0, 0.002);
+    k.detail.box(M.metal, 0.024, 0.024, d - 0.1, s * (w / 2 - 0.04), 0.06, 0, 0.002);
   }
   // The screen stands at the back of a desk that faces the wall at +z: its picture looks at you, towards -z.
   const x = -0.15, z = d / 2 - 0.15;
@@ -417,9 +417,9 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
 /** A kitchen run: cupboards and drawers under a stone top, with the sink, hob, oven and hood where they belong. */
 function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) {
   const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], shelves: [] }, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
-  k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0.001, '#cfc8bc');
+  k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, '#cfc8bc');
   k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#8d8579');
-  k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.004);
+  k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
   // The fronts, an oven under the hob.
   const y0 = plinth + 0.004, y1 = h - top - 0.012, half = w / 2;
   const cuts: [number, number][] = c.hob === null ? [[-half, half]] : [[-half, c.hob - 0.3], [c.hob + 0.3, half]];
@@ -429,10 +429,10 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     fronts(k, p, q, y0, y1, front, FRONT, drawers ? { rows: [0.24, 0.38, 0.38] } : {});
   }
   if (c.hob !== null) {
-    k.box(M.trim, 0.594, y1 - y0, 0.012, c.hob, y0, front + 0.006, 0.001, '#4a4a4b');
-    k.box(M.blackGlass, 0.588, (y1 - y0) * 0.72, 0.02, c.hob, y0 + 0.03, front + 0.014, 0.004);
-    k.box(M.blackGlass, 0.588, 0.085, 0.02, c.hob, y1 - 0.09, front + 0.014, 0.003);
-    k.bar(M.chrome, [c.hob - 0.24, y0 + 0.03 + (y1 - y0) * 0.72 - 0.055, front + 0.058], [c.hob + 0.24, y0 + 0.03 + (y1 - y0) * 0.72 - 0.055, front + 0.058], 0.008);
+    k.detail.box(M.trim, 0.594, y1 - y0, 0.012, c.hob, y0, front + 0.006, 0.001, '#4a4a4b');
+    k.detail.box(M.blackGlass, 0.588, (y1 - y0) * 0.72, 0.02, c.hob, y0 + 0.03, front + 0.014, 0.004);
+    k.detail.box(M.blackGlass, 0.588, 0.085, 0.02, c.hob, y1 - 0.09, front + 0.014, 0.003);
+    k.detail.bar(M.chrome, [c.hob - 0.24, y0 + 0.03 + (y1 - y0) * 0.72 - 0.055, front + 0.058], [c.hob + 0.24, y0 + 0.03 + (y1 - y0) * 0.72 - 0.055, front + 0.058], 0.008);
     k.box(M.blackGlass, 0.58, 0.006, Math.min(0.5, d - 0.1), c.hob, h, 0.01, 0.002);
     for (const [x, z, r] of [[-0.14, -0.11, 0.085], [0.14, -0.11, 0.1], [-0.14, 0.13, 0.1], [0.14, 0.13, 0.075]] as const) {
       dress.kit.add(M.small, new THREE.RingGeometry(r - 0.003, r, 40).rotateX(-Math.PI / 2).translate(c.hob + x, h + 0.0068, z), '#6b6c6e');
@@ -558,6 +558,9 @@ const TOPPED: Record<string, (dress: Dress, w: number, h: number, d: number, a: 
   coffee_table: (x, w, h, d, _a, rnd) => onTable(x, w, h, d, rnd), tv_console: onConsole, nightstand: (x, w, h, d, _a, rnd) => bedside(x, w, h, d, rnd),
 };
 
+/** Code-built kinds of many parts that together fill their box. A table or a chair is its top or its seat there. */
+const FINE = new Set(['plant', 'sofa', 'armchair', 'tv_console', 'bookshelf', 'fridge', 'bed', 'nightstand', 'wardrobe', 'cabinet', 'island', 'bathtub', 'sink', 'toilet', 'washing_machine']);
+
 /** A piece's drawing in its own frame, and whether it is made of many small parts (the tour shows those as one box). */
 export function drawPiece(f: Furniture, a: Around = {}): { obj: THREE.Group; fine: boolean } {
   const [w, h, d] = sizeOf(f), obj = new THREE.Group();
@@ -582,5 +585,5 @@ export function drawPiece(f: Furniture, a: Around = {}): { obj: THREE.Group; fin
   dress.kit.build(top);
   for (const m of dress.models) top.add(m);
   if (top.children.length) obj.add(dressing(top));
-  return { obj, fine: !!own || f.kind === 'plant' };
+  return { obj, fine: !!own || FINE.has(f.kind) };
 }
