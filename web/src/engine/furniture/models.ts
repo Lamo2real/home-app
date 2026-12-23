@@ -4,9 +4,10 @@
  * here, the piece is the code-built one (pieces.ts).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PIECE_FILES } from '../materials/files';
-import { RELIEF, ask, follow, picture, queue, shine, want, whole, type Picture } from '../materials/library';
-import { shareMaterial } from '../materials/palette';
+import { RELIEF, ask, follow, kindAt, picture, queue, shine, want, whole, type Picture } from '../materials/library';
+import { M, shareMaterial } from '../materials/palette';
 import { bothSides, complete } from '../materials/shapes';
 import { readPiece, unzip, type PackedPiece } from './pack';
 
@@ -74,12 +75,29 @@ async function fetchPiece(file: string): Promise<PackedPiece | null> {
 
 function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] } {
   const mats = PIECE_FILES[id].mats as unknown as Record<string, Mat>, pictures: Picture[] = [];
-  const parts = piece.parts.map((p) => {
-    const mat = mats[p.material]!, m = materialOf(mat);
+  // Parts without a picture (enamel, chrome, a wooden foot) are one mesh, told apart by their corners.
+  const plain: THREE.BufferGeometry[] = [];
+  const parts = piece.parts.flatMap((p) => {
+    const mat = mats[p.material]!;
+    if (!mat.color && !mat.normal && !mat.orm && !mat.cut) {
+      const n = p.geometry.getAttribute('position').count, uv = new Float32Array(n * 2).fill(0.5), at = kindAt(mat.rough, mat.metal);
+      for (let i = 0; i < n; i++) uv[i * 2] = at;
+      p.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      plain.push(mat.two ? bothSides(p.geometry) : p.geometry);
+      return [];
+    }
+    const m = materialOf(mat);
     pictures.push(...m.pictures);
     const geometry = complete(p.geometry, m.material);
-    return { geometry: mat.two ? bothSides(geometry) : geometry, material: m.material };
+    return [{ geometry: mat.two ? bothSides(geometry) : geometry, material: m.material }];
   });
+  if (plain.length) {
+    const geometry = plain.length > 1 ? mergeGeometries(plain)! : plain[0]!;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    geometry.userData.shared = true;
+    parts.push({ geometry, material: M.gloss });
+  }
   return { parts, pictures };
 }
 

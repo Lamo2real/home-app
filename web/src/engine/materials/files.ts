@@ -35,7 +35,7 @@ export const SURFACE_FILES = {
     size: 1,
     mean: '#ecebe8',
     large: {
-      color: 'tile_wall-color.ee7ab9bc.webp',
+      color: 'tile_wall-color.f262c405.webp',
       normal: 'tile_wall-normal.60d22b90.webp',
       orm: 'tile_wall-orm.7795c2e1.webp'
     },
@@ -74,7 +74,7 @@ export const SURFACE_FILES = {
     mean: '#cecece',
     tint: 0.62,
     large: {
-      color: 'rug_wool-color.bbab9f4a.webp',
+      color: 'rug_wool-color.e8fa0b3c.webp',
       normal: 'rug_wool-normal.34624618.webp'
     },
     small: {
@@ -126,7 +126,7 @@ export const SURFACE_FILES = {
     size: 1.8,
     mean: '#8b6a51',
     large: {
-      color: 'walnut_veneer-color.88f8e95a.webp',
+      color: 'walnut_veneer-color.85f7843b.webp',
       normal: 'walnut_veneer-normal.e8d74719.webp',
       orm: 'walnut_veneer-orm.107242d9.webp'
     },

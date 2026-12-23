@@ -51,7 +51,7 @@ const MODELS = {
 export function most(dir, id, slot, small) {
   const floor = /^oak_(herringbone|plank)$/.test(id);
   if (dir === 'room') {
-    if (slot === 'color') return small ? 1024 : floor ? 1280 : id === 'metal_brushed' ? 384 : /^fabric/.test(id) ? 768 : 1024;
+    if (slot === 'color') return small ? 1024 : floor ? 1280 : id === 'metal_brushed' ? 384 : /^(fabric|rug_wool|walnut|tile_wall)/.test(id) ? 768 : 1024;
     return slot === 'orm' ? 256 : floor && !small ? 1024 : 512;
   }
   if (slot === 'color') return small ? 512 : 768;

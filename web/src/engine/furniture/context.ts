@@ -12,9 +12,9 @@ export type Counter = {
   /** Middle of the sink and of the hob along the counter (its own x); null when another counter has it. */
   sink: number | null;
   hob: number | null;
-  /** Where cupboards hang over it, and where an open shelf runs instead (in front of a window). */
+  /** Where cupboards hang over it, and where a window is: nothing hangs there. */
   cupboards: Span[];
-  shelves: Span[];
+  panes: Span[];
   /** How far the wall's face stands in front of the counter's back, m: what stands along the wall starts there. */
   inset: number;
 };
@@ -107,7 +107,7 @@ function counterOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'walls'>
   return {
     sink: sink === null ? null : round(sink), hob: hob === null ? null : round(hob),
     cupboards: without([-edge, edge], [...panes, ...hood]).map(([a, b]): Span => [round(a), round(b)]),
-    shelves: me.windows.map((x): Span => [round(Math.max(-edge, x.span[0] - 0.06)), round(Math.min(edge, x.span[1] + 0.06))]).filter(([a, b]) => b - a >= 0.3),
+    panes: me.windows.map((x): Span => [round(Math.max(-edge, x.span[0] - 0.06)), round(Math.min(edge, x.span[1] + 0.06))]).filter(([a, b]) => b - a >= 0.3),
     inset: setIn(f, layout.walls),
   };
 }

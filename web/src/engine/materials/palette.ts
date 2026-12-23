@@ -5,18 +5,28 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
-import { mirrorRoom, shine, skin, tilesStand, whole } from './library';
+import { plain, shine, skin, tilesStand, together, whole } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
   whole(new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra }));
+
+const PAINT = plain(together(), '#ffffff', 0.42), GLOSS = shine(together());
+/** A rug's own colour. */
+export const RUG = '#8a7867';
+/** The dark top edge of a wall, seen when the home is looked at from above. */
+export const CAP = '#3a322c';
+/** A material a little duller than its picture says: a lamp shows in it as a soft light, never as a glint. */
+const duller = <T extends THREE.MeshStandardMaterial>(m: T, by: number): T => { m.roughness *= by; return m; };
 
 export const M = {
   /** Every wall. Its colour is on its corners (`WALL_COLOR`): one material, one draw for a wall's two sides. */
   wall: skin(std('#ffffff', 0.92), 'wall_paint', { relief: 0.55 }),
   ceiling: skin(std('#f1ece5', 0.95), 'wall_paint', { relief: 0.4 }),
-  /** Painted woodwork: skirting, door and window frames, doors, radiators, switches. Coloured on its corners. */
-  trim: std('#ffffff', 0.42),
-  wallCap: std('#3a322c', 0.9),
+  /** Painted woodwork: skirting, door and window frames, doors, radiators, switches. Coloured on its corners. `Kit` also
+   *  draws every other plain thing of a piece with it (`plain`), or with `gloss` when one of them shines. */
+  trim: PAINT,
+  gloss: GLOSS,
+  wallCap: std(CAP, 0.9),
   slab: std('#2a2420', 0.95),
   // Floors.
   herringbone: skin(std('#9a7b5e', 0.62), 'oak_herringbone', { relief: 0.8 }),
@@ -24,7 +34,7 @@ export const M = {
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
   /** Grey stone tiles of 20 cm on a bathroom's floor, white glazed ones of 15 cm up its walls and behind a worktop. */
   tileBath: skin(std('#9fa09c', 0.45), 'tile_floor', { tint: '#a9aaa5', metres: 1.2, stand: tilesStand('#c9c0b2', 4) }),
-  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.6, stand: tilesStand('#ecebe8', 8) }),
+  tileWall: duller(skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.6, stand: tilesStand('#ecebe8', 8) }), 2.2),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.
@@ -36,25 +46,25 @@ export const M = {
   linen: skin(std('#f1ece3', 1), 'fabric_linen', { tint: '#f1ece3' }),
   curtain: skin(std('#eee9df', 1), 'fabric_linen', { tint: '#eee9df', relief: 0.7 }),
   fabricWarm: skin(std('#b27e5c', 1), 'fabric_weave', { tint: '#b27e5c' }),
-  rug: skin(std('#7d6b5a', 1), 'rug_wool', { tint: '#8a7867' }),
+  rug: skin(std('#7d6b5a', 1), 'rug_wool', { tint: RUG }),
   // Metal.
-  metal: shine(skin(std('#2b2b2b', 0.42, { metalness: 0.7 }), 'metal_brushed', { tint: '#4a4b4d' })),
-  brass: shine(skin(std('#b08a52', 0.38, { metalness: 0.9 }), 'metal_brushed', { tint: '#c39a5e' }), 1.6),
-  chrome: shine(std('#d5d8da', 0.2, { metalness: 1 }), 2),
+  metal: plain(shine(skin(std('#2b2b2b', 0.42, { metalness: 0.7 }), 'metal_brushed', { tint: '#4a4b4d' })), '#4a4b4d', 0.42, 0.7, true),
+  brass: plain(shine(skin(std('#b08a52', 0.38, { metalness: 0.9 }), 'metal_brushed', { tint: '#c39a5e' }), 1.6), '#c39a5e', 0.38, 0.9, true),
+  chrome: plain(shine(std('#d5d8da', 0.2, { metalness: 1 }), 2), '#d5d8da', 0.2, 1, true),
   // Kitchen and bath.
-  ceramic: shine(std('#f4f2ee', 0.2)),
+  ceramic: plain(shine(std('#f4f2ee', 0.2)), '#f4f2ee', 0.2, 0, true),
   counterTop: shine(skin(std('#e8e4dc', 0.3), 'marble', { metres: 1.5 })),
   cabinet: std('#cfc3b1', 0.55),
-  appliance: shine(std('#f2f1ee', 0.35)),
+  appliance: plain(shine(std('#f2f1ee', 0.35)), '#f2f1ee', 0.35, 0, true),
   /** A hob, an oven's door, a kettle: black glass that only the made room shows in, softly. */
-  blackGlass: shine(std('#101114', 0.24)),
+  blackGlass: plain(shine(std('#101114', 0.24)), '#101114', 0.24, 0, true),
   // Matte: a glossy screen caught each lamp as a hot spot (the owner wants no glints).
   screen: std('#0c0c0e', 0.92),
-  leaf: std('#4f6b3a', 0.85),
-  leafDark: std('#3c5530', 0.85),
-  pot: std('#a46e4f', 0.9),
+  leaf: plain(std('#4f6b3a', 0.85), '#4f6b3a', 0.85),
+  leafDark: plain(std('#3c5530', 0.85), '#3c5530', 0.85),
+  pot: plain(std('#a46e4f', 0.9), '#a46e4f', 0.9),
   /** Small coloured things drawn together: book spines, picture frames, bottles. Coloured on their corners. */
-  small: std('#ffffff', 0.78),
+  small: plain(std('#ffffff', 0.78), '#ffffff', 0.78),
   // Window glass marks the stencil with its window's number where it is seen: that window's view draws only there
   // (window-views.ts). Each pane sets the number just before it is drawn (buildWalls).
   glass: new THREE.MeshStandardMaterial({
@@ -62,8 +72,6 @@ export const M = {
     stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   }),
   water: std('#dfe9ec', 0.1),
-  /** Laid on with a texture of its own over the whole glass (`userData.uv` 'own'). */
-  mirror: std('#ffffff', 0.5, { map: mirrorRoom() }),
   /** Shower screens: clear, seen from both sides, and never in the way of light. */
   showerGlass: new THREE.MeshStandardMaterial({
     color: '#c4d8e0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
@@ -72,7 +80,7 @@ export const M = {
   }),
   /** A washer's round door: dark grey and rough, so with no reflections to show it reads as a surface, never as a
    *  black hole in the model, and catches no glint (docs/TOUR.md "The real room"). */
-  basin: std('#59616c', 0.85),
+  basin: plain(std('#59616c', 0.85), '#59616c', 0.85),
   neutral: std('#c4b9aa', 0.85),
   neutralBase: std('#5a4d42', 0.9),
   /** Shadow-only stand-ins (SHADOW_LAYER): never drawn, only their depth matters. */

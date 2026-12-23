@@ -235,6 +235,44 @@ async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// ---------- plain things, drawn together ----------
+
+/** How rough and how metal each plain thing is, one dot each: a thing's place on this picture says which it is. */
+const KINDS = 32, kinds: string[] = [], kindDots = new Uint8Array(KINDS * 4).fill(255);
+let kindMap: THREE.DataTexture | null = null;
+/** The place of a roughness and a metalness on that picture. A 33rd kind takes the last one's. */
+export function kindAt(rough: number, metal: number): number {
+  const key = `${rough.toFixed(3)} ${metal.toFixed(3)}`;
+  let i = kinds.indexOf(key);
+  if (i < 0 && kinds.length < KINDS) {
+    i = kinds.push(key) - 1;
+    kindDots.set([255, Math.round(rough * 255), Math.round(metal * 255), 255], i * 4);
+    if (kindMap) kindMap.needsUpdate = true;
+  }
+  return ((i < 0 ? KINDS - 1 : i) + 0.5) / KINDS;
+}
+
+export type Plain = { colour: string; at: number; shiny: boolean };
+const plains = new WeakMap<THREE.Material, Plain>();
+/**
+ * Says that a material without a picture may be drawn together with the others of its kind: `Kit` then makes one mesh of
+ * a piece's paint, handles, taps and glaze, with their colours on its corners (docs/MATERIALS.md "Made by code").
+ */
+export function plain<T extends THREE.MeshStandardMaterial>(m: T, colour: string, rough: number, metal = 0, shiny = false): T {
+  plains.set(m, { colour, at: kindAt(rough, metal), shiny });
+  return m;
+}
+export const plainOf = (m: THREE.Material) => plains.get(m);
+/** A material for such a mesh. Drawn without `Kit` it is white paint: the first dot. */
+export function together(): THREE.MeshStandardMaterial {
+  kindAt(0.42, 0);
+  const m = whole(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0 }));
+  if (!kindMap) { kindMap = new THREE.DataTexture(kindDots, KINDS, 1); kindMap.needsUpdate = true; }
+  m.aoMap = m.roughnessMap = m.metalnessMap = kindMap;
+  m.roughness = m.metalness = 1;
+  return m;
+}
+
 // ---------- surfaces on materials ----------
 
 const neutral = (r: number, g: number, b: number, colour: boolean) => {
@@ -356,30 +394,6 @@ export function tilesStand(colour: string, across: number): unknown {
     px.set([c.r * 255 * k, c.g * 255 * k, c.b * 255 * k, 255], (y * N + x) * 4);
   }
   return still(px, N);
-}
-
-/**
- * What a mirror shows: a soft bit of room that is not really there, taking the light of the wall it hangs on, so it is
- * warm by lamplight and grey by day. A true reflection would draw the whole home a second time.
- */
-export function mirrorRoom(): THREE.DataTexture {
-  const W = 48, H = 72, px = new Uint8Array(W * H * 4), ink = new THREE.Color();
-  const soft = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  const inside = (x: number, a: number, b: number, e = 0.035) => soft(a - e, a + e, x) * (1 - soft(b - e, b + e, x));
-  const wall = new THREE.Color('#bdb8ae'), ceiling = new THREE.Color('#d3cfc7'), door = new THREE.Color('#d9d5cc'), line = new THREE.Color('#8d877c'), print = new THREE.Color('#77827d');
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const u = (i + 0.5) / W, v = (j + 0.5) / H; // the first row is the bottom
-    ink.copy(wall).multiplyScalar(1 - 0.16 * Math.exp(-(((u - 0.2) / 0.05) ** 2)) - 0.1 * (1 - v));
-    ink.lerp(print, 0.8 * inside(u, 0.3, 0.43) * inside(v, 0.5, 0.66));
-    ink.lerp(line, 0.55 * inside(u, 0.53, 0.9) * inside(v, -1, 0.78)).lerp(door, inside(u, 0.56, 0.87) * inside(v, -1, 0.75));
-    ink.lerp(ceiling, soft(0.83, 0.93, v)).convertLinearToSRGB();
-    px.set([ink.r * 255, ink.g * 255, ink.b * 255, 255], (j * W + i) * 4);
-  }
-  const t = new THREE.DataTexture(px, W, H);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
 }
 
 // ---------- the sky in shiny things ----------

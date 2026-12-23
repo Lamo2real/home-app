@@ -22,6 +22,7 @@ Three rules hold everywhere:
 | `web/src/engine/furniture/models.ts`, `pack.ts` | The real models and their file format |
 | `web/src/engine/furniture/context.ts` | What stands round a piece |
 | `web/src/engine/furniture/wall-plan.ts`, `wall-dressing.ts` | What is on the walls: where, and how it looks |
+| `web/src/engine/furniture/mirror.ts` | What a mirror shows |
 | `web/src/engine/furniture/lamps.ts` | The eleven light types |
 | `web/public/assets/room`, `web/public/assets/furniture` | The files, with `CREDITS.txt` |
 
@@ -78,10 +79,10 @@ taking turns with the build before this):
 | First picture, computer | 245 ms | 251 ms |
 | First picture, phone size (WebKit) | 302 ms | 278 ms |
 | Room files asked for before the first picture | none | none |
-| Draw calls, home view, computer | 578 | 227 |
-| Draw calls at eye height, 15 places by day | 56 to 356 | 55 to 165 |
-| Picture memory, computer | 16 MB | 233 MB |
-| Picture memory, phone size | 16 MB | 81 MB |
+| Draw calls, home view, computer | 578 | 182 |
+| Draw calls at eye height, 15 places by day | 56 to 356 | 46 to 135 |
+| Picture memory, computer | 16 MB | 131 MB |
+| Picture memory, phone size | 16 MB | 66 MB |
 
 The service worker keeps these files when they are first used. They are never in its list of files to fetch at install.
 
@@ -103,9 +104,12 @@ two sizes:
 
 | | Files | Download | On the graphics card, all of them at once |
 |---|---|---|---|
-| Large | 80 pictures | 3.5 MB | 267 MB |
-| Small | 80 pictures | 1.0 MB | 78 MB |
+| Large | 80 pictures | 2.7 MB | 140 MB |
+| Small | 80 pictures | 1.0 MB | 61 MB |
 | Furniture shapes | 20 | 1.3 MB | the same in both |
+
+How many dots each may have is in `most` (`scripts/pack-room-assets.mjs`): a floor 1280 across, other colours 768 or 1024,
+a relief 512, gloss 256; about half of that on a phone.
 
 `web/test/room-assets.test.ts` fails when the small set passes 120 MB. A phone keeps one copy, the graphics card's. The
 made sky is stored in half-size numbers, because iPhones cannot smooth pictures of 32-bit ones.
@@ -124,16 +128,24 @@ made-up room (`makeSky`): light from above and from two windows. It is gentle: 0
 When the scene has surroundings of its own (`scene.environment`) before the first frame is drawn, shiny things show those
 and the made room is never built (`RoomHost.lit`).
 
-A mirror shows a soft picture of a room that is not there, in the light of the wall it hangs on (`mirrorRoom`). A true
-reflection would draw the home twice.
+## Mirrors
+
+A mirror shows the room it hangs in: the walls and their tiles, the doorways, the windows and the furniture, each as a
+plain box in its own colour (`sceneOf`), in the light of the wall it hangs on. What you see in it is where a real
+reflection has it, and moves as you walk. The processor works the small picture out (112 by 128 dots), and only when your
+eye has moved and is within 5 m; the graphics card would have to draw the home twice. People are not in it. A mirror on
+the plan, whose room is not looked up, shows an ordinary room.
 
 ## Made by code
 
-`Kit` puts a piece together from rounded boxes, posts, pipes and turned shapes, and draws each of its materials once. A
-white cupboard with twelve parts is one draw call. Parts that need many colours (books, handles, frames) have them on their
-corners.
+`Kit` puts a piece together from rounded boxes, posts, pipes and turned shapes, and draws each of its materials once.
+Everything without a picture (paint, books, handles, taps, glaze, lamp stems) is one mesh, whatever it is made of
+(`plain`): the colour is on its corners, and how rough and how metal it is comes from its place on a picture of 32 dots
+(`kindAt`). A cupboard with its handles and its dark foot is one draw call. That mesh is made of `M.trim`, or of `M.gloss`
+when a part of it shines.
 
-`Kit.detail` holds legs, doors and handles. They are meshes of their own, so the tour's outlines can leave them out.
+`Kit.detail` holds legs, doors and handles. They are meshes of their own, so the tour's outlines can leave them out; a
+piece the tour shows as one box has them in with the rest.
 
 ## Furniture
 
@@ -166,7 +178,7 @@ changes.
 - **A table** draws chairs of its own only when no chair or bench of the plan is within 75 cm of it.
 - **A chair at a desk** is a desk chair.
 - **Kitchen counters** share one sink (under a window when there is one), one hob with an oven and a hood, cupboards on
-  the wall between the windows, and an open shelf in front of a window. A counter may stand a little way into its wall:
+  the wall between the windows, and nothing in front of a window. A counter may stand a little way into its wall:
   what is on it starts at the wall's face, not at the counter's back. The chopping board leans on the wall, and lies flat
   in front of a window, so it never goes through the window board.
 - **A TV in front of a window** stands on a foot, down to the console or the floor. On a wall it hangs.
@@ -215,6 +227,8 @@ the live site's security header does not allow, and the plain kind is five times
 cd web
 node scripts/pack-room-assets.mjs --materials DIR --models DIR --models-phone DIR
 ```
+
+It needs `cwebp` (Homebrew: `webp`) to make pictures smaller.
 
 The three folders hold the prepared CC0 files (textures with a `manifest.json`, `.glb` models with large and with small
 pictures). It writes both asset folders and `files.ts`. Every name carries its content's hash, because the live site

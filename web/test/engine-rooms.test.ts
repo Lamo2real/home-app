@@ -6,15 +6,18 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Furniture, HomeLayout } from '../../shared/contract';
-import { buildFurnitureItem } from '../src/engine/build';
+import { buildFurnitureItem, buildShutDoors } from '../src/engine/build';
 import demo from '../src/engine/demo-layout.json';
 import { aroundOf, without } from '../src/engine/furniture/context';
 import { STRETCH, fitTo, modelSize, resetModelsForTests, setModelForTests, type PieceId } from '../src/engine/furniture/models';
 import { drawPiece, modelFor } from '../src/engine/furniture/pieces';
 import { LayoutView, localBounds } from '../src/engine/layout-view';
 import { PIECE_FILES } from '../src/engine/materials/files';
+import { mirrorMesh, type Scene } from '../src/engine/furniture/mirror';
+import { dressingPlan } from '../src/engine/furniture/wall-plan';
+import { plainOf } from '../src/engine/materials/library';
 import { M } from '../src/engine/materials/palette';
-import { bothSides } from '../src/engine/materials/shapes';
+import { Kit, bothSides } from '../src/engine/materials/shapes';
 import { FURNITURE_CATALOG } from '../src/lib/catalog';
 import { cameraWorld } from '../src/lib/third-person';
 import { unzipped } from './files';
@@ -101,7 +104,7 @@ describe('what stands round a piece', () => {
     const counters = home.furniture.filter((f) => f.kind === 'counter').map((f) => aroundOf(f, home).counter!);
     expect(counters.filter((c) => c.sink !== null)).toHaveLength(1);
     expect(counters.filter((c) => c.hob !== null)).toHaveLength(1);
-    for (const c of counters) for (const [a, b] of c.cupboards) for (const [p, q] of c.shelves) expect(a >= q - 0.01 || b <= p + 0.01).toBe(true);
+    for (const c of counters) for (const [a, b] of c.cupboards) for (const [p, q] of c.panes) expect(a >= q - 0.01 || b <= p + 0.01).toBe(true);
     expect(without([0, 5], [[1, 2], [4, 6]])).toEqual([[0, 1], [2, 4]]);
     expect(without([0, 5], [[0.1, 5]])).toEqual([]);
   });
@@ -201,6 +204,77 @@ describe('what only dresses a room', () => {
     const boxed = (kind: string) => buildFurnitureItem(item(kind, FURNITURE_CATALOG.find((c) => c.kind === kind)!.size)).userData.bpBoxed === true;
     expect(['sofa', 'bookshelf', 'plant', 'bed', 'wardrobe', 'fridge'].map(boxed)).toEqual([true, true, true, true, true, true]);
     expect(['dining_table', 'chair', 'coffee_table', 'desk', 'rug', 'tv'].map(boxed)).toEqual([false, false, false, false, false, false]);
+  });
+});
+
+describe('plain things of a piece are one mesh (docs/MATERIALS.md "Made by code")', () => {
+  it('each part keeps its own colour, gloss and metal; the mesh shines when one of them does, and throws a shadow when one of them does', () => {
+    const only = (k: Kit) => { const c = k.build().children as THREE.Mesh[]; expect(c).toHaveLength(1); return c[0]!; };
+    expect(only(new Kit().box(M.trim, 1, 1, 1).box(M.small, 1, 1, 1)).material).toBe(M.trim);
+    const both = only(new Kit().box(M.trim, 1, 1, 1, 0, 0, 0, 0, '#ff0000').box(M.chrome, 1, 1, 1, 0, 0, 0, 0).noShadow(M.chrome));
+    expect(both.material).toBe(M.gloss);
+    expect(both.castShadow).toBe(true);
+    expect(only(new Kit().box(M.chrome, 1, 1, 1).noShadow(M.chrome)).castShadow).toBe(false);
+    const uv = both.geometry.getAttribute('uv'), color = both.geometry.getAttribute('color'), dots = (M.gloss.roughnessMap!.image as { data: Uint8Array }).data;
+    const madeOf = (i: number) => { const k = Math.floor(uv.getX(i) * (dots.length / 4)) * 4; return [dots[k + 1]! / 255, dots[k + 2]! / 255]; };
+    expect(madeOf(0)[0]).toBeCloseTo(0.42, 2);
+    expect(madeOf(0)[1]).toBe(0);
+    expect(madeOf(uv.count - 1)[0]).toBeCloseTo(0.2, 2);
+    expect(madeOf(uv.count - 1)[1]).toBe(1);
+    expect([color.getX(0), color.getY(0)]).toEqual([1, 0]);
+    expect(color.getX(uv.count - 1)).toBeCloseTo(new THREE.Color(plainOf(M.chrome)!.colour).r, 5);
+  });
+
+  it('what is drawn of white paint without a Kit is white paint all over: a shut front door is not black', () => {
+    const v = buildShutDoors(home), door = meshes(v, false).filter((m) => m.material === M.trim);
+    expect(door.length).toBeGreaterThan(0);
+    for (const m of door) expect([...m.geometry.getAttribute('uv').array].every((n) => n === 0)).toBe(true);
+  });
+});
+
+describe('a mirror (docs/MATERIALS.md "Mirrors")', () => {
+  const room: Scene = { x0: -2, x1: 2, floor: -1, top: 1, deep: 2, wall: '#808080', ground: '#404040', tiled: false, things: [{ x0: 0.9, x1: 1.1, y0: -1, y1: 1, z0: 1.9, z1: 2, colour: '#ff0000' }] };
+  /** Where, across the glass, the red post at x = 1 on the far wall shows for an eye there; null when it does not. */
+  const post = (m: THREE.Mesh, x: number, z: number) => {
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(x, 0, z);
+    cam.updateMatrixWorld();
+    m.onBeforeRender(null as never, null as never, cam, null as never, null as never, null as never);
+    const { data, width, height } = ((m.material as THREE.MeshStandardMaterial).map!.image) as { data: Uint8Array; width: number; height: number }, row = Math.floor(height / 2) * width, red: number[] = [];
+    for (let i = 0; i < width; i++) if (data[(row + i) * 4]! > 150 && data[(row + i) * 4 + 1]! < 60) red.push((i + 0.5) / width - 0.5);
+    return red.length ? (red[0]! + red[red.length - 1]!) / 2 : null;
+  };
+  it('shows what is across the room where a real one would, and is worked out again only when your eye has moved', () => {
+    const m = mirrorMesh(1, 1, room), map = (m.material as THREE.MeshStandardMaterial).map!;
+    // The look from an eye at x meets the glass a share z / (z + deep) of the way to what it shows.
+    expect(post(m, 0, 2)!).toBeCloseTo(1 * (2 / 3.95), 1);
+    expect(post(m, -1, 2)!).toBeCloseTo(-1 + 2 * (2 / 3.95), 1);
+    expect(post(m, -1.9, 0.5)).toBeNull();
+    const n = map.version;
+    post(m, -1.9, 0.5);
+    expect(map.version).toBe(n);
+    post(m, 0, 30); // from outside the home
+    expect(map.version).toBe(n);
+  });
+  it('in the sample bathroom sees the bath, the toilet and the door', () => {
+    const it = [...dressingPlan(home).values()].flat().find((i) => i.k === 'mirror')!;
+    if (it.k !== 'mirror') throw new Error('no mirror');
+    const colours = it.room.things.map((t) => t.colour), { room: r } = it;
+    expect(r).toMatchObject({ tiled: true, deep: expect.closeTo(1.88, 1) });
+    expect(r.x1 - r.x0).toBeCloseTo(2.88, 1);
+    expect(colours.filter((c) => c === '#f1efea').length).toBeGreaterThanOrEqual(2);
+    expect(colours).toContain('#a39a8d');
+    for (const t of r.things) { expect(t.z0).toBeGreaterThan(0.1); expect(t.y1).toBeLessThan(r.top + 0.01); }
+  });
+});
+
+describe('the sample home', () => {
+  it('has nothing tall in front of a window, and nothing hung across one', () => {
+    for (const f of home.furniture.filter((q) => ['tv', 'wardrobe', 'bookshelf', 'fridge'].includes(q.kind))) for (const w of home.walls) for (const o of (w.openings ?? []).filter((q) => q.kind === 'window')) {
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len, dx = f.position[0] - w.a[0], dz = f.position[2] - w.a[1];
+      if (Math.abs(dz * ux - dx * uz) > 0.6) continue;
+      expect(Math.abs(dx * ux + dz * uz - o.at), `${f.id} at ${o.id}`).toBeGreaterThanOrEqual((f.size![0] + o.width) / 2);
+    }
   });
 });
 

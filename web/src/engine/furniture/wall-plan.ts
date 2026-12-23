@@ -8,6 +8,7 @@
  */
 import type { HomeLayout, LayoutRoom, Opening, Wall } from '../../../../shared/contract';
 import { furnitureParts } from '../../lib/catalog';
+import type { Scene, Seen } from './mirror';
 import { DOOR_DEFAULTS, pointInPolygon, WALL_DEFAULTS } from '../../lib/layout-edit';
 import { doorsOut, OUTSIDE_WALL } from '../../lib/walk';
 import { without, type Span } from './context';
@@ -29,7 +30,7 @@ export type Item =
   | { k: 'socket'; s: Side; x: number; y: number }
   | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'art'; s: Side; x: number; y: number; w: number; h: number; n: number }
-  | { k: 'mirror'; s: Side; x: number; y: number; w: number; h: number }
+  | { k: 'mirror'; s: Side; x: number; y: number; w: number; h: number; room: Scene }
   | { k: 'towels'; s: Side; x: number; y: number }
   | { k: 'coats'; s: Side; x: number; w: number; y: number };
 
@@ -247,7 +248,7 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
       for (const { f, c } of has ? [] : faces) for (const b of [...c.ways]) {
         if (b.kind !== 'sink' || b.near > 0.12) continue;
         const w = Math.min(0.6, b.x1 - b.x0), x = (b.x0 + b.x1) / 2, y = b.y1 + 0.3;
-        if (inside(free(f, c, y, y + 0.7, 0.1, w), x - w / 2, x + w / 2)) put(f, { k: 'mirror', s: c.s, x: cm(x), y: cm(y), w: cm(w), h: 0.7 }, { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + 0.7 });
+        if (inside(free(f, c, y, y + 0.7, 0.1, w), x - w / 2, x + w / 2)) put(f, { k: 'mirror', s: c.s, x: cm(x), y: cm(y), w: cm(w), h: 0.7, room: sceneOf(f, c.s, x, y + 0.35, room, layout) }, { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + 0.7 });
       }
       const rail = best(0.7, 1.5, 0.3, 0.62);
       if (rail) put(rail.f, { k: 'towels', s: rail.c.s, x: cm((rail.span[0] + rail.span[1]) / 2), y: 1.35 }, { x0: rail.span[0], x1: rail.span[1], y0: 0.7, y1: 1.5 });
@@ -270,6 +271,44 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
     }
   }
   return out;
+}
+
+/** Colours the mirror's small picture gives what stands in the room. */
+const SEEN: Record<string, string> = { bathtub: '#f1efea', toilet: '#f1efea', shower: '#c9d6da', washing_machine: '#eeede9', cabinet: '#d6cdbf', shelf: '#e0dcd4', plant: '#4f6b3a' };
+
+/** The room as a mirror at `x`, `y` on a face sees it: the far wall, the openings, and what stands in between. */
+function sceneOf(f: Frame, s: Side, x: number, y: number, room: LayoutRoom, layout: HomeLayout): Scene {
+  // Into the mirror's own frame: x to the right as it faces the room, z from the wall's face into the room.
+  const to = (p: readonly number[]): [number, number] => { const dx = p[0]! - f.w.a[0], dz = p[1]! - f.w.a[1]; return [s * (dx * f.ux + dz * f.uz - x), s * (dz * f.ux - dx * f.uz) - f.t / 2]; };
+  const corners = room.polygon.filter(point).map(to), xs = corners.map((p) => p[0]), things: Seen[] = [], wet = WET.has(room.archetype);
+  const add = (at: [number, number][], y0: number, y1: number, colour: string) => {
+    const [x0, x1, z0, z1] = [Math.min(...at.map((p) => p[0])), Math.max(...at.map((p) => p[0])), Math.max(0.15, Math.min(...at.map((p) => p[1]))), Math.max(...at.map((p) => p[1]))];
+    if (z1 > z0) things.push({ x0: cm(x0), x1: cm(x1), y0: cm(y0 - y), y1: cm(y1 - y), z0: cm(z0), z1: cm(z1), colour });
+  };
+  /** Whether a place is in one of this room's own walls. */
+  const own = (m: readonly [number, number]) => corners.some((p, i) => {
+    const q = corners[(i + 1) % corners.length]!, dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, u = ((m[0] - p[0]) * dx + (m[1] - p[1]) * dz) / l;
+    return u > 0 && u < l && Math.abs((m[0] - p[0]) * dz - (m[1] - p[1]) * dx) / l < 0.2;
+  });
+  for (const w of layout.walls) for (const o of w.openings ?? []) {
+    const len = point(w.a) && point(w.b) ? Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) : 0;
+    if (!(len > 0.05) || !fin(o.at) || !fin(o.width)) continue;
+    const ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
+    if (!own(to([w.a[0] + ux * o.at, w.a[1] + uz * o.at]))) continue;
+    const door = o.kind === 'door', y0 = door ? 0 : o.sill ?? 0.45, y1 = o.head ?? (door ? DOOR_DEFAULTS.head : 2.15);
+    const box = (more: number, off: number) => [-1, 1].flatMap((i) => [-1, 1].map((j) => { const a = o.at + i * (o.width / 2 + more); return to([w.a[0] + ux * a - uz * j * off, w.a[1] + uz * a + ux * j * off]); }));
+    add(box(CASING, 0.11), door ? 0 : y0 - CASING, y1 + CASING, '#f3f0ea');
+    add(box(0, 0.12), y0, y1, door ? '#a39a8d' : '#cfdbe2');
+  }
+  for (const q of layout.furniture) {
+    if (q.roomId !== room.id || !q.position || !fin(q.position[0]) || !fin(q.position[2]) || q.kind === 'sink' || q.kind === 'rug' || q.kind === 'mirror') continue;
+    const a = (fin(q.rotation) ? q.rotation : 0) * DEG, c = Math.cos(a), r = Math.sin(a), base = fin(q.position[1]) ? q.position[1] : 0;
+    for (const p of furnitureParts(q)) add([-1, 1].flatMap((i) => [-1, 1].map((j) => { const lx = p.x + i * p.hw, lz = p.z + j * p.hd; return to([q.position[0] + lx * c + lz * r, q.position[2] - lx * r + lz * c]); })), base + p.y0, base + p.y1, SEEN[q.kind] ?? '#b79b7c');
+  }
+  return {
+    x0: cm(Math.min(-0.1, ...xs.map((v) => v + 0.06))), x1: cm(Math.max(0.1, ...xs.map((v) => v - 0.06))), floor: cm(-y), top: cm(Math.max(0.2, f.h - y)), deep: cm(Math.max(0.6, ...corners.map((p) => p[1] - 0.06))),
+    wall: wet ? '#dedcd7' : '#ebe4da', ground: wet ? '#9a9b96' : '#9a7b5e', tiled: wet, things,
+  };
 }
 
 /** Tiles over a stretch of wall, cut round its openings: whole columns between them, and what is over and under each. */

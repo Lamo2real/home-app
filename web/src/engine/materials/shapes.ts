@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { use } from './library';
+import { plainOf, use } from './library';
+import { M } from './palette';
 import { metresOf, metreUv } from './uv';
 
 export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -82,6 +83,8 @@ export function bothSides(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast = true, at?: readonly [number, number, number]): THREE.Mesh {
   const metres = metresOf(mat);
   if (metres) metreUv(geo, metres, at);
+  // These read what they are made of from their place on a picture: all of this shape is white paint.
+  else if (mat === M.trim || mat === M.gloss) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2));
   complete(geo, mat);
   use(mat);
   const m = new THREE.Mesh(geo, mat);
@@ -112,13 +115,6 @@ export function block(w: number, h: number, d: number, mat: THREE.Material, x = 
   return m;
 }
 
-/** A mirror's glass, facing +z, its picture over the whole of it. */
-export function mirrorGlass(w: number, h: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(least(w), least(h));
-  g.userData.uv = 'own';
-  return g;
-}
-
 /** Marks something that only dresses the home: it is never picked, never counted in its size, never in the way. */
 export function dressing<T extends THREE.Object3D>(o: T): T {
   o.traverse((c) => { c.raycast = () => {}; c.userData.decor = true; c.userData.dressing = true; });
@@ -127,17 +123,22 @@ export function dressing<T extends THREE.Object3D>(o: T): T {
 
 type Vec = readonly [number, number, number];
 
-/** Puts a piece together out of shapes; everything of one material becomes one mesh (one draw). */
+/**
+ * Puts a piece together out of shapes; everything of one material becomes one mesh (one draw), and so does everything
+ * without a picture, whatever it is made of (library.ts `plain`).
+ */
 export class Kit {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private readonly quiet = new Set<THREE.Material>();
+  private readonly plain = new Set<THREE.Material>();
   private details: Kit | null = null;
   /** Shifts the picture from part to part, so two boards never show the same grain. */
   private n = 0;
-  constructor(seed = 0) { this.n = seed % 97; }
+  /** `whole`: the tour shows the piece as one box, so its details need no meshes of their own. */
+  constructor(seed = 0, private readonly whole = false) { this.n = seed % 97; }
 
   /** Legs, doors, handles: meshes of their own, that the tour's outlines leave out as thin (engine/blueprint.ts `isThin`). */
-  get detail(): Kit { return (this.details ??= new Kit(this.n + 31)); }
+  get detail(): Kit { return this.whole ? this : (this.details ??= new Kit(this.n + 31)); }
 
   /**
    * A shape already where it belongs. `colour`: for the materials that take it from their corners. With `userData.laid`
@@ -146,9 +147,16 @@ export class Kit {
   add(mat: THREE.Material, geo: THREE.BufferGeometry, colour?: string): this {
     const metres = metresOf(mat);
     this.n++;
-    if (metres) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
-    else if (geo.userData.uv !== 'own') geo.deleteAttribute('uv');
-    complete(geo, mat, colour);
+    if (metres && !plainOf(mat)) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
+    else geo.deleteAttribute('uv');
+    const p = plainOf(mat);
+    complete(geo, mat, colour ?? p?.colour);
+    if (p) {
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, p.at, 0.5);
+      this.plain.add(mat);
+      mat = M.trim;
+    }
     let list = this.parts.get(mat);
     if (!list) this.parts.set(mat, (list = []));
     list.push(geo);
@@ -194,18 +202,21 @@ export class Kit {
 
   /** The meshes, one per material, in a group (a new one, or yours). */
   build(into: THREE.Group = new THREE.Group()): THREE.Group {
-    for (const [mat, list] of this.parts) {
+    const plain = [...this.plain];
+    for (const [kind, list] of this.parts) {
+      const mat = kind === M.trim && plain.some((m) => plainOf(m)!.shiny) ? M.gloss : kind;
       use(mat);
       const mixed = list.some((g) => !g.index) && list.some((g) => g.index);
       const same = mixed ? list.map((g) => (g.index ? g.toNonIndexed() : g)) : list;
       const geo = same.length === 1 ? same[0]! : mergeGeometries(same)!;
       if (same.length > 1 || mixed) for (const g of new Set([...list, ...same])) if (g !== geo) g.dispose();
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = !this.quiet.has(mat);
+      m.castShadow = kind === M.trim ? plain.some((q) => !this.quiet.has(q)) : !this.quiet.has(mat);
       m.receiveShadow = true;
       into.add(m);
     }
     this.parts.clear();
+    this.plain.clear();
     if (this.details) {
       const from = into.children.length;
       this.details.build(into);

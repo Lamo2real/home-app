@@ -23,8 +23,8 @@ describe('without a graphics card', () => {
       const was = before.get(name)!.colour;
       for (const k of ['r', 'g', 'b'] as const) expect(Math.abs(m.color[k] - was[k]), `${name} ${k}`).toBeLessThan(0.012);
     }
-    // Only what is a pattern of its own keeps it: tiles, and what a mirror shows.
-    expect(solid().filter(([, m]) => m.map).map(([name]) => name).sort()).toEqual(['mirror', 'stone', 'tile', 'tileBath', 'tileWall']);
+    // Only what is a pattern of its own keeps it: tiles (and what a mirror shows, which is made with it).
+    expect(solid().filter(([, m]) => m.map).map(([name]) => name).sort()).toEqual(['stone', 'tile', 'tileBath', 'tileWall']);
     expect(M.tile.map).toBe(before.get('tile')!.map);
     expect([M.herringbone.roughness, M.metal.roughness, M.metal.metalness, M.trim.roughness]).toEqual([0.62, 0.42, 0.7, 0.42]);
   });
