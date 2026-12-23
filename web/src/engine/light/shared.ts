@@ -23,13 +23,13 @@ export const lt = {
   ltMode: vec(),
   /** x: the still view's picture number + 1 (0: the moving view); y: smooth edges for the sun's shadow. */
   ltShade: vec(),
-  /** x: how thick the haze is, per metre. */
+  /** x: how thick the haze is, per metre; y z: the sun's side of the sky by day, plan axes; w: 0 at night .. 1 by day. */
   ltHaze: vec(),
   /** Everything outside the home is seen with its own exposure and white balance: rgb over the picture's own; w: on. */
   ltOut: vec(),
   /** The picture's white balance, rgb. */
   ltWb: vec(),
-  /** The sky's strength and tint inside the open home, rgb. */
+  /** The sky's strength and tint inside the open home, rgb; w: how high the ground outside is. */
   ltSkyIn: vec(),
   /** Only while the still view is made: what its curve multiplies light by (rgb), and that it is on (w). For finished pictures. */
   ltBack: vec(),

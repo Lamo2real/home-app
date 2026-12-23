@@ -129,6 +129,9 @@ black, and why a red lamp warms a whole room. Seen from above, the open rooms ge
 under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
 
+By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
+`shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
+
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
 one, as moonlight leaves a room with its lamps off; by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
@@ -150,9 +153,6 @@ The building's walls work their windows out in the shader, so a whole street cos
 16 cm back and the sun throws the opening's edge onto it, every window has a room behind it with curtains or a blind, and
 some have a lamp on in the evening (which ones is the same every night). The glass mirrors what is opposite: the houses
 across from above, the sky from below.
-
-By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
-`shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 ## The building and the ground
 

@@ -5,10 +5,10 @@ import type { HomeLayout } from '../../shared/contract';
 import CREDITS from '../public/assets/sky/CREDITS.md?raw';
 import { onSky, registerMaterial, requestRender, setStreetLamps, skyState } from '../src/engine/light';
 import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut';
+import { HomeLight } from '../src/engine/light/home-light';
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
-import { HomeLight } from '../src/engine/light/home-light';
 import { PACE, Pace, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, roomShapes } from '../src/engine/light/rooms';

@@ -269,9 +269,7 @@ export class HomeLight {
     const { r, g, b } = this.surfaces.albedo, grey = lum([r, g, b]);
     s.ground.setRGB(grey, grey, grey).lerp(this.surfaces.albedo, 0.35);
     s.set(m, this.toSun);
-    // Walls outside get more of the sky from the sun's side of it, by day.
-    const day = daylight(m), flatLength = Math.hypot(this.toSun.x, this.toSun.z) || 1, side = m.sunE > 0.05 ? day / flatLength : 0;
-    put('ltHaze', m.haze, this.toSun.x * side, this.toSun.z * side, day);
+    put('ltHaze', m.haze, 0, 0);
     // What the windows mirror, and what lights the rooms behind them.
     town.twSun.value.set(this.toSun.x, this.toSun.y, this.toSun.z, m.sunE);
     town.twBeam.value.copy(this.toSun);
@@ -427,6 +425,9 @@ export class HomeLight {
     const wb = this.eye ?? look, lid = model.roof?.visible ? 1 - 0.25 * smoothstep(0, 2, m.sunE) : 1;
     const inHome = [0, 1, 2].map((i) => Math.pow(lid * m.home.sky * Math.pow(wb[i]!, -0.95), 1 - k)) as Rgb;
     put('ltSkyIn', ...inHome, this.surfaces.far.position.y);
+    // Walls outside get more of the sky from the sun's side of it, by day.
+    const day = daylight(m), side = m.sunE > 0.05 ? day / (Math.hypot(this.toSun.x, this.toSun.z) || 1) : 0;
+    put('ltHaze', m.haze, this.toSun.x * side, this.toSun.z * side, day);
     this.flat.copy(this.sky.flatSun).multiplyScalar(model.roof?.visible ? 0 : 0.55);
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
     if (!this.light || k !== target || !cut) {
@@ -437,7 +438,7 @@ export class HomeLight {
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
     const sum: Rgb = [0, 0, 0], rooms = this.rooms.list, at = this.here();
     rooms.forEach((r, i) => { const w = r === at ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
-    const day = daylight(m), adapted = adaptTo(sum, m.home.adapt + (m.walk.adapt - m.home.adapt) * k);
+    const adapted = adaptTo(sum, m.home.adapt + (m.walk.adapt - m.home.adapt) * k);
     const { r, g, b: blue } = this.sky.wallSky, clean = balance([r, g, blue].map((v) => v / Math.max(1e-6, lum([r, g, blue]))) as Rgb, DAY_WHITE * day * k * smoothstep(0, 0.2, 1 - r / Math.max(1e-6, blue)));
     const want = look.map((v, i) => v * adapted[i]! * clean[i]!) as Rgb;
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
