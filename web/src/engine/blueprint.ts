@@ -207,9 +207,12 @@ const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh 
 /** Meshes the look changes: not the shadow-only stand-ins, the selection outline or the look's own pieces. */
 const ownMesh = (o: THREE.Object3D): o is THREE.Mesh =>
   isMesh(o) && !o.userData.shadowOnly && !o.userData.outline && !o.userData.bpOwn;
+/** What only dresses the real rooms (skirting, door and window frames, curtains, books on a table; docs/MATERIALS.md). */
+const isDressing = (o: THREE.Object3D) => o.userData.dressing === true;
 /** A lamp's glow (pool, wash, halo): the engine decides when it shows in the real look. */
-const isGlow = (o: THREE.Object3D) => !!o.userData.decor && !o.userData.shadowOnly;
-const isGlass = (o: THREE.Object3D) => o.userData.kind === 'window';
+const isGlow = (o: THREE.Object3D) => !!o.userData.decor && !o.userData.shadowOnly && !isDressing(o);
+/** Shown in the real look only: no fill, no lines. */
+const isGlass = (o: THREE.Object3D) => o.userData.kind === 'window' || isDressing(o);
 
 const box = new THREE.Box3();
 const size = new THREE.Vector3();
@@ -255,7 +258,7 @@ function boxProxy(part: THREE.Object3D): THREE.Mesh | null {
   const inv = part.matrixWorld.clone().invert();
   const all = new THREE.Box3();
   for (const m of meshesOf(part)) {
-    if (isGlow(m)) continue;
+    if (isGlow(m) || isDressing(m)) continue;
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
     all.union(box.copy(m.geometry.boundingBox!).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
   }
@@ -271,6 +274,7 @@ function boxProxy(part: THREE.Object3D): THREE.Mesh | null {
   proxy.visible = false;
   proxy.renderOrder = 3;
   part.add(proxy);
+  proxy.updateWorldMatrix(false, false); // its lines are taken from where it stands (buildEdges)
   part.userData.bpBox = proxy;
   return proxy;
 }
@@ -300,7 +304,7 @@ function buildEdges(p: TourPart): THREE.LineSegments | null {
   const proxy = isComplex(p) ? boxProxy(part) : null;
   const sources = proxy ? [proxy] : meshesOf(part);
   for (const m of sources) {
-    if (!proxy && (isGlow(m) || (small && isThin(m, inv)))) continue;
+    if (!proxy && (isGlow(m) || isDressing(m) || (small && isThin(m, inv)))) continue;
     const e = new THREE.EdgesGeometry(m.geometry, EDGE_ANGLE);
     const pos = e.getAttribute('position') as THREE.BufferAttribute;
     rel.multiplyMatrices(inv, m.matrixWorld);

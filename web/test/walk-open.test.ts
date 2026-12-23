@@ -71,7 +71,7 @@ describe('walls', () => {
     expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
     const rest = shown(model, 5);
     expect(rest.length).toBeGreaterThan(0);
-    for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.plaster, M.wallCap]).toContain(m.material); }
+    for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.wallCap, M.trim]).toContain(m.material); }
   });
   it('keep the sun out while they are gone: their shadow-only twins are untouched', () => {
     const { model, run } = dressed(), before = looks(model.wallShadows!);

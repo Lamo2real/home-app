@@ -1,0 +1,24 @@
+The furniture (docs/MATERIALS.md)
+
+All of it is CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No credit is needed;
+we name the sources because their work deserves it. The models were simplified, their pictures resized, and
+both packed again for this app.
+
+From Poly Haven (https://polyhaven.com):
+armchair             modern_arm_chair_01                        https://polyhaven.com/a/modern_arm_chair_01
+coffee_table         modern_coffee_table_01                     https://polyhaven.com/a/modern_coffee_table_01
+coffee_table_round   coffee_table_round_01                      https://polyhaven.com/a/coffee_table_round_01
+tv_console           modern_wooden_cabinet                      https://polyhaven.com/a/modern_wooden_cabinet
+chair                painted_wooden_chair_01                    https://polyhaven.com/a/painted_wooden_chair_01
+nightstand           side_table_01                              https://polyhaven.com/a/side_table_01
+plant                potted_plant_01                            https://polyhaven.com/a/potted_plant_01
+plant_low            potted_plant_04, calathea_orbifolia_01     https://polyhaven.com/a/calathea_orbifolia_01
+plant_small          potted_plant_04                            https://polyhaven.com/a/potted_plant_04
+vase_a, vase_b       ceramic_vase_01, ceramic_vase_02           https://polyhaven.com/a/ceramic_vase_01
+bowl                 wooden_bowl_01                             https://polyhaven.com/a/wooden_bowl_01
+
+Made for Lumen by code, in cloth from Poly Haven (rough_linen, poly_wool_herringbone, caban):
+sofa, sofa_small, bed
+
+Made for Lumen by code:
+fridge, bathtub, sink, toilet, washing_machine

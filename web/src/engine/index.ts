@@ -24,6 +24,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
+import { dressFor, roomSkyOn, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -506,6 +507,7 @@ export async function createHouse(
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
+    if (frames === 1) setTimeout(furnish, 0);
     emit('frame', { count: frames });
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     if (more) requestRender(); else planWarmWalk();
@@ -651,6 +653,7 @@ export async function createHouse(
     hemi.color.set(s.hemiSky);
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
+    setRoomSky((s.lampGain - 0.55) / 0.45);
     if (tourRun) applyTourFill(true);
     renderer.toneMappingExposure = s.exposure;
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
@@ -874,6 +877,31 @@ export async function createHouse(
     groundGrid = buildGroundGrid({ minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }, ground.position.y + 0.004);
     scene.add(groundGrid);
     updateGrid();
+  }
+
+  /** The rooms' pictures and furniture models come in once the first frame is on screen (docs/MATERIALS.md "Loading"). */
+  const rooms: RoomHost = {
+    ...roomsFit(renderer, quality === 'low'),
+    lit: () => !!scene.environment,
+    upload: (t) => renderer.initTexture(t),
+    changed: (rebuild) => {
+      if (disposed) return;
+      // Nothing is built in the middle of a move: what came in waits for the end of a flight of the tour, and for the
+      // drop while a piece is being dragged, as an edit does.
+      if (rebuild && tourRun && !tourRun.settled) furnitureWaits = true;
+      else if (rebuild) {
+        furnitureWaits = false;
+        if (dragging) queuedLayout ??= model.layout;
+        else build(model.layout);
+        schedulePrewarm();
+      }
+      requestRender();
+    },
+  };
+  dressFor(rooms);
+  let furnitureWaits = false;
+  function furnish() {
+    if (!disposed) startRooms(rooms);
   }
 
   /**
@@ -2537,6 +2565,7 @@ export async function createHouse(
     const st = shotTime(shot.kind, elapsed, r.instant);
     if (st.phase === 'still') {
       settleShot(r);
+      if (furnitureWaits) rooms.changed(true);
       emitTour(r, 'still', 1);
       return applyLevel(r, dt);
     }
@@ -2730,6 +2759,7 @@ export async function createHouse(
     applyTourOffset();
     camera.lookAt(controls.target);
     applyLevel(tourRun, null);
+    roomSkyOn(rooms); // straight to /tour: what shiny things show is part of what is compiled now
     compileTour();
     // The tour opens in blueprint (the screen changes round it at the same moment), so its first move draws the light
     // blueprint and not the whole real home under a wash.
@@ -2927,6 +2957,7 @@ export async function createHouse(
     anchorsDirty = true;
     if ('back' in r) focusRoom(r.back ?? null, 0);
     if (r.edit !== undefined) house.setEditMode(r.edit);
+    if (furnitureWaits) rooms.changed(true);
     r.sky?.();
     requestRender();
   }
@@ -2978,6 +3009,8 @@ export async function createHouse(
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
   };
   const onContextRestored = () => {
+    stopRooms(rooms); // the pictures went with it
+    startRooms(rooms);
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
     requestRender();
@@ -3111,7 +3144,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || roomsLoading(); },
     get groundGrid() {
       return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };
     },
@@ -3136,6 +3169,7 @@ export async function createHouse(
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      stopRooms(rooms);
       model.dispose();
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);

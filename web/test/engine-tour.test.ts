@@ -12,9 +12,13 @@ import {
   gridSegments, GRID_REACH, isBlueprint, maskAt, PLAN_FURNITURE, PLATE_COLOR, plateAlpha, ringProfile, setBlueprintMask,
   setBlueprintMaskStrength, setBlueprintStrength, setFurnitureStrength, SOFT_EDGE_OPACITY,
 } from '../src/engine/blueprint';
+import { resetModelsForTests, setModelForTests, type PieceId } from '../src/engine/furniture/models';
+import { PIECE_FILES } from '../src/engine/materials/files';
+import { queue, resetRoomsForTests, roomsLoading } from '../src/engine/materials/library';
 import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
 import { DEMO_BUILDING } from '../src/providers/demo';
+import { unzipped } from './files';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
 const renders: Render[] = [];
@@ -783,6 +787,47 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     }
     h.tour.end();
     h.dispose();
+  });
+
+  it('furniture whose model comes in during a flight is built at its end, not on the way (docs/MATERIALS.md "Loading")', async () => {
+    const { h } = await house();
+    const piece = (kind: string) => scene().getObjectByName(`furniture:${layout.furniture.find((f) => f.kind === kind)!.id}`)!;
+    /** A model is here, and the engine is told as it is when its files have come. */
+    const comes = async (id: PieceId) => {
+      await vi.waitFor(() => expect(roomsLoading()).toBe(false)); // the files it asked for after its first frame (there are none here)
+      setModelForTests(id, unzipped(`furniture/${PIECE_FILES[id].file}`));
+      queue(async () => true);
+      await vi.waitFor(() => expect(roomsLoading()).toBe(false));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    await new Promise((r) => setTimeout(r, 20)); // it asks for its files after its first frame
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    const sofa = piece('sofa'), bed = piece('bed'), fridge = piece('fridge');
+    h.tour.show({ kind: 'rise' });
+    advance(TOUR_MS.rise / 2);
+    await comes('sofa');
+    frame();
+    expect(piece('sofa')).toBe(sofa);
+    settle();
+    expect(piece('sofa')).not.toBe(sofa);
+    expect(allBlueprint(piece('sofa'))).toBe(true); // it takes the look of the view at once
+    expect(piece('bed')).toBe(bed);
+    // The tour is left in the middle of a flight: what waited is built then.
+    h.tour.show({ kind: 'room', roomId: 'living' });
+    advance(200);
+    await comes('bed');
+    expect(piece('bed')).toBe(bed);
+    h.tour.end();
+    settle();
+    expect(piece('bed')).not.toBe(bed);
+    // With no tour on there is nothing to wait for.
+    await comes('fridge');
+    settle();
+    expect(piece('fridge')).not.toBe(fridge);
+    h.dispose();
+    resetModelsForTests();
+    resetRoomsForTests();
   });
 });
 

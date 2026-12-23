@@ -339,6 +339,36 @@ describe('engine fixtures: the 3D view follows every edit', () => {
     }
   });
 
+  it('a cord reaches the ceiling: a lamp that hangs is drawn again when the walls grow, one that stands is not', () => {
+    const at = (kind: FixtureKind, height: number): HomeLayout => ({ ...layout(lamp(kind)), walls: [{ a: [0, 0], b: [4, 0], height }] });
+    for (const [kind, hangs] of [['pendant', true], ['chandelier', true], ['bulb', true], ['floor_lamp', false], ['table_lamp', false], ['wall', false], ['strip', false]] as const) {
+      const v = new LayoutView(at(kind, 2.5), 16), before = v.fixtures.get(`f-${kind}`)!, top = () => new THREE.Box3().setFromObject(v.fixtures.get(`f-${kind}`)!.group).max.y;
+      v.sync(at(kind, 3.1));
+      expect(v.fixtures.get(`f-${kind}`) !== before, kind).toBe(hangs);
+      if (hangs) expect(top(), kind).toBeCloseTo(3.1, 1);
+    }
+  });
+
+  it('a lit cloth or glass shade is brightest near its bulb, and keeps the owner’s colour when off', () => {
+    for (const style of ['dome', 'drum', 'cone', 'globe'] as ShadeStyle[]) {
+      const v = buildFixture(lamp('pendant', { shade: { style, color: '#3366aa', diameter: 0.35, height: 0.22 } }), true);
+      const shade = meshes(v.group, (m) => (m.material as THREE.MeshStandardMaterial).emissiveMap !== null && !!(m.material as THREE.MeshStandardMaterial).emissiveMap && !m.userData.decor)[0]!;
+      const m = shade.material as THREE.MeshStandardMaterial;
+      expect(m.color.getHexString(), style).toBe('3366aa');
+      expect(m.emissiveMap!.channel).toBe(1);
+      expect(shade.geometry.getAttribute('uv1')).toBeDefined();
+      disposeObject(v.group);
+    }
+  });
+
+  it('a glow that lies on the floor is drawn in front of it; a strip’s halo hangs free and stays behind what is before it', () => {
+    for (const kind of LAMP_KINDS.map((k) => k.kind)) {
+      const v = buildFixture(lamp(kind), true);
+      expect((v.pool.material as THREE.MeshBasicMaterial).polygonOffset, kind).toBe(kind !== 'strip');
+      disposeObject(v.group);
+    }
+  });
+
   it('writing a default explicitly draws the same lamp (no rebuild); null shade differs from absent', () => {
     const f = lamp('pendant');
     expect(fixtureShapeKey({ ...f, shade: { style: 'dome', color: '#efe6d6', diameter: 0.35, height: 0.22 } }, true)).toBe(fixtureShapeKey(f, true));
