@@ -116,14 +116,14 @@ function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: n
 
 const FRONT = '#e9e4da', CABINET = '#d6cdbf';
 
-/** A sink with its tap, let into a worktop at height `y`. */
-function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number, dress: Dress) {
+/** A sink with its tap, let into a worktop at height `y`. `tap`: the tap stands no nearer to the wall than this. */
+function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number, dress: Dress, tap = -Infinity) {
   // The bowl: its floor and walls just under the rim, dark towards the drain.
   solid.box(M.chrome, w, 0.006, d, x, y - 0.002, z, 0.002);
   dress.kit.box(M.small, w - 0.05, 0.003, d - 0.05, x, y + 0.0035, z, 0.001, '#6d7072');
   dress.kit.box(M.small, w - 0.12, 0.0025, d - 0.12, x, y + 0.0055, z, 0.001, '#55585a');
   dress.kit.post(M.chrome, 0.024, 0.004, x, y + 0.007, z, 0.024, 16);
-  const tz = z - d / 2 - 0.035;
+  const tz = Math.max(z - d / 2 - 0.035, tap);
   dress.kit.post(M.chrome, 0.024, 0.05, x, y, tz, 0.02, 16);
   dress.kit.pipe(M.chrome, [[x, y + 0.04, tz], [x, y + 0.2, tz], [x, y + 0.3, tz + 0.03], [x, y + 0.31, tz + 0.1], [x, y + 0.27, tz + 0.17], [x, y + 0.22, tz + 0.18]], 0.011, 10);
   dress.kit.bar(M.chrome, [x + 0.02, y + 0.05, tz], [x + 0.075, y + 0.075, tz + 0.01], 0.006);
@@ -204,7 +204,7 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.screen, w * 0.62, h * 0.6, d * 0.6, 0, -h * 0.34, -d / 2 + d * 0.3, 0.004);
     if (!a.foot) return;
     dress.kit.box(M.metal, 0.07, a.foot, 0.024, 0, -a.foot, -d / 2 + 0.012, 0.004);
-    dress.kit.box(M.metal, Math.min(0.5, w * 0.4), 0.012, 0.24, 0, -a.foot, 0.06, 0.005);
+    dress.kit.box(M.metal, Math.min(0.5, w * 0.4), 0.012, 0.24, 0, -a.foot, -d / 2 + 0.125, 0.005);
   },
   bookshelf: (k, w, h, d, _a, rnd, dress) => bookshelf(k, w, h, d, rnd, dress),
   plant: (k, w, h, _d, _a, rnd) => {
@@ -442,7 +442,7 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
 
 /** A kitchen run: cupboards and drawers under a stone top, with the sink, hob, oven and hood where they belong. */
 function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) {
-  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], shelves: [] }, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
+  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], shelves: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
   k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, '#cfc8bc');
   k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#8d8579');
   k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
@@ -468,16 +468,16 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     k.box(M.trim, 0.598, 0.62, 0.3, c.hob, 1.58, -d / 2 + 0.15, 0.002, FRONT);
     k.box(M.chrome, 0.598, 0.05, 0.34, c.hob, 1.53, -d / 2 + 0.17, 0.003);
   }
-  if (c.sink !== null) basin(k, c.sink, h, 0.03, Math.min(0.5, w - 0.1), Math.min(0.38, d - 0.18), dress);
+  if (c.sink !== null) basin(k, c.sink, h, 0.03, Math.min(0.5, w - 0.1), Math.min(0.38, d - 0.18), dress, wall + 0.085);
   for (const [p, q] of c.cupboards) {
     k.box(M.trim, q - p, 0.7, 0.32, (p + q) / 2, 1.5, -d / 2 + 0.16, 0.001, '#cfc8bc');
     fronts(k, p, q, 1.502, 2.198, -d / 2 + 0.322, FRONT, { handle: 'none' });
   }
   for (const [p, q] of c.shelves) {
-    dress.kit.box(M.woodLight, q - p, 0.022, 0.2, (p + q) / 2, 1.47, -d / 2 + 0.1, 0.003);
+    dress.kit.box(M.woodLight, q - p, 0.022, 0.2, (p + q) / 2, 1.47, wall + 0.1, 0.003);
     for (let x = p + 0.12, i = 0; x < q - 0.08; x += 0.15, i++) {
-      if (i % 3 === 2) dress.put('plant_small', x, 1.492, -d / 2 + 0.1, i, 0.62, 0.02);
-      else jar(dress.kit, x, 1.492, -d / 2 + 0.1, 0.036, 0.1 + (i % 2) * 0.035, i % 2 ? '#d9cbb2' : '#b98e6a');
+      if (i % 3 === 2) dress.put('plant_small', x, 1.492, wall + 0.1, i, 0.62, 0.02);
+      else jar(dress.kit, x, 1.492, wall + 0.1, 0.036, 0.1 + (i % 2) * 0.035, i % 2 ? '#d9cbb2' : '#b98e6a');
     }
   }
   // On the worktop, away from the hob, the sink and any lamp: a board against the wall, jars, a kettle.
@@ -486,9 +486,11 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     for (let x = -half + r + 0.03; x < half - r; x += 0.06) if (taken.every((t) => Math.abs(t - x) > 0.32 + r) && dress.free(x, -0.1, r)) { taken.push(x > 0 ? x - 0.25 + r : x + r - 0.25); return x; }
     return null;
   };
-  const t = dress.kit, back = -d / 2 + 0.03, first = spot(0.16);
+  const t = dress.kit, back = wall + 0.03, first = spot(0.16);
   if (first !== null) {
-    t.add(M.woodLight, roundBox(0.26, 0.38, 0.018, 0.008).rotateX(-0.12).translate(first, h + 0.19, back + 0.035));
+    // It leans on the wall, and lies flat in front of a window: standing there it would go through the window board.
+    if (c.shelves.some(([p, q]) => first + 0.15 > p && first - 0.15 < q)) t.add(M.woodLight, roundBox(0.26, 0.018, 0.36, 0.008).translate(first - 0.02, h + 0.009, 0));
+    else t.add(M.woodLight, roundBox(0.26, 0.38, 0.018, 0.008).rotateX(-0.12).translate(first, h + 0.19, back + 0.035));
     jar(t, first + 0.2, h, back + 0.09, 0.045, 0.16, '#e9e3d8');
     for (let i = 0; i < 4; i++) t.bar(M.woodLight, [first + 0.2, h + 0.1, back + 0.09], [first + 0.17 + i * 0.022, h + 0.27 + rnd() * 0.03, back + 0.075 + (i % 2) * 0.035], 0.005, 6);
   }

@@ -15,6 +15,8 @@ export type Counter = {
   /** Where cupboards hang over it, and where an open shelf runs instead (in front of a window). */
   cupboards: Span[];
   shelves: Span[];
+  /** How far the wall's face stands in front of the counter's back, m: what stands along the wall starts there. */
+  inset: number;
 };
 
 export type Around = {
@@ -58,6 +60,18 @@ function windowsBehind(f: Furniture, walls: readonly Wall[], reach = 0.4): { spa
   return out;
 }
 
+/** How far the face of the wall behind a piece stands in front of its back, m (0: it stands clear of it). */
+function setIn(f: Furniture, walls: readonly Wall[], most = 0.12): number {
+  const [w, , d] = furnitureSize(f);
+  let deep = 0;
+  for (const wall of walls) {
+    const [ax, az] = local(f, wall.a), [bx, bz] = local(f, wall.b), t = wall.thickness && wall.thickness > 0 ? wall.thickness : 0.12;
+    if (!(Math.abs(bz - az) < 0.05) || Math.max(ax, bx) < -w / 4 || Math.min(ax, bx) > w / 4 || Math.abs((az + bz) / 2 + d / 2) > t) continue;
+    deep = Math.max(deep, (az + bz) / 2 + t / 2 + d / 2);
+  }
+  return round(Math.min(most, deep));
+}
+
 /** What is left of `whole` once `cuts` are taken out, pieces shorter than `least` dropped. */
 export function without(whole: Span, cuts: readonly Span[], least = 0.3): Span[] {
   let left: Span[] = [whole];
@@ -94,6 +108,7 @@ function counterOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'walls'>
     sink: sink === null ? null : round(sink), hob: hob === null ? null : round(hob),
     cupboards: without([-edge, edge], [...panes, ...hood]).map(([a, b]): Span => [round(a), round(b)]),
     shelves: me.windows.map((x): Span => [round(Math.max(-edge, x.span[0] - 0.06)), round(Math.min(edge, x.span[1] + 0.06))]).filter(([a, b]) => b - a >= 0.3),
+    inset: setIn(f, layout.walls),
   };
 }
 

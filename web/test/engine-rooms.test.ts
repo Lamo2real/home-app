@@ -98,6 +98,29 @@ describe('what stands round a piece', () => {
     expect(without([0, 5], [[0.1, 5]])).toEqual([]);
   });
 
+  it('nothing on a worktop, a desk or a table goes through a window’s board', () => {
+    everything();
+    const met: string[] = [];
+    for (const f of home.furniture) {
+      const o = buildFurnitureItem(f, aroundOf(f, home));
+      o.updateWorldMatrix(true, true);
+      for (const w of home.walls) for (const pane of (w.openings ?? []).filter((q) => q.kind === 'window')) {
+        const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len, t = w.thickness ?? 0.12, sill = pane.sill ?? 0.45;
+        const board = new THREE.Box3(new THREE.Vector3(pane.at - pane.width / 2 - 0.07, sill - 0.047, -t / 2 - 0.05), new THREE.Vector3(pane.at + pane.width / 2 + 0.07, sill + 0.026, t / 2 + 0.05));
+        const intoWall = new THREE.Matrix4().makeRotationY(Math.atan2(-uz, ux)).setPosition(w.a[0], 0, w.a[1]).invert();
+        for (const m of meshes(o, false).filter((x) => x.userData.dressing)) {
+          const pos = m.geometry.getAttribute('position'), at = new THREE.Matrix4().multiplyMatrices(intoWall, m.matrixWorld), side = new THREE.Box3(), v = new THREE.Vector3(), index = m.geometry.index!;
+          for (let i = 0; i < index.count; i += 3) {
+            side.makeEmpty();
+            for (let k = 0; k < 3; k++) side.expandByPoint(v.fromBufferAttribute(pos, index.getX(i + k)).applyMatrix4(at));
+            if (side.intersectsBox(board)) { met.push(`${f.id} at ${pane.at}`); break; }
+          }
+        }
+      }
+    }
+    expect(met).toEqual([]);
+  });
+
   it('a TV in front of a window stands on what is under it; on a wall it hangs', () => {
     const wall = { a: [-3, -0.2] as [number, number], b: [3, -0.2] as [number, number], thickness: 0.3 }, tv = item('tv', [1.4, 0.8, 0.05], { position: [0, 1.25, 0] });
     const unit = item('tv_console', [2, 0.45, 0.42], { position: [0, 0, 0.17] }), pane = { ...wall, openings: [{ kind: 'window' as const, at: 3, width: 1.6, sill: 0.6 }] };
