@@ -84,6 +84,13 @@ export function block(w: number, h: number, d: number, mat: THREE.Material, x = 
   return m;
 }
 
+/** A mirror's glass, facing +z, its picture over the whole of it. */
+export function mirrorGlass(w: number, h: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(least(w), least(h));
+  g.userData.uv = 'own';
+  return g;
+}
+
 /** Marks something that only dresses the home: it is never picked, never counted in its size, never in the way. */
 export function dressing<T extends THREE.Object3D>(o: T): T {
   o.traverse((c) => { c.raycast = () => {}; c.userData.decor = true; c.userData.dressing = true; });
@@ -112,7 +119,7 @@ export class Kit {
     const metres = metresOf(mat);
     this.n++;
     if (metres) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
-    else geo.deleteAttribute('uv');
+    else if (geo.userData.uv !== 'own') geo.deleteAttribute('uv');
     if ((mat as THREE.MeshStandardMaterial).vertexColors && !geo.getAttribute('color')) paint(geo, colour ?? '#ffffff');
     let list = this.parts.get(mat);
     if (!list) this.parts.set(mat, (list = []));

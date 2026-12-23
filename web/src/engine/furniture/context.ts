@@ -27,6 +27,8 @@ export type Around = {
   lamps?: [number, number][];
   /** A window is right behind it: nothing tall is put on it. */
   window?: boolean;
+  /** A TV in front of a window cannot hang: it stands on a foot this far under its middle, m. */
+  foot?: number;
 };
 
 const DEG = Math.PI / 180;
@@ -111,6 +113,16 @@ export function aroundOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'f
       return Math.abs(x) < ow / 2 + 0.3 && Math.abs(z) < od / 2 + 0.8;
     });
     if (desk) out.atDesk = true;
+  }
+  if (f.kind === 'tv' && Number.isFinite(f.position[1]) && windowsBehind(f, layout.walls).length) {
+    // Down to the top of what stands under it, else to the floor.
+    const under = layout.furniture.filter((o) => {
+      if (o === f || !TOPS.has(o.kind) || !o.position) return false;
+      const [x, z] = local(o, [f.position[0], f.position[2]]), [ow, , od] = furnitureSize(o);
+      return Math.abs(x) < ow / 2 && Math.abs(z) < od / 2 + 0.12;
+    }).map((o) => (o.position[1] || 0) + furnitureSize(o)[1]);
+    const down = f.position[1] - Math.max(0, ...under.filter((y) => y < f.position[1]));
+    if (down > furnitureSize(f)[1] / 2 + 0.02) out.foot = round(down);
   }
   if (TOPS.has(f.kind)) {
     const lamps = layout.fixtures.flatMap((l): [number, number][] => {

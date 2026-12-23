@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
-import { shine, skin, tilesStand } from './library';
+import { mirrorRoom, shine, skin, tilesStand } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
@@ -24,7 +24,7 @@ export const M = {
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
   /** Grey stone tiles of 20 cm on a bathroom's floor, white glazed ones of 15 cm up its walls and behind a worktop. */
   tileBath: skin(std('#9fa09c', 0.45), 'tile_floor', { tint: '#a9aaa5', metres: 1.2, stand: tilesStand('#c9c0b2', 4) }),
-  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 1.02, relief: 0.6, stand: tilesStand('#ecebe8', 8) }),
+  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.6, stand: tilesStand('#ecebe8', 8) }),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.
@@ -62,7 +62,8 @@ export const M = {
     stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   }),
   water: std('#dfe9ec', 0.1),
-  mirror: shine(std('#c9d3db', 0.08, { metalness: 0.9 }), 2),
+  /** Laid on with a texture of its own over the whole glass (`userData.uv` 'own'). */
+  mirror: std('#ffffff', 0.5, { map: mirrorRoom() }),
   /** Shower screens: clear, seen from both sides, and never in the way of light. */
   showerGlass: new THREE.MeshStandardMaterial({
     color: '#c4d8e0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,

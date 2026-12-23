@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { M, TRIM } from '../materials/palette';
-import { Kit, dressing, roundBox } from '../materials/shapes';
+import { Kit, dressing, mirrorGlass, roundBox } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { CASING, type Item, type Side } from './wall-plan';
 
@@ -125,8 +125,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
   switch (i.k) {
     case 'skirt': {
       const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2;
-      on(k, M.trim, t, i.s, w, 0.078, 0.014, x, 0, 0, 0, white);
-      on(k, M.trim, t, i.s, w, 0.012, 0.009, x, 0.078, 0, 0.003, white);
+      on(k, M.trim, t, i.s, w, 0.09, 0.014, x, 0, 0, 0.005, white);
       return;
     }
     case 'casing': {
@@ -212,7 +211,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
     }
     case 'mirror':
       on(k, M.trim, t, i.s, i.w, i.h, 0.02, i.x, i.y, 0.002, 0.003, TRIM.black);
-      on(k, M.mirror, t, i.s, i.w - 0.016, i.h - 0.016, 0.003, i.x, i.y + 0.008, 0.021);
+      k.add(M.mirror, flat(mirrorGlass(i.w - 0.016, i.h - 0.016), t, i.s, i.x, i.y + i.h / 2, 0.024));
       return;
     case 'towels': {
       const z = i.s * (t / 2 + 0.07);

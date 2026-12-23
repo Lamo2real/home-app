@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { Furniture } from '../../../../shared/contract';
 import { M, TRIM } from '../materials/palette';
-import { Kit, block, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
+import { Kit, block, dressing, finite, mesh, mirrorGlass, roundBox, seeded } from '../materials/shapes';
 import type { Around } from './context';
 import { fitTo, haveModel, modelMeshes, type PieceId } from './models';
 
@@ -45,9 +45,17 @@ function book(k: Kit, w: number, h: number, d: number, x: number, y: number, z: 
   const g = new THREE.BoxGeometry(w, h, d), c = new Float32Array(72), spine = new THREE.Color(colour), page = new THREE.Color(PAPER);
   for (let i = 0; i < 24; i++) { const from = i >= 8 && i < 16 || i >= 20 ? page : spine; c[i * 3] = from.r; c[i * 3 + 1] = from.g; c[i * 3 + 2] = from.b; }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  if (flat) { g.rotateZ(Math.PI / 2); g.rotateY(flat); g.translate(x, y + w / 2, z); }
-  else { g.translate(w / 2, h / 2, 0); g.rotateZ(lean); g.translate(x - w / 2, y, z); }
-  k.add(M.small, g);
+  const lay = (s: THREE.BufferGeometry, c?: string) => {
+    if (flat) s.rotateZ(Math.PI / 2).rotateY(flat).translate(x, y + w / 2, z);
+    else s.translate(w / 2, h / 2, 0).rotateZ(lean).translate(x - w / 2, y, z);
+    k.add(M.small, s, c);
+  };
+  lay(g);
+  // Its title: a label on the spine, or two fine lines round it, by what the book is.
+  const kind = Math.round(w * 4e4 + h * 1e4) % 5, light = spine.getHSL({ h: 0, s: 0, l: 0 }).l > 0.35, mark = (bw: number, bh: number, at: number, c: string) => lay(new THREE.PlaneGeometry(bw, bh).translate(0, at * h, d / 2 + 0.0007), c);
+  if (w < 0.017 || kind === 4) return;
+  if (kind < 2) mark(w * 0.7, h * 0.24, 0.16, light ? '#7d4f3b' : '#ddd2b8');
+  else for (const at of [0.36, kind === 2 ? 0.3 : -0.38]) mark(w, 0.0032, at, light ? '#6a5a48' : '#c8a868');
 }
 
 /** A few books lying on each other. */
@@ -191,9 +199,12 @@ const FURNITURE: Record<string, Make> = {
     legs(k, M.metal, w, d, foot, 0.08, 0.012);
     onConsole(dress, w, h, d, a, rnd);
   },
-  tv: (k, w, h, d) => {
+  tv: (k, w, h, d, a, _r, dress) => {
     k.box(M.screen, w, h, Math.max(0.012, d * 0.45), 0, -h / 2, d / 2 - Math.max(0.012, d * 0.45) / 2, 0.004);
     k.box(M.screen, w * 0.62, h * 0.6, d * 0.6, 0, -h * 0.34, -d / 2 + d * 0.3, 0.004);
+    if (!a.foot) return;
+    dress.kit.box(M.metal, 0.07, a.foot, 0.024, 0, -a.foot, -d / 2 + 0.012, 0.004);
+    dress.kit.box(M.metal, Math.min(0.5, w * 0.4), 0.012, 0.24, 0, -a.foot, 0.06, 0.005);
   },
   bookshelf: (k, w, h, d, _a, rnd, dress) => bookshelf(k, w, h, d, rnd, dress),
   plant: (k, w, h, _d, _a, rnd) => {
@@ -270,7 +281,7 @@ const FURNITURE: Record<string, Make> = {
   // Wall-hung: the back (-z) is against the wall, the glass faces +z.
   mirror: (k, w, h, d) => {
     k.box(M.metal, w, h, d, 0, 0, 0, 0.003);
-    k.box(M.mirror, w - 0.03, h - 0.03, 0.004, 0, 0.015, d / 2, 0.001).noShadow(M.mirror);
+    k.add(M.mirror, mirrorGlass(w - 0.03, h - 0.03).translate(0, h / 2, d / 2 + 0.003)).noShadow(M.mirror);
   },
   // Like a wardrobe, but low: doors under a top that overhangs a little.
   cabinet: (k, w, h, d, a, rnd, dress) => {
