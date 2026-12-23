@@ -48,7 +48,7 @@ export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRo
             return (
               <pattern key={r.id} id={`${uid}-fl${i}`} patternUnits="userSpaceOnUse" width={W} height={W} patternTransform={`translate(${view.ox} ${view.oy}) rotate(${angles[i]})`}>
                 <image href={wood.url} width={W + 0.5} height={W + 0.5} preserveAspectRatio="none" />
-                <rect width={W + 0.5} height={W + 0.5} fill="#ffeeda" fillOpacity="0.24" />
+                <rect width={W + 0.5} height={W + 0.5} fill="#ffd0a0" fillOpacity="0.3" />
               </pattern>
             );
           }
