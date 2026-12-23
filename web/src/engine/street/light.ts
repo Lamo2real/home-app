@@ -56,7 +56,7 @@ export class StreetLight {
   };
   readonly sunArea: Area; readonly stillArea: Area;
   private readonly high: Float32Array; private readonly withCars: Float32Array;
-  private readonly shade: Float32Array; private readonly half: Uint16Array;
+  private readonly shade: Float32Array; private readonly rim: Float32Array; private readonly half: Uint16Array;
   private baked: { x: number; y: number; z: number } | null = null;
 
   constructor(readonly quality: Quality) {
@@ -66,6 +66,7 @@ export class StreetLight {
     this.high = new Float32Array(n * n);
     this.withCars = new Float32Array(n * n);
     this.shade = new Float32Array(n * n);
+    this.rim = new Float32Array(n * n);
     this.half = new Uint16Array(n * n * 2);
     const sun = new THREE.DataTexture(this.half, n, n, THREE.RGFormat, THREE.HalfFloatType);
     sun.minFilter = sun.magFilter = THREE.LinearFilter;
@@ -76,7 +77,7 @@ export class StreetLight {
   /** Works the maps out, a piece at a time: whoever runs it may let the page draw in between. */
   *bake(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, void> {
     const S = this.sunArea, ground = groundMap(spec, S);
-    this.high.set(heightMap(spec, S, ground, houseBase));
+    this.high.set(heightMap(spec, S, ground, houseBase, this.rim));
     this.withCars.set(this.high);
     for (const c of spec.cars) {
       const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];
@@ -141,7 +142,7 @@ export class StreetLight {
     this.baked = { x: d.x, y: d.y, z: d.z };
     const flat = Math.hypot(d.x, d.z), rise = d.y / Math.max(flat, 1e-3), S = this.sunArea, to: [number, number] = [d.x, -d.z];
     if (d.y <= 0.005) this.half.fill(0x7bff); // the sun is down: everything is in the shade
-    else { toHalf(shadeMap(this.high, S, to, rise, this.shade), this.half, 2, 0); toHalf(shadeMap(this.withCars, S, to, rise, this.shade), this.half, 2, 1); }
+    else { toHalf(shadeMap(this.high, S, to, rise, this.shade, this.rim), this.half, 2, 0); toHalf(shadeMap(this.withCars, S, to, rise, this.shade, this.rim), this.half, 2, 1); }
     // The rim is always in the sun, and beyond the map everything reads the rim.
     const n = S.cells; for (let i = 0; i < n; i++) for (const k2 of [i, (n - 1) * n + i, i * n, i * n + n - 1]) { this.half[k2 * 2] = this.half[k2 * 2 + 1] = d.y <= 0.005 ? 0x7bff : 0xfbff; }
     u.stMap.value.w = Math.min(1.4, 0.12 + rise * S.cell * 0.9);
@@ -230,7 +231,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.42 * stWall * stSide * mix(1.0, 0.1, smoothstep(3.5, 10.0, vStRise)) + 0.03 * stFlat);
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
-  stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.46, 0.34, 0.23) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.12, 0.155, 0.22));
+  stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
   ${p.light ?? ''}
   ${lights}`)
       // The street's lamps are in the maps already: a scene that adds some to everything outside leaves these out.

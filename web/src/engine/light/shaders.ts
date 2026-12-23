@@ -30,6 +30,7 @@ uniform vec4 ltStreet[${MAX_STREET_LAMPS}];
 uniform vec4 ltStreetTint;
 uniform vec4 ltOut;
 uniform vec4 ltHaze;
+uniform vec4 ltFill;
 vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
 // The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of that one, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
@@ -80,9 +81,12 @@ vec3 ltRoomLight() {
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
 // How much of the sky an upright wall outside gets by day: more on the sun's side, less down in the street, where the houses
 // across are in the way. Else all the walls in the shade would be one flat colour.
-float ltFront() {
+// On a sunny day the street and the houses in the sun light the shade as well: more of it everywhere, and low on a wall the
+// warm light the pavement throws up.
+vec3 ltFront() {
   float h = clamp((ltW.y - ltSkyIn.w) / 15.0, 0.0, 1.0), up = clamp(1.4 - 1.6 * abs(ltWn.y), 0.0, 1.0);
-  return mix(1.0, (0.8 + 0.3 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * ltFar * ltHaze.w);
+  float own = mix(1.0, (0.86 + 0.22 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * ltFar * ltHaze.w);
+  return own * (1.0 + ltFar * (ltFill.rgb + ltFill.w * up * (1.0 - h) * (1.0 - h) * vec3(1.0, 0.74, 0.45)));
 }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {

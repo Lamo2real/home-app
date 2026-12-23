@@ -96,7 +96,7 @@ export class HouseModel {
   setNight(lit: number, gain: number, street: number) {
     this.uniforms.hsLit.value = lit;
     this.uniforms.hsGain.value = gain;
-    for (const l of this.uniforms.hsLamps.value) l.w = l.y > -1e3 ? street : 0;
+    for (const l of this.uniforms.hsLamps.value) l.w = l.y > -1e3 ? street * lampPower(l.y - this.uniforms.hsGround.value) : 0;
   }
 
   /** Where the street lamps' heads are (x, y, z in the engine), at most eight: the nearest ones count. */
@@ -125,6 +125,9 @@ export class HouseModel {
     this.root.clear();
   }
 }
+
+/** A low lamp in a yard is a weak one: what it lights is as bright as under a street lamp, not blown out. */
+export const lampPower = (height: number) => Math.min(1, Math.max(0.1, (height / 7.5) ** 2));
 
 /** Eight lamps along the pavement round the house, 7 m up and 5 m from its walls: what lights it until a real street does. */
 export function lampsRound(outline: readonly HousePoint[], ground: number): [number, number, number][] {
