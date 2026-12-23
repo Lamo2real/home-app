@@ -20,13 +20,6 @@ export class Shape {
     if (cap) { const t: number[] = []; for (let i = 0; i < n; i++) { const w = (i / n) * Math.PI * 2; t.push(this.s.corner(x + Math.cos(w) * r1, y1, z + Math.sin(w) * r1, 0, 1, 0, ...m)); } for (let i = 1; i + 1 < n; i++) this.s.tri(t[0]!, t[i + 1]!, t[i]!); }
     return this;
   }
-  /** A lumpy ball, for bushes and crowns. */
-  ball(x: number, y: number, z: number, r: number, squash: number, c: Tone, n = 7, kind: number = LOOK.plain, bump = 0.16): this {
-    const m = (k: number) => this.more([c[0] * k, c[1] * k, c[2] * k], 0.95, kind), id: number[][] = [];
-    for (let j = 0; j <= n; j++) { const row: number[] = [], v = (j / n) * Math.PI; for (let i = 0; i <= n * 2; i++) { const w = ((i % (n * 2)) / (n * 2)) * Math.PI * 2, k = 1 + bump * Math.sin(w * 3 + j * 1.7) * Math.sin(v * 4 + i), nx = Math.sin(v) * Math.cos(w), ny = Math.cos(v), nz = Math.sin(v) * Math.sin(w); row.push(this.s.corner(x + nx * r * k, y + ny * r * k * squash, z + nz * r * k, nx, ny, nz, ...m(0.55 + 0.45 * (0.5 + 0.5 * ny)))); } id.push(row); }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n * 2; i++) { const a = id[j]![i]!, b = id[j]![i + 1]!, d = id[j + 1]![i]!, e = id[j + 1]![i + 1]!; if (j) this.s.tri(a, b, e); if (j < n - 1) this.s.tri(a, e, d); }
-    return this;
-  }
   /** A side view (length, height), as wide as `w`, its rim pulled in by `tuck`. */
   side(points: readonly [number, number][], w: number, tuck: number, c: Tone, rough: number, kind: number): this {
     const m = this.more(c, rough, kind), n = points.length;

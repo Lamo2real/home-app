@@ -21,8 +21,9 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
   that cannot be built is not tried again until there is another one.
 - **While nothing moves, nothing is drawn.** Cars are parked, leaves are still, lamps do not flicker.
 - **Which devices:** one with a graphics card. Drawn by the processor alone a picture takes about a second, so such a
-  browser gets no street, and the map is not asked for one. `localStorage["lumen.street"]` is `on` (draw it anyway,
-  the browser test uses it) or `off` (never).
+  browser gets no street, and the map is not asked for one. `localStorage["lumen.street"]` is `on` (draw it anyway) or
+  `off` (never). The browser tests start with `off`, so they see the same with and without a graphics card; the
+  street's own test sets `on`.
 
 The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` and `street` (its state).
 `engine/street/in-home.ts` decides when to build, `ui/useStreet.ts` brings the data and the weather.
@@ -130,6 +131,10 @@ the one the building already has (docs/BUILDING.md).
 with its own walls and furniture behind it, curtains, and the sky and the houses across mirrored in the glass. So a
 whole town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys, roof windows and the
 roofs themselves are real shapes. A wall right behind a house that is nearly as tall has no windows.
+
+Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
+trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
+behind it are worked out for every pixel too.
 
 ## Trees, cars and small things
 
