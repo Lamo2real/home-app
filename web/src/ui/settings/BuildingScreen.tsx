@@ -18,6 +18,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 import { PlaceFile } from './PlaceFile';
 import { settingsPath } from './routes';
+import { StreetAround } from './StreetAround';
 
 type Draft = { building: Building; northDeg: number; pickedId: string | null; levelsKnown: boolean };
 
@@ -53,7 +54,7 @@ function Stepper({ label, value, min, max, words, onChange }: { label: string; v
 /**
  * Settings → Your building (docs/BUILDING.md "Settings → Your building"): find the building on a map, say how
  * many floors it has and which one the home is on, put the home in its place, and save. Nothing is kept until
- * Save my building; the map is asked only when Find my building is pressed.
+ * Save my building; the map is asked only when Find my building or Find the street around my home is pressed.
  */
 export function BuildingScreen() {
   const H = useHeading();
@@ -221,6 +222,7 @@ export function BuildingScreen() {
         </section>
       )}
 
+      <StreetAround />
       <PlaceFile />
 
       {confirm && (

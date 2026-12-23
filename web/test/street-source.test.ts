@@ -6,12 +6,13 @@ import { noteAccount } from '../src/lib/account';
 import { planToEnu, type P2 } from '../src/lib/building';
 import { findStreet, resetStreetForTests, STREET_DB, type PlaceStreet, type StreetWish } from '../src/lib/street-source';
 import { moveStreet, readStreet } from '../src/lib/street-spec';
+import { sayStreetYes, streetYes } from '../src/lib/street-yes';
 import { DEMO_BUILDING, DEMO_SITE } from '../src/providers/demo';
 import { fakeIndexedDB } from './fake-idb';
 import { memoryStorage } from './fake-provider';
 import { mapAnswer } from './street-map';
 
-const MAPPED: Building = { ...DEMO_BUILDING, osmId: 'way/1' }, wish = (o: Partial<StreetWish> = {}): StreetWish => ({ demo: false, building: MAPPED, site: DEMO_SITE, ...o });
+const MAPPED: Building = { ...DEMO_BUILDING, osmId: 'way/1' }, wish = (o: Partial<StreetWish> = {}): StreetWish => ({ demo: false, mayAsk: true, building: MAPPED, site: DEMO_SITE, ...o });
 const mine = readStreet({ ...demoStreet(), credits: ['Mine'] }).spec;
 const place = (data: unknown, picture: PlaceStreet['picture'] = async () => null): PlaceStreet => ({ data, picture });
 const map = (answer: () => Response | Promise<Response> = () => new Response(JSON.stringify(mapAnswer(DEMO_SITE)))) => vi.fn(async () => answer());
@@ -42,6 +43,16 @@ describe('the order', () => {
   });
   it('a building that was drawn by hand gets none: the map is not asked where nobody looked for a building', async () => {
     const f = map(); expect(await findStreet(wish({ building: DEMO_BUILDING }), ask(f))).toBeNull(); expect(f).not.toHaveBeenCalled();
+  });
+  it('a building from the map gets none either until the owner says yes: nothing goes out by itself', async () => {
+    const f = map(); expect(await findStreet(wish({ mayAsk: false }), ask(f))).toBeNull(); expect(f).not.toHaveBeenCalled();
+  });
+  it('the yes is for that one building, stays on this device, can be taken back, and goes with the account', () => {
+    expect(streetYes('way/1')).toBe(false);
+    sayStreetYes('way/1');
+    expect([streetYes('way/1'), streetYes('way/2'), streetYes(undefined), localStorage.getItem('lumen.streetYes')]).toEqual([true, false, false, 'way/1']);
+    sayStreetYes(null); expect(streetYes('way/1')).toBe(false);
+    noteAccount('one'); sayStreetYes('way/1'); noteAccount('two'); expect(streetYes('way/1')).toBe(false);
   });
   it('swaps the names of its photos for links, and leaves out one that will not open', async () => {
     const at = { west: -50, east: 50, south: -50, north: 50, turn: 0 }, photos = ['near.jpg', 'lost.jpg', 'broken.jpg'].map((url) => ({ url, ...at }));
