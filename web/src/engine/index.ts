@@ -877,7 +877,7 @@ export async function createHouse(
 
   /**
    * Once the shaders are built, the fly-in's first frame is drawn once into a small corner, with nothing culled: every
-   * texture goes up to the GPU, the GPU builds its own code for each shader, and the sun's shadow takes in the home.
+   * texture goes up to the GPU, and the GPU builds its own code for each shader, the shadow's included.
    * Then the building is drawn again at once (the corner never shows). So the flight's first frame does none of it:
    * no frame of the fly-in stalls (docs/BUILDING.md "Cheap"). Only while the building view stands still.
    */
@@ -905,6 +905,8 @@ export async function createHouse(
       renderer.setScissor(box);
       renderer.setScissorTest(scissor);
       applyFade(fade);
+      // The corner's shadow was the opened house's: the whole house throws its own.
+      renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);
     }
   }

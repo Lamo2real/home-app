@@ -13,7 +13,7 @@ import { outsideBy } from '../src/lib/facade';
 import { FLIGHT_MS } from '../src/lib/flight';
 import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 
-type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
 
@@ -40,7 +40,7 @@ vi.mock('three', async (importOriginal) => {
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
-      renders.push({ scene, camera });
+      renders.push({ scene, camera, shadow: this.shadowMap.needsUpdate });
       this.shadowMap.needsUpdate = false;
     }
   }
@@ -118,6 +118,8 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     expect(compiles.length).toBe(1);
     const prewarm = compiles[0] as THREE.Scene;
     expect(prewarm.getObjectByName('building')).toBeTruthy();
+    // The corner showed the opened house, and so did its shadow: the whole house's is drawn again with it.
+    expect(renders.at(-1)!.shadow).toBe(true);
     const frames = h.frames;
     h.setTimeOfDay('afternoon');
     settle();

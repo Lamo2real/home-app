@@ -380,6 +380,7 @@ const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
 export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   m.name = 'house-walls';
+  m.shadowSide = THREE.DoubleSide;
   m.userData = { lit: true };
   m.defines = { ...m.defines, ...OUTSIDE };
   m.onBeforeCompile = (s) => {
@@ -407,6 +408,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
 export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.name = 'house-panes';
+  m.shadowSide = THREE.DoubleSide;
   m.userData = { lit: true };
   m.defines = { ...m.defines, ...OUTSIDE };
   m.onBeforeCompile = (s) => {
@@ -430,12 +432,22 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
   return m;
 }
 
-/** The house in the sun's shadow map, with a cut of its own. */
+/**
+ * The house in the sun's shadow map, with a cut of its own. Both sides of every wall are drawn into it (`shadowSide`):
+ * with only the sides away from the sun, as three does it, light creeps along every sill and stone on the shady side,
+ * where the wall it should be hidden by is only a few centimetres off. What faces the sun is put down a little deeper,
+ * the more the light skims it, so it never shades itself.
+ */
 export function shadowMaterial(u: HouseUniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
     s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;');
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+float hsToward = normalize((modelViewMatrix * vec4(normal, 0.0)).xyz).z;
+if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hsToward) / max(hsToward, 0.05), 5.0); gl_Position = projectionMatrix * mvPosition; }`);
   };
   m.customProgramCacheKey = () => 'house-shadow';
   return m;

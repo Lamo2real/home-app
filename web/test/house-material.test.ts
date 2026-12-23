@@ -38,6 +38,8 @@ describe('the shaders', () => {
   it('cuts the shadow where it is told, apart from the house', () => {
     const s = patched(shadowMaterial(u), 'depth');
     expect(s.vertexShader).toContain('if (transformed.y > hsCut)');
+    expect(s.vertexShader).toContain('if (hsToward > 0.0)');
+    for (const m of [wallMaterial(u), paneMaterial(u)]) expect(m.shadowSide).toBe(THREE.DoubleSide);
     expect(s.uniforms.hsCut).toBe(u.hsShadowCut);
   });
 
