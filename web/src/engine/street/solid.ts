@@ -5,6 +5,8 @@ import * as THREE from 'three';
 export class Solid {
   readonly p: number[] = []; readonly n: number[] = []; readonly i: number[] = [];
   readonly extra: Record<string, { size: number; v: number[] }> = {};
+  /** Numbers every corner gets after its own, until they are changed. */
+  always: number[] | null = null;
   constructor(names: Record<string, number>) { for (const k of Object.keys(names)) this.extra[k] = { size: names[k]!, v: [] }; }
   get corners(): number { return this.p.length / 3; }
   get triangles(): number { return this.i.length / 3; }
@@ -12,7 +14,7 @@ export class Solid {
     const v = this.corners;
     this.p.push(x, y, z); this.n.push(nx, ny, nz);
     let k = 0;
-    for (const name in this.extra) this.extra[name]!.v.push(...more[k++]!);
+    for (const name in this.extra) this.extra[name]!.v.push(...(more[k++] ?? this.always!));
     return v;
   }
   tri(a: number, b: number, c: number): void { this.i.push(a, b, c); }

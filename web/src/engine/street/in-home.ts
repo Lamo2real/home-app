@@ -35,6 +35,10 @@ const gpuName = (r: Needs['renderer']): string => {
 /** Phones get the small set, however fast they are. */
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px), (max-height: 499px)').matches;
 
+const stillWished = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Haze over the town, per metre: a little at 150 m, a third of the way to the sky's colour at 400 m. */
+const AIR = 0.0014;
+
 const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
 
 export class StreetHost {
@@ -48,6 +52,7 @@ export class StreetHost {
   /** Goes up with every other street: what is still being made for the one before is thrown away. */
   private turn = 0;
   private making = false;
+  private clear = false;
   /** This one could not be made: it is not tried again on every picture. */
   private failed = false;
   private readonly quality: Quality;
@@ -117,6 +122,14 @@ export class StreetHost {
     if (this.spec && !this.spec.photos.length) this.street?.setPhotos(this.photos);
   }
 
+  /** The building is looked at from outside: houses in the way of it go (street/clear.ts). */
+  clearView(on: boolean): void {
+    if (on === this.clear) return;
+    this.clear = on;
+    this.street?.clearView(on, stillWished());
+    if (this.root.visible) this.o.wake();
+  }
+
   /** Whether it would be seen now. The first time it would, it is made. */
   show(on: boolean): void {
     this.root.visible = on && !!this.spot;
@@ -133,7 +146,7 @@ export class StreetHost {
     this.light();
   }
 
-  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, ...this.weather }); }
+  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, air: this.sky.air || AIR, ...this.weather }); }
 
   private start(): void {
     if (this.never || this.failed || this.street || this.making || !this.spec || !this.spot || !this.sky || !this.root.visible) return;
@@ -153,6 +166,7 @@ export class StreetHost {
       await this.o.compile(made.group);
       if (!current()) { made.dispose(); return; }
       made.dome.visible = false; // the home's own sky stands behind it
+      made.clearView(this.clear, true);
       this.street = made;
       this.root.add(made.group);
       this.put();

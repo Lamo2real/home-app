@@ -40,7 +40,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   const y = (e: number, n: number) => groundAt(spec.ground, e, n);
   const slope = (e: number, n: number): [number, number, number] => { const s = 2, dx = (y(e + s, n) - y(e - s, n)) / (2 * s), dn = (y(e, n + s) - y(e, n - s)) / (2 * s), l = Math.hypot(dx, dn, 1); return [-dx / l, 1 / l, dn / l]; };
   const covered = new Uint8Array(cells * cells);
-  for (const h of spec.houses) fillRing(fine, [h.outline, ...h.holes], (i) => { covered[i] = 1; });
+  // Only under the home's own house: the others may be taken out of the way (clear.ts), and then their plot shows.
   for (const o of ownHouses(spec)) fillRing(fine, o.rings, (i) => { covered[i] = 1; });
 
   // ---- the two levels
@@ -142,6 +142,7 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
 varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
+float stSpan2(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 stBump; float stSoak; float stShine; float stGrain; float stPool; vec2 stRipple;
 // What still water shows from a direction: its far bank, trees and houses over that, then the sky. Where the way would end
 // decides how tall they are, so they stay in their places while the eye moves.
@@ -179,7 +180,15 @@ vec3 stMirrored(vec2 from, vec3 d) {
     float patchy = step(0.72, stHash(floor(stG * vec2(0.11, 0.17) + 3.0))) * step(0.3, stN1);
     stC *= 0.9 + 0.2 * stN2 + 0.1 * (stN3 - 0.5);
     stC *= mix(1.0, 0.82, patchy * 0.8);
-    float along = -stKerb;
+    float along = -stKerb, stPxm = max(length(stDx), length(stDy));
+    stC *= vec3(1.1, 1.06, 1.0); // dry and grey, not blue
+    // Where wheels run it is worn smooth and pale, between them dark with oil; cracks, and the tar they are mended with.
+    float wheel = 1.0 - smoothstep(0.1, 0.42, abs(abs(along - 3.35) - 0.78)); stC *= 1.0 + 0.2 * wheel * (0.55 + 0.7 * stN1) - 0.13 * (1.0 - smoothstep(0.1, 0.5, abs(along - 3.35)));
+    float vein = abs(stNoise(stG * 0.42 + 1.4 * stN3 * 0.35 + 40.0) - 0.5), tar = step(0.52, stN2 * 0.6 + 0.4 * stNoise(stG * 0.12 + 2.0));
+    stC *= 1.0 - 0.3 * tar * (1.0 - smoothstep(0.003, 0.009 + stPxm * 0.2, vein)) * (1.0 - smoothstep(0.02, 0.09, stPxm)); // only from close by: from above they would be scribbles
+    // Trenches that were dug and closed again: long, straight, darker, with a seam round them.
+    vec2 stCut = stG * vec2(0.055, 0.31) + 9.0, stCutF = fract(stCut); float stTrench = step(0.84, stHash(floor(stCut))) * stSpan2(stCutF.y, 0.2, 0.62, stPxm * 0.31) * stSpan2(stCutF.x, 0.1, 0.8, stPxm * 0.06);
+    stC *= 1.0 - 0.24 * stTrench;
     stC *= 1.0 - 0.16 * smoothstep(0.45, 0.65, stN1) * smoothstep(0.4, 1.0, along) * (1.0 - smoothstep(1.4, 2.1, along));
     stC = mix(stC, stC * vec3(1.16, 1.1, 1.0), (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
   } else {
@@ -270,7 +279,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     key: 'kerb', cars: true, off: 0.12, vertexHead: 'attribute vec2 run; varying vec2 vRun;', vertex: 'vRun = run;', fragmentHead: 'varying vec2 vRun; float stSoak;',
     color: /* glsl */ `
   { float j = abs(fract(vRun.x / 1.05) - 0.5) * 1.05, w = fwidth(vRun.x), n = stNoise(vStP.xz * 9.0), id = stHash(vec2(floor(vRun.x / 1.05), 4.0));
-    vec3 c = vec3(0.315, 0.31, 0.3) * (0.8 + 0.3 * id) * (0.85 + 0.3 * n);
+    vec3 c = vec3(0.4, 0.39, 0.37) * (0.8 + 0.3 * id) * (0.85 + 0.3 * n);
     c *= 1.0 - 0.55 * (1.0 - smoothstep(0.008, 0.012 + w, j)) * (1.0 - smoothstep(0.03, 0.12, w));
     c *= mix(0.62, 1.0, smoothstep(0.0, 0.16, vRun.y));
     stSoak = stWet * 0.4; c *= 1.0 - 0.38 * stWet;
@@ -302,12 +311,14 @@ vec3 stMirrored(vec2 from, vec3 d) {
   }
   const kerbs = spec.streets.filter(hasKerb);
   for (const s of kerbs) {
-    let next = 2, cover = 9, drain = 5, run = 0;
+    let next = 2, cover = 9, drain = 5, bay = 1, run = 0;
     for (let i = 0; i + 1 < s.line.length; i++) {
       const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / (l || 1), uy = (b[1] - a[1]) / (l || 1);
       const on = (t: number, off: number): P2 => [a[0] + ux * (t - run) - uy * off, a[1] + uy * (t - run) + ux * off];
       const clear = (p: P2, m: number) => !far(p) && kerbs.every((o) => o === s || toLine(o.line, p[0], p[1]).d > o.width / 2 + m) && spec.crossings.every((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) > z.width / 2 + 3);
       while (s.lanes && next < run + l) { const p = on(next, 0); if (clear(p, 3)) quad(p, ux, uy, 1.6, 0.12, 0); next += 4.8; }
+      // The edge of the parking lane: short dashes, so they fit whatever stands there. A stop line before a crossing.
+      if (s.width >= 8.5) while (bay < run + l) { for (const e of [1, -1]) { const p = on(bay, e * (s.width / 2 - 2.15)); if (clear(p, 4)) quad(p, ux, uy, 1, 0.1, 0); } bay += 2; }
       while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.68, 0.68, 1); cover += 31; }
       while (drain < run + l) { for (const e of [1, -1]) { const p = on(drain + e * 3, e * (s.width / 2 - 0.26)); if (clear(p, 1.5)) quad(p, ux, uy, 0.46, 0.36, 2); } drain += 27; }
       run += l;

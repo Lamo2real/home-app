@@ -112,7 +112,8 @@ else comes from flat maps seen from above, worked out in the browser:
   real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little warm light from the windows round it.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
-- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour.
+- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene it is thin (`AIR`
+  in `in-home.ts`).
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
@@ -125,7 +126,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale, old trenches lie darker in it, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -150,6 +151,19 @@ drawn on a flat pane; where they are finer than a pixel, every third column of p
 Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
 behind it are worked out for every pixel too.
+
+**A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
+frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
+slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
+the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
+
+## Seen from outside
+
+`clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
+comes back when it hides less than a twentieth. It fades in a quarter of a second as a fine grain; with Reduce Motion it
+is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
+wires fade out when you look down on them, and beyond 80 m.
 
 ## Trees, cars and small things
 

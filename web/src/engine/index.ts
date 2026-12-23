@@ -1078,6 +1078,7 @@ export async function createHouse(
   function applyFade(s: number) {
     fade = s;
     light.surfaces.slice(s);
+    street.clearView(s > 0.5);
     if (building) building.root.visible = !light.aside;
     const whole = !!building && (light.aside ? s >= 0.999 : s > 0.001 && light.surfaces.cutAt > model.bounds.max.y + 0.25);
     world.visible = !whole;
