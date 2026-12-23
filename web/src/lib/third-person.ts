@@ -90,6 +90,8 @@ const STEPS_PER_S = 120;
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** From 0 to 1 and no further, starting and ending softly. */
+const smooth = (v: number) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
 const DEG = Math.PI / 180;
 
 /** The turn from one direction to another the short way round, radians: more than -π, at most π. */
@@ -412,8 +414,7 @@ export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspec
 export function lensFor(aspect: number, arm: number): number {
   const [wide, tall] = THIRD.lens;
   const far = wide + (tall - wide) * clamp((1.4 - (finite(aspect) ? aspect : 1)) / 0.9, 0, 1);
-  const k = clamp(arm / THIRD.openUp, 0, 1);
-  return WALK.fov + (far - WALK.fov) * k * k * (3 - 2 * k);
+  return WALK.fov + (far - WALK.fov) * smooth(arm / THIRD.openUp);
 }
 
 /**
@@ -535,6 +536,99 @@ export function moveRig(
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
     still: !moves && eye[0] === me[0] && eye[1] === me[1] && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
+}
+
+/** The way a camera looks: yaw and pitch, radians. */
+export type Facing = readonly [yaw: number, pitch: number];
+/**
+ * The camera's way in to you, and out again: its place with you (`low`) and the one over the home (`high`), how it looks at
+ * both, and how much higher than the straight way it goes, m. Where something hangs over it at your end, it is this far
+ * `aside` of there, out from under it, by `by` of the way.
+ */
+export type Glide = { low: Vec3; high: Vec3; lowLook: Facing; highLook: Facing; lift: number; aside: Point; by: number };
+
+/**
+ * On that way the camera stays this far over what it passes, and beside it, m; it goes at most `most` higher than the
+ * straight way. What is `ahead` of its place with you, m (you, seen from behind), stays in the picture: no further under
+ * the middle than `under` of the way to the edge. Nearer than `near`, m, it looks down less and less, so it never turns
+ * over as it passes right over you.
+ */
+const GLIDE = { over: 0.3, beside: 0.07, most: 10, by: 0.02, ahead: 2, under: 0.4, near: 1.2 } as const;
+
+/** What hangs over `p` (the wall over a doorway, a cupboard, a lamp): how high, and the shortest free way out from under it, towards `to` if there is one. */
+function outFromUnder(w: CameraWorld, p: Vec3, to: Vec3): { aside: Point; y: number } | null {
+  for (const b of w.solid) {
+    const dx = p[0] - b.c[0], dz = p[2] - b.c[1], x = dx * b.cos - dz * b.sin, z = dx * b.sin + dz * b.cos;
+    const hw = b.hw + GLIDE.beside, hd = b.hd + GLIDE.beside;
+    if (p[1] > b.y0 || Math.abs(x) >= hw || Math.abs(z) >= hd) continue;
+    const ways = [[hw - x, 0], [-hw - x, 0], [0, hd - z], [0, -hd - z]].map(([u, v]) => {
+      const q: Point = [u! * b.cos + v! * b.sin, v! * b.cos - u! * b.sin];
+      return { q, long: Math.hypot(...q), back: q[0] * (to[0] - p[0]) + q[1] * (to[2] - p[2]) < 0 };
+    });
+    ways.sort((m, n) => Number(m.back) - Number(n.back) || m.long - n.long);
+    const way = ways.find(({ q, long }) => free(w.solid, p, [q[0] / long, 0, q[1] / long], long) >= long);
+    if (way) return { aside: way.q, y: b.y0 };
+  }
+  return null;
+}
+
+/** The way between the two that goes over everything in between: walls, tall furniture and lamps. */
+export function glideBetween(w: CameraWorld, low: Vec3, lowLook: Facing, high: Vec3, highLook: Facing): Glide {
+  const straight: Glide = { low, high, lowLook, highLook, lift: 0, aside: [0, 0], by: 0 };
+  const out = outFromUnder(w, low, high), g = { ...straight, aside: out?.aside ?? straight.aside };
+  const x0 = low[0] + g.aside[0], z0 = low[2] + g.aside[1], far = Math.hypot(high[0] - x0, high[2] - z0);
+  if (far < 1e-3) return straight;
+  const ux = (high[0] - x0) / far, uz = (high[2] - z0) / far;
+  for (const b of w.solid) {
+    const dx = x0 - b.c[0], dz = z0 - b.c[1], x = dx * b.cos - dz * b.sin, z = dx * b.sin + dz * b.cos;
+    // Nearer to it than that already: half of what there is.
+    const gap = Math.max(Math.abs(x) - b.hw, Math.abs(z) - b.hd), more = gap > 0 ? Math.min(GLIDE.beside, gap / 2) : GLIDE.beside;
+    const s = within(x, ux * b.cos - uz * b.sin, b.hw + more, [0, far]);
+    // Where it comes over the thing and where it leaves it: in between it is higher than at one of the two.
+    for (const d of (s && within(z, ux * b.sin + uz * b.cos, b.hd + more, s)) ?? []) {
+      const u = Math.sqrt(d / far), short = b.y1 + GLIDE.over - glideAt({ ...g, lift: 0 }, u)[1];
+      if (short > 0 && u > 0 && u < 1) g.lift = Math.max(g.lift, short / (2 * u * (1 - u)));
+    }
+  }
+  g.lift = Math.min(g.lift, GLIDE.most);
+  // Out from under it before it has risen to it, `rise` = 2·lift·u + (high − low − 2·lift)·u².
+  const rise = out ? Math.max(out.y - GLIDE.beside - low[1], 0.01) : 0, v = 2 * g.lift, a = high[1] - low[1] - v;
+  g.by = Math.min(GLIDE.by, (2 * rise) / (v + Math.sqrt(Math.max(v * v + 4 * a * rise, 1e-9))));
+  return g;
+}
+
+/**
+ * Where the camera is on it, from your end (`u` 0) to the one over the home (1). At your end it goes up and comes down
+ * straight, for the wall it has to get over may stand right behind it. With no lift it is the straight way.
+ */
+export function glideAt({ low, high, lift, aside, by }: Glide, u: number): Vec3 {
+  const k = u * u, off = (1 - k) * smooth(by > 0 ? u / by : 0);
+  return [
+    low[0] + (high[0] - low[0]) * k + aside[0] * off,
+    low[1] + (high[1] - low[1]) * k + 2 * u * (1 - u) * lift,
+    low[2] + (high[2] - low[2]) * k + aside[1] * off,
+  ];
+}
+
+/**
+ * How it looks there, through a lens of `fov` degrees up and down. It turns evenly and never leans, and it tilts up to
+ * your view only as far as keeps you in the picture: coming down it looks at you, not over you.
+ */
+export function glideLook(g: Glide, u: number, fov: number): Facing {
+  const yaw = g.lowLook[0] + turnBetween(g.lowLook[0], g.highLook[0]) * u, even = g.lowLook[1] + (g.highLook[1] - g.lowLook[1]) * u;
+  const back = backwards(...g.lowLook), you = g.low.map((v, i) => v - back[i]! * GLIDE.ahead);
+  /** How far down you are, seen from `at`, and how much ahead when it looks that way: 1 straight ahead, 0 beside or right under it. */
+  const seen = (at: Vec3, way: number) => {
+    const x = at[0] - you[0]!, z = at[2] - you[2]!, off = Math.hypot(x, z, GLIDE.near);
+    return { down: Math.atan2(you[1]! - at[1], off), ahead: (x * Math.sin(way) + z * Math.cos(way)) / off };
+  };
+  // At either end you may be lower in the picture than that already: then no lower than there.
+  const room = ([yw, pitch]: Facing, at: Vec3) => Math.max((GLIDE.under * fov * DEG) / 2, pitch - seen(at, yw).down);
+  const near = room(g.lowLook, g.low), far = room(g.highLook, g.high);
+  const { down, ahead } = seen(glideAt(g, u), yaw), most = down + near + (far - near) * u, off = even - most;
+  // The lower of the two, going over softly from one to the other: at both ends it is the look there.
+  const lower = (even + most - Math.sqrt(off * off + (u * (1 - u)) ** 2)) / 2;
+  return [yaw, even + (lower - even) * smooth((ahead - 0.3) / 0.4)];
 }
 
 /** Where the camera is. It looks along yaw and pitch, so the dot in the middle points past your shoulder. */

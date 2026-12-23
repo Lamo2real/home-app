@@ -98,6 +98,13 @@ export class WalkRig {
   /** How far up or down you look when you walk in. */
   get startPitch(): number { return this.eyes === 'third' ? THIRD.pitch : OWN_PITCH; }
 
+  /** How far behind you the camera gets, m, standing in this home and facing a way; nothing through your own eyes. */
+  behind(layout: HomeLayout, world: WalkWorld, aspect: number): (pos: Point, yaw: number) => number {
+    if (this.eyes === 'first') return () => 0;
+    const home = cameraWorld(layout);
+    return (pos, yaw) => moveRig(home, world, ownEyes(pos, yaw), pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt: 0, instant: true }).arm;
+  }
+
   /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. */
   enter(layout: HomeLayout, world: WalkWorld, pos: Point, yaw: number, pitch: number, aspect: number, fades = true) {
     const there = this.on && pos[0] === this.fig.pos[0] && pos[1] === this.fig.pos[1];

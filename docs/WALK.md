@@ -13,7 +13,9 @@ one key or button shows it through your own eyes instead. Code comments cite thi
 | The **Walk in** button, once a room is chosen (at the top of the view) | The middle of the room, facing its longest side |
 
 A spot that is inside a piece of furniture, a wall or outside the room is moved to the nearest free spot in
-that room. Walking is not offered while arranging (Move), and not on a home with no walls.
+that room. When it is the middle that can't be stood on, as in an L-shaped room, you start wholly in the room and not in
+one of its doorways. Seen from behind, you also face a way that leaves the camera room behind you. Walking is not offered
+while arranging (Move), and not on a home with no walls.
 
 ## Moving
 
@@ -141,7 +143,9 @@ once the graphics chip is ready to draw it, so it never holds up the camera on i
 ## Motion
 
 Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view
-widens; leaving glides back to the room from above. V brings it in to your eyes in about half a second, and out behind
+widens; leaving glides back to the room from above in 0.8 s. It goes over the walls, tall furniture and lamps in between,
+never through one: at your end it comes down and goes up nearly straight, and from a doorway or under a cupboard it first
+comes out from under it. Coming down it looks at you, not over you. V brings it in to your eyes in about half a second, and out behind
 you again in about a second. The engine draws only while you move, look or a lamp fades: standing still costs nothing
 (CONTRACT §6). After the last key you and the camera come to rest within two and a half seconds.
 

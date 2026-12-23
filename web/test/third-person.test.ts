@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
-  aimAt, animOf, armAt, backwards, cameraAt, cameraWorld, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
-  sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
+  aimAt, animOf, armAt, backwards, cameraAt, cameraWorld, glideAt, glideBetween, glideLook, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Facing, type Figure, type Rig, type Vec3,
 } from '../src/lib/third-person';
-import { isFree, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
+import { isFree, startSpot, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
 import { memoryStorage } from './fake-provider';
 
@@ -798,6 +798,86 @@ describe('the camera behind you', () => {
       expect(cam[2]).toBeLessThan(at - w.solid.at(-1)!.hd - 0.1);
     }
     expect(settled([3, 2], UP, 0, DESKTOP, lamp(1.8, 3.6)).arm).toBe(THIRD.arm);
+  });
+});
+
+describe('the way in and out', () => {
+  const layout = demo as unknown as HomeLayout, w = cameraWorld(layout), g = walkWorld(layout);
+  /** A place over the home at `az` round it, `polar` from straight above and `far` off, looking at its middle. */
+  const over = (az: number, polar: number, far: number): [Vec3, Facing] =>
+    [[far * Math.sin(polar) * Math.sin(az), far * Math.cos(polar), far * Math.sin(polar) * Math.cos(az)], [az, polar - Math.PI / 2]];
+  const rigAt = (at: Point, yaw: number, pitch: number = THIRD.pitch, camera: 'third' | 'first' = 'third') =>
+    moveRig(w, g, ownEyes(at, yaw), at, yaw, pitch, { camera, aspect: DESKTOP, dt: 0, instant: true });
+  /** The camera behind you, or in your eyes. */
+  const place = (at: Point, yaw: number, pitch: number, camera: 'third' | 'first' = 'third') => cameraAt(rigAt(at, yaw, pitch, camera), yaw, pitch);
+  /** Where the engine lets you start, seen from behind. */
+  const start = (room: string) => startSpot(g, room, null, (at, yaw) => rigAt(at, yaw).arm)!;
+  /** What the camera is in at any of 400 places on the way. */
+  const inside = (glide: ReturnType<typeof glideBetween>) => {
+    const hit = new Set<Block>();
+    for (let i = 0; i <= 400; i++) { const p = glideAt(glide, i / 400); for (const b of w.solid) if (touches(b, p)) hit.add(b); }
+    return [...hit];
+  };
+
+  it('goes over the walls, the furniture and the lamps, never through: from every side of the home to every room', () => {
+    for (const r of layout.rooms) for (const camera of ['third', 'first'] as const) {
+      const s = camera === 'third' ? start(r.id) : startSpot(g, r.id)!, low = place(s.pos, s.yaw, THIRD.pitch, camera);
+      for (let az = 0; az < 6.28; az += 0.4) for (const [polar, far] of [[0.4, 14], [0.9, 16], [1.2, 12], [0.7, 8]] as const) {
+        const [high, look] = over(az, polar, far);
+        expect(inside(glideBetween(w, low, [s.yaw, THIRD.pitch], high, look)), `${r.id} ${camera} from ${az.toFixed(1)}`).toEqual([]);
+      }
+    }
+  });
+
+  it('out from under what hangs over the camera first: a doorway, the kitchen’s cupboards', () => {
+    for (const [at, yaw, pitch] of [[[1.23, -1.08], 0.33, -0.57], [[2.96, -2.15], 1.43, 0.13], [[1.67, -1.08], 0.21, -0.57]] as [Point, number, number][]) {
+      const low = place(at, yaw, pitch), hangs = w.solid.filter((b) => b.y0 > low[1] && touches({ ...b, y0: 0 }, low, 0.07));
+      expect(hangs).not.toHaveLength(0);
+      for (let az = 0; az < 6.28; az += 0.3) {
+        const [high, look] = over(az, 0.9, 15);
+        expect(inside(glideBetween(w, low, [yaw, pitch], high, look)), `${at} to ${az.toFixed(1)}`).toEqual([]);
+      }
+    }
+  });
+
+  it('starts and ends exactly where it should, looking as it should, and with nothing in between it is the straight way', () => {
+    for (const [yaw, pitch] of [[0, THIRD.pitch], [2, 1.1], [-2.5, -1.1]] as const) for (const az of [0, 1.5, 3]) {
+      const low = place([-3, -0.1], yaw, pitch), [high, look] = over(az, 0.9, 15), glide = glideBetween(w, low, [yaw, pitch], high, look);
+      for (const [u, at, way] of [[0, low, [yaw, pitch]], [1, high, look]] as const) {
+        glideAt(glide, u).forEach((v, i) => expect(v).toBeCloseTo(at[i]!, 9));
+        const [y, p] = glideLook(glide, u, 50);
+        expect(turnBetween(y, way[0])).toBeCloseTo(0, 9);
+        expect(p).toBeCloseTo(way[1], 9);
+      }
+    }
+    const free = glideBetween({ solid: [], top: Infinity }, [0, 1.6, 0], [0, 0], [3, 9, 4], [0, 0]);
+    for (const u of [0.2, 0.5, 0.8]) { const p = glideAt(free, u), k = p[0] / 3; expect(p[1]).toBeCloseTo(1.6 + 7.4 * k, 9); expect(p[2]).toBeCloseTo(4 * k, 9); }
+  });
+
+  it('coming down behind you it keeps you in the picture and turns evenly: it looks at you, not over you, and never flips over', () => {
+    for (const r of layout.rooms) {
+      const s = start(r.id), low = place(s.pos, s.yaw, THIRD.pitch);
+      for (const from of [-0.6, 0, 0.6]) {
+        const [high, look] = over(s.yaw + from, 0.9, 16), glide = glideBetween(w, low, [s.yaw, THIRD.pitch], high, look);
+        for (let u = 0.9; u > 0; u -= 0.05) {
+          const p = glideAt(glide, u), [yaw, pitch] = glideLook(glide, u, 50);
+          // Your head, up and down in the picture: 1 is its edge.
+          const f = backwards(yaw, pitch), d = [s.pos[0] - p[0], WALK.eye - p[1], s.pos[1] - p[2]], ahead = -(d[0]! * f[0] + d[1]! * f[1] + d[2]! * f[2]);
+          const up = d[0]! * Math.sin(yaw) * Math.sin(pitch) + d[1]! * Math.cos(pitch) + d[2]! * Math.cos(yaw) * Math.sin(pitch);
+          expect(ahead).toBeGreaterThan(0);
+          expect(Math.abs(up / ahead) / Math.tan((25 * Math.PI) / 180), `${r.id} ${from} at ${u.toFixed(2)}`).toBeLessThan(1);
+        }
+      }
+    }
+    // From in front of you it passes right over your head: it looks down and up again, softly.
+    for (let az = 0; az < 6.28; az += 0.4) {
+      const low = place([-3, -0.1], 0, THIRD.pitch), [high, look] = over(az, 0.7, 14), glide = glideBetween(w, low, [0, THIRD.pitch], high, look);
+      for (let u = 0; u < 1; u += 0.01) {
+        const [, a] = glideLook(glide, u, 50), [, b] = glideLook(glide, u + 0.01, 50);
+        expect(Math.abs(b - a)).toBeLessThan(0.05);
+        expect(a).toBeGreaterThan(-1.1);
+      }
+    }
   });
 });
 

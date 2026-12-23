@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { HomeLayout, TimeOfDay } from '../../shared/contract';
 import { NEAR } from '../src/engine/camera-fit';
 import demo from '../src/engine/demo-layout.json';
-import { inSun, THIRD, type Vec3, type WalkCamera } from '../src/lib/third-person';
+import { cameraWorld, inSun, THIRD, type Vec3, type WalkCamera } from '../src/lib/third-person';
 import { isFree, WALK, walkWorld } from '../src/lib/walk';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
@@ -468,6 +468,40 @@ describe('in and out', () => {
     frame();
     frame();
     expect(starts()).toBe(home);
+  });
+
+  it('the camera comes in and goes out over the walls, never through one: every room, also when you change eyes on the way in', async () => {
+    const { h } = await house();
+    const solid = cameraWorld(layout).solid;
+    const through = () => {
+      const p = camera().position;
+      return solid.some((b) => {
+        const x = p.x - b.c[0], z = p.z - b.c[1];
+        return p.y > b.y0 && p.y < b.y1 && Math.abs(x * b.cos - z * b.sin) < b.hw && Math.abs(x * b.sin + z * b.cos) < b.hd;
+      });
+    };
+    let n = 0;
+    const watch = (what: string, ms = Infinity) => { for (let t = 0; t < ms && raf.length; t += 16) { frame(); n++; expect(through(), what).toBe(false); } };
+    for (const { id } of layout.rooms) for (const v of [false, true]) {
+      expect(h.walk(id)).toBe(true);
+      if (v) { watch(`into ${id}`, 450); key('KeyV'); }
+      watch(`into ${id}`);
+      h.leaveWalk();
+      watch(`out of ${id}`);
+    }
+    expect(n).toBeGreaterThan(1000);
+  });
+
+  it('every room opens with a view of you: the camera has room behind you there', async () => {
+    const { h } = await house();
+    for (const { id } of layout.rooms) {
+      h.walk(id);
+      settle();
+      expect(h.walkFigure!.arm, id).toBeGreaterThan(1.2);
+      expect(h.walkSpot!.roomId, id).toBe(id);
+      h.leaveWalk();
+      settle();
+    }
   });
 
   it('leaving takes the figure away with the camera on its way back, and nothing more is drawn', async () => {

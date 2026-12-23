@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { sameSide, THIRD, type WalkCamera } from '../lib/third-person';
+import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
 import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
@@ -415,12 +415,13 @@ export async function createHouse(
       if (tourFrame(now)) more = true;
     } else if (poseTween) {
       const k = Math.min(1, (now - poseTween.t0) / poseTween.dur);
-      const e = easeInOut(k);
-      camera.position.lerpVectors(poseTween.p0, poseTween.p1, e);
-      camera.quaternion.slerpQuaternions(poseTween.q0, poseTween.q1, e);
+      const e = easeInOut(k), u = poseTween.out ? e : 1 - e;
       setFov(poseTween.f0 + (poseTween.f1 - poseTween.f0) * e);
+      const [yaw, pitch] = glideLook(poseTween.way, u, camera.fov);
+      camera.position.fromArray(glideAt(poseTween.way, u));
+      camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
       anchorsDirty = true;
-      if (k >= 1) { const done = poseTween.done; poseTween = null; done?.(); } else more = true;
+      if (k >= 1) finishGlide(); else more = true;
     } else if (walkState) {
       if (walkFrame(now)) more = true;
     } else {
@@ -1031,7 +1032,11 @@ export async function createHouse(
     hover: { x: number; y: number } | null;
   };
   let walkState: WalkState | null = null;
-  let poseTween: { p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; f0: number; f1: number; t0: number; dur: number; done?: () => void } | null = null;
+  /** The camera on its way in to you, or `out` again over the home. */
+  let poseTween: { way: Glide; out: boolean; p1: THREE.Vector3; q1: THREE.Quaternion; f0: number; f1: number; t0: number; dur: number; done?: () => void } | null = null;
+
+  /** The way a camera turned like this looks. */
+  const facingOf = (q: THREE.Quaternion): Facing => { const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); return [e.y, e.x]; };
 
   function setFov(f: number) {
     if (Math.abs(camera.fov - f) < 1e-3) return;
@@ -1048,14 +1053,16 @@ export async function createHouse(
     anchorsDirty = true;
   }
 
-  function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, done?: () => void) {
+  function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, out: boolean, done?: () => void) {
     endTween();
     if (reducedMotion()) dur = 0;
     if (dur <= 0) {
       camera.position.copy(p1); camera.quaternion.copy(q1); setFov(f1);
       poseTween = null; anchorsDirty = true; done?.(); requestRender(); return;
     }
-    poseTween = { p0: camera.position.clone(), p1, q0: camera.quaternion.clone(), q1, f0: camera.fov, f1, t0: performance.now(), dur, done };
+    const here = [camera.position.toArray(), facingOf(camera.quaternion)] as const, there = [p1.toArray(), facingOf(q1)] as const;
+    const way = glideBetween(cameraWorld(model.layout), ...(out ? here : there), ...(out ? there : here));
+    poseTween = { way, out, p1, q1, f0: camera.fov, f1, t0: performance.now(), dur, done };
     requestRender();
   }
 
@@ -1063,7 +1070,7 @@ export async function createHouse(
   function glideToYou(ws: WalkState, pos: Point, dur: number) {
     walkRig.enter(model.layout, ws.world, pos, ws.yaw, ws.pitch, camera.aspect);
     const v = walkRig.view(ws.yaw, ws.pitch);
-    glideTo(v.pos, v.q, v.fov, dur, requestRender); // one walking frame after: names the lamp under the dot
+    glideTo(v.pos, v.q, v.fov, dur, false, requestRender); // one walking frame after: names the lamp under the dot
   }
 
   function emitWalk() {
@@ -1085,7 +1092,7 @@ export async function createHouse(
     // A double tap whose first tap was seen here and already moved the view (a room shown on Home): the first one says where.
     const first = at && lastTap?.room === roomId && performance.now() - lastTap.t < 2000 ? lastTap.floor : null;
     lastTap = null;
-    const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null));
+    const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect));
     if (!s) return false;
     const back = walkState?.back ?? roomId;
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
@@ -1122,7 +1129,7 @@ export async function createHouse(
     if (ws.aim) emit('aim', { fixtureId: null });
     const v = (ws.back ? roomView(ws.back, 0.9, ws.yaw) : null) ?? homeView();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.pos, v.target, camera.up));
-    glideTo(v.pos, q, BASE_FOV, 800, () => {
+    glideTo(v.pos, q, BASE_FOV, 800, true, () => {
       controls.target.copy(v.target);
       controls.enabled = !dragging;
       controls.update();

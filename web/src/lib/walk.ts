@@ -208,8 +208,14 @@ function bbox(poly: Point[]) {
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
-/** A free point inside the room, as near `want` as a 10 cm grid finds, or null when there is none. */
-function nearestFree(world: WalkWorld, poly: Point[], want: Point): Point | null {
+/** This far from a room's edges you stand in it and not in one of its doorways, m: an edge may run along the middle of its wall. */
+const IN_ROOM = WALK.radius + 0.18;
+
+/** How far a point is from the nearest edge of a room, m. */
+const toEdge = (p: Point, poly: readonly Point[]) => Math.min(...poly.map((a, i) => distance(p, closest(p, a, poly[(i + 1) % poly.length]!))));
+
+/** A free point inside the room and at least `off` from its edges, as near `want` as a 10 cm grid finds, or null when there is none. */
+function nearestFree(world: WalkWorld, poly: Point[], want: Point, off = 0): Point | null {
   const b = bbox(poly);
   let best: Point | null = null, bestD = Infinity;
   const stepM = 0.1;
@@ -218,7 +224,7 @@ function nearestFree(world: WalkWorld, poly: Point[], want: Point): Point | null
       const d = distance([x, z], want);
       if (d >= bestD) continue;
       const p: Point = [x, z];
-      if (pointInPolygon(p, poly) && isFree(world, p)) { best = p; bestD = d; }
+      if (pointInPolygon(p, poly) && isFree(world, p) && (!off || toEdge(p, poly) >= off)) { best = p; bestD = d; }
     }
   }
   return best;
@@ -226,7 +232,7 @@ function nearestFree(world: WalkWorld, poly: Point[], want: Point): Point | null
 
 /** In a room, or in a door between two that were drawn along the faces of the wall, not its middle. */
 const inHome = (world: WalkWorld, p: Point): boolean =>
-  world.rooms.some((r) => pointInPolygon(p, r.polygon) || r.polygon.some((a, i) => distance(p, closest(p, a, r.polygon[(i + 1) % r.polygon.length]!)) < 0.2));
+  world.rooms.some((r) => pointInPolygon(p, r.polygon) || toEdge(p, r.polygon) < 0.2);
 
 /**
  * Where you stand once the plan has changed under your feet: where you stood, out of anything new. When a wall came past
@@ -255,10 +261,10 @@ export function clearance(world: WalkWorld, pos: Point, yaw: number, max: number
 /**
  * Where you stand when you walk in, and which way you face: at the tapped point (or the room's
  * middle), moved to the nearest free spot inside the room. A tap faces you towards the room's middle,
- * the middle along the room's long side; either way never straight at something within reach. Null: no such room,
- * or nowhere to stand in it.
+ * the middle along the room's long side; either way never straight at something within reach. Seen from behind, the room
+ * the camera has `behind` you, m, counts half as much as the room in front. Null: no such room, or nowhere to stand in it.
  */
-export function startSpot(world: WalkWorld, roomId: string, at?: Point | null): { pos: Point; yaw: number } | null {
+export function startSpot(world: WalkWorld, roomId: string, at?: Point | null, behind: (pos: Point, yaw: number) => number = () => 0): { pos: Point; yaw: number } | null {
   const room = world.rooms.find((r) => r.id === roomId);
   if (!room) return null;
   const poly = room.polygon.filter(finiteP);
@@ -267,7 +273,8 @@ export function startSpot(world: WalkWorld, roomId: string, at?: Point | null): 
   const want: Point = at && finiteP(at) && pointInPolygon(at, poly) ? at : mid;
   let pos = pushOut(world, want);
   if (!pointInPolygon(pos, poly) || !isFree(world, pos)) {
-    const found = nearestFree(world, poly, want);
+    // No room for you at its middle, or an L-shaped room, whose middle is in another one: wholly in it if you fit, not in a doorway.
+    const found = (at ? null : nearestFree(world, poly, want, IN_ROOM)) ?? nearestFree(world, poly, want);
     if (!found) return null;
     pos = found;
   }
@@ -281,7 +288,7 @@ export function startSpot(world: WalkWorld, roomId: string, at?: Point | null): 
     const fx = -Math.sin(y), fz = -Math.cos(y);
     const room = Math.min(clearance(world, pos, y, 6), 4);
     const bonus = toMid !== null ? Math.cos(y - toMid) * 1.5 : Math.abs(fx * long[0] + fz * long[1]) * 0.6;
-    const score = room + bonus;
+    const score = room + bonus + behind(pos, y) / 2;
     if (score > best + 1e-9) { best = score; yaw = y; }
   }
   if (toMid !== null && clearance(world, pos, toMid, 6) >= 1.2) yaw = toMid;

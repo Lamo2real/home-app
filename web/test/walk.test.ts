@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
 import { clampPitch, clearance, edgeLook, isFree, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
 
@@ -168,6 +169,31 @@ describe('where you start', () => {
     const s = startSpot(w, 'long')!;
     expect(s.pos).toEqual([3, 1]);
     expect(Math.abs(Math.cos(s.yaw))).toBeLessThan(1e-9); // looking along x
+  });
+
+  it('in an L-shaped room, whose middle is in another one, you start in it with room all round, not in one of its doorways', () => {
+    const w = walkWorld(demo as unknown as HomeLayout);
+    const s = startSpot(w, 'hall')!; // its box has its middle in the bath; the nearest free spot is the bath's doorway
+    expect(walkRoomAt(w, s.pos)).toBe('hall');
+    expect(isFree(w, s.pos)).toBe(true);
+    // Down the hall, with room to walk both ways: nothing beside you but the hall's own walls.
+    expect(Math.abs(Math.sin(s.yaw))).toBeCloseTo(1, 6);
+    expect(clearance(w, s.pos, s.yaw, 6)).toBeGreaterThan(2);
+    expect(clearance(w, s.pos, s.yaw + Math.PI, 6)).toBeGreaterThan(1.5);
+  });
+
+  it('seen from behind, the room the camera has behind you counts too', () => {
+    // 6 × 2 m, you in the middle: as much room to walk one way as the other.
+    const w = walkWorld({
+      ...twoRooms(),
+      rooms: [{ id: 'long', name: 'L', archetype: 'hallway', polygon: [[0, 0], [6, 0], [6, 2], [0, 2]] }],
+      walls: [{ a: [0, 0], b: [6, 0] }, { a: [6, 0], b: [6, 2] }, { a: [6, 2], b: [0, 2] }, { a: [0, 2], b: [0, 0] }],
+    });
+    // Something the feet pass but the camera does not, on one side of you: you turn your back to the other.
+    for (const side of [1, -1]) {
+      const s = startSpot(w, 'long', null, (p, yaw) => { expect(p).toEqual([3, 1]); return Math.sin(yaw) * side > 0.9 ? 0.3 : 2; })!;
+      expect(-Math.sin(s.yaw) * side).toBeCloseTo(1, 6);
+    }
   });
 
   it('never faces the back of a sofa right in front of you', () => {
