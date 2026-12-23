@@ -57,6 +57,7 @@
 .side-room-text { min-width: 0; }
 .side-room-name { display: block; font-weight: 560; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-room-meta { display: block; font-size: var(--fs-s); color: var(--ink-3); }
+.side-room[data-focused='true'] .side-room-meta { color: var(--ink-2); }
 
 .side-getapp { width: 100%; margin-top: 10px; }
 .side-installed, .side-downloaded { display: flex; align-items: center; gap: 9px; min-height: var(--tap); margin-top: 10px; padding: 0 8px; font-size: var(--fs-s); color: var(--ink-2); }

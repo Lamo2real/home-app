@@ -34,10 +34,10 @@ describe('words, 4.5 to 1', () => {
   it.each([
     ['--ink', [...SURFACES, '--slot', '--slot-2', '--ground']],
     ['--ink-2', [...SURFACES, '--slot']],
-    ['--ink-3', ['--shell', '--plate', '--plate-2', '--wall']],
+    ['--ink-3', SURFACES],
     ['--on-enamel', ['--enamel', '--enamel-2', '--red', '--red-2']],
-    ['--link', ['--plate', '--plate-2', '--shell', '--wall']],
-    ['--bad', ['--plate', '--plate-2', '--wall']],
+    ['--link', [...SURFACES, '--slot']],
+    ['--bad', [...SURFACES, '--slot']],
   ])('%s on what it lies on', (ink, grounds) => {
     for (const g of grounds) expect(worst(ink, g), `${ink} on ${g}`).toBeGreaterThanOrEqual(4.5);
   });

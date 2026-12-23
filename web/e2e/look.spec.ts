@@ -7,7 +7,12 @@ import { expect, test, type Page } from './test';
 import { isPhone, openHome, openPanel, openPlan, settled, SHOTS, storeReady, watchErrors } from './helpers';
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
-const WALL = { afternoon: 'rgb(220, 217, 211)', night: 'rgb(33, 33, 34)' };
+const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
+/** The wall's colour as three numbers, however the browser writes a mixed colour. */
+const wall = (page: Page) => page.evaluate(() => {
+  const c = getComputedStyle(document.body).backgroundColor, n = (c.match(/[\d.]+/g) ?? []).map(Number);
+  return n.slice(0, 3).map((v) => Math.round(c.startsWith('color(') ? v * 255 : v));
+});
 const tag = (info: { project: { name: string } }) => info.project.name;
 
 /**
@@ -112,7 +117,7 @@ test('Rooms: solid plates on a plaster wall, lamps in their own light, a blue pl
   await expect(living).toBeVisible();
 
   // The wall, by day and after dark.
-  await expect(page.locator('body')).toHaveCSS('background-color', WALL.afternoon);
+  await expect.poll(() => wall(page)).toEqual(WALL.afternoon);
   await expect(living.locator('.room-panel-meta')).toHaveText('4 of 4 on, 55 % bright');
   await expect(page.getByRole('region', { name: 'Kitchen' }).locator('.room-panel-meta')).toHaveText('All off');
 
@@ -131,7 +136,7 @@ test('Rooms: solid plates on a plaster wall, lamps in their own light, a blue pl
   expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeLessThan(12);
 
   await inEveryLight(page, 'rooms', tag(info));
-  await expect(page.locator('body')).toHaveCSS('background-color', WALL.night);
+  expect(await wall(page)).toEqual(WALL.night);
   expect(errors).toEqual([]);
 });
 
@@ -224,8 +229,8 @@ test('light changes softly, and at once with Reduce motion', async ({ page }) =>
   await page.goto('/rooms?demo=1');
   await storeReady(page);
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('afternoon'));
-  const fades = () => page.evaluate(() => getComputedStyle(document.documentElement).transitionDuration.split(',')[0]!.trim());
-  expect(['0s', '0.00001s', '1e-05s', '0.001s']).toContain(await fades());
+  const fades = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).transitionDuration));
+  expect(await fades()).toBeLessThan(0.01);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  expect(await fades()).toBe('0.6s');
+  await expect.poll(fades).toBe(0.6);
 });

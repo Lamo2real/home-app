@@ -18,7 +18,7 @@
 @property --cap-2 { syntax: '<color>'; inherits: true; initial-value: #e6e2db; }
 @property --ink { syntax: '<color>'; inherits: true; initial-value: #211d19; }
 @property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #4d463e; }
-@property --ink-3 { syntax: '<color>'; inherits: true; initial-value: #5d554c; }
+@property --ink-3 { syntax: '<color>'; inherits: true; initial-value: #5b534a; }
 
 :root {
   /* Where the light comes from (ui/look/ui-light.ts): these are a clear afternoon, until the app says otherwise. */
@@ -49,7 +49,7 @@
   /* Words. */
   --ink: color-mix(in srgb, #211d19, #241912 var(--low-sun));
   --ink-2: color-mix(in srgb, #4d463e, #533f33 var(--low-sun));
-  --ink-3: color-mix(in srgb, #5d554c, #63493a var(--low-sun));
+  --ink-3: color-mix(in srgb, #5b534a, #604637 var(--low-sun));
   /* A groove cut into a plate: its shadow, and its lit edge. */
   --groove: color-mix(in srgb, rgba(58, 48, 38, 0.16), rgba(92, 54, 30, 0.2) var(--low-sun));
   --groove-lit: color-mix(in srgb, rgba(255, 255, 255, 0.85), rgba(255, 247, 236, 0.75) var(--low-sun));
@@ -60,9 +60,9 @@
   --on-enamel: #ffffff;
   --red: #a92a1f;
   --red-2: #912118;
-  /* Blue and red as words and lines on a plate. */
-  --link: var(--enamel);
-  --bad: #9d2519;
+  /* Blue and red as words: a little darker than the enamel, so they can be read on the wall and in a cut-out too. */
+  --link: var(--enamel-2);
+  --bad: #8a1e14;
   --focus: var(--enamel);
   /* The small status lamps: always beside words. */
   --led-ok: #2c8a50;

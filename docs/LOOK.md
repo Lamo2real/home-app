@@ -47,7 +47,8 @@ All in `light.css`. There are two sets, day and night, and they are never mixed.
 Rules, checked by `web/test/look-contrast.test.ts` (from the stylesheet itself, at every step from midday to sunset and
 at night) and by `web/e2e/look.spec.ts` (on the real pages):
 
-- Words stand out at least 4.5 to 1 from what they lie on. Do not put `--ink-3` in a slot.
+- Words stand out at least 4.5 to 1 from what they lie on. Do not put `--ink-3` in a slot. Blue and red words are `--link`
+  and `--bad`, a little darker than the enamel by day.
 - Edges that show where a control is stand out at least 3 to 1.
 - Colour never says something alone: a word or a shape says it too.
 
