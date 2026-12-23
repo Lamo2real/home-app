@@ -201,8 +201,9 @@ nothing right in front, and no bare wall or tall cupboard in the middle.
 - Half-float targets, which iPhones can blend.
 
 **When** (`ui/look/photos.ts`)
-- Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after the last touch, in slices of 7 ms with a
-  wait for the graphics card between them. Never while you walk, drag or the page is hidden.
+- Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
+  the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you walk, drag or the
+  page is hidden.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
   first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the
