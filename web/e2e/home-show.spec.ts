@@ -13,14 +13,42 @@ const lamps = (page: Page, roomId: string) => page.evaluate((id) => {
   return s.home!.lights.filter((l) => ids.includes(l.id)).map((l) => (l.on ? Math.round(l.brightness) : 0)).sort((a, b) => a - b);
 }, roomId);
 
+/**
+ * The page itself writes down every opening: a slow graphics card can hold it up for longer than the opening lasts, and
+ * then nothing outside it sees one. `key`: pressed 0.3 s after the opening shows, as soon as a person could.
+ */
+const watchOpenings = (page: Page) => page.addInitScript(() => {
+  const seen: Opening[] = [];
+  Object.assign(window, { __openings: seen });
+  new MutationObserver(() => {
+    const on = !!document.querySelector('.stage[data-cinema]'), last = seen.at(-1);
+    if (on && (!last || last.ms !== null)) {
+      const from = performance.now(), key = sessionStorage.getItem('test.key');
+      seen.push({ ms: null, from, bar: !!document.querySelector('.topbar')?.checkVisibility({ visibilityProperty: true }), afterKey: null, keyAt: null });
+      if (key) setTimeout(() => { seen.at(-1)!.keyAt = performance.now(); window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); }, 300);
+    } else if (!on && last && last.ms === null) {
+      last.ms = performance.now() - last.from;
+      if (last.keyAt !== null) last.afterKey = performance.now() - last.keyAt;
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cinema'] });
+});
+type Opening = { ms: number | null; from: number; bar: boolean; keyAt: number | null; afterKey: number | null };
+const openings = (page: Page) => page.evaluate(() => (window as unknown as { __openings: Opening[] }).__openings);
+
 test('the opening: the whole building, then the camera flies in; once, and any key ends it at once', async ({ page }) => {
+  test.setTimeout(150_000);
+  await watchOpenings(page);
   await page.addInitScript(() => { localStorage.setItem('lumen.intro', 'on'); localStorage.setItem('lumen.startView', 'building'); });
   await page.goto('/?demo=1');
+  await page.evaluate(() => sessionStorage.setItem('test.key', ' '));
+  await page.reload();
   await storeReady(page);
-  await expect(opening(page)).toBeVisible();
-  await expect(page.locator('.topbar')).toBeHidden(); // nothing but the home
-  await page.keyboard.press('Space');
-  await expect(opening(page)).toHaveCount(0);
+  await expect.poll(async () => (await openings(page)).map((o) => o.ms !== null), { timeout: 45_000 }).toEqual([true]);
+  const [first] = await openings(page);
+  expect(first!.bar).toBe(false); // nothing but the home
+  // The key came as it began and ended it: left alone it lasts longer than that (below).
+  expect(first!.afterKey).not.toBeNull();
+  expect(first!.afterKey!).toBeLessThan(3000);
   await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
   expect(await view(page)).toBe('home');
   // Once each time the app starts: coming back to Home does not play it again.
@@ -29,12 +57,16 @@ test('the opening: the whole building, then the camera flies in; once, and any k
   await page.evaluate(() => { history.pushState({}, '', '/?demo=1'); dispatchEvent(new PopStateEvent('popstate')); });
   await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
   await expect(opening(page)).toHaveCount(0);
+  expect(await openings(page)).toHaveLength(1);
 
-  // Left alone, it ends by itself, inside the home.
+  // Left alone, it ends by itself, inside the home: 2 s outside and 2 s in, so well after a key would have ended it.
+  await page.evaluate(() => sessionStorage.removeItem('test.key'));
   await page.reload();
   await storeReady(page);
-  await expect(opening(page)).toBeVisible();
-  await expect(opening(page)).toHaveCount(0, { timeout: 45_000 });
+  await expect.poll(async () => (await openings(page)).map((o) => o.ms !== null), { timeout: 45_000 }).toEqual([true]);
+  const [alone] = await openings(page);
+  expect(alone!.ms).toBeGreaterThan(3500);
+  expect(alone!.bar).toBe(false);
   expect(await view(page)).toBe('home');
 
   // Reduce motion: no flight at all.
