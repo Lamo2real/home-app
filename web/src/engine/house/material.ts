@@ -97,7 +97,7 @@ vec3 hsStreet(vec3 p, vec3 n) {
     vec4 l = hsLamps[i];
     if (l.w <= 0.0) continue;
     vec3 v = l.xyz - p; float inv = inversesqrt(dot(v, v) + 0.6); vec3 d = v * inv;
-    e += l.w * max(0.0, dot(n, d)) * smoothstep(-0.62, 0.5, d.y) * inv * inv; all += l.w;
+    e += l.w * max(0.0, dot(n, d)) * smoothstep(-0.4, 0.62, d.y) * inv * inv; all += l.w;
   }
   all /= ${LAMPS}.0;
   float high = max(p.y - hsGround, 0.0) / 9.0;
