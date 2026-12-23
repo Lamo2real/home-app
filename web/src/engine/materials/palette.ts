@@ -22,9 +22,9 @@ export const M = {
   herringbone: skin(std('#9a7b5e', 0.62), 'oak_herringbone', { relief: 0.8 }),
   plank: skin(std('#a5876a', 0.62), 'oak_plank', { relief: 0.8 }),
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
-  tileBath: skin(std('#ecebe8', 0.3), 'tile_wall', { stand: tilesStand('#ecebe8', 5) }),
-  /** The same tiles twice as large on a bathroom's walls. */
-  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 2, gain: 1.02, stand: tilesStand('#ecebe8', 5) }),
+  /** Grey stone tiles of 20 cm on a bathroom's floor, white glazed ones of 15 cm up its walls and behind a worktop. */
+  tileBath: skin(std('#9fa09c', 0.45), 'tile_floor', { tint: '#a9aaa5', metres: 1.2, stand: tilesStand('#c9c0b2', 4) }),
+  tileWall: skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 1.02, relief: 0.6, stand: tilesStand('#ecebe8', 8) }),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.

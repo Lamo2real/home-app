@@ -79,7 +79,7 @@ function legs(piece: Kit, mat: THREE.Material, w: number, d: number, h: number, 
  * Fronts of a row of doors or drawers: each its own thin board, a dark gap round it, a handle. `rows`: heights of the
  * drawers from the top (none: one door).
  */
-function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: number, colour: string, how: { wide?: number; rows?: number[]; handle?: 'bar' | 'edge' | 'knob' | 'none'; frame?: boolean } = {}) {
+function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: number, colour: string, how: { wide?: number; rows?: number[]; handle?: 'bar' | 'knob' | 'none'; frame?: boolean; mat?: THREE.Material } = {}) {
   const k = piece.detail, n = Math.max(1, Math.round((x1 - x0) / (how.wide ?? 0.6))), w = (x1 - x0) / n, gap = 0.003, thick = 0.018;
   for (let i = 0; i < n; i++) {
     const cx = x0 + w * (i + 0.5);
@@ -88,7 +88,7 @@ function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: n
     for (const share of rows) {
       const h = (y1 - y0) * share, cy = top - h / 2;
       top -= h;
-      k.box(M.trim, w - gap * 2, h - gap * 2, thick, cx, cy - h / 2 + gap, z + thick / 2, 0.0025, colour);
+      k.box(how.mat ?? M.trim, w - gap * 2, h - gap * 2, thick, cx, cy - h / 2 + gap, z + thick / 2, 0.0025, colour);
       if (how.frame && w > 0.2 && h > 0.3) {
         // A frame round a door's middle, as painted doors have.
         const e = 0.065, t = 0.007, fz = z + thick + t / 2;
@@ -106,7 +106,7 @@ function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: n
   }
 }
 
-const FRONT = '#e9e4da', CABINET = '#d6cdbf', WARDROBE = '#dcd4c7';
+const FRONT = '#e9e4da', CABINET = '#d6cdbf';
 
 /** A sink with its tap, let into a worktop at height `y`. */
 function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number, dress: Dress) {
@@ -246,10 +246,11 @@ const FURNITURE: Record<string, Make> = {
     bedside(dress, w, h, d, rnd);
   },
   wardrobe: (k, w, h, d) => {
-    k.box(M.trim, w, h - 0.06, d - 0.022, 0, 0.06, -0.011, 0.003, WARDROBE);
-    k.box(M.trim, w - 0.04, 0.06, d - 0.06, 0, 0, -0.01, 0, '#8d8579');
-    fronts(k, -w / 2 + 0.004, w / 2 - 0.004, 0.064, h - 0.006, d / 2 - 0.022, WARDROBE, { wide: 0.5, frame: true, handle: 'knob' });
-    k.box(M.trim, w + 0.02, 0.02, d + 0.01, 0, h - 0.02, 0, 0.004, WARDROBE);
+    // Oak doors in an oak case, on a dark foot set back.
+    k.box(M.woodLight, w, h - 0.06, d - 0.022, 0, 0.06, -0.011, 0.002);
+    k.box(M.trim, w - 0.04, 0.06, d - 0.06, 0, 0, -0.01, 0, TRIM.black);
+    fronts(k, -w / 2 + 0.004, w / 2 - 0.004, 0.064, h - 0.022, d / 2 - 0.022, FRONT, { wide: 0.5, mat: M.woodLight });
+    k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
   desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),
   bathtub: (k, w, h, d) => {
@@ -465,7 +466,8 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     jar(t, first + 0.2, h, back + 0.09, 0.045, 0.16, '#e9e3d8');
     for (let i = 0; i < 4; i++) t.bar(M.woodLight, [first + 0.2, h + 0.1, back + 0.09], [first + 0.17 + i * 0.022, h + 0.27 + rnd() * 0.03, back + 0.075 + (i % 2) * 0.035], 0.005, 6);
   }
-  const second = spot(0.1);
+  // One kettle in a kitchen, by the water.
+  const second = c.sink === null ? null : spot(0.1);
   if (second !== null) kettle(t, second + 0.02, h, back + 0.15);
 }
 

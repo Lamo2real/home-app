@@ -27,7 +27,7 @@ export type Item =
   | { k: 'curtain'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'switch'; s: Side; x: number; y: number }
   | { k: 'socket'; s: Side; x: number; y: number }
-  | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number; big: boolean }
+  | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'art'; s: Side; x: number; y: number; w: number; h: number; n: number }
   | { k: 'mirror'; s: Side; x: number; y: number; w: number; h: number }
   | { k: 'towels'; s: Side; x: number; y: number }
@@ -200,13 +200,13 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
 
   // ---------- the wet rooms ----------
   for (const f of frames) for (const c of f.faces) for (const r of c.rooms) {
-    if (WET.has(r.room.archetype)) tile(f, c.s, r.x0, r.x1, 0, f.h, true, put);
+    if (WET.has(r.room.archetype)) tile(f, c.s, r.x0, r.x1, 0, f.h, put);
   }
   // ---------- a kitchen's worktops: tiles from the top to the cupboards ----------
   for (const f of frames) for (const c of f.faces) for (const b of [...c.ways]) {
     if (b.kind !== 'counter' || b.y0 > 0.3 || b.near > 0.12) continue;
     const r = c.rooms.find((q) => q.x0 < (b.x0 + b.x1) / 2 && q.x1 > (b.x0 + b.x1) / 2);
-    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(b.x1, r.x1), b.y1, 1.53, false, put);
+    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(b.x1, r.x1), b.y1, 1.53, put);
   }
 
   for (const f of frames) for (const c of f.faces) for (const r of c.rooms) {
@@ -266,15 +266,15 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
     const [w, h] = n === 3 ? [0.42, 0.56] : n === 2 ? [0.5, 0.7] : len > 1.1 ? [0.6, 0.8] : [0.42, 0.56], gap = 0.12;
     for (let i = 0; i < n; i++) {
       const at = x + (i - (n - 1) / 2) * (w + gap);
-      put(wall.f, { k: 'art', s: wall.c.s, x: cm(at), y: 1.52, w, h, n: (room.id.length * 7 + room.id.charCodeAt(0) + i * 3) % 6 }, { x0: at - w / 2, x1: at + w / 2, y0: 1, y1: 2 });
+      put(wall.f, { k: 'art', s: wall.c.s, x: cm(at), y: 1.52, w, h, n: (room.id.length * 7 + room.id.charCodeAt(0) + i) % 6 }, { x0: at - w / 2, x1: at + w / 2, y0: 1, y1: 2 });
     }
   }
   return out;
 }
 
 /** Tiles over a stretch of wall, cut round its openings: whole columns between them, and what is over and under each. */
-function tile(f: Frame, s: Side, x0: number, x1: number, y0: number, y1: number, big: boolean, put: (f: Frame, i: Item) => void) {
-  const holes = f.openings.filter((o) => o.x1 > x0 && o.x0 < x1 && o.y1 > y0 && o.y0 < y1), add = (a: number, b: number, c: number, d: number) => { if (b - a > 0.01 && d - c > 0.01) put(f, { k: 'tiles', s, x0: cm(a), x1: cm(b), y0: cm(c), y1: cm(d), big }); };
+function tile(f: Frame, s: Side, x0: number, x1: number, y0: number, y1: number, put: (f: Frame, i: Item) => void) {
+  const holes = f.openings.filter((o) => o.x1 > x0 && o.x0 < x1 && o.y1 > y0 && o.y0 < y1), add = (a: number, b: number, c: number, d: number) => { if (b - a > 0.01 && d - c > 0.01) put(f, { k: 'tiles', s, x0: cm(a), x1: cm(b), y0: cm(c), y1: cm(d) }); };
   for (const [a, b] of without([x0, x1], holes.map((o): Span => [o.x0, o.x1]), 0.01)) add(a, b, y0, y1);
   for (const o of holes) { const a = Math.max(x0, o.x0), b = Math.min(x1, o.x1); add(a, b, y0, Math.min(y1, o.y0)); add(a, b, Math.max(y0, o.y1), y1); }
 }

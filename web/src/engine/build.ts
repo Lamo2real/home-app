@@ -4,21 +4,24 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, ShadeStyle, Wall } from '../../../shared/contract';
+import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, Wall } from '../../../shared/contract';
 import { windowStencil } from './window-views';
-import {
-  FIXTURE_RANGES, SHADE_COLOR, SHADE_STYLES, chandelierRadius, lampKind, lengthRange, resolveFixture, type ResolvedFixture,
-} from '../lib/catalog';
+import { FIXTURE_RANGES, SHADE_COLOR, SHADE_STYLES, chandelierRadius, lampKind, lengthRange, resolveFixture } from '../lib/catalog';
 import { pointInPolygon } from '../lib/layout-edit';
 import { doorsOf, doorsOut, OUTSIDE_WALL } from '../lib/walk';
 import type { Around } from './furniture/context';
+import {
+  FLOOR_BARE, FLOOR_SHADE_BASE, SPOT_PIVOT, SPOT_REACH, TABLE_BARE, TABLE_SHADE_BASE, TRACK_PIVOT, TRACK_REACH, WALL_ARM, WALL_BARE,
+  drawLamp, trackHeadOffsets, type DrawnFixture,
+} from './furniture/lamps';
 import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
 import { M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
-import { Kit, block, dressing, finite, mesh, paint, rod, roundBox, vertical } from './materials/shapes';
+import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
 export { knownFurnitureKind } from './furniture/pieces';
+export { chandelierArmEnds, shadeProfile, trackHeadOffsets } from './furniture/lamps';
 
 export const WALL_HEIGHT = 2.5;
 /**
@@ -364,14 +367,11 @@ export function placeFurniture(obj: THREE.Object3D, f: Furniture) {
 
 // ---------- fixtures ----------
 //
-// Every light type (docs/LIGHT-TYPES.md) gets its own model and its own light. A lamp's group sits
+// Every light type (docs/LIGHT-TYPES.md) gets its own model (furniture/lamps.ts) and its own light. A lamp's group sits
 // at its mount point and is turned by `rotation` about the vertical axis, so in the lamp's own
 // frame +x is the way it faces (wall light), aims (spot, track) or runs (strip, track). Each lamp
 // has at most one real light (point or spot), so the budget in LayoutView holds: a track or a
 // chandelier shows its other heads and bulbs as emissive meshes only.
-
-/** A lamp's fields as drawn: defaults filled in, broken or out-of-range values held to their range. */
-type DrawnFixture = ResolvedFixture & { kind: Fixture['kind'] };
 
 const clampTo = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -414,11 +414,11 @@ export function drawnFixture(f: Fixture): DrawnFixture {
  * it, and whether it has a real light. Moving it across the floor leaves the key alone.
  */
 export function fixtureShapeKey(f: Fixture, withLight: boolean, ceiling = WALL_HEIGHT): string {
-  return JSON.stringify([drawnFixture(f), f.position[1], withLight, ceilingHung(f.kind) ? ceiling : null]);
+  return JSON.stringify([drawnFixture(f), f.position[1], withLight, STANDS.has(f.kind) ? null : ceiling]);
 }
 
-/** Kinds whose model reaches up to the ceiling (a pendant's cord, a chandelier's canopy). */
-const ceilingHung = (k: Fixture['kind']) => k === 'pendant' || k === 'chandelier';
+/** Kinds that stand, or hang on a wall: the others are fixed to the ceiling or hang from it, so its height is in their model. */
+const STANDS = new Set<Fixture['kind']>(['wall', 'floor_lamp', 'table_lamp', 'strip']);
 
 /*
  * `rotation` turns a lamp about the vertical axis like furniture (three.js `rotation.y`). Its local
@@ -457,36 +457,10 @@ function turnLocal([x, y, z]: readonly [number, number, number], rotation: numbe
   return [x * c + z * s, y, -x * s + z * c];
 }
 
-// Model dimensions, metres.
-const SPOT_PIVOT = 0.07;      // swivel below the ceiling mount
-const SPOT_REACH = 0.1;       // swivel to the lens
-const TRACK_PIVOT = 0.06;     // head swivel below the rail
-const TRACK_REACH = 0.08;
-const WALL_ARM = 0.05;        // back plate to the shade's edge
-const WALL_BARE = 0.09;       // back plate to a bare bulb
-const FLOOR_SHADE_BASE = 1.3; // floor lamp: underside of the shade
-const FLOOR_BARE = 1.52;      // floor lamp without a shade: the bulb
-const TABLE_SHADE_BASE = 0.24;
-const TABLE_BARE = 0.3;
 /** Half-angle of each aimed kind's cone, radians. */
 export const CONE: Partial<Record<Fixture['kind'], number>> = { spot: 0.3, recessed: 0.34, track: 0.26 };
 
-/** Where along the rail each track head sits (local x, centre 0), evenly spread with half a gap at each end. */
-export function trackHeadOffsets(length: number, heads: number): number[] {
-  const n = Math.max(1, Math.round(heads));
-  return Array.from({ length: n }, (_, i) => -length / 2 + (length * (i + 0.5)) / n);
-}
-
 export { chandelierRadius };
-
-/** Where each chandelier arm ends (local [x, z]), the first along +x. */
-export function chandelierArmEnds(arms: number): [number, number][] {
-  const r = chandelierRadius(arms);
-  return Array.from({ length: arms }, (_, i) => {
-    const a = (i / arms) * Math.PI * 2;
-    return [r * Math.cos(a), r * Math.sin(a)] as [number, number];
-  });
-}
 
 /** The two ends of an LED strip on the plan, world [x, z]: from its position along `rotation` for `length`. */
 export function stripEnds(f: Fixture): [[number, number], [number, number]] {
@@ -550,43 +524,22 @@ const LIGHT_DISTANCE: Partial<Record<Fixture['kind'], number>> = {
   ceiling: 7, chandelier: 7, recessed: 6, spot: 6, track: 6, wall: 4, strip: 2.5, bulb: 4,
 };
 
-/**
- * A shade's outline, bottom to top, as [radius, height] pairs for a lathe: `diameter` across the
- * bottom (its widest), `height` tall.
- */
-export function shadeProfile(style: ShadeStyle, diameter: number, height: number): [number, number][] {
-  const R = diameter / 2, H = height;
-  const curve = (n: number, f: (s: number) => [number, number]) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
-  switch (style) {
-    case 'cylinder': return [[R, 0], [R, H]];
-    case 'drum': return [[R, 0], [R * 0.94, H]];
-    case 'cone': return [[R, 0], [R * 0.3, H]];
-    case 'empire': return [[R, 0], [R * 0.55, H]];
-    case 'dome': return curve(10, (s) => { const a = s * Math.PI * 0.45; return [R * Math.cos(a), H * Math.sin(a) / Math.sin(Math.PI * 0.45)]; });
-    case 'bell': return curve(10, (s) => [R * (0.42 + 0.58 * Math.pow(1 - s, 2.4)), H * s]);
-    case 'globe': return curve(12, (s) => {
-      const a0 = -Math.PI * 0.39, a1 = Math.PI * 0.42;
-      const a = a0 + (a1 - a0) * s;
-      const lo = Math.sin(a0), hi = Math.sin(a1);
-      return [R * Math.cos(a), (H * (Math.sin(a) - lo)) / (hi - lo)];
-    });
-  }
-}
-
 let poolTexture: THREE.Texture | null = null;
+/** A round soft light: bright in the middle, gone at the edge. Made of numbers, not painted: a painted one kept its faint
+ *  edge with too few colours, and iPhones showed coloured specks in it. */
 function getPoolTexture() {
   if (poolTexture) return poolTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,255,0.9)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  poolTexture = new THREE.CanvasTexture(c);
+  const N = 128, data = new Uint8Array(N * N * 4).fill(255);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const r = Math.hypot(i + 0.5 - N / 2, j + 0.5 - N / 2) / (N / 2);
+    data[(j * N + i) * 4 + 3] = Math.round(255 * (r < 0.35 ? 0.9 - 0.55 * (r / 0.35) : Math.max(0, 0.35 * (1 - (r - 0.35) / 0.65))));
+  }
+  poolTexture = new THREE.DataTexture(data, N, N);
+  poolTexture.magFilter = THREE.LinearFilter;
+  poolTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  poolTexture.generateMipmaps = true;
   poolTexture.colorSpace = THREE.SRGBColorSpace;
+  poolTexture.needsUpdate = true;
   return poolTexture;
 }
 
@@ -613,26 +566,6 @@ function getLineTexture() {
   lineTexture.colorSpace = THREE.SRGBColorSpace;
   lineTexture.needsUpdate = true;
   return lineTexture;
-}
-
-const emissive = (offColor?: string) => {
-  const m = new THREE.MeshStandardMaterial({
-    color: offColor ?? '#f3ede3', emissive: new THREE.Color('#000000'), emissiveIntensity: 1, roughness: 0.6,
-  });
-  if (offColor) m.userData.off = offColor;
-  return m;
-};
-
-/** A shade's own material: its colour, translucent, lit from inside by the lamp (see the engine's applyLamp). */
-function shadeMaterial(s: Shade) {
-  return new THREE.MeshStandardMaterial({
-    color: s.color, roughness: 0.85, metalness: 0, side: THREE.DoubleSide,
-    transparent: true, opacity: 0.88, emissive: new THREE.Color('#000000'), emissiveIntensity: 0,
-  });
-}
-
-function shadeGeometry(s: Shade) {
-  return new THREE.LatheGeometry(shadeProfile(s.style, s.diameter, s.height).map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-3), y)), 36);
 }
 
 /** A soft additive glow plane (pool on the floor, wash on a wall, halo of a strip). Decoration only. */
@@ -685,16 +618,6 @@ function floorGlow(x: number, y: number, z: number) {
 const aimTilt = (d: DrawnFixture) => (d.kind === 'recessed' ? 90 : d.tilt);
 
 /**
- * A group whose local +x is the lamp's local +z (its facing): the aimed parts (a spot's can, a track
- * head, a sconce) are built along +x inside it.
- */
-function facingFrame(): THREE.Group {
-  const g = new THREE.Group();
-  g.rotation.y = -Math.PI / 2;
-  return g;
-}
-
-/**
  * The lamp's model and light. `ceiling` is the ceiling height above the floor, which a pendant's
  * cord and a chandelier's canopy reach up to.
  */
@@ -704,190 +627,22 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
   group.position.set(...f.position);
   group.rotation.y = d.rotation * DEG;
   group.userData = { kind: 'fixture', id: f.id };
-  const emitters: THREE.MeshStandardMaterial[] = [];
-  const shades: THREE.MeshStandardMaterial[] = [];
   const glows: THREE.Mesh[] = [];
-  const glow = emissive(d.kind === 'recessed' ? '#2a2521' : undefined);
-  emitters.push(glow);
   const src = sourceLocal(d);
   const y = finite(f.position[1]) ? f.position[1] : 0;
   const floorY = -y + 0.012;
-  const ceilingY = ceiling - y;
-  const shade = d.shade;
-  /** Adds the shade with its underside at (x, y, z); returns its top. */
-  const addShade = (s: Shade, x: number, y: number, z = 0, geo?: THREE.BufferGeometry, mat?: THREE.MeshStandardMaterial) => {
-    const material = mat ?? shadeMaterial(s);
-    if (!mat) shades.push(material);
-    const m = mesh(geo ?? shadeGeometry(s), material);
-    m.position.set(x, y, z);
-    group.add(m);
-    return y + s.height;
-  };
-  const bulb = (r: number, x: number, y: number, z = 0) => {
-    const b = mesh(new THREE.SphereGeometry(r, 16, 12), glow, false);
-    b.position.set(x, y, z);
-    group.add(b);
-  };
+  const { emitters, shades } = drawLamp(group, d, src, ceiling - y);
 
   const poolSize = POOL_SIZE[d.kind] ?? 2;
   /** How far out along the facing (local +z) the round pool sits. */
-  let poolZ = 0;
+  const poolZ = d.kind === 'wall' ? src[2] + 0.35 : 0;
   let aimed: { reach: number; length: number; width: number } | null = null;
-
-  switch (d.kind) {
-    case 'ceiling': {
-      group.add(mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.05, 32), glow, false));
-      break;
-    }
-    case 'recessed': {
-      // Flush in the ceiling: a thin white trim ring round a lens that is dark when off.
-      const trim = mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.006, 28), M.ceramic, false);
-      trim.position.y = -0.003;
-      group.add(trim);
-      const lens = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.008, 24), glow, false);
-      lens.position.y = -0.0035;
-      group.add(lens);
-      break;
-    }
-    case 'spot': {
-      group.add(vertical(0.04, -0.015, 0, M.metal, 0, 0, 20)); // ceiling mount
-      group.add(vertical(0.008, -SPOT_PIVOT, -0.015, M.metal)); // swivel
-      const swivel = facingFrame();
-      swivel.position.y = -SPOT_PIVOT;
-      const head = new THREE.Group();
-      head.rotation.z = -d.tilt * DEG;
-      head.add(rod(0.03, 0.04, -0.015, SPOT_REACH - 0.004, M.metal, 20));
-      head.add(rod(0.033, 0.033, SPOT_REACH - 0.004, SPOT_REACH, glow, 20));
-      swivel.add(head);
-      group.add(swivel);
-      break;
-    }
-    case 'track': {
-      const rail = mesh(new THREE.BoxGeometry(d.length, 0.022, 0.035), M.metal, false);
-      rail.position.y = -0.011;
-      group.add(rail);
-      // All heads share their geometry; only one real light (at the centre) for the whole track.
-      const can = new THREE.CylinderGeometry(0.032, 0.026, TRACK_REACH - 0.004, 16);
-      can.rotateZ(-Math.PI / 2);
-      can.translate((TRACK_REACH - 0.004) / 2 - 0.01, 0, 0);
-      const lens = new THREE.CylinderGeometry(0.029, 0.029, 0.004, 16);
-      lens.rotateZ(-Math.PI / 2);
-      lens.translate(TRACK_REACH - 0.012, 0, 0);
-      const stem = new THREE.CylinderGeometry(0.006, 0.006, TRACK_PIVOT - 0.022, 6);
-      for (const x of trackHeadOffsets(d.length, d.heads)) {
-        const s = mesh(stem, M.metal, false);
-        s.position.set(x, -0.022 - (TRACK_PIVOT - 0.022) / 2, 0);
-        group.add(s);
-        // The rail runs along local x; each head turns to aim across it, along the facing.
-        const swivel = facingFrame();
-        swivel.position.set(x, -TRACK_PIVOT, 0);
-        const head = new THREE.Group();
-        head.rotation.z = -d.tilt * DEG;
-        head.add(mesh(can, M.metal, false), mesh(lens, glow, false));
-        swivel.add(head);
-        group.add(swivel);
-      }
-      break;
-    }
-    case 'pendant': {
-      if (shade) {
-        const top = addShade(shade, 0, -shade.height * 0.6);
-        group.add(vertical(0.004, top, Math.max(top + 0.02, ceilingY), M.metal, 0, 0, 6));
-        group.add(vertical(0.016, top - 0.04, top, M.brass, 0, 0, 12));
-      } else {
-        group.add(vertical(0.018, 0.045, 0.1, M.brass, 0, 0, 12));
-        group.add(vertical(0.004, 0.1, Math.max(0.12, ceilingY), M.metal, 0, 0, 6));
-      }
-      bulb(0.05, 0, 0);
-      break;
-    }
-    case 'chandelier': {
-      const R = chandelierRadius(d.arms);
-      // Canopy at the ceiling, stem down to the hub, a finial below.
-      group.add(vertical(0.06, Math.max(0.1, ceilingY) - 0.02, Math.max(0.1, ceilingY), M.brass, 0, 0, 20));
-      group.add(vertical(0.008, 0.02, Math.max(0.1, ceilingY), M.brass));
-      const hub = mesh(new THREE.SphereGeometry(0.05, 16, 12), M.brass, false);
-      hub.position.y = -0.03;
-      group.add(hub);
-      const finial = mesh(new THREE.ConeGeometry(0.025, 0.08, 12), M.brass, false);
-      finial.rotation.x = Math.PI;
-      finial.position.y = -0.1;
-      group.add(finial);
-      const arm = new THREE.CylinderGeometry(0.008, 0.008, R, 8);
-      arm.rotateZ(-Math.PI / 2);
-      arm.translate(R / 2, -0.03, 0);
-      const cup = new THREE.CylinderGeometry(0.022, 0.014, 0.03, 12);
-      const bulbGeo = new THREE.SphereGeometry(0.028, 12, 10);
-      const sGeo = shade ? shadeGeometry(shade) : null;
-      const sMat = shade ? shadeMaterial(shade) : null;
-      if (sMat) shades.push(sMat);
-      chandelierArmEnds(d.arms).forEach(([x, z], i) => {
-        const a = mesh(arm, M.brass, false);
-        a.rotation.y = -(i / d.arms) * Math.PI * 2;
-        group.add(a);
-        const c = mesh(cup, M.brass, false);
-        c.position.set(x, -0.015, z);
-        group.add(c);
-        const b = mesh(bulbGeo, glow, false);
-        b.position.set(x, 0.025, z);
-        group.add(b);
-        if (shade && sGeo && sMat) addShade(shade, x, 0.025 - shade.height * 0.35, z, sGeo, sMat);
-      });
-      break;
-    }
-    case 'wall': {
-      // A back plate on the wall face (the lamp's local z = 0 plane); the sconce reaches into the
-      // room along its facing, local +z.
-      const sz = src[2];
-      const plate = mesh(roundBox(0.09, 0.16, 0.016, 0.006), M.brass);
-      plate.position.set(0, 0, 0.008);
-      group.add(plate);
-      const armY = shade ? -shade.height * 0.45 - 0.012 : -0.05;
-      const out = facingFrame();
-      const arm = rod(0.008, 0.008, 0.016, sz, M.brass, 8);
-      arm.position.y = armY;
-      out.add(arm);
-      group.add(out);
-      group.add(vertical(0.016, armY, -0.03, M.brass, 0, sz, 12));
-      if (shade) addShade(shade, 0, -shade.height * 0.45, sz);
-      bulb(0.04, 0, 0, sz);
-      // The wash up and down the wall behind it: a plane lying on the wall face, facing the room.
-      const wash = glowPlane(0.7, 1.6, getPoolTexture(), 0.75);
-      wash.position.set(0, 0, 0.004);
-      glows.push(wash);
-      group.add(wash);
-      poolZ = sz + 0.35;
-      break;
-    }
-    case 'floor_lamp': {
-      group.add(block(0.3, 0.025, 0.3, M.metal, 0, 0, 0, 0.012));
-      const by = src[1];
-      group.add(vertical(0.012, 0.025, by - 0.04, M.brass));
-      group.add(vertical(0.018, by - 0.05, by - 0.02, M.brass, 0, 0, 12));
-      if (shade) addShade(shade, 0, FLOOR_SHADE_BASE);
-      bulb(0.045, 0, by);
-      break;
-    }
-    case 'table_lamp': {
-      const body = mesh(new THREE.SphereGeometry(0.09, 20, 14), M.ceramic);
-      body.position.y = 0.1;
-      group.add(body);
-      const by = src[1];
-      group.add(vertical(0.008, 0.18, by - 0.03, M.brass));
-      group.add(vertical(0.015, by - 0.045, by - 0.015, M.brass, 0, 0, 12));
-      if (shade) addShade(shade, 0, TABLE_SHADE_BASE);
-      bulb(0.04, 0, by);
-      break;
-    }
-    case 'strip': {
-      const bar = mesh(new THREE.BoxGeometry(d.length, 0.01, 0.016), glow, false);
-      bar.position.x = d.length / 2;
-      group.add(bar);
-      break;
-    }
-    default: {
-      bulb(0.07, 0, 0);
-    }
+  if (d.kind === 'wall') {
+    // The wash up and down the wall behind it: a plane lying on the wall face, facing the room.
+    const wash = glowPlane(0.7, 1.6, getPoolTexture(), 0.75);
+    wash.position.set(0, 0, 0.004);
+    glows.push(wash);
+    group.add(wash);
   }
 
   // The main glow. Aimed kinds light a patch out along their aim; a strip has a soft halo along

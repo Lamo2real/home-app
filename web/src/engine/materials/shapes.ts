@@ -84,24 +84,6 @@ export function block(w: number, h: number, d: number, mat: THREE.Material, x = 
   return m;
 }
 
-/** A cylinder whose axis runs along +x from x0 to x1 (arms, cans). */
-export function rod(r0: number, r1: number, x0: number, x1: number, mat: THREE.Material, segments = 12) {
-  const len = Math.max(1e-3, x1 - x0);
-  const g = new THREE.CylinderGeometry(r1, r0, len, segments);
-  g.rotateZ(-Math.PI / 2); // +y (top, r1) now points along +x
-  const m = mesh(g, mat, false);
-  m.position.x = x0 + len / 2;
-  return m;
-}
-
-/** An upright cylinder from y0 to y1. */
-export function vertical(r: number, y0: number, y1: number, mat: THREE.Material, x = 0, z = 0, segments = 8) {
-  const len = Math.max(0.005, y1 - y0);
-  const m = mesh(new THREE.CylinderGeometry(r, r, len, segments), mat, false);
-  m.position.set(x, y0 + len / 2, z);
-  return m;
-}
-
 /** Marks something that only dresses the home: it is never picked, never counted in its size, never in the way. */
 export function dressing<T extends THREE.Object3D>(o: T): T {
   o.traverse((c) => { c.raycast = () => {}; c.userData.decor = true; c.userData.dressing = true; });
@@ -122,11 +104,14 @@ export class Kit {
   /** Legs, doors, handles: meshes of their own, that the tour's outlines leave out as thin (engine/blueprint.ts `isThin`). */
   get detail(): Kit { return (this.details ??= new Kit(this.n + 31)); }
 
-  /** A shape already where it belongs. `colour`: for the materials that take it from their corners. */
+  /**
+   * A shape already where it belongs. `colour`: for the materials that take it from their corners. With `userData.laid`
+   * its picture is laid by where it stands, so tiles carry on from one part to the next.
+   */
   add(mat: THREE.Material, geo: THREE.BufferGeometry, colour?: string): this {
     const metres = metresOf(mat);
     this.n++;
-    if (metres) metreUv(geo, metres, [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
+    if (metres) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
     else geo.deleteAttribute('uv');
     if ((mat as THREE.MeshStandardMaterial).vertexColors && !geo.getAttribute('color')) paint(geo, colour ?? '#ffffff');
     let list = this.parts.get(mat);

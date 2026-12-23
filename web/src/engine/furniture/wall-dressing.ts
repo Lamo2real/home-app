@@ -194,7 +194,12 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       }
       return;
     }
-    case 'tiles': on(k, i.big ? M.tileWall : M.tileBath, t, i.s, i.x1 - i.x0, i.y1 - i.y0, 0.009, (i.x0 + i.x1) / 2, i.y0); return;
+    case 'tiles': {
+      const g = new THREE.BoxGeometry(i.x1 - i.x0, i.y1 - i.y0, 0.009).translate((i.x0 + i.x1) / 2, (i.y0 + i.y1) / 2, i.s * (t / 2 + 0.0045));
+      g.userData.laid = true;
+      k.add(M.tileWall, g);
+      return;
+    }
     case 'art': {
       const b = 0.018, frame = [TRIM.black, OAK, '#f1eee8'][i.n % 3]!, { x, y, w, h } = i;
       for (const q of [-1, 1]) {
