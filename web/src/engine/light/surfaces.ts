@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
 import { lampsRound } from '../house';
+import { plainGround } from '../house/material';
 import { clamp01 } from './ease';
 import { registerMaterial } from './materials';
+import { drawsPlain } from './no-card';
 import { cutPlane, MAX_STREET_LAMPS, put, type StreetLamps } from './shared';
 
 const NOISE = /* glsl */ `
@@ -119,10 +121,13 @@ export class Surfaces {
 
   /** `changed`: the ground's own colour is known now (it lights what stands on it). */
   constructor(scene: THREE.Scene, private readonly changed: () => void = () => {}) {
-    const m = registerMaterial(new THREE.MeshStandardMaterial({ roughness: 1, depthWrite: false }));
-    m.userData = { fa: this.fa };
-    m.onBeforeCompile = farShader;
-    m.customProgramCacheKey = () => 'lumen-far-ground';
+    const m = drawsPlain() ? plainGround({ depthWrite: false }) : registerMaterial(new THREE.MeshStandardMaterial({ roughness: 1, depthWrite: false }));
+    if (drawsPlain()) m.color = this.albedo; // one colour, always the ground's own
+    else {
+      m.userData = { fa: this.fa };
+      m.onBeforeCompile = farShader;
+      m.customProgramCacheKey = () => 'lumen-far-ground';
+    }
     this.far = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), m);
     this.far.name = 'far-ground';
     this.far.scale.setScalar(4000);

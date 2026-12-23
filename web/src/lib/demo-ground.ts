@@ -45,12 +45,15 @@ export function demoGroundExtent(building: Building, northDeg: number) {
   return { west: cx - half, east: cx + half, south: cy - half, north: cy + half, box: b, enu };
 }
 
-/** The made-up ground round the demo building, or null where there is no 2D canvas (tests). */
-export function demoGround(building: Building, northDeg: number): GroundPhoto | null {
+/**
+ * The made-up ground round the demo building, or null where there is no 2D canvas (tests). `onProcessor`: there is no graphics
+ * card, and a browser that pretends to have one takes half a minute over the soft shadows: it draws straight into memory.
+ */
+export function demoGround(building: Building, northDeg: number, onProcessor = false): GroundPhoto | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = PX;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', onProcessor ? { willReadFrequently: true } : undefined);
   if (!ctx || typeof ctx.setTransform !== 'function' || typeof ctx.beginPath !== 'function') return null;
   const ext = demoGroundExtent(building, northDeg);
   const s = PX / (ext.east - ext.west);

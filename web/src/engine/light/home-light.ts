@@ -18,7 +18,8 @@ import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
-import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
+import { drawPlain, noCard } from './no-card';
+import { Pace, PACE, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, put, sky as state, skyChanged } from './shared';
@@ -124,8 +125,10 @@ export class HomeLight {
   /** The old look is on (the tour's): nothing of this shows. */
   aside = false;
   private level: PaceLevel;
-  /** The browser draws without a graphics card. */
-  private readonly software: boolean;
+  /** The browser draws without a graphics card: three's own shaders and the sky's plain numbers, as on the tour (docs/LIVE-SUN.md "Without a graphics card"). */
+  readonly software: boolean;
+  /** What stands behind everything then. */
+  readonly backdrop = new THREE.Color();
   private rooms: Rooms = NO_ROOMS;
   private light: RoomsLight | null = null;
   private points: THREE.PointLight[] | null = null;
@@ -150,12 +153,12 @@ export class HomeLight {
   private readonly cap: THREE.Color;
 
   constructor(private readonly h: LightHost, layout: HomeLayout) {
-    installLight();
-    clearGlass(M.glass);
+    const gl = this.gl();
+    this.software = noCard(gl);
+    drawPlain(this.software);
+    if (!this.software) { installLight(); clearGlass(M.glass); }
     this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
-    const gl = this.gl(), info = gl?.getExtension('WEBGL_debug_renderer_info');
-    this.software = !!gl && softwareDrawn(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.pace = new Pace((l) => { this.level = l; this.stepped(); }, this.software ? PACE.length - 1 : 0);
     this.level = PACE[this.pace.level]!;
     this.warmer = new Warmer(renderer);
@@ -163,7 +166,7 @@ export class HomeLight {
     scene.add(this.sky.dome);
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
     this.caster = new HomeCaster(h.world);
-    this.contact = gl ? new FloorContact(renderer) : null;
+    this.contact = gl && !this.software ? new FloorContact(renderer) : null;
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
@@ -186,6 +189,10 @@ export class HomeLight {
     return gl instanceof WebGL2RenderingContext ? gl : null;
   }
   get real() { return !!this.gl(); }
+  /** Its shaders are built ahead, out of sight. The plain ones are few and quick: drawn with at once. */
+  get warms() { return this.real && !this.software; }
+  /** The sun and the soft light are the sky's plain numbers. */
+  get plain() { return this.aside || this.software; }
 
   private stillCount() { return Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still); }
 
@@ -246,13 +253,15 @@ export class HomeLight {
     // Another mood is a cut, for the eye too; Live's sun creeping on is not.
     if (!this.creep) this.eye = null;
     const m = this.mood, { sun, hemi } = this.h;
-    hemi.intensity = 0;
-    sun.color.setRGB(...m.sun);
-    sun.intensity = m.sunE;
+    if (!this.software) {
+      hemi.intensity = 0;
+      sun.color.setRGB(...m.sun);
+      sun.intensity = m.sunE;
+    }
     // It counts as a light with a shadow even when it is down: day and night share one set of shaders.
     sun.castShadow = true;
     this.lightSky();
-    this.surfaces.light(m.street, m.lit, m.out.exposure * EXPOSURE);
+    this.surfaces.light(m.street, m.lit, this.software ? 1 : m.out.exposure * EXPOSURE);
   }
 
   /** The way the building faces you: from its middle to the home's. */
@@ -339,11 +348,11 @@ export class HomeLight {
   }
 
   /** The strength lamps are drawn with now, and of what glows by itself (a shade, a bulb). */
-  lamp(old: number) { return this.aside ? { light: old, shade: 1, bulb: 1 } : { light: this.lampK, shade: this.lampK, bulb: 2 * this.lampK }; }
+  lamp(old: number) { return this.plain ? { light: old, shade: 1, bulb: 1 } : { light: this.lampK, shade: this.lampK, bulb: 2 * this.lampK }; }
 
   /** The light a lamp of this colour throws: a coloured one makes up for the white balance, so it looks like its own colour. */
   shine(own: THREE.Color): THREE.Color {
-    if (this.aside) return own;
+    if (this.plain) return own;
     const c = own.toArray() as Rgb, l = lampLight(c, this.balanced);
     this.coloured ||= whiteOf(c).share < 0.99;
     return shone.setRGB(...l);
@@ -370,12 +379,14 @@ export class HomeLight {
     const { renderer, scene, ground } = this.h;
     this.fitWalls(on);
     // Where nothing is switched off by a zero (no graphics card: every line of a shader is worked out), everything gets
-    // three's own shaders again: no map of the sky, and its own curve. They take a moment to build when the tour opens.
-    const plain = on && this.software;
+    // three's own shaders: no map of the sky, and its own curve. There it is so on Home too, with one colour for the sky.
+    const plain = this.software;
     this.sky.setAside(plain);
     renderer.toneMapping = plain ? THREE.ACESFilmicToneMapping : THREE.CustomToneMapping;
     scene.environmentIntensity = on ? 0 : 1;
-    this.sky.dome.visible = this.surfaces.far.visible = !on;
+    if (plain) scene.background = on ? null : this.backdrop;
+    this.sky.dome.visible = !on && !plain;
+    this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
     if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
@@ -410,6 +421,11 @@ export class HomeLight {
   frame(now: number, exposure: number): boolean {
     const { renderer, camera, model } = this.h;
     if (this.aside) { renderer.toneMappingExposure = this.software ? exposure : -exposure; return false; }
+    if (this.software) {
+      if (this.near !== (this.h.walkRoom() !== undefined && !this.h.gliding())) this.h.refit();
+      renderer.toneMappingExposure = exposure;
+      return false;
+    }
     const m = this.mood, room = this.h.walkRoom(), cut = !this.at || this.h.reducedMotion();
     const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000)), slide = cut ? 1 : 1 - Math.exp(-dt * EYE), ease = this.eye ? slide : 1;
     this.at = now;

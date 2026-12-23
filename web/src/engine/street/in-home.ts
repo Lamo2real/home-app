@@ -5,6 +5,7 @@
  * fails there is simply no street, and the building stands on its own ground as before.
  */
 import * as THREE from 'three';
+import { noCard } from '../light/no-card';
 import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
@@ -27,11 +28,7 @@ type Needs = {
 /** This device: 'on' draws the street even without a graphics card (its own browser test), 'off' never. */
 export const STREET_KEY = 'lumen.street';
 /** Drawn by the processor alone a street takes about a second a picture: then there is none. */
-export const drawnBySoftware = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
-const gpuName = (r: Needs['renderer']): string => {
-  const g = r.getContext?.() as WebGL2RenderingContext | null | undefined, info = g?.getExtension?.('WEBGL_debug_renderer_info');
-  return String((g && g.getParameter?.(info ? info.UNMASKED_RENDERER_WEBGL : g.RENDERER)) ?? '');
-};
+const drawnBySoftware = (r: Needs['renderer']) => noCard(r.getContext?.() as WebGL2RenderingContext | null | undefined);
 /** Phones get the small set, however fast they are. */
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px), (max-height: 499px)').matches;
 
@@ -60,7 +57,7 @@ export class StreetHost {
     this.quality = o.quality === 'low' || isPhone() ? 'low' : 'high';
     this.anisotropy = Math.min(this.quality === 'high' ? 8 : 2, o.renderer.capabilities?.getMaxAnisotropy?.() ?? 1);
     const wish = readItem(STREET_KEY);
-    this.never = wish === 'off' || (wish !== 'on' && drawnBySoftware(gpuName(o.renderer)));
+    this.never = wish === 'off' || (wish !== 'on' && drawnBySoftware(o.renderer));
   }
 
   /** The street stands in the scene. */

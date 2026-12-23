@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
 import { buildHouse, materialList, PIECES, windowList, type HouseMesh, type Piece } from './build';
+import { drawsPlain } from '../light/no-card';
 import { houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
 import { HousePictures } from './pictures';
 
@@ -50,7 +51,7 @@ export class HouseModel {
       mesh.renderOrder = -1 - 0.1 * PIECES.indexOf(piece);
       mesh.customDepthMaterial = material === walls ? shadow.walls : shadow.panes;
       mesh.onBeforeRender = (renderer, _scene, camera) => {
-        this.pictures.upload(renderer as THREE.WebGLRenderer);
+        if (!drawsPlain()) this.pictures.upload(renderer as THREE.WebGLRenderer);
         if (this.uniforms.hsOut.value) this.lookFrom(camera.matrixWorld.elements[12]!, camera.matrixWorld.elements[14]!);
       };
       this.meshes.push({ piece, mesh });
@@ -63,6 +64,7 @@ export class HouseModel {
 
   /** Fetches the materials' pictures; `changed` is called whenever the house should be drawn again. */
   load(changed: () => void) {
+    if (drawsPlain()) return; // flat colours: no pictures to fetch
     this.pictures.onReady = changed;
     this.pictures.load();
   }

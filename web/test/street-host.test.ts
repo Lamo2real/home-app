@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Street, StreetOptions, StreetSky } from '../src/engine/street';
-import { STREET_KEY, StreetHost, drawnBySoftware } from '../src/engine/street/in-home';
+import { softwareDrawn } from '../src/engine/light/no-card';
+import { STREET_KEY, StreetHost } from '../src/engine/street/in-home';
 import { readStreet } from '../src/lib/street-spec';
 import { memoryStorage } from './fake-provider';
 
@@ -82,8 +83,8 @@ describe('the street in the home’s scene', () => {
 
 describe('who gets a street', () => {
   it('knows a browser that draws without a graphics card', () => {
-    for (const n of ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)))', 'llvmpipe (LLVM 15)', 'Microsoft Basic Render Driver']) expect(drawnBySoftware(n), n).toBe(true);
-    for (const n of ['Apple GPU', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4)', 'Mali-G78', 'NVIDIA GeForce', '']) expect(drawnBySoftware(n), n).toBe(false);
+    for (const n of ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)))', 'llvmpipe (LLVM 15)', 'Microsoft Basic Render Driver']) expect(softwareDrawn(n), n).toBe(true);
+    for (const n of ['Apple GPU', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4)', 'Mali-G78', 'NVIDIA GeForce', '']) expect(softwareDrawn(n), n).toBe(false);
   });
   it('without a graphics card there is none, unless this device asks for it; "off" turns it off anywhere', async () => {
     const slow = ready(host(card('Google SwiftShader'))); await new Promise((r) => setTimeout(r, 40)); expect(slow.stats).toMatchObject({ able: false, on: false }); expect(made).toHaveLength(0);

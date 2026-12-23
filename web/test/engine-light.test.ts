@@ -9,7 +9,8 @@ import { HomeLight } from '../src/engine/light/home-light';
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
-import { PACE, Pace, smallScreen, softwareDrawn } from '../src/engine/light/pace';
+import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
+import { PACE, Pace, smallScreen } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
@@ -331,6 +332,25 @@ describe('a slow device (docs/LIVE-SUN.md "A slow device")', () => {
   it('knows a browser without a graphics card', () => {
     expect(softwareDrawn('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true);
     expect(softwareDrawn('ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)')).toBe(false);
+  });
+
+  it('times a drawing only when the name says nothing and the machine is not Apple\'s own', () => {
+    let asked = 0;
+    const time = (...ms: number[]) => () => { asked++; return ms; };
+    expect(drawsWithoutCard('llvmpipe (LLVM 15.0.7, 256 bits)', false, time(1, 1, 1))).toBe(true);
+    expect(drawsWithoutCard('NVIDIA GeForce', false, time(900, 900, 900))).toBe(false);
+    expect(drawsWithoutCard('Apple GPU', true, time(900, 900, 900))).toBe(false);
+    expect(asked).toBe(0);
+    for (const name of ['Apple GPU', 'WebKit WebGL', 'Mozilla', '']) expect(drawsWithoutCard(name, false, time(150, 160, 155)), name).toBe(true);
+    expect(asked).toBe(4);
+  });
+
+  it('counts the best of the runs: a busy moment never makes a graphics card a slow one', () => {
+    const slow = (...ms: number[]) => drawsWithoutCard('Apple GPU', false, () => ms);
+    expect(slow(400, 6, 380)).toBe(false);
+    expect(slow(SLOW_MS, 90, 90)).toBe(false);
+    expect(slow(SLOW_MS + 1, 90, 90)).toBe(true);
+    expect(slow()).toBe(false); // it could not be drawn: nothing is known
   });
 });
 

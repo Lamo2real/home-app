@@ -6,6 +6,7 @@
  * drawings at a time when asked to, and puts the renderer back as it was after each step.
  */
 import * as THREE from 'three';
+import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
 import { exposure, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
@@ -334,8 +335,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     }),
     get able() { return able(); },
     get weak() {
-      const gl = context(), x = gl.getExtension('WEBGL_debug_renderer_info');
-      return /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+      return noCard(context());
     },
   };
 }

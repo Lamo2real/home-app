@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
 import { demoHouse } from '../engine/house/demo-house';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
+import { drawsPlain } from '../engine/light/no-card';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
 import { cleanHouse, type HouseSpec } from '../lib/house-spec';
@@ -259,7 +260,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const h = houseRef.current;
     if (!h || !photoKey || !site || !photoBox || !building) return;
     if (mode === 'demo') {
-      const ground = demoGround(building, site.northDeg);
+      const ground = demoGround(building, site.northDeg, drawsPlain());
       if (ground) h.setGround(ground);
       return () => { h.setGround(null); };
     }

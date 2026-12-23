@@ -7,6 +7,7 @@
  * once and a picture coming in changes no program.
  */
 import * as THREE from 'three';
+import { noCard } from '../light/no-card';
 import { SURFACE_FILES } from './files';
 import type { Grain } from './uv';
 
@@ -29,16 +30,9 @@ export type RoomHost = {
   changed(rebuild: boolean): void;
 };
 
-/** No graphics card: the processor works every dot out (a remote desktop, a test machine). */
-const NO_CARD = /swiftshader|llvmpipe|software|basic render/i;
-
 /** What suits this machine: a phone or low quality takes the small set, and without a graphics card nothing comes in at all. */
 export function roomsFit(renderer: THREE.WebGLRenderer, low: boolean): Pick<RoomHost, 'small' | 'anisotropy' | 'plain'> {
-  const gl = renderer.getContext?.() as WebGL2RenderingContext | undefined;
-  let card = String(gl?.getParameter?.(gl.RENDERER) ?? '');
-  // Chrome and Safari keep the card's name in an extension; Firefox says it straight away.
-  if (/^webkit/i.test(card)) { const more = gl!.getExtension('WEBGL_debug_renderer_info'); if (more) card = String(gl!.getParameter(more.UNMASKED_RENDERER_WEBGL)); }
-  const plain = NO_CARD.test(card), phone = !!window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+  const plain = noCard(renderer.getContext?.() as WebGL2RenderingContext | undefined), phone = !!window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
   const small = low || plain || phone;
   return { small, anisotropy: plain ? 1 : Math.min(small ? 4 : 8, renderer.capabilities?.getMaxAnisotropy?.() ?? 1), plain };
 }

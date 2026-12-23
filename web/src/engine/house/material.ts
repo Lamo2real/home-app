@@ -14,7 +14,9 @@
  */
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
+import { drawsPlain } from '../light/no-card';
 import { CELLS } from '../light/plan-map';
+import { lt, maps } from '../light/shared';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
@@ -420,6 +422,55 @@ if (hsCutOpen > 0.0 && hsCut > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
 #endif
 `;
 
+/** Without a graphics card (docs/LIVE-SUN.md): the same cut, the same fades and what is left out, but flat colours and no street lamps. */
+type PlainLook = { head: string; colour: string; normal?: string; glow?: string };
+const PLAIN_WALLS: PlainLook = {
+  head: `uniform vec4 hsMatA[HS_MAT_COUNT]; uniform vec4 hsMatB[HS_MAT_COUNT]; uniform float hsCut; uniform float hsLid; uniform float hsFade; uniform float hsCutOpen; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap;
+varying vec3 vHsP; flat varying float vHsMat; varying float vHsShade; varying float vHsY; varying float vHsOver;`,
+  colour: `${GONE}${OPEN_CUT.replace('#ifdef LT_LIT', '').replace('#endif', '')}
+bool hsBand = vHsMat > 254.5; int hsI = hsBand ? 0 : int(vHsMat + 0.5);
+float hsFlat = hsBand ? 1.0 : step(hsCut + 1e-3, vHsY) * hsLid;
+diffuseColor.rgb = mix(mix(hsMatA[hsI].rgb, hsMatB[hsI].rgb, 0.2 * hsMatB[hsI].w) * mix(0.6, 1.0, vHsShade), hsBand ? vec3(0.20, 0.172, 0.150) : vec3(0.36, 0.345, 0.32), hsFlat);`,
+  normal: 'normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));',
+};
+const PLAIN_PANES: PlainLook = {
+  head: 'uniform vec4 hwA[HS_WIN_COUNT]; uniform vec4 hwB[HS_WIN_COUNT]; uniform float hsLit; uniform float hsFade; varying vec4 vHwAt; flat varying vec4 vHwInfo;',
+  // A frame and a post between the parts round one dark pane, warm where a lamp is on; doors and shutters are all wood.
+  colour: `int hwK = int(vHwInfo.x + 0.5); vec4 hwO = hwA[hwK]; vec2 hwP = vHwAt.xy, hwS = vHwAt.zw; float hwW = hwS.x / hwO.y;
+float hwX = abs(fract(hwP.x / hwW) - 0.5) * hwW;
+float hwPane = step(hwO.x, 1.5) * step(hwX, 0.5 * hwW - hwO.w) * step(hwO.w, hwP.y) * step(hwP.y, hwS.y - hwO.w);
+float hwOn = hwPane * step(0.02, hsLit) * step(vHwInfo.z / 255.0, 0.42 * hsLit);
+diffuseColor.rgb = mix(hwB[hwK].rgb, vec3(0.055, 0.065, 0.075), hwPane);`,
+  glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.4, 0.2);',
+};
+function plainly(m: THREE.MeshStandardMaterial, u: HouseUniforms, look: PlainLook): THREE.MeshStandardMaterial {
+  const p = new THREE.MeshLambertMaterial();
+  p.name = m.name;
+  p.shadowSide = m.shadowSide;
+  p.userData = m.userData;
+  p.onBeforeCompile = (s, renderer) => {
+    const own = s.fragmentShader;
+    m.onBeforeCompile(s, renderer); // the corners are the same: the cut, and what is left out
+    Object.assign(s.uniforms, { ltMapBox: lt.ltMapBox, ltPlanMap: maps.ltPlanMap });
+    s.fragmentShader = own
+      .replace('#include <common>', `#include <common>\n${counts(look.head, u)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${look.colour}`)
+      .replace('#include <normal_fragment_maps>', look.normal ?? '')
+      .replace('#include <emissivemap_fragment>', look.glow ?? '')
+      .replace('#include <lights_fragment_begin>', outside())
+      .replace('#include <opaque_fragment>', FADED);
+  };
+  p.customProgramCacheKey = () => `plain-${m.customProgramCacheKey()}`;
+  return p as unknown as THREE.MeshStandardMaterial;
+}
+/** Ground of one colour, or a picture of it. */
+export function plainGround({ color, map, alphaMap, vertexColors, transparent = true, depthWrite = false }: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const p = new THREE.MeshLambertMaterial({ color: color ?? '#ffffff', map: map ?? null, alphaMap: alphaMap ?? null, vertexColors: !!vertexColors, transparent, depthWrite });
+  p.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', outside()); };
+  p.customProgramCacheKey = () => 'plain-ground';
+  return p as unknown as THREE.MeshStandardMaterial;
+}
+
 /** The walls, mouldings and roofs. */
 export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
@@ -447,7 +498,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-walls HS_MAT_COUNT HS_LAYERS', u);
-  return m;
+  return drawsPlain() ? plainly(m, u, PLAIN_WALLS) : m;
 }
 
 /** What fills the openings. */
@@ -477,7 +528,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-panes HS_WIN_COUNT', u);
-  return m;
+  return drawsPlain() ? plainly(m, u, PLAIN_PANES) : m;
 }
 
 /**
@@ -542,5 +593,5 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
   };
   m.customProgramCacheKey = () => m.name;
-  return m;
+  return drawsPlain() ? plainGround(o) : m;
 }

@@ -497,7 +497,7 @@ export async function createHouse(
   /** The picture gets another size on the next frame (never between two: the canvas would show empty). */
   let resizeDue = false;
   /** The first picture waits for its shaders, so the page never stands still for them: 'yes', then 'building', then ''. */
-  let hold: 'yes' | 'building' | '' = light.real ? 'yes' : '';
+  let hold: 'yes' | 'building' | '' = light.warms ? 'yes' : '';
 
   function requestRender() {
     quiet = creeping && (!asked || quiet);
@@ -814,14 +814,15 @@ export async function createHouse(
     }
   }
 
-  /** The tour's own light on the real parts (docs/TOUR.md): the sky's plain numbers, as three.js draws them. */
+  /** The tour's own light on the real parts (docs/TOUR.md), and all there is without a graphics card: the sky's plain numbers, as three.js draws them. */
   function tourSky(s: ResolvedSky) {
     sun.color.set(s.sunColor);
     sun.intensity = s.castShadow ? s.sunIntensity : 0;
     hemi.color.set(s.hemiSky);
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
-    applyTourFill(true);
+    light.backdrop.set(s.hemiSky);
+    applyTourFill(light.aside);
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
   }
 
@@ -830,12 +831,12 @@ export async function createHouse(
     currentSky = s;
     skyMode = mode;
     model.shadowRoof = mode === 'live' || !!walkState;
-    if (light.aside) tourSky(s);
+    if (light.plain) tourSky(s);
     fitShadow();
     renderer.shadowMap.needsUpdate = true;
     reapplyLamps();
     // Day and night share their shaders: only a stand-in's are other ones for another light.
-    if (frames > 0 && !light.real) schedulePrewarm();
+    if (frames > 0 && !light.warms) schedulePrewarm();
     requestRender();
   }
 
@@ -1201,7 +1202,7 @@ export async function createHouse(
     if (!can()) return;
     // This draws on the canvas: the still view makes way, and starts afresh after it.
     light.still?.drop();
-    if (!light.real) { draw(true); return; }
+    if (!light.warms) { draw(true); return; }
     return light.warmer.all(() => draw(false), can).then((all) => { if (all) draw(true); });
   }
 
