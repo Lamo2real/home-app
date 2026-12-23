@@ -185,7 +185,8 @@ still for long. The browser keeps them for the next visit.
 `pace.ts` watches the time between frames while the view moves. When the middle one of 20 is over 26 ms, the picture is
 drawn with fewer points (three quarters, then 62 %, then half), then with half the shadow map and a shorter still view. A
 step that does not help is taken back and stays so: then it is not the drawing that takes the time. Standing still counts
-for nothing. A browser with no graphics card starts at the lowest step and has no still view.
+for nothing. A browser with no graphics card starts at the lowest step and has no still view. The tour is never stepped
+down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
 
 ## Joining the light
 

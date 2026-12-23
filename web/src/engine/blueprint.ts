@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { shareMaterial } from './build';
 import type { TourPart } from './layout-view';
+import { onlyOnTour } from './light/materials';
 import { MASK_CORNER, MAX_MASK_RECTS, maskAtPoint, type MaskRect } from '../lib/tour-shots';
 
 /** `--bp`, `--bp-edge` and `--accent` in app.css (docs/TOUR.md "Colour tokens"). */
@@ -620,7 +621,7 @@ export function setWallSpan(part: TourPart, span: WallSpan | null, edges = true)
     const orig = (m.userData.bpSpanMat as THREE.Material | undefined) ?? m.material;
     m.userData.bpSpanMat = orig;
     let c = st.inMats.get(orig);
-    if (!c) { c = orig.clone(); c.clippingPlanes = st.inPlanes; c.clipIntersection = false; st.inMats.set(orig, c); }
+    if (!c) { c = onlyOnTour(orig.clone()); c.clippingPlanes = st.inPlanes; c.clipIntersection = false; st.inMats.set(orig, c); }
     m.material = c;
   }
   st.ghost ??= buildGhost(part, st, edges);

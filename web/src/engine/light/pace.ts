@@ -63,8 +63,11 @@ export class Pace {
     if (this.times.length < 6) this.times = [];
   }
 
+  /** From now on it stays at this level, whatever comes. */
+  fix(level: number) { this.settled = true; this.step(level); }
+
   /** The still view found the device far too slow. */
-  worst() { this.settled = true; this.step(PACE.length - 1); }
+  worst() { this.fix(PACE.length - 1); }
 
   private step(level: number) {
     if (level === this.level || level < 0) return;

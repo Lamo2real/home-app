@@ -12,7 +12,8 @@ import { CELLS } from './plan-map';
 import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS } from './shared';
 
 const PLACE = /* glsl */ `
-#ifdef STANDARD
+#if defined( STANDARD ) && defined( USE_ENVMAP )
+#define LT_LIT
 uniform vec4 ltMode;
 uniform vec4 ltHome;
 uniform vec4 ltPlan;
@@ -129,7 +130,7 @@ const SHADOW = /* glsl */ `
 						}
 					}
 					float lit = step( d, 0.0 );
-					#ifdef STANDARD
+					#ifdef LT_LIT
 					// What stands further off in a room sends light back itself.
 					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, 0.85 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
 					#endif
@@ -183,7 +184,7 @@ vec3 ltBehind(sampler2D light, vec3 d, float t) {
 
 /** Haze goes in before the tone curve, in light, as air does; then the outside's own exposure. */
 const AIR = /* glsl */ `
-#ifdef STANDARD
+#ifdef LT_LIT
   #ifdef ENVMAP_TYPE_CUBE_UV
   if (ltHaze.x > 0.0 && ltFar > 0.5) {
     vec3 ltD = ltW - cameraPosition;
@@ -280,11 +281,16 @@ function swap(chunks: Record<string, string>, name: string, from: string, to: st
 }
 
 let done = false;
-/** Changes three.js's shader text and gives every kind of material the light's numbers. Once; safe to call again. */
+/**
+ * Changes three.js's shader text and gives every kind of material the light's numbers. Once; safe to call again. All that
+ * is worked out for a lit surface goes with the sky's map (`LT_LIT`): without one, or marked `LT_ASIDE` (materials.ts
+ * `onlyOnTour`), it has three's own shader, as quick to build and to draw as ever.
+ */
 export function installLight() {
   if (done) return;
   done = true;
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  C.common = `#ifdef LT_ASIDE\n#undef USE_ENVMAP\n#endif\n${C.common}`;
   C.cube_uv_reflection_fragment += BEHIND;
   C.envmap_physical_pars_fragment = PLACE + C.envmap_physical_pars_fragment;
   swap(C, 'lights_fragment_maps', 'iblIrradiance += getIBLIrradiance( geometryNormal );', SOFT);
@@ -292,37 +298,37 @@ export function installLight() {
   swap(C, 'lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
     `radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
 		if ( ltIn > 0.5 ) radiance += max( ltRoomLight(), vec3( 0.0 ) ) * RECIPROCAL_PI * ltUnder;`);
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef STANDARD\nuniform vec4 ltShade;\n#endif');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif');
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp
   // at a time still reaches them.
   for (const kind of ['POINT', 'SPOT']) {
     swap(C, 'lights_fragment_begin', `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct )`,
-      `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct ) && ( ! defined( LT_OUTSIDE ) || NUM_${kind}_LIGHTS < 3 )`);
+      `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct ) && ( ! defined( LT_OUTSIDE ) || ( defined( STANDARD ) && ! defined( USE_ENVMAP ) ) || NUM_${kind}_LIGHTS < 3 )`);
   }
-  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef STANDARD\nltPlace( vViewPosition, geometryNormal );\n#endif\nIncidentLight directLight;');
+  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\n#endif\nIncidentLight directLight;');
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
-		#ifdef STANDARD
+		#ifdef LT_LIT
 		directLight.color *= ltReach( ltLampRoom[ i ].x );
 		#endif`);
   swap(C, 'lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
-		#ifdef STANDARD
+		#ifdef LT_LIT
 		directLight.color *= ltLamp;
 		#endif`);
   // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
   // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
   // highlights: a floor would show one dot for every direction.
   swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
-		#if defined( STANDARD ) && UNROLLED_LOOP_INDEX == 0
+		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ( 0.92 - 0.18 * ltWn.y ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn );
 		#endif`);
-  swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( STANDARD ) && ( NUM_DIR_LIGHTS > 0 )
+  swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;
 #endif
 #if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`);
-  C.fog_pars_fragment = `#ifdef STANDARD\nuniform vec4 ltHaze;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
+  C.fog_pars_fragment = `#ifdef LT_LIT\nuniform vec4 ltHaze;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
   swap(C, 'tonemapping_fragment', 'toneMapping( gl_FragColor.rgb )', 'toneMapping( gl_FragColor.rgb * ( ltWb.x > 0.0 ? ltWb.rgb : vec3( 1.0 ) ) )');
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
   swap(C, 'tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', CURVE);

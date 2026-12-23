@@ -193,6 +193,8 @@ export type House = {
    * straight down (0) and turned `azimuth` radians round it (kept when left out). One frame.
    */
   orbitForTests(o: { distance: number; polar: number; azimuth?: number }): void;
+  /** Tests: the device counts as this fast from now on, whatever it draws with (docs/LIVE-SUN.md "A slow device"; 0: full speed). */
+  paceForTests(level: number): void;
   /** The home tour (CONTRACT v1.18). */
   readonly tour: TourControl;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
@@ -490,7 +492,10 @@ export async function createHouse(
       return;
     }
     asked = false;
-    if (resizeDue) { resizeDue = false; sizeCanvas(); }
+    // The tour's shaders are still being built on the GPU: draw nothing until they are (tourStart). Nor does a move start
+    // while the first picture is being built.
+    const waits = !!tourRun && (tourRun.warming || hold === 'building');
+    if (resizeDue && !waits) { resizeDue = false; sizeCanvas(); }
     if (quiet) {
       quiet = false;
       if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position))) {
@@ -502,9 +507,7 @@ export async function createHouse(
       }
     }
     still?.drop();
-    // The tour's shaders are still being built on the GPU: draw nothing until they are (tourStart). Nor does a move start
-    // while the first picture is being built.
-    if (tourRun && (tourRun.warming || hold === 'building')) return;
+    if (waits) return;
     let more = false;
 
     if (tourRun) {
@@ -572,7 +575,7 @@ export async function createHouse(
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
     if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
-    if (more) { light.pace.frame(now); requestRender(); return; }
+    if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
     if (still && !asked && !light.aside && active && atRest() && !prewarming) {
       still.begin();
@@ -3010,6 +3013,7 @@ export async function createHouse(
       anchorsDirty = true;
       requestRender();
     },
+    paceForTests(level) { light.pace.fix(level); },
     placeForTests(pos, yaw, pitch) {
       if (!walkState) return;
       poseTween = null;

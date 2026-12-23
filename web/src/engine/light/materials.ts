@@ -39,3 +39,9 @@ export function registerMaterial<T extends THREE.Material>(m: T, { outside = tru
   m.needsUpdate = true;
   return m;
 }
+
+/** A material that only the blueprint tour draws: it keeps three's own shader, and is built as quickly as ever. */
+export function onlyOnTour<T extends THREE.Material>(m: T): T {
+  m.defines = { ...m.defines, LT_ASIDE: '' };
+  return m;
+}

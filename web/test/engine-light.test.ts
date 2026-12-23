@@ -232,6 +232,14 @@ describe('a slow device (docs/LIVE-SUN.md "A slow device")', () => {
     expect(pace.level).toBe(0);
   });
 
+  it('stays where it is put, however slowly the pictures come', () => {
+    const to = vi.fn(), pace = new Pace(to, PACE.length - 1);
+    pace.fix(0);
+    run(pace, () => 90, 400);
+    expect(to.mock.calls).toEqual([[PACE[0]]]);
+    expect(pace.level).toBe(0);
+  });
+
   it('standing still counts for nothing', () => {
     const to = vi.fn(), pace = new Pace(to);
     for (let i = 0; i < 30; i++) { pace.frame(1000 + i * 5000); pace.rest(); }

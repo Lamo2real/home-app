@@ -133,6 +133,7 @@ export class SkyView {
   private readonly blank = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
   private pmrem: THREE.PMREMGenerator | null = null;
   private env: THREE.WebGLRenderTarget | null = null;
+  private aside = false;
   private showing: SkyName | null = null;
   private gone = false;
 
@@ -209,9 +210,15 @@ export class SkyView {
     const old = this.env;
     this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
     old?.dispose();
-    this.scene.environment = this.env.texture;
+    this.setAside(this.aside);
     this.dome.material.uniforms.tLight!.value = this.env.texture;
     this.made++;
+  }
+
+  /** On: the scene is drawn without the map (home-light.ts `old`). */
+  setAside(on: boolean) {
+    this.aside = on;
+    this.scene.environment = on ? null : this.env?.texture ?? null;
   }
 
   /** The graphics card lost everything it held: its tools too. */

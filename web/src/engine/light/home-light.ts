@@ -109,6 +109,8 @@ export class HomeLight {
   /** The old look is on (the tour's): nothing of this shows. */
   aside = false;
   private level: PaceLevel;
+  /** The browser draws without a graphics card. */
+  private readonly software: boolean;
   private rooms: Rooms = NO_ROOMS;
   private light: RoomsLight | null = null;
   private points: THREE.PointLight[] | null = null;
@@ -137,10 +139,9 @@ export class HomeLight {
     clearGlass(M.glass);
     this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
-    renderer.toneMapping = THREE.CustomToneMapping;
     const gl = this.gl(), info = gl?.getExtension('WEBGL_debug_renderer_info');
-    const software = !!gl && softwareDrawn(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
-    this.pace = new Pace((l) => { this.level = l; this.stepped(); }, software ? PACE.length - 1 : 0);
+    this.software = !!gl && softwareDrawn(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    this.pace = new Pace((l) => { this.level = l; this.stepped(); }, this.software ? PACE.length - 1 : 0);
     this.level = PACE[this.pace.level]!;
     this.warmer = new Warmer(renderer);
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
@@ -148,7 +149,7 @@ export class HomeLight {
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
     this.caster = new HomeCaster(h.world);
     this.contact = gl ? new FloorContact(renderer) : null;
-    this.still = gl && !software ? new StillView({
+    this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), lid: () => h.model.roof,
@@ -180,9 +181,9 @@ export class HomeLight {
     this.h.requestRender();
   }
 
-  /** The picture's points and the shadow map's side for how fast this device is. */
-  pixelRatio(full: number) { return Math.max(Math.min(full, 1), full * this.level.points); }
-  shadowSize(full: number) { return full * this.level.shadow; }
+  /** The picture's points and the shadow map's side for how fast this device is. The tour keeps all of them. */
+  pixelRatio(full: number) { return this.aside ? full : Math.max(Math.min(full, 1), full * this.level.points); }
+  shadowSize(full: number) { return this.aside ? full : full * this.level.shadow; }
 
   // ---------- the sky ----------
 
@@ -340,15 +341,21 @@ export class HomeLight {
     this.still?.drop();
     this.caster.clear();
     this.old(on);
+    if (this.level !== PACE[0]) this.h.resize();
     if (!on) { this.eye = null; this.resky(); }
   }
 
   /** Everything this light changes in the home's own things, there and back. */
   private old(on: boolean) {
-    const { scene, ground } = this.h;
+    const { renderer, scene, ground } = this.h;
     this.fitWalls(on);
-    this.sky.dome.visible = this.surfaces.far.visible = !on;
+    // Where nothing is switched off by a zero (no graphics card: every line of a shader is worked out), everything gets
+    // three's own shaders again: no map of the sky, and its own curve. They take a moment to build when the tour opens.
+    const plain = on && this.software;
+    this.sky.setAside(plain);
+    renderer.toneMapping = plain ? THREE.ACESFilmicToneMapping : THREE.CustomToneMapping;
     scene.environmentIntensity = on ? 0 : 1;
+    this.sky.dome.visible = this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
     if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
@@ -382,7 +389,7 @@ export class HomeLight {
   /** How the picture is taken, for where the camera is now. True while the eye is still getting used to it. `now`: ms. */
   frame(now: number, exposure: number): boolean {
     const { renderer, camera, model } = this.h;
-    if (this.aside) { renderer.toneMappingExposure = -exposure; return false; }
+    if (this.aside) { renderer.toneMappingExposure = this.software ? exposure : -exposure; return false; }
     const m = this.mood, room = this.h.walkRoom(), cut = !this.at || this.h.reducedMotion();
     const dt = Math.min(0.1, Math.max(0, (now - this.at) / 1000)), slide = cut ? 1 : 1 - Math.exp(-dt * EYE), ease = this.eye ? slide : 1;
     this.at = now;

@@ -16,7 +16,7 @@ import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
 import { DEMO_BUILDING } from '../src/providers/demo';
 
-type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; points: number };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
 
@@ -43,7 +43,7 @@ vi.mock('three', async (importOriginal) => {
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
-      renders.push({ scene, camera });
+      renders.push({ scene, camera, points: this.pr });
       this.shadowMap.needsUpdate = false;
     }
   }
@@ -700,6 +700,27 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     settle();
     expect(sun().intensity).toBeCloseTo(day);
     expect(h.light.aside).toBe(false);
+    h.dispose();
+  });
+
+  it('has every point and the full shadow map on a slow device too, as it always had; Home takes its step back after it', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { h } = await house();
+    const sun = scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const now = () => [renders.at(-1)!.points, sun.shadow.mapSize.x];
+    const full = now();
+    h.paceForTests(3);
+    settle();
+    const slow = now();
+    expect(slow[0]).toBeLessThan(full[0]!);
+    expect(slow[1]).toBeLessThan(full[1]!);
+    h.tour.start(INSETS);
+    run(h, { kind: 'rise' }, { instant: true });
+    settle();
+    expect(now()).toEqual(full);
+    h.tour.end();
+    settle();
+    expect(now()).toEqual(slow);
     h.dispose();
   });
 
