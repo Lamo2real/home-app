@@ -63,9 +63,14 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 
 ## In 3D
 
-- Round each window with photos stands a curved wall of them, **6 m** out from the window, from 95° to the left to
+- Round each window with photos stands a curved wall of them, **18 m** out from the window, from 95° to the left to
   95° to the right, at eye height (1.6 m). Straight out shows the front photo over 35° either side; past that the
   left and right photos, blended over 10° where they meet. Each photo keeps its own shape (it is not stretched).
+- 18 m is about the other side of a street, so the view moves past the window as the real one does. It was 6 m: then
+  two windows side by side showed the same strip of the view twice, the more so from behind you, where the camera is
+  further back (docs/WALK.md "Seen from behind"). In the demo home that never happens now, wherever you stand.
+- The real view goes before anything built outside: a house or a tree **6 m** from the window or further is never in
+  front of its photos.
 - The wall is drawn **only through its own window's glass**: each window's glass marks the stencil with that
   window's number (1 to 255), and its photos draw only where that number is. So a view never shows inside another
   room or through the other window of the same room, and walls in front of the glass still hide it.

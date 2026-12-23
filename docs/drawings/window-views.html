@@ -60,7 +60,7 @@
   <div class="tb-row tb-id">
     <div class="tb-cell"><div class="big">Views out of the windows</div><div class="scope">Window panel group · views page (computer and phone) · walk window card · the backdrop in 3D</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WV-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B</div></div>
     <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · metres · degrees</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
@@ -84,14 +84,14 @@
     <div class="tb-cell"><b>WC</b> · walk card = min(320, 100vw − 32)</div>
     <div class="tb-cell"><b>BC</b> · card bottom = 12 + 60 + 20 + safe-b = 92</div>
     <div class="tb-cell"><b>G3</b> · steps = 3 columns ≥ 720 vw</div>
-    <div class="tb-cell"><b>R</b> · backdrop radius 6 m</div>
+    <div class="tb-cell"><b>R</b> · backdrop radius 18 m</div>
     <div class="tb-cell"><b>A</b> · span ±95°, photo ±35°</div>
     <div class="tb-cell"><b>TF</b> · day ↔ night fade 0.9 s</div>
   </div>
 </div>
 
 <div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
-<div class="foot"><span>2026-12-16 | UI component reference</span><span>Views out of the windows, architecture | 1</span></div>
+<div class="foot"><span>2026-12-23 | UI component reference</span><span>Views out of the windows, architecture | 1</span></div>
 
 
 <script>
@@ -207,14 +207,14 @@ notes(30, 72, 392, [
   [4, 'Computer: three steps in a row (G3, gap S1 12). Under each time USE MY PHONE FOR THE … PHOTOS opens the QR dialog (the room photos one).'],
   [5, 'Phone (< 720 vw): one step per row, the picture P1 96–128 wide on the left spanning the words and buttons. The camera opens from TAKE PHOTO.'],
   [6, 'Walk card: a tap on the glass while walking. Bottom right, WC wide, BC up from the bottom. Phone (< 480 vw): full width between gutters, above the stick.'],
-  [7, 'Backdrop: a curved wall R out from the window centre, ±A about straight out, horizon at eye height 1.6 m. Drawn only where its own window's glass was (stencil, one number per window).'],
+  [7, 'Backdrop: a curved wall R out from the window centre, ±A about straight out, horizon at eye height 1.6 m. Drawn only where its own window’s glass was (stencil, one number per window). It hides what is built outside from HF on.'],
   [8, 'Front photo over ±35° about 0°; left at −60°, right at +60°, each over its own ±35°. They blend over 10° at ±(25…35)°.'],
 ]);
 
 table(30, 474, 'Behaviour · timing', [
   ['TF', 'day ↔ night', '0.9 s · reduce motion: 0'],
   ['TW', 'walk card in', '0.24 s ease-glide'],
-  ['TL', 'photos load', 'this room only, on walk in · freed on leave'],
+  ['TL', 'photos load', 'your room only · freed on leave'],
   ['TR', 'list read again', 'every 10 min while walking'],
   ['TD', 'Live: night', 'sun −1.5° … +1.5°'],
   ['TN', 'idle frames', '0'],
@@ -291,25 +291,29 @@ title(WX, 48, 'Walk card · panel group', 'Schematic · bottom right of the 3D v
 }
 
 // ---- BACKDROP PLAN (metres)
-const BX = 900, BY = 1000, m = 28; // 30 px per metre
-title(470, 760, 'Backdrop · plan', 'Scale 28 px = 1 m · top down · out is up');
+const BX = 900, BY = 985, m = 16; // px per metre
+title(470, 700, 'Backdrop · plan', 'Scale 16 px = 1 m · top down · out is up');
 {
-  // the room and its wall with the window
-  rect(BX - 80, BY + 10, 160, 36, 0, 'thin');
-  hatch(BX - 120, BY, 240, 10);
-  rect(BX - 18, BY, 36, 10, 0, 'objf');
-  txt(BX + 40, BY + 40, 'ROOM', 'sl');
-  circ(BX, BY + 18, 3, '', { fill: '#000' }); txt(BX - 8, BY + 30, 'STAND 0.6 M IN', 'sl', { 'text-anchor': 'end' });
-  const R = 6 * m, deg = d => (d * Math.PI) / 180;
-  const at = d => [BX + Math.sin(deg(d)) * R, BY - Math.cos(deg(d)) * R];
-  const arc = (a, b, cls) => { const [x1, y1] = at(a), [x2, y2] = at(b); el('path', { d: `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2}`, class: cls }); };
+  // the room, its outer wall and two of its windows; the photos are round the left one
+  rect(BX - 36, BY + 1.6, 108, 55, 0, 'thin');
+  hatch(BX - 60, BY - 1.6, 156, 3.2);
+  rect(BX - 14, BY - 2.2, 28, 4.4, 0, 'objf'); rect(BX + 23, BY - 2.2, 26, 4.4, 0, 'objf');
+  txt(BX + 68, BY + 50, 'ROOM', 'sl', { 'text-anchor': 'end' });
+  // where the photos are taken, and where the camera behind you is when you stand there
+  circ(BX, BY + 0.7 * m, 2.6, '', { fill: '#000' }); line(BX - 3, BY + 0.7 * m, BX - 46, BY + 24, 'ldr'); txt(BX - 50, BY + 27, 'STAND 0.6 M IN', 'sl', { 'text-anchor': 'end' });
+  circ(BX + 6, BY + 2.9 * m, 2.6, 'obj'); line(BX + 3, BY + 2.9 * m, BX - 46, BY + 52, 'ldr'); txt(BX - 50, BY + 55, 'THE CAMERA BEHIND YOU, 2.2 M', 'sl', { 'text-anchor': 'end' });
+  const R = 18 * m, HF = 6 * m, deg = d => (d * Math.PI) / 180;
+  const at = (d, r = R) => [BX + Math.sin(deg(d)) * r, BY - Math.cos(deg(d)) * r];
+  const arc = (a, b, cls, r = R) => { const [x1, y1] = at(a, r), [x2, y2] = at(b, r); el('path', { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: cls }); };
   arc(-95, 95, 'obj');
+  arc(-95, 95, 'phantom', HF);
   for (const d of [-95, -35, -25, 25, 35, 95]) { const [x, y] = at(d); line(BX, BY, x, y, d === -95 || d === 95 ? 'thin' : 'ghost'); }
-  for (const [d, lab] of [[-60, 'LEFT'], [0, 'FRONT'], [60, 'RIGHT']]) { const [x, y] = at(d); line(BX, BY, x, y, 'cl'); txt(x, y - 8, lab, 'vt', { 'text-anchor': 'middle', style: 'font-size:10px' }); }
-  dimV(BY - R, BY, BX - 4, null, null, 'R 6 m', { side: 'l', dy: 40 });
+  for (const [d, lab] of [[-60, 'LEFT'], [0, 'FRONT'], [60, 'RIGHT']]) { const [x, y] = at(d); line(BX, BY, x, y, 'cl'); txt(x, y - 8, lab, 'vt', { 'text-anchor': d < 0 ? 'end' : d > 0 ? 'start' : 'middle', style: 'font-size:10px' }); }
+  dimV(BY - R, BY, BX - 4, null, null, 'R 18 m', { side: 'l', dy: -30 });
+  const [hx, hy] = at(47, HF); txt(hx + 6, hy + 2, 'HF 6 m', 'dt');
   const [lx, ly] = at(-95); txt(lx - 6, ly - 6, '−95°', 'dt', { 'text-anchor': 'end' });
   const [rx, ry] = at(95); txt(rx + 6, ry - 6, '+95°', 'dt');
-  const [ax, ay] = at(30); txt(ax + 8, ay + 14, 'blend 25–35°', 'dt');
+  const [ax, ay] = at(30); txt(ax + 8, ay - 4, 'blend 25–35°', 'dt');
   const [fx, fy] = at(-60); txt(fx - 10, fy + 20, '−60° ± 35°', 'dt', { 'text-anchor': 'end' });
   const [gx, gy] = at(60); txt(gx + 10, gy + 20, '+60° ± 35°', 'dt');
   nb(BX - R - 40, BY - 40, 7); nb(BX + R + 40, BY - 40, 8);
@@ -319,7 +323,8 @@ title(470, 760, 'Backdrop · plan', 'Scale 28 px = 1 m · top down · out is up'
 {
   let x = 30, y = 640;
   y = table(x, y, 'Backdrop · 3D', [
-    ['R', 'radius', '6 m'],
+    ['R', 'radius', '18 m'],
+    ['HF', 'hides from', '6 m'],
     ['A', 'span', '±95°'],
     ['AH', 'one photo', '±35° about its angle'],
     ['AL', 'left · right', '−60° · +60°'],

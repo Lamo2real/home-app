@@ -48,6 +48,12 @@ void main() {
   vWeights = weights;
   vAt = at;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // It looks BACKDROP.radius metres away, but nothing built outside from BACKDROP.hides on may stand in front of the real
+  // view: its depth is that nearer place's, k of the way along the same line of sight.
+  vec2 cam = cameraPosition.xz - modelMatrix[3].xz, way = (modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz;
+  float a = dot(way, way), b = dot(cam, way);
+  float k = (sqrt(max(0.0, b * b - a * (dot(cam, cam) - ${(BACKDROP.hides ** 2).toFixed(1)}))) - b) / a;
+  gl_Position.z += projectionMatrix[3][2] * (1.0 / k - 1.0);
 }`;
 
 // Six photos: day left, front, right, then night. vAt.x: degrees from straight out; vAt.y: height above the eye
