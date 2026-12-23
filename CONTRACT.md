@@ -895,3 +895,18 @@ shot one frame and one 'still' event. The engine draws 0 frames once a shot is s
 `createHouse(el, { …, grid?: boolean })`, default `true`; `false` leaves it off on Home (the tour still draws it).
 Tests read `house.groundGrid: { shown, opacity }`. The whole building stands on a navy plate (`--bg-raised`, unlit,
 its rim fading out) with a faint 5 m grid round it (25 m major lines, out to 45 m); neither writes depth.
+
+## v1.19 (2026-12-18) — locked things and groups on the Plan
+
+Spec: `docs/LAYOUT-EDITOR.md` ("Layers, lock and groups"). HomeLayout (§5) gains two optional fields; no HTTP change.
+
+```ts
+// LayoutRoom, Wall, Furniture, Fixture:
+locked?: boolean;   // true: picked, but not moved, resized, turned or deleted until unlocked; absent = false
+// Furniture, Fixture:
+group?: string;     // 1..64 chars; things with the same group are picked and moved together; absent = none
+```
+
+Old layouts read as before (nothing locked, no groups). The API keeps both fields as given (`_In`, `extra="allow"`,
+and `models.py` names them). A group of one is the same as none. The layer view (which kinds are shown, hidden or
+locked on the Plan) is a choice on this device (`lumen.plan.layers`), not part of the layout.

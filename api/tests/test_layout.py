@@ -54,6 +54,27 @@ def test_layout_validation(svc: Services) -> None:
     assert body["error"]["code"] == "invalid_request"
 
 
+def test_locked_and_grouped_things_round_trip(svc: Services) -> None:
+    """v1.19: rooms, walls, lamps and furniture can be locked; lamps and furniture can share a group."""
+    body = layout(1)
+    body["rooms"][0]["locked"] = True
+    body["walls"][0]["locked"] = True
+    body["fixtures"][0] |= {"locked": True, "group": "g1"}
+    body["furniture"] = [{"id": "s1", "kind": "sofa", "roomId": "r1", "position": [1, 0, 1], "group": "g1"}]
+    status, saved, _ = call(event("PUT", "/api/layout", claims=USER, body=body))
+    assert status == 200
+    assert saved["rooms"][0]["locked"] is True
+    assert saved["walls"][0]["locked"] is True
+    assert (saved["fixtures"][0]["locked"], saved["fixtures"][0]["group"]) == (True, "g1")
+    assert saved["furniture"][0]["group"] == "g1"
+    assert "locked" not in saved["furniture"][0]  # absent stays absent
+
+    body = layout(2)
+    body["furniture"] = [{"id": "s1", "kind": "sofa", "roomId": "r1", "position": [1, 0, 1], "group": ""}]
+    status, err, _ = call(event("PUT", "/api/layout", claims=USER, body=body))
+    assert (status, err["error"]["code"]) == (400, "invalid_request")
+
+
 def scene(scene_id: str = "cosy") -> dict[str, Any]:
     return {
         "id": scene_id,
