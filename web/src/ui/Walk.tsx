@@ -110,8 +110,8 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
   const words = coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
-      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
-      : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. ${vKey} Esc to leave.`;
+      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
+      : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc to leave.`;
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (the "?" still shows the hint).
@@ -187,7 +187,7 @@ function WalkSettings({ house, map, onMap, coarse, pad, onClose }: { house: Hous
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
   return (
-    <section className="walk-settings glass" role="dialog" aria-label="Walk settings">
+    <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="walk-window-head">
         <h2 className="walk-window-title">Walk settings</h2>
         <button ref={first} className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>

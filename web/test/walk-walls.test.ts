@@ -4,7 +4,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import type { Point } from '../src/lib/layout-edit';
 import { cameraAt, moveRig, ownEyes, THIRD, type Vec3 } from '../src/lib/third-person';
-import { isFree, walkRoomAt, walkWorld } from '../src/lib/walk';
+import { isFree, WALK, walkRoomAt, walkWorld } from '../src/lib/walk';
 import {
   allShut, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
 } from '../src/lib/walk-walls';
@@ -223,6 +223,51 @@ describe('when', () => {
     const at = (z: number): Sight => { const cam: Vec3 = [3.2, 1.9, z - THIRD.arm]; return { ...near, me: [2.8, z], cam, on: cam, still: 0 }; };
     const opens = [3.6, 3.4, 3.3, 3.2, 3.1, 3.05, 3].find((z) => wallsInTheWay(plan, at(z)).size > 0)!;
     expect(opens - THIRD.arm - 0.86).toBeGreaterThan(0.1); // m before its near side
+  });
+});
+
+describe('turning round on the spot', () => {
+  /** Twice round, from many places: how much of the time the wall you look at is not all there, and for how long at a stretch. */
+  function spin(speed: number) {
+    const plan = openPlan(home), camera = openWorld(home), ground = walkWorld(home), dt = 1 / 60;
+    const ahead = (me: Point, yaw: number) => {
+      for (let d = 0.2; d < 12; d += 0.1) {
+        const i = plan.stretches.findIndex((w) => w.solid.some((b) => meets(b, [me[0], 1.2, me[1]], [me[0] - Math.sin(yaw) * d, 1.2, me[1] - Math.cos(yaw) * d])));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    let frames = 0, away = 0, longest = 0;
+    for (let x = -4.9; x < 5; x += 1.4) for (let z = -3.5; z < 3.6; z += 0.7) for (const way of [1, -1]) {
+      const me: Point = [x, z], room = walkRoomAt(ground, me), view = { camera: 'third', aspect: DESKTOP } as const;
+      if (!isFree(ground, me) || !room) continue;
+      let yaw = 0, rig = moveRig(camera, ground, ownEyes(me, yaw), me, yaw, THIRD.pitch, { ...view, dt: 0, instant: true }), was = cameraAt(rig, yaw, THIRD.pitch), run = 0;
+      const state = allShut(plan);
+      for (let t = 0; t < (4 * Math.PI) / speed; t += dt) {
+        rig = moveRig(camera, ground, rig, me, (yaw += way * speed * dt), THIRD.pitch, { ...view, dt });
+        const cam = cameraAt(rig, yaw, THIRD.pitch), on = cam.map((v, i) => v + Math.max(-1, Math.min(1, ((v - was[i]!) / dt) * OPEN.soon))) as Vec3;
+        was = cam;
+        moveOpen(plan, state, { me, room, cam, on, yaw, pitch: THIRD.pitch, arm: rig.arm, still: 1 + t }, dt);
+        const w = ahead(me, yaw), gone = w >= 0 && state.stretches[w]!.shown < 1;
+        frames++;
+        if (gone) away++;
+        longest = Math.max(longest, (run = gone ? run + dt : 0));
+      }
+    }
+    return { share: away / frames, longest };
+  }
+  it('the wall you look at is there: it opened behind you, and shuts as soon as the camera is well clear of it', () => {
+    const keys = spin(WALK.turn), quick = spin(5);
+    console.info(`turning round, the wall ahead is not all there: ${(100 * keys.share).toFixed(1)} % of the time with the keys (${keys.longest.toFixed(2)} s at most), ${(100 * quick.share).toFixed(1)} % with a quick mouse (${quick.longest.toFixed(2)} s)`);
+    expect(keys.share).toBeLessThan(0.05); expect(keys.longest).toBeLessThan(0.6);
+    expect(quick.share).toBeLessThan(0.15); expect(quick.longest).toBeLessThan(0.6);
+  });
+  it('a wall opens on your side, never first on the far side: the rooms beyond it stay shut', () => {
+    // In the bathroom, the camera inside and about to go out through its right wall: only that wall's bathroom side opens.
+    const plan = openPlan(home), me: Point = [2.8, 2.3], cam: Vec3 = [3.6, 1.9, 2.3], out: Vec3 = [4.2, 1.9, 2.3];
+    const opens = [...wallsInTheWay(plan, { me, room: 'bath', cam, on: out, yaw: Math.PI / 2, pitch: THIRD.pitch, arm: 0.8, still: 0 })];
+    expect(opens.length).toBeGreaterThan(0);
+    for (const i of opens) expect([...plan.faces[i]!.rooms]).toEqual(['bath']);
   });
 });
 

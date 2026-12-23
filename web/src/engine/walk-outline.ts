@@ -12,7 +12,7 @@ import * as THREE from 'three';
 /** How wide the light line and the dark one outside it are, CSS pixels, and how long the line takes to come or go, s. */
 const LINE = { light: 2, dark: 1, s: 0.12 } as const;
 /** How strong the dark line is, and the light one behind something. */
-const DIM = { dark: 0.45, behind: 0.5 } as const;
+const DIM = { dark: 0.45, behind: 0.28 } as const;
 const LIGHT = '#fff4dc', DARK = '#14181d', OFF = '#b4bac2';
 /** Drawn a line's width aside in so many directions. */
 const ROUND = 16;

@@ -140,7 +140,8 @@ numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **Furniture and lamps** go when they are between the camera and you, when the camera is about to be in them, or when they
   stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in a fifth of a second, grain by grain, and comes back half a second after it was last in the way, so it never
-  flickers. The camera looks a moment ahead: what it is about to go through is gone by then.
+  flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
+  there. The camera looks a moment ahead: what it is about to go through is gone by then, and only your own side of it.
 - **Light and shadow stay.** What has gone still keeps the sun out and still throws its shadow, so no light comes in
   through an open wall.
 - What is open can't be tapped or be under the dot. With your own eyes, and on Home, nothing is open.
@@ -256,9 +257,9 @@ down. Nothing moves on by itself. The figure's legs still step.
 ## Words
 
 - Hint, shown for 6 s after walking in, and again on the **?** button: computer "Move the mouse to look around. W A S
-  D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. V to see
+  D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see
   through your own eyes. Esc frees the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to
-  look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a
+  look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a
   wall to measure it. V to see through your own eyes. Esc to leave."; phone "Drag to look around. Use the stick to walk.
   Tap a lamp to turn it on or off. Tap a wall to measure it." With your own eyes the V sentence is "V to see yourself
   from behind."

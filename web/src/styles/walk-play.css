@@ -64,5 +64,7 @@
   .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); }
   /* The hand beside the button that changes eyes: over it is the "?". */
   .chip.walk-hand { bottom: calc(12px + 60px + 12px + var(--safe-b)); right: calc(max(var(--gutter-p), env(safe-area-inset-right)) + 150px); }
+  /* Below the bar on the smallest phone too. */
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
+  .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }

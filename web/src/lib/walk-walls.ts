@@ -32,6 +32,8 @@ export const OPEN = {
   /** It shuts again this long after it was last in the way, s: so it never flickers. Coming and going take `fade`, s. */
   hold: 0.5,
   fade: 0.2,
+  /** A wall this far from the camera, m, with you both on one side of it, and a thing this far past you, can't be in the way again just like that: they need not wait. */
+  clear: 0.6,
   /** Furniture nearer to the camera than this is in the way, m; a lamp a little nearer; and a wall it all but touches. */
   near: 0.6,
   lamp: 0.55,
@@ -303,8 +305,8 @@ export function wallsInTheWay({ stretches, faces, faceOf, rooms }: OpenPlan, s: 
     /** The dot looks past you: a wall behind you is in its way, not the one you both look at. */
     const over = mine * its < 0;
     const hides = w.solid.some((b) => gapTo(b, s.cam) < OPEN.wall || cams.some((p) => (over && meets(b, p, ahead)) || body.some((q) => gapTo(b, q) > 0 && meets(b, p, q))));
-    // The side that opens is the one the camera is not on.
-    if (hides) out.add(faceOf[i]![(Math.abs(its) > w.r ? its < 0 : mine > 0) ? 0 : 1]);
+    // The side that opens is yours, also when the camera is on it and only about to go through; standing in the wall itself, in a doorway, the one the camera is not on.
+    if (hides) out.add(faceOf[i]![(Math.abs(mine) <= w.r && Math.abs(its) > w.r ? its < 0 : mine > 0) ? 0 : 1]);
   });
   const home = rooms.find((r) => r.id === s.room);
   if (!home || pointInPolygon([s.cam[0], s.cam[2]], home.polygon)) return out;
@@ -323,8 +325,8 @@ export function moveOpen(plan: OpenPlan, state: OpenState, s: Sight | null, dt: 
   const { stretches, faces, things } = plan;
   let more = false;
   /** `since`: how long ago it was in the way, s (0: it is now; Infinity: it was not that we know of). */
-  const go = (f: Fade, since: number) => {
-    f.rest = Math.min(since, f.rest + dt);
+  const go = (f: Fade, since: number, clear = false) => {
+    f.rest = Math.min(since, clear ? Math.max(f.rest + dt, OPEN.hold) : f.rest + dt);
     const open = f.rest < OPEN.hold, to = open ? 0 : 1;
     f.shown = instant ? to : to ? Math.min(1, f.shown + dt / OPEN.fade) : Math.max(0, f.shown - dt / OPEN.fade);
     if (!open && f.shown === 1) f.rest = Infinity; // shut, and at rest
@@ -342,7 +344,9 @@ export function moveOpen(plan: OpenPlan, state: OpenState, s: Sight | null, dt: 
     if (since >= (gone.get(i) ?? nil)) return;
     for (let k = 0; k < 7; k++) if (between(f, cam, at(w, w.from + ((w.to - w.from) * (k + 0.5)) / 7, 0))) { sooner(gone, i, since); return; }
   });
-  stretches.forEach((_, i) => go(state.stretches[i]!, gone.get(i) ?? nil));
+  /** You and the camera are on one side of this wall, and it is well away from it. */
+  const behindBoth = (w: Stretch) => { const its = dot(less(cam!, w.a), w.n); return its * dot(less(s!.me, w.a), w.n) > 0 && Math.abs(its) > w.r + OPEN.clear; };
+  stretches.forEach((w, i) => go(state.stretches[i]!, gone.get(i) ?? nil, !!cam && behindBoth(w)));
   if (s && cam) things.forEach((t, i) => {
     if (t.flat) return;
     const lamp = t.kind === 'fixture';
@@ -352,7 +356,9 @@ export function moveOpen(plan: OpenPlan, state: OpenState, s: Sight | null, dt: 
     for (const { f, since } of through) if (t.at.some((p) => between(f, cam, p))) sooner(away, i, since);
     for (const k of t.against) if (gone.has(k) && seenFromBehind(stretches[k]!, cam, s.me, t.at[0]!)) sooner(away, i, gone.get(k)!);
   });
-  things.forEach((_, i) => go(state.things[i]!, away.get(i) ?? nil));
+  /** It is further from the camera than you are, straight ahead. */
+  const pastYou = (t: Thing) => { const x = -Math.sin(s!.yaw), z = -Math.cos(s!.yaw); return t.at.every((p) => (p[0] - s!.me[0]) * x + (p[1] - s!.me[1]) * z > OPEN.clear); };
+  things.forEach((t, i) => go(state.things[i]!, away.get(i) ?? nil, !!s && pastYou(t)));
   return more;
 }
 

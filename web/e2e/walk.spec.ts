@@ -565,7 +565,7 @@ test('a computer walking in where the mouse can\'t be locked falls back cleanly:
   await expect(page.locator('.walk-free')).toHaveCount(0);
   const help = page.getByRole('button', { name: 'How to walk around' });
   if (await help.isVisible()) await help.click();
-  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc to leave.');
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc to leave.');
   const { x, y } = await middle(page);
   await page.mouse.move(x, y);
   const s0 = (await spot(page))!;
@@ -590,7 +590,7 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await settled(page);
   const help = page.getByRole('button', { name: 'How to walk around' });
   if (await help.isVisible()) await help.click();
-  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
   // Every move turns by a drag's rate, on and on: no arrow to run out of room.
   const s0 = (await spot(page))!;
   for (let i = 0; i < 10; i++) await lockedMove(page, 200, 0);
@@ -778,31 +778,45 @@ test('the hint keeps clear of the buttons and the stick: in a narrow window, and
 async function liveHeader(page: Page) {
   const { readFileSync } = await import('node:fs');
   const list = readFileSync('../infra/site.tf', 'utf8').split('csp = join("; ", [')[1]!.split('])')[0]!;
-  const csp = [...list.matchAll(/^\s*"([^"]+)"/gm)].map((m) => m[1]!.replace(/https:\/\/\$\{[^}]+\}|\$\{[^}]+\}/g, 'https://example.com')).join('; ');
+  const csp = [...list.matchAll(/^\s*"([^"]+)"/gm)].map((m) => m[1]!.replace('${var.region}', 'eu-north-1').replace(/\$\{[^}]+\}/g, 'https://example.com')).join('; ');
   expect(csp).toContain("script-src 'self';");
-  await page.route((u) => u.port === new URL(page.url()).port && !u.pathname.startsWith('/assets'), async (route) => {
+  await page.route((u) => u.pathname === '/', async (route) => {
     if (route.request().resourceType() !== 'document') return route.fallback();
     const r = await route.fetch();
     await route.fulfill({ response: r, headers: { ...r.headers(), 'content-security-policy': csp } });
   });
-  return csp;
 }
 
-test('a real person walks in front of you, from his own file, under the live site’s security header; he is fetched only for a walk', async ({ page }, info) => {
-  test.slow(!!process.env.CI);
+test('a real person walks in front of you, from his own file, under the live site’s security header; he is fetched after the first view', async ({ page }, info) => {
+  test.slow();
   await liveHeader(page);
-  const asked: string[] = [], refused: string[] = [];
+  const asked: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/assets/person/')) asked.push(new URL(r.url()).pathname); });
-  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text()); });
-  await page.goto('/?demo=1');
+  await page.addInitScript(() => {
+    const w = window as unknown as { __refused: string[] };
+    w.__refused = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
+  });
+  const refused = () => page.evaluate(() => (window as unknown as { __refused: string[] }).__refused.splice(0));
+  const file = page.waitForResponse((r) => r.url().includes('/assets/person/')); // while Home is at rest
+  const home = await page.goto('/?demo=1');
+  expect(home!.headers()['content-security-policy']).toContain("script-src 'self';");
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  expect(await page.evaluate(() => { try { return new Function('return 1')(); } catch { return 'refused'; } })).toBe('refused'); // the header is there
-  await page.evaluate(() => window.__lumen!.house!.walk('living'));
-  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkFigure?.person), { timeout: 30_000 }).toBe(true);
-  await settled(page);
-  expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
+  expect(asked).toEqual([]); // not before the first picture
+  // It is in force: a script made from words is refused (asked a moment later: what a test sends itself is let through).
+  expect(await page.evaluate(() => new Promise((done) => { setTimeout(() => { try { done(new Function('return "let through"')()); } catch { done('refused'); } }); }))).toBe('refused');
+  await refused();
+  await file;
+  // A slow machine may still be busy with him: then the figure built from code walks this once, and he the next time.
+  await expect(async () => {
+    await page.evaluate(() => window.__lumen!.house!.leaveWalk());
+    await settled(page);
+    await page.evaluate(() => window.__lumen!.house!.walk('living'));
+    await settled(page);
+    expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
+  }).toPass({ timeout: 60_000 });
   expect(asked).toEqual([isPhone(info) ? '/assets/person/person-1-small.bin' : '/assets/person/person-1.bin']);
-  expect(refused.filter((r) => !/unsafe-eval|EvalError/i.test(r))).toEqual([]);
+  expect(await refused()).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/walk-person-${info.project.name}.png` });
 });
 
@@ -817,6 +831,7 @@ test('without his file the figure built from code walks, and nothing else is mis
 /** Half a metre from the reading lamp, with it in front of you but not under the dot. */
 const BY_THE_LAMP: [number, number] = [-1.55, 0.15];
 test('walk up to a lamp: it gets a line round it and a few words; E, or the button by your thumb, switches it', async ({ page }, info) => {
+  test.slow(); // each picture takes a while in software, and his hand takes a few dozen
   const phone = isPhone(info), words = page.locator('.walk-aim-state'), hand = page.getByRole('button', { name: /^Turn (on|off) Reading lamp$/ });
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
@@ -871,7 +886,8 @@ test('the small map shows where you are and which rooms are lit; it can be hidde
   await expect(map).toHaveCount(0);
 });
 
-test('you hear your steps while you walk; a switch in Walk settings turns them off, and they stay off', async ({ page }, info) => {
+test('you hear your steps while you walk; a switch in Walk settings turns them off, and they stay off', async ({ page }) => {
+  test.slow();
   await page.addInitScript(() => {
     const w = window as unknown as { __steps: number };
     w.__steps = 0;
@@ -880,15 +896,21 @@ test('you hear your steps while you walk; a switch in Walk settings turns them o
   });
   await reopen(page);
   const steps = () => page.evaluate(() => (window as unknown as { __steps: number }).__steps);
-  await tap(page, await middle(page), isPhone(info)); // a browser plays nothing before the first tap
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   const settings = page.getByRole('button', { name: 'Walk settings' });
   await expect(settings).toBeVisible({ timeout: 15_000 });
-  await settings.click(); // a real press, so the browser lets sounds out
+  await settings.click(); // a browser plays nothing before the first press
   const toggle = page.getByRole('switch', { name: /^Footsteps/ });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  const go = async () => { await page.evaluate(() => window.__lumen!.house!.placeForTests([-4, -0.1], -Math.PI / 2, -0.14)); const n = await steps(); await hold(page, 'KeyW', 1500); await settled(page); return (await steps()) - n; };
+  /** Two metres through the living room: how many steps were heard. */
+  const go = async () => {
+    await page.evaluate(() => window.__lumen!.house!.placeForTests([-4, -0.1], -Math.PI / 2, -0.14));
+    const n = await steps();
+    await walkUntil(page, (s) => s.pos[0] > -2);
+    await settled(page);
+    return (await steps()) - n;
+  };
   expect(await go()).toBeGreaterThanOrEqual(2);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');

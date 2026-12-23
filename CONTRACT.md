@@ -946,3 +946,33 @@ Rules (what v1.10, v1.12 and v1.15 say about walking stays, with these changes):
   dot stays there while the camera moves.
 - The windows of the room the camera is in show their views too (`setWindowViews`).
 - The figure is never in a pick, and is drawn only while walking with `'third'`. Still 0 frames when nothing moves.
+
+## v1.23 (2026-12-23) — walk like in a game
+
+Spec: `docs/WALK.md` ("Walls open for the camera", "The figure", "Lamps", "Steps you hear", "The small map", "A game controller").
+No data or HTTP change (`shared/contract.ts` and `api/src/home_api/models.py` are unchanged). What is chosen while walking is kept on this
+device by the app (`lumen.walkWalls`, `lumen.walkMap`, `lumen.footsteps`). Engine (§6), added:
+
+```ts
+type WalkWalls = 'open' | 'solid';                           // what is in the way of the camera behind you opens for it, or stops it
+createHouse(el, { /* …as before… */
+  walkWalls?: WalkWalls;                                     // default 'solid' (as in v1.21); the app starts with 'open'
+  walkPerson?: boolean });                                   // a person from his file walks (assets/person); default false: the figure built from code
+house.setWalkWalls(walls: WalkWalls): void;                  // at any time
+readonly walkWalls: WalkWalls;
+house.on('aim', ({ fixtureId, near?: true }) => {});         // near: not under the dot, but beside you and within reach
+house.on('step', ({ floor, run, left }) => {});              // a foot came down on this floor ('wood' | 'tile' | 'stone' | 'carpet')
+house.walkInput({ forward, right, turn?, run?, look?: [yaw, pitch] });  // look: turning, rad/s, to the left and up
+house.walkUse(): void;                                       // switches the lamp of the last `aim`, as Enter does
+house.walkMeasure(): void;                                   // what a click on what is under the dot does, lamps left out
+house.walkLevel(): void;                                     // look straight ahead
+```
+
+Rules (what v1.21 says stays, with these changes):
+
+- `aim` names the lamp that Enter, E and `walkUse` switch: the one under the dot, else one beside you, else (a finger is the pointer) one
+  very near the dot. One with a Hue light gets a line round it. E still turns you when there is none.
+- What is open for the camera is never hit by the dot, a tap or a click. It still casts its shadow.
+- The app switches the lamp on `select`, as before; the figure's hand follows by itself.
+- `walkFigure` (tests) also says what is `open`, how much of the line is there (`outline`, 0..1), and whether the figure is the `person`.
+- Still 0 frames when nothing moves.
