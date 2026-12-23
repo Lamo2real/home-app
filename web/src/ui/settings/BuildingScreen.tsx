@@ -16,6 +16,7 @@ import { deviceWord } from '../LocationSettings';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
+import { PlaceFile } from './PlaceFile';
 import { settingsPath } from './routes';
 
 type Draft = { building: Building; northDeg: number; pickedId: string | null; levelsKnown: boolean };
@@ -79,13 +80,14 @@ export function BuildingScreen() {
   }, [saved]);
 
   if (!site) {
-    return (
+    return (<>
       <section className="panel set-card" aria-labelledby={`${id}-h`}>
         <H className="section-title" id={`${id}-h`}>First, where is your home?</H>
         <p className="set-help">Lumen finds your building from your home’s place on the map. Set it in Sun and weather, then come back.</p>
         <div className="set-actions"><button className="btn primary" onClick={() => navigate(settingsPath('sun'))}>Go to Sun and weather</button></div>
       </section>
-    );
+      <PlaceFile />
+    </>);
   }
 
   const middle = homeMiddle(rooms);
@@ -218,6 +220,8 @@ export function BuildingScreen() {
           <p className="set-help">Only on this {deviceWord()}.</p>
         </section>
       )}
+
+      <PlaceFile />
 
       {confirm && (
         <ConfirmDialog

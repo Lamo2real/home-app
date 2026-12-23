@@ -28,6 +28,11 @@ A person's scans and jobs are kept under their own home instead: `HOME#<home>` /
                                           `{"views": [...]}`), `rev` (+1 on every change), `state` (`kept` or
                                           `gone`), `ttl` (only when gone: three days after). Listed with a Query on
                                           the `WINDOWVIEWS#` prefix.
+- `HOME#<home>` / `PLACE`                 the home's place pack (docs/PLACE.md "Storage"): `doc` (JSON: its id, files
+                                          and sizes; `null` once it was removed), `rev` (+1 on every change)
+- `HOME#<home>` / `PLACEUP#<uploadId>`    the files promised for a place pack being sent: `doc`, `ttl` a day ahead
+- `HOME#<home>` / `PLACEDAY#<yyyy-mm-dd>` `reads`: place packs this home started to send that UTC day, `ttl` two days
+                                          ahead
 
 Counters only go up through conditional updates, so two requests at once can never pass a limit.
 """
@@ -48,7 +53,7 @@ from home_api.store import failed_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
-    from mypy_boto3_dynamodb.type_defs import QueryInputTypeDef
+    from mypy_boto3_dynamodb.type_defs import PutItemInputTypeDef, QueryInputTypeDef
 
 
 def _n(item: dict[str, Any], name: str) -> int:
@@ -95,6 +100,9 @@ class ImportStore:
 
     def _underlay_key(self) -> dict[str, Any]:
         return {"pk": {"S": self._scope.pk}, "sk": {"S": "UNDERLAY"}}
+
+    def _place_key(self, sk: str = "PLACE") -> dict[str, Any]:
+        return {"pk": {"S": self._scope.pk}, "sk": {"S": sk}}
 
     # ---- daily AI-read budget ------------------------------------------------------------------------
     def day(self) -> str:
@@ -682,3 +690,60 @@ class ImportStore:
 
     def delete_window(self, window_id: str) -> None:
         self._db.delete_item(TableName=self._table, Key=self._window_key(window_id))
+
+    # ---- the place pack (docs/PLACE.md) ----------------------------------------------------------------------
+    def get_place(self) -> tuple[dict[str, Any] | None, int]:
+        """The home's place pack (None: there is none) and its `rev`, 0 before the first one."""
+        item = self._db.get_item(TableName=self._table, Key=self._place_key(), ConsistentRead=True).get("Item")
+        return (json.loads(item["doc"]["S"]), _n(item, "rev")) if item else (None, 0)
+
+    def put_place(self, doc: dict[str, Any] | None, seen_rev: int) -> bool:
+        """Write the pack (None: it is removed). False when it changed since `seen_rev` was read."""
+        put: PutItemInputTypeDef = {
+            "TableName": self._table,
+            "Item": {
+                **self._place_key(),
+                "doc": {"S": json.dumps(doc, separators=(",", ":"))},
+                "rev": {"N": str(seen_rev + 1)},
+            },
+            "ConditionExpression": "#rev = :seen" if seen_rev else "attribute_not_exists(#rev)",
+            "ExpressionAttributeNames": {"#rev": "rev"},
+        }
+        if seen_rev:
+            put["ExpressionAttributeValues"] = {":seen": {"N": str(seen_rev)}}
+        try:
+            self._db.put_item(**put)
+        except ClientError as exc:
+            if failed_condition(exc):
+                return False
+            raise
+        return True
+
+    def forget_place(self) -> None:
+        """No record at all, not even a `rev`: for a person who is being deleted."""
+        self._db.delete_item(TableName=self._table, Key=self._place_key())
+
+    def take_place_upload(self, maximum: int) -> bool:
+        """Count one more pack sent today. False when this home already sent `maximum`."""
+        return self._take(self._place_key(f"PLACEDAY#{self.day()}"), maximum)
+
+    def put_place_upload(self, upload_id: str, draft: dict[str, Any]) -> None:
+        self._db.put_item(
+            TableName=self._table,
+            Item={
+                **self._place_key(f"PLACEUP#{upload_id}"),
+                "doc": {"S": json.dumps(draft, separators=(",", ":"))},
+                "ttl": {"N": str(int(self._clock.now()) + limits.PLACE_UPLOAD_TTL_SECONDS)},
+            },
+        )
+
+    def get_place_upload(self, upload_id: str) -> dict[str, Any] | None:
+        key = self._place_key(f"PLACEUP#{upload_id}")
+        item = self._db.get_item(TableName=self._table, Key=key, ConsistentRead=True).get("Item")
+        if item is None or _n(item, "ttl") <= self._clock.now():
+            return None
+        draft: dict[str, Any] = json.loads(item["doc"]["S"])
+        return draft
+
+    def delete_place_upload(self, upload_id: str) -> None:
+        self._db.delete_item(TableName=self._table, Key=self._place_key(f"PLACEUP#{upload_id}"))

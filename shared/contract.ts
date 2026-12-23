@@ -375,3 +375,32 @@ export type AllWindowViews = {
   windows: WindowViews[];           // every window with at least one view
   expiresAt: string;                // when the links stop working
 };
+
+// ---------- v1.22: the place pack (docs/PLACE.md) ----------
+
+/** The real building, or the street around it, as data. Opaque here: what is in it is checked by what draws it. */
+export type PlaceSpec = { [name: string]: unknown };
+/** A place pack's JSON: at least one of `house` and `street`. A spec points at a picture by its name in `files`. */
+export type PlaceData = { v: 1; house?: PlaceSpec; street?: PlaceSpec; files: string[] };
+/** One picture of a pack. `url`: a presigned GET, 15 minutes. */
+export type PlaceFile = { name: string; url: string; bytes: number; widthPx: number; heightPx: number };
+export type Place = {
+  id: string;                       // changes whenever the pack does
+  savedAt: string;                  // ISO 8601 UTC
+  bytes: number;                    // the JSON and every picture
+  dataUrl: string;                  // presigned GET, 15 minutes: `PlaceData`
+  dataBytes: number;
+  files: PlaceFile[];
+};
+/** `GET` and `PUT /api/place`. */
+export type PlaceResponse = { place: Place | null; expiresAt: string };
+/** `POST /api/place/uploads`: presigned PUTs, one for the JSON and one per picture, in the order asked. */
+export type PlaceUploads = { id: string; dataUrl: string; files: { name: string; url: string }[]; expiresAt: string };
+
+/** What one pack may hold. The API refuses more (api/src/home_api/importer/limits.py: keep the two in step). */
+export const PLACE_LIMITS = {
+  bytes: 40 * 1024 * 1024, dataBytes: 8 * 1024 * 1024,
+  /** Inside the JSON: how many values, how deep, the largest number, the longest text and field name. */
+  values: 1_000_000, depth: 24, number: Number.MAX_SAFE_INTEGER, text: 2000, field: 100,
+  pictures: 60, pictureBytes: 10 * 1024 * 1024, pictureSide: 8192, picturePixels: 4096 * 4096,
+} as const;

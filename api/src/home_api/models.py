@@ -373,6 +373,41 @@ class AllWindowViewsOut(TypedDict):
     expiresAt: str
 
 
+# ---- /api/place (CONTRACT.md v1.22, docs/PLACE.md), output ----------------------------------------------
+class PlaceFileOut(TypedDict):
+    name: str
+    url: str  # presigned GET, 15 minutes
+    bytes: int
+    widthPx: int
+    heightPx: int
+
+
+class PlaceOut(TypedDict):
+    id: str
+    savedAt: str
+    bytes: int  # the JSON and every picture
+    dataUrl: str  # presigned GET, 15 minutes: `PlaceData`
+    dataBytes: int
+    files: list[PlaceFileOut]
+
+
+class PlaceResponse(TypedDict):
+    place: PlaceOut | None
+    expiresAt: str  # when the links stop working
+
+
+class PlaceUploadFileOut(TypedDict):
+    name: str
+    url: str
+
+
+class PlaceUploadOut(TypedDict):
+    id: str
+    dataUrl: str  # presigned PUT for the JSON
+    files: list[PlaceUploadFileOut]  # one presigned PUT per picture, in the order asked
+    expiresAt: str
+
+
 # ---- section 2: HomeState (output) ------------------------------------------------------------------
 class XYOut(TypedDict):
     x: float

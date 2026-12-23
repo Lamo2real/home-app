@@ -11,6 +11,8 @@ Keys:
 - `windows/<windowId>/<fileId>.jpg`     a window view (docs/WINDOW-VIEWS.md "Storage"), the bytes as uploaded;
                                         never expires; `<fileId>.t.jpg` its thumbnail
 - `gone/.windows/<windowId>/...`        the views of a window taken out of the layout (the same 1-day rule)
+- `place/<packId>/<fileId>.<json|jpg|webp>`  the home's place pack (docs/PLACE.md "Storage"); never expires
+- `gone/.place/<uploadId>/<fileId>...`  a place pack being sent, before it is checked and kept (the same 1-day rule)
 
 The browser never gets AWS credentials: it gets presigned URLs, each for one key, one content type and one
 exact size, valid for a few minutes.
@@ -32,13 +34,19 @@ if TYPE_CHECKING:
 
 Kind = Literal["plan", "photo"]
 JPEG = "image/jpeg"
+CONTENT_TYPES = {"jpg": JPEG, "webp": "image/webp", "json": "application/json"}
 UNDERLAY_KEY = "underlay/plan.jpg"
 ID_PATTERN = re.compile(r"^[a-z]_[0-9a-f]{16}$")
 Place = Literal["rooms", "gone"]
+# Every place pack of one home, to list. The `l_` matters: for the first home a bare `place/` would also match
+# `place/.u/<another home>/...`, and removing by that list would remove everybody's.
+PLACE_PREFIX = "place/l_"
+PLACE_UPLOAD_PREFIX = "gone/.place/u_"
 
 
 def new_id(prefix: str) -> str:
-    """A fresh id matching ID_PATTERN: `s_` a scan, `p_` an upload, `j_` a job, `k_` a kept photo's slot."""
+    """A fresh id matching ID_PATTERN: `s_` a scan, `p_` an upload, `j_` a job, `k_` a kept photo's slot, `l_` a
+    place pack, `u_` a place pack being sent, `f_` one of its files."""
     return f"{prefix}_{secrets.token_hex(8)}"
 
 
@@ -57,6 +65,21 @@ def thumb_key(room_id: str, file_id: str, place: Place = "rooms") -> str:
 def window_key(window_id: str, file_id: str, gone: bool = False, thumb: bool = False) -> str:
     # Gone views sit under `gone/.windows/`: a room id never has a dot, so a room's `gone/<roomId>/` never holds them.
     return f"{'gone/.' if gone else ''}windows/{window_id}/{file_id}{'.t' if thumb else ''}.jpg"
+
+
+def place_key(pack_id: str, file: str) -> str:
+    """A file of a kept place pack; `file` is `<fileId>.<ext>`."""
+    return f"place/{pack_id}/{file}"
+
+
+def place_upload_key(upload_id: str, file: str) -> str:
+    """A file of a place pack being sent."""
+    return f"gone/.place/{upload_id}/{file}"
+
+
+def content_type(object_key: str) -> str:
+    """The one content type a file is written with, by its ending."""
+    return CONTENT_TYPES[object_key.rsplit(".", 1)[1]]
 
 
 class PhotoBucket:
@@ -78,21 +101,27 @@ class PhotoBucket:
         top, rest = object_key.split("/", 1)
         return f"{top}/.u/{self._scope.home}/{rest}"
 
-    def upload_url(self, object_key: str, size: int) -> str:
+    def upload_url(self, object_key: str, size: int, seconds: int = limits.UPLOAD_URL_SECONDS) -> str:
         # ContentType and ContentLength become signed headers: S3 refuses any other type or size.
         return self._s3.generate_presigned_url(
             "put_object",
-            Params={"Bucket": self.bucket, "Key": self._at(object_key), "ContentType": JPEG, "ContentLength": size},
-            ExpiresIn=limits.UPLOAD_URL_SECONDS,
+            Params={
+                "Bucket": self.bucket,
+                "Key": self._at(object_key),
+                "ContentType": content_type(object_key),
+                "ContentLength": size,
+            },
+            ExpiresIn=seconds,
             HttpMethod="PUT",
         )
 
-    def view_url(self, object_key: str) -> str:
-        return self._s3.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": self.bucket, "Key": self._at(object_key)},
-            ExpiresIn=limits.VIEW_URL_SECONDS,
-        )
+    def view_url(self, object_key: str, *, no_store: bool = False) -> str:
+        """A link to read one file. `no_store`: the browser's own cache keeps no copy (docs/PLACE.md "On the
+        device")."""
+        params = {"Bucket": self.bucket, "Key": self._at(object_key)}
+        if no_store:
+            params["ResponseCacheControl"] = "no-store"
+        return self._s3.generate_presigned_url("get_object", Params=params, ExpiresIn=limits.VIEW_URL_SECONDS)
 
     def size(self, object_key: str) -> int | None:
         """Bytes of the object, or None when it is not there."""
@@ -131,12 +160,14 @@ class PhotoBucket:
             Bucket=self.bucket,
             Key=self._at(dest_key),
             CopySource={"Bucket": self.bucket, "Key": self._at(source_key)},
-            ContentType=JPEG,
+            ContentType=content_type(dest_key),
             MetadataDirective="REPLACE",
         )
 
     def put(self, object_key: str, data: bytes) -> None:
-        self._s3.put_object(Bucket=self.bucket, Key=self._at(object_key), Body=data, ContentType=JPEG)
+        self._s3.put_object(
+            Bucket=self.bucket, Key=self._at(object_key), Body=data, ContentType=content_type(object_key)
+        )
 
     def move(self, source_key: str, dest_key: str) -> bool:
         """Copy, then delete the source. False when the source is not there (nothing done)."""
@@ -150,15 +181,16 @@ class PhotoBucket:
         return True
 
     def delete(self, keys: list[str]) -> int:
+        """How many went. S3 answers 200 even when it could not delete some, and names those in the answer."""
         deleted = 0
         for start in range(0, len(keys), 1000):
             chunk = keys[start : start + 1000]
             if not chunk:
                 continue
-            self._s3.delete_objects(
+            answer = self._s3.delete_objects(
                 Bucket=self.bucket, Delete={"Objects": [{"Key": self._at(k)} for k in chunk], "Quiet": True}
             )
-            deleted += len(chunk)
+            deleted += len(chunk) - len(answer.get("Errors", []))
         return deleted
 
     def list_keys(self, prefix: str) -> list[str]:
