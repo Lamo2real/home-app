@@ -1,0 +1,19 @@
+The street around the home: walls, roofs, trees, cars and small things (docs/STREET.md "Files")
+
+Everything here is free of rights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). No credit is needed; thank you anyway:
+
+- plaster: "White Stucco" by Amal Kumar, Poly Haven, https://polyhaven.com/a/white_stucco
+- brick: "Bricks101" by ambientCG, https://ambientcg.com/a/Bricks101
+- stone: "Stone Tile Wall" by Charlotte Baglioni, Poly Haven, https://polyhaven.com/a/stone_tile_wall
+- clay: "RoofingTiles006" by ambientCG, https://ambientcg.com/a/RoofingTiles006
+- seam: the metal grain is "Metal038" by ambientCG, https://ambientcg.com/a/Metal038; the seams are our own
+- felt: "Tarred Gravel" by Dimitrios Savva, Poly Haven, https://polyhaven.com/a/tarred_gravel
+- bark-c: "Bark Willow 02" by Charlotte Baglioni, Poly Haven, https://polyhaven.com/a/bark_willow_02
+- leaf: "LeafSet009" by ambientCG, https://ambientcg.com/a/LeafSet009
+- the bench in things-1: "Modular Street Seating" from Poly Haven, https://polyhaven.com/a/modular_street_seating
+- the trees, the car, the bicycle, the bicycle stand and the street lamp: made by code for this app. The flat tree
+  pictures ("-cards") are drawn from those trees.
+
+All were made smaller, packed again and in part coloured anew for this app.
+"-c" is the colour, "-n" the bumps. "hi" is for computers, "lo" for phones. ".pack" is a plain list of corners and
+triangles in gzip, read by web/src/engine/street/pack.ts.

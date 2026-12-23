@@ -328,14 +328,24 @@ const LIKE = 0.3, APART_M = 60;
  */
 export function fitStreet(s: StreetSpec, outline: readonly P2[]): P2 | null {
   if (!s.home || outline.length < 3) return [0, 0];
-  let best: { by: P2; n: number; off: number } | null = null;
-  for (const p of outline) for (const q of s.home.outline) {
-    const pairs = outline.flatMap((o) => { const c = s.home!.outline.map((h): P2 => [o[0] - h[0], o[1] - h[1]]).sort((a, b) => Math.hypot(a[0] - p[0] + q[0], a[1] - p[1] + q[1]) - Math.hypot(b[0] - p[0] + q[0], b[1] - p[1] + q[1]))[0]!; return Math.hypot(c[0] - p[0] + q[0], c[1] - p[1] + q[1]) < CORNER_M ? [c] : []; });
-    const by: P2 = [pairs.reduce((t, c) => t + c[0], 0) / pairs.length, pairs.reduce((t, c) => t + c[1], 0) / pairs.length], off = Math.hypot(by[0], by[1]);
-    if (off < APART_M * 2 && (!best || pairs.length > best.n || (pairs.length === best.n && off < best.off))) best = { by, n: pairs.length, off };
-  }
-  if (best && best.n >= Math.max(3, outline.length * 0.6)) return best.off < 0.05 ? [0, 0] : best.by;
+  const still = (by: P2): P2 => (Math.hypot(by[0], by[1]) < 0.05 ? [0, 0] : by), corners = onCorners(s.home.outline, outline);
+  if (corners && corners.n >= Math.max(3, outline.length * 0.6)) return still(corners.by);
   const mine = Math.abs(area2(s.home.outline)), theirs = Math.abs(area2(outline)), a = centroid(s.home.outline), b = centroid(outline), by: P2 = [b[0] - a[0], b[1] - a[1]];
-  if (Math.abs(mine - theirs) > LIKE * Math.max(mine, theirs) || Math.hypot(by[0], by[1]) > APART_M) return null;
-  return Math.hypot(by[0], by[1]) < 0.05 ? [0, 0] : by;
+  return Math.abs(mine - theirs) > LIKE * Math.max(mine, theirs) || Math.hypot(by[0], by[1]) > APART_M ? null : still(by);
+}
+/** The move that lays the most corners of `outline` on corners of `home`; of two as good, the shorter. Plain loops: it looks at up to 65 million pairs. */
+function onCorners(home: readonly P2[], outline: readonly P2[]): { by: P2; n: number } | null {
+  let best: { by: P2; n: number; off: number } | null = null;
+  for (const p of outline) for (const q of home) {
+    const dx = p[0] - q[0], dy = p[1] - q[1];
+    let n = 0, sx = 0, sy = 0;
+    for (const o of outline) {
+      let near = CORNER_M * CORNER_M, ex = 0, ey = 0, hit = false;
+      for (const h of home) { const x = o[0] - h[0] - dx, y = o[1] - h[1] - dy, d = x * x + y * y; if (d < near) { near = d; ex = x; ey = y; hit = true; } }
+      if (hit) { n++; sx += ex; sy += ey; }
+    }
+    const by: P2 = [dx + sx / n, dy + sy / n], off = Math.hypot(by[0], by[1]);
+    if (off < APART_M * 2 && (!best || n > best.n || (n === best.n && off < best.off))) best = { by, n, off };
+  }
+  return best;
 }

@@ -49,6 +49,6 @@ export function readPack(b: Uint8Array): Map<string, PackMesh> {
 export async function gunzip(buf: ArrayBuffer): Promise<Uint8Array> {
   const b = new Uint8Array(buf);
   if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
-  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const stream = new Response(buf).body!.pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

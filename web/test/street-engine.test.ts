@@ -1,0 +1,170 @@
+/** The 3D street's engine (docs/STREET.md "Limits", "Light" and "Files"): its hard limits, its light maps, its files. */
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
+import { demoStreet } from '../src/engine/street/demo';
+import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
+import { areaOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap } from '../src/engine/street/maps';
+import { gunzip, readPack } from '../src/engine/street/pack';
+import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
+import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
+import { isShipped, listed, serveShipped, shipped } from './street-files';
+
+const SKY: StreetSky = { direction: { x: 0.3, y: 0.8, z: 0.5 }, sunColor: '#fff3e2', sunIntensity: 2.8, hemiSky: '#dde6ec', hemiGround: '#5c4b3c', hemiIntensity: 1.1, lampGain: 0.55, exposure: 0.95 };
+
+beforeEach(() => { serveShipped(); vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+/** What the graphics card would get for this camera, counted on the meshes themselves. */
+function drawn(s: Street, at: [number, number, number]): number {
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2600);
+  cam.position.set(...at); cam.updateMatrixWorld();
+  s.group.updateMatrixWorld(true);
+  let n = 0;
+  s.group.traverse((o) => { if (o instanceof THREE.LOD) o.update(cam); });
+  s.group.traverseVisible((o) => { const m = o as THREE.InstancedMesh; if (m.isMesh && m.name !== 'street-dome') n += (((m.geometry.index ?? m.geometry.getAttribute('position')).count) / 3) * (m.isInstancedMesh ? m.count : 1); });
+  return n;
+}
+/** Triangles of the finest lime tree: a bare pole until the real ones have come. */
+function tree(s: Street): number { const m = s.group.getObjectByName('street-lime-0') as THREE.Mesh; return m.geometry.index!.count / 3; }
+const CAMERAS: [number, number, number][] = [[0, 1.7, 0], [6, 12, 4], [-140, 1.7, 90], [60, 70, 90], [0, 240, 40]];
+
+/** The engine as after a new visit: no mesh file is kept yet. */
+async function freshStreet() { vi.resetModules(); return import('../src/engine/street'); }
+
+/** A street filled up to every limit there is, with outlines as jagged as they may be. */
+function fullest(): StreetSpec {
+  const spot = (i: number, n: number, reach: number): P2 => { const a = i * 2.399963, r = reach * Math.sqrt((i + 0.5) / n); return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const star = (c: P2, r: number, n = STREET_MAX.points): P2[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2, q = k % 2 ? r : r * 0.9; return [c[0] + Math.cos(a) * q, c[1] + Math.sin(a) * q]; });
+  const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i)), side = STREET_MAX.gridSide;
+  return {
+    v: 1, credits: ['somebody'], latitude: 50, ground: many(2, (g) => ({ x: -400 * (g + 1), y: -400 * (g + 1), cell: 2 * (g + 1), cols: side, rows: side, cm: many(side * side, (i) => (i * 7919) % 600) })),
+    streets: many(STREET_MAX.streets, (i) => { const [e, n] = spot(i, STREET_MAX.streets, 600); return { line: [[e, n], [e + 40, n + 12], [e + 80, n]] as P2[], width: 7, pavement: [2, 2] as [number, number], paving: 'asphalt' as const, lanes: true }; }),
+    areas: many(STREET_MAX.areas, (i) => ({ ring: star(spot(i, 300, 500), 9), kind: 'grass' as const })), crossings: many(STREET_MAX.crossings, (i) => ({ at: spot(i, 120, 200), length: 40, width: 4, angle: i })),
+    home: { outline: [[-10, -8], [10, -8], [10, 8], [-10, 8]], holes: [], top: 20, yard: [] },
+    houses: many(STREET_MAX.houses, (i) => ({ outline: star(spot(i + 3, 420, 330), 9), holes: many(STREET_MAX.holes, (h) => star([spot(i + 3, 420, 330)[0] + (h - 2.5) * 2, spot(i + 3, 420, 330)[1]], 0.95)), base: null, eaves: 190, roof: { kind: 'mansard' as const, top: 196, look: 'seam' as const, color: '#556066', ridge: null }, wall: { look: 'brick' as const, color: '#8a6153' }, windows: { style: 'cross' as const, floors: 60, ground: 3, bay: 1.4, width: 1, height: 1.6, frame: '#eeeeee' }, shops: true })),
+    far: many(STREET_MAX.far, (i) => ({ ring: star(spot(i, 2600, 1500), 20), base: 0, top: 30 })),
+    trees: many(STREET_MAX.trees, (i) => ({ at: spot(i, 1400, 160), height: 14, crown: 4, kind: 'lime' as const })), lamps: many(STREET_MAX.lamps, (i) => ({ at: spot(i, 700, 180), height: 8, kind: (['wire', 'post', 'park'] as const)[i % 3]!, angle: i })),
+    cars: many(STREET_MAX.cars, (i) => ({ at: spot(i, 700, 120), angle: i * 7, kind: 'estate' as const, color: '#334455' })), things: many(STREET_MAX.things, (i) => ({ at: spot(i, 1200, 90), angle: i, kind: (['bike', 'bench', 'stand', 'bin', 'signal', 'hedge'] as const)[i % 6]! })), photos: [],
+  };
+}
+
+describe('hard limits', () => {
+  const full = readStreet(fullest());
+  it('reads a street filled to every limit without losing anything', () => { expect(full.lost).toBe(0); });
+  for (const quality of ['high', 'low'] as Quality[]) for (const [name, spec] of [['the fullest street there may be', full.spec], ['the sample street', readStreet(demoStreet()).spec]] as const) {
+    it(`${name} stays under ${STREET_LIMIT[quality]} triangles on ${quality}, wherever you stand, with every model loaded`, async () => {
+      const s = createStreet({ spec, sky: SKY, quality });
+      for (const season of ['winter', 'summer'] as const) {
+        const before = tree(s);
+        s.setSky({ ...SKY, season });
+        if (season === 'winter') await s.load();
+        await vi.waitFor(() => expect(tree(s), 'the season’s own trees are in').not.toBe(before), { timeout: 5000 });
+        expect(tree(s)).toBeGreaterThan(500);
+        for (const at of CAMERAS) {
+          const n = drawn(s, at);
+          expect(n, `${season}, camera ${at}`).toBeLessThanOrEqual(STREET_LIMIT[quality]);
+          expect(s.triangles(), 'its own count is honest').toBeGreaterThanOrEqual(n);
+        }
+      }
+      s.dispose();
+      expect(s.group.parent).toBeNull();
+    }, 60_000);
+  }
+});
+
+describe('levels of detail', () => {
+  const kinds: Kind[] = [{ levels: [{ tris: 1000, upTo: 20, most: 2 }, { tris: 100, upTo: 60 }, { tris: 4, upTo: 300 }] }];
+  const pick = (dist: number[], room: number) => { const out = new Uint8Array(dist.length); const sum = pickLevels(new Uint8Array(dist.length), Float32Array.from(dist), kinds, room, out); return { sum, out: [...out] }; };
+  it('gives the nearest the full model, never more of them than allowed, and hides what is too far', () => {
+    expect(pick([5, 6, 7, 40, 200, 301], 1e9)).toEqual({ sum: 2204, out: [0, 0, 1, 1, 2, HIDDEN] });
+  });
+  it('gets plainer far away first when there is too little room, and never goes over it', () => {
+    const { sum, out } = pick([5, 18, 40, 55, 200], 1300);
+    expect(sum).toBeLessThanOrEqual(1300);
+    expect(out[0]).toBe(0);
+    expect(out[1]).toBeGreaterThan(0);
+  });
+  it('draws nothing rather than too much', () => { expect(pick([1, 1, 1], 3)).toEqual({ sum: 0, out: [HIDDEN, HIDDEN, HIDDEN] }); });
+});
+
+describe('light without shadow passes', () => {
+  const a = areaOf(50, 100), box = (e: number, n: number, r: number, top: number): StreetSpec['houses'][number] => ({ outline: [[e - r, n - r], [e + r, n - r], [e + r, n + r], [e - r, n + r]], holes: [], base: 0, eaves: top, roof: { kind: 'flat', top, look: 'felt', color: '#666666', ridge: null }, wall: { look: 'plaster', color: '#dddddd' }, windows: { style: 'two', floors: 3, ground: 3, bay: 3, width: 1, height: 1.5, frame: '#ffffff' }, shops: false });
+  const spec = readStreet({ v: 1, houses: [box(0, 0, 5, 20)], streets: [{ line: [[-40, -20], [40, -20]], width: 8, pavement: [3, 3], paving: 'asphalt' }], lamps: [{ at: [20, -20], height: 8, kind: 'wire', angle: 90 }] }).spec;
+  const ground = groundMap(spec, a), h = heightMap(spec, a, ground, () => 0), at = (m: Float32Array, e: number, n: number) => m[Math.floor(n + 50) * a.cells + Math.floor(e + 50)]!;
+  it('lays a house’s shade away from the sun, as long as the sun is low', () => {
+    // The sun in the south, 45 degrees up: 20 m of house throw 20 m of shade to the north.
+    const m = shadeMap(h, a, [0, -1], 1, new Float32Array(a.cells * a.cells));
+    expect(at(m, 0, 15)).toBeGreaterThan(5); expect(at(m, 0, 15)).toBeLessThan(15);
+    expect(at(m, 0, 30)).toBeLessThanOrEqual(0.5); expect(at(m, 0, -12)).toBeLessThanOrEqual(0.5); expect(at(m, 20, 15)).toBeLessThanOrEqual(0.5);
+  });
+  it('lets less of the sky in next to a house than out on the street', () => {
+    const m = openMap(h, a, ground, new Float32Array(a.cells * a.cells));
+    expect(at(m, 0, -6.5)).toBeLessThan(at(m, 0, -30)); expect(at(m, 0, -30)).toBeGreaterThan(0.75);
+  });
+  it('lights the ground under a lamp, and nothing behind a house', () => {
+    const l = lampMap(spec, a, h, ground);
+    expect(at(l.flat, 20, -20)).toBeGreaterThan(at(l.flat, 34, -20) * 2); expect(at(l.flat, -8, 12)).toBeLessThan(at(l.flat, 20, -20) * 0.02);
+  });
+  it('knows where the road ends', () => {
+    const m = roadMap(spec, a);
+    expect(readMap(m, a, 0, -20)).toBeLessThan(0); expect(readMap(m, a, 0, -14)).toBeGreaterThan(0); expect(Math.abs(readMap(m, a, 0, -16))).toBeLessThan(0.6);
+  });
+});
+
+describe('files', () => {
+  it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
+    for (const name of ['car-1', 'things-1', 'trees-bare-1', 'trees-leaf-1']) {
+      const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
+      expect(all.size, name).toBeGreaterThan(0);
+      for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }
+      if (name === 'car-1') { let lo = Infinity, hi = -Infinity; for (const m of all.values()) for (let i = 2; i < m.position.length; i += 3) { lo = Math.min(lo, m.position[i]!); hi = Math.max(hi, m.position[i]!); } expect(hi - lo).toBeGreaterThan(3.8); expect(hi - lo).toBeLessThan(5); }
+    }
+  });
+  it('refuses a mesh file from another version', () => {
+    const head = new TextEncoder().encode('{"v":2,"meshes":[]}'), b = new Uint8Array(4 + head.length);
+    new DataView(b.buffer).setUint32(0, head.length, true); b.set(head, 4);
+    expect(() => readPack(b)).toThrow(/version/);
+  });
+  it('ships light files only, no wasm, with a note on where each came from', () => {
+    const all = [...listed(STREET_FILES.slice(0, -1)), ...listed(GROUND_FILES.slice(0, -1))];
+    expect(all.reduce((n, f) => n + f.size, 0)).toBeLessThan(5_000_000);
+    for (const f of all) { expect(f.path).toMatch(/\.(webp|pack|txt)$/); expect(f.size, f.path).toBeLessThan(700_000); }
+    expect(isShipped(`${STREET_FILES}CREDITS.txt`) && isShipped(`${GROUND_FILES}CREDITS.txt`)).toBe(true);
+  });
+});
+
+describe('making a street', () => {
+  const spec = readStreet(demoStreet()).spec;
+  it('keeps the trees of the season that is asked for last, whichever file comes first', async () => {
+    const slow: (() => void)[] = [], at = (globalThis.fetch as (u: string) => Promise<unknown>);
+    vi.stubGlobal('fetch', async (u: string) => { if (u.includes('bare')) await new Promise<void>((r) => slow.push(r)); return at(u); });
+    const { createStreet: fresh } = await freshStreet(), s = fresh({ spec, sky: { ...SKY, season: 'winter' }, quality: 'low' }), done = s.load();
+    s.setSky({ ...SKY, season: 'summer' });
+    await vi.waitFor(() => expect(tree(s)).toBeGreaterThan(500), { timeout: 5000 });
+    const leafy = tree(s);
+    slow.forEach((go) => go());
+    await done;
+    expect(tree(s)).toBe(leafy);
+    s.dispose();
+  });
+  it('stops between two pieces when it is no longer wanted', async () => {
+    let rests = 0;
+    expect(await createStreetSlowly({ spec, sky: SKY, quality: 'low' }, async () => ++rests < 3)).toBeNull();
+    expect(rests).toBe(3);
+  });
+  it('is whole when no file ever comes', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 500 }));
+    const s = createStreet({ spec, sky: SKY, quality: 'low' });
+    await s.load();
+    expect(drawn(s, [0, 1.7, 0])).toBeGreaterThan(20_000);
+    s.dispose();
+  });
+  it('changes between fine and plain in place', () => {
+    const s = createStreet({ spec, sky: SKY, quality: 'high' }), fine = drawn(s, [0, 1.7, 0]);
+    s.setQuality('low');
+    expect(drawn(s, [0, 1.7, 0])).toBeLessThan(fine * 0.6);
+    expect(s.group.children.length).toBeGreaterThan(3);
+    s.dispose();
+  });
+});

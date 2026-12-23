@@ -17,7 +17,8 @@ export type { StreetSky, Quality } from './light';
 
 /** The most triangles a street may ever draw at once. */
 export const STREET_LIMIT: Record<Quality, number> = { high: 600_000, low: 200_000 };
-/** How much of it the town far away may take at most. */
+/** How much of it the ground and the houses may take together, and at most the town far away. */
+const HOUSE_SHARE = 0.6;
 const FAR_SHARE: Record<Quality, number> = { high: 130_000, low: 30_000 };
 
 export type StreetOptions = { spec: StreetSpec; sky: StreetSky; quality: Quality; /** Called when a late picture or model has come. */ wake?: () => void; anisotropy?: number };
@@ -64,9 +65,9 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     yield* light.bake(spec, (i) => bases[i]!);
     const ground = yield* buildGround(spec, light, quality);
     yield;
-    const houses = buildHouses(spec, light, quality);
+    const limit = STREET_LIMIT[quality], houses = buildHouses(spec, light, quality, limit * HOUSE_SHARE - ground.triangles);
     yield;
-    const limit = STREET_LIMIT[quality], fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
+    const fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind.

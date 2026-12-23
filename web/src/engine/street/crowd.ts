@@ -252,7 +252,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- files
   let leafAsked = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
   const swap = (kind: number, j: number, g: THREE.BufferGeometry) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
-  const fetchMeshes = async (file: string, real: string) => { const p = await pack(real); if (gone) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
+  const fetchMeshes = async (file: string, real: string, wanted = () => true) => { const p = await pack(real); if (gone || !wanted()) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
   const wear = (u: { value: THREE.Texture }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } const old = u.value; u.value = t; old.dispose(); };
   const grow = async () => {
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
@@ -262,7 +262,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;
-    await Promise.allSettled([fetchMeshes('trees', `${name}-1`), tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }), ...(bare || leafAsked ? [] : [(leafAsked = true, leafPicture().then((t) => wear(leaf, t)))])]);
+    await Promise.allSettled([fetchMeshes('trees', `${name}-1`, () => asked === name), tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }), ...(bare || leafAsked ? [] : [(leafAsked = true, leafPicture().then((t) => wear(leaf, t)))])]);
   };
   lod.setSeason = (s) => { if (s === season) return; season = s; if (asked) void grow().then(wake); };
   lod.load = async (an) => {

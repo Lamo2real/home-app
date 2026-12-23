@@ -175,7 +175,10 @@ export type Houses = { group: THREE.Group; triangles: number; load: (anisotropy:
 /** How far from the home ledges, pipes, balconies and chimneys are drawn, metres. */
 const DETAIL: Record<Quality, number> = { high: 150, low: 75 };
 
-export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quality): Houses {
+/** Room kept for each house still to come, so that every one of them stands at least as a plain block. */
+const PLAIN = 40;
+/** `room`: triangles for all houses together. Nearest first: when it runs short, details go first, then the outline's corners. */
+export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quality, room: number): Houses {
   const group = new THREE.Group(), count = Math.max(1, spec.houses.length), table = new Float32Array(count * 16);
   const walls: Record<WallLook, Solid> = { plaster: wallSolid(), brick: wallSolid(), stone: wallSolid() };
   const roofs: Record<RoofLook, Solid> = { seam: roofSolid(), clay: roofSolid(), felt: roofSolid() }, bits = new Solid({ tone: 4 });
@@ -186,11 +189,13 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     const hides = (top: number) => top > wall * 0.7;
     return own.some((o) => hides(o.top) && within(o.box, x, y) && inRing(o.ring, x, y)) || boxes.some((b, k) => k !== self && within(b, x, y) && hides(tops[k]!) && inRing(spec.houses[k]!.outline, x, y));
   };
-  spec.houses.forEach((h, id) => {
+  const used = () => bits.triangles + walls.plaster.triangles + walls.brick.triangles + walls.stone.triangles + roofs.seam.triangles + roofs.clay.triangles + roofs.felt.triangles;
+  spec.houses.forEach((whole, id) => {
+    const left = () => room - used() - (spec.houses.length - id - 1) * PLAIN, need = 12 * whole.holes.reduce((n, r) => n + r.length, whole.outline.length), h = left() < need ? boxed(whole) : whole, free = () => left() > need + 1600;
     const base = baseOf(spec, h), w = h.windows, seed = chance(id, Math.round(h.outline[0]![0] * 10), Math.round(h.outline[0]![1] * 10)), frieze = h.eaves > 7 ? 0.55 : 0.25;
     const floorH = w.floors > 1 ? (h.eaves - frieze - w.ground) / (w.floors - 1) : Math.max(2.6, h.eaves - w.ground), tint = linear(h.wall.color);
     table.set([...tint, h.eaves, ...linear(w.frame), STYLES.indexOf(w.style), w.bay, w.width, Math.min(w.height, floorH - 1.15 > 0.6 ? floorH - 1.15 : w.height), w.floors, w.ground, floorH, h.shops ? 1 : 0, seed], id * 16);
-    const near = Math.hypot(...middle(h.outline)) < DETAIL[quality], dressed = w.style === 'cross' || w.style === 'two', S = walls[h.wall.look];
+    const near = Math.hypot(...middle(h.outline)) < DETAIL[quality] && free(), dressed = w.style === 'cross' || w.style === 'two', S = walls[h.wall.look];
     const top = roofHeights(h);
     const rings = [h.outline, ...h.holes.map((r) => r.slice().reverse())];
     rings.forEach((ring, r) => {
@@ -207,7 +212,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         const v0 = at(a, 0, foot), v1 = at(b, L, foot), v2 = at(b, L, hb), v3 = at(a, 0, ha);
         S.tri(v0, v1, v2); S.tri(v0, v2, v3);
         if (ridge) { const p: P2 = [a[0] + dx * ridge.t * L, a[1] + dy * ridge.t * L]; const v4 = at(p, ridge.t * L, ridge.y); S.tri(v3, v2, v4); }
-        if (!near || touching) continue;
+        if (!near || touching || !free()) continue;
         // ---- what stands out from the wall
         const wallTone = [...linear(h.wall.color, 1.06), 0.9], put = (from: number, to: number, y: number, hy: number, out: number, tone: number[], skip = 'k') => bits.box(mx + dx * ((from + to) / 2 - L / 2) + nx * out / 2, base + y, -(my + dy * ((from + to) / 2 - L / 2) + ny * out / 2), (to - from) / 2, hy, out / 2, dx, -dy, [tone], skip);
         if (dressed && L > 3 && h.roof.kind !== 'pitched') { put(-0.3, L + 0.3, h.eaves - 0.14, 0.14, 0.45, wallTone, ''); put(-0.12, L + 0.12, h.eaves - 0.42, 0.14, 0.2, wallTone, ''); }
@@ -218,12 +223,12 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         const cols = Math.floor((L - 0.7) / w.bay + 0.25), B = L / Math.max(1, cols), keen = chance(id, 77) < (street ? 0.3 : 0.45);
         if (keen && cols >= 3 && w.floors > 2 && (dressed || w.style === 'broad')) for (let c = 1; c < cols - 1; c += 2 + Math.floor(chance(id, i, c) * 2)) {
           if (c === door && street && chance(id, 3) < 0.5) continue;
-          for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) { if (chance(id, i, c, f) < 0.18) continue; balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44'); }
+          for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) { if (chance(id, i, c, f) < 0.18 || !free()) continue; balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44'); }
         }
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
-    if (near) { chimneys(h, base, bits, top, id); dormers(h, base, bits, id); }
+    if (near) { chimneys(h, base, bits, top, id); dormers(h, base, bits, id, free); }
   });
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
@@ -292,6 +297,11 @@ function nearestRoad(roads: StreetSpec['streets'], x: number, y: number): { d: n
   let best: { d: number; width: number } | null = null;
   for (const r of roads) { const d = toLine(r.line, x, y).d; if (!best || d - r.width / 2 < best.d - best.width / 2) best = { d, width: r.width + 2 * Math.max(...r.pavement) }; }
   return best;
+}
+/** The same house as a plain block: four walls, no courtyards. */
+function boxed(h: StreetHouse): StreetHouse {
+  const { c, u, hl, hw } = longBox(h.outline), at = (s: number, t: number): P2 => [c[0] + u[0] * s * hl - u[1] * t * hw, c[1] + u[1] * s * hl + u[0] * t * hw];
+  return { ...h, outline: [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], holes: [], roof: { ...h.roof, ridge: null } };
 }
 /** The smallest box round a shape, turned with it: its middle, the way of its long side, half its length and depth. */
 export function longBox(r: readonly P2[]): { c: P2; u: P2; hl: number; hw: number } {
@@ -415,7 +425,7 @@ function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: numb
 }
 
 /** Small windows that stand out of a steep roof, and panes that lie in a gentle one. */
-function dormers(h: StreetHouse, base: number, B: Solid, id: number): void {
+function dormers(h: StreetHouse, base: number, B: Solid, id: number, free: () => boolean): void {
   const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.92), 0.6], pane = [...linear('#1a2026'), 0.2], frame = [...linear(h.windows.frame), 0.7];
   if (h.roof.kind === 'flat' || rise < 2.2 || h.windows.floors < 2 || chance(id, 71) < 0.25) return;
   const depth = Math.min(longBox(h.outline).hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7));
@@ -423,7 +433,7 @@ function dormers(h: StreetHouse, base: number, B: Solid, id: number): void {
     const a = h.outline[i]!, b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 9) continue;
     const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, cols = Math.floor((L - 0.7) / h.windows.bay + 0.25), bay = L / Math.max(1, cols);
-    for (let c = 1; c < cols - 1; c += 2) {
+    for (let c = 1; c < cols - 1 && free(); c += 2) {
       const s = (c + 0.5) * bay, at = (t: number): P2 => [a[0] + dx * s - nx * t, a[1] + dy * s - ny * t];
       if (h.roof.kind === 'mansard') {
         const p = at(depth * 0.42), y = base + h.eaves + 0.35 + 0.8, front = at(-0.02 + depth * 0.42 - 0.72);
