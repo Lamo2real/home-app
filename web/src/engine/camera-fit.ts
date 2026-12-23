@@ -28,6 +28,18 @@ export function fitInsets(w: number, h = Infinity) {
   return { l: m, r: m, t: top + m, b: bottom + m };
 }
 
+/**
+ * How the home stands: turned a little, so two walls show, and on an upright phone with its long side running up the
+ * screen. The taller the free space there, the straighter it stands and the more it is seen from above, so it fills the
+ * height instead of leaving bare wall above and below. `near`: how much nearer than viewFor's first guess it may come.
+ */
+export function homeStance(size: { x: number; z: number }, w: number, h: number) {
+  const portrait = w / h < 0.9, ins = fitInsets(w, h);
+  const tall = portrait ? THREE.MathUtils.clamp(((h - ins.t - ins.b) / Math.max(1, w - ins.l - ins.r) - 0.75) / 0.4, 0, 1) : 0;
+  const turn = -0.62 + 0.32 * tall;
+  return { portrait, azimuth: portrait === (size.x >= size.z) ? turn + Math.PI / 2 : turn, polar: portrait ? 0.78 - 0.16 * tall : 0.86, near: 1 - 0.4 * tall };
+}
+
 /** Free space round the edges of the canvas, px: what fitDistance keeps the points out of. */
 export type FitInsets = { l: number; r: number; t: number; b: number };
 
