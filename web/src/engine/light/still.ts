@@ -60,7 +60,7 @@ type Lamp = {
 /** The page's own work in one frame, ms at most. */
 const FRAME_MS = 7;
 /** The working pictures are given back this long after the still view is done (the finished one stays). */
-const REST_MS = 10_000;
+const REST_MS = 1500;
 type Frame = { fullWidth: number; fullHeight: number; offsetX: number; offsetY: number; width: number; height: number };
 /**
  * The camera's window for a picture of `w` x `h` points, moved by a part of a point: moved aside and made smaller as it
@@ -70,6 +70,13 @@ export function nudged(f: Frame | null, w: number, h: number, dx: number, dy: nu
   const kx = f ? w / f.width : 1, ky = f ? h / f.height : 1;
   return [f ? f.fullWidth * kx : w, f ? f.fullHeight * ky : h, (f?.offsetX ?? 0) * kx + dx, (f?.offsetY ?? 0) * ky + dy, w, h];
 }
+
+/** The graphics card may be busy with something else: this long is waited for one batch, ms. Nothing more is sent meanwhile. */
+const PATIENCE_MS = 5000;
+/** One picture at a time and each still takes this long, ms, this many times in a row: the device is too slow for so many. */
+const SLOW_MS = 250, SLOW_TIMES = 4;
+/** Given up twice, it is not tried again for this long, ms: the plain view stays, and nothing is drawn. */
+const RETRY_MS = 30_000;
 
 /** All of them go when the view has moved for this long. */
 const MOVING_MS = 700;
@@ -127,6 +134,9 @@ export class StillView {
   private inside = false;
   private perStep = 2;
   private slow = 0;
+  /** How often it was given up since it was last finished, and when. */
+  private failed = 0;
+  private failedAt = 0;
   private rest = 0;
   private readonly phone = smallScreen();
   private readonly size = new THREE.Vector2();
@@ -188,7 +198,7 @@ export class StillView {
     const { renderer } = this.h;
     this.measure();
     const { x: w, y: h } = this.size;
-    if (!w || !h || w * h > MAX_PIXELS) return;
+    if (!w || !h || w * h > MAX_PIXELS || this.resigned) return;
     const fits = this.fits(), kept = from > 0 && fits;
     if (!fits || (this.plain && (this.plain.image.width !== w || this.plain.image.height !== h))) this.free();
     this.target();
@@ -307,12 +317,7 @@ export class StillView {
     if (this.fence) {
       // The graphics card is still at the last batch: send nothing, so a touch is answered at once.
       if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        if (performance.now() - this.sent < (this.warmed ? 900 : 4000)) return true;
-        // A device this slow would take minutes: it keeps the plain view.
-        this.drop();
-        this.free();
-        this.tooSlow();
-        return false;
+        return performance.now() - this.sent < PATIENCE_MS || this.giveUp();
       }
       gl.deleteSync(this.fence); this.fence = null;
       const took = performance.now() - this.sent;
@@ -320,14 +325,15 @@ export class StillView {
       if (this.n >= this.total) {
         this.stop();
         this.done = true;
+        this.failed = 0;
         this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
         return false;
       }
+      this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
+      if (this.slow >= SLOW_TIMES) return this.giveUp();
       // About one or two frames of work at a time.
       if (took < 20 && this.perStep < 24) this.perStep++;
       else if (took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
-      this.slow = took > 250 ? this.slow + 1 : 0;
-      if (this.slow > 3) { this.drop(); this.free(); this.tooSlow(); return false; }
     }
     if (!this.warmed) {
       this.setUp();
@@ -351,6 +357,19 @@ export class StillView {
     if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
     this.sendOff();
     return true;
+  }
+
+  /** Two tries went wrong a moment ago: the plain view is what there is for now. */
+  get resigned() { return this.failed > 1 && performance.now() - this.failedAt < RETRY_MS; }
+
+  /** This would take minutes. The plain view is drawn again (`tooSlow` asks for it), and once more it is tried with fewer pictures. */
+  private giveUp(): false {
+    this.drop();
+    this.free();
+    this.failed++;
+    this.failedAt = performance.now();
+    this.tooSlow();
+    return false;
   }
 
   /** What was drawn goes to the graphics card; the fence says when it is done with it. */

@@ -57,7 +57,10 @@ describe('the street in the engine', () => {
   it('stands round the building, on its ground, in place of the plain ground, and nothing moves on', async () => {
     const h = await house('building');
     expect(look()).toEqual({ street: false, plate: true });
-    h.setStreet(spec); await stands(h);
+    h.setStreet(spec); settle();
+    // Nothing is drawn while it is being made, but the picture is not finished either: one more comes when it stands.
+    expect(h.street.making).toBe(true); expect(h.drawing).toBe(true);
+    await stands(h); expect(h.drawing).toBe(false);
     expect(look()).toEqual({ street: true, plate: false });
     expect(scenes.at(-1)!.getObjectByName('street')!.position.y).toBeCloseTo(buildingHeights(DEMO_BUILDING).ground);
     expect(h.street.triangles).toBeGreaterThan(50_000); expect(h.street.triangles).toBeLessThanOrEqual(600_000);

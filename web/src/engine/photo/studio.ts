@@ -10,6 +10,8 @@ import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib
 import { exposure, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
+import { smallScreen } from '../light/pace';
+import { slimShadow } from '../light/still';
 import { darkroom, faces, NO_CAP, paper, type Darkroom } from './prints';
 import { buildSet, type HomeModel, type PhotoSet, type SetLamp } from './set';
 
@@ -93,7 +95,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const dir = new THREE.DirectionalLight('#fff', 0), bulb = new THREE.PointLight('#fff', 0, 0, 2), beam = new THREE.SpotLight('#fff', 0, 0, 1, 0.6, 2), all = new THREE.HemisphereLight('#fff', '#fff', 0);
     all.groundColor.setRGB(0.75, 0.7, 0.65);
     for (const l of [dir, bulb, beam]) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.camera.layers.enable(SHADOW_LAYER); }
-    dir.shadow.mapSize.setScalar(2048); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
+    dir.shadow.mapSize.setScalar(smallScreen() ? 1024 : 2048); slimShadow(dir); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
     bulb.shadow.mapSize.setScalar(512); bulb.shadow.camera.near = 0.03; bulb.shadow.camera.far = 30; bulb.shadow.bias = -0.004; bulb.shadow.normalBias = 0.03; bulb.shadow.radius = 2;
     beam.shadow.mapSize.setScalar(1024); beam.shadow.bias = -0.002; beam.shadow.normalBias = 0.02;
     const dimmed = () => { dir.intensity = bulb.intensity = beam.intensity = all.intensity = 0; };

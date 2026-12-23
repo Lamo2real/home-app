@@ -1,0 +1,88 @@
+/** The still view always begins and always ends (docs/LIVE-SUN.md "A still view gets better", "A slow device"; src/engine/light/still.ts). */
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOODS } from '../src/engine/light/moods';
+import { PACE, Pace } from '../src/engine/light/pace';
+import { StillView, type StillHost } from '../src/engine/light/still';
+
+/** A graphics card that says it is done with a batch `busy` ms after it got it. */
+function card(busy: () => number, size: [number, number] = [400, 300]) {
+  const sent = new Map<object, number>();
+  const gl = {
+    SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, TEXTURE0: 4, flush() {},
+    fenceSync() { const f = {}; sent.set(f, performance.now() + busy()); return f; },
+    deleteSync(f: object) { sent.delete(f); },
+    getSyncParameter: (f: object) => (performance.now() >= sent.get(f)! ? 3 : 0),
+  };
+  const renderer = {
+    getContext: () => gl, getDrawingBufferSize: (v: THREE.Vector2) => v.set(...size), setRenderTarget() {}, render() {}, clear() {}, compile() {},
+    copyFramebufferToTexture() {}, getClearAlpha: () => 0, getClearColor: (c: THREE.Color) => c, setClearColor() {},
+    state: { activeTexture() {} }, shadowMap: { needsUpdate: false }, autoClear: true, toneMappingExposure: 1,
+  };
+  const box = () => new THREE.Box3(new THREE.Vector3(-4, 0, -4), new THREE.Vector3(4, 3, 4));
+  const host = {
+    renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), sun: new THREE.DirectionalLight(),
+    sky: { wallSky: new THREE.Color(), groundLight: new THREE.Color(), toward: (_d: THREE.Vector3, c: THREE.Color) => c },
+    mood: () => MOODS.afternoon, toSun: () => new THREE.Vector3(0.3, 0.8, 0.5).normalize(), place: () => 'outside', boxes: () => ({ sky: box(), sun: box() }),
+    fixtures: () => [], windows: () => [], lid: () => null, things: () => [], restWalls() {}, reducedMotion: () => true, warmer: { step: () => false, took() {} },
+  } as unknown as StillHost;
+  return host;
+}
+/** Frames, one every 16 ms, until it says there is no more to do. */
+async function run(still: StillView, most = 200_000) {
+  for (let t = 0; t < most; t += 16) { await vi.advanceTimersByTimeAsync(16); if (!still.step()) return t; }
+  throw new Error('it never ended');
+}
+
+describe('the still view', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout', 'clearTimeout'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('waits for a graphics card that is busy with something else, and is finished all the same', async () => {
+    let n = 0;
+    const tooSlow = vi.fn(), still = new StillView(card(() => (n++ < 3 ? 3000 : 5)), 48, tooSlow);
+    still.begin();
+    await run(still);
+    expect(tooSlow).not.toHaveBeenCalled();
+    expect(still.done).toBe(true);
+    expect(still.n).toBe(48);
+  });
+
+  it('on a device that is far too slow the plain view is asked for again each time, and after two tries it is left alone for a while', async () => {
+    const tooSlow = vi.fn(), still = new StillView(card(() => 60_000), 48, tooSlow);
+    for (let i = 1; i <= 2; i++) {
+      expect(still.resigned).toBe(false);
+      still.begin();
+      expect(still.running).toBe(true);
+      await run(still);
+      expect(tooSlow).toHaveBeenCalledTimes(i);
+      expect(still.done || still.running).toBe(false);
+    }
+    expect(still.resigned).toBe(true);
+    still.begin();
+    expect(still.running).toBe(false); // the plain view stays: nothing is drawn
+    await vi.advanceTimersByTimeAsync(31_000);
+    still.begin();
+    expect(still.running).toBe(true);
+    still.dispose();
+  });
+});
+
+describe('a slow device’s picture that stands still', () => {
+  it('has every point the screen has, and only what moves has fewer', () => {
+    const pace = new Pace(() => {}, 2);
+    expect(pace.points).toBe(PACE[2]!.points);
+    expect(pace.still(true)).toBe(true); // drawn once more, in its full size
+    expect(pace.points).toBe(1);
+    expect(pace.still(true)).toBe(false); // and then nothing more
+    pace.worst();
+    expect(pace.points).toBe(1);
+    expect(pace.still(false)).toBe(true);
+    expect(pace.points).toBe(PACE.at(-1)!.points);
+  });
+
+  it('a quick device never changes the size of its picture', () => {
+    const pace = new Pace(() => {});
+    expect([true, false, true].map((on) => pace.still(on))).toEqual([false, false, false]);
+  });
+});

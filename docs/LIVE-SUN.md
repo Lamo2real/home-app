@@ -176,7 +176,7 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 - **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
   out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
   The picture's alpha says which part of it is such a picture, so its hue is left alone.
-- The working pictures are given back 10 s after it is done. A very large window (over 9.5 million points) has no still view.
+- The working pictures are given back 1.5 s after it is done. A very large window (over 9.5 million points) has no still view.
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.
 
@@ -208,7 +208,11 @@ still for long. The browser keeps them for the next visit.
 `pace.ts` watches the time between frames while the view moves. When the middle one of 20 is over 26 ms, the picture is
 drawn with fewer points (three quarters, then 62 %, then half), then with half the shadow map and a shorter still view. A
 step that does not help is taken back and stays so: then it is not the drawing that takes the time. Standing still counts
-for nothing. A browser with no graphics card starts at the lowest step and has no still view. The tour is never stepped
+for nothing. **Only what moves is drawn with fewer points:** as soon as
+the view rests it is drawn once more with all of them, and the still view is made from that. A graphics card that is busy with
+something else is waited for, up to five seconds a batch, with nothing more sent. A device that is really too slow gets the
+plain view back, sharp, and one more try with fewer pictures; after that it is left alone for half a minute. A browser with no
+graphics card starts at the lowest step and has no still view. The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
 
 ## Joining the light

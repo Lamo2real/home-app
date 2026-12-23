@@ -37,9 +37,11 @@ export class HousePictures {
 
   constructor(kinds: Iterable<HouseKind>, private readonly small: boolean, anisotropy: number) {
     this.kinds = pictured(kinds);
-    const n = Math.max(1, this.kinds.length), size = small ? 512 : 1024;
+    const n = Math.max(1, this.kinds.length), full = small ? 512 : 1024;
     this.ready = Array.from({ length: n }, () => 0);
     const make = (colour: boolean) => {
+      // The bumps are soft: at half the size of the colours they look the same and take a quarter of the memory.
+      const size = colour ? full : 512;
       const t = new THREE.DataArrayTexture(null, size, size, n);
       t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -77,7 +79,7 @@ export class HousePictures {
       void Promise.all((['c', 'd'] as const).map(async (what) => {
         const img = new Image();
         img.decoding = 'async';
-        img.src = pictureUrl(kind, what, this.small);
+        img.src = pictureUrl(kind, what, this.small || what === 'd');
         await img.decode();
         return img;
       })).then(([tone, relief]) => {
