@@ -60,8 +60,8 @@ const LIMIT = 0.05;
 
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
-/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you, stands in the foreground: it goes. Lower than `low` it is under the picture. */
-const FRONT = { by: 0.35, side: 1, low: 0.5 } as const;
+/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you, stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
+const FRONT = { by: 0.35, side: 1, low: 0.5, wall: 0.35 } as const;
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
@@ -298,7 +298,9 @@ function wayTo(b: Block, p: Point, d: Point, max: number): number {
 function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number): number {
   const at: Point = [cam[0], cam[2]], room = plan.rooms.find((r) => pointInPolygon(me, r.polygon))?.id ?? null;
   const gone = new Set([...wallsInTheWay(plan, { me, room, cam, on: cam, yaw, pitch, arm, still: OPEN.still })].flatMap((i) => plan.faces[i]!.stretches));
-  const stay = plan.stretches.flatMap((s, i) => (gone.has(i) ? [] : s.solid.filter((b) => b.y0 < 1 && distance(b.c, at) < b.hw + b.hd + arm)));
+  /** Your own room's side of it, seen from well in front: that is the room itself, as it should be. */
+  const own = (i: number) => room !== null && plan.faceOf[i]!.some((k) => plan.faces[k]!.rooms.has(room) && past(plan.faces[k]!, at) > FRONT.wall);
+  const stay = plan.stretches.flatMap((s, i) => (gone.has(i) || own(i) ? [] : s.solid.filter((b) => b.y0 < 1 && distance(b.c, at) < b.hw + b.hd + arm)));
   if (!stay.length) return 0;
   // On a wide screen the lens is 52 degrees up and down, on a tall one 70.
   const wide = Math.atan(Math.tan(((aspect > 1.4 ? 26 : 35) * Math.PI) / 180) * (finite(aspect) ? aspect : 1));

@@ -65,8 +65,12 @@ export const THIRD = {
 
 /** What moving the camera a metre sideways must gain, m of arm: so it never goes to and fro between two places that are as good. */
 const STAY = 0.5;
+/** The same where walls open: there is room behind you nearly everywhere, so it keeps its shoulder longer. */
+const STAY_OPEN = 1.2;
 /** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
 const CROWDED = 5;
+/** For a clearer picture it also comes in this far, m, in steps; each metre must be worth this much of what is in the front of it, and so much to change what it has. */
+const NEARER = { least: 1.85, steps: 3, worth: 9, stay: 0.25 } as const;
 /** The places beside you it tries, on each side: all the way out, and nearer in, to look through a door. */
 const SIDES = [1, 0.6, 0.3] as const;
 /** A place is only as good as it is this much further round to either side, radians: not one that a small turn blocks. */
@@ -453,7 +457,7 @@ export function lensFor(aspect: number, arm: number): number {
  * With a wall beside you it looks past the other shoulder; through a door it comes in closer behind you. `reach` says how
  * far back it can be at a place beside you, looking this way. `way`: where you are and look, and where you will very soon.
  */
-function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pitch: number, aspect: number, now: number, most: number, reach: (side: number, yaw: number) => number) {
+function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pitch: number, aspect: number, now: number, had: number, most: number, reach: (side: number, yaw: number) => number) {
   const eye = way[0]![0], back = backwards(yaw, pitch);
   let side = 0, good = -Infinity;
   for (const s of [1, -1] as const) {
@@ -462,11 +466,21 @@ function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pi
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
       const o = beside(eye, yaw, at, w.up), cam = o.map((v, i) => v + back[i]! * arm) as Vec3;
-      const score = arm + Math.abs(at) / most - Math.abs(at - now) * STAY - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
+      const score = arm + Math.abs(at) / most - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
       if (score > good + 1e-6) { side = at; good = score; }
     }
   }
   const arm = reach(side, yaw);
+  if (w.crowd && arm > NEARER.least) {
+    const o = beside(eye, yaw, side, w.up);
+    let best = arm, top = -Infinity;
+    for (let i = 0; i <= NEARER.steps; i++) {
+      const at = arm + ((NEARER.least - arm) * i) / NEARER.steps, cam = o.map((v, k) => v + back[k]! * at) as Vec3;
+      const score = at - w.crowd(cam, eye, yaw, pitch, at, aspect) * NEARER.worth - Math.abs(at - had) * NEARER.stay;
+      if (score > top + 1e-6) { best = at; top = score; }
+    }
+    return { side, arm: best };
+  }
   if (arm >= THIRD.close) return { side, arm };
   // Hardly any room behind you: in towards your own eyes.
   side *= arm / THIRD.close;
@@ -529,18 +543,18 @@ export function moveRig(
   };
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
-  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
+  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? THIRD.arm : r.arm, shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
   const zoom = lensFor(o.aspect, to.arm), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
   const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
   const go = (x: number, v: number, there: number, rate: number, near?: number): [number, number] =>
     cut ? [there, 0] : stays ? [x, 0] : ease(x, v, there, rate, dt, near);
   // On its way to the other shoulder it still has to get past what is behind this one.
-  const back = third && !cut ? Math.min(to.arm, reach(r.side, yaw)) : to.arm;
+  const free0 = third && !cut ? reach(r.side, yaw) : to.arm, back = Math.min(to.arm, free0);
   let [side, sideV] = go(r.side, r.sideV, to.side, THIRD.swap);
   // In, but not a step further than it has to: with the speed it came at it would swing on, past your face.
   const inwards = back < r.arm;
-  let [arm, armV] = go(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards ? THIRD.pullIn : THIRD.easeOut);
+  let [arm, armV] = go(r.arm, inwards ? r.armV : Math.max(r.armV, 0), back, inwards && r.arm > free0 ? THIRD.pullIn : THIRD.easeOut);
   if (inwards && arm < back) { arm = back; armV = 0; }
   // A door post on its way (also when it is the camera that moves over, to your other shoulder): come in from now on, at
   // least as fast as it takes to be in front of it in time.
