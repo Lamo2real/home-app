@@ -58,11 +58,11 @@
 
 <div class="tb">
   <div class="tb-row tb-id">
-    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look (the mouse locked to the view; edge bands where it can't be), the wall sheet</div></div>
+    <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look (the mouse locked to the view; edge bands where it can't be), the wall sheet · sheet 3: seen from behind (the camera on its arm, the figure, the camera button)</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WK-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">C · 2026-12-17</div></div>
-    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
-    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">D · 2026-12-23</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">3</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · m on sheet 3</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
     <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered build · 402 &amp; 1512 vw</div></div>
   </div>
@@ -79,6 +79,7 @@
       <li>Behaviour and words: docs/WALK.md "Moving", "Motion", "Words" and "Fix a wall from inside". Every touch target ≥ T1 48.</li>
       <li>Rev B: mouse look with no button held, edge bands (sheet 2, view A); the wall sheet (sheet 2, views B and C).</li>
       <li>Rev C (2026-12-17): on a computer the mouse is locked to the view while walking: the arrow hides, the centre dot is the pointer, every move turns by LD, a click acts under the dot, Esc frees the mouse and Esc again leaves (sheet 2, view A0). The edge bands of view A are now the fallback, where the browser won't lock it.</li>
+      <li>Rev D (2026-12-23): walking is seen from behind until you choose your own eyes (sheet 3). Sheet 1: the camera button, the help button one row under it on a computer, the hint at its new length, R2 at the token's 6.</li>
     </ol>
   </div></div>
   <div class="tb-row tb-vars">
@@ -93,9 +94,11 @@
 </div>
 
 <div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
-<div class="foot"><span>2026-12-14 | UI component reference</span><span>Walk inside a room, architecture | 1</span></div>
+<div class="foot"><span>2026-12-23 | UI component reference</span><span>Walk inside a room, architecture | 1</span></div>
 <div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div class="foot"><span>2026-12-16 | UI component reference</span><span>Walk inside a room, mouse look and the wall sheet | 2</span></div>
+<div class="frame"><svg id="s3" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-23 | UI component reference</span><span>Walk inside a room, seen from behind | 3</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -208,9 +211,9 @@ notes(30, 72, 392, [
   [0, 'While walking the lamp buttons and room names are hidden; the scene bar stays. Nothing here takes a click except the chips, the help button and the stick.'],
   [1, 'Centre dot Z1 10, ring B1 1.5 and a 1 px outline. On a lamp it scales to ZA = 1.5·Z1 = 15 and fills. Never takes the pointer.'],
   [2, 'Lamp name card: top = CY + S10, centred on the dot. HA = 2·S11 + 2·B + LN + S13 + LS = 12 + 2 + 18.85 + 1 + 17.4 = 51.25 (MEAS 51.2). Width HUG; max width of a long name [TBD].'],
-  [3, 'Hint: top = TH + S5 + S4 (76 computer, 132 phone), centred, ≤ MW. Shown 6 s; a click closes it and the help button takes its place.'],
-  [4, 'Phone: the hint is capped by its left: 50% box, not by MW: 201 wide at 402 vw (3 lines, HH 78.5) where MW allows 370. Intended width [TBD].'],
-  [5, 'Help: H3 × H3, I2 centred (H3 − I2) ÷ 2 = 15, right S2 14 on both layouts; the phone bar uses S2ᴾ 12, so it sits 2 px in from LEAVE. Gutter [TBD].'],
+  [3, 'Hint: top = TH + S5 + S4 (76 computer, 132 phone), centred, ≤ MW. Shown 6 s, then the help button. In a window ≤ 1040 it goes one row down (132), so it never lies under the camera button.'],
+  [4, 'Phone: the hint takes MW, 370 at 402 vw (2 lines, HH 59.7). On its side (height ≤ 500) it is ≤ 100% − 288, so it stands beside the stick.'],
+  [5, 'Help: H3 × H3, I2 centred (H3 − I2) ÷ 2 = 15, right S2 (phone S2ᴾ). Top 132 on both: on a computer one row under the camera button, which is on sheet 3.'],
   [6, 'Top bar while walking: STATUS · ROOM (HUG) · FLEX · TIME · LEAVE. It wraps on the phone. WALK IN shows only with a room chosen, not arranging, not walking.'],
   [7, 'Stick: shown for a coarse pointer (not by width). Bottom S17 = 12 + 60 + 20 + safe-b = 92; left S16 = max(16, safe-left). Dead 0.12, hurry at 0.92 of the ring.'],
 ]);
@@ -218,7 +221,7 @@ notes(30, 72, 392, [
 // ---- Behaviour · timing (table, left column)
 table(30, 474, 'Behaviour · timing', [
   ['TG', 'glide in / out', '0.9 s · reduce motion: 0'],
-  ['FV', 'field of view', '32° → 70°'],
+  ['FV', 'field of view', '32° → 70° · behind: LN, sheet 3'],
   ['TS', 'hint shown', '6 s · ? shows it again'],
   ['TF1', 'lamp card fade', '0.2 s ease-glide'],
   ['TF2', 'hint fade', '0.3 s ease-glide'],
@@ -238,18 +241,19 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   ch(14, 119.1, 'STATUS'); ch(141.1, 126.3, 'ROOM'); ch(1016.5, 99.5, 'TIME'); ch(1124, 86, 'LEAVE');
   rect(X(275.4), Y(28), (1008.5 - 275.4) * k, 16 * k, 0, 'phantom'); txt(X(640), Y(36) + 3, 'SPACER · FLEX', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px;paint-order:stroke;stroke:#fff;stroke-width:3px' });
   // hint + help (help replaces the hint after TS)
-  rect(X(441.4), Y(76), 341.2 * k, 40.8 * k, 10 * k, 'inset'); txt(X(612), Y(96) + 3, 'HINT · HUG', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' });
-  circ(X(1186), Y(100), 24 * k, 'ghost');
+  rect(X(382), Y(76), 460 * k, 78.5 * k, 6 * k, 'inset'); txt(X(612), Y(115) + 3, 'HINT · HUG ≤ MW', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' });
+  circ(X(1186), Y(156), 24 * k, 'ghost');
+  rect(X(1107.2), Y(76), 102.8 * k, 48 * k, 24 * k, 'hug'); txt(X(1158.6), Y(100) + 3, 'VIEW', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' });
   // centre dot + lamp card
   line(X(612), Y(0) + 4, X(612), Y(H) - 4, 'cl'); line(X(0) + 4, Y(491), X(W) - 4, Y(491), 'cl');
   circ(X(612), Y(491), 5 * k * 1.4, 'objf', { 'stroke-width': 1 });
-  rect(X(545.5), Y(513), 133 * k, 51.2 * k, 10 * k, 'inset');
+  rect(X(545.5), Y(513), 133 * k, 51.2 * k, 6 * k, 'inset');
   // scene bar
   rect(X(264.1), Y(910), 695.8 * k, 60 * k, 30 * k, 'inset');
   for (let i = 0; i < 7; i++) rect(X(270.1 + i * 98.5), Y(916), 92 * k, 48 * k, 24 * k, 'slot');
   txt(X(612), Y(985) + 12, 'SCENE BAR · STAYS', 'sl', { 'text-anchor': 'middle' });
   // notes
-  nb(X(612) + 14, Y(491) - 12, 1); nb(X(678.5) + 12, Y(540), 2); nb(X(782.6) + 12, Y(96), 3); nb(X(1186) + 2, Y(100) + 20, 5); nb(X(267.4) + 12, Y(36), 6);
+  nb(X(612) + 14, Y(491) - 12, 1); nb(X(678.5) + 12, Y(540), 2); nb(X(842) + 12, Y(115), 3); nb(X(1162) - 10, Y(156), 5); nb(X(267.4) + 12, Y(36), 6);
   // top chain
   dimH(X(0), X(14), Y(0) - 18, Y(0), Y(12), 'S2', { dx: -12 });
   dimH(X(1210), X(1224), Y(0) - 18, Y(12), Y(0), 'S2', { dx: 12 });
@@ -259,7 +263,7 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   dimV(Y(0), Y(12), L, X(0), null, 'S1', { side: 'l' });
   dimV(Y(12), Y(60), L, null, null, 'H3', { side: 'l' });
   dimV(Y(60), Y(76), L, null, null, 'S5+S4', { side: 'l' });
-  dimV(Y(76), Y(116.8), L, null, null, 'HH', { side: 'l', dy: 2 });
+  dimV(Y(76), Y(154.5), L, null, X(382), 'HH', { side: 'l', dy: 2 });
   dimV(Y(0), Y(60), L - 52, X(0), null, 'TH');
   dimV(Y(0), Y(H), L - 72, X(0), X(0), 'H · STAGE FILL (REF 982)');
   // right chain: dot and lamp card
@@ -272,7 +276,7 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   dimH(X(0), X(612), Y(H) + 20, Y(H), Y(491) + 30, 'CX', { below: true });
   detailRef(X(612), Y(505), 26, 'DETAIL A', X(W) - 40, Y(700) - 22);
   detailRef(X(200), Y(36), 30, 'DETAIL C', X(150), Y(250));
-  detailRef(X(612), Y(96), 20, 'DETAIL D', X(820), Y(250));
+  detailRef(X(700), Y(140), 14, 'DETAIL D', X(820), Y(250));
 }
 
 // ---- PHONE PLAN VIEW
@@ -283,20 +287,21 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   rect(X(0), Y(0), W * kp, H * kp, 0, 'obj');
   const ch = (x, y, w, lab) => { rect(X(x), Y(y), w * kp, 48 * kp, 24 * kp, 'hug'); if (lab) txt(X(x + w / 2), Y(y + 24) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); };
   ch(12, 12, 115.1, 'STATUS'); ch(133.1, 12, 126.3, 'ROOM'); ch(290.5, 12, 99.5, 'TIME'); ch(304, 68, 86, 'LEAVE');
-  rect(X(100.5), Y(132), 201 * kp, 78.5 * kp, 10 * kp, 'inset'); txt(X(201), Y(171) + 3, 'HINT', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
-  circ(X(364), Y(156), 24 * kp, 'ghost');
+  rect(X(16), Y(132), 370 * kp, 59.7 * kp, 6 * kp, 'inset'); txt(X(201), Y(162) + 3, 'HINT', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  circ(X(366), Y(156), 24 * kp, 'ghost');
+  rect(X(287.2), Y(670.1), 102.8 * kp, 48 * kp, 24 * kp, 'hug'); txt(X(338.6), Y(694.1) + 3, 'VIEW', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
   line(X(201), Y(0) + 4, X(201), Y(H) - 4, 'cl'); line(X(0) + 4, Y(405), X(W) - 4, Y(405), 'cl');
   circ(X(201), Y(405), 5 * kp * 1.4, 'objf', { 'stroke-width': 1 });
   // stick
   circ(X(76), Y(658.1), 60 * kp, 'inset'); circ(X(76), Y(658.1), 26 * kp, 'hug');
   // scene chips (no bar on the phone)
   for (let i = 0; i < 4; i++) rect(X(12 + i * 98), Y(750.1), 92 * kp, 48 * kp, 24 * kp, 'slot');
-  nb(X(100.5) - 10, Y(140), 4); nb(X(390) + 12, Y(92), 6); nb(X(136) + 10, Y(610), 7);
+  nb(X(120), Y(232), 4); nb(X(366), Y(200), 5); nb(X(390) + 12, Y(92), 6); nb(X(136) + 10, Y(610), 7);
   // dims
   dimV(Y(0), Y(12), X(0) - 14, X(0), null, 'S1', { side: 'l' });
   dimV(Y(0), Y(116), X(0) - 44, X(0), null, 'TH');
   dimV(Y(116), Y(132), X(0) - 14, null, null, 'S5+S4', { side: 'l', dy: 2 });
-  dimV(Y(132), Y(210.5), X(0) - 14, X(100.5), null, 'HH', { side: 'l' });
+  dimV(Y(132), Y(191.7), X(0) - 14, null, X(16), 'HH', { side: 'l' });
   dimV(Y(0), Y(H), X(0) - 66, X(0), X(0), 'H · STAGE FILL (REF 810)');
   dimV(Y(718.1), Y(H), X(W) + 14, X(136), X(W), 'S17');
   dimV(Y(598.1), Y(718.1), X(W) + 34, X(136), X(136), 'Z2');
@@ -304,7 +309,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   dimH(X(0), X(12), Y(0) - 16, Y(0), Y(12), 'S2ᴾ', { dx: -14 });
   dimH(X(390), X(402), Y(0) - 16, Y(12), Y(0), 'S2ᴾ', { dx: 14 });
   dimH(X(0), X(W), Y(0) - 40, Y(0), Y(0), 'W · FILL (REF 402)');
-  dimH(X(100.5), X(301.5), Y(210.5) + 16, Y(210.5), Y(210.5), 'HUG 201', { below: true });
+  dimH(X(16), X(386), Y(191.7) + 34, Y(191.7), Y(191.7), 'MW 370', { below: true });
   detailRef(X(76), Y(658.1), 34, 'DETAIL B', X(0) - 20, Y(H) + 44);
 }
 
@@ -347,25 +352,23 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
 // ---- DETAIL D: hint card 1:1
 {
   const x = 500, y = 752;
-  title(x, y, 'Detail D · hint', 'Scale 1:1 · computer 1 line · phone 3 lines');
-  const ty = y + 50, w = 341.2, h = 40.8;
-  rect(x, ty, w, h, 10, 'inset');
-  slot(x + 17, ty + 11, w - 34, 18.85, 'TEXT · HUG · CENTRED · ≤ MW');
-  dimH(x, x + 17, ty - 14, ty, ty + 11, 'S15+B', { dx: -14 });
-  dimH(x + w - 17, x + w, ty - 14, ty + 11, ty, 'S15+B', { dx: 14 });
-  dimV(ty, ty + h, x + w + 16, x + w, x + w, 'HH 40.8', { side: 'r' });
+  title(x, y, 'Detail D · hint', 'Scale 1:1 · computer 3 lines · phone 2 lines');
+  const card = (ty, w, h, n) => { rect(x, ty, w, h, 6, 'inset'); for (let i = 0; i < n; i++) slot(x + 17, ty + 11 + i * 18.85, w - 34, 18.85, i === 0 ? 'TEXT · CENTRED · WRAPS' : ''); };
+  const ty = y + 42, w = 460, h = 78.55;
+  card(ty, w, h, 3);
+  dimH(x, x + 17, ty - 10, ty, ty + 11, 'S15+B', { dx: -14 });
+  dimH(x + w - 17, x + w, ty - 10, ty + 11, ty, 'S15+B', { dx: 4 });
   dimV(ty, ty + 11, x - 14, x, null, 'S14+B', { side: 'l' });
   dimV(ty + 11, ty + 29.85, x - 14, null, null, 'LN', { side: 'l' });
-  rad(x + w, ty + h, 10, 'br', 'R2', 16);
-  // phone
-  const py = ty + h + 40, pw = 201, ph = 78.5;
-  rect(x, py, pw, ph, 10, 'inset');
-  for (let i = 0; i < 3; i++) slot(x + 17, py + 11 + i * 18.85, pw - 34, 18.85, i === 1 ? 'TEXT · WRAPS' : '');
-  dimV(py, py + ph, x - 14, x, x, 'HH 78.5', { side: 'l' });
-  dimH(x, x + pw, py + ph + 16, py + ph, py + ph, 'PHONE HUG 201 < MW 370', { below: true });
-  nb(x + pw + 14, py + 8, 4);
-  txt(x + pw + 30, py + 12, 'HH = 2·S14 + 2·B + n·LN', 'sl');
-  txt(x + pw + 30, py + 26, 'n = 1 → 40.85 · n = 3 → 78.55', 'sl');
+  dimV(ty, ty + h, x - 62, x, x, 'HH 78.5');
+  dimH(x, x + w, ty + h + 14, ty + h, ty + h, 'MW 460 (COMPUTER)', { below: true });
+  rad(x + w, ty + h, 6, 'br', 'R2', 12);
+  const py = ty + h + 46, pw = 370, ph = 59.7;
+  card(py, pw, ph, 2);
+  dimV(py, py + ph, x - 14, x, x, 'HH 59.7', { side: 'l' });
+  dimH(x, x + pw, py + ph + 14, py + ph, py + ph, 'MW 370 (PHONE, 402 VW)', { below: true });
+  nb(x + pw + 14, py + 8, 4); nb(x + w + 14, ty + 40, 3);
+  txt(x, py + ph + 44, 'HH = 2·S14 + 2·B + n·LN · n = 3 → 78.55 · n = 2 → 59.7', 'sl');
 }
 
 // ---- DETAIL A: centre dot + lamp name card 2:1
@@ -379,7 +382,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   callout(cx + 7.5 * s * 0.7, cy - 7.5 * s * 0.7, cx + 56, cy - 26, 'ZA = 1.5·Z1 = 15 · FILLED');
   callout(cx + 10, cy + 2, cx + 56, cy + 10, 'B1 1.5 RING + 1 PX OUTLINE');
   const ty = cy + 22 * s, w = 133 * s, h = 51.2 * s, x0 = cx - w / 2;
-  rect(x0, ty, w, h, 10 * s, 'inset');
+  rect(x0, ty, w, h, 6 * s, 'inset');
   slot(cx - 66.5, ty + 7 * s, 133, 18.85 * s, 'NAME · HUG');
   slot(cx - 107, ty + (7 + 18.85 + 1) * s, 214, 17.4 * s, 'STATE · HUG');
   dimV(cy, ty, x0 - 16, cx, x0, 'S10', { side: 'l' });
@@ -392,7 +395,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   dimV(ty, ty + h, x0 - 16, x0, x0, 'HA');
   dimH(x0, x0 + 13 * s, ty + h + 14, ty + h, ty + h, 'S12+B', { below: true, dx: -10 });
   dimH(x0, x0 + w, ty + h + 34, ty + h, ty + h, 'WA · HUG · MAX [TBD]', { below: true });
-  rad(x0, ty + h, 10 * s, 'bl', 'R2', 14);
+  rad(x0, ty + h, 6 * s, 'bl', 'R2', 14);
   nb(x0 + w + 80, cy - 10, 1); nb(x0 + w + 80, ty + h - 6, 2);
 }
 
@@ -474,7 +477,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
     ['LS', 'line · fs-xs 12 × 1.45', '17.4'],
     ['HA', 'lamp card', '51.25 (MEAS 51.2)'],
     ['WA', 'lamp card width', 'HUG · max [TBD]'],
-    ['HH', 'hint', '40.85 D · 78.55 P'],
+    ['HH', 'hint', '78.55 D · 59.7 P'],
     ['MW', 'hint max', 'min(460, 100vw − 32)'],
     ['Z2', 'stick ring', '120'],
     ['Z3', 'knob', '52'],
@@ -482,7 +485,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   ], [40, 116, 124]);
   y = table(x, y, 'Radius', [
     ['R1', 'chips, help = H3 ÷ 2', '999 → 24'],
-    ['R2', 'lamp card, hint', 'radius-s 10'],
+    ['R2', 'lamp card, hint', 'radius-s 6'],
     ['R3', 'dot, stick, knob', '50%'],
     ['B', 'glass border', '1'],
   ], [40, 116, 124]);
@@ -600,6 +603,279 @@ begin('s2');
     ['S', 'pad', '16'],
     ['G', 'gaps', '8 · photos top 14'],
   ], [40, 110, 140]);
+}
+
+/* ===================================================== SHEET 3 · SEEN FROM BEHIND */
+begin('s3');
+// The figure's own outline, traced from its shapes (web/src/engine/avatar.ts): cm, feet at 0, walking at 1.4 m/s from the side.
+const MAN = {
+  back: 'M-10,0 -8,1 -7,2 -6,4 -7,10 -5,11 -4,12 -4,22 -3,52 0,78 1,79 2,78 3,57 3,49 4,46 4,20 4,18 4,12 5,10 6,4 7,1 8,0 12,0 15,1 15,2 15,3 13,7 13,10 13,11 14,11 15,12 15,22 15,25 16,47 16,60 18,71 20,74 21,77 22,85 23,87 24,92 25,107 24,117 24,129 23,132 22,135 19,138 8,145 7,147 6,152 7,156 9,157 9,159 10,167 9,169 8,173 4,175 1,175 -2,175 -4,174 -7,171 -8,168 -7,163 -8,161 -7,158 -5,156 -4,153 -4,151 -5,147 -6,145 -18,138 -20,135 -21,132 -22,124 -22,109 -23,107 -22,101 -22,92 -21,87 -20,85 -19,78 -17,74 -16,73 -16,60 -16,50 -15,47 -16,45 -16,17 -16,12 -15,11 -14,11 -14,10 -15,6 -17,4 -17,2 -17,1 -15,1z',
+  side: 'M-25,0 -21,1 -20,1 -19,2 -21,4 -25,5 -29,10 -29,12 -27,11 -19,23 -9,35 -4,40 -1,47 2,59 4,64 6,62 15,51 17,47 17,41 22,18 22,12 23,12 25,11 24,5 25,2 27,1 29,1 38,4 47,7 49,8 49,9 47,10 39,10 34,11 33,12 33,13 35,14 35,15 33,23 32,29 29,51 27,57 21,69 16,80 13,84 13,85 12,93 12,97 12,98 20,91 21,90 25,87 27,86 29,82 34,77 36,77 37,78 39,79 39,80 38,83 38,86 36,88 31,90 30,91 27,96 18,107 16,108 13,119 13,125 13,129 8,141 8,143 11,144 13,148 13,150 15,152 13,155 13,161 14,164 13,165 10,168 5,170 2,170 -1,170 -4,169 -6,167 -7,164 -7,161 -6,155 -3,149 -3,146 -4,141 -8,136 -10,131 -11,123 -17,106 -20,90 -21,85 -20,84 -23,78 -24,73 -23,70 -22,70 -21,69 -19,69 -19,70 -17,73 -16,73 -15,75 -14,77 -15,82 -14,82 -13,81 -13,80 -15,49 -15,48 -19,45 -25,36 -33,23 -37,19 -37,18 -36,17 -36,16 -40,13 -41,11 -42,9 -42,7 -40,6z',
+};
+function man(d, x, y, k, cls = 'objf') {
+  return el('path', { d, class: cls, 'vector-effect': 'non-scaling-stroke', transform: `translate(${x} ${y}) scale(${k / 100} ${-k / 100})` });
+}
+// you from above, looking up the page: shoulders and head
+function above(x, y, k, cls = 'objf') {
+  el('ellipse', { cx: x, cy: y + 0.02 * k, rx: 0.235 * k, ry: 0.115 * k, class: cls });
+  el('path', { d: `M${x - 0.028 * k},${y - 0.095 * k} L${x},${y - 0.135 * k} L${x + 0.028 * k},${y - 0.095 * k}`, class: cls });
+  circ(x, y, 0.098 * k, cls);
+}
+// a camera whose lens is at (x, y), looking along `a` degrees (0 right, 90 down)
+function cam(x, y, a, cls = 'hug', k = 1) {
+  const g = el('g', { transform: `translate(${x} ${y}) rotate(${a}) scale(${k})` });
+  rect(-20, -7, 15, 14, 2, cls, {}, g); el('path', { d: 'M-5,-3 L0,-6 L0,6 L-5,3 z', class: cls }, g);
+}
+// a dimension along a slope, `off` to the left of the way from 1 to 2
+function dimL(x1, y1, x2, y2, off, label) {
+  const L = Math.hypot(x2 - x1, y2 - y1), nx = (y2 - y1) / L, ny = -(x2 - x1) / L, s = Math.sign(off);
+  for (const [x, y] of [[x1, y1], [x2, y2]]) line(x + nx * s * 3, y + ny * s * 3, x + nx * (off + s * 5), y + ny * (off + s * 5), 'ext');
+  arrowLine(x1 + nx * off, y1 + ny * off, x2 + nx * off, y2 + ny * off);
+  const mx = (x1 + x2) / 2 + nx * (off + 4 * s), my = (y1 + y2) / 2 + ny * (off + 4 * s);
+  txt(mx, my, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(${(Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI} ${mx} ${my})` });
+}
+
+title(30, 40, 'Notes', 'Walking seen from behind · the default');
+notes(30, 72, 392, [
+  [0, 'Views A, B, C and F are in metres in the home, D and E in CSS px. The numbers are THIRD in lib/third-person.ts and WALK in lib/walk.ts.'],
+  [1, 'The camera is AR behind your eyes, straight back from the way you look, and SH to one side, so the dot is never on your own head.'],
+  [2, 'It keeps MG from walls, ceiling, furniture and lamp shades, and none of them is ever between it and you. A door is open to it, a window is not.'],
+  [3, 'It tries 1, 0.6 and 0.3 of SH on both sides and takes the one with the most room, the right one when they are as good. It changes only for a real gain.'],
+  [4, 'Less than CL behind you: it comes in from the side too, down to your own eyes. Nearer than HD you are not drawn; you are again from SW.'],
+  [5, 'The dot acts on what is ahead of you. Your figure is never in the way, and neither is anything between the camera and you.'],
+  [6, 'The button says what it will show. Computer: under the top bar, with the help button under it. Phone: by the right thumb, across from the stick.'],
+  [7, 'Standing, walking, running, turning on the spot: the legs move by the ground covered (ST), so a foot on the floor never slides.'],
+]);
+
+table(30, 402, 'What the body does', [
+  ['IDLE', 'stands', '≤ 0.12 m/s · after a walk 0.05'],
+  ['WALK', 'walks', '> 0.12 m/s'],
+  ['RUN', 'runs', '> 2.2 m/s · until 1.9'],
+  ['TURN', 'turns on the spot', '> 0.6 rad/s · until 0.2'],
+], [40, 110, 170]);
+
+// ---- A: side view
+{
+  const k = 128, fx = 490, fy = 404, W = 530, CE = 2.5, pt = 0.14, R = 2.2 * k;
+  title(470, 40, 'A · Side view', 'Scale 128 px : 1 m · nothing in the way · as you walk in');
+  const Y = (m) => fy - m * k, ex = fx + 2.72 * k, ey = Y(1.6), cx = ex - R * Math.cos(pt), cy = ey - R * Math.sin(pt), rx = fx + W;
+  hatch(fx - 9, Y(CE) - 9, W + 18, 9); hatch(fx - 9, fy, W + 18, 9); hatch(fx - 9, Y(CE), 9, CE * k); hatch(rx, Y(CE), 9, CE * k);
+  rect(fx, Y(CE), W, CE * k, 0, 'obj');
+  // how high and how low it may go, and the arc it swings on
+  line(fx, Y(CE - 0.2), ex - 50, Y(CE - 0.2), 'phantom'); line(fx, Y(0.7), ex - 50, Y(0.7), 'phantom');
+  const up = Math.asin((CE - 0.2 - 1.6) / 2.2), down = Math.asin((1.6 - 0.7) / 2.2);
+  el('path', { d: `M${ex - R * Math.cos(up)},${ey - R * Math.sin(up)} A${R},${R} 0 0,0 ${ex - R * Math.cos(down)},${ey + R * Math.sin(down)}`, class: 'env' });
+  man(MAN.side, ex, fy, k);
+  // eye level, and the way it looks
+  line(cx - 34, ey, rx, ey, 'cl');
+  const ry = cy + (rx - cx) * Math.tan(pt);
+  line(cx, cy, rx, ry, 'thin'); circ(rx, ry, 4, 'objf'); circ(ex, ey, 2.4, '', { fill: '#000' });
+  // the lens
+  const half = (27.5 * Math.PI) / 180, on = (r, a) => `${cx + r * Math.cos(pt + a)},${cy + r * Math.sin(pt + a)}`;
+  for (const s of [-1, 1]) el('path', { d: `M${cx},${cy} L${on(104, s * half)}`, class: 'ext' });
+  el('path', { d: `M${on(84, -half)} A84,84 0 0,1 ${on(84, half)}`, class: 'dim', 'marker-start': `url(#${AR})`, 'marker-end': `url(#${AR})` });
+  txt(cx + 90, cy - 3, 'LN', 'dt');
+  circ(cx, cy, 0.2 * k, 'env'); cam(cx, cy, (pt * 180) / Math.PI);
+  dimL(cx, cy, ex, ey, 44, 'AR');
+  el('path', { d: `M${ex - 176},${ey} A176,176 0 0,1 ${ex - 176 * Math.cos(pt)},${ey - 176 * Math.sin(pt)}`, class: 'dim' });
+  txt(ex - 170, ey - 8, 'PT', 'dt');
+  dimV(Y(CE), fy, fx - 28, fx - 9, fx - 9, 'CH');
+  dimV(Y(0.7), fy, fx + 22, null, null, 'LW', { side: 'r' });
+  dimV(Y(CE), Y(CE - 0.2), fx + 22, null, null, 'MG', { side: 'r', dy: 12 });
+  dimV(ey, fy, rx + 28, rx + 9, rx + 9, 'EY', { side: 'r' });
+  callout(cx - 13, cy + 22, cx + 14, cy + 82, 'MG ALL ROUND');
+  callout(ex - R * Math.cos(down * 0.78), ey + R * Math.sin(down * 0.78), ex - R + 58, ey + 128, 'LOOK UP: IT GOES DOWN\nBEHIND YOU, TO LW');
+  callout(rx, ry, rx - 44, ry + 44, 'THE DOT', 'l');
+  nb(cx - 24, cy - 34, 1); nb(cx + 132, cy + 82, 2); nb(rx - 128, ry + 44, 5); nb(ex + 62, fy - 40, 7);
+}
+
+// ---- B: plan view
+{
+  const k = 112, ux = 1206, uy = 142, sh = 0.38 * k, cx = ux + sh, cy = uy + 2.2 * Math.cos(0.14) * k;
+  title(1086, 40, 'B · Plan view', 'Scale 112 px : 1 m · you look up the page');
+  line(ux, uy - 72, ux, cy + 30, 'cl');
+  circ(ux, uy, 0.42 * k, 'ghost'); circ(ux, uy, 0.34 * k, 'phantom');
+  above(ux, uy, k);
+  line(cx, cy, cx, uy - 66, 'thin'); circ(cx, uy - 70, 4, 'objf'); txt(cx + 9, uy - 66, 'THE DOT', 'dt');
+  circ(cx, cy, 0.2 * k, 'env'); cam(cx, cy, -90); cam(ux - sh, cy, -90, 'slot');
+  for (const s of [-1, 1]) for (const f of [1, 0.6, 0.3]) circ(ux + s * f * sh, cy, 2, '', { fill: '#000' });
+  dimV(uy, cy, cx + 58, ux + 0.42 * k, cx + 0.2 * k, 'AR · COS PT');
+  dimH(ux, cx, cy + 46, cy + 30, cy + 22, 'SH', { below: true });
+  callout(ux - 0.34 * k * 0.77, uy + 0.34 * k * 0.64, ux - 62, uy + 66, 'HD', 'l');
+  callout(ux - 0.42 * k * 0.77, uy - 0.42 * k * 0.64, ux - 62, uy - 52, 'SW', 'l');
+  txt(ux - sh, cy + 38, 'OR THIS SIDE', 'sl', { 'text-anchor': 'middle' });
+  nb(ux - sh - 26, cy, 3); nb(ux - 62 - 48, uy + 66, 4);
+}
+
+// ---- C: less room, four places (where the camera goes is worked out by the rules themselves)
+{
+  const k = 56, y0 = 500, h = 184, w = 218;
+  title(470, 462, 'C · Less room', 'Scale 56 px : 1 m · from above, you look up the page · at 1224 × 982');
+  const cell = (i, label, draw) => {
+    const x0 = 478 + i * 230, ux = x0 + w / 2, uy = y0 + 40;
+    rect(x0, y0, w, h, 0, 'slot');
+    draw(ux, uy, x0);
+    txt(x0 + w / 2, y0 + h + 15, label, 'sl', { 'text-anchor': 'middle' });
+  };
+  const you = (x, y, cls) => above(x, y, k, cls);
+  const sees = (ux, uy, side, back) => { const x = ux + side * k, y = uy + back * k; line(x, y, x, y0 + 4, 'thin'); circ(x, y, 0.2 * k, 'env'); cam(x, y, -90, 'hug', 0.5); };
+  cell(0, 'WALL BESIDE YOU: OTHER SHOULDER', (ux, uy) => {
+    hatch(ux + 0.24 * k, y0 + 1, 0.12 * k, h - 2); you(ux, uy); sees(ux, uy, -0.379, 2.178);
+    dimH(ux - 0.379 * k, ux, uy + 1.2 * k, null, null, 'SH', { dx: -20 });
+  });
+  cell(1, 'IN A DOORWAY: BEHIND YOUR HEAD', (ux, uy, x0) => {
+    const wy = uy + 0.49 * k, dw = 0.45 * k;
+    hatch(x0 + 1, wy, ux - dw - x0 - 1, 0.12 * k); hatch(ux + dw, wy, x0 + w - 1 - ux - dw, 0.12 * k);
+    you(ux, uy); sees(ux, uy, 0.114, 2.178);
+  });
+  cell(2, 'WALL 1.2 BEHIND: IT COMES NEARER', (ux, uy, x0) => {
+    hatch(x0 + 1, uy + 1.2 * k, w - 2, 0.12 * k); you(ux, uy); sees(ux, uy, 0.379, 1.0);
+    dimV(uy + 1.0 * k, uy + 1.2 * k, ux + 62, ux + 0.379 * k + 12, null, 'MG', { side: 'r' });
+  });
+  cell(3, 'BACK TO A WALL: YOUR OWN EYES', (ux, uy, x0) => {
+    hatch(x0 + 1, uy + 0.24 * k, w - 2, 0.12 * k); you(ux, uy, 'slot');
+    line(ux, uy, ux, y0 + 4, 'thin'); circ(ux, uy, 2.4, '', { fill: '#000' });
+    txt(ux, uy + 54, 'YOU ARE NOT DRAWN', 'sl', { 'text-anchor': 'middle' }); txt(ux, uy + 67, '(ARM UNDER HD)', 'sl', { 'text-anchor': 'middle' });
+  });
+  nb(478 + 230 * 2 + 14, y0 + 14, 2); nb(478 + 230 * 3 + 14, y0 + 14, 4); nb(478 + 14, y0 + 14, 3); nb(478 + 230 + 14, y0 + 14, 3);
+}
+
+// ---- D: the camera button
+{
+  const s = 1.5, x = 512;
+  title(470, 752, 'D · Camera button', 'Scale 1.5:1 · H3 high · 48 px touch target');
+  const chip = (ty, label, said, dims) => {
+    const w = (13 + 18 + 6 + label + 15) * s, h = 48 * s;
+    rect(x, ty, w, h, h / 2, 'hug'); xbox(x + 13 * s, ty + 15 * s, 18 * s, 18 * s); slot(x + 37 * s, ty + 14.6 * s, label * s, 18.85 * s, 'LABEL · HUG');
+    dimV(ty, ty + h, x - 14, x, x, 'H3', { side: 'l' });
+    if (dims) {
+      let cx = x;
+      [13, 18, 6, label, 15].forEach((c, i) => { dimH(cx, cx + c * s, ty - 14, ty, ty, ['S7+B', 'I2', 'S9', 'HUG', 'S6+B'][i], { dy: i === 2 ? -11 : 0, dx: [-6, 0, 2, 4, 8][i] }); cx += c * s; });
+      rad(x + w, ty + h, h / 2, 'br', 'R1', 16);
+    }
+    said.forEach((l, i) => txt(x, ty + h + 17 + i * 13, l, 'sl'));
+  };
+  chip(808, 50.8, ['SEEN FROM BEHIND:', 'SHOWS YOUR OWN EYES'], true);
+  chip(934, 77.5, ['WITH YOUR OWN EYES:', 'SHOWS YOU FROM BEHIND'], false);
+  nb(x + 212, 970, 6);
+}
+
+// ---- E: where the button is
+{
+  title(762, 752, 'E · Where it is', 'Computer 0.2:1, 1224 × 982 · phone 0.27:1, 402 × 810');
+  {
+    const k = 0.2, ox = 776, oy = 806, W = 1224, H = 982, X = (v) => ox + v * k, Y = (v) => oy + v * k;
+    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom'); txt(X(500), Y(30) + 3, 'TOP BAR', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(382), Y(76), 460 * k, 78.5 * k, 2, 'inset'); txt(X(612), Y(115) + 3, 'HINT', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(1107.2), Y(76), 102.8 * k, 48 * k, 24 * k, 'hug'); circ(X(1186), Y(156), 24 * k, 'ghost');
+    circ(X(612), Y(491), 2.5, 'objf'); rect(X(264), Y(910), 696 * k, 60 * k, 30 * k, 'inset');
+    dimH(X(1210), X(1224), Y(0) - 12, Y(76), Y(0), 'S2', { dx: 20, dy: 7 });
+    dimV(Y(0), Y(76), X(W) + 14, X(W), X(1210), 'VT', { side: 'r' });
+    dimV(Y(0), Y(132), X(W) + 44, X(W), X(1210), 'QT', { side: 'r', dy: 6 });
+    txt(X(0), Y(H) + 16, 'HELP (DOTTED) ONCE THE HINT HAS GONE', 'sl');
+    txt(X(0), Y(H) + 29, 'WINDOW ≤ WH: THE HINT TAKES THE ROW AT QT', 'sl');
+  }
+  {
+    const k = 0.27, ox = 1118, oy = 796, W = 402, H = 810, X = (v) => ox + v * k, Y = (v) => oy + v * k;
+    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 116 * k, 0, 'phantom'); txt(X(201), Y(58) + 3, 'TOP BAR', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(16), Y(132), 370 * k, 59.7 * k, 2, 'inset'); circ(X(201), Y(405), 2.5, 'objf');
+    circ(X(76), Y(658), 60 * k, 'inset'); circ(X(76), Y(658), 26 * k, 'hug');
+    rect(X(287.2), Y(670), 102.8 * k, 48 * k, 24 * k, 'hug');
+    for (let i = 0; i < 4; i++) rect(X(12 + i * 98), Y(750), 92 * k, 48 * k, 24 * k, 'slot');
+    dimV(Y(718), Y(H), X(W) + 14, X(390), X(W), 'S17', { side: 'r' });
+    dimH(X(390), X(402), Y(H) + 14, Y(718), Y(H), 'S2ᴾ', { below: true, dx: -4 });
+    nb(X(338), Y(650) - 2, 6);
+  }
+}
+
+// ---- F: the figure
+{
+  const k = 116, x = 1332, y = 1010;
+  title(1284, 752, 'F · The figure', 'Scale 116 px : 1 m');
+  man(MAN.back, x, y, k); line(x - 38, y, x + 42, y, 'thin');
+  dimV(y - 1.749 * k, y, x - 44, x - 4, x - 38, 'FH');
+  dimV(y - 1.6 * k, y, x + 48, x + 12, x + 42, 'EY');
+  dimH(x - 0.229 * k, x + 0.245 * k, y + 16, y - 1.0 * k, y - 1.0 * k, 'FW', { below: true });
+  nb(x + 48, y - 1.749 * k - 6, 7);
+}
+
+// ---- G: the arm in time
+{
+  title(30, 524, 'G · The arm in time', 'In fast, out slowly · springs that never swing past the end');
+  const gx = 84, gy = 708, gw = 320, ps = 210, pm = 62, at = (from, to, r, t) => to + (from - to) * (1 + r * t) * Math.exp(-r * t);
+  line(gx, gy, gx + gw, gy, 'obj'); line(gx, gy, gx, gy - 2.45 * pm, 'obj');
+  const curve = (from, to, r, cls) => { let d = ''; for (let t = 0; t <= 1.45; t += 0.01) d += `${d ? 'L' : 'M'}${(gx + t * ps).toFixed(1)},${(gy - at(from, to, r, t) * pm).toFixed(1)} `; el('path', { d, class: cls }); };
+  curve(2.2, 0.8, 18, 'obj'); curve(0.8, 2.2, 4.5, 'phantom');
+  line(gx, gy - 2.2 * pm, gx + gw, gy - 2.2 * pm, 'cl'); txt(gx - 8, gy - 2.2 * pm + 4, 'AR', 'dt', { 'text-anchor': 'end' }); txt(gx - 8, gy + 4, '0', 'dt', { 'text-anchor': 'end' });
+  dimH(gx, gx + 0.264 * ps, gy + 18, gy, gy - 0.87 * pm, 'KI', { below: true });
+  dimH(gx, gx + 1.054 * ps, gy + 42, gy, gy - 2.13 * pm, 'KO', { below: true });
+  txt(gx + gw, gy + 14, '1.5 S', 'sl', { 'text-anchor': 'end' });
+  txt(gx + 74, gy - 0.8 * pm - 6, 'SOMETHING COMES BETWEEN', 'sl'); txt(gx + 176, gy - 1.55 * pm, 'IT HAS GONE', 'sl');
+  title(30, 800, 'Behaviour', 'docs/WALK.md "Seen from behind"');
+  [
+    'V OR THE BUTTON: THE OTHER EYES, WALKING OR STANDING',
+    'WHAT IS UNDER THE DOT STAYS UNDER IT WHEN THE EYES CHANGE',
+    'THE CHOICE IS KEPT ON THE DEVICE · THE FIRST WALK: FROM BEHIND',
+    'A WALL IS MEASURED ONLY FROM YOUR SIDE OF IT',
+    'THE ROOM IS THE ONE YOU STAND IN, WHEREVER THE CAMERA IS',
+    'A SHEET OR CARD OPENS ON THE PHONE: STICK AND BUTTON STEP ASIDE',
+    'STANDING STILL: NO FRAMES',
+    'REDUCE MOTION: EVERY SPRING IS A CUT · THE LEGS STILL STEP',
+  ].forEach((l, i) => txt(30, 836 + i * 17, l, 'sl'));
+}
+
+// ---- Tables (right column)
+{
+  let y = 48; const x = 1410, w = [40, 116, 124];
+  y = table(x, y, 'Camera (m)', [
+    ['AR', 'arm, behind your eyes', '2.2'],
+    ['SH', 'beside you', '0.18 + 0.16·W÷H'],
+    ['', '', 'at least 0.25, at most 0.4'],
+    ['PT', 'looks down at first', '8° (0.14 rad)'],
+    ['LN', 'lens, up and down', '52° wide · 70° tall'],
+    ['OU', 'lens opens to 70°', 'arm under 1.2'],
+    ['MG', 'kept from solids', '0.2'],
+    ['LW', 'lowest', '0.7'],
+    ['CL', 'in from the side too', 'arm under 0.7'],
+    ['HD', 'figure not drawn', 'arm under 0.34'],
+    ['SW', 'figure drawn again', 'arm over 0.42'],
+    ['EY', 'your eyes', '1.6'],
+    ['CH', 'ceiling', 'the home’s walls'],
+  ], w);
+  y = table(x, y, 'You', [
+    ['V1', 'walk', '1.4 m/s'],
+    ['V2', 'hurry', '2.8 m/s'],
+    ['AC', 'speed up', '7 m/s²'],
+    ['BR', 'slow, change way', '10 m/s²'],
+    ['TR', 'turn, spring', '9 /s · half round 0.5 s'],
+    ['ST', 'two steps', '0.7 + 0.5·speed (m)'],
+    ['FH', 'height with hair', '1.75 m'],
+    ['FW', 'width with arms', '0.47 m'],
+  ], w);
+  y = table(x, y, 'Time (95 % there)', [
+    ['KI', 'in · 18 /s', '0.26 s'],
+    ['KO', 'out · 4.5 /s', '1.05 s'],
+    ['KS', 'other shoulder · 8 /s', '0.6 s'],
+    ['KF', 'after you · 16 /s', '0.3 s'],
+    ['KZ', 'lens · 9 /s', '0.5 s'],
+    ['AH', 'looks ahead', '0.12 and 0.24 s'],
+    ['TF', 'figure comes, goes', '0.14 s · grain by grain'],
+  ], w);
+  y = table(x, y, 'Button (px)', [
+    ['H3', 'ctl-h = touch-min', '48'],
+    ['R1', 'H3 ÷ 2', '24'],
+    ['S7', 'pad left', '12'],
+    ['I2', 'icon', '18'],
+    ['S9', 'gap', '6'],
+    ['S6', 'pad right', '14'],
+    ['B', 'border', '1'],
+    ['VT', 'top · computer', 'TH + S5 + S4 = 76'],
+    ['QT', 'help, and low hint', 'VT + H3 + 8 = 132'],
+    ['S2', 'right · computer', '14'],
+    ['S2ᴾ', 'right · phone', '12'],
+    ['S17', 'bottom · phone', '12+60+20+safe-b = 92'],
+    ['WH', 'narrow window', '1040'],
+  ], w);
 }
 </script>
 </body>

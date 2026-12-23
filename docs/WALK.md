@@ -3,7 +3,7 @@
 Walk about in your own home, the way you would in a game, and see how the lamps light it. You see yourself from behind;
 one key or button shows it through your own eyes instead. Code comments cite this file as `docs/WALK.md`.
 
-**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet) and the motion film `docs/drawings/walk-motion.html`.
+**Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet; sheet 3 seen from behind: the camera on its arm from the side and from above, where it goes with less room, its button, the figure) and the motion film `docs/drawings/walk-motion.html` (your own eyes only).
 
 ## Getting in
 
@@ -109,7 +109,7 @@ shadow falls where the sun falls: it is drawn again only while you stand in the 
 
 ## The figure
 
-A grown-up of 1.72 m in a jumper, trousers and socks, built from code: no download, and nobody in particular. It has
+A grown-up of 1.75 m, hair included, in a jumper, trousers and socks, built from code: no download, and nobody in particular. It has
 18 bones, about 31,000 triangles and 6 materials, and is made the first time someone walks seen from behind.
 
 - Four states: standing, walking, running and turning on the spot. Its legs move by the ground it covers, so a foot on
