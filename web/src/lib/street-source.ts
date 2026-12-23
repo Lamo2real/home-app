@@ -1,0 +1,91 @@
+/**
+ * Which street stands round the home (docs/STREET.md "Where it comes from"), best first: the one in the owner's place
+ * pack; in the sample home its made-up one; for a building found on the map, what OpenStreetMap knows round it. That
+ * is asked for once and kept on this device, so the map is not asked again on every visit. Nothing waits for a street,
+ * and no street is never an error: the building then stands on its own ground.
+ */
+import type { Building, Site } from '../../../shared/contract';
+import { buildingHeights, planToEnu, type P2 } from './building';
+import { fitStreet, moveStreet, readStreet, type StreetSpec } from './street-spec';
+
+/** The street of the owner's place pack as it was sent, and how to open one of the pack's pictures by its name. */
+export type PlaceStreet = { data: unknown; picture: (name: string) => Promise<string | null> };
+export type StreetWish = { demo: boolean; building: Building; site: Pick<Site, 'lat' | 'lon' | 'northDeg'>; place?: PlaceStreet | null };
+type Ways = { fetch?: typeof fetch; signal?: AbortSignal; now?: () => number };
+
+export async function findStreet(w: StreetWish, ways: Ways = {}): Promise<StreetSpec | null> {
+  const enu = (p: readonly [number, number]): P2 => planToEnu([p[0], p[1]], w.site.northDeg, w.building.origin);
+  const outline = w.building.footprint.map(enu), h = buildingHeights(w.building);
+  /** Checked, and moved to where the home's building stands; null when it belongs to another building. */
+  const fitted = (raw: unknown): StreetSpec | null => { const { spec } = readStreet(raw), by = fitStreet(spec, outline); return by && (by[0] || by[1] ? moveStreet(spec, by) : spec); };
+  if (w.place?.data) {
+    try { const s = fitted(await withPictures(w.place.data, w.place.picture)); if (s) return s; } catch (e) { console.warn('Lumen: the street in the place file cannot be used', e); }
+  }
+  if (w.demo) return fitted((await import('../engine/street/demo')).demoStreet());
+  if (!w.building.osmId) return null;
+  const home = { outline, holes: (w.building.holes ?? []).map((r) => r.map(enu)), top: h.top - h.ground, osmId: w.building.osmId };
+  const raw = await fromMap(w.building.osmId, w.site, home, ways);
+  return raw ? readStreet(raw).spec : null;
+}
+
+/** Photos are named in the pack; the engine needs links. One that can't be opened is left out. */
+async function withPictures(raw: unknown, open: PlaceStreet['picture']): Promise<unknown> {
+  const photos = (raw as { photos?: unknown } | null)?.photos;
+  if (!Array.isArray(photos)) return raw;
+  const opened = await Promise.all((photos as { url?: unknown }[]).map(async (p) => { const url = typeof p?.url === 'string' ? await open(p.url).catch(() => null) : null; return url ? { ...p, url } : null; }));
+  return { ...(raw as object), photos: opened.filter((p) => p) };
+}
+
+// ---------- the map, once ----------
+
+/** Raise it when lib/street-osm.ts reads the map differently: kept streets are then made anew. */
+const RULES = 1;
+const KEEP_MS = 90 * 24 * 3600_000, AGAIN_MS = 10 * 60_000;
+let failedAt = -Infinity;
+
+async function fromMap(osmId: string, site: StreetWish['site'], home: { outline: P2[]; holes: P2[][]; top: number; osmId: string }, { fetch, signal, now = Date.now }: Ways): Promise<unknown> {
+  const key = [RULES, osmId, site.lat.toFixed(5), site.lon.toFixed(5), home.top.toFixed(1)].join('|'), kept = await keptStreet(key);
+  if (kept && now() - kept.at < KEEP_MS) return kept.street;
+  // The map is a free service for everybody: after a "no" it is left alone for a while.
+  if (now() - failedAt < AGAIN_MS) return kept?.street ?? null;
+  try {
+    const { askMap, streetFromMap } = await import('./street-osm'), street = streetFromMap(await askMap(site, { fetch, signal }), site, home);
+    await keepStreet(key, { at: now(), street });
+    return street;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    failedAt = now();
+    return kept?.street ?? null;
+  }
+}
+
+/** Forgotten when somebody else signs in (lib/account.ts). */
+export const STREET_DB = 'lumen-street';
+const STORE = 'street';
+type Kept = { at: number; street: unknown };
+/** One go at this device's copy. Null when there is none, or the browser keeps nothing. */
+function device<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T | null> {
+  return new Promise((done) => {
+    const nothing = () => done(null);
+    setTimeout(nothing, 2000);
+    try {
+      const open = indexedDB.open(STREET_DB, 1);
+      open.onupgradeneeded = () => { open.result.createObjectStore(STORE); };
+      open.onerror = open.onblocked = nothing;
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const t = db.transaction(STORE, mode), req = run(t.objectStore(STORE));
+          t.oncomplete = () => done((req.result as T | undefined) ?? null);
+          t.onabort = t.onerror = nothing;
+        } catch { nothing(); }
+        db.close();
+      };
+    } catch { nothing(); }
+  });
+}
+const keptStreet = (key: string) => device<Kept>('readonly', (s) => s.get(key));
+/** One home, one street: the one before goes. */
+const keepStreet = (key: string, v: Kept) => device('readwrite', (s) => { s.clear(); return s.put(v, key); });
+
+export function resetStreetForTests(): void { failedAt = -Infinity; }

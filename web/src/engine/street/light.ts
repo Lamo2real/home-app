@@ -59,29 +59,40 @@ export class StreetLight {
   private readonly shade: Float32Array; private readonly half: Uint16Array;
   private baked: { x: number; y: number; z: number } | null = null;
 
-  constructor(spec: StreetSpec, readonly quality: Quality, houseBase: (i: number) => number) {
+  constructor(readonly quality: Quality) {
     this.sunArea = areaOf(HALF[quality], SUN_CELLS[quality]);
     this.stillArea = areaOf(HALF[quality], STILL_CELLS[quality]);
-    const S = this.sunArea, ground = groundMap(spec, S), n = S.cells;
-    this.high = heightMap(spec, S, ground, houseBase);
-    this.withCars = this.high.slice();
-    for (const c of spec.cars) {
-      const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];
-      const tall = c.kind === 'van' ? 1.9 : c.kind === 'suv' ? 1.45 : 1.2;
-      fillRing(S, [[box(2.1, 0.85), box(-2.1, 0.85), box(-2.1, -0.85), box(2.1, -0.85)]], (i) => { this.withCars[i] = Math.max(this.withCars[i]!, ground[i]! + tall); });
-    }
+    const S = this.sunArea, n = S.cells;
+    this.high = new Float32Array(n * n);
+    this.withCars = new Float32Array(n * n);
     this.shade = new Float32Array(n * n);
     this.half = new Uint16Array(n * n * 2);
     const sun = new THREE.DataTexture(this.half, n, n, THREE.RGFormat, THREE.HalfFloatType);
     sun.minFilter = sun.magFilter = THREE.LinearFilter;
     this.uniforms.stSunMap.value = sun;
-    this.uniforms.stStill.value = this.still(spec, houseBase);
     this.uniforms.stMap.value.set(S.x0, S.y0, 1 / S.size, 0.3);
   }
 
+  /** Works the maps out, a piece at a time: whoever runs it may let the page draw in between. */
+  *bake(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, void> {
+    const S = this.sunArea, ground = groundMap(spec, S);
+    this.high.set(heightMap(spec, S, ground, houseBase));
+    this.withCars.set(this.high);
+    for (const c of spec.cars) {
+      const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];
+      const tall = c.kind === 'van' ? 1.9 : c.kind === 'suv' ? 1.45 : 1.2;
+      fillRing(S, [[box(2.1, 0.85), box(-2.1, 0.85), box(-2.1, -0.85), box(2.1, -0.85)]], (i) => { this.withCars[i] = Math.max(this.withCars[i]!, ground[i]! + tall); });
+    }
+    yield;
+    this.uniforms.stStill.value = yield* this.still(spec, houseBase);
+  }
+
   /** What never changes with the sky: how open each place is, and the lamps' light. */
-  private still(spec: StreetSpec, houseBase: (i: number) => number): THREE.DataTexture {
-    const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = openMap(h, a, ground), lamp = lampMap(spec, a, h, ground), data = new Uint8Array(n * n * 4);
+  private *still(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, THREE.DataTexture> {
+    const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j += 100) { openMap(h, a, ground, open, j, Math.min(n, j + 100)); yield; }
+    const lamp = lampMap(spec, a, h, ground);
+    yield;
     for (let i = 0; i < n * n; i++) {
       // The rim says "open, no lamps": beyond the map everything reads it.
       const x = i % n, y = (i - x) / n, rim = x === 0 || y === 0 || x === n - 1 || y === n - 1;

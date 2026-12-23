@@ -1,0 +1,162 @@
+/**
+ * The street in the home's own scene (docs/STREET.md "In the app"). The engine tells it which street there is, where
+ * the home stands in it, the sky and whether it would be seen; it does the rest: nothing is loaded or built before the
+ * first time it would show, then it is made a piece at a time and put in once its shaders are ready. When something
+ * fails there is simply no street, and the building stands on its own ground as before.
+ */
+import * as THREE from 'three';
+import type { GroundPhoto } from '../../lib/aerial';
+import type { P2 } from '../../lib/building';
+import { readItem } from '../../lib/storage';
+import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
+import type { ResolvedSky } from '../sun';
+import type { Quality, Street, StreetSky } from './index';
+
+export type StreetWeather = { ground: GroundWeather; season: Season };
+/** Where the street's own zero lies in the scene, and which way its north looks. */
+export type StreetSpot = { origin: P2; northDeg: number; ground: number };
+type Needs = {
+  quality: Quality; renderer: Partial<Pick<THREE.WebGLRenderer, 'getContext' | 'capabilities'>>;
+  /** Asks for a picture. */
+  wake: () => void;
+  /** Builds the shaders of something before it is drawn. */
+  compile: (o: THREE.Object3D) => Promise<unknown>;
+  /** The street has come or gone. */
+  changed: () => void;
+};
+
+/** This device: 'on' draws the street even without a graphics card (its own browser test), 'off' never. */
+export const STREET_KEY = 'lumen.street';
+/** Drawn by the processor alone a street takes about a second a picture: then there is none. */
+export const drawnBySoftware = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+const gpuName = (r: Needs['renderer']): string => {
+  const g = r.getContext?.() as WebGL2RenderingContext | null | undefined, info = g?.getExtension?.('WEBGL_debug_renderer_info');
+  return String((g && g.getParameter?.(info ? info.UNMASKED_RENDERER_WEBGL : g.RENDERER)) ?? '');
+};
+/** Phones get the small set, however fast they are. */
+const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px), (max-height: 499px)').matches;
+
+const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
+
+export class StreetHost {
+  readonly root = new THREE.Group();
+  private spec: StreetSpec | null = null;
+  private street: Street | null = null;
+  private spot: StreetSpot | null = null;
+  private sky: StreetSky | null = null;
+  private weather: StreetWeather | null = null;
+  private photos: readonly GroundPhoto[] = [];
+  /** Goes up with every other street: what is still being made for the one before is thrown away. */
+  private turn = 0;
+  private making = false;
+  /** This one could not be made: it is not tried again on every picture. */
+  private failed = false;
+  private readonly quality: Quality;
+  private readonly anisotropy: number;
+  private readonly never: boolean;
+
+  constructor(private readonly o: Needs) {
+    this.root.name = 'street-host';
+    this.root.visible = false;
+    this.quality = o.quality === 'low' || isPhone() ? 'low' : 'high';
+    this.anisotropy = Math.min(this.quality === 'high' ? 8 : 2, o.renderer.capabilities?.getMaxAnisotropy?.() ?? 1);
+    const wish = readItem(STREET_KEY);
+    this.never = wish === 'off' || (wish !== 'on' && drawnBySoftware(gpuName(o.renderer)));
+  }
+
+  /** The street stands in the scene. */
+  get on(): boolean { return !!this.street; }
+  get reach(): number { return this.street?.reach ?? 0; }
+  /** Tests: triangles of the last picture, and what the street stands on. */
+  get stats(): { on: boolean; shown: boolean; making: boolean; triangles: number; weather: StreetWeather | null } {
+    return { on: this.on, shown: this.on && this.root.visible, making: this.making, triangles: this.street?.triangles() ?? 0, weather: this.weather };
+  }
+
+  set(spec: StreetSpec | null): void {
+    if (spec === this.spec) return;
+    this.spec = spec;
+    this.turn++;
+    this.making = this.failed = false;
+    const had = this.on;
+    this.street?.dispose();
+    this.street = null;
+    if (had) this.o.changed();
+    this.start();
+  }
+
+  /** Null: the home has no building, so it stands in no street. */
+  place(spot: StreetSpot | null): void {
+    this.spot = spot;
+    this.put();
+    this.start();
+  }
+
+  setSky(s: ResolvedSky): void {
+    this.sky = { direction: s.direction, sunColor: s.sunColor, sunIntensity: s.castShadow ? s.sunIntensity : 0, hemiSky: s.hemiSky, hemiGround: s.hemiGround, hemiIntensity: s.hemiIntensity, lampGain: s.lampGain, exposure: s.exposure };
+    this.light();
+  }
+
+  setWeather(w: StreetWeather): void {
+    if (this.weather?.ground === w.ground && this.weather.season === w.season) return;
+    this.weather = w;
+    this.light();
+    if (this.root.visible) this.o.wake();
+  }
+
+  /** The photo from above, in layers: only for a street that brings none itself. A drawn ground is no photo. */
+  setPhotos(photos: readonly GroundPhoto[]): void {
+    this.photos = photos.filter((p) => p.roof !== false);
+    if (this.spec && !this.spec.photos.length) this.street?.setPhotos(this.photos);
+  }
+
+  /** Whether it would be seen now. The first time it would, it is made. */
+  show(on: boolean): void {
+    this.root.visible = on && !!this.spot;
+    this.start();
+  }
+
+  dispose(): void { this.turn++; this.spec = null; this.street?.dispose(); this.street = null; }
+
+  private put(): void {
+    const g = this.street?.group, s = this.spot;
+    if (!g || !s) return;
+    g.position.set(s.origin[0], s.ground, s.origin[1]);
+    g.rotation.y = (-s.northDeg * Math.PI) / 180;
+    this.light();
+  }
+
+  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, ...this.weather }); }
+
+  private start(): void {
+    if (this.never || this.failed || this.street || this.making || !this.spec || !this.spot || !this.sky || !this.root.visible) return;
+    this.making = true;
+    void this.make(this.spec, this.turn);
+  }
+
+  private async make(spec: StreetSpec, turn: number): Promise<void> {
+    const current = () => turn === this.turn;
+    let made: Street | null = null;
+    try {
+      await rest();
+      const { createStreetSlowly } = await import('./index');
+      if (!current()) return;
+      made = await createStreetSlowly({ spec, sky: { ...this.sky!, ...this.weather }, quality: this.quality, anisotropy: this.anisotropy, wake: () => { if (current() && this.root.visible) this.o.wake(); } }, async () => { await rest(); return current(); });
+      if (!made || !current()) { made?.dispose(); return; }
+      await this.o.compile(made.group);
+      if (!current()) { made.dispose(); return; }
+      this.street = made;
+      this.root.add(made.group);
+      this.put();
+      if (!spec.photos.length && this.photos.length) made.setPhotos(this.photos);
+      this.o.changed();
+      await made.load();
+    } catch (e) {
+      console.warn('Lumen: the street around the home could not be made', e);
+      if (this.street === made) return;
+      made?.dispose();
+      if (current()) this.failed = true;
+    } finally {
+      if (current()) this.making = false;
+    }
+  }
+}

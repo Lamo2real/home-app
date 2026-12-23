@@ -283,3 +283,42 @@ export type GroundWeather = 'dry' | 'wet' | 'snow';
 /** What lies on the ground in this weather. */
 export const groundWeather = (condition: string | null | undefined): GroundWeather =>
   condition === 'snow' ? 'snow' : condition === 'rain' || condition === 'thunder' ? 'wet' : 'dry';
+
+// ---------- where it stands ----------
+
+const along = (r: readonly P2[], by: P2): P2[] => r.map((p) => [p[0] + by[0], p[1] + by[1]]);
+/** The same street with its zero moved: for one that was measured from another point than the home's pin. */
+export function moveStreet(s: StreetSpec, by: P2): StreetSpec {
+  const at = <T extends { at: P2 }>(o: T): T => ({ ...o, at: [o.at[0] + by[0], o.at[1] + by[1]] });
+  return {
+    ...s,
+    ground: s.ground.map((g) => ({ ...g, x: g.x + by[0], y: g.y + by[1] })),
+    streets: s.streets.map((o) => ({ ...o, line: along(o.line, by) })),
+    areas: s.areas.map((o) => ({ ...o, ring: along(o.ring, by) })),
+    crossings: s.crossings.map(at),
+    home: s.home && { ...s.home, outline: along(s.home.outline, by), holes: s.home.holes.map((h) => along(h, by)) },
+    houses: s.houses.map((o) => ({ ...o, outline: along(o.outline, by), holes: o.holes.map((h) => along(h, by)), roof: { ...o.roof, ridge: o.roof.ridge && (along(o.roof.ridge, by) as [P2, P2]) } })),
+    far: s.far.map((o) => ({ ...o, ring: along(o.ring, by) })),
+    trees: s.trees.map(at), lamps: s.lamps.map(at), cars: s.cars.map(at), things: s.things.map(at),
+    photos: s.photos.map((p) => ({ ...p, west: p.west + by[0], east: p.east + by[0], south: p.south + by[1], north: p.north + by[1] })),
+  };
+}
+
+function centroid(r: readonly P2[]): P2 {
+  const o = r[0]!;
+  let a = 0, x = 0, y = 0;
+  for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!, w = (p[0] - o[0]) * (q[1] - o[1]) - (q[0] - o[0]) * (p[1] - o[1]); a += w; x += w * (p[0] + q[0] - 2 * o[0]); y += w * (p[1] + q[1] - 2 * o[1]); }
+  return a ? [o[0] + x / (3 * a), o[1] + y / (3 * a)] : [o[0], o[1]];
+}
+/** Another building was chosen when the two are this different in size, or this many metres apart. */
+const LIKE = 0.3, APART_M = 60;
+/**
+ * How far a street has to move so that its home stands on `outline` (metres east and north of the pin); null when it
+ * was made for another building. A street that does not say where its home is stays where it is.
+ */
+export function fitStreet(s: StreetSpec, outline: readonly P2[]): P2 | null {
+  if (!s.home || outline.length < 3) return [0, 0];
+  const mine = Math.abs(area2(s.home.outline)), theirs = Math.abs(area2(outline)), a = centroid(s.home.outline), b = centroid(outline), by: P2 = [b[0] - a[0], b[1] - a[1]];
+  if (Math.abs(mine - theirs) > LIKE * Math.max(mine, theirs) || Math.hypot(by[0], by[1]) > APART_M) return null;
+  return Math.hypot(by[0], by[1]) < 0.05 ? [0, 0] : by;
+}

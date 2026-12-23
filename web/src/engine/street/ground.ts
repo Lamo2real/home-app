@@ -5,6 +5,7 @@
  * high up it wears the photo from above, when there is one.
  */
 import * as THREE from 'three';
+import type { GroundPhoto } from '../../lib/aerial';
 import { groundAt, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
@@ -26,12 +27,14 @@ const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
   return g;
 };
 
-export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; dispose: () => void; roads: { map: Float32Array; area: Area } };
+export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
 
 const FINE: Record<Quality, [half: number, cells: number, grid: number]> = { high: [190, 760, 2.5], low: [150, 400, 5] };
 
-export function buildGround(spec: StreetSpec, light: StreetLight, quality: Quality): Ground {
+/** Built a piece at a time: whoever runs it may let the page draw in between. */
+export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Quality): Generator<void, Ground> {
   const group = new THREE.Group(), [half, cells, grid] = FINE[quality], fine = areaOf(half, cells), road = roadMap(spec, fine);
+  yield;
   const y = (e: number, n: number) => groundAt(spec.ground, e, n);
   const slope = (e: number, n: number): [number, number, number] => { const s = 2, dx = (y(e + s, n) - y(e - s, n)) / (2 * s), dn = (y(e, n + s) - y(e, n - s)) / (2 * s), l = Math.hypot(dx, dn, 1); return [-dx / l, 1 / l, dn / l]; };
   const covered = new Uint8Array(cells * cells);
@@ -61,6 +64,8 @@ export function buildGround(spec: StreetSpec, light: StreetLight, quality: Quali
     }
   }
 
+  yield;
+
   // ---- what lies where: setts, gravel, grass, asphalt; nothing of these: slabs
   const kinds = new Uint8Array(cells * cells * 4), put = (i: number, k: AreaKind) => { const o = i * 4; kinds[o] = k === 'setts' || k === 'rock' ? 255 : 0; kinds[o + 1] = k === 'gravel' || k === 'bed' ? 255 : 0; kinds[o + 2] = k === 'grass' ? 255 : 0; kinds[o + 3] = k === 'asphalt' || k === 'water' ? 255 : 0; };
   {
@@ -84,6 +89,8 @@ export function buildGround(spec: StreetSpec, light: StreetLight, quality: Quali
   }
   const kindTex = new THREE.DataTexture(kinds, cells, cells, THREE.RGBAFormat), roadTex = new THREE.DataTexture(halfOf(road), cells, cells, THREE.RedFormat, THREE.HalfFloatType);
   for (const t of [kindTex, roadTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
+
+  yield;
 
   // ---- the material of both levels
   const own = {
@@ -217,6 +224,8 @@ vec3 stBump; float stSoak; float stGrain;`,
   kerbMesh.name = 'street-kerb';
   group.add(kerbMesh);
 
+  yield;
+
   // ---- paint, covers and drains
   const marks: Mesh = { p: [], n: [], a: [], i: [] };
   const quad = (c: P2, ux: number, uy: number, l: number, w: number, kind: number) => {
@@ -288,26 +297,30 @@ vec3 stBump; float stSoak; float stGrain;`,
   group.add(outerMesh);
 
   let gone = false;
+  const take = (u: { value: THREE.Texture | null }, t: THREE.Texture | null) => { if (gone) { t?.dispose(); return; } u.value?.dispose(); u.value = t; };
+  /** The sharpest photo lies in the middle, a wide one round it. */
+  const lay = (i: 0 | 1, image: TexImageSource | null, p: Pick<GroundPhoto, 'west' | 'east' | 'south' | 'north'> & { turn?: number }, anisotropy: number) => {
+    const u = i ? own.stWide : own.stPhoto, at = i ? own.stWideAt.value : own.stPhotoAt.value, w = ((p.turn ?? 0) * Math.PI) / 180;
+    if (!image) { take(u, null); at.set(0, 0, 0, 0); return; }
+    const t = new THREE.Texture(image as HTMLImageElement);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.needsUpdate = true;
+    take(u, t);
+    (i ? own.stWideTurn : own.stPhotoTurn).value.set(Math.cos(w), Math.sin(w));
+    at.set((p.west + p.east) / 2, (p.south + p.north) / 2, 1 / (p.east - p.west), 1 / (p.north - p.south));
+  };
   return {
     group, roads: { map: road, area: fine },
     triangles: (near.i.length + kerb.i.length + marks.i.length + wide.i.length) / 3,
+    setPhotos(photos, anisotropy) {
+      const sharp = [...photos].sort((a, b) => (a.east - a.west) / a.image.width - (b.east - b.west) / b.image.width);
+      for (const i of [0, 1] as const) lay(i, sharp[i]?.image ?? null, sharp[i] ?? { west: 0, east: 1, south: 0, north: 1 }, anisotropy);
+    },
     async load(anisotropy) {
       const low = quality === 'low', dir = GROUND_FILES + setOf(low), size = low ? 512 : 1024;
-      const take = (u: { value: THREE.Texture | null }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } u.value?.dispose(); u.value = t; };
-      const shot = async (i: number, u: { value: THREE.Texture | null }, where: THREE.Vector4, turn: THREE.Vector2) => {
-        const p = spec.photos[i];
-        if (!p) return;
-        const t = new THREE.Texture(await picture(p.url));
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.needsUpdate = true;
-        take(u, t);
-        const w = (p.turn * Math.PI) / 180;
-        turn.set(Math.cos(w), Math.sin(w));
-        where.set((p.west + p.east) / 2, (p.south + p.north) / 2, 1 / (p.east - p.west), 1 / (p.north - p.south));
-      };
       await Promise.allSettled([
         layers(LAYERS.map((k) => `${dir}${k}-c.webp`), size, true, anisotropy).then((t) => take(own.stTiles, t)),
         layers(LAYERS.map((k) => `${dir}${k}-n.webp`), size, false, anisotropy).then((t) => take(own.stBumps, t)),
-        shot(0, own.stPhoto, own.stPhotoAt.value, own.stPhotoTurn.value), shot(1, own.stWide, own.stWideAt.value, own.stWideTurn.value),
+        ...([0, 1] as const).map(async (i) => { const p = spec.photos[i]; if (p) lay(i, await picture(p.url), p, anisotropy); }),
       ]);
     },
     dispose() {

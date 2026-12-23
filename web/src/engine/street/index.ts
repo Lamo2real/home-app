@@ -1,9 +1,10 @@
 /**
  * The street around the home in 3D (docs/STREET.md): `createStreet` turns checked data (lib/street-spec.ts) into one
  * group to put in the scene. Its own axes are x east, y up and z south, with 0 at the ground by the building's foot;
- * whoever adds it turns and lowers it to the home (engine/index.ts `setStreet`).
+ * whoever adds it turns and lowers it to the home (in-home.ts). Place the group first, then give it a sky.
  */
 import * as THREE from 'three';
+import type { GroundPhoto } from '../../lib/aerial';
 import type { StreetSpec } from '../../lib/street-spec';
 import { buildCrowd } from './crowd';
 import { buildFar } from './far';
@@ -19,11 +20,14 @@ export const STREET_LIMIT: Record<Quality, number> = { high: 600_000, low: 200_0
 /** How much of it the town far away may take at most. */
 const FAR_SHARE: Record<Quality, number> = { high: 130_000, low: 30_000 };
 
+export type StreetOptions = { spec: StreetSpec; sky: StreetSky; quality: Quality; /** Called when a late picture or model has come. */ wake?: () => void; anisotropy?: number };
 export type Street = {
   group: THREE.Group;
   setSky: (sky: StreetSky) => void;
   setQuality: (quality: Quality) => void;
-  /** Loads the pictures and models. The street is whole before, only plainer. `wake` is called when one has come. */
+  /** Photos of the ground from above that are loaded already (lib/aerial.ts); none: the plain ground again. */
+  setPhotos: (photos: readonly GroundPhoto[]) => void;
+  /** Loads the pictures and models. The street is whole before, only plainer. */
   load: () => Promise<void>;
   /** A plain sky behind the street, for a scene that has none of its own. */
   dome: THREE.Mesh;
@@ -34,34 +38,70 @@ export type Street = {
   dispose: () => void;
 };
 
-export function createStreet({ spec, sky, quality, wake = () => {}, anisotropy = 8 }: { spec: StreetSpec; sky: StreetSky; quality: Quality; wake?: () => void; anisotropy?: number }): Street {
+export function createStreet(o: StreetOptions): Street {
+  const work = streetInPieces(o);
+  for (;;) { const step = work.next(); if (step.done) return step.value; }
+}
+
+/** The same with a rest between two pieces, so the page never stands still. Null when `rest` says to stop. */
+export async function createStreetSlowly(o: StreetOptions, rest: () => Promise<boolean>): Promise<Street | null> {
+  const work = streetInPieces(o);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    if (!(await rest())) return null;
+  }
+}
+
+function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }: StreetOptions): Generator<void, Street> {
   const group = new THREE.Group();
   group.name = 'street';
   const dome = skyDome();
-  let q = quality, now = sky, built = build(q), loading = false;
+  let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false;
 
-  function build(quality: Quality) {
-    const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(spec, quality, (i) => bases[i]!), ground = buildGround(spec, light, quality), houses = buildHouses(spec, light, quality);
+  function* build(quality: Quality) {
+    const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(quality);
+    yield* light.bake(spec, (i) => bases[i]!);
+    const ground = yield* buildGround(spec, light, quality);
+    yield;
+    const houses = buildHouses(spec, light, quality);
+    yield;
     const limit = STREET_LIMIT[quality], fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
-    // Drawn after the home's own rooms, so what walls hide costs nothing.
-    for (const p of parts) p.traverse((o) => { o.renderOrder += 4; o.castShadow = o.receiveShadow = false; o.raycast = () => {}; });
-    group.add(...parts);
+    // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
+    // window glass, which they lie behind.
+    for (const p of parts) p.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      o.renderOrder += m?.transparent ? -20 : 4; o.castShadow = o.receiveShadow = false; o.raycast = () => {};
+    });
     dome.material.uniforms.stHaze = light.uniforms.stHaze; dome.material.uniforms.stZenith = light.uniforms.stZenith; dome.material.uniforms.stNight = light.uniforms.stNight;
     return {
-      light, fixed: fixed + far.triangles, crowd, houses,
-      async load() { await Promise.allSettled([ground.load(anisotropy).then(wake), houses.load(anisotropy).then(wake), crowd.load(anisotropy).then(wake)]); wake(); },
+      light, fixed: fixed + far.triangles, crowd, houses, ground, parts,
+      async load() { await Promise.allSettled([ground.load(anisotropy).then(wake), houses.load(anisotropy).then(wake), crowd.load(anisotropy).then(wake)]); },
       dispose() { for (const p of parts) p.removeFromParent(); crowd.dispose(); ground.dispose(); houses.dispose(); far.dispose(); light.dispose(); },
     };
   }
+  let built = yield* build(q);
+  yield;
+  group.add(dome, ...built.parts);
   const turn = new THREE.Quaternion();
   const light = () => { group.updateWorldMatrix(true, false); group.getWorldQuaternion(turn).invert(); built.light.setSky(now, turn); if (now.season) built.crowd.setSeason(now.season); built.crowd.changed(); };
-  group.add(dome);
   light();
   return {
     group, dome, reach: 1700,
     setSky(s) { now = { ...now, ...s }; light(); },
-    setQuality(next) { if (next === q) return; q = next; built.dispose(); built = build(q); light(); if (loading) void built.load(); },
+    setQuality(next) {
+      if (next === q) return;
+      q = next;
+      built.dispose();
+      const work = build(q);
+      for (;;) { const step = work.next(); if (step.done) { built = step.value; break; } }
+      group.add(...built.parts);
+      light();
+      if (photos.length) built.ground.setPhotos(photos, anisotropy);
+      if (loading) void built.load();
+    },
+    setPhotos(list) { photos = list; built.ground.setPhotos(list, anisotropy); },
     async load() { loading = true; await built.load(); },
     triangles: () => built.fixed + built.crowd.stats(),
     dispose() { built.dispose(); dome.geometry.dispose(); dome.material.dispose(); group.removeFromParent(); },

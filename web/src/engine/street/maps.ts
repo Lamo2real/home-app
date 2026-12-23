@@ -81,12 +81,12 @@ export function shadeMap(h: Float32Array, a: Area, to: P2, rise: number, out: Fl
   return out;
 }
 
-/** How much of the sky each cell sees, 0..1: looks out in twelve directions for the highest edge. */
-export function openMap(h: Float32Array, a: Area, ground: Float32Array): Float32Array {
-  const n = a.cells, out = new Float32Array(n * n), far = [1.6, 3, 5, 8, 12, 18, 27, 40, 60].map((m) => m / a.cell), dirs = 12;
+/** How much of the sky each cell of the rows `from` up to `to` sees, 0..1: looks out in twelve directions for the highest edge. */
+export function openMap(h: Float32Array, a: Area, ground: Float32Array, out: Float32Array, from = 0, to = a.cells): Float32Array {
+  const n = a.cells, far = [1.6, 3, 5, 8, 12, 18, 27, 40, 60].map((m) => m / a.cell), dirs = 12;
   const dx: number[] = [], dy: number[] = [];
   for (let d = 0; d < dirs; d++) { const w = ((d + 0.5) / dirs) * Math.PI * 2; dx.push(Math.cos(w)); dy.push(Math.sin(w)); }
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  for (let j = from; j < to; j++) for (let i = 0; i < n; i++) {
     const k = j * n + i, y = ground[k]! + 0.2;
     // Under a house nobody looks; its walls read the open cells next to it.
     let sum = 0;
