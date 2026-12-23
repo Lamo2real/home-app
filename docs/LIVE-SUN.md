@@ -160,7 +160,7 @@ block when there is no street.
 
 Going in, the building stays whole until the camera is near; then all from the home's floor up lifts off as one piece and
 fades (docs/BUILDING.md "The fly-in"), and going out it is put back. It takes 2.4 s, the camera moves at once and holds an
-even speed, and the rooms are open before it arrives (`cut.ts`). The cut walls are soft dark, at night too, never black. Street,
+even speed, and the rooms are open before it arrives (`cut.ts`). The house's cut walls are soft dark, at night too. Street,
 sky and exposure go over from one to the other on the way. Reduce Motion: a cut to the end, one picture.
 
 ## A still view gets better
