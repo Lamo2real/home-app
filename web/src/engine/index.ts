@@ -460,6 +460,7 @@ export async function createHouse(
       if (k >= 1) tweens.delete(id); else more = true;
     }
 
+    fitNear();
     fitFar();
     renderer.render(scene, camera);
     frames++;
@@ -776,6 +777,14 @@ export async function createHouse(
     }
   }
 
+  /** Walking, the picture starts nearer to the camera, so it can stand close to a wall; also on the way out, until the glide has left that wall. */
+  function fitNear() {
+    const near = walkState || (poseTween && camera.near < NEAR) ? THIRD.near : NEAR;
+    if (near === camera.near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
   function buildingCamera() {
     const b = building!;
@@ -1029,12 +1038,6 @@ export async function createHouse(
     camera.updateProjectionMatrix();
   }
 
-  /** How far in front of the camera the picture starts, m: nearer while walking, so it can stand close to a wall. */
-  function setNear(m: number) {
-    camera.near = m;
-    camera.updateProjectionMatrix();
-  }
-
   function finishGlide() {
     const g = poseTween;
     if (!g) return;
@@ -1086,7 +1089,6 @@ export async function createHouse(
     const back = walkState?.back ?? roomId;
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, hover: null };
     controls.enabled = false;
-    setNear(THIRD.near);
     fullWalls();
     updateGrid();
     windowViews.setShown(true);
@@ -1108,7 +1110,6 @@ export async function createHouse(
     if (!ws) return;
     walkState = null;
     walkRig.leave();
-    setNear(NEAR);
     updateGrid();
     lockPress = null;
     freeMouse();

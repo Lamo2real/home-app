@@ -426,7 +426,7 @@ describe('Reduce Motion', () => {
 });
 
 describe('in and out', () => {
-  it('walking, the picture starts nearer to the camera (it stands close to walls); before and after as on Home', async () => {
+  it('walking, the picture starts nearer to the camera (it stands close to walls), and until the glide out has left the wall; else as on Home', async () => {
     const { h } = await house();
     /** How far in front of the camera the picture starts, as the graphics chip gets it. */
     const starts = () => { const e = camera().projectionMatrix.elements; return e[14]! / (e[10]! - 1); };
@@ -438,7 +438,18 @@ describe('in and out', () => {
     settle();
     expect(starts()).toBeCloseTo(THIRD.near, 4);
     h.leaveWalk();
+    frame();
+    expect(starts()).toBeCloseTo(THIRD.near, 4);
     settle();
+    expect(starts()).toBe(home);
+    // A room shown on Home cuts the glide short.
+    h.walk('living');
+    settle();
+    h.leaveWalk();
+    frame();
+    h.tour.start({ top: 120, right: 440, bottom: 120, left: 440 }, { fill: false, endAt: 'home' });
+    frame();
+    frame();
     expect(starts()).toBe(home);
   });
 
