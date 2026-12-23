@@ -51,10 +51,10 @@ async function house(startView: 'home' | 'building', layout = demoHomeLayout()):
 }
 /** The street in place, with everything it loads. */
 const stands = async (h: House) => { await vi.waitFor(() => { settle(); expect(h.street.on && !h.street.making).toBe(true); }, { timeout: 8000 }); settle(); };
-const look = () => { const s = scenes.at(-1)!, seen = (n: string) => { const o = s.getObjectByName(n); return !!o && o.visible && o.layers.mask !== 0; }; return { street: !!s.getObjectByName('street') && seen('street-host'), plate: seen('ground') }; };
+const look = () => { const s = scenes.at(-1)!, seen = (n: string) => { const o = s.getObjectByName(n); return !!o && o.visible && o.layers.mask !== 0; }; return { street: !!s.getObjectByName('street') && seen('street-host'), plate: seen('far-ground') }; };
 
 describe('the street in the engine', () => {
-  it('stands round the building, on its ground, in place of the building’s own plate, and nothing moves on', async () => {
+  it('stands round the building, on its ground, in place of the plain ground, and nothing moves on', async () => {
     const h = await house('building');
     expect(look()).toEqual({ street: false, plate: true });
     h.setStreet(spec); await stands(h);
@@ -66,9 +66,8 @@ describe('the street in the engine', () => {
     h.dispose();
   }, 20_000);
 
-  it('is not made while you only look into the home, and is there when you walk', async () => {
-    const h = await house('home'); h.setStreet(spec); settle(); await new Promise((r) => setTimeout(r, 80)); settle();
-    expect(h.street).toMatchObject({ on: false, making: false });
+  it('stands round the open home too, and is there when you walk', async () => {
+    const h = await house('home'); h.setStreet(spec); await stands(h); expect(look()).toEqual({ street: true, plate: false });
     const room = demoHomeLayout().rooms.find((r) => r.archetype === 'living_room')!.id;
     expect(h.walk(room)).toBe(true); await stands(h); expect(look().street).toBe(true);
     h.dispose();

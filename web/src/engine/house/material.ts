@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
+import { CELLS } from '../light/plan-map';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
@@ -66,6 +67,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsTop: { value: 0 },
     /** 1 while you look out of the home: the piece of wall right before its rooms, with its windows, is left out. */
     hsOut: { value: 0 },
+    /** The cut lies open over the home's rooms: 0 shut .. 1 open (engine/light/surfaces.ts). */
+    hsOpen: { value: 0 },
     /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */
     hsBehind: { value: new Uint32Array(8) },
     /** How much of the house shows, 0..1. */
@@ -87,7 +90,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade;
+uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
@@ -134,6 +137,9 @@ void hsSun(out vec3 to, out vec3 e) {
   to = vec3(0.0, 1.0, 0.0); e = vec3(0.0);
   #if ( NUM_DIR_LIGHTS > 0 )
     to = inverseTransformDirection(directionalLights[0].direction, viewMatrix); e = directionalLights[0].color;
+    #ifdef LT_LIT
+      e *= 1.0 - ltMode.y; // in the still view this light stands in for a piece of the sky, one after another
+    #endif
   #endif
 }
 `;
@@ -386,12 +392,26 @@ const outside = (): string => THREE.ShaderChunk.lights_fragment_begin
   .replace('#if ( NUM_POINT_LIGHTS > 0 )', '#if 0 && ( NUM_POINT_LIGHTS > 0 )')
   .replace('#if ( NUM_SPOT_LIGHTS > 0 )', '#if 0 && ( NUM_SPOT_LIGHTS > 0 )');
 
+/** The house and its ground add the street lamps up themselves (hsStreet): the scene's own sum of them is left out. */
+const ownLamps = (): string => THREE.ShaderChunk.lights_fragment_maps.replace('ltStreetTint.w > 0.5', 'false');
+
 const counts = (src: string, u: HouseUniforms) => src.replace(/HS_MAT_COUNT/g, String(u.hsMatA.value.length)).replace(/HS_WIN_COUNT/g, String(u.hwA.value.length)).replace(/HS_LAYERS/g, String(u.hsReady.value.length));
 
 /** Said on every material here: it is outdoors, and it lights itself from the scene (engine/light reads this). */
 const OUTSIDE = { LT_OUTSIDE: '' };
 /** Opaque unless the last moment of the fly-in fades it (HouseModel.setOpacity): one shader either way. */
 const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
+
+/** Below the home's ceiling the cut, and all that is pressed onto it, is open over the home's rooms: you see into them (engine/light keeps their map). */
+const OPEN_CUT = `
+#ifdef LT_LIT
+if (hsOpen > 0.0 && (vHsMat > 254.5 || vHsY > hsCut - 0.1)) {
+  vec2 hsAt = (vHsP.xz - ltMapBox.xy) * ltMapBox.zw;
+  if (all(greaterThan(hsAt, vec2(0.0))) && all(lessThan(hsAt, vec2(1.0))) && texelFetch(ltPlanMap, ivec2(hsAt * ${CELLS}.0), 0).r < 0.99
+    && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hsOpen) discard;
+}
+#endif
+`;
 
 /** The walls, mouldings and roofs. */
 export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
@@ -407,11 +427,12 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5) { if (hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && abs(hsMat.z - 1.0) > 0.5) transformed.y -= 0.15 * hsLid;\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nhsSurface();\ndiffuseColor.rgb = hsColour;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hsRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hsMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
       .replace('#include <lights_fragment_begin>', outside())
+      .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
@@ -440,6 +461,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += hw.glow;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1.0 - hw.glass; material.specularF90 *= 1.0 - hw.glass;')
       .replace('#include <lights_fragment_begin>', outside())
+      .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= 0.8 * hw.open; reflectedLight.indirectSpecular *= 0.7;
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN) * 0.8;`)
@@ -488,6 +510,7 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
+      .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
   };
   m.customProgramCacheKey = () => m.name;

@@ -1,0 +1,488 @@
+/**
+ * The still view (docs/LIVE-SUN.md "A still view gets better"). When nothing moves the picture is drawn many times over, each time
+ * with the camera part of a pixel aside and every light standing somewhere else on itself: the sun within its disc, the sky
+ * as one direction after another with a real shadow, each lamp and each window as a small area. The average is what a camera
+ * would see: soft shadows, darker corners, light only where it can reach, clean edges. It fades in over the plain picture (with
+ * Reduce Motion it takes its place at once), and then it stops: no frames while nothing changes. Any change and the plain view
+ * is back on the very next frame.
+ *
+ * It never holds the page up: a few milliseconds of work a frame, and nothing more is sent before the graphics card is
+ * done with the last of it.
+ */
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { FixtureView } from '../build';
+import { SHADOW_LAYER } from '../build';
+import { compileAndWait, type Compiler } from '../compile-wait';
+import { smoothstep } from './ease';
+import type { Mood } from './moods';
+import type { RoomShape } from './rooms';
+import { lt, put } from './shared';
+import type { SkyView } from './sky';
+import type { Warmer } from './warm';
+
+/** What the picture is of: the building from outside, the open home from above, or a room you stand in. */
+export type Place = 'outside' | 'open' | 'inside';
+export type StillHost = {
+  renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; sky: SkyView;
+  mood(): Mood;
+  /** Toward the sun. */
+  toSun(): THREE.Vector3;
+  place(): Place;
+  /** What the sky's shadows are drawn for, and what the sun's are. */
+  boxes(): { sky: THREE.Box3; sun: THREE.Box3 };
+  fixtures(): Iterable<FixtureView>;
+  /** The windows of the rooms you see while standing in one. */
+  windows(): RoomShape['windows'];
+  /** The lid that keeps Live's sun out of the open home: the sky still comes in from above. */
+  lid(): THREE.Object3D | null;
+  /** What stands in the rooms with you: this alone keeps off the light that comes round from the walls. */
+  things(): (THREE.Object3D | null)[];
+  /** The walls' own shadow rests for the sun's light (light/caster.ts), and is back. */
+  restWalls(on: boolean): void;
+  /** No fading in: the finished picture takes the plain one's place at once. */
+  reducedMotion(): boolean;
+  warmer: Warmer;
+};
+
+/** Evenly spread points in the unit square (the R2 sequence), and on a line. */
+const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
+const r1 = (i: number) => (0.5 + (i + 1) * 0.6180339887498949) % 1;
+
+type Lamp = {
+  spot: boolean; pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number;
+  /** Half its size, metres, along x, y, z; or, for a window, along the wall and up. */
+  size: [number, number, number]; along?: THREE.Vector3;
+  aim?: THREE.Vector3; angle?: number; penumbra?: number;
+};
+
+/** The page's own work in one frame, ms at most. */
+const FRAME_MS = 7;
+/** The working pictures are given back this long after the still view is done (the finished one stays). */
+const REST_MS = 10_000;
+/** Bigger than this and the working pictures would take too much memory: no still view, pixels. */
+const MAX_PIXELS = 9_500_000;
+
+const HALF = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } as const;
+
+const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
+
+export class StillView {
+  /** Pictures drawn so far, and how many there will be. */
+  n = 0;
+  /** How often it has put a picture on the screen. */
+  shown = 0;
+  running = false;
+  done = false;
+  private ready = false;
+  /** Its shaders have been drawn with, one after another (warm.ts). */
+  private warmed = false;
+  /** Set after each batch: the graphics card has finished it once this says so. */
+  private fence: WebGLSync | null = null;
+  private sent = 0;
+  private turn = 0;
+  private sample: THREE.WebGLRenderTarget | null = null;
+  private sum: THREE.WebGLRenderTarget | null = null;
+  /** The plain picture as it stood on the screen: the average fades in over it. */
+  private plain: THREE.FramebufferTexture | null = null;
+  private readonly add: THREE.ShaderMaterial;
+  private readonly show: THREE.ShaderMaterial;
+  private readonly quad = new FullScreenQuad();
+  private readonly point = new THREE.PointLight('#fff', 0, 8, 2);
+  private readonly spot = new THREE.SpotLight('#fff', 0, 8, 1, 1, 2);
+  private restore: (() => void) | null = null;
+  private lamps: { point: Lamp[]; spot: Lamp[] } = { point: [], spot: [] };
+  private lid: THREE.Object3D | null = null;
+  /** Standing in a room: what throws the sun's shadow but not the room's own. */
+  private solid: THREE.Object3D[] = [];
+  private inside = false;
+  private perStep = 2;
+  private slow = 0;
+  private rest = 0;
+  private readonly size = new THREE.Vector2();
+  /** Where the picture is framed off the middle, as a share of the canvas (Home's room view beside its card). */
+  private off: [number, number] = [0, 0];
+
+  constructor(private readonly h: StillHost, public total: number, private readonly tooSlow: () => void) {
+    this.add = new THREE.ShaderMaterial({
+      uniforms: { t: { value: null }, n: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, vertexShader: FULL,
+      // One very bright picture never leaves a speck, and a bright lamp keeps its colour. The sum has 10 bits: after n pictures it rounds each new one to n / 1024
+      // of itself, always the same way on a plain wall, and rings would appear. A little noise of that size evens it out.
+      fragmentShader: `uniform sampler2D t; uniform float n; varying vec2 vUv; ${HASH}
+        void main() {
+          vec4 c = texture2D(t, vUv);
+          c.rgb *= min(1.0, 24.0 / max(1e-3, max(c.r, max(c.g, c.b))));
+          vec3 r = vec3(hash(gl_FragCoord.xy + n), hash(gl_FragCoord.yx + n * 1.7), hash(gl_FragCoord.xy * 1.3 + n * 2.3));
+          gl_FragColor = vec4(c.rgb * (1.0 + (r - 0.5) * n / 1024.0), min(c.a, 1.0));
+        }`,
+    });
+    this.show = new THREE.ShaderMaterial({
+      uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; varying vec2 vUv; ${HASH}
+        void main() {
+          vec4 light = texture2D(b, vUv) / n;
+          gl_FragColor = vec4(light.rgb, 1.0);
+          ltKeep = light.a;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          if (k < 1.0) gl_FragColor.rgb = mix(texture2D(a, vUv).rgb, gl_FragColor.rgb, k);
+          // Less than one step of noise: a smooth sky or wall never shows bands.
+          gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+        }`,
+    });
+    this.point.castShadow = this.spot.castShadow = true;
+    this.point.shadow.mapSize.setScalar(512);
+    this.spot.shadow.mapSize.setScalar(1024);
+    this.point.shadow.bias = -0.004; this.point.shadow.normalBias = 0.02; this.point.shadow.radius = 2;
+    this.spot.shadow.bias = -0.0008; this.spot.shadow.normalBias = 0.03; this.spot.shadow.radius = 5;
+    for (const l of [this.point, this.spot]) { l.visible = false; l.name = 'still-lamp'; l.shadow.camera.layers.enable(SHADOW_LAYER); l.shadow.camera.near = 0.05; }
+    h.scene.add(this.point, this.spot, this.spot.target);
+  }
+
+  private get gl(): WebGL2RenderingContext { return this.h.renderer.getContext() as WebGL2RenderingContext; }
+
+  /**
+   * The plain view has just been drawn and nothing moves: begin. `quiet`: only the sun crept on (Live), so the finished
+   * picture stays on the screen and the new one fades in over it, with no plain picture between.
+   */
+  begin(quiet = false) {
+    const from = quiet && this.done && this.sum ? this.n : 0;
+    this.stop();
+    const { renderer } = this.h;
+    renderer.getDrawingBufferSize(this.size);
+    const { x: w, y: h } = this.size;
+    if (!w || !h || w * h > MAX_PIXELS) return;
+    const fits = (t: { width?: number; height?: number; image?: { width: number; height: number } } | null) =>
+      !!t && (t.width ?? t.image?.width) === w && (t.height ?? t.image?.height) === h;
+    const kept = from > 0 && fits(this.sum);
+    if (!fits(this.sum)) this.free();
+    this.target();
+    this.sum ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: false });
+    if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
+    renderer.setRenderTarget(null);
+    if (kept) this.draw(from, 1);
+    // three thinks another texture already sits in slot 0 and would leave slot 1 active: the copy would hit the wrong one.
+    renderer.state.activeTexture(this.gl.TEXTURE0);
+    renderer.copyFramebufferToTexture(this.plain);
+    this.n = 0; this.done = false; this.running = true; this.slow = 0;
+    this.warm();
+  }
+
+  /** The finished picture once more, as it stands (the tab came back): nothing is worked out again. False without one. */
+  redraw(): boolean {
+    if (!this.done || !this.sum) return false;
+    this.h.renderer.getDrawingBufferSize(this.size);
+    if (this.sum.width !== this.size.x || this.sum.height !== this.size.y) return false;
+    this.draw(this.n, 1);
+    return true;
+  }
+
+  /** Something changed: the picture that was being made, or was finished, no longer holds. */
+  drop() {
+    this.stop();
+    this.done = false;
+    this.n = 0;
+  }
+
+  /** Back to the plain view's own lights. Safe to call at any time. */
+  stop() {
+    this.turn++;
+    if (this.rest) { clearTimeout(this.rest); this.rest = 0; }
+    if (this.fence) { this.gl.deleteSync(this.fence); this.fence = null; }
+    this.restore?.();
+    this.restore = null;
+    this.running = false;
+  }
+
+  /** The graphics card lost everything: nothing here is left to give back. */
+  lost() {
+    this.fence = null;
+    this.drop();
+    this.free();
+  }
+
+  /**
+   * A picture is drawn into a picture of light, not onto the screen, with two more shadowed lamps: other shaders. They are
+   * made in the background first, so the still view never freezes the page.
+   */
+  private warm() {
+    const { renderer, scene, camera } = this.h, turn = ++this.turn;
+    this.ready = this.warmed = false;
+    this.setUp();
+    renderer.setRenderTarget(this.sample);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn);
+    renderer.setRenderTarget(null);
+    this.restore?.(); this.restore = null;
+    void built.then(() => { if (turn === this.turn) this.ready = true; });
+  }
+
+  /**
+   * Another kind of picture's shaders, made and drawn with once ahead of time (the open home's, while the building still
+   * stands): `place` sets that picture up and puts it back. The finished picture stays on the screen meanwhile. False when
+   * `current()` turned false before the end.
+   */
+  async ahead(place: (then: () => void) => void, current: () => boolean): Promise<boolean> {
+    const { renderer, scene, camera, warmer } = this.h;
+    const shoot = <T>(draw: () => T) => {
+      let out: T;
+      place(() => {
+        this.target();
+        this.setUp();
+        renderer.shadowMap.needsUpdate = false;
+        renderer.setRenderTarget(this.sample);
+        try { out = draw(); } finally { renderer.setRenderTarget(null); this.restore?.(); this.restore = null; }
+      });
+      return out!;
+    };
+    const mine = () => current() && !this.running;
+    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine))) || !mine()) return false;
+    return warmer.all(() => shoot(() => warmer.step(scene, camera, 'still')), mine);
+  }
+
+  /** The picture that each one is drawn into. */
+  private target() {
+    const { x: w, y: h } = this.size;
+    this.sample ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: true, stencilBuffer: true });
+  }
+
+  /** A few pictures more, and the average so far. True while there is more to do. */
+  step(): boolean {
+    if (!this.running || !this.sample || !this.sum || !this.plain) return false;
+    if (!this.ready) return true;
+    const { renderer } = this.h, gl = this.gl;
+    if (this.fence) {
+      // The graphics card is still at the last batch: send nothing, so a touch is answered at once.
+      if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        if (performance.now() - this.sent < (this.warmed ? 900 : 4000)) return true;
+        // A device this slow would take minutes: it keeps the plain view.
+        this.drop();
+        this.free();
+        this.tooSlow();
+        return false;
+      }
+      gl.deleteSync(this.fence); this.fence = null;
+      const took = performance.now() - this.sent;
+      if (!this.warmed) this.h.warmer.took(took);
+      if (this.n >= this.total) {
+        this.stop();
+        this.done = true;
+        this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
+        return false;
+      }
+      // About one or two frames of work at a time.
+      if (took < 20 && this.perStep < 24) this.perStep++;
+      else if (took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
+      this.slow = took > 250 ? this.slow + 1 : 0;
+      if (this.slow > 3) { this.drop(); this.free(); this.tooSlow(); return false; }
+    }
+    if (!this.warmed) {
+      this.setUp();
+      renderer.setRenderTarget(this.sample);
+      renderer.shadowMap.needsUpdate = false;
+      const more = this.h.warmer.step(this.h.scene, this.h.camera, 'still');
+      renderer.setRenderTarget(null);
+      this.restore?.(); this.restore = null;
+      this.warmed = !more;
+      if (more) { this.sendOff(); return true; }
+    }
+    if (this.n === 0) {
+      renderer.setRenderTarget(this.sum);
+      this.clear();
+      this.setUp();
+    }
+    // Not more than the graphics card did last time, and never more than about half a frame of the page's own time.
+    const t0 = performance.now();
+    for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
+    const last = this.n >= this.total;
+    if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    this.sendOff();
+    return true;
+  }
+
+  /** What was drawn goes to the graphics card; the fence says when it is done with it. */
+  private sendOff() {
+    const { gl } = this;
+    this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.sent = performance.now();
+  }
+
+  /** The average of `n` pictures onto the screen, `k` of it over the plain one. */
+  private draw(n: number, k: number) {
+    const s = this.show.uniforms, { renderer } = this.h;
+    this.shown++;
+    s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
+    renderer.setRenderTarget(null);
+    this.quad.material = this.show;
+    this.quad.render(renderer);
+  }
+
+  private clear() {
+    const { renderer } = this.h, was = renderer.getClearAlpha();
+    const color = renderer.getClearColor(new THREE.Color());
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.setClearColor(color, was);
+  }
+
+  // ---------- the lights of a picture ----------
+
+  /** Takes the plain view's lights aside and lines up the still view's own; `restore` puts everything back. */
+  private setUp() {
+    const { scene, sun, camera, renderer, sky } = this.h, place = this.h.place();
+    const undo: (() => void)[] = [];
+    const set = <T extends object, K extends keyof T>(o: T, k: K, v: T[K]) => { const was = o[k]; o[k] = v; undo.push(() => { o[k] = was; }); };
+    // A picture that is framed off the middle (Home's room view, beside its card) stays framed so.
+    const frame = camera.view?.enabled ? { ...camera.view } : null;
+    this.off = frame ? [frame.offsetX / frame.fullWidth, frame.offsetY / frame.fullHeight] : [0, 0];
+    const s = sun.shadow, c = s.camera;
+    const keep = { color: sun.color.clone(), intensity: sun.intensity, pos: sun.position.clone(), target: sun.target.position.clone(), radius: s.radius, bias: s.bias, normalBias: s.normalBias, box: [c.left, c.right, c.top, c.bottom, c.near, c.far] as const };
+    const mode = lt.ltMode.value.slice(), shade = lt.ltShade.value.slice(), lampRoom = lt.ltLampRoom.value.slice();
+    undo.push(() => {
+      sun.color.copy(keep.color); sun.intensity = keep.intensity; sun.position.copy(keep.pos); sun.target.position.copy(keep.target);
+      s.radius = keep.radius; s.bias = keep.bias; s.normalBias = keep.normalBias;
+      sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+      [c.left, c.right, c.top, c.bottom, c.near, c.far] = keep.box; c.updateProjectionMatrix();
+      if (frame) camera.setViewOffset(frame.fullWidth, frame.fullHeight, frame.offsetX, frame.offsetY, frame.width, frame.height); else camera.clearViewOffset();
+      lt.ltMode.value.set(mode); lt.ltShade.value.set(shade); lt.ltLampRoom.value.set(lampRoom);
+      renderer.shadowMap.needsUpdate = true;
+    });
+    // A finished picture among all this light (a photo out of the window) goes back through the curve that is put over it later.
+    const e = renderer.toneMappingExposure, wb = lt.ltWb.value;
+    put('ltBack', wb[0]! * e, wb[1]! * e, wb[2]! * e, 1);
+    undo.push(() => put('ltBack', 0, 0, 0, 0));
+    put('ltLampRoom', 0, 0, 0, 0, 0);
+    // Lamps as small areas with shadows, one after another; the plain view's own rest meanwhile.
+    this.lid = place === 'open' && this.h.lid()?.visible ? this.h.lid() : null;
+    if (this.lid) set(this.lid, 'visible', true);
+    this.lamps = { point: [], spot: [] };
+    for (const f of this.h.fixtures()) {
+      const l = f.light;
+      if (l) set(l as THREE.Light, 'visible', false);
+      if (!l || !(l.intensity > 0) || place === 'outside') continue;
+      const pos = l.getWorldPosition(new THREE.Vector3());
+      if ((l as THREE.SpotLight).isSpotLight) {
+        const sp = l as THREE.SpotLight;
+        this.lamps.spot.push({ spot: true, pos, aim: sp.target.getWorldPosition(new THREE.Vector3()).sub(pos).normalize(), angle: Math.min(sp.angle, 1.35), penumbra: sp.penumbra, color: l.color.clone(), intensity: l.intensity, size: [0.03, 0.03, 0.03], distance: sp.distance });
+      } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
+    }
+    // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
+    if (place === 'inside') for (const w of this.h.windows()) {
+      this.lamps.spot.push({
+        spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.3, penumbra: 1, color: sky.wallSky.clone(),
+        intensity: (w.w * w.h * 1.08) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
+      });
+    }
+    this.point.intensity = this.spot.intensity = 0;
+    set(this.point as THREE.Light, 'visible', true);
+    set(this.spot as THREE.Light, 'visible', true);
+    // Shadows that are painted for the moving view rest: here they are real. A finished picture takes its share out of the
+    // alpha, so the curve knows it by that (ltKeep).
+    scene.traverse((o) => {
+      if (o.userData.painted && o.visible) set(o, 'visible', false);
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m?.defines?.LT_FINISHED) return;
+      set(m, 'blending', THREE.CustomBlending); set(m, 'blendSrcAlpha', THREE.ZeroFactor); set(m, 'blendDstAlpha', THREE.OneMinusSrcAlphaFactor);
+    });
+    this.inside = place === 'inside';
+    this.solid = [];
+    if (this.inside) {
+      const mine = new Set<THREE.Object3D>();
+      for (const t of this.h.things()) t?.traverse((o) => mine.add(o));
+      scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o.castShadow && !mine.has(o)) this.solid.push(o); });
+      const { solid } = this;
+      undo.push(() => { for (const o of solid) o.castShadow = true; this.h.restWalls(false); });
+    }
+    this.restore = () => { for (const f of undo.reverse()) f(); };
+  }
+
+  private placeLamp(l: THREE.PointLight | THREE.SpotLight, e: Lamp, i: number, count: number) {
+    const a = r2(i, 0) * 2 - 1, b = r2(i, 1) * 2 - 1, c = r1(i) * 2 - 1;
+    if (e.along) l.position.copy(e.pos).addScaledVector(e.along, a * e.size[0]).setY(e.pos.y + b * e.size[1]);
+    else l.position.set(e.pos.x + a * e.size[0], e.pos.y + b * e.size[1], e.pos.z + c * e.size[2]);
+    l.color.copy(e.color); l.intensity = e.intensity * count; l.distance = e.distance;
+    if (e.spot) {
+      const s = l as THREE.SpotLight;
+      s.angle = e.angle!; s.penumbra = e.penumbra!;
+      s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
+      s.shadow.camera.far = e.distance || 14;
+    }
+    l.updateMatrixWorld();
+  }
+
+  /** One picture: the camera, the sun or one piece of the sky, one lamp of each kind; then into the sum. */
+  private one(i: number) {
+    const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
+    const { x: w, y: h } = this.size;
+    camera.setViewOffset(w, h, this.off[0] * w + r2(i, 0) - 0.5, this.off[1] * h + r2(i, 1) - 0.5, w, h);
+    // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
+    const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
+    const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);
+    const box = isSun ? boxes.sun : boxes.sky;
+    const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
+    let share = 1;
+    if (isSun) {
+      const r = (mood.disc * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
+      const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(side, dir).normalize();
+      d.copy(dir).addScaledVector(side, r * Math.cos(t)).addScaledVector(up, r * Math.sin(t)).normalize();
+      sun.color.setRGB(...mood.sun);
+      sun.intensity = mood.sunE * (this.total / nSun);
+    } else {
+      // One in five looks at the ground: its light on the walls.
+      const s = sunny ? i - j - 1 : i, down = s % 5 === 4, q = Math.floor(s / 5) * 4 + (s % 5);
+      const nDown = Math.floor(nSky / 5), nUp = nSky - nDown;
+      const y = down ? -Math.min(0.98, r2(s, 0)) : Math.max(0.015, r2(q, 0)), t = r2(down ? s : q, 1) * Math.PI * 2, f = Math.sqrt(1 - y * y);
+      d.set(Math.cos(t) * f, y, Math.sin(t) * f);
+      if (down) sun.color.copy(sky.groundLight); else sky.toward(d, sun.color);
+      share = down ? nDown : nUp;
+      sun.intensity = (2 * Math.PI * this.total) / share;
+    }
+    if (this.lid) this.lid.visible = isSun;
+    // In a room the light that comes round comes from its walls, ceiling and floor: only what stands in it keeps that off.
+    if (this.inside) { for (const o of this.solid) o.castShadow = isSun; this.h.restWalls(!isSun); }
+    put('ltMode', 1, isSun ? 0 : 1, this.inside ? 1 : 0, isSun ? 0 : sun.intensity);
+    const texel = (2 * radius) / sun.shadow.mapSize.x;
+    sun.target.position.copy(c); sun.position.copy(c).addScaledVector(d, radius + 1);
+    sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -radius; sc.right = sc.top = radius; sc.near = 0.1;
+    sc.far = 2 * radius + 1 + Math.min(300, (2 * radius) / Math.max(0.05, Math.abs(d.y)));
+    sc.updateProjectionMatrix();
+    // A piece of the sky is as wide as its share of it: that is how fast its shadows go soft. In the map's own measures.
+    const wide = isSun ? 0 : Math.sqrt(2 / share), range = sc.far - sc.near;
+    put('ltShade', i + 1, 0, (wide * range) / (2 * radius), 1.4 / range);
+    sun.shadow.radius = 1.6; sun.shadow.normalBias = Math.max(0.01, texel * (isSun ? 1.7 : 2)); sun.shadow.bias = isSun ? -0.0002 : -0.012 / range;
+    const { point, spot } = this.lamps;
+    if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
+    if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(this.sample);
+    this.clear();
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(this.sum);
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    this.add.uniforms.t!.value = this.sample!.texture; this.add.uniforms.n!.value = i;
+    this.quad.material = this.add;
+    this.quad.render(renderer);
+    renderer.autoClear = auto;
+  }
+
+  /** The working pictures go; the finished one stays for `redraw` and a quiet new start. */
+  private giveBack() {
+    this.sample?.dispose(); this.plain?.dispose();
+    this.sample = this.plain = null;
+  }
+
+  private free() { this.giveBack(); this.sum?.dispose(); this.sum = null; }
+
+  dispose() {
+    this.stop();
+    this.free();
+    this.add.dispose(); this.show.dispose();
+    this.point.dispose(); this.spot.dispose();
+    this.point.removeFromParent(); this.spot.removeFromParent(); this.spot.target.removeFromParent();
+  }
+}

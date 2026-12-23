@@ -1,9 +1,8 @@
 /** The street in the home's own scene (docs/STREET.md "In the app"): when it is made, when it is thrown away, who gets none. */
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Street, StreetOptions } from '../src/engine/street';
+import type { Street, StreetOptions, StreetSky } from '../src/engine/street';
 import { STREET_KEY, StreetHost, drawnBySoftware } from '../src/engine/street/in-home';
-import type { ResolvedSky } from '../src/engine/sun';
 import { readStreet } from '../src/lib/street-spec';
 import { memoryStorage } from './fake-provider';
 
@@ -15,7 +14,7 @@ vi.mock('../src/engine/street/index', () => ({
     if (gate) await gate;
     if (!(await rest())) return null;
     if (fails) throw new Error('no');
-    const s = { o, group: new THREE.Group(), gone: false, skies: [o.sky], shown: [], reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
+    const s = { o, group: new THREE.Group(), dome: new THREE.Mesh(), gone: false, skies: [o.sky], shown: [], reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
     s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.dispose = () => { s.gone = true; };
     made.push(s);
     return s;
@@ -23,7 +22,7 @@ vi.mock('../src/engine/street/index', () => ({
 }));
 
 const card = (name: string) => ({ getContext: () => ({ RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (k: number) => (k === 2 ? name : 'WebKit WebGL') }) }) as never;
-const SKY = { direction: new THREE.Vector3(0, 1, 0), sunColor: '#ffffff', sunIntensity: 3, castShadow: true, hemiSky: '#ffffff', hemiGround: '#777777', hemiIntensity: 1, lampGain: 0.6, exposure: 1 } as unknown as ResolvedSky;
+const SKY = { direction: new THREE.Vector3(0, 1, 0), sunColor: '#ffffff', sunIntensity: 3, hemiSky: '#ffffff', hemiGround: '#777777', hemiIntensity: 1, lampGain: 0.6, exposure: 1 } as StreetSky;
 const town = (credits: string[] = [], more: object = {}) => readStreet({ v: 1, credits, ...more }).spec, SPOT = { origin: [3, 4] as [number, number], northDeg: 90, ground: -6 };
 const wake = vi.fn(), changed = vi.fn(), compile = vi.fn(async () => {});
 const host = (renderer = card('Apple GPU'), quality: 'high' | 'low' = 'high') => new StreetHost({ quality, renderer, wake, changed, compile });
@@ -70,7 +69,8 @@ describe('the street in the home’s scene', () => {
     const h = ready(host()); await done(h);
     h.setWeather({ ground: 'snow', season: 'winter' }); expect(made[0]!.skies.at(-1)).toMatchObject({ ground: 'snow', season: 'winter', sunIntensity: 3 });
     const n = wake.mock.calls.length; h.setWeather({ ground: 'snow', season: 'winter' }); expect(wake.mock.calls.length).toBe(n);
-    h.setSky({ ...SKY, castShadow: false }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
+    h.setSky({ ...SKY, sunIntensity: 0 }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
+    expect(made[0]!.dome.visible).toBe(false); // the home's own sky stands behind it
   });
   it('shows the photo from above only when it brings none of its own, and never the drawn ground as one', async () => {
     const photo = { image: {} } as never, drawn = { image: {}, roof: false } as never;

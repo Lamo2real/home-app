@@ -8,6 +8,8 @@ import {
   type LiveSky,
 } from '../src/engine/sun';
 import demo from '../src/engine/demo-layout.json';
+import { liveMood, MOODS, PRESET_SUN } from '../src/engine/light/moods';
+import { skyState } from '../src/engine/light';
 
 // ---------- a renderer that records what the engine asks of it (jsdom has no WebGL) ----------
 
@@ -417,16 +419,22 @@ describe('engine sun: house.setLiveSky', () => {
     h.dispose();
   });
 
-  it('applies the sky: colours, intensities, exposure, light along the sun from the home centre', async () => {
+  it('applies the sky: one light, its colour and strength, along the sun from the home centre', async () => {
     const { h, sun, hemi, scene } = await house();
-    h.setLiveSky(live({ sunIntensity: 2.1, hemiIntensity: 0.7, exposure: 1.1, shadowSoftness: 0 }));
+    const p = live({ sunIntensity: 2.1, hemiIntensity: 0.7, exposure: 1.1, shadowSoftness: 0 });
+    h.setLiveSky(p);
     flushFrames();
     expect(h.skyMode).toBe('live');
     expect(sun.castShadow).toBe(true);
-    expect(sun.intensity).toBe(2.1);
+    // docs/LIVE-SUN.md "The moods": what the sun gives at this height, in Live's own colour.
+    const m = liveMood(resolveLiveSky(p), false);
+    expect(m.sunE).toBeGreaterThan(2);
+    expect(sun.intensity).toBe(m.sunE);
     expect(sun.color.getHexString()).toBe(new THREE.Color('#fff1dc').getHexString());
-    expect(hemi.intensity).toBe(0.7);
-    expect(hemi.groundColor.getHexString()).toBe(new THREE.Color('#4a3b2f').getHexString());
+    // The sky's light comes from its picture: no second, made-up light beside it.
+    expect(hemi.intensity).toBe(0);
+    expect(skyState()).toMatchObject({ sunStrength: m.sunE, night: 0 });
+    expect(skyState().direction.distanceTo(new THREE.Vector3(...live().direction).normalize())).toBeLessThan(1e-6);
     const toLight = sun.position.clone().sub(sun.target.position).normalize();
     expect(toLight.distanceTo(new THREE.Vector3(...live().direction).normalize())).toBeLessThan(1e-6);
     // Target is the middle of the flat (0..8 x 0..3), not the world origin.
@@ -460,18 +468,53 @@ describe('engine sun: house.setLiveSky', () => {
     h.dispose();
   });
 
-  it('below the horizon or with no strength the sun is off and casts nothing', async () => {
+  it('below the horizon or with no strength the sun throws no light and no shadow', async () => {
     const { h, sun } = await house();
     h.setLiveSky(live({ direction: [0, -0.3, 0.95] }));
     flushFrames();
-    expect(sun.castShadow).toBe(false);
+    // No light, so no shadow either. It stays a light that casts, so day and night share one set of shaders.
     expect(sun.intensity).toBe(0);
-    h.setLiveSky(live({ sunIntensity: 0.0001 }));
-    expect(sun.castShadow).toBe(false);
-    expect(sun.intensity).toBe(0);
-    h.setLiveSky(live());
     expect(sun.castShadow).toBe(true);
-    expect(sun.intensity).toBeGreaterThan(0);
+    expect(skyState()).toMatchObject({ sunStrength: 0, night: 1 });
+    h.setLiveSky(live({ sunIntensity: 0.0001 }));
+    expect(sun.intensity).toBe(0);
+    expect(skyState().night).toBeLessThan(0.5); // by day behind the clouds, not night
+    h.setLiveSky(live());
+    expect(sun.intensity).toBeGreaterThan(1);
+    h.dispose();
+  });
+
+  it('comes up from nothing: no jump as the sun crosses the horizon', async () => {
+    const { h, sun } = await house();
+    const at = (deg: number) => {
+      h.setLiveSky(live({ direction: [0, Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)], sunIntensity: deg > 0 ? 0.4 : 0 }));
+      return sun.intensity;
+    };
+    let was = at(-3);
+    expect(was).toBe(0);
+    for (let deg = -2.5; deg <= 6; deg += 0.5) { const is = at(deg); expect(Math.abs(is - was), `${deg}`).toBeLessThan(0.35); was = is; }
+    expect(was).toBeGreaterThan(0.5);
+    h.dispose();
+  });
+
+  it('draws nothing for a step of the sun too small to see, and one picture once the steps add up', async () => {
+    const { h, sun } = await house();
+    const at = (deg: number, over: Partial<LiveSky> = {}) => {
+      h.setLiveSky(live({ direction: [0, Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)], ...over }));
+      flushFrames();
+      return renders.length;
+    };
+    const n = at(40);
+    // Live asks every 30 s: an eighth of a degree at most.
+    expect(at(40.12)).toBe(n);
+    expect(at(40.24)).toBe(n);
+    expect(at(40.36)).toBe(n);
+    expect(at(40.6)).toBe(n + 1);
+    expect(at(40.72)).toBe(n + 1);
+    // A cloud is seen at once, though the sun stands still.
+    const radius = sun.shadow.radius;
+    expect(at(40.72, { shadowSoftness: 0.6 })).toBeGreaterThan(n + 1);
+    expect(sun.shadow.radius).toBeGreaterThan(radius);
     h.dispose();
   });
 
@@ -487,12 +530,13 @@ describe('engine sun: house.setLiveSky', () => {
     expect(h.skyMode).toBe('preset');
     expect(roof.visible).toBe(false);
     // The mood is fully back, shadows included, even after a live night.
-    const p = presetSky('sunset');
     expect(sun.castShadow).toBe(true);
-    expect(sun.intensity).toBe(p.sunIntensity);
+    expect(sun.intensity).toBe(MOODS.sunset.sunE);
+    expect(sun.color.getHexString()).toBe(new THREE.Color().setRGB(...MOODS.sunset.sun).getHexString());
+    // Its sun stands at the mood's own height (docs/LIVE-SUN.md "The moods").
     const toLight = sun.position.clone().sub(sun.target.position).normalize();
-    expect(toLight.distanceTo(p.direction)).toBeLessThan(1e-6);
-    expect(p.shadowSoftness).toBe(PRESET_SHADOW_SOFTNESS);
+    expect((Math.asin(toLight.y) * 180) / Math.PI).toBeCloseTo(PRESET_SUN.sunset[1], 3);
+    expect(presetSky('sunset').shadowSoftness).toBe(PRESET_SHADOW_SOFTNESS);
     expect(renders.at(-1)!.shadowUpdate).toBe(true);
     h.dispose();
   });

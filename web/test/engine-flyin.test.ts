@@ -10,7 +10,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy } from '../src/lib/facade';
-import { FLIGHT_MS } from '../src/lib/flight';
+import { CUT_FLOOR, FLY_MS } from '../src/engine/light/cut';
 import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
@@ -118,8 +118,8 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     const h = await house(layout, 'building');
     expect(h.view).toBe('building');
     await wait(20);
-    // Two corner draws with the home shown (the prewarm: the house solid, then see-through), then the building again at once.
-    expect(compiles.length).toBe(2);
+    // One corner draw with the home shown (the prewarm), then the building again at once.
+    expect(compiles.length).toBe(1);
     const prewarm = compiles[0] as THREE.Scene;
     expect(prewarm.getObjectByName('building')).toBeTruthy();
     // The corner showed the opened house, and so did its shadow: the whole house's is drawn again with it.
@@ -128,7 +128,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.setTimeOfDay('afternoon');
     settle();
     await wait(400);
-    expect(compiles.length).toBe(4);
+    expect(compiles.length).toBe(2);
     settle();
     expect(h.frames - frames).toBeLessThan(4);
     h.dispose();
@@ -158,7 +158,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
-  it('goes in in two stages over about 2 s: high over the roof until the floors above have gone, then down', async () => {
+  it('goes in in under two and a half seconds: high over the roof until the floors above are cut away, then down', async () => {
     const h = await house(layout, 'building');
     const hh = buildingHeights(DEMO_BUILDING);
     const start = camera().position.clone();
@@ -173,80 +173,76 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
       const cam = camera();
       // Stage 1 (the first 40 % of the time, while the floors above still show): over the eaves, never at a wall or
       // the courtyard's ground.
-      if (now - t0 < FLIGHT_MS * 0.4) expect(cam.position.y, `at ${now - t0} ms`).toBeGreaterThanOrEqual(hh.eaves);
+      if (now - t0 < FLY_MS * 0.4) expect(cam.position.y, `at ${now - t0} ms`).toBeGreaterThanOrEqual(hh.eaves);
       ended = now - t0;
     }
     expect(h.view).toBe('home');
-    expect(ended).toBeGreaterThanOrEqual(FLIGHT_MS - 20);
-    expect(ended).toBeLessThan(FLIGHT_MS + 400);
+    expect(ended).toBeGreaterThanOrEqual(FLY_MS - 20);
+    expect(ended).toBeLessThan(FLY_MS + 400);
     h.dispose();
   });
 
-  it('opened inside the home, the camera leaves at once and the house comes in when it can be drawn: no frame waits for it', async () => {
-    const h = await house(layout, 'home');
-    const start = camera().position.clone(), outside = renders.at(-1)!.scene.getObjectByName('building')!;
-    expect(outside.visible).toBe(false);
-    built = false;
-    h.showBuilding();
-    for (let i = 0; i < 40; i++) frame();
-    expect(camera().position.distanceTo(start)).toBeGreaterThan(3);
-    expect(outside.visible).toBe(false);
-    built = true;
-    await wait(40);
-    frame();
-    expect(outside.visible).toBe(true);
-    expect(renders.at(-1)!.shadow).toBe(true);
-    settle();
-    expect(h.view).toBe('building');
-    // From then on it is there from the first frame, both ways.
-    h.goInside();
-    frame();
-    expect(outside.visible).toBe(true);
-    settle();
-    expect(outside.visible).toBe(false);
-    h.showBuilding();
-    for (let i = 0; i < 4; i++) frame();
-    expect(outside.visible).toBe(true);
-    h.dispose();
-  });
+  /** What the house's shaders read (house/material.ts): how high it stands, where its shadow is cut, how open the cut is. */
+  const cutOf = () => {
+    const m = (renders.at(-1)!.scene.getObjectByName('roof')! as THREE.Mesh).material as THREE.Material, s = { uniforms: {} as Record<string, { value: number }>, vertexShader: '', fragmentShader: '' };
+    m.onBeforeCompile(s as never, null as never);
+    return { at: s.uniforms.hsCut!.value, shadow: s.uniforms.hsShadowCut!.value, open: s.uniforms.hsOpen!.value };
+  };
 
-  it('the light changed while you were inside: the next flight out waits for the house in that light; in a flight it stays', async () => {
+  it('the cut opens over the home below its ceiling: a lid keeps no light out of the rooms, and is back on the way out', async () => {
     const h = await house(layout, 'building');
-    const outside = renders.at(-1)!.scene.getObjectByName('building')!;
+    const ceiling = Math.max(2.5, ...layout.walls.map((w) => w.height ?? 0));
+    expect(cutOf()).toEqual({ at: 1e6, shadow: 1e6, open: 0 });
+    let sunk = false, high = false;
     h.goInside();
+    for (let i = 0; i < 240 && rafQueue.length; i++) {
+      frame();
+      const c = cutOf();
+      // Well over the ceiling the lid is shut and throws its shadow; from under it on it is open, and the rooms are in the light.
+      if (c.at > ceiling + 1 && c.at < 1e6) { high = true; expect(c.open).toBe(0); expect(c.shadow).toBe(c.at); }
+      if (c.at < ceiling - 0.2) { sunk = true; expect(c.open, `cut at ${c.at.toFixed(2)} m`).toBeGreaterThan(0); expect(c.shadow).toBe(CUT_FLOOR); }
+    }
+    expect([high, sunk]).toEqual([true, true]);
+    settle();
+    expect(cutOf()).toEqual({ at: CUT_FLOOR, shadow: CUT_FLOOR, open: 1 });
+    h.showBuilding();
+    settle();
+    expect(cutOf()).toEqual({ at: 1e6, shadow: 1e6, open: 0 });
+    h.dispose();
+  });
+
+  it('Home stands in its own house, cut open at its floor, never on a grid; the camera leaves at once, and light may change on the way', async () => {
+    const h = await house(layout, 'home');
+    const start = camera().position.clone(), scene = renders.at(-1)!.scene, outside = scene.getObjectByName('building')!;
+    expect(outside.visible).toBe(true);
+    expect(cutOf().at).toBe(CUT_FLOOR);
+    expect(h.groundGrid.shown).toBe(false);
+    built = false; // a slow graphics card
+    h.showBuilding();
     for (let i = 0; i < 5; i++) frame();
     h.setTimeOfDay('sunset');
-    frame();
+    for (let i = 0; i < 35; i++) frame();
+    expect(camera().position.distanceTo(start)).toBeGreaterThan(3);
     expect(outside.visible).toBe(true);
     settle();
-    h.setTimeOfDay('afternoon');
+    expect(h.view).toBe('building');
+    expect(cutOf().at).toBe(1e6);
+    h.goInside();
     settle();
-    built = false;
-    h.showBuilding();
-    for (let i = 0; i < 10; i++) frame();
-    expect(outside.visible).toBe(false);
-    built = true;
-    await wait(40);
-    frame();
     expect(outside.visible).toBe(true);
+    expect(cutOf().at).toBe(CUT_FLOOR);
     h.dispose();
   });
 
-  it('a slow graphics card: landed outside, your home stays in view until the house is there', async () => {
+  it('walking, the house stands whole round you for the view out of the windows, and is cut open again from above', async () => {
+    reduce = true;
     const h = await house(layout, 'home');
-    const scene = renders.at(-1)!.scene, outside = scene.getObjectByName('building')!;
-    const homes = () => scene.children.filter((o) => o !== outside && o.visible && !(o as THREE.Light).isLight).length;
-    const inside = homes();
-    built = false;
-    h.showBuilding();
+    expect(h.walk(layout.rooms.find((r) => r.archetype === 'living_room')!.id)).toBe(true);
     settle();
-    expect(outside.visible).toBe(false);
-    expect(homes()).toBeGreaterThanOrEqual(inside - 1); // the grid has gone, the home has not
-    built = true;
-    await wait(40);
+    expect(cutOf().at).toBe(1e6);
+    h.leaveWalk();
     settle();
-    expect(outside.visible).toBe(true);
-    expect(homes()).toBeLessThan(inside - 1);
+    expect(cutOf().at).toBe(CUT_FLOOR);
     h.dispose();
   });
 

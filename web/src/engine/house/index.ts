@@ -100,7 +100,7 @@ export class HouseModel {
   }
 
   /** Where the street lamps' heads are (x, y, z in the engine), at most eight: the nearest ones count. */
-  setLamps(at: readonly [number, number, number][]) {
+  setLamps(at: readonly (readonly [number, number, number])[]) {
     this.uniforms.hsLamps.value.forEach((l, i) => { const p = i < LAMPS ? at[i] : undefined; if (p) l.set(p[0], p[1], p[2], l.w); else l.set(0, -1e4, 0, 0); });
   }
 

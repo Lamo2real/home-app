@@ -6,10 +6,9 @@
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
-import type { P2 } from '../../lib/building';
+import { enuToPlan, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
-import type { ResolvedSky } from '../sun';
 import type { Quality, Street, StreetSky } from './index';
 
 export type StreetWeather = { ground: GroundWeather; season: Season };
@@ -91,9 +90,18 @@ export class StreetHost {
     this.start();
   }
 
-  setSky(s: ResolvedSky): void {
-    this.sky = { direction: s.direction, sunColor: s.sunColor, sunIntensity: s.castShadow ? s.sunIntensity : 0, hemiSky: s.hemiSky, hemiGround: s.hemiGround, hemiIntensity: s.hemiIntensity, lampGain: s.lampGain, exposure: s.exposure };
+  /** The home's own light, in the street's words (engine/light/home-light.ts `streetSky`). */
+  setSky(s: StreetSky): void {
+    this.sky = s;
     this.light();
+    this.start();
+  }
+
+  /** Where the heads of this street's lamps are, in the scene (x, y up, z); null without a street or a place for it. */
+  lampHeads(): [number, number, number][] | null {
+    const s = this.spot;
+    if (this.never || !s || !this.spec?.lamps.length) return null;
+    return this.spec.lamps.map((l) => { const [x, z] = enuToPlan(l.at, s.northDeg, s.origin); return [x, s.ground + l.height, z]; });
   }
 
   setWeather(w: StreetWeather): void {
@@ -144,6 +152,7 @@ export class StreetHost {
       if (!made || !current()) { made?.dispose(); return; }
       await this.o.compile(made.group);
       if (!current()) { made.dispose(); return; }
+      made.dome.visible = false; // the home's own sky stands behind it
       this.street = made;
       this.root.add(made.group);
       this.put();

@@ -1,8 +1,8 @@
-# Live sun
+# Live sun, and the light of the 3D home
 
-A **Live** mode where the light in the 3D home matches the real sky over the apartment right now:
-the sun stands where it really stands, comes in through the real windows at the real angle, is as
-strong as it really is, and disappears when it is cloudy or below the horizon.
+The 3D home, the building and the street stand in one real light, by day and by night. In **Live** mode that light
+matches the real sky over the apartment right now: the sun stands where it really stands, comes in through the real
+windows at the real angle, is as strong as it really is, and disappears when it is cloudy or below the horizon.
 
 ## What the owner sees
 
@@ -14,8 +14,12 @@ strong as it really is, and disappears when it is cloudy or below the horizon.
   "rises 08:41 / sets 15:12"). Tapping it opens a card with sunrise,
   sunset, cloud cover, direct and diffuse light, and when the weather was last updated.
 - Sun patches fall on floors, walls and furniture through the window openings drawn in the Plan, and
-  move through the day. Cloud cover softens and dims the direct light and raises the soft sky light;
-  fully overcast means no hard shadows. After sunset the sky goes through blue hour to night.
+  move through the day. Cloud cover softens and dims the direct light; fully overcast means a grey sky, even light
+  and no hard shadows. After sunset the sky goes through blue hour to night.
+- The five fixed moods (Sunrise, Afternoon, Sunset, Blue hour, Night) are five moments of the same light. Their sun
+  stands where it lights one of the two walls you see, whatever way the home faces.
+- A moment after you stop, the picture quietly gets better: softer shadows, darker corners, cleaner edges.
+- The tour (`/tour`, docs/TOUR.md) keeps its own blueprint look. None of this touches it.
 - If the location is not set, Live shows a one-line prompt linking to Settings.
 
 ## Where the home is (Settings → Location)
@@ -27,7 +31,7 @@ strong as it really is, and disappears when it is cloudy or below the horizon.
 - Stored in the layout as `site: { lat, lon, northDeg }` (CONTRACT §5), so it syncs across devices
   and is editable like everything else. Coordinates are kept to 4 decimals (~10 m).
 
-## How it works
+## Where Live's numbers come from
 
 - **Sun position** is computed in the browser every 30 s from the time and `site` (NOAA/SunCalc
   formulas, no network): azimuth and altitude, plus sunrise/sunset. The engine converts it to a
@@ -37,11 +41,165 @@ strong as it really is, and disappears when it is cloudy or below the horizon.
   snow) and `fetchedAt`. The backend asks Open-Meteo (keyless) for the site's coordinates rounded
   to 2 decimals (~1 km), caches the answer for 10 minutes, and keeps serving the last good answer
   (flagged stale) if Open-Meteo is down. The app refreshes it every 10 minutes while visible.
-- **Light model**: direct sun intensity follows the direct radiation (clamped and eased so night
-  and full sun both look right), held against the clear sky at the time it was measured; sun colour warms near the horizon; sky (hemisphere) light follows
-  the diffuse radiation and cloud cover; shadow softness grows with cloud cover. The sun also bounces off floors and walls into
-  the soft light, so a sunny room is always brighter than an overcast one. The directional light
-  fades out over the last 4° above the horizon and is off below it: twilight and moonlight are soft
-  light only, never a sun patch. The readout's "up" follows the sunrise and sunset it shows. Glass in windows
-  never casts shadows. Rendering stays on demand: the sun moves in small steps (every 30 s, no
-  continuous animation), each step renders one frame.
+- **Live is a mood too** (`liveMood`): the sun's height picks the mood between the fixed ones, the clouds pull it toward
+  the grey one. The sun's own light comes up from nothing over the first 4° above the horizon and is off below it:
+  twilight and moonlight are soft light only, never a sun patch. The readout's "up" follows the sunrise and sunset it
+  shows.
+- **Every 30 s there is a new sun, but not a new picture.** Less than half a degree or 1.2 % of the light since the last
+  picture draws nothing at all, and small steps add up until they show. A small step (up to 1.5° or 5 %) keeps the
+  finished picture on the screen and the new one fades in over it. Only a real change (a cloud, another mood) starts
+  over.
+
+## One light for everything
+
+The code is `web/src/engine/light/`. One sky lights the rooms, the building and the street, and one sun throws all the
+shadows. What it is made of:
+
+| Part | What it does | File |
+|---|---|---|
+| The sky | A photograph of a real sky lights everything from all sides, and is what you see behind the houses | `skies.ts`, `sky.ts` |
+| The mood | How strong and which colour sun and sky are, and how the picture is taken | `moods.ts` |
+| The sun | One light with a shadow | `caster.ts`, `home-light.ts` |
+| The rooms | The light that walls send back, for each room | `plan-map.ts`, `rooms.ts` |
+| Contact | The soft dark at the foot of furniture | `contact.ts` |
+| Outside | Walls, windows, roof, ground, street lamps | `windows.ts`, `surfaces.ts` |
+| The fly-in | The cut through the building | `cut.ts` |
+| The still view | The better picture once nothing moves | `still.ts` |
+| All shaders | One change to three.js's own materials, shared by every one | `shaders.ts`, `shared.ts` |
+
+three.js's own materials need nothing to take part: they read shared numbers. All zeros mean "as three.js draws it":
+that is how the light steps aside for the tour.
+
+**The picture.** One curve for all moods (AgX with a little more punch): bright things roll off softly instead of
+turning flat white, and a strong colour stays that colour: the curve alone would turn bright blue toward sky blue and
+bright green toward yellow, so the light's own hue is put back after it (`ltHue` in `shaders.ts`). It opens up in the dark
+as an eye does, never all the way: dark stays dark.
+
+**Lamp colours stay true.** The eye gets used to warm lamps, so white lamps look white-ish and candlelight stays warm
+(`adaptTo`). A coloured lamp must not be shifted by that: the same balance is taken out of its light first
+(`lampLight`), so red, green, blue, pink, purple and teal look like their Hue swatches next to warm white lamps too.
+On a cream wall red, green and blue lie within 2° of their swatch's hue, purple, orange and teal within 6°, pink 11°.
+How warm or cool a white lamp is still shows: 2200 K is amber, 6500 K is cool. Where a white lamp shines on the same
+wall as a coloured one the colour is paler, as in a real room.
+
+## The skies
+
+Eight photographs of real skies from Poly Haven, all CC0 (`web/public/assets/sky/CREDITS.md` names each one and who took
+it): `morning`, `day`, `low`, `winter`, `golden`, `blue`, `night`, `overcast`. For each there are two files: the sky's
+light (`_env.jpg`, 1024 × 512, a JPEG with a gain map, so it holds far more light than a screen can show) and the sky as
+you see it (`_sky.webp`, up to 4096 × 1152, from straight up to 11° under the horizon). Phones and slow computers get half
+the size from `s/`. All full ones are 0.9 MB together, all small ones 0.4 MB; a visit loads only the skies it shows, and the
+sharp picture only once you stand in a room (from above there is no sky to see).
+
+- **The sky you see is the light that falls on the home.** Both files of a sky are made from the same photograph with the
+  same colours and hold the same light, the sharp one as c = L / (1 + L). Measured over each height of the sky they are
+  within 3 % of each other. A new sky must keep to that, or the horizon shows a line.
+- **What is far fades into the sky right behind it**, in its own direction: warm toward the sunset, dark away from it. The
+  ground, and the ground beyond the ground in the sky's own shader, ask the same function (`ltBehind`), so there is no edge.
+- **Nothing waits for a picture.** `skies.ts` holds a small table of each sky's colours. The first picture is lit by that,
+  and the photograph takes its place when it is there. If it does not load, the painted one stays. A file is never asked
+  for twice, and the service worker does not store any of them ahead of time.
+- **The sun in the photograph is turned to where the sun really is**, and taken out of its light: the sun is a light of
+  its own, with a shadow. Glass never mirrors it, so nothing glints.
+- No WebAssembly: the files are read by the browser itself, under the live security header.
+
+## The moods
+
+| Mood | Sky | Sun |
+|---|---|---|
+| Sunrise | `morning` | low, warm |
+| Afternoon | `day` | high |
+| Sunset | `golden` | low, orange |
+| Blue hour | `blue` | none |
+| Night | `night` | faint moonlight |
+| Live, clear, by the sun's height | `night` under -6°, `blue` up to the horizon, `morning` or `golden` up to 3°, `winter` up to 12°, `low` up to 36°, `day` over that | where it is |
+| Live, cloudy | the same, over to `overcast` as the sun is veiled | fades out |
+
+Each mood says how bright the street is seen, how the open home from above, and how a room you stand in: they are three
+different places to take a photograph (`out`, `home`, `walk`). Between two moods the light slides; the photograph of the sky
+is the nearer one's.
+
+## The rooms
+
+Rooms with no wall between them are one space (an open kitchen and living room). For each space the light of its lamps
+and windows, times what its walls send back, gives one soft colour (`rooms.ts`). That is why a lit room's walls are never
+black, and why a red lamp warms a whole room. Seen from above, the open rooms get the sky's light too: a little less
+under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
+a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
+
+## Shadows
+
+- **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
+  so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
+  distance, softer behind thin clouds.
+- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan.
+- **Lamps' own shadows** are in the still view only.
+- Glass throws none.
+
+## Windows with depth
+
+The building's walls work their windows out in the shader, so a whole street costs no more than plain walls: the glass sits
+16 cm back and the sun throws the opening's edge onto it, every window has a room behind it with curtains or a blind, and
+some have a lamp on in the evening (which ones is the same every night). The glass mirrors what is opposite: the houses
+across from above, the sky from below.
+
+## The building and the ground
+
+The roof, the walls and the ground take the same sun, shadow and sky as the rooms. The photo from above, where there is one,
+is lit as the ground it shows; it goes on past its edge as plain ground until the haze takes it. A home with no building
+round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
+lamps light the ground and the lower walls at night: the 12 nearest to the building, or eight round the block when the street says nothing.
+
+## The fly-in
+
+Going in, the building stays solid and is taken off from the top down, as a knife goes through a model, until the home's
+rooms stand open; going out it is put back. Nothing turns see-through. It takes 2.4 s, the camera moves at once and holds
+an even speed, and the rooms are open before it arrives (`cut.ts`). The cut face is raw concrete with the outer wall round
+it, and it opens over the home as soon as it is below the ceiling, so you look into the rooms and never onto a lid. Street,
+sky and exposure go over from one to the other on the way. Reduce Motion: a cut to the end, one picture.
+
+## A still view gets better
+
+When nothing moves, the same view is drawn 128 times (48 on a phone or a slow computer), each time with every light
+standing somewhere else on itself: the sun within its disc, the sky as one direction after another with a real shadow, each
+lamp and each window as a small area. The average is what a camera would see. It fades in over the plain picture (with
+Reduce Motion it takes its place at once) and then stops: **0 frames while nothing changes.**
+
+- It never holds the page up: at most 7 ms of work a frame, and nothing new is sent before the graphics card is done with
+  the last of it. A touch gets the plain view back on the next frame.
+- **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
+  out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
+  The picture's alpha says which part of it is such a picture, so its hue is left alone.
+- The working pictures are given back 10 s after it is done. A very large window (over 9.5 million points) has no still view.
+- The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
+  everything is made again, and the picture is the same as before.
+
+## A first visit
+
+The graphics card builds its own code for a shader when something is first drawn with it. `warm.ts` draws one thing with each
+new shader into a corner nobody sees, one after another, before a new kind of picture is shown, so the page never stands
+still for long. The browser keeps them for the next visit.
+
+## A slow device
+
+`pace.ts` watches the time between frames while the view moves. When the middle one of 20 is over 26 ms, the picture is
+drawn with fewer points (three quarters, then 62 %, then half), then with half the shadow map and a shorter still view. A
+step that does not help is taken back and stays so: then it is not the drawing that takes the time. Standing still counts
+for nothing. A browser with no graphics card starts at the lowest step and has no still view. The tour is never stepped
+down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
+
+## Joining the light
+
+For the street, the building, the rooms and the figure: `web/src/engine/light/index.ts`.
+
+| Call | What for |
+|---|---|
+| `registerMaterial(m, { outside, cut, finished })` | Once per material of the building or the street: no home lamps on it, the outside's exposure, and `cut: true` when the fly-in takes it off. Materials inside the home need nothing. `finished: true` for a picture that is right as it is (`toneMapped: false`: a photo out of the window, the mark round a chosen piece), with `outside: false` |
+| `skyState()` | The way to the sun, its colour and strength, the sky's light, `night` (0 by day to 1), the haze's colour and the outside's exposure. Always the same object; read it, never change it |
+| `onSky(fn)` | Calls `fn` now and at every change of the sky; returns a function that stops it |
+| `requestRender()` | One more frame, because something of yours changed. The still view starts over after it |
+| `setStreetLamps(at)` | Where the heads of the street's lamps are, in metres (`[x, y up, z]`); `null` for the usual eight |
+| `cutPlane` | The fly-in's cut, for a shader of your own |
+
+A `ShaderMaterial` must end with three's `tonemapping_fragment` and `colorspace_fragment`, and lights itself from
+`skyState()`. At most 16 textures reach any one shader: the light itself uses up to five of them.

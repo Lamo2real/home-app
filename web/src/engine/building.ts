@@ -19,6 +19,7 @@ import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
 import { groundMaterial } from './house/material';
+import { CUT_FLOOR, cutHeight } from './light/cut';
 
 /** How far the contact shadow reaches from the walls, metres, and how dark it is at the wall's foot. */
 const SHADOW_REACH = 5.5;
@@ -34,7 +35,7 @@ const ORDER = { plate: -0.9, photo: -0.8, shadow: -0.4 } as const;
 const ROOM_LIGHT = 1.5;
 const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
-const CUT_END = -0.015;
+const CUT_END = CUT_FLOOR;
 /** A window is the home's own when one of its rooms comes this near to it (an outside wall and a little). */
 const OWN_M = 1.05;
 
@@ -279,7 +280,7 @@ export class BuildingView {
     this.fade = s;
     const h = this.house.heights, ceiling = h.home[1], out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
     this.cutAt = whole ? Infinity
-      : this.stays ? CUT_END + (this.tallest + 0.06 - CUT_END) * clamp01(s)
+      : this.stays ? cutHeight(s, this.tallest)
       : CUT_END + (ceiling - CUT_END) * p.home + (this.tallest + 0.06 - ceiling) * p.above;
     const cast = this.cutAt > ceiling + 0.25 ? this.cutAt : CUT_END;
     this.house.setCut(Math.min(1e6, this.cutAt), whole ? 0 : 1 - smooth(ceiling + 0.4, ceiling + 4, this.cutAt), Math.min(1e6, cast));
@@ -305,7 +306,7 @@ export class BuildingView {
   }
 
   /** Where the street lamps' heads are (plan x, height, plan z); none: eight along the pavement round the house. */
-  setLamps(at: readonly [number, number, number][] | null) {
+  setLamps(at: readonly (readonly [number, number, number])[] | null) {
     this.house.setLamps(at ?? lampsRound(this.rings.outline, this.house.heights.ground));
     this.setGlow(this.night);
   }

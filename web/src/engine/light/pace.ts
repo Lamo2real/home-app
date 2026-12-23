@@ -1,0 +1,80 @@
+/**
+ * A slow device steps down by itself (docs/LIVE-SUN.md "A slow device"): when the moving picture falls behind, it is drawn
+ * with fewer points, then with a smaller shadow map and a shorter still view. A step that does not help is taken back, and
+ * then it stays as it is: the picture never keeps changing under your eyes. Pure: it is told when frames come.
+ */
+
+/** Slower than this from frame to frame, ms, and the picture is behind (about 38 a second). */
+const BEHIND_MS = 26;
+/** A decision needs this many frames in a row, or this long. */
+const FRAMES = 20;
+const LONG_MS = 2500;
+/** A step is worth keeping when it saves at least this share. */
+const WORTH = 0.9;
+
+export type PaceLevel = {
+  /** The picture's points, against what the screen has. */
+  points: number;
+  /** The shadow map's side, against the full one's. */
+  shadow: number;
+  /** Pictures in the still view, against the full number. */
+  still: number;
+};
+export const PACE: readonly PaceLevel[] = [
+  { points: 1, shadow: 1, still: 1 }, { points: 0.75, shadow: 1, still: 0.75 }, { points: 0.62, shadow: 0.5, still: 0.5 }, { points: 0.5, shadow: 0.5, still: 0.375 },
+];
+
+export class Pace {
+  private times: number[] = [];
+  private last = 0;
+  private was = 0;
+  private settled = false;
+
+  constructor(private readonly to: (level: PaceLevel) => void, public level = 0) {}
+
+  /** A picture of something that moves starts to be drawn. */
+  frame(now: number) {
+    const dt = now - this.last;
+    const first = !this.last;
+    this.last = now;
+    if (first || !(dt > 0) || this.settled) return;
+    this.times.push(dt);
+    const sum = this.times.reduce((a, b) => a + b, 0);
+    if (this.times.length < FRAMES && !(sum > LONG_MS && this.times.length >= 3)) return;
+    // The middle one: one long frame (a new room, a picture that arrives) is no reason.
+    const middle = [...this.times].sort((a, b) => a - b)[this.times.length >> 1]!;
+    this.times = [];
+    if (this.was && middle > this.was * WORTH) {
+      // The last step did not help: it is not the drawing that takes the time.
+      this.settled = true;
+      if (middle > BEHIND_MS) this.step(this.level - 1);
+      return;
+    }
+    if (middle <= BEHIND_MS) { this.was = 0; return; }
+    if (this.level >= PACE.length - 1) { this.settled = true; return; }
+    this.was = middle;
+    this.step(this.level + 1);
+  }
+
+  /** The picture stands still: the time until it moves again says nothing. */
+  rest() {
+    this.last = 0;
+    // Too few to tell: a short move does not add up with the next one.
+    if (this.times.length < 6) this.times = [];
+  }
+
+  /** From now on it stays at this level, whatever comes. */
+  fix(level: number) { this.settled = true; this.step(level); }
+
+  /** The still view found the device far too slow. */
+  worst() { this.fix(PACE.length - 1); }
+
+  private step(level: number) {
+    if (level === this.level || level < 0) return;
+    this.level = level;
+    this.to(PACE[level]!);
+  }
+}
+
+/** Whether a browser draws without a graphics card (its renderer's name): the plainest picture is slow enough then. */
+export const softwareDrawn = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);

@@ -20,7 +20,7 @@ import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/to
 import { DEMO_BUILDING } from '../src/providers/demo';
 import { unzipped } from './files';
 
-type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; points: number };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
 
@@ -47,7 +47,7 @@ vi.mock('three', async (importOriginal) => {
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
-      renders.push({ scene, camera });
+      renders.push({ scene, camera, points: this.pr });
       this.shadowMap.needsUpdate = false;
     }
   }
@@ -576,6 +576,22 @@ describe('house.tour (CONTRACT v1.18)', () => {
     h.dispose();
   });
 
+  it('keeps its own reach: which of the rug and the lamps\' pools of light shows hangs on the depth\'s last digit', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'home');
+    const far = () => (renders.at(-1)!.camera as THREE.PerspectiveCamera).far;
+    const home = far();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    expect(far()).toBeLessThan(home);
+    expect(far()).toBeLessThanOrEqual(700);
+    h.tour.end();
+    settle();
+    h.setTimeOfDay('sunset');
+    settle();
+    expect(far()).toBe(home);
+    h.dispose();
+  });
+
   it('draws nothing once a shot is still', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
@@ -665,13 +681,15 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
 
   it('a sky change while a step is read draws nothing; the newest one lands when the tour ends', async () => {
     const { h } = await house();
-    const night = hemi().intensity;
+    const sun = () => scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const night = sun().intensity;
     h.setTimeOfDay('afternoon');
     settle();
-    const day = hemi().intensity;
-    expect(day).not.toBeCloseTo(night);
+    const day = sun().intensity;
+    expect(day).toBeGreaterThan(night + 1);
     h.setTimeOfDay('night');
     settle();
+    expect(sun().intensity).toBeCloseTo(night);
     h.tour.start(INSETS);
     run(h, { kind: 'room', roomId: 'kitchen' }, { instant: true });
     settle();
@@ -684,7 +702,29 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     expect(h.skyMode).toBe('preset');
     h.tour.end();
     settle();
-    expect(hemi().intensity).toBeCloseTo(day);
+    expect(sun().intensity).toBeCloseTo(day);
+    expect(h.light.aside).toBe(false);
+    h.dispose();
+  });
+
+  it('has every point and the full shadow map on a slow device too, as it always had; Home takes its step back after it', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { h } = await house();
+    const sun = scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const now = () => [renders.at(-1)!.points, sun.shadow.mapSize.x];
+    const full = now();
+    h.paceForTests(3);
+    settle();
+    const slow = now();
+    expect(slow[0]).toBeLessThan(full[0]!);
+    expect(slow[1]).toBeLessThan(full[1]!);
+    h.tour.start(INSETS);
+    run(h, { kind: 'rise' }, { instant: true });
+    settle();
+    expect(now()).toEqual(full);
+    h.tour.end();
+    settle();
+    expect(now()).toEqual(slow);
     h.dispose();
   });
 
@@ -834,15 +874,23 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
 describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.18)', () => {
   const grid = () => scene().getObjectByName('ground-grid')!;
 
-  it('shows under the home by default, hides while walking and comes back after', async () => {
+  it('belongs to the blueprint look: never on Home or while walking, always on the tour, and gone again after it', async () => {
     const { h } = await house(layout, 'home');
-    expect(grid().visible).toBe(true);
+    expect(grid().visible).toBe(false);
+    expect(h.groundGrid.shown).toBe(false);
     expect(h.walk('living')).toBe(true);
     settle();
     expect(grid().visible).toBe(false);
     h.leaveWalk();
     settle();
+    expect(grid().visible).toBe(false);
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
     expect(grid().visible).toBe(true);
+    expect(h.groundGrid).toMatchObject({ shown: true, opacity: 1 });
+    h.tour.end();
+    settle();
+    expect(grid().visible).toBe(false);
     h.dispose();
   });
 

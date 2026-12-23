@@ -13,6 +13,7 @@ import { modelsHere } from './furniture/pieces';
 import { drawDressing } from './furniture/wall-dressing';
 import { dressingPlan } from './furniture/wall-plan';
 import { pointInPolygon } from '../lib/layout-edit';
+import { registerMaterial } from './light/materials';
 
 /** Something in the model the owner can pick, drag and highlight. */
 export type EngineRef = { kind: 'fixture' | 'furniture'; id: string };
@@ -433,7 +434,7 @@ export function buildOutline(obj: THREE.Object3D, footprint: boolean): THREE.Gro
 
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)),
-    new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }),
+    registerMaterial(new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }), { outside: false, finished: true }),
   );
   edges.position.copy(center);
   edges.renderOrder = 10;
@@ -442,7 +443,7 @@ export function buildOutline(obj: THREE.Object3D, footprint: boolean): THREE.Gro
   if (footprint) {
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(size.x, size.z),
-      new THREE.MeshBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
+      registerMaterial(new THREE.MeshBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), { outside: false, finished: true }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, box.min.y + 0.006, center.z);

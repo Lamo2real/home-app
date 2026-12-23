@@ -16,6 +16,7 @@ import { WALK } from '../lib/walk';
 import {
   ANGLE_DEG, ANGLES, BACKDROP, FADE_MS, findWindow, TIMES, viewSlots, viewWeights, windowFrame, type ViewSlot, type ViewSlots,
 } from '../lib/window-views';
+import { registerMaterial } from './light/materials';
 
 /** Loads one photo as a texture, at most `maxSide` pixels on its long side. */
 export type LoadTexture = (slot: ViewSlot, maxSide: number) => Promise<THREE.Texture>;
@@ -235,11 +236,11 @@ export class WindowViewLayer {
   private makeMesh(stencil: number) {
     const uniforms: Record<string, THREE.IUniform> = { uAspect: { value: new Array(6).fill(1) }, uDim: { value: new Array(6).fill(1) }, uNight: { value: 0 } };
     for (let i = 0; i < 6; i++) uniforms[`t${i}`] = { value: null };
-    const m = new THREE.ShaderMaterial({
+    const m = registerMaterial(new THREE.ShaderMaterial({
       uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
       stencilWrite: true, stencilRef: stencil, stencilFunc: THREE.EqualStencilFunc,
       stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
-    });
+    }), { outside: false, finished: true });
     const mesh = new THREE.Mesh(this.geometry, m);
     mesh.renderOrder = AFTER_GLASS;
     mesh.frustumCulled = false;

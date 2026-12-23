@@ -245,6 +245,8 @@ test('the canvas follows the screen pixel density when the window changes screen
   });
   await page.reload();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  // ... and at full speed whatever draws its pictures: a slow machine draws fewer points (docs/LIVE-SUN.md "A slow device").
+  await page.evaluate(() => window.__lumen!.house!.paceForTests(0));
   const ratio = () => page.evaluate(() => {
     const c = document.querySelector('.canvas-host canvas') as HTMLCanvasElement;
     return c.width / c.clientWidth;
