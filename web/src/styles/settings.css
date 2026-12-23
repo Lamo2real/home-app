@@ -107,13 +107,21 @@
 .help-a:empty { display: none; }
 .help-card .btn { margin-top: 6px; }
 
+/* ---------- credits: who made what, divided by grooves ---------- */
+.set-screen .set-card > .credit-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.credit-list li { padding: 8px 0 14px; }
+.credit-list li + li { box-shadow: var(--sh-row); }
+.credit-name { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); font-size: var(--fs-l); font-weight: 650; }
+.credit-licence { margin-top: 4px; font-size: var(--fs-s); color: var(--ink-2); }
+
 /* ---------- a question over everything: the safe answer is big and ready ---------- */
 .confirm-backdrop {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow-y: auto; overscroll-behavior: contain;
   padding: max(20px, var(--safe-t)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   background: var(--scrim); animation: fade var(--t-state) ease-out;
 }
-.confirm { width: min(420px, 100%); padding: 22px; display: grid; gap: 14px; background: var(--mat-plate); border-radius: var(--r4); box-shadow: var(--sh-near); animation: rise var(--t-glide) var(--ease-out); }
+/* Solid: the plate's colour lies under its shading, so nothing behind it (a map's credits) shows through its words. */
+.confirm { width: min(420px, 100%); padding: 22px; display: grid; gap: 14px; background: var(--mat-plate), var(--plate); border-radius: var(--r4); box-shadow: var(--sh-near); animation: rise var(--t-glide) var(--ease-out); }
 .confirm-title { font-size: var(--fs-xl); font-weight: 700; line-height: 1.25; }
 .confirm-body { display: grid; gap: 8px; color: var(--ink-2); line-height: 1.5; }
 .confirm .notice { margin-top: 0; }

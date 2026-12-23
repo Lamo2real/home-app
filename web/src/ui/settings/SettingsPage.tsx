@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -8,13 +8,14 @@ import { navigate, useApp } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
+import { CreditsScreen } from './Credits';
 import { PeopleScreen } from './People';
 import { SetupScreen, useSetup } from '../setup/Checklist';
 import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp,
+  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
@@ -55,6 +56,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
     people: { tone: 'info', text: 'Who can use Lumen' },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
+    credits: { tone: 'info', text: 'Who made the pieces' },
   };
 }
 
@@ -158,6 +160,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'people': return <PeopleScreen />;
     case 'me': return <MeScreen {...props} />;
     case 'help': return <HelpScreen />;
+    case 'credits': return <CreditsScreen />;
   }
 }
 
