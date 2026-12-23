@@ -20,6 +20,8 @@ const CSP = [...readFileSync(new URL('../../infra/site.tf', import.meta.url), 'u
 const HOUSE = { version: 1, floors: [{ up: 0, windows: [[1, 2.5], [3, 2.5]] }] };
 const STREET = { v: 1, trees: [[4, -7.25]], photos: [{ url: 'above.jpg' }] };
 const DROPLET = 900, STEP_DOWN = 440;
+/** On `/` the 3D home is drawn first, which holds everything else up on a busy machine. */
+const AFTER_3D = { timeout: 30_000 };
 
 function zip(files: Record<string, Buffer | string>): Buffer {
   const parts: Buffer[] = [], list: Buffer[] = [];
@@ -178,17 +180,19 @@ test('the owner adds a place file, watches it being sent, and it is here at once
   const pictures = { 'above.jpg': await photo(page, '#6b7f5a'), 'wall.jpg': await photo(page, '#b9b1a2') };
   await clearSounds(page);
   const chooser = page.waitForEvent('filechooser');
-  await card(page).getByRole('button', { name: 'Add my place file' }).click();
+  await card(page).getByRole('button', { name: 'Add my place file' }).press('Enter');
   await (await chooser).setFiles(zipFile({ 'house.json': JSON.stringify(HOUSE), 'street.json': JSON.stringify(STREET), ...pictures, 'notes.txt': 'hi' }));
   await expect(card(page).getByRole('status')).toHaveText('Sending 1 of 3. Keep this page open.');
   await expect(card(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
   await expect(card(page).getByRole('button', { name: 'Stop' })).toBeVisible();
   expect(await card(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0); // nothing loops (docs/MOTION.md)
+  await expect(card(page)).toBeFocused(); // its button went away: the keyboard is still here, not at the top of the page
   await shot(page, info, '2-sending');
   open();
   await expect(card(page).getByText('Your place file is in. Lumen left out notes.txt: it doesn’t need it.')).toBeVisible();
   await expect(card(page)).toContainText(/Lumen has your house, your street and 2 pictures\. Added on \D*(23|2026)/);
   await expect.poll(() => sounds(page)).toContain(DROPLET);
+  await expect(card(page).getByRole('button', { name: 'Add a new place file' })).toBeFocused();
   await shot(page, info, '3-added');
 
   // Straight to the bucket with the link alone, and nothing of what the camera wrote.
@@ -205,7 +209,7 @@ test('the owner adds a place file, watches it being sent, and it is here at once
   w.asked.length = 0;
   await page.goto('/');
   await storeReady(page);
-  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus)).toBe('ready');
+  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus), AFTER_3D).toBe('ready');
   expect((await place(page))?.street).toEqual(STREET);
   expect(await opened(page, 'wall.jpg')).toEqual([640, 480]);
   expect(w.asked).toEqual(['GET /place']);
@@ -215,7 +219,7 @@ test('the owner adds a place file, watches it being sent, and it is here at once
   await page.route(/\/api\/place$/, (r) => r.abort());
   await page.reload();
   await storeReady(page);
-  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus)).toBe('failed');
+  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus), AFTER_3D).toBe('failed');
   expect((await place(page))?.house).toEqual(HOUSE);
 });
 
@@ -226,12 +230,12 @@ test('another device’s place is fetched once, a picture only when it is needed
   const w = await deployed(page, { data: { v: 1, street: STREET, files: ['above.jpg'] }, files: { 'above.jpg': above } });
   await page.goto('/');
   await storeReady(page);
-  await expect.poll(async () => (await place(page))?.street).toEqual(STREET);
+  await expect.poll(async () => (await place(page))?.street, AFTER_3D).toEqual(STREET);
   expect(w.asked).toEqual(['GET /place', 'GET bucket place/l_1/data.json']);
   expect(await opened(page, 'above.jpg')).toEqual([640, 480]);
   await page.reload();
   await storeReady(page);
-  await expect.poll(async () => (await place(page))?.id).toBe('l_1');
+  await expect.poll(async () => (await place(page))?.id, AFTER_3D).toBe('l_1');
   expect(await opened(page, 'above.jpg')).toEqual([640, 480]);
   expect(w.asked.filter((a) => a.includes('above.jpg'))).toHaveLength(1);
 });
@@ -309,7 +313,7 @@ test('Remove asks first, says when it did not work, and leaves nothing here', as
   await dialog.getByRole('button', { name: 'Yes, remove it' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card(page).getByRole('status')).toHaveText('Your place file is gone.');
-  await expect(card(page).getByText('Add my place file')).toBeVisible();
+  await expect(card(page).getByRole('button', { name: 'Add my place file' })).toBeFocused();
   expect(await onDevice(page)).toEqual([]);
   expect(w.kept).toBeNull();
 });
@@ -337,9 +341,14 @@ test('signing out takes it off this device, and the next person here never sees 
     };
   }));
   await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'someone-else' }, hue: { linked: true, clientConfigured: true, bridgeId: 'b' } } }));
-  await page.route(/\/api\/place$/, (r) => r.fulfill({ status: 403, json: { error: { code: 'not_owner', message: 'Only the owner.' } } }));
+  let answer = () => {};
+  const asked = new Promise<void>((r) => { answer = r; });
+  await page.route(/\/api\/place$/, async (r) => { await asked; return r.fulfill({ status: 403, json: { error: { code: 'not_owner', message: 'Only the owner.' } } }); });
   await page.goto('/settings/building');
   await storeReady(page);
+  await expect(page.getByRole('heading', { name: 'Which building is yours?' })).toBeVisible();
+  await expect(card(page)).toHaveCount(0); // not even while Lumen is asking
+  answer();
   await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().placeStatus)).toBe('off');
   expect(await place(page)).toBeNull();
   expect(await onDevice(page)).toEqual([]);

@@ -42,6 +42,7 @@ export function PlaceFile() {
   const [asking, setAsking] = useState<{ busy: boolean; error: string | null } | null>(null);
   const stop = useRef<AbortController | null>(null);
   const zip = useRef<HTMLInputElement>(null), folder = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLElement>(null), first = useRef<HTMLButtonElement>(null), used = useRef(false);
 
   // Asked again here: another device may have changed it, and with no lights connected nothing asked before.
   useEffect(() => {
@@ -49,7 +50,16 @@ export function PlaceFile() {
     return () => stop.current?.abort(); // leaving the page stops the sending, as the card says
   }, [store]);
 
+  // The button that was pressed goes away while a file is sent, and Remove with the pack: the keyboard stays in this card
+  // instead of falling back to the top of the page. Somebody who went elsewhere meanwhile stays there.
+  const busy = work !== null;
+  useEffect(() => {
+    const at = document.activeElement;
+    if (used.current && (!at || at === document.body || at === box.current)) (busy ? box.current : first.current)?.focus({ preventScroll: true });
+  }, [busy, done]);
+
   const add = async (read: () => Promise<PlaceParcel>) => {
+    used.current = true;
     const { signal } = stop.current = new AbortController();
     setError(null); setDone(null); setWork('reading');
     try {
@@ -64,6 +74,7 @@ export function PlaceFile() {
   };
 
   const remove = async () => {
+    used.current = true;
     setAsking({ busy: true, error: null });
     try {
       await store.removePlace();
@@ -75,12 +86,13 @@ export function PlaceFile() {
     }
   };
 
-  if (status === 'off' && !demo) return null; // somebody else's home: theirs to add
+  // Somebody else's home: theirs to add. Until that is known nothing shows, so a card never comes and goes.
+  if (!demo && (status === 'off' || (status === 'loading' && !place && !busy))) return null;
   const sending = work !== null && typeof work === 'object';
   const part = sending ? work.part : work === 'checking' ? 1 : 0; // no sliding bar: nothing loops (docs/MOTION.md)
 
   return (
-    <section className="panel set-card bset" aria-labelledby={`${id}-h`} data-testid="place-file">
+    <section ref={box} tabIndex={-1} className="panel set-card bset" aria-labelledby={`${id}-h`} data-testid="place-file">
       <H className="section-title" id={`${id}-h`}>Your real house and street</H>
       {demo ? (
         <p className="set-help">A place file shows Lumen what your real house and street look like. This is a made-up home. Sign in to add yours.</p>
@@ -103,7 +115,7 @@ export function PlaceFile() {
           </div>
         ) : (
           <div className="set-actions">
-            <button className="btn primary" onClick={() => zip.current?.click()}>
+            <button ref={first} className="btn primary" onClick={() => zip.current?.click()}>
               <FileArchive size={16} aria-hidden="true" /> {place ? 'Add a new place file' : 'Add my place file'}
             </button>
             <input ref={zip} type="file" hidden accept=".zip,application/zip"
