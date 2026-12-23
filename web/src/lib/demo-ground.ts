@@ -13,7 +13,7 @@ import { hash32 } from './facade';
  *  edge lies far off in the haze. */
 export const DEMO_GROUND_MARGIN_M = 150;
 /** Its picture's side in pixels: about 0.17 m a pixel for the demo block. */
-const PX = 2048;
+const FULL_PX = 2048;
 /** The haze the made-up ground fades into far off (a soft blue grey, the air between you and a distant street). */
 export const DEMO_HAZE = '#5b6676';
 /** Paving at the building's foot, then the pavement, the road, the pavement across it: widths in metres. */
@@ -46,7 +46,7 @@ export function demoGroundExtent(building: Building, northDeg: number) {
 }
 
 /** The made-up ground round the demo building, or null where there is no 2D canvas (tests). */
-export function demoGround(building: Building, northDeg: number): GroundPhoto | null {
+export function demoGround(building: Building, northDeg: number, PX = FULL_PX): GroundPhoto | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = PX;

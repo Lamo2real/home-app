@@ -177,6 +177,8 @@ export class BuildingView {
   private readonly fadeMap = edgeFadeTexture();
   private readonly lid: number;
   private photos: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  /** The one of them that lies on the roof too. */
+  private roofPhoto: THREE.Texture | null = null;
   private photoReach = 0;
   private fade = 1;
   private night = 0;
@@ -268,6 +270,11 @@ export class BuildingView {
     return h.ground + (Math.min(this.cutAt, h.top) - h.ground) * rest;
   }
 
+  /** The street stands where the photos lay, and nobody sees them: they leave the graphics card, and come back by themselves when they are drawn. */
+  restPhotos() { for (const { material: { map } } of this.photos) if (map !== this.roofPhoto) map?.dispose(); }
+  /** Changes with every new set of photos. */
+  get photosNow(): object { return this.photos; }
+
   /**
    * The photo from above, pinned at the building's origin and turned by north: a wide layer and a sharp one over it
    * (any order), each fading into the sky at its edge. A real photo is also laid on the flat roof of a house worked out
@@ -281,6 +288,7 @@ export class BuildingView {
       this.root.remove(mesh);
     }
     this.photos = [];
+    this.roofPhoto = null;
     this.photoReach = 0;
     this.plate.scale.set(1, 1, 1);
     if (this.lid >= 0) this.house.setPhoto(null, this.lid);
@@ -314,7 +322,8 @@ export class BuildingView {
       // Where a point of the plan lies on the picture is a plain slope along x and along z: three points give it.
       const at = (x: number, z: number): P2 => { const [e, n] = planToEnu([x, z], northDeg, this.building.origin); return [(e - p.west) / (p.east - p.west), (n - p.south) / (p.north - p.south)]; };
       const o = at(0, 0), x = at(1, 0), z = at(0, 1);
-      this.house.setPhoto(this.photos[i]!.material.map, this.lid, [x[0] - o[0], z[0] - o[0], o[0]], [x[1] - o[1], z[1] - o[1], o[1]]);
+      this.roofPhoto = this.photos[i]!.material.map;
+      this.house.setPhoto(this.roofPhoto, this.lid, [x[0] - o[0], z[0] - o[0], o[0]], [x[1] - o[1], z[1] - o[1], o[1]]);
       break;
     }
     // The plain ground reaches past the widest photo, so its faded rim lies on ground, not on nothing.

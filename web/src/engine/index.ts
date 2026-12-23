@@ -1013,9 +1013,13 @@ export async function createHouse(
    * The street shows wherever its building does, and while you walk; never in the tour's blueprint look. It brings its own ground, so
    * the building's plate, photo and shadows and the home's own disc are not drawn then (docs/STREET.md "In the app").
    */
+  /** The photos of the ground that are off the graphics card, because the street stands there. */
+  let photosRest: object | null = null;
   function showStreet() {
     street.show(!!building && !light.aside);
     const mask = street.stats.shown ? 0 : 1;
+    if (!mask && building && photosRest !== building.photosNow) { photosRest = building.photosNow; building.restPhotos(); }
+    if (mask) photosRest = null;
     light.surfaces.far.visible = !light.aside && !!mask;
     ground.layers.mask = mask;
     for (const o of building?.root.children ?? []) if (/^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)) o.layers.mask = mask;
@@ -3147,7 +3151,7 @@ export async function createHouse(
     const seen = new Set<THREE.Texture>();
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
-      if (!m || !o.visible) return;
+      if (!m || !o.visible || (!o.layers.mask && o.name.startsWith('ground-photo'))) return;
       for (const mat of Array.isArray(m) ? m : [m]) {
         for (const v of Object.values(mat as unknown as Record<string, unknown>)) {
           if (v instanceof THREE.Texture && !seen.has(v) && v.image) { seen.add(v); renderer.initTexture?.(v); }

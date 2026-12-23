@@ -4,12 +4,11 @@
  */
 import { Building2, Check, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
-import { createHouse, type Anchor, type House, type Quality, type View } from '../engine';
-import { demoHouse } from '../engine/house/demo-house';
+import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
-import { cleanHouse, type HouseSpec } from '../lib/house-spec';
+import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
@@ -81,11 +80,17 @@ function pillSize(el: HTMLElement): [number, number] {
  * tags and the scene bar step aside, and the keyboard goes back to the Tour button when it ends. `onEngine` tells
  * Shell when the engine is ready (or can't be), so it can hand it to the tour.
  */
+/** The engine's own files (engine/home.ts), asked for as soon as the app starts. */
+let engine: typeof import('../engine/home') | null = null;
+const engineComes = import('../engine/home').then((m) => (engine = m));
+engineComes.catch(() => { /* said where it is waited for */ });
+
 /** The house to build (docs/BUILDING.md): the owner's from the place pack, the demo's own, or null for a plain one. */
 function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'place'>): HouseSpec | null {
-  if (mode === 'demo') return demoHouse(layout.building);
+  if (!engine) return null;
+  if (mode === 'demo') return engine.demoHouse(layout.building);
   if (!place?.house) return null;
-  const { spec, error } = cleanHouse(place.house);
+  const { spec, error } = engine.cleanHouse(place.house);
   if (error) console.warn('Lumen: the house in the place file cannot be used.', error);
   return spec;
 }
@@ -152,8 +157,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let stopPhotos: (() => void) | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) })
+    engineComes.catch(() => { throw new Error('The 3D home did not load. Check the internet, then load the page again.'); }).then((m) => {
+      if (cancelled) return null;
+      return m.createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) });
+    })
       .then((h) => {
+        if (!h) return;
         if (cancelled) { h.dispose(); return; }
         house = h;
         houseRef.current = h;
@@ -223,7 +232,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
   // The real house from the place pack; the demo's is made up (docs/BUILDING.md "The demo house").
-  const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place]);
+  const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place, ready]);
   useEffect(() => { houseRef.current?.setHouse(houseSpec); }, [houseSpec, ready]);
   useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
   // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
@@ -259,7 +268,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const h = houseRef.current;
     if (!h || !photoKey || !site || !photoBox || !building) return;
     if (mode === 'demo') {
-      const ground = demoGround(building, site.northDeg);
+      const ground = demoGround(building, site.northDeg, matchesNow(PHONE_QUERY) ? 1024 : undefined);
       if (ground) h.setGround(ground);
       return () => { h.setGround(null); };
     }

@@ -176,7 +176,7 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 - **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
   out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
   The picture's alpha says which part of it is such a picture, so its hue is left alone.
-- The working pictures are given back 10 s after it is done. A very large window (over 9.5 million points) has no still view.
+- The working pictures are given back 1.5 s after it is done. A very large window (over 9.5 million points) has no still view.
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.
 
