@@ -1,8 +1,9 @@
 import { expect, test, type Page } from './test';
 import { isPhone, settled, SHOTS, stubPointerLock } from './helpers';
 
-// Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game,
-// switch lamps from where you stand, and leave. Demo home: nothing reaches Hue.
+// Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game, seen from behind
+// (as every walk starts) or through your own eyes, switch lamps from where you stand, and leave. Demo home: nothing
+// reaches Hue.
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1');
@@ -12,6 +13,28 @@ test.beforeEach(async ({ page }) => {
 });
 
 const spot = (page: Page) => page.evaluate(() => window.__lumen!.house!.walkSpot);
+/** You and the camera now: whose eyes, how far behind you and beside you it is, how much of you is drawn. */
+const figure = (page: Page) => page.evaluate(() => window.__lumen!.house!.walkFigure!);
+const frames = (page: Page) => page.evaluate(() => window.__lumen!.frames());
+
+/** The reading lamp in the living room, and an open spot to look at it from, past the end of the sofa. */
+const READING: [number, number] = [-0.9, -0.1];
+const BY_THE_SOFA: [number, number] = [-3, -0.1];
+/**
+ * Stand at `from` with the dot on a place in the plan, as you would put it there with the mouse. Seen from behind the
+ * camera looks past your shoulder, so that is a little further round than straight at it; with your own eyes it is not.
+ */
+async function aimFrom(page: Page, from: [number, number], to: [number, number], pitch: number) {
+  await page.evaluate(([p, q, up]) => {
+    const h = window.__lumen!.house!;
+    const straight = Math.atan2(p[0] - q[0], p[1] - q[1]), far = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    let yaw = straight;
+    for (let i = 0; i < 4; i++) {
+      h.placeForTests(p, yaw, up);
+      yaw = straight + Math.asin(h.walkFigure!.side / far);
+    }
+  }, [from, to, pitch] as const);
+}
 
 /** The living room's floor on screen: where its name sits (the names are buttons, so they are let through). */
 async function livingFloor(page: Page) {
@@ -32,18 +55,6 @@ async function doubleTap(page: Page, p: { x: number; y: number }, phone: boolean
       canvas.dispatchEvent(new PointerEvent('pointerup', at));
     }
   }, p);
-}
-
-/** Turns the view (as a mouse would) to face a point on the plan. */
-async function faceTowards(page: Page, to: [number, number]) {
-  await page.evaluate(([x, z]) => {
-    const h = window.__lumen!.house!;
-    const s = h.walkSpot!;
-    const want = Math.atan2(-(x - s.pos[0]), -(z - s.pos[1]));
-    let d = want - s.yaw;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    h.look(-d / 0.0032, 0);
-  }, to);
 }
 
 type Spot = { pos: [number, number]; yaw: number; roomId: string | null };
@@ -118,6 +129,7 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await expect(page.locator('.overlay')).toBeHidden();
   await expect(page.locator('.walk-stick')).toHaveCount(phone ? 1 : 0);
   expect((await spot(page))!.roomId).toBe('living');
+  expect((await figure(page)).camera).toBe('third'); // you see yourself
   // The scene bar stays, and scenes now change the room you stand in.
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   expect(await page.evaluate(() => window.__lumenStore!.get().focusRoom)).toBe('living');
@@ -135,6 +147,7 @@ test('W A S D walks, arrows turn, walls stop you, and you can walk into the next
   const s0 = (await spot(page))!;
   // You start facing the open floor, never straight at the sofa: W walks, the left arrow turns.
   await walkUntil(page, (s) => Math.hypot(s.pos[0] - s0.pos[0], s.pos[1] - s0.pos[1]) > 0.4);
+  await settled(page); // you come to a stop like a person, in a tenth of a metre
   const s1 = (await spot(page))!;
   await walkUntil(page, (s) => s.yaw > s1.yaw + 0.3, 'ArrowLeft');
   expect((await spot(page))!.pos).toEqual(s1.pos); // turning doesn't walk
@@ -152,17 +165,135 @@ test('W A S D walks, arrows turn, walls stop you, and you can walk into the next
   expect(s2.pos[1]).toBeGreaterThanOrEqual(-3.8 + 0.1 + 0.22 - 0.01); // the wall's inner face, plus your reach
 });
 
+test('you see yourself from behind; V or the button shows it through your own eyes, the dot stays on its lamp, and the device remembers', async ({ page }, info) => {
+  test.slow(!!process.env.CI); // two visits, and CI's software GL draws slowly
+  const phone = isPhone(info);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await aimFrom(page, BY_THE_SOFA, READING, -0.07);
+  const lamp = page.locator('.walk-aim-name');
+  await expect(lamp).toHaveText('Reading lamp');
+  await settled(page);
+  // The camera is behind you, straight back from the way it looks and past your shoulder; you are drawn.
+  const { yaw, pitch } = (await spot(page))!, f = await figure(page);
+  expect([f.camera, f.shown, f.still]).toEqual(['third', 1, true]);
+  expect(f.arm).toBeGreaterThan(1.5);
+  expect(Math.abs(f.side)).toBeGreaterThan(0.2);
+  const x = f.eye[0] - f.pos[0], z = f.eye[2] - f.pos[1];
+  expect(x * Math.sin(yaw) + z * Math.cos(yaw)).toBeCloseTo(f.arm * Math.cos(pitch), 6);
+  expect(x * Math.cos(yaw) - z * Math.sin(yaw)).toBeCloseTo(f.side, 6);
+  expect(f.eye[1]).toBeCloseTo(1.6 - f.arm * Math.sin(pitch), 6);
+  await page.screenshot({ path: `${SHOTS}/walk-behind-${info.project.name}.png` });
+
+  const button = page.locator('.walk-view');
+  await expect(button).toHaveAccessibleName('See through my eyes');
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  if (phone) await button.click(); else await page.keyboard.press('v');
+  await expect(button).toHaveAccessibleName('See me from behind');
+  await expect(page.getByRole('status').filter({ hasText: 'You see through your own eyes.' })).toHaveCount(1); // read out
+  await settled(page);
+  const own = await figure(page);
+  expect([own.camera, own.arm, own.side, own.shown, own.still]).toEqual(['first', 0, 0, 0, true]);
+  expect(own.pos).toEqual(f.pos);
+  expect(own.eye).toEqual([f.pos[0], 1.6, f.pos[1]]);
+  await expect(lamp).toHaveText('Reading lamp'); // still under the dot
+  const n = await frames(page);
+  await page.waitForTimeout(500);
+  expect(await frames(page)).toBe(n); // standing still draws nothing
+
+  // Another visit on this device starts with your own eyes; the button (here with a mouse or a finger) goes back.
+  await reopen(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  expect((await figure(page)).camera).toBe('first');
+  await settled(page);
+  await button.click();
+  await expect(button).toHaveAccessibleName('See through my eyes');
+  await expect(button).not.toBeFocused(); // Enter is the lamp's under the dot again
+  await settled(page);
+  expect(await figure(page)).toMatchObject({ camera: 'third', shown: 1, still: true });
+  expect(await page.evaluate(() => localStorage.getItem('lumen.walkCamera'))).toBe('third');
+});
+
+test('through your own eyes you stop the moment you let go, and what is dead ahead of you is under the dot', async ({ page }, info) => {
+  test.skip(isPhone(info), 'keys are the computer’s');
+  await page.evaluate(() => { const h = window.__lumen!.house!; h.setWalkCamera('first'); h.walk('living'); });
+  await settled(page);
+  const s0 = (await spot(page))!;
+  await walkUntil(page, (s) => Math.hypot(s.pos[0] - s0.pos[0], s.pos[1] - s0.pos[1]) > 0.4);
+  const s1 = (await spot(page))!; // at once: no gliding to a stop
+  await walkUntil(page, (s) => s.yaw > s1.yaw + 0.3, 'ArrowLeft');
+  expect((await spot(page))!.pos).toEqual(s1.pos);
+  // The lamp you face, with no turn for a shoulder.
+  await page.evaluate(([p, q]) => window.__lumen!.house!.placeForTests(p, Math.atan2(p[0] - q[0], p[1] - q[1]), -0.07), [BY_THE_SOFA, READING] as const);
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  // The wall you face, where you face it.
+  await page.evaluate(() => {
+    const h = window.__lumen!.house!, w = window as unknown as { __walls: [number, number][] };
+    w.__walls = [];
+    h.on('wall', (e) => w.__walls.push(e.at));
+    h.placeForTests([-3, -3], Math.PI / 2, 0);
+  });
+  await settled(page);
+  const { x, y } = await middle(page);
+  await page.mouse.click(x, y);
+  await expect(page.getByTestId('wall-sheet')).toBeVisible();
+  const at = await page.evaluate(() => (window as unknown as { __walls: [number, number][] }).__walls);
+  expect(at).toHaveLength(1);
+  expect(at[0]![1]).toBeCloseTo((await spot(page))!.pos[1], 3);
+});
+
+test('the camera behind you stays in the home: in a small room, in a doorway, at a wall, and with your back to one', async ({ page }, info) => {
+  test.slow(!!process.env.CI); // four places, each with its picture, on CI's software GL
+  await page.evaluate(() => window.__lumen!.house!.walk('bath'));
+  await settled(page);
+  // Where you stand, the way you look, and how much room there is behind you.
+  const places: [name: string, pos: [number, number], yaw: number, least: number, most: number][] = [
+    ['small-room', [2.8, 2.2], 0, 1, 1.5],
+    ['doorway', [2.8, 0.7], 0, 1.8, 2.2],
+    ['at-a-wall', [-2.445, -3.3], 0, 1.8, 2.2],
+    ['back-to-a-wall', [-4.3, 0.4], 0, 0, 0.3], // no room for a camera: your own eyes
+  ];
+  for (const [name, pos, yaw, least, most] of places) {
+    await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests(p, y, -0.14), [pos, yaw] as const);
+    await settled(page);
+    const f = await figure(page);
+    expect(f.pos, name).toEqual(pos);
+    expect(f.arm, name).toBeGreaterThanOrEqual(least);
+    expect(f.arm, name).toBeLessThanOrEqual(most);
+    expect(f.shown, name).toBe(most > 0.34 ? 1 : 0);
+    // Inside the outer walls (the demo home is x -5.2..5.2, z -3.8..3.8, its walls 20 cm), over the floor, under the ceiling.
+    expect(Math.abs(f.eye[0]), name).toBeLessThan(5.1);
+    expect(Math.abs(f.eye[2]), name).toBeLessThan(3.7);
+    expect(f.eye[1], name).toBeGreaterThan(0.7);
+    expect(f.eye[1], name).toBeLessThan(2.4);
+    await page.screenshot({ path: `${SHOTS}/walk-${name}-${info.project.name}.png` });
+  }
+});
+
+test('Reduce Motion: walking in and changing eyes are cuts, not moves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await settled(page);
+  let n = await frames(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  expect(await figure(page)).toMatchObject({ camera: 'third', shown: 1, still: true });
+  expect(await frames(page) - n).toBeLessThanOrEqual(3);
+  for (const [camera, shown] of [['first', 0], ['third', 1]] as const) {
+    n = await frames(page);
+    await page.evaluate((c) => window.__lumen!.house!.setWalkCamera(c), camera);
+    await settled(page);
+    expect(await figure(page)).toMatchObject({ camera, shown, still: true });
+    expect(await frames(page) - n).toBeLessThanOrEqual(2);
+  }
+});
+
 test('the dot names the lamp you look at; Enter or a click switches it; Esc leaves and gives the keyboard back', async ({ page }, info) => {
   test.skip(isPhone(info), 'the phone taps');
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   await settled(page);
-  // Stand in the open, past the end of the sofa, and look straight at the reading lamp's shade.
-  await page.evaluate(() => {
-    const h = window.__lumen!.house!;
-    const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
-    h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
-  });
+  // Stand in the open, past the end of the sofa, with the dot on the reading lamp's shade.
+  await aimFrom(page, BY_THE_SOFA, READING, -0.07);
   await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
   await expect(page.locator('.walk-dot')).toHaveAttribute('data-aim', 'true');
   const asked = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
@@ -189,11 +320,7 @@ test('a lamp Hue can\'t reach says so under the dot, and Enter leaves it alone',
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   await settled(page);
-  await page.evaluate(() => {
-    const h = window.__lumen!.house!;
-    const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
-    h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
-  });
+  await aimFrom(page, BY_THE_SOFA, READING, -0.07);
   await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
   await expect(page.locator('.walk-aim-state')).toHaveText('Can’t reach this lamp');
   const asked = () => page.evaluate(() => window.__lumenStore!.intended('demo-living-reading')?.on);
@@ -242,6 +369,8 @@ test('the Walk in button, Leave, and no walking while arranging', async ({ page 
   await expect(page.locator('.walk-room')).toHaveText('Bedroom');
   await page.getByRole('button', { name: 'Leave and see the whole room' }).click();
   await expect(page.locator('.walk-room')).toHaveCount(0);
+  // You leave to the room's own view on Home; arranging is a button of the whole home.
+  await page.getByRole('button', { name: 'Back to the whole home' }).click();
   await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
   await expect(page.getByRole('button', { name: /^Walk around/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.__lumen!.house!.walk('living'))).toBe(false);
@@ -314,7 +443,7 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   // Stand in the living room's north-east part, facing the solid stretch of the west wall (no window there).
-  await page.evaluate(() => window.__lumen!.house!.placeForTests([-3, -3], Math.PI / 2, 0));
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.6, -3.1], Math.PI / 2, 0));
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) await tap(page, await middle(page), phone);
@@ -343,7 +472,11 @@ test('tap a wall from inside: type the length you measured corner to corner, and
     await expect(sheet).toBeVisible();
     const at = await page.evaluate(() => (window as unknown as { __walls: [number, number][] }).__walls);
     expect(at).toHaveLength(1);
-    expect(at[0]![1]).toBeCloseTo((await spot(page))!.pos[1], 3); // dead ahead of where you stand
+    // Dead ahead of the dot, on the wall's inner face: past your shoulder, `side` to the right of where you stand (north).
+    const { pos, side } = await figure(page);
+    expect(Math.abs(side)).toBeGreaterThan(0.2);
+    expect(at[0]![0]).toBeCloseTo(-5.1, 3);
+    expect(at[0]![1]).toBeCloseTo(pos[1] - side, 3);
     // The sheet wants the arrow: the mouse is let go, and reaching for the sheet turns nothing.
     await expect.poll(() => locked(page)).toBe(false);
     await expect(page.locator('.walk-free')).toHaveCount(0); // no "click the view" while the sheet is open
@@ -386,7 +519,7 @@ test('a computer walking in where the mouse can\'t be locked falls back cleanly:
   await expect(page.locator('.walk-free')).toHaveCount(0);
   const help = page.getByRole('button', { name: 'How to walk around' });
   if (await help.isVisible()) await help.click();
-  await expect(page.locator('.walk-hint')).toContainText('Keep it near an edge to turn round.');
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc to leave.');
   const { x, y } = await middle(page);
   await page.mouse.move(x, y);
   const s0 = (await spot(page))!;
@@ -411,7 +544,7 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await settled(page);
   const help = page.getByRole('button', { name: 'How to walk around' });
   if (await help.isVisible()) await help.click();
-  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees the mouse; Esc again to leave.');
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
   // Every move turns by a drag's rate, on and on: no arrow to run out of room.
   const s0 = (await spot(page))!;
   for (let i = 0; i < 10; i++) await lockedMove(page, 200, 0);
@@ -436,11 +569,7 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   expect(await page.evaluate(() => window.__lumen!.house!.drawing)).toBe(false);
   // A click anywhere (the mouse already there, so nothing turns) switches the lamp under the dot.
   await page.mouse.move(aside.x, aside.y);
-  await page.evaluate(() => {
-    const h = window.__lumen!.house!;
-    const from: [number, number] = [-3.0, -0.1], lamp: [number, number] = [-0.9, -0.1];
-    h.placeForTests(from, Math.atan2(-(lamp[0] - from[0]), -(lamp[1] - from[1])), -0.07);
-  });
+  await aimFrom(page, BY_THE_SOFA, READING, -0.07);
   await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp', { timeout: 30_000 }); // a frame names it
   const asked = () => page.evaluate(() => !!window.__lumenStore!.intended('demo-living-reading')?.on);
   const before = await asked();
