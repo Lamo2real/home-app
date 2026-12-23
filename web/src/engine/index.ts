@@ -957,19 +957,25 @@ export async function createHouse(
   function syncBuilding(next: HomeLayout): boolean {
     const north = next.site?.northDeg ?? 0;
     if (builtFrom && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
+    // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
+    // Home shows again (setActive).
+    if (!active && building && next.building) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
     builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec };
-    if (building) { scene.remove(building.root); building.dispose(); building = null; }
+    const was = building;
+    if (was) scene.remove(was.root);
+    building = null;
     shadowCut = null;
     if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', onChange: requestRender });
+      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', onChange: requestRender, was });
       building.setGlow(glow);
       if (groundPhoto) building.setGround(groundPhoto, north);
       scene.add(building.root);
       fitFar();
     }
+    was?.dispose();
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
@@ -2823,6 +2829,7 @@ export async function createHouse(
     },
     setActive(a) {
       active = a;
+      if (a) syncBuilding(model.layout);
       if (!a) clearKeys();
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       // Shadows too: a context restored while hidden comes back with empty shadow maps.

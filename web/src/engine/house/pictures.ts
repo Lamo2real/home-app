@@ -13,6 +13,8 @@ export const PICTURED: readonly HouseKind[] = ['plaster', 'render', 'brick', 'bl
 
 export const pictureUrl = (kind: HouseKind, what: 'c' | 'd', small: boolean): string => `${FOLDER}/${small ? 's/' : ''}${kind}-${what}.webp`;
 
+const pictured = (kinds: Iterable<HouseKind>): HouseKind[] => { const used = new Set(kinds); return PICTURED.filter((k) => used.has(k)); };
+
 /** One picture on its way into its layer of the tones or the reliefs. */
 type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement };
 
@@ -29,10 +31,12 @@ export class HousePictures {
   private readonly inside: Picture[] = [];
   private frame = -1;
   private gone = false;
+  private asked = false;
+  /** How many houses use them: the next one takes them over from the one before (`share`). */
+  private users = 1;
 
   constructor(kinds: Iterable<HouseKind>, private readonly small: boolean, anisotropy: number) {
-    const used = new Set(kinds);
-    this.kinds = PICTURED.filter((k) => used.has(k));
+    this.kinds = pictured(kinds);
     const n = Math.max(1, this.kinds.length), size = small ? 512 : 1024;
     this.ready = Array.from({ length: n }, () => 0);
     const make = (colour: boolean) => {
@@ -55,8 +59,20 @@ export class HousePictures {
   /** The kind's layer, or -1 for one without pictures. */
   layer(kind: HouseKind): number { return this.kinds.indexOf(kind); }
 
-  /** Starts fetching. A picture that does not come leaves its material plain. */
+  /**
+   * For another house of the same materials: the same pictures, or null when it needs others. A house is built anew for
+   * every change to its rooms or its place; its pictures need not be fetched and put in again each time.
+   */
+  share(kinds: Iterable<HouseKind>, small: boolean): HousePictures | null {
+    if (this.gone || small !== this.small || pictured(kinds).join() !== this.kinds.join()) return null;
+    this.users++;
+    return this;
+  }
+
+  /** Starts fetching, once. A picture that does not come leaves its material plain. */
   load() {
+    if (this.asked) return;
+    this.asked = true;
     this.kinds.forEach((kind, layer) => {
       void Promise.all((['c', 'd'] as const).map(async (what) => {
         const img = new Image();
@@ -93,7 +109,9 @@ export class HousePictures {
     if (this.waiting.length) this.onReady?.();
   }
 
+  /** One house less uses them; with the last one they go. */
   dispose() {
+    if (--this.users > 0) return;
     this.gone = true;
     this.waiting.length = this.inside.length = 0;
     this.tone.dispose();

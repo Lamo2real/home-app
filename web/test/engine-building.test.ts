@@ -1,6 +1,6 @@
 /** engine/building.ts: the building drawn around the home (docs/BUILDING.md "How it is drawn"). */
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
@@ -361,6 +361,17 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.setFade(0);
     expect(v.solidTop()).toBeCloseTo(h.ground);
     v.dispose();
+  });
+
+  it('built anew after a room changed, it keeps the pictures of the one before', () => {
+    const a = new BuildingView(DEMO_BUILDING, rooms, 1, 180, { house: DEMO_HOUSE }), gone = vi.fn();
+    a.house.pictures.tone.addEventListener('dispose', gone);
+    const b = new BuildingView(DEMO_BUILDING, [rooms[0]!], 1, 180, { house: DEMO_HOUSE, was: a });
+    a.dispose();
+    expect(b.house.pictures).toBe(a.house.pictures);
+    expect(gone).not.toHaveBeenCalled();
+    b.dispose();
+    expect(gone).toHaveBeenCalledTimes(1);
   });
 
   it('shows the home\'s own house only on its own building, with the floor Settings says', () => {

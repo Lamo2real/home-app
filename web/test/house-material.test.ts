@@ -35,6 +35,13 @@ describe('the shaders', () => {
     expect(s.uniforms.hsCut).toBe(u.hsCut); // one set of numbers for all of them
   });
 
+  it('shows a yard behind a gate: paving, and across it a house with windows, some lit at night', () => {
+    const f = patched(paneMaterial(u), 'standard').fragmentShader, gate = f.slice(f.indexOf('vec3 hwPassage('), f.indexOf('Hw hwLook'));
+    expect(gate).toContain('vec3 g = ro + d * ((deep + 10.0)'); // the ray goes on past the passage's end
+    expect(gate).toMatch(/mix\(vec3\([\d., ]+\), wall, up\)/); // paving below, the house above
+    expect(gate).toMatch(/hsGain \* [\d.]+ \* some \* pane/);
+  });
+
   it('cuts the shadow where it is told, apart from the house, and leaves out of it what the house leaves out', () => {
     for (const [of, before] of [['walls', 'hsMat.z > 1.5'], ['panes', 'hsInfo.w > 1.5']] as const) {
       const s = patched(shadowMaterial(u, of), 'depth');
@@ -135,6 +142,28 @@ describe('the materials\' pictures', () => {
     expect(p.ready[p.layer('seam')]).toBe(1);
     expect(p.ready[p.layer('brick')]).toBe(0);
     p.dispose();
+  });
+
+  it('hands them on to the same house built anew, without fetching them again', async () => {
+    const asked: string[] = [];
+    stub(async (src) => { asked.push(src); });
+    const p = new HousePictures(['brick', 'seam'], false, 1), changed = vi.fn(), gone = vi.fn();
+    p.tone.addEventListener('dispose', gone);
+    p.load();
+    // The same kinds in any order; not other kinds, and not the phone's size.
+    const q = p.share(['seam', 'plain', 'brick', 'brick'], false);
+    expect(q).toBe(p);
+    expect(p.share(['brick'], false)).toBeNull();
+    expect(p.share(['brick', 'seam'], true)).toBeNull();
+    q!.onReady = changed;
+    q!.load();
+    p.dispose(); // the house before
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    expect(asked).toHaveLength(4);
+    expect(gone).not.toHaveBeenCalled();
+    q!.dispose();
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(p.share(['brick', 'seam'], false)).toBeNull();
   });
 
   it('does nothing any more once the house is gone', async () => {

@@ -181,12 +181,16 @@ Keeping things in step:
 
 ### How it is built
 
-`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (25,000 triangles). Walls are cut round
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (26,000 triangles). Walls are cut round
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
 (`web/test/house-build.test.ts` holds it to that).
+
+It is built anew when the building, the rooms, north or the house's data change. While another page shows (a drag on the Plan
+changes the rooms with every step) it waits and is built once, when Home shows again; the new one takes over the pictures of the one
+before, so nothing is fetched twice.
 
 The home's floor lies at y 0, as everywhere in the engine, so the home inside never moves.
 
@@ -201,7 +205,7 @@ European city house:
 | `ground` | The pavement's height at the front door |
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
-| `bodies` | The houses: the street house, its halves, the yard house. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
+| `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
 | `home` | Which body your home is in, and which windows are yours. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
@@ -262,7 +266,7 @@ All are free to use without conditions (CC0). Credits (also in `web/public/asset
 One flat pane fills each opening, and its shader draws the rest: the frame, sashes and bars, sharp at any distance; the
 glass; and **a room behind it** (one ray against a box: walls, floor, ceiling, furniture, a picture, a plant, curtains or a
 blind, a lamp). Every room is a little different, picked by a number of its own, and the same every time. A shop has shelves
-full of goods, a gate shows the passage to the yard, a door is a door. The glass mirrors the sky above, the houses across and
+full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. The glass mirrors the sky above, the houses across and
 the road below, softly. The sun and the lamps are never mirrored, so nothing glints.
 
 ### At night

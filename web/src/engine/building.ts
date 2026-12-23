@@ -93,6 +93,8 @@ export type BuildingOptions = {
   small?: boolean;
   /** Called when a picture has arrived and the view should be drawn again. Without it no pictures are fetched. */
   onChange?: () => void;
+  /** The building this one takes the place of, not yet disposed of: what still fits of it is used again. */
+  was?: BuildingView | null;
 };
 
 export class BuildingView {
@@ -147,7 +149,7 @@ export class BuildingView {
     this.lid = own ? -1 : Object.keys(spec.materials).indexOf(ROOF_LID);
     const shapes = rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as P2[]).filter((r) => r.length > 2);
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
-    const house = this.house = new HouseModel(spec, seat ?? housePlace(spec, northDeg, building.origin), { anisotropy, small: o.small || onPhone(), mine });
+    const house = this.house = new HouseModel(spec, seat ?? housePlace(spec, northDeg, building.origin), { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }

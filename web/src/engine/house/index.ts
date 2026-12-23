@@ -27,7 +27,8 @@ export class HouseModel {
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
   private readonly walls: HouseMesh['walls'];
 
-  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean } = {}) {
+  /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
+  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel } = {}) {
     this.root.name = 'house';
     const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
     this.heights = built.heights;
@@ -36,7 +37,8 @@ export class HouseModel {
     this.windows = built.windows;
     this.triangles = built.triangles;
     this.tallest = built.tallest;
-    this.pictures = new HousePictures(materials.map((m) => m.kind), !!o.small, o.anisotropy ?? 1);
+    const kinds = materials.map((m) => m.kind), small = !!o.small;
+    this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
     this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
     this.uniforms.hsTop.value = built.tallest;
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };

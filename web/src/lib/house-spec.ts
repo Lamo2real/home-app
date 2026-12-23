@@ -1,7 +1,7 @@
 /**
  * What a house looks like from outside, as data (docs/BUILDING.md "The HouseSpec"): its outline and floors, the walls'
  * materials in bands, the windows as grids, bay windows, balconies, mouldings, the roof with its chimneys and boxes,
- * and the houses that belong to it (a yard house). The engine builds it (engine/house). A home without one gets a
+ * and the houses that belong to it. The engine builds it (engine/house). A home without one gets a
  * believable house worked out from its OpenStreetMap outline (engine/house/auto.ts).
  *
  * How to read the numbers. Everything is in metres. Outlines are drawn as on a map: x to the right, y up the page, the

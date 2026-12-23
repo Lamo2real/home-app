@@ -262,6 +262,33 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
+  it('is not built anew for every step of a drag on the Plan, only once when Home shows again', async () => {
+    const h = await house(layout, 'building');
+    const standing = () => (renders.at(-1)!.scene as THREE.Scene).getObjectByName('building')!;
+    const before = standing(), scene = renders.at(-1)!.scene;
+    h.setActive(false);
+    let l = layout;
+    for (let i = 1; i <= 5; i++) {
+      l = { ...l, rooms: l.rooms.map((r, k) => (k ? r : { ...r, polygon: r.polygon.map(([x, z]) => [x, z + 0.01] as [number, number]) })) };
+      h.setLayout(l);
+      expect(scene.getObjectByName('building')).toBe(before);
+    }
+    h.setActive(true);
+    settle();
+    const after = standing();
+    expect(after).not.toBe(before);
+    // Nothing changed since: it stays.
+    h.setActive(false);
+    h.setActive(true);
+    settle();
+    expect(standing()).toBe(after);
+    // A building taken away goes at once.
+    h.setActive(false);
+    h.setLayout({ ...l, building: undefined });
+    expect(scene.getObjectByName('building')).toBeUndefined();
+    h.dispose();
+  });
+
   it('keeps the whole ground inside the far plane, zoomed out as far as you may', async () => {
     const h = await house(layout, 'building');
     h.orbitForTests({ distance: 600, polar: 0.98 });
