@@ -327,7 +327,8 @@ export function buildShutDoors(layout: HomeLayout) {
     // A wide one has two leaves, that open from the middle.
     const leaves = o.width > 1.3 ? [-1, 1].map((s) => ({ wide: wide / 2 - 0.002, x: (s * wide) / 4, lock: -s })) : [{ wide, x: 0, lock: 1 }];
     const wood: Parameters<typeof add>[1] = [[edge, high, 0.1, (edge - o.width) / 2, 0], [edge, high, 0.1, (o.width - edge) / 2, 0], [wide, edge, 0.1, 0, tall]];
-    if (solid) add(M.trim, leaves.map((l) => [l.wide, tall, 0.045, l.x, 0])); // painted white
+    // Painted white, and flush with its frame: a frame standing out would catch the daylight as a bright line.
+    if (solid) add(M.trim, leaves.map((l) => [l.wide, tall, 0.09, l.x, 0]));
     else {
       const rim = 0.09, foot = 0.22;
       for (const l of leaves) {
@@ -339,10 +340,11 @@ export function buildShutDoors(layout: HomeLayout) {
     // The sun is kept out by one block as deep as the doorway, not by the thin leaf: no light creeps in round its edge.
     if (solid) door.add(shadowCaster(new THREE.BoxGeometry(o.width, high, 0.19).translate(o.at, high / 2, 0), M.shadowFront));
     add(M.woodLight, wood);
-    // The handles, on both faces.
+    // The handles, on both faces; all of the door keeps within the wall.
+    const face = solid ? 0.045 : 0.025;
     add(M.metal, leaves.flatMap((l) => [-1, 1].flatMap((s): Parameters<typeof add>[1] => {
       const at = (off: number) => l.x + l.lock * (l.wide / 2 - off);
-      return [[0.05, 0.16, 0.01, at(0.045), 0.96, s * 0.03], [0.02, 0.02, 0.05, at(0.045), 1.05, s * 0.05], [0.13, 0.02, 0.018, at(0.1), 1.05, s * 0.075]];
+      return [[0.05, 0.16, 0.01, at(0.045), 0.96, s * (face + 0.005)], [0.02, 0.02, 0.04, at(0.045), 1.05, s * (face + 0.02)], [0.13, 0.02, 0.018, at(0.1), 1.05, s * (face + 0.04)]];
     })));
     group.add(door);
   }
