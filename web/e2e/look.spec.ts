@@ -213,6 +213,9 @@ test('The Plan, a piece picked on it, and the floor plan and photo pages', async
   await openPanel(page);
   await page.locator('.plan-list-btn').first().click();
   await expect(page.locator('.plan-panel')).toContainText(/Delete|Size/);
+  // A room can only be locked, not grouped or put in front: that one key keeps the size of a key.
+  const lock = page.locator('.plan-panel').getByRole('button', { name: 'Lock it' });
+  expect((await lock.boundingBox())!.width).toBeLessThan(150);
   await inEveryLight(page, 'plan-picked', tag(info));
   for (const path of ['/plan/import?demo=1', '/plan/photos?demo=1&room=living', '/plan/window?demo=1&window=0']) {
     await page.goto(path);
