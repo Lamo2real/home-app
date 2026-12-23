@@ -98,7 +98,8 @@ export type HouseBalcony = {
   deep?: number;
   tall?: number;
   slab: { material: string; thick: number };
-  rail: { kind: 'bars' | 'sheet' | 'wall'; material: string; height: number };
+  /** `sides`: what its two ends are made of, else as the front. `grip`: a handrail on small posts over it. */
+  rail: { kind: 'bars' | 'sheet' | 'wall'; material: string; height: number; sides?: string; grip?: string };
   /** The wall behind a sunk balcony: x from the balcony's left end, z from its floor. */
   back?: HouseFace;
 };
@@ -169,8 +170,11 @@ export type HouseSpec = {
   materials: Record<string, HouseMaterial>;
   windows: Record<string, HouseWindow>;
   bodies: HouseBody[];
-  /** The home: its body and floor (0 = ground floor), and its own windows as spans of an edge (else worked out). */
-  home: { body: number; floor: number; windows?: { edge: number; x: HouseSpan }[] };
+  /**
+   * The home: its body, and its own windows as spans of an edge (else worked out). Its floor (0 = ground floor) is the
+   * one saved in the app (Building.floor), never this file's: `floor` only stands in where there is no app.
+   */
+  home: { body: number; floor?: number; windows?: { edge: number; x: HouseSpan }[] };
 };
 
 export const HOUSE_LIMITS = { points: 200, bodies: 8, materials: 32, windows: 32, openings: 3000, metres: 2000, list: 400 } as const;
@@ -335,7 +339,10 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
         x: span(o.x, `${q}.x`), z: list(o.z, `${q}.z`, 60).map((z, n) => num(z, `${q}.z[${n}]`, -M, M)), out: num(o.out, `${q}.out`, 0, 6),
         deep: maybe(o.deep, (d) => num(d, `${q}.deep`, 0, 6)), tall: maybe(o.tall, (d) => num(d, `${q}.tall`, 1, 6)),
         slab: { material: names.material(slab.material, `${q}.slab.material`), thick: num(slab.thick, `${q}.slab.thick`, 0.02, 1) },
-        rail: { kind: word(rail.kind, `${q}.rail.kind`, ['bars', 'sheet', 'wall']), material: names.material(rail.material, `${q}.rail.material`), height: num(rail.height, `${q}.rail.height`, 0.1, 3) },
+        rail: tidy({
+          kind: word(rail.kind, `${q}.rail.kind`, ['bars', 'sheet', 'wall']), material: names.material(rail.material, `${q}.rail.material`), height: num(rail.height, `${q}.rail.height`, 0.1, 3),
+          sides: maybe(rail.sides, (m) => names.material(m, `${q}.rail.sides`)), grip: maybe(rail.grip, (m) => names.material(m, `${q}.rail.grip`)),
+        }),
         back: maybe(o.back, (x) => face(bag(x, `${q}.back`), `${q}.back`, names)),
       });
       if (bal.deep) {
@@ -450,8 +457,8 @@ export function cleanHouse(raw: unknown): { spec: HouseSpec; error: null } | { s
     const names: Names = { material, window: known(windows, 'window') }, count = { openings: 0 };
     const bodies = list(v.bodies, 'bodies', HOUSE_LIMITS.bodies).map((b, i) => readBody(b, `bodies[${i}]`, names, windows, count));
     if (!bodies.length) wrong('bodies', 'needs at least one house');
-    const h = bag(v.home, 'home'), body = num(h.body, 'home.body', 0, bodies.length - 1), floor = num(h.floor, 'home.floor', 0, (bodies[body] ?? bodies[0])!.floors.length - 1);
-    if (!Number.isInteger(body) || !Number.isInteger(floor)) wrong('home', 'body and floor should be whole numbers');
+    const h = bag(v.home, 'home'), body = num(h.body, 'home.body', 0, bodies.length - 1), floor = maybe(h.floor, (f) => num(f, 'home.floor', 0, (bodies[body] ?? bodies[0])!.floors.length - 1));
+    if (!Number.isInteger(body) || !Number.isInteger(floor ?? 0)) wrong('home', 'body and floor should be whole numbers');
     const edges = houseEdges(bodies[body]!).length;
     const home = tidy({ body, floor, windows: maybe(h.windows, (l) => list(l, 'home.windows', 100).map((w, i) => {
       const c = bag(w, `home.windows[${i}]`), edge = num(c.edge, `home.windows[${i}].edge`, 0, edges - 1);
@@ -493,8 +500,8 @@ export const roofRise = (r: HouseRoof): number => {
 
 /** The house's heights in the engine (y 0 is the home's floor): the pavement, the home's floor and ceiling, the walls' top, the roof's top. */
 export function houseHeights(spec: HouseSpec): { zero: number; ground: number; home: HouseSpan; eaves: number; top: number } {
-  const b = spec.bodies[spec.home.body]!, zero = b.floors[spec.home.floor]!;
-  const next = b.floors[spec.home.floor + 1] ?? Math.max(b.top, zero + 2.4);
+  const b = spec.bodies[spec.home.body]!, floor = spec.home.floor ?? 0, zero = b.floors[floor]!;
+  const next = b.floors[floor + 1] ?? Math.max(b.top, zero + 2.4);
   return { zero, ground: spec.ground - zero, home: [0, next - zero], eaves: b.top - zero, top: b.top + roofRise(b.roof) - zero };
 }
 

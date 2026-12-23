@@ -51,6 +51,12 @@ when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a
 - **Nothing sticks through:** below the lid the house is hidden while it fades (the parts are drawn from the top down), and
   things that stand on the roof sink a little further than the roof itself.
 - **The sun follows:** the house's shadow is cut with it, and once your home is open the sun shines into it.
+- **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
+  you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
+  your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
+  alone. The walls you are behind are not drawn either (of those only odd edges would show), so a window that your plan has
+  where the building has none looks past it, not at its insides. For the view from above `lookOut` is off, or the building
+  would hide your home.
 - The home's shaders are built ahead (`web/src/engine/compile-wait.ts`, not three's `compileAsync`, which throws
   from its timer when a material it waits on is thrown away by a new building or photo).
 - **No jump:** the home view's zoom-out limit is lifted while the camera flies (kept, it pulled the camera in on
@@ -62,7 +68,7 @@ when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a
   smoothly over the parapet and never cuts through a wall or the roof.
 - **Lamp buttons and room names wait** until you are inside: they are hidden while the building still stands
   round the home (fade over 0.12).
-- **No stall:** the flight's shaders are built before it (`compileAsync`) and two moments of it are drawn once into a
+- **No stall:** the flight's shaders are built before it (`compileAndWait`) and two moments of it are drawn once into a
   corner of the canvas with nothing culled, the house solid and the house see-through (a graphics card builds code for
   each), and again whenever the time of day, the building or the photo change (they change the shaders). Then the whole
   house's own shadow is drawn again. Measured on a laptop with shaders it had never seen: no frame of the flight over
@@ -196,11 +202,12 @@ European city house:
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
 | `bodies` | The houses: the street house, its halves, the yard house. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
-| `home` | Which body and floor your home is on, and which windows are yours |
+| `home` | Which body your home is in, and which windows are yours. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
-(square, slanted, pointed or round) and balconies (out from the wall or sunk into it). Everything on a wall is placed as you
-see it standing in front of it: x from its left end, z up.
+(square, slanted, pointed or round) and balconies (out from the wall or sunk into it, with bars, a metal sheet or a wall in
+front, a handrail over it and ends of their own make). Everything on a wall is placed as you see it standing in front of it: x
+from its left end, z up.
 
 `cleanHouse` checks a file before anything is built from it, whoever wrote it: it keeps only what the format knows, within
 limits (`HOUSE_LIMITS`: 8 houses, 3,000 windows), and answers in plain words what is wrong with the rest ("a window at x 4.10

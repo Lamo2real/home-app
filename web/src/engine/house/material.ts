@@ -10,7 +10,7 @@
  * Both take their light from whatever lights the scene (the sun, the sky's light map or the hemisphere light) and leave
  * out the home's own lamps, which are inside. Street lamps are added up in the shader: no real lights. Both are cut off
  * at `hsCut`: all above that height is pressed flat onto it, so the roof rides down as the lid of what is left (docs/
- * BUILDING.md "The fly-in").
+ * BUILDING.md "The fly-in"). With `hsOut`, for the view out of the home, the wall right before its rooms is not there, nor is any wall you are behind.
  */
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
@@ -64,6 +64,10 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
     /** All above this height is pressed flat onto it. */
     hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsTop: { value: 0 },
+    /** 1 while you look out of the home: the piece of wall right before its rooms, with its windows, is left out. */
+    hsOut: { value: 0 },
+    /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */
+    hsBehind: { value: new Uint32Array(8) },
     /** How much of the house shows, 0..1. */
     hsFade: { value: 1 },
     /** 1: the lid is an architect's plain cut (dark walls, pale floor) instead of the roof. */
@@ -353,8 +357,17 @@ Hw hwLook() {
 Hw hw;
 `;
 
+/** A face that is left out while you look out: all its corners go to one point, so nothing of it is drawn. */
+const leftOut = (when: string) => `if (hsOut > 0.5 && ${when}) transformed = vec3(0.0, -1e4, 0.0);`;
+/** Right before the home's rooms: those let the sun in too. */
+const BEFORE = { walls: 'hsMat.z > 1.5', panes: 'hsInfo.w > 1.5' };
+const BEHIND = /* glsl */ `
+uniform uint hsBehind[8];
+bool hsHidden(float wall) { uint w = uint(wall + 0.5); return ((hsBehind[w >> 5] >> (w & 31u)) & 1u) == 1u; }
+`;
+
 const VERTEX_HEAD = /* glsl */ `
-uniform float hsCut; uniform float hsTop;
+uniform float hsCut; uniform float hsTop; uniform float hsOut;
 varying vec3 vHsP; varying vec3 vHsN;
 // What stands over the cut lies just under it, the highest on top.
 float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.008; }
@@ -386,8 +399,8 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5) { if (hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && hsMat.z < 0.5) transformed.y -= 0.15 * hsLid;`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nif (hsMat.x > 254.5) { if (hsLid > 0.0) transformed.y = hsCut - 0.09 * (1.0 - hsLid); } else if (position.y > hsCut && abs(hsMat.z - 1.0) > 0.5) transformed.y -= 0.15 * hsLid;\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhsSurface();\ndiffuseColor.rgb = hsColour;')
@@ -415,7 +428,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsWin; attribute vec4 hsInfo; varying vec4 vHwAt; flat varying vec4 vHwInfo;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY}\n${leftOut(BEFORE.panes)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + OPENINGS_GLSL, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhw = hwLook();\ndiffuseColor.rgb = hw.colour;')
@@ -436,20 +449,20 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
  * The house in the sun's shadow map, with a cut of its own. Both sides of every wall are drawn into it (`shadowSide`):
  * with only the sides away from the sun, as three does it, light creeps along every sill and stone on the shady side,
  * where the wall it should be hidden by is only a few centimetres off. What faces the sun is put down a little deeper,
- * the more the light skims it, so it never shades itself.
+ * the more the light skims it, so it never shades itself. One for the walls and one for what fills the openings.
  */
-export function shadowMaterial(u: HouseUniforms): THREE.MeshDepthMaterial {
+export function shadowMaterial(u: HouseUniforms, of: 'walls' | 'panes'): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
-    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop;
+    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float hsCut; uniform float hsTop;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;')
+      .replace('#include <common>', `#include <common>\nuniform float hsCut; uniform float hsTop; uniform float hsOut; attribute vec4 ${of === 'walls' ? 'hsMat' : 'hsInfo'};`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 float hsToward = normalize((modelViewMatrix * vec4(normal, 0.0)).xyz).z;
 if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hsToward) / max(hsToward, 0.05), 5.0); gl_Position = projectionMatrix * mvPosition; }`);
   };
-  m.customProgramCacheKey = () => 'house-shadow';
+  m.customProgramCacheKey = () => `house-shadow-${of}`;
   return m;
 }
 

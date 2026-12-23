@@ -100,13 +100,67 @@ describe('a house from its spec', () => {
   });
 
   it('marks the home\'s windows: those the spec names, else those the home\'s rooms are behind', () => {
-    const home = (m: HouseMesh) => Object.entries(m.panes).flatMap(([p, q]) => q.info.filter((v, i) => i % 4 === 3 && v).map(() => p)).length / 4;
+    const home = (m: HouseMesh) => Object.entries(m.panes).flatMap(([p, q]) => q.info.filter((v, i) => i % 4 === 3 && v & 1).map(() => p)).length / 4;
     expect(home(build(plain()))).toBe(0);
     expect(home(build(plain(), (x) => x > 4))).toBe(2);
     const named = plain(); named.home.windows = [{ edge: 0, x: [1, 3] }];
     const m = build(named, () => true);
     expect(home(m)).toBe(1);
-    expect(m.panes.below.info.filter((_, i) => i % 4 === 3)).not.toContain(1);
+    expect(m.panes.below.info.filter((v, i) => i % 4 === 3 && v)).toEqual([]);
+  });
+
+  it('marks the piece of wall right before the home\'s rooms, with its windows, and nothing else', () => {
+    // The home upstairs, behind the front wall from x 4 on: the wall is one piece from 3 to 4.4, so it is parted there.
+    const s = plain({ things: [{ kind: 'chimney', at: [8, 1], size: [0.8, 0.8, 1.2], material: 'wall' }], trims: [{ z: 4, profile: [[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]], material: 'trim' }] });
+    const mine = (x: number, z: number) => x > 4 && x < 9.4 && z > -1.05, m = build(s, mine), none = build(s);
+    let out = 0;
+    for (const p of PIECES) for (const t of triangles(m.solid[p])) {
+      const mark = m.solid[p].mat[t.first * 4 + 2]! >> 1, x = (t.p[0][0] + t.p[1][0] + t.p[2][0]) / 3;
+      if (!mark) continue;
+      expect(p).toBe('home');
+      expect(x).toBeGreaterThan(4 - 1e-6); expect(x).toBeLessThan(9.4 + 0.13);
+      if (t.said[2] > 0.99 && t.p.every((q) => Math.abs(q[2]) < 1e-6)) out += t.area;
+    }
+    // All of the wall that is before the rooms, to a quarter of a metre: 3 m high, less its two windows.
+    expect(out).toBeGreaterThan((9.4 - 4 - 0.26) * 3 - 2 * 1.2 * 1.4);
+    expect(out).toBeLessThan((9.4 - 4 + 0.26) * 3 - 2 * 1.2 * 1.4);
+    const panes = (k: HouseMesh) => Object.entries(k.panes).flatMap(([p, q]) => q.info.flatMap((v, i) => (i % 16 === 3 && v & 2 ? [p] : [])));
+    expect(panes(m)).toEqual(['home', 'home']);
+    // Without rooms nothing is marked, and the house is the same but for the two extra seams.
+    expect(panes(none)).toEqual([]);
+    for (const p of PIECES) expect(none.solid[p].mat.filter((v, i) => i % 4 === 2 && v & 2)).toEqual([]);
+    expect(m.triangles - none.triangles).toBeLessThan(40);
+    // The shader reads the marks apart: what closes the house from above, and what is before the rooms.
+    const kinds = (k: HouseMesh, q: 'home' | 'roof') => { const g = k.solid[q].geometry().getAttribute('hsMat'); return [...new Set(Array.from({ length: g.count }, (_, i) => g.getZ(i)))].sort(); };
+    expect(kinds(m, 'home')).toEqual([0, 2]);
+    expect(kinds(m, 'roof')).toEqual([0, 1]);
+  });
+
+  it('gives everything on a wall that wall\'s number, and a house apart none', () => {
+    // The demo house: the flat pieces of a wall have its number, and what has a number is near that wall.
+    const m = build(DEMO_HOUSE), edges = m.rings[0]!.outline.length + m.rings[0]!.holes.flat().length;
+    expect(m.walls).toHaveLength(edges);
+    const seen = new Set<number>(), same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-3);
+    let right = 0, wrong = 0;
+    for (const p of PIECES) for (const t of triangles(m.solid[p])) {
+      const k = m.solid[p].mat[t.first * 4 + 3]!, w = m.walls[k - 1], off = (q: V, [nx, nz, c]: [number, number, number]) => nx * q[0] + nz * q[2] - c;
+      seen.add(k);
+      // Its own wall's bays stand out of it, its windows are sunk, its slope of the roof and its dormers lie behind it.
+      if (w) for (const q of t.p) { expect(off(q, w)).toBeLessThan(1.6); expect(off(q, w)).toBeGreaterThan(p === 'roof' ? -3.2 : -0.6); }
+      const flat = p === 'roof' ? undefined : m.walls.find((n) => t.said[0] * n[0] + t.said[2] * n[1] > 0.999 && t.p.every((q) => Math.abs(off(q, n)) < 1e-4));
+      if (flat) { if (w && same(w, flat)) right += t.area; else wrong += t.area; }
+    }
+    // Only where a moulding stops at a corner does its end lie flat in the next wall's line.
+    expect(right).toBeGreaterThan(1500);
+    expect(wrong / right).toBeLessThan(0.001);
+    expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: edges + 1 }, (_, i) => i));
+    // A house across the yard is seen from all sides; one built onto the home's is not.
+    const near = (x: number): HouseSpec['bodies'][number] => ({ ...plain().bodies[0]!, name: 'next', outline: [[x, 0], [x + 6, 0], [x + 6, 8], [x, 8]], fronts: [{ edges: [0, 1, 2, 3], walls: [{ material: 'wall' }] }] });
+    const two = (x: number) => { const s = plain(); s.bodies = [...s.bodies, near(x)]; return build(s); };
+    expect(two(10).walls).toHaveLength(8);
+    const apart = two(20);
+    expect(apart.walls).toHaveLength(4);
+    for (const p of PIECES) for (const t of triangles(apart.solid[p])) if (t.p[0][0] > 15) expect(apart.solid[p].mat[t.first * 4 + 3]).toBe(0);
   });
 
   it('carries mouldings round a corner, and round the bay windows when asked', () => {
@@ -114,7 +168,7 @@ describe('a house from its spec', () => {
     const trim = (round?: boolean | number[]) => ({ z: 5, profile: [[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]] as HousePoint[], material: 'trim', ...(round === undefined ? {} : { round }) });
     const reach = (round?: boolean | number[]) => {
       const m = build(plain({ fronts: [{ edges: [0], walls: wall, bays }, { edges: [1, 2, 3], walls: wall }], trims: [trim(round)] }));
-      const p = (['home'] as const).flatMap((k) => [...triangles(m.solid[k])].filter((t) => m.solid[k].mat[t.first * 3] === 2).flatMap((t) => t.p));
+      const p = (['home'] as const).flatMap((k) => [...triangles(m.solid[k])].filter((t) => m.solid[k].mat[t.first * 4] === 2).flatMap((t) => t.p));
       return { front: Math.max(...p.map((q) => q[2])), right: Math.max(...p.map((q) => q[0])), left: Math.min(...p.map((q) => q[0])) };
     };
     const near = (a: Record<string, number>, b: Record<string, number>) => Object.entries(b).forEach(([k, v]) => expect(a[k], k).toBeCloseTo(v, 6));
@@ -124,11 +178,28 @@ describe('a house from its spec', () => {
     near(reach([1]), { front: 0.1 });
   });
 
+  it('gives a balcony a handrail over its front, and ends of another make, when the spec has them', () => {
+    const wall = [{ material: 'wall' }], rail = { kind: 'sheet' as const, material: 'trim', height: 1 };
+    const balcony = (more: object) => build(plain({ fronts: [{ edges: [0], walls: wall, balconies: [{ x: [3, 6], z: [3.1], out: 1, slab: { material: 'trim', thick: 0.15 }, rail: { ...rail, ...more } }] }, { edges: [1, 2, 3], walls: wall }] }));
+    /** What stands out of the front wall: how high each material goes, and which of them face sideways over the floor. */
+    const out = (m: HouseMesh) => {
+      const s = m.solid.home, t = [...triangles(s)].filter((v) => v.p.some((q) => q[2] > 0.5)), of = (v: { first: number }) => s.mat[v.first * 4]!;
+      return { high: [0, 1, 2].map((k) => Math.max(0, ...t.filter((v) => of(v) === k).flatMap((v) => v.p.map((q) => q[1])))), ends: [...new Set(t.filter((v) => Math.abs(v.said[0]) > 0.99 && v.area > 0.3).map(of))].sort() };
+    };
+    const [WALL, ROOF, TRIM] = [0, 1, 2], bare = out(balcony({})), full = out(balcony({ sides: 'wall', grip: 'roof' }));
+    expect(bare.high[TRIM!]).toBeCloseTo(0.1 + 1 + 0.045, 6);
+    expect(bare.high[ROOF!]).toBe(0);
+    expect(bare.ends).toEqual([TRIM]);
+    expect(full.high[ROOF!]).toBeCloseTo(0.1 + 1 + 0.045 + 0.105, 6);
+    expect(full.high[TRIM!]).toBeCloseTo(bare.high[TRIM!]!, 6);
+    expect(full.ends).toEqual([WALL]);
+  });
+
   it('lets a door through a moulding, with what frames it', () => {
     const s = plain({ trims: [{ z: 0.4, profile: [[0.06, -0.4], [0.06, 0], [0, 0.05]], material: 'trim', edges: [0] }] });
     s.windows.d = { kind: 'door', width: 1, height: 2.2, surround: { material: 'trim', width: 0.2, out: 0.1 } };
     s.bodies[0]!.fronts[0]!.windows = [{ window: 'd', x: [4], z: [0] }, { window: 'w', x: [2, 6], z: [0.8] }];
-    const m = build(s), p = [...triangles(m.solid.below)].filter((t) => m.solid.below.mat[t.first * 3] === 2 && t.said[2] > 0.99 && t.p.every((q) => Math.abs(q[2] - 0.06) < 1e-6));
+    const m = build(s), p = [...triangles(m.solid.below)].filter((t) => m.solid.below.mat[t.first * 4] === 2 && t.said[2] > 0.99 && t.p.every((q) => Math.abs(q[2] - 0.06) < 1e-6));
     expect(p.reduce((n, t) => n + t.area, 0)).toBeCloseTo((10 - 1.4) * 0.4, 6);
     for (const t of p) { const x = (t.p[0][0] + t.p[1][0] + t.p[2][0]) / 3; expect(x < 3.3 || x > 4.7).toBe(true); }
   });
@@ -147,11 +218,11 @@ describe('a house from its spec', () => {
 
   it('tells what closes the house from above from what stands on it, for the cut', () => {
     const m = build({ ...plain({ things: [{ kind: 'chimney', at: [5, 4], size: [0.8, 0.8, 1.2], material: 'wall' }] }) }), r = m.solid.roof, lids = new Set<number>(), rest = new Set<number>();
-    for (let i = 0; i < r.pos.length / 3; i++) (r.mat[i * 3 + 2] ? lids : rest).add(Math.round(at(r.pos, i)[1] * 100) / 100);
+    for (let i = 0; i < r.pos.length / 3; i++) (r.mat[i * 4 + 2] ? lids : rest).add(Math.round(at(r.pos, i)[1] * 100) / 100);
     // The band where the walls are cut lies just under the home's floor, the roof on the walls' top.
     expect([...lids].sort((a, b) => a - b)).toEqual([-0.02, 3]);
     expect(Math.max(...rest)).toBeGreaterThan(4.2);
-    for (const p of ['below', 'home', 'above'] as const) expect(m.solid[p].mat.filter((_, i) => i % 3 === 2)).not.toContain(1);
+    for (const p of ['below', 'home', 'above'] as const) expect(m.solid[p].mat.filter((_, i) => i % 4 === 2)).not.toContain(1);
   });
 });
 

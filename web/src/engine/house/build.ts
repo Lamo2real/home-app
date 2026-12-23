@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import {
-  bayLine, EAVES_M, houseArea2, houseEdges, houseHoles, houseHeights, housePoint,
+  bayLine, EAVES_M, houseArea2, houseBlock, houseEdges, houseHoles, houseHeights, housePoint,
   type HouseBalcony, type HouseBay, type HouseBody, type HouseFace, type HouseMaterial, type HousePlace, type HousePoint, type HouseRoof, type HouseSpec, type HouseThing, type HouseTrim, type HouseWindow,
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
@@ -25,6 +25,11 @@ export type HouseMesh = {
   triangles: number;
   /** The top of the highest thing on the roof (engine y). */
   tallest: number;
+  /**
+   * The walls of the home's house and of what is built onto it, as [nx, nz, c] on the plan: outside is where nx x + nz z > c.
+   * What belongs to one has its number (from 1) in every corner; the roof's boxes and chimneys, and a house apart, have 0.
+   */
+  walls: [number, number, number][];
 };
 
 /** The material number of the cut itself (house/material.ts), how thick the outside walls show there, and where it lies until then. */
@@ -104,6 +109,9 @@ class Builder {
   private readonly band: [number, number];
   private body = 0;
   private seed = 1;
+  private readonly walls: HouseMesh['walls'] = [];
+  /** How many walls came before this body's own; -1 while they are not counted. */
+  private first = -1;
 
   constructor(readonly spec: HouseSpec, readonly place: HousePlace, private readonly mine?: (x: number, z: number) => boolean) {
     const h = this.heights = houseHeights(spec);
@@ -113,6 +121,11 @@ class Builder {
   }
 
   private m(name: string): number { return this.mats[name] ?? 0; }
+  /** What is added from now on belongs to this wall of the body (an edge's number), or to none. */
+  private on(edge: number | null) {
+    const k = edge === null || this.first < 0 ? 0 : this.first + edge + 1;
+    for (const s of Object.values(this.solid)) s.wall = k < 256 ? k : 0;
+  }
   /** Which piece something at height z belongs to. */
   private piece(z: number): 'below' | 'home' | 'above' { return z < this.band[0] ? 'below' : z < this.band[1] ? 'home' : 'above'; }
   private plan(p: HousePoint): HousePoint { return housePoint(this.place, p); }
@@ -145,11 +158,24 @@ class Builder {
     return houseHoles(face, this.spec.windows).map((h) => ({ window: h.window, x0: h.x[0], x1: h.x[1], z0: h.z[0], z1: h.z[1] }));
   }
 
+  /** Whether what stands on a wall, `x` along it, is right before the home's rooms: on its floor, on its house, near them. */
+  private before(w: Wall, x: number, piece: Piece): boolean {
+    if (piece !== 'home' || this.body !== this.spec.home.body || !this.mine) return false;
+    const p = w.at(x, 0);
+    return this.mine(p[0], p[2]);
+  }
+
+  /** Where along a wall the home's rooms begin and end behind it, to a quarter of a metre. */
+  private homeEnds(w: Wall): number[] {
+    const n = Math.max(1, Math.ceil(w.length / 0.25)), step = w.length / n, is = Array.from({ length: n }, (_, i) => this.before(w, (i + 0.5) * step, 'home'));
+    return is.flatMap((v, i) => (i && v !== is[i - 1] ? [i * step] : []));
+  }
+
   /** A flat piece of wall with everything in it. */
   private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number } = {}) {
     const wins = this.holesOf(face), holes: Hole[] = [...wins, ...other], panels = face.panels ?? [], dim = o.dim ?? 1;
     const mids = wins.filter((h) => { const t = this.spec.windows[h.window]!; return t.head && t.head !== 'flat'; }).map((h) => (h.x0 + h.x1) / 2);
-    const xs = cuts(0, w.length, [...holes.flatMap((h) => [h.x0, h.x1]), ...panels.flatMap((p) => p.x), ...mids]);
+    const xs = cuts(0, w.length, [...holes.flatMap((h) => [h.x0, h.x1]), ...panels.flatMap((p) => p.x), ...mids, ...this.homeEnds(w)]);
     const shadeZ = z1 - 0.7;
     const zs = cuts(z0, z1, [...holes.flatMap((h) => [h.z0, h.z1]), ...panels.flatMap((p) => p.z), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to])), ...this.band, ...(o.roofed ? [shadeZ] : [])]);
     const materialAt = (x: number, z: number): number => {
@@ -157,13 +183,15 @@ class Builder {
       return this.m(p ? p.material : (face.walls.find((b) => b.to === undefined || z < b.to) ?? face.walls.at(-1)!).material);
     };
     for (let j = 0; j < zs.length - 1; j++) {
-      const a = zs[j]!, b = zs[j + 1]!, zm = (a + b) / 2, s = this.solid[this.piece(zm)], row = holes.filter((h) => zm > h.z0 && zm < h.z1);
+      const a = zs[j]!, b = zs[j + 1]!, zm = (a + b) / 2, piece = this.piece(zm), s = this.solid[piece], row = holes.filter((h) => zm > h.z0 && zm < h.z1);
       const lo = dim, hi = dim * (o.roofed && b > z1 - EPS ? 0.6 : 1);
       for (let i = 0; i < xs.length - 1; i++) {
         const p = xs[i]!, q = xs[i + 1]!, xm = (p + q) / 2;
         if (row.some((h) => xm > h.x0 && xm < h.x1)) continue;
+        s.before = this.before(w, xm, piece);
         this.rect(s, w, p, q, a, b, 0, materialAt(xm, zm), [lo, lo, hi, hi]);
       }
+      s.before = false;
     }
     for (const h of wins) this.opening(w, h.window, h.x0, h.z0, materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2), o.edge, dim, o.at);
   }
@@ -173,6 +201,7 @@ class Builder {
     const t = this.spec.windows[name]!, W = t.width, H = t.height, piece = this.piece(z + H / 2), s = this.solid[piece];
     const line = openingLine(t), deep = t.reveal ?? 0.12, inside = t.inside ? this.m(t.inside) : wall, round = t.surround, out = round ? round.out : 0, f = w.shift;
     const over = line.slice(1).concat([line[0]!]); // from the bottom right corner up, over and down
+    const before = s.before = this.before(w, x + W / 2, piece);
     // The hole's sides and top: they get less daylight the deeper they go.
     let run = 0;
     for (let i = 0; i < over.length - 1; i++) {
@@ -192,7 +221,7 @@ class Builder {
     // What fills it.
     const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
     const seed = hash32(this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
-    this.panes[piece].pane(line.map((p) => w.at(x + p[0], z + p[1], -deep)), line, [W, H], w.way(0, 0, 1), { type: this.types[name]!, seed, rank: home ? 0 : 0.01 + 0.99 * (((seed >>> 8) & 1023) / 1023), home });
+    this.panes[piece].pane(line.map((p) => w.at(x + p[0], z + p[1], -deep)), line, [W, H], w.way(0, 0, 1), { type: this.types[name]!, seed, rank: home ? 0 : 0.01 + 0.99 * (((seed >>> 8) & 1023) / 1023), home, before });
     // The band round it, standing out of the wall.
     if (round) {
       const m = this.m(round.material), rim = beside(over, round.width);
@@ -224,6 +253,7 @@ class Builder {
     if (e) this.box(s, w, x - (round ? round.width * 0.6 : 0.05), x + W + (round ? round.width * 0.6 : 0.05), z - e.height, z, -deep, e.out + out, this.m(e.material), { top: 0.02 });
     else if (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage') s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9 * dim, 0.9 * dim, 0.6 * dim, 0.6 * dim], [0, 1, 0]);
     else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
+    s.before = false;
   }
 
   /** A strip between two lines at two heights (a bay's foot, its little roof). */
@@ -265,7 +295,7 @@ class Builder {
   }
 
   private balcony(w: Wall, b: HouseBalcony, z: number) {
-    const s = this.solid[this.piece(z + 0.5)], [x0, x1] = b.x, deep = b.deep ?? 0, slab = this.m(b.slab.material), t = b.slab.thick, rail = this.m(b.rail.material), h = b.rail.height, out = b.out;
+    const s = this.solid[this.piece(z + 0.5)], [x0, x1] = b.x, deep = b.deep ?? 0, slab = this.m(b.slab.material), t = b.slab.thick, h = b.rail.height, out = b.out;
     if (deep) {
       const tall = b.tall ?? 2.4, face = b.back ?? { walls: [{ material: b.slab.material }] }, side = this.m(face.walls[0]!.material);
       const back = new Wall([w.at(x0, 0, -deep)[0], w.at(x0, 0, -deep)[2]], w.u, x1 - x0, w.zero, w.shift + x0);
@@ -279,8 +309,14 @@ class Builder {
     if (deep) s.face([w.at(x0, z, 0), w.at(x1, z, 0), w.at(x1, z, -deep), w.at(x0, z, -deep)], [[x0, 0], [x1, 0], [x1, deep], [x0, deep]], slab, 0.6, [0, 1, 0]);
     // The rail runs along the front and back to the wall.
     const ends: [HousePoint, HousePoint][] = out > 0.12 ? [[[x0, 0], [x0, out]], [[x0, out], [x1, out]], [[x1, out], [x1, 0]]] : [[[x0, out], [x1, out]]];
-    for (const [a, q] of ends) {
-      const r = w.between(a, q), L = r.length, from = z - (b.rail.kind === 'sheet' ? t : 0);
+    const front = this.m(b.rail.material), sides = this.m(b.rail.sides ?? b.rail.material), grip = b.rail.grip === undefined ? null : this.m(b.rail.grip);
+    for (const [i, [a, q]] of ends.entries()) {
+      const r = w.between(a, q), L = r.length, from = z - (b.rail.kind === 'sheet' ? t : 0), rail = ends.length === 1 || i === 1 ? front : sides;
+      if (grip !== null) {
+        const g = z + h + (b.rail.kind === 'bars' ? 0 : 0.045), n = Math.max(1, Math.round(L / 1.1));
+        this.box(s, r, -0.012, L + 0.012, g + 0.07, g + 0.105, -0.047, -0.012, grip, { back: true });
+        for (let k = 0; k <= n; k++) { const x = Math.min(L - 0.05, Math.max(0.05, (k * L) / n)); this.box(s, r, x - 0.01, x + 0.01, g, g + 0.07, -0.038, -0.02, grip, { back: true }); }
+      }
       if (b.rail.kind === 'bars') {
         this.box(s, r, 0, L, z + h - 0.035, z + h, -0.045, 0, rail, { back: true });
         this.box(s, r, 0, L, z + 0.07, z + 0.095, -0.035, -0.01, rail, { back: true });
@@ -315,6 +351,7 @@ class Builder {
       const byOut = new Map<number, HousePoint[]>();
       const corner = (i: number, o: number) => { if (!byOut.has(o)) byOut.set(o, insetRing(ring, ring.map(() => -o))); return byOut.get(o)![(i + n) % n]!; };
       for (let i = 0; i < n; i++) if (has(i)) {
+        this.on(start + i);
         const w = this.edgeWall(ring[i]!, ring[(i + 1) % n]!), s = this.solid[this.piece(t.z + 0.01)];
         const end = (k: number, o: number, mitred: boolean): number => {
           if (!mitred) return k === i ? 0 : w.length;
@@ -393,6 +430,7 @@ class Builder {
     let level = rings.map((q, i) => insetRing(q, offsets(i, inset)));
     if (eaves > 0) rings.forEach((q, i) => q.forEach((_, k) => {
       const a = q[k]!, b = q[(k + 1) % q.length]!, c = level[i]![(k + 1) % q.length]!, d = level[i]![k]!;
+      this.on(starts[i]! + k);
       s.face([p3(a, top - 0.02), p3(b, top - 0.02), p3(c, top - 0.02), p3(d, top - 0.02)], [a, b, c, d], this.m(r.gable ?? slopes[0]?.material ?? r.material), 0.45, [0, -1, 0]);
       s.face([p3(d, top - 0.02), p3(c, top - 0.02), p3(c, top + EAVES_M), p3(d, top + EAVES_M)], [[0, 0], [1, 0], [1, 0.12], [0, 0.12]], this.m(slopes[0]?.material ?? r.material), 1);
     }));
@@ -400,8 +438,9 @@ class Builder {
     for (const step of slopes) {
       const at = (inset < 0 ? 0 : inset) + step.in, next = rings.map((q, i) => insetRing(q, offsets(i, at))), up = z + step.up, m = this.m(step.material);
       level.forEach((q, i) => {
-        const from = rings.slice(0, i).reduce((k, x) => k + x.length, 0);
+        const from = starts[i]!;
         q.forEach((a, k) => {
+          this.on(from + k);
           const b = q[(k + 1) % q.length]!, c = next[i]![(k + 1) % q.length]!, d = next[i]![k]!, on = sloped.has(from + k);
           const base = rings[i]!, e0 = base[k]!, e1 = base[(k + 1) % base.length]!, l = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1, u: HousePoint = [(e1[0] - e0[0]) / l, (e1[1] - e0[1]) / l];
           const along = (p: HousePoint) => (p[0] - e0[0]) * u[0] + (p[1] - e0[1]) * u[1], deep = (p: HousePoint) => -(p[0] - e0[0]) * u[1] + (p[1] - e0[1]) * u[0];
@@ -417,11 +456,13 @@ class Builder {
       level = next; inset = at; z = up;
     }
     const area = level.reduce((t, q) => t + q.reduce((k, p, i) => { const n = q[(i + 1) % q.length]!; return k + p[0] * n[1] - n[0] * p[1]; }, 0), 0) / 2;
+    this.on(null);
     if (area > 0.5) s.flat(level[0]!.map((p) => p3(p, z)), level.slice(1).map((q) => q.map((p) => p3(p, z))), (p) => [p[0], -p[2]], this.m(r.material), true);
     const g = r.parapet;
-    if (g) rings.forEach((q) => {
+    if (g) rings.forEach((q, i) => {
       const inner = insetRing(q, q.map(() => g.thick)), lip = insetRing(q, q.map(() => -0.05)), lipIn = insetRing(q, q.map(() => g.thick + 0.04)), high = top + g.height, m = this.m(g.material), cap = this.m(g.cap);
       q.forEach((a, k) => {
+        this.on(starts[i]! + k);
         const j = (k + 1) % q.length, b = q[j]!, w = this.edgeWall(a, b), L = w.length, uv: HousePoint[] = [[w.shift, top], [w.shift + L, top], [w.shift + L, high], [w.shift, high]];
         if (g.height > 0.12) this.rect(s, w, 0, L, top, high, 0, m);
         s.face([p3(inner[k]!, top), p3(inner[j]!, top), p3(inner[j]!, high), p3(inner[k]!, high)], uv, m, 0.75, w.way(0, 0, -1));
@@ -435,6 +476,7 @@ class Builder {
     const s = this.solid.roof;
     const edges = houseEdges(body);
     for (const d of body.roof.dormers ?? []) {
+      this.on(d.edge);
       const e = edges[d.edge]!, w = this.edgeWall(e.a, e.b), t = this.spec.windows[d.window]!, m = this.m(d.material), rm = this.m(d.roof);
       for (const x of d.x) {
         const p = w.at(x - d.width / 2, 0, -d.back), f = new Wall([p[0], p[2]], w.u, d.width, w.zero, 0), top2 = d.z + d.height, W = d.width;
@@ -499,6 +541,7 @@ class Builder {
   private quoins(body: HouseBody) {
     const edges = houseEdges(body);
     for (const q of body.quoins ?? []) for (const i of q.edges) {
+      this.on(i);
       const e = edges[i]!, w = this.edgeWall(e.a, e.b), m = this.m(q.material), n = Math.max(1, Math.round((q.z[1] - q.z[0]) / q.height)), h = (q.z[1] - q.z[0]) / n;
       for (let k = 0; k < n; k++) {
         const z = q.z[0] + k * h, a = k % 2 ? q.short : q.long, b = k % 2 ? q.long : q.short, s = this.solid[this.piece(z + h / 2)];
@@ -524,11 +567,14 @@ class Builder {
   }
 
   build(): HouseMesh {
-    const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)];
+    const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec);
     for (const i of order) {
       const b = this.spec.bodies[i]!, edges = houseEdges(b);
       this.body = i;
+      this.first = block.includes(b) ? this.walls.length : -1;
+      if (this.first >= 0) for (const e of edges) { const w = this.edgeWall(e.a, e.b); this.walls.push([w.n[0], w.n[1], w.n[0] * w.o[0] + w.n[1] * w.o[1]]); }
       for (const f of b.fronts) for (const e of f.edges) {
+        this.on(e);
         const w = this.edgeWall(edges[e]!.a, edges[e]!.b);
         const taken: Hole[] = [
           ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0], z1: y.z[1] })),
@@ -540,17 +586,19 @@ class Builder {
       }
       for (const t of b.trims ?? []) this.trim(b, t);
       this.quoins(b);
+      this.on(null);
       // In this order: what closes the house comes before what stands on it (house/material.ts, the cut).
       this.solid.roof.lid = true;
       this.section(b);
       this.roof(b);
       this.solid.roof.lid = false;
       this.dormers(b);
+      this.on(null);
       for (const t of b.things ?? []) this.thing(b, t);
     }
     const panes = Object.values(this.panes);
     return {
-      solid: this.solid, panes: this.panes, heights: this.heights,
+      solid: this.solid, panes: this.panes, heights: this.heights, walls: this.walls,
       rings: order.map((i) => { const b = this.spec.bodies[i]!; return { outline: b.outline.map((p) => this.plan(p)), holes: (b.holes ?? []).map((h) => h.map((p) => this.plan(p))), top: b.top - this.heights.zero }; }),
       windows: panes.reduce((n, p) => n + p.count, 0),
       tallest: this.solid.roof.pos.reduce((m, v, i) => (i % 3 === 1 && v > m ? v : m), -Infinity),
@@ -559,7 +607,10 @@ class Builder {
   }
 }
 
-/** `mine`: whether a window there (plan x, z) is one of the home's own; used when the spec does not say which are. */
+/**
+ * `mine`: whether a wall there (plan x, z) has the home's rooms behind it. Its windows are the home's own unless the spec
+ * says which are, and it is out of the way while you look out of them.
+ */
 export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number, z: number) => boolean): HouseMesh => new Builder(spec, place, mine).build();
 
 /** The materials' numbers, in the order the triangles count them. */

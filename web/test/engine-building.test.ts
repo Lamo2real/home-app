@@ -18,7 +18,7 @@ const mesh = (v: BuildingView, name: string) => v.root.getObjectByName(name) as 
 /** Where the home's own windows are: the middle of every opening its shader marks as the home's (plan x, z). */
 function homeWindows(v: BuildingView): [number, number][] {
   const g = mesh(v, 'home-floor-windows').geometry, pos = g.getAttribute('position'), info = g.getAttribute('hsInfo'), out: [number, number][] = [];
-  for (let i = 0; i < pos.count; i += 4) if (info.getW(i) === 1) out.push([(pos.getX(i) + pos.getX(i + 1)) / 2, (pos.getZ(i) + pos.getZ(i + 1)) / 2]);
+  for (let i = 0; i < pos.count; i += 4) if (info.getW(i) & 1) out.push([(pos.getX(i) + pos.getX(i + 1)) / 2, (pos.getZ(i) + pos.getZ(i + 1)) / 2]);
   return out;
 }
 
@@ -140,6 +140,40 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
+  it('lets you look out: while you are inside it stands whole, but for the wall right before your rooms', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1), u = uni(v), now = () => [u.hsCut.value, u.hsShadowCut.value, u.hsLid.value, u.hsOut.value];
+    v.stays = v.lookOut = true;
+    v.setFade(0);
+    expect(now()).toEqual([1e6, 1e6, 0, 1]);
+    expect(v.root.visible).toBe(true);
+    expect(v.shadowCut).toBe(Infinity); // so the engine draws the sun's shadow anew
+    // Only what stands before the rooms is marked, and there is some of it.
+    const marked = (name: string, at: string, k: number) => { const a = mesh(v, name).geometry.getAttribute(at), all = Array.from({ length: a.count }, (_, i) => (a.getComponent(i, k) & 2) > 0); return all.some((m) => m) && all.some((m) => !m); };
+    expect(marked('home-floor', 'hsMat', 2)).toBe(true);
+    expect(marked('home-floor-windows', 'hsInfo', 3)).toBe(true);
+    expect(marked('below', 'hsMat', 2)).toBe(false);
+    // Of the walls you are behind only odd edges would show, so they are left out too, wherever you walk: standing in the
+    // front room (the front is at z -4, the yard from z 8 on), and out in the yard. Edges: the street 0, the yard 4 to 7.
+    const eye = new THREE.PerspectiveCamera(), hidden = (x: number, z: number) => {
+      eye.position.set(x, 1.6, z); eye.updateMatrixWorld();
+      mesh(v, 'home-floor').onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), eye, mesh(v, 'home-floor').geometry, mesh(v, 'home-floor').material, null as unknown as THREE.Group);
+      return Array.from({ length: 8 }, (_, i) => i).filter((i) => (u.hsBehind.value[(i + 1) >> 5]! >> ((i + 1) & 31)) & 1);
+    };
+    const front = hidden(-3, -2), yard = hidden(6, 12);
+    expect(front).toContain(0);
+    expect(front.filter((i) => i > 3)).toHaveLength(2); // the yard's near side and its left one; the other two face you
+    expect(yard).toEqual([0, 1, 2, 3]);
+    // From above it is open again, and without `stays` there is nothing to look out of.
+    v.lookOut = false;
+    v.setFade(0);
+    expect(now()).toEqual([-0.015, -0.015, 1, 0]);
+    v.stays = false; v.lookOut = true;
+    v.setFade(0);
+    expect(u.hsOut.value).toBe(0);
+    expect(v.root.visible).toBe(false);
+    v.dispose();
+  });
+
   it('its shadow is cut with it, and once more when the home stands open, not in every picture after that', () => {
     const v = new BuildingView(DEMO_BUILDING, rooms, 1), seen = new Set<number | null>();
     v.setFade(1);
@@ -207,8 +241,8 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
       expect(at.length).toBeGreaterThanOrEqual(2);
       // The rooms lie behind the front from x -5 to 5.
       for (const [x, z] of at) { expect(x).toBeGreaterThan(-6); expect(x).toBeLessThan(6); expect(z).toBeLessThan(-3); }
-      expect(mesh(v, 'below-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q === 1)).toBe(false);
-      expect(mesh(v, 'above-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q === 1)).toBe(false);
+      expect(mesh(v, 'below-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q > 0)).toBe(false);
+      expect(mesh(v, 'above-windows').geometry.getAttribute('hsInfo').array.some((q, i) => i % 4 === 3 && q > 0)).toBe(false);
       v.dispose();
     }
     // Without rooms no window is the home's.

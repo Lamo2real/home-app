@@ -25,27 +25,32 @@ export class HouseModel {
   /** The home's floor: its walls and its windows. */
   readonly homeFloor: THREE.Mesh[] = [];
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
+  private readonly walls: HouseMesh['walls'];
 
   constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean } = {}) {
     this.root.name = 'house';
     const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
     this.heights = built.heights;
     this.rings = built.rings;
+    this.walls = built.walls;
     this.windows = built.windows;
     this.triangles = built.triangles;
     this.tallest = built.tallest;
     this.pictures = new HousePictures(materials.map((m) => m.kind), !!o.small, o.anisotropy ?? 1);
     this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
     this.uniforms.hsTop.value = built.tallest;
-    const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = shadowMaterial(this.uniforms);
+    const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
     const add = (piece: Piece, geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = name;
       mesh.castShadow = mesh.receiveShadow = true;
       // From the top down: while the fly-in fades it, the cut's lid hides what is under it.
       mesh.renderOrder = -1 - 0.1 * PIECES.indexOf(piece);
-      mesh.customDepthMaterial = shadow;
-      mesh.onBeforeRender = (renderer) => this.pictures.upload(renderer as THREE.WebGLRenderer);
+      mesh.customDepthMaterial = material === walls ? shadow.walls : shadow.panes;
+      mesh.onBeforeRender = (renderer, _scene, camera) => {
+        this.pictures.upload(renderer as THREE.WebGLRenderer);
+        if (this.uniforms.hsOut.value) this.lookFrom(camera.matrixWorld.elements[12]!, camera.matrixWorld.elements[14]!);
+      };
       this.meshes.push({ piece, mesh });
       if (piece === 'home') this.homeFloor.push(mesh);
       this.root.add(mesh);
@@ -68,6 +73,15 @@ export class HouseModel {
     this.uniforms.hsCut.value = y;
     this.uniforms.hsShadowCut.value = shadow;
     this.uniforms.hsLid.value = lid;
+  }
+
+  /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
+  setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; }
+
+  /** Marks the walls that an eye at x, z on the plan is behind. */
+  private lookFrom(x: number, z: number) {
+    const bits = this.uniforms.hsBehind.value.fill(0);
+    this.walls.forEach(([nx, nz, c], i) => { if (nx * x + nz * z < c && i < 255) bits[(i + 1) >> 5]! |= 1 << ((i + 1) & 31); });
   }
 
   /** How much of it shows, 0..1: below 1 it is see-through, for the last moment of the fly-in. */

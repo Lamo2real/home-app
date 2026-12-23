@@ -17,10 +17,15 @@ export class Solid {
   readonly pos: number[] = [];
   readonly nor: number[] = [];
   readonly uv: number[] = [];
+  /** Four a corner: its material, its daylight (0..255), its marks (1 `lid`, 2 `before`), its `wall`. */
   readonly mat: number[] = [];
   readonly index: number[] = [];
   /** What is added now closes the house from above (its roof, a bay's roof): where the house is cut open it stays on top. */
   lid = false;
+  /** What is added now stands right before the home's own rooms: out of the way while you look out of them. */
+  before = false;
+  /** The wall that what is added now belongs to: its number, from 1 (HouseMesh.walls); 0 for none. */
+  wall = 0;
 
   /** A flat shape with its corners in order round it, facing `n` (worked out from the corners when left out: then counter-clockwise from its front). */
   face(p: V3[], uv: HousePoint[], mat: number, shade: number | number[] = 1, n?: V3) {
@@ -31,7 +36,7 @@ export class Solid {
       this.pos.push(q[0], q[1], q[2]);
       this.nor.push(f[0], f[1], f[2]);
       this.uv.push(uv[i]![0], uv[i]![1]);
-      this.mat.push(mat, Math.round(255 * Math.max(0, Math.min(1, typeof shade === 'number' ? shade : shade[i]!))), this.lid ? 1 : 0);
+      this.mat.push(mat, Math.round(255 * Math.max(0, Math.min(1, typeof shade === 'number' ? shade : shade[i]!))), this.marks, this.wall);
     });
     const front = dot(own, f) >= 0;
     for (let i = 1; i < p.length - 1; i++) if (front) this.index.push(k, k + i, k + i + 1); else this.index.push(k, k + i + 1, k + i);
@@ -42,33 +47,31 @@ export class Solid {
     const flat = (r: V3[]) => r.map((p) => new THREE.Vector2(p[0], -p[2]));
     const tris = THREE.ShapeUtils.triangulateShape(flat(outline), holes.map(flat));
     const all = [...outline, ...holes.flat()], k = this.pos.length / 3;
-    for (const p of all) { this.pos.push(...p); this.nor.push(0, up ? 1 : -1, 0); this.uv.push(...uv(p)); this.mat.push(mat, Math.round(255 * shade), this.lid ? 1 : 0); }
+    for (const p of all) { this.pos.push(...p); this.nor.push(0, up ? 1 : -1, 0); this.uv.push(...uv(p)); this.mat.push(mat, Math.round(255 * shade), this.marks, this.wall); }
     for (const [a, b, c] of tris as [number, number, number][]) {
       const n = cross(sub(all[b]!, all[a]!), sub(all[c]!, all[a]!));
       if (n[1] > 0 === up) this.index.push(k + a, k + b, k + c); else this.index.push(k + a, k + c, k + b);
     }
   }
 
+  private get marks(): number { return (this.lid ? 1 : 0) + (this.before ? 2 : 0); }
+
   get triangles(): number { return this.index.length / 3; }
 
   geometry(): THREE.BufferGeometry {
-    const n = this.pos.length / 3, g = new THREE.BufferGeometry();
-    const nor = new Int8Array(n * 4), mat = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(127 * this.nor[i * 3 + k]!);
-      for (let k = 0; k < 3; k++) mat[i * 4 + k] = this.mat[i * 3 + k]!;
-    }
+    const n = this.pos.length / 3, g = new THREE.BufferGeometry(), nor = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(127 * this.nor[i * 3 + k]!);
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('hsMat', new THREE.BufferAttribute(mat, 4));
+    g.setAttribute('hsMat', new THREE.BufferAttribute(new Uint8Array(this.mat), 4));
     g.setIndex(this.index);
     return g;
   }
 }
 
-/** What fills one opening: its type's number, a number of its own, when its lamp comes on, whose it is. */
-export type PaneInfo = { type: number; seed: number; rank: number; home: boolean };
+/** What fills one opening: its type's number, a number of its own, when its lamp comes on, whether it is one of the home's, and whether it stands before the home's rooms (as Solid's `before`). */
+export type PaneInfo = { type: number; seed: number; rank: number; home: boolean; before: boolean };
 
 /** Glass, doors and gates: each corner knows where it is in its opening (metres from the bottom left) and how big that is. */
 export class Panes {
@@ -85,7 +88,7 @@ export class Panes {
       this.pos.push(q[0], q[1], q[2]);
       this.nor.push(n[0], n[1], n[2]);
       this.win.push(at[j]![0], at[j]![1], size[0], size[1]);
-      this.info.push(i.type, i.seed & 255, Math.round(i.rank * 255), i.home ? 1 : 0);
+      this.info.push(i.type, i.seed & 255, Math.round(i.rank * 255), (i.home ? 1 : 0) + (i.before ? 2 : 0));
     });
     for (let j = 1; j < p.length - 1; j++) this.index.push(k, k + j, k + j + 1);
     this.count++;

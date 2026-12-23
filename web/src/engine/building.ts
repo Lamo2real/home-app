@@ -107,6 +107,13 @@ export class BuildingView {
   readonly ownHouse: boolean;
   /** Tells the fly-in to leave the open house and the ground standing under the home, instead of taking them away. */
   stays = false;
+  /**
+   * With `stays`, while you are inside at eye height: the building stands whole round the home, but for the piece of wall
+   * right before its rooms and the walls you are behind. So its windows look at the wing or the house across the yard, and
+   * the sun comes in by them alone. For the view from above it has to be off: the building would hide the home. After a
+   * change call `setFade` and draw the sun's shadow anew.
+   */
+  lookOut = false;
   /** The house stands up to here now, metres; far above everything while it is whole. */
   cutAt = Infinity;
   /**
@@ -268,12 +275,13 @@ export class BuildingView {
    */
   setFade(s: number) {
     this.fade = s;
-    const h = this.house.heights, ceiling = h.home[1], whole = s >= 0.999, p = fadeParts(s);
+    const h = this.house.heights, ceiling = h.home[1], out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
     this.cutAt = whole ? Infinity
       : this.stays ? CUT_END + (this.tallest + 0.06 - CUT_END) * clamp01(s)
       : CUT_END + (ceiling - CUT_END) * p.home + (this.tallest + 0.06 - ceiling) * p.above;
     const cast = this.cutAt > ceiling + 0.25 ? this.cutAt : CUT_END;
     this.house.setCut(Math.min(1e6, this.cutAt), whole ? 0 : 1 - smooth(ceiling + 0.4, ceiling + 4, this.cutAt), Math.min(1e6, cast));
+    this.house.setLookOut(out);
     const rest = this.stays ? 1 : p.rest;
     this.house.setOpacity(rest);
     this.shadow.material.opacity = rest;

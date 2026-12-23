@@ -37,6 +37,13 @@ describe('checking a HouseSpec', () => {
     }
   });
 
+  it('needs no floor for the home: the one saved in the app counts, the ground floor stands in', () => {
+    const s = plain(); delete s.home.floor;
+    expect(cleanHouse(structuredClone(s))).toEqual({ spec: s, error: null });
+    expect(houseHeights(s).zero).toBe(0.3);
+    expect(houseHeights(plain()).zero).toBe(3.3);
+  });
+
   it('leaves out what it does not know, wherever it is', () => {
     const s = structuredClone(plain()) as unknown as Loose;
     set(s, { address: 'no', script: '<b>' }); set(s.bodies![0]!, { owner: 1 }); set(front(s), { note: 'x' }); set(s.materials!.wall!, { url: 'https://example.com/a.png' });
@@ -71,6 +78,8 @@ describe('checking a HouseSpec', () => {
     ['a window too big for its bay', (s) => set(front(s), { windows: [], bays: [{ x: [1, 4], z: [3, 6], out: 0.8, shape: 'box', faces: [{ walls: [{ material: 'wall' }], windows: [{ window: 'w', x: [0.4], z: [3.5] }] }] }] }), /bays\[0\]\.faces\[0\]: window w .* sticks out/],
     ['an arch higher than its window', (s) => set(s.windows!.w!, { head: 'segment', rise: 1.5 }), /the arch is higher than the window/],
     ['floors out of order', (s) => set(s.bodies![0]!, { floors: [3, 1] }), /floors\[1\]: should be above the floor before it/],
+    ['a balcony with an end or a handrail of nothing', (s) => set(front(s), { balconies: [{ x: [4, 6], z: [3.3], out: 1, slab: { material: 'wall', thick: 0.15 }, rail: { kind: 'sheet', material: 'wall', height: 1, sides: 'wall', grip: 'gold' } }] }), /rail\.grip: there is no material called gold/],
+    ['half a floor', (s) => set(s.home!, { floor: 0.5 }), /home: body and floor should be whole numbers/],
     ['a floor the house does not have', (s) => set(s.home!, { floor: 5 }), /home\.floor: should be a number from 0 to 1/],
     ['a home wall that is not there', (s) => set(s.home!, { windows: [{ edge: 7, x: [1, 2] }] }), /home\.windows\[0\]\.edge/],
     ['far too many windows', (s) => { set(s.windows!.w!, { width: 0.1, height: 0.1 }); set(s.bodies![0]!, { top: 100 }); set(front(s), { windows: [{ window: 'w', x: Array.from({ length: 60 }, (_, i) => 0.2 + i * 0.16), z: Array.from({ length: 60 }, (_, i) => i * 1.5) }] }); }, new RegExp(`too many windows \\(at most ${HOUSE_LIMITS.openings}\\)`)],

@@ -24,8 +24,8 @@ describe('the shaders', () => {
 
   // A line of three's shader that is no longer there would leave a change out without a word.
   it.each<[string, THREE.Material, string[], string[]]>([
-    ['walls', wallMaterial(u), ['vHsMat = hsMat.x', 'hsSink(transformed.y)', 'attribute vec4 hsMat'], ['hsSurface();\ndiffuseColor.rgb = hsColour;', 'float roughnessFactor = hsRough;', 'float metalnessFactor = hsMetal;', 'normal = normalize(mix(hsBumped(normal)', 'reflectedLight.indirectDiffuse *= hsOpen;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;', `uniform vec4 hsMatA[HS_MATS];`]],
-    ['openings', paneMaterial(u), ['vHwAt = hsWin; vHwInfo = hsInfo;', 'hsSink(transformed.y)', 'attribute vec4 hsWin'], ['hw = hwLook();\ndiffuseColor.rgb = hw.colour;', 'float roughnessFactor = hw.rough;', 'totalEmissiveRadiance += hw.glow;', 'material.specularColor *= 1.0 - hw.glass;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;']],
+    ['walls', wallMaterial(u), ['vHsMat = hsMat.x', 'hsSink(transformed.y)', 'attribute vec4 hsMat', 'if (hsOut > 0.5 && (hsMat.z > 1.5 || hsHidden(hsMat.w))) transformed = vec3(0.0, -1e4, 0.0);', 'uniform uint hsBehind[8];'], ['hsSurface();\ndiffuseColor.rgb = hsColour;', 'float roughnessFactor = hsRough;', 'float metalnessFactor = hsMetal;', 'normal = normalize(mix(hsBumped(normal)', 'reflectedLight.indirectDiffuse *= hsOpen;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;', `uniform vec4 hsMatA[HS_MATS];`]],
+    ['openings', paneMaterial(u), ['vHwAt = hsWin; vHwInfo = hsInfo;', 'hsSink(transformed.y)', 'attribute vec4 hsWin', 'if (hsOut > 0.5 && hsInfo.w > 1.5) transformed = vec3(0.0, -1e4, 0.0);'], ['hw = hwLook();\ndiffuseColor.rgb = hw.colour;', 'float roughnessFactor = hw.rough;', 'totalEmissiveRadiance += hw.glow;', 'material.specularColor *= 1.0 - hw.glass;', '#if 0 && ( NUM_POINT_LIGHTS > 0 )', 'gl_FragColor.a = hsFade;']],
     ['ground', groundMaterial(u, { color: '#777777' }, true), ['vHsP = (modelMatrix'], ['diffuseColor.rgb *= 0.78', 'hsStreet(vHsP, vHsN)', '#if 0 && ( NUM_POINT_LIGHTS > 0 )']],
   ])('has every change of the %s in it', (_, m, vertex, fragment) => {
     const s = patched(m, 'standard');
@@ -35,12 +35,19 @@ describe('the shaders', () => {
     expect(s.uniforms.hsCut).toBe(u.hsCut); // one set of numbers for all of them
   });
 
-  it('cuts the shadow where it is told, apart from the house', () => {
-    const s = patched(shadowMaterial(u), 'depth');
-    expect(s.vertexShader).toContain('if (transformed.y > hsCut)');
-    expect(s.vertexShader).toContain('if (hsToward > 0.0)');
+  it('cuts the shadow where it is told, apart from the house, and leaves out of it what the house leaves out', () => {
+    for (const [of, before] of [['walls', 'hsMat.z > 1.5'], ['panes', 'hsInfo.w > 1.5']] as const) {
+      const s = patched(shadowMaterial(u, of), 'depth');
+      expect(s.vertexShader).toContain('if (transformed.y > hsCut)');
+      expect(s.vertexShader).toContain(`if (hsOut > 0.5 && ${before}) transformed`);
+      expect(s.vertexShader).toContain(`attribute vec4 ${before.split('.')[0]};`);
+      expect(s.vertexShader).toContain('if (hsToward > 0.0)');
+      expect(s.uniforms.hsCut).toBe(u.hsShadowCut);
+      expect(s.uniforms.hsOut).toBe(u.hsOut);
+    }
+    // Two shaders, so three must not take one for the other.
+    expect(shadowMaterial(u, 'walls').customProgramCacheKey()).not.toBe(shadowMaterial(u, 'panes').customProgramCacheKey());
     for (const m of [wallMaterial(u), paneMaterial(u)]) expect(m.shadowSide).toBe(THREE.DoubleSide);
-    expect(s.uniforms.hsCut).toBe(u.hsShadowCut);
   });
 
   it('keeps within what every phone can take: 224 numbers of four in a picture\'s shader', () => {
