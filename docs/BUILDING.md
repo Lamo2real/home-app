@@ -206,7 +206,7 @@ European city house:
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
 | `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
-| `home` | Which body your home is in, and which windows are yours. Your floor is the one saved in the app, never the file's |
+| `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
 (square, slanted, pointed or round) and balconies (out from the wall or sunk into it, with bars, a metal sheet or a wall in
@@ -233,9 +233,15 @@ house of that size, not your house.
 
 ### The demo house
 
-`demo-house.ts`: a made-up corner house of about 1900 on the demo building's outline. Ochre plaster with cream stone round
-the windows, cut blocks and shops at the bottom, an arched front door under an iron balcony, bay windows with copper tops, a
-dark sheet-metal roof with dormers, and a plain yard behind a gate. It is nobody's real house.
+`demo-house.ts`: a made-up block of about 1900 round a courtyard, on the demo building's outline. On the main street stands
+the front house: ochre plaster with cream stone round the windows, cut blocks and shops at the bottom, an arched front door
+under an iron balcony, bay windows with copper tops, a dark sheet-metal roof with dormers. The demo home is behind it, on
+the third floor of a six-floor wing at the back of the yard. Its living side looks across the yard at the lower front house and the
+sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
+real house.
+
+The yard (`building.ts`): slabs along the walls, gravel and a round lawn, for every building with a courtyard, until a real
+photo from above shows it.
 
 ### Materials
 
@@ -287,7 +293,7 @@ pictures are put in again, one a frame; until they are back the materials are pl
 
 ## Demo
 
-The demo home stands in a made-up six-floor block with a courtyard ("Demo block", not a real place), on the third floor up,
+The demo home stands in a made-up six-floor block round a courtyard ("Demo block", not a real place), on the third floor up,
 and wears the demo house above (`Stage.tsx` gives it to the engine; without it, or after another building was picked, the
 house is worked out from the outline). In the demo, **Find my building** offers that block and a made-up neighbour without asking
 the internet, and the map shows no photo (the demo's place is only a rough area). The block stands on a made-up street

@@ -118,6 +118,8 @@ vec3 hsSky(vec3 n) {
   #endif
   return e;
 }
+// What a surface throws back of the sky's light (albedo c), less blue than the sky: half of it has been on a wall or the street before.
+vec3 hsMild(vec3 light, vec3 c) { vec3 a = max(c, vec3(0.004)), e = light / a; return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.95), 0.6) * a; }
 // What a mirror shows looking up along r.
 vec3 hsSkyAt(vec3 r) {
   vec3 c = vec3(0.0);
@@ -413,6 +415,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = hsMild(reflectedLight.indirectSpecular, vec3(1.0));
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
       .replace('#include <opaque_fragment>', FADED);
@@ -441,6 +444,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1.0 - hw.glass; material.specularF90 *= 1.0 - hw.glass;')
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);
 reflectedLight.indirectDiffuse *= 0.8 * hw.open; reflectedLight.indirectSpecular *= 0.7;
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN) * 0.8;`)
       .replace('#include <opaque_fragment>', FADED);
@@ -488,7 +492,7 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
   };
   m.customProgramCacheKey = () => m.name;
   return m;

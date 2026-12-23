@@ -4,7 +4,7 @@ import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import type { Panes, Solid } from '../src/engine/house/mesh';
-import { bayLine, cleanHouse, houseEdges, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
+import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
 import type { Building } from '../../shared/contract';
 
@@ -179,7 +179,7 @@ describe('a house from its spec', () => {
 
   it('gives everything on a wall that wall\'s number, and a house apart none', () => {
     // The demo house: the flat pieces of a wall have its number, and what has a number is near that wall.
-    const m = build(DEMO_HOUSE), edges = m.rings[0]!.outline.length + m.rings[0]!.holes.flat().length;
+    const m = build(DEMO_HOUSE), edges = m.rings.reduce((n, r) => n + r.outline.length + r.holes.flat().length, 0);
     expect(m.walls).toHaveLength(edges);
     const seen = new Set<number>(), same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-3);
     let right = 0, wrong = 0;
@@ -286,8 +286,8 @@ describe('the builder\'s tools', () => {
   });
 
   it('has every one of the demo\'s openings drawn', () => {
-    const b = DEMO_HOUSE.bodies[0]!, edges = houseEdges(b), n = b.fronts.reduce((k, f) => k + f.edges.length * houseHoles(f, DEMO_HOUSE.windows).length + (f.bays ?? []).reduce((j, y) => j + Array.from({ length: 3 }, (_, i) => houseHoles(y.faces[Math.min(i, y.faces.length - 1)]!, DEMO_HOUSE.windows).length).reduce((a, c) => a + c, 0), 0), 0);
-    expect(edges).toHaveLength(8);
-    expect(build(DEMO_HOUSE).windows).toBe(n + (b.roof.dormers ?? []).reduce((k, d) => k + d.x.length, 0));
+    const count = DEMO_HOUSE.bodies.map((b) => { const n = b.fronts.reduce((k, f) => k + f.edges.length * houseHoles(f, DEMO_HOUSE.windows).length + (f.bays ?? []).reduce((j, y) => j + Array.from({ length: 3 }, (_, i) => houseHoles(y.faces[Math.min(i, y.faces.length - 1)]!, DEMO_HOUSE.windows).length).reduce((a, c) => a + c, 0), 0), 0); return n + (b.roof.dormers ?? []).reduce((k, d) => k + d.x.length, 0); });
+    expect(count.every((n) => n > 0)).toBe(true);
+    expect(build(DEMO_HOUSE).windows).toBe(count.reduce((a, n) => a + n, 0));
   });
 });

@@ -172,9 +172,10 @@ export type HouseSpec = {
   bodies: HouseBody[];
   /**
    * The home: its body, and its own windows as spans of an edge (else worked out). Its floor (0 = ground floor) is the
-   * one saved in the app (Building.floor), never this file's: `floor` only stands in where there is no app.
+   * one saved in the app (Building.floor), never this file's: `floor` only stands in where there is no app. `seen`: the
+   * way out from the house one should look from to see the home (x, y as the outlines), when that is not simply its side.
    */
-  home: { body: number; floor?: number; windows?: { edge: number; x: HouseSpan }[] };
+  home: { body: number; floor?: number; windows?: { edge: number; x: HouseSpan }[]; seen?: HousePoint };
 };
 
 export const HOUSE_LIMITS = { points: 200, bodies: 8, materials: 32, windows: 32, openings: 3000, metres: 2000, list: 400 } as const;
@@ -460,7 +461,7 @@ export function cleanHouse(raw: unknown): { spec: HouseSpec; error: null } | { s
     const h = bag(v.home, 'home'), body = num(h.body, 'home.body', 0, bodies.length - 1), floor = maybe(h.floor, (f) => num(f, 'home.floor', 0, (bodies[body] ?? bodies[0])!.floors.length - 1));
     if (!Number.isInteger(body) || !Number.isInteger(floor ?? 0)) wrong('home', 'body and floor should be whole numbers');
     const edges = houseEdges(bodies[body]!).length;
-    const home = tidy({ body, floor, windows: maybe(h.windows, (l) => list(l, 'home.windows', 100).map((w, i) => {
+    const home = tidy({ body, floor, seen: maybe(h.seen, (p) => point(p, 'home.seen', -M, M)), windows: maybe(h.windows, (l) => list(l, 'home.windows', 100).map((w, i) => {
       const c = bag(w, `home.windows[${i}]`), edge = num(c.edge, `home.windows[${i}].edge`, 0, edges - 1);
       return { edge: Number.isInteger(edge) ? edge : wrong(`home.windows[${i}].edge`, 'should be a whole number'), x: span(c.x, `home.windows[${i}].x`) };
     })) });
@@ -523,21 +524,30 @@ export function houseBlock(spec: HouseSpec): HouseBody[] {
     return Math.hypot(p[0] - e.a[0] - ux * t, p[1] - e.a[1] - uy * t) < 0.3;
   });
   const block = [spec.bodies[spec.home.body]!];
-  for (let i = 0; i < block.length; i++) for (const b of spec.bodies) if (!block.includes(b) && b.outline.filter((p) => near(p, block[i]!)).length > 1) block.push(b);
+  for (let i = 0; i < block.length; i++) for (const b of spec.bodies) if (!block.includes(b) && new Set([...b.outline.filter((p) => near(p, block[i]!)), ...block[i]!.outline.filter((p) => near(p, b))].map((p) => p.map(Math.round).join())).size > 1) block.push(b);
   return block;
 }
 
-/** Another building was chosen when the two differ this much in size, or lie this many metres apart. */
-const LIKE = 0.3, APART_M = 40;
+/** Another building was chosen when the two differ this much in size, or lie this many metres apart (a house taken out of its block: less, or it could be the one next door). */
+const LIKE = 0.3, APART_M = 40, ALONE_M = 20, SAME_M = 0.1;
 /**
  * Where the house stands on the plan, or null when it was made for another building than the one the owner picked. A
  * house drawn on a map is moved onto that building's outline: the home's pin can be a few metres off, the walls not.
  */
+/** The box round some rings: its middle and its size. */
+function boxOf(rings: readonly (readonly (readonly [number, number])[])[]): { at: HousePoint; size: HousePoint } {
+  const xs = rings.flatMap((r) => r.map((p) => p[0])), ys = rings.flatMap((r) => r.map((p) => p[1])), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
+  return { at: [(a + b) / 2, (c + d) / 2], size: [b - a, d - c] };
+}
 export function seatHouse(spec: HouseSpec, building: { footprint: readonly (readonly [number, number])[]; origin?: readonly [number, number] }, northDeg = 0): HousePlace | null {
   const place = housePlace(spec, northDeg, [building.origin?.[0] ?? 0, building.origin?.[1] ?? 0]), theirs = middle([building.footprint.map((p): HousePoint => [p[0], p[1]])]);
   for (const bodies of [houseBlock(spec), [spec.bodies[spec.home.body]!]]) {
-    const mine = middle(bodies.map((b) => b.outline.map((p) => housePoint(place, p)))), by: HousePoint = [theirs.at[0] - mine.at[0], theirs.at[1] - mine.at[1]], off = Math.hypot(by[0], by[1]);
-    if (Math.abs(mine.area - theirs.area) > LIKE * Math.max(mine.area, theirs.area) || off > APART_M) continue;
+    const mine = middle(bodies.map((b) => b.outline.map((p) => housePoint(place, p)))), by: HousePoint = [theirs.at[0] - mine.at[0], theirs.at[1] - mine.at[1]];
+    // The same box: it is that house, whatever yards it has that the outline leaves out.
+    const a = boxOf(bodies.map((b) => b.outline.map((p) => housePoint(place, p)))), b = boxOf([building.footprint]);
+    if (Math.abs(a.size[0] - b.size[0]) < SAME_M && Math.abs(a.size[1] - b.size[1]) < SAME_M) { by[0] = b.at[0] - a.at[0]; by[1] = b.at[1] - a.at[1]; }
+    const off = Math.hypot(by[0], by[1]);
+    if (Math.abs(mine.area - theirs.area) > LIKE * Math.max(mine.area, theirs.area) || off > (bodies.length < spec.bodies.length ? ALONE_M : APART_M)) continue;
     return spec.frame.on === 'plan' || off < 0.05 ? place : { ...place, at: [place.at[0] + by[0], place.at[1] + by[1]] };
   }
   return null;
