@@ -86,7 +86,8 @@ Eight photographs of real skies from Poly Haven, all CC0 (`web/public/assets/sky
 it): `morning`, `day`, `low`, `winter`, `golden`, `blue`, `night`, `overcast`. For each there are two files: the sky's
 light (`_env.jpg`, 1024 × 512, a JPEG with a gain map, so it holds far more light than a screen can show) and the sky as a
 finished picture (`_sky.webp`, 4096 × 1152, from straight up to 11° under the horizon). Phones and slow computers get
-half the size from `s/`. All full ones are 1.0 MB together, all small ones 0.4 MB; a visit loads only the skies it shows.
+half the size from `s/`. All full ones are 1.0 MB together, all small ones 0.4 MB; a visit loads only the skies it shows,
+and the finished picture only once you stand in a room (from above there is no sky to see).
 
 - **Nothing waits for a picture.** `skies.ts` holds a small table of each sky's colours. The first picture is lit by that,
   and the photograph takes its place when it is there. If it does not load, the painted one stays. A file is never asked

@@ -176,6 +176,32 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
+  it('the cut opens over the home below its ceiling: a lid keeps no light out of the rooms, and is back on the way out', async () => {
+    const h = await house(layout, 'building');
+    const roof = () => renders.at(-1)!.scene.getObjectByName('roof')! as THREE.Mesh;
+    const ceiling = Math.max(2.5, ...layout.walls.map((w) => w.height ?? 0));
+    expect(roof().castShadow).toBe(true);
+    // The roof rides down with the cut from where it was built.
+    roof().geometry.computeBoundingBox();
+    const eaves = roof().geometry.boundingBox!.max.y;
+    let sunk = false;
+    h.goInside();
+    for (let i = 0; i < 240 && rafQueue.length; i++) {
+      frame();
+      const y = eaves + roof().position.y;
+      // Well over the ceiling it is a roof; from under it on it is open.
+      if (roof().visible && y > ceiling + 1) expect(roof().castShadow).toBe(true);
+      if (roof().visible && y < ceiling - 0.2 && y > 0) { sunk = true; expect(roof().castShadow, `cut at ${y.toFixed(2)} m`).toBe(false); }
+    }
+    expect(sunk).toBe(true);
+    settle();
+    h.showBuilding();
+    settle();
+    expect(roof().visible).toBe(true);
+    expect(roof().castShadow).toBe(true);
+    h.dispose();
+  });
+
   it('frames a building afresh when another one is chosen while the building view shows', async () => {
     const h = await house(layout, 'building');
     const before = camera().position.clone();

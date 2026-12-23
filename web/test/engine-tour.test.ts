@@ -572,6 +572,22 @@ describe('house.tour (CONTRACT v1.18)', () => {
     h.dispose();
   });
 
+  it('keeps its own reach: which of the rug and the lamps\' pools of light shows hangs on the depth\'s last digit', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'home');
+    const far = () => (renders.at(-1)!.camera as THREE.PerspectiveCamera).far;
+    const home = far();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    expect(far()).toBeLessThan(home);
+    expect(far()).toBeLessThanOrEqual(700);
+    h.tour.end();
+    settle();
+    h.setTimeOfDay('sunset');
+    settle();
+    expect(far()).toBe(home);
+    h.dispose();
+  });
+
   it('draws nothing once a shot is still', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
