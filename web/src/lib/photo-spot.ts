@@ -41,19 +41,22 @@ export function inPicture(s: PhotoSpot, p: P3): { u: number; v: number } | null 
 
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
 export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8): number {
-  const seen = new Map<string, number>(), own = new Set<string>();
-  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0;
+  const seen = new Map<string, number>(), middle = new Map<string, number>(), own = new Set<string>();
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0;
   const all = cols * rows;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = ((i + 0.5) / cols) * 2 - 1, v = ((j + 0.5) / rows) * 2 - 1;
     const h = cast(w, s.pos, pictureRay(s, u, v), 14, true);
     if (h.t < NEAREST && Math.abs(u) < 0.8 && Math.abs(v) < 0.8) return -Infinity;
     depth += Math.min(h.t, 7);
+    const central = Math.abs(u) < 0.6 && Math.abs(v) < 0.65;
+    if (central) mid++;
     if (h.what === 'window') windows++;
     else if (h.what === 'floor') floor++;
     else if (h.what === 'wall' || h.what === 'thing') {
       const k = `${h.what}${h.id}`;
       seen.set(k, (seen.get(k) ?? 0) + 1);
+      if (central && h.what === 'wall') middle.set(k, (middle.get(k) ?? 0) + 1);
       if (h.roomId === roomId) own.add(k);
       if (h.what === 'thing' && h.t < 1.5) near++;
       if (h.id >= LAMP_ID && h.t < 2.6 && Math.abs(u) < 0.7) shade++;
@@ -66,7 +69,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     else wall = Math.max(wall, n / all);
   }
   const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); }).length;
-  const share = windows / all;
+  const share = windows / all, bare = Math.max(0, ...middle.values()) / Math.max(1, mid);
   return 1.1 * clamp(depth / all / 4)
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5
@@ -74,6 +77,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     + 1.1 * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
     + 0.4 * (1 - clamp(Math.abs(floor / all - 0.24) / 0.24))
     - 2.4 * clamp((wall - 0.42) / 0.4)
+    - 1.6 * clamp((bare - 0.35) / 0.4) // nobody frames a bare wall
     - 2 * clamp((near / all - 0.16) / 0.3)
     - 1.1 * clamp(shade / all / 0.05)
     - 0.35 * (s.fov - 52) / 14;
@@ -115,7 +119,7 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
   for (const [x, z] of free) {
     const pos: P3 = [x, EYE, z];
     const to = Math.atan2(-(heart[0] - x), -(heart[1] - z));
-    for (const turn of [0, -14, 14, -28, 28]) for (const fov of FOVS) for (const pitch of PITCHES) {
+    for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of FOVS) for (const pitch of PITCHES) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
       const score = scoreSpot(world, s, lamps, roomId);
       if (score > -Infinity) tries.push({ s, score });

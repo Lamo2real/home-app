@@ -29,6 +29,11 @@
 @media (min-width: 768px) { .home-map { height: 360px; } }
 /* After dark the drawn map is dimmed with the room it is in; a photo from above keeps its own colours. */
 :root[data-light='night'] .home-map:not([data-photo='true']) .leaflet-tile-pane { filter: brightness(0.72) saturate(0.8); }
+/* The buildings and your rooms on them: light lines on a photo from above, ink on the demo's paper. */
+.bmap { --mark: var(--link); --other: var(--ink-2); }
+.bmap[data-photo='true'] { --mark: #8cbcff; --other: #ffffff; }
+.bmap .bmap-building { stroke: var(--other); fill: var(--other); }
+.bmap .bmap-picked, .bmap .bmap-home { stroke: var(--mark); fill: var(--mark); }
 .home-map-hint { margin: 8px 0 0; color: var(--ink-2); }
 .home-map-failed { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--ink); }
 /* The pin: 48 × 56, its point on the building. */

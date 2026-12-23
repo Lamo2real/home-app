@@ -17,9 +17,23 @@ describe('photoSpot', () => {
     const near = [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].some(([x, z]) => pointInPolygon([s.pos[0] + x!, s.pos[2] + z!], ring));
     expect(near).toBe(true);
     for (let u = -0.7; u <= 0.71; u += 0.35) for (let v = -0.7; v <= 0.71; v += 0.35) expect(cast(world, s.pos, pictureRay(s, u, v), 14, true).t).toBeGreaterThanOrEqual(NEAREST * 0.9);
-    // It looks into the room: something of it stands in the picture.
+    // It looks into that room, not out of it: a third of the picture or more is the room (open rooms show their
+    // neighbours too), with one of its things in it, or more than half of it is the room itself (a hallway, whose
+    // bench is round the corner). And nobody frames a bare wall: no single wall fills half of the middle.
+    let own = 0, all = 0, mid = 0;
+    const walls = new Map<number, number>();
+    for (let u = -0.95; u <= 0.951; u += 0.1) for (let v = -0.95; v <= 0.951; v += 0.1) {
+      const d = pictureRay(s, u, v), h = cast(world, s.pos, d, 14, true);
+      all++;
+      if (pointInPolygon([s.pos[0] + d[0] * (h.t - 0.05), s.pos[2] + d[2] * (h.t - 0.05)], ring)) own++;
+      if (Math.abs(u) > 0.6 || Math.abs(v) > 0.65) continue;
+      mid++;
+      if (h.what === 'wall') walls.set(h.id, (walls.get(h.id) ?? 0) + 1);
+    }
     const things = home.furniture.filter((f) => f.roomId === id);
-    if (things.length) expect(things.some((f) => { const q = inPicture(s, [f.position[0], 0.5, f.position[2]]); return q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1.1; })).toBe(true);
+    const shows = things.some((f) => { const q = inPicture(s, [f.position[0], 0.5, f.position[2]]); return q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1.1; });
+    expect(own / all).toBeGreaterThan(shows ? 1 / 3 : 0.5);
+    expect(Math.max(0, ...walls.values()) / mid).toBeLessThan(0.5);
   });
   it('always the same spot for the same home, and none for a room without a shape', () => {
     expect(photoSpot(home, home.rooms[0]!.id)).toEqual(photoSpot(home, home.rooms[0]!.id));

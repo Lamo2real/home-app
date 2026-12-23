@@ -60,16 +60,15 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     // The map is made once for the screen; its place is the saved site.
   }, []);
 
-  // The buildings found: each a tappable outline, the picked one in blue. Light lines on a photo from above, dark ones on paper.
-  const mark = photo ? '#8cbcff' : '#1f4fa8';
-  const other = photo ? '#ffffff' : '#5b534a';
+  // The buildings found: each a tappable outline, the picked one in blue (maps.css: light lines on a photo from above,
+  // ink on the demo's paper).
   useEffect(() => {
     if (!map || !candidates) return;
     const group = map.L.layerGroup().addTo(map.map);
     for (const c of candidates) {
       const picked = c.osmId === pickedId;
       const shape = map.L.polygon([c.ring.map(latLng), ...c.holes.map((h) => h.map(latLng))], {
-        className: 'bmap-building', color: picked ? mark : other, weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
+        className: `bmap-building${picked ? ' bmap-picked' : ''}`, weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
       }).addTo(group);
       shape.on('click', () => handlers.current.onPick(c.osmId));
     }
@@ -91,11 +90,11 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
     if (!map || !placed) return;
     const group = map.L.layerGroup().addTo(map.map);
     const outline = candidates ? null : map.L.polygon([], {
-      className: 'bmap-building', color: mark, weight: 3, fillOpacity: 0.12, interactive: false,
+      className: 'bmap-building bmap-picked', weight: 3, fillOpacity: 0.12, interactive: false,
     }).addTo(group);
     const homeRooms = rooms.filter((r) => (r.polygon?.length ?? 0) >= 3).map((room) => ({
       room,
-      shape: map.L.polygon([], { className: 'bmap-home', color: mark, weight: 1.5, fillColor: mark, fillOpacity: 0.55 }).addTo(group),
+      shape: map.L.polygon([], { className: 'bmap-home', weight: 1.5, fillOpacity: 0.55 }).addTo(group),
     }));
     shapes.current = { outline, rooms: homeRooms };
     const offs = homeRooms.map(({ shape }) => dragHome(shape.getElement() as SVGElement | undefined));

@@ -4,7 +4,7 @@
  * (that is /tour's, tour.spec.ts), and one light for the whole page. Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, openHome, openPanel, openPlan, settled, SHOTS, storeReady, watchErrors } from './helpers';
+import { isPhone, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
@@ -106,7 +106,11 @@ async function inEveryLight(page: Page, what: string, name: string, root = 'body
   }
 }
 
-test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: 'reduce' }); });
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The map in Sun and weather: a plain tile, never the real map server.
+  await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
+});
 
 test('Rooms: solid plates on a plaster wall, lamps in their own light, a blue plate under the chosen tab', async ({ page }, info) => {
   const errors = watchErrors(page);

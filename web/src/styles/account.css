@@ -56,8 +56,7 @@
 .getapp-this-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
 .getapp-kicker { font-size: var(--fs-m); font-weight: 500; line-height: 1.3; color: var(--ink-2); }
 .getapp-device { font: 650 var(--fs-xl)/1.25 var(--font-display); margin-top: 2px; }
-.getapp-badge { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 16px; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-weight: 560; white-space: nowrap; }
-.getapp-badge svg { color: var(--led-ok); }
+.getapp-badge { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 16px; background: var(--mat-enamel); box-shadow: inset 0 1px 0 var(--enamel-lit), inset 0 -1px 0 rgba(0, 0, 0, 0.28); color: var(--on-enamel); font-weight: 560; white-space: nowrap; }
 .getapp-lead { color: var(--ink-2); margin: 0 0 14px; max-width: 60ch; line-height: 1.5; }
 .getapp-lead strong { color: var(--ink); }
 .btn.getapp-install { min-width: 220px; min-height: 56px; font-size: var(--fs-l); }
@@ -83,8 +82,10 @@
 }
 .getapp-tile:active { transform: translateY(1px) scale(0.99); box-shadow: var(--edge), 0 0 1px var(--shade-2); }
 .getapp-tile[aria-expanded='true'] { background: var(--mat-enamel); box-shadow: var(--sh-enamel); color: var(--on-enamel); }
+/* Blue is where you are: the device you hold has a blue frame and a blue word. */
+.getapp-tile[data-current]:not([aria-expanded='true']) { box-shadow: inset 0 0 0 2px var(--link), var(--h1); }
 .getapp-tile-name { font-weight: 600; text-align: center; }
-.getapp-tile-mark { font-weight: 560; color: var(--ink-2); }
+.getapp-tile-mark { font-weight: 560; color: var(--link); }
 .getapp-tile[aria-expanded='true'] .getapp-tile-mark { color: var(--on-enamel); }
 .getapp-other { margin-top: 20px; padding: 20px 0 0; background: none; border-radius: 0; box-shadow: var(--sh-row); }
 .getapp-other-title { font-size: var(--fs-l); font-weight: 650; line-height: 1.25; margin-bottom: 10px; }

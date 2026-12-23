@@ -39,13 +39,17 @@ test('This device is highlighted and matches the device; other devices have step
   const card = page.getByTestId('getapp-this');
   await expect(card).toContainText(want.line);
   await expect(card).toContainText("You're on this one");
-  await expect(card).toHaveCSS('border-top-color', 'rgb(77, 155, 255)');
+  // Highlighted in blue enamel, which is where you are (docs/LOOK.md "Colours"): its sign, and a frame on its tile.
+  await expect(card.locator('.getapp-badge')).toHaveCSS('background-image', /^linear-gradient\(/);
+  await expect(card.locator('.getapp-badge')).toHaveCSS('color', 'rgb(255, 255, 255)');
 
   const tiles = page.locator('.getapp-tile');
   await expect(tiles).toHaveCount(6);
   await expect(page.locator('.getapp-tile[data-current]')).toHaveCount(1);
   await expect(page.locator(`.getapp-tile[data-device="${want.device}"]`)).toHaveAttribute('data-current', 'true');
   await expect(page.locator(`.getapp-tile[data-device="${want.device}"]`)).toContainText('This one');
+  await expect(page.locator(`.getapp-tile[data-device="${want.device}"]`)).toHaveCSS('box-shadow', /0px 0px 0px 2px inset/);
+  for (const s of await page.locator('.getapp-tile:not([data-current])').evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow))) expect(s).not.toMatch(/0px 0px 0px 2px inset/);
 
   if (isPhone(info)) {
     // iPhone: the 3 picture steps, Share → Add to Home Screen → Add. The tab bar keeps its 5 tabs.
