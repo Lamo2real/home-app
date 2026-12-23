@@ -8,11 +8,10 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bodyPose, hipJoint, LEG, STAND } from '../lib/gait';
-import { spring, type Figure } from '../lib/third-person';
+import { AT_REST, hipJoint, LEG, moveOn, STAND, tipOf, type BodyPose, type Doing } from '../lib/gait';
 
 /** Where the figure is and what it does now, and where it looks: from the way its body faces, radians. */
-export type AvatarPose = Pick<Figure, 'pos' | 'heading' | 'turn' | 'speed' | 'phase' | 'anim'> & { look: { yaw: number; pitch: number } };
+export type AvatarPose = Doing;
 
 export interface Avatar {
   /** Goes in the scene. Everything in it casts a shadow; its materials may be faded (opacity) from outside. */
@@ -24,6 +23,9 @@ export interface Avatar {
   tick(dt: number): boolean;
   dispose(): void;
 }
+
+/** Before anyone says where it is. */
+export const STANDING: AvatarPose = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } };
 
 const DEG = Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -257,13 +259,15 @@ const cloth = (color: string, roughness = 0.95) => new THREE.MeshStandardMateria
   emissive: color, emissiveIntensity: ownLight(new THREE.Color(color)),
 });
 
+const FOOT = new THREE.Quaternion(), EULER = new THREE.Euler();
+
 class BuiltFigure implements Avatar {
   readonly object = new THREE.Group();
   private readonly bones: THREE.Bone[] = [];
   private readonly skeleton: THREE.Skeleton;
-  private pose: AvatarPose = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } };
-  /** What is eased: how much it walks, runs and turns, and where the head looks. Each with its speed. */
-  private readonly eased = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0] } as Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', [number, number]>;
+  private pose: AvatarPose = STANDING;
+  /** What is eased: how much it walks, runs and turns, where the head looks, and where its feet are. */
+  private moving = AT_REST;
 
   constructor() {
     this.object.name = 'you';
@@ -324,7 +328,7 @@ class BuiltFigure implements Avatar {
       skin(skull(loft(HEAD, { around: 64, per: 3, shape: hair }), ...sockets('dark')), cloth('#45342a', 0.75), skeleton),
       skin(skull(laid(lump([0, 0.0165, -0.0895], [0.04, 0.0095, 0.008]), 0.057, 0.072)), cloth('#aa6a5b', 0.7), skeleton),
     );
-    this.apply();
+    this.tick(0);
   }
 
   async load() { /* built above */ }
@@ -332,28 +336,15 @@ class BuiltFigure implements Avatar {
   setPose(pose: AvatarPose) { this.pose = pose; }
 
   tick(dt: number): boolean {
-    const { anim, speed, look } = this.pose, e = this.eased;
-    let busy = false;
-    const to = (k: keyof typeof e, v: number, rate: number) => {
-      const [x, s] = spring(e[k][0], e[k][1], v, rate, dt);
-      const there = Math.abs(x - v) < 0.002 && Math.abs(s) < 0.02;
-      e[k] = there ? [v, 0] : [x, s];
-      if (!there) busy = true;
-    };
-    const goes = anim === 'walk' || anim === 'run';
-    to('go', goes ? 1 : 0, 14);
-    to('run', goes ? smooth((speed - 1.6) / 0.9) : 0, 10);
-    to('turn', anim === 'turn' ? 1 : 0, 14);
-    to('yaw', look.yaw, 12);
-    to('pitch', look.pitch, 12);
-    this.apply();
+    const { moving, body, busy } = moveOn(this.moving, this.pose, dt);
+    this.moving = moving;
+    this.apply(body);
     return busy;
   }
 
   /** Puts the body as it is now on the bones. */
-  private apply() {
-    const { pos, heading, speed, phase, turn } = this.pose, e = this.eased;
-    const b = bodyPose(phase, speed, turn, { go: e.go[0], run: e.run[0], turn: e.turn[0] });
+  private apply(b: BodyPose) {
+    const { pos, heading } = this.pose, { yaw: [yaw], pitch: [pitch] } = this.moving;
     const [hips, chest, neck, head] = this.bones as [THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone];
     this.object.position.set(pos[0], 0, pos[1]);
     this.object.rotation.y = heading;
@@ -361,7 +352,7 @@ class BuiltFigure implements Avatar {
     hips.rotation.set(0, b.hips.yaw, b.hips.roll);
     chest.position.set(b.hips.x, b.hips.up + WAIST - STAND, 0);
     // The head does most of the looking round, the neck and the shoulders the rest; and it stays level when the body leans.
-    const [yaw] = e.yaw, [pitch] = e.pitch, twist = b.twist + yaw * 0.16;
+    const twist = b.twist + yaw * 0.16;
     chest.rotation.set(-b.lean, twist, b.bank);
     neck.rotation.set(b.lean * 0.4 + pitch * 0.3, (yaw - twist) * 0.4, 0);
     head.rotation.set(b.lean * 0.6 + pitch * 0.7, (yaw - twist) * 0.6, -b.bank * 0.6);
@@ -370,7 +361,7 @@ class BuiltFigure implements Avatar {
       hip.position.set(h.x, h.up, -h.fwd);
       hip.rotation.set(l.swing, 0, l.out);
       knee.rotation.x = -l.knee;
-      foot.rotation.set(l.foot, l.turn, -l.out);
+      foot.quaternion.copy(hip.quaternion).multiply(knee.quaternion).invert().multiply(FOOT.setFromEuler(EULER.set(tipOf(l), l.turn, 0, 'YXZ')));
       toes.rotation.x = l.toes;
     });
     b.arms.forEach((a, i) => {

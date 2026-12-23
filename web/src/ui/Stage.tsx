@@ -123,7 +123,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let house: House | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls() })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;

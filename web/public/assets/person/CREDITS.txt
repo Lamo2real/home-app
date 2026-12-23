@@ -1,0 +1,9 @@
+The person you see while walking (person-1.bin, and person-1-small.bin with smaller pictures for phones)
+
+Everything here is free of rights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). No credit is needed; thank you anyway:
+
+- Head, hands, eyes and lashes: "Universal Base Characters" by Quaternius, https://quaternius.com
+- The cloth of the sweater and the jeans: "Jogging Melange" and "Denim Fabric 06" by Poly Haven, https://polyhaven.com
+- The clothes, the hair, the shoes, the skeleton's fit and how he moves: made by code for this app.
+
+Made from the finished model by web/scripts/person.mjs.

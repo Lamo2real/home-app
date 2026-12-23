@@ -33,7 +33,8 @@ import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, ty
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
-import { WalkRig, type WalkFigure } from './walk-rig';
+import { FigureShadow } from './person-shadow';
+import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
 
 export type { EngineRef } from './layout-view';
@@ -297,9 +298,13 @@ export async function createHouse(
     layout: HomeLayout; timeOfDay?: TimeOfDay; quality?: Quality; startView?: View; grid?: boolean;
     /** Walking (docs/WALK.md): whose eyes, and whether walls open for the camera behind you or stop it ('solid' when left out). */
     walkCamera?: WalkCamera; walkWalls?: WalkWalls;
+    /** The person from his file walks (engine/person.ts); left out, the figure built from code does. */
+    walkPerson?: boolean;
   },
 ): Promise<House> {
   const quality: Quality = opts.quality ?? 'high';
+  // A phone or a tablet gets his pictures at half the size: from behind him nobody sees the difference.
+  const personFile = opts.walkPerson ? PERSON_FILE[quality === 'low' || window.matchMedia?.('(pointer: coarse)').matches ? 'small' : 'full'] : undefined;
   // The stencil: window glass marks where the views out of the windows may draw (window-views.ts).
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
@@ -377,9 +382,10 @@ export async function createHouse(
   scene.add(windowViews.root);
   /** You while walking, and the camera behind you. */
   const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender(),
-    (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene));
+    (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene), personFile);
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
+  const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
   /** What has opened for that camera. */
   const walkOpen = new WalkOpen();
 
@@ -468,7 +474,6 @@ export async function createHouse(
     windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
     if (walkRig.tick(now, sun.intensity > 0 ? currentSky.direction : null, camera.position)) more = true;
-    if (walkRig.castsNew) renderer.shadowMap.needsUpdate = true;
     if (openWalls(now)) more = true;
 
     for (const [id, tw] of tweens) {
@@ -482,6 +487,7 @@ export async function createHouse(
 
     fitNear();
     fitFar();
+    figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     renderer.render(scene, camera);
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
@@ -1260,9 +1266,12 @@ export async function createHouse(
     return JSON.stringify(n);
   };
 
+  /** Someone may walk seen from behind here, and there is something to make ready for it. */
+  const warms = () => !disposed && walkRig.camera === 'third' && (walkRig.walls === 'open' || !!personFile);
+
   /** Nothing is drawn for now: a good moment, a little later, to make walking from behind ready. */
   function planWarmWalk() {
-    if (walkRig.walls !== 'open' || disposed) return;
+    if (!warms()) return;
     if (warmTimer) clearTimeout(warmTimer);
     warmTimer = window.setTimeout(() => { warmTimer = 0; void warmWalk(); }, WARM_MS);
   }
@@ -1271,29 +1280,34 @@ export async function createHouse(
   const atRest = () => !disposed && active && !raf && !tourRun && !dragging && !editMode && !poseTween && !cameraTween && !fadeTween && world.visible && framed;
 
   /**
-   * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more. So
-   * the whole home is compiled in its fading look while nothing moves, drawn once into a small corner, and the picture is
-   * drawn again at once as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
+   * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more, and
+   * the person's pictures would be sent to the graphics chip as he comes in. So he is fetched, and the whole home compiled
+   * in its fading look, while nothing moves; then all of it is drawn once into a small corner, and the picture is drawn
+   * again at once as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
    */
   async function warmWalk() {
-    const key = lightsNow();
-    if (!atRest() || walkRig.walls !== 'open' || warmFor === key) return;
-    const gen = ++warmGen, guest = !walkOpen.on;
-    if (guest) dressOpen();
+    const key = lightsNow(), opens = walkRig.walls === 'open';
+    if (!atRest() || !warms() || warmFor === key) return;
+    const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) dressOpen(); }, undress = () => { if (opens && guest) walkOpen.undress(); };
+    // On a connection that is paid for by the bit he is fetched when someone walks in.
+    const person = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? null : walkRig.makeReady();
+    dress();
     walkOpen.warm = false;
     walkOpen.wear(true);
     const compiled = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && gen === warmGen);
     walkOpen.wear(false);
-    if (guest) walkOpen.undress();
+    undress();
+    await person;
     if (!(await compiled) || gen !== warmGen) return;
-    if (!atRest() || lightsNow() !== key) { planWarmWalk(); return; }
-    const again = !walkOpen.on;
-    if (again) dressOpen();
+    if (!atRest() || !warms() || lightsNow() !== key || guest !== !walkOpen.on) { planWarmWalk(); return; }
+    dress();
     walkOpen.wear(true);
+    walkRig.wear(true);
     drawInCorner();
+    walkRig.wear(false);
     walkOpen.wear(false);
     walkOpen.keep((renderer as unknown as Compiler).properties);
-    if (again) walkOpen.undress();
+    undress();
     walkOpen.warm = true;
     warmFor = key;
     renderer.render(scene, camera);
@@ -3034,6 +3048,7 @@ export async function createHouse(
       windowViews.dispose();
       if (warmTimer) clearTimeout(warmTimer);
       walkOpen.dispose();
+      figureShadow.dispose();
       walkRig.dispose();
       disposeObject(scene);
       renderer.dispose();

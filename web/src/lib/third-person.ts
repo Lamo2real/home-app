@@ -137,8 +137,8 @@ export const standAt = (pos: Point, yaw: number): Figure =>
  * about 1.4 m at 1.4 m/s and 2.1 m at 2.8 m/s. The legs move by this much ground, so the feet never slide.
  */
 export const strideLength = (speed: number) => 0.7 + 0.5 * clamp(speed, 0, 5);
-/** Turning on the spot takes small steps: one full stride of them turns you this far, radians. */
-const TURN_STRIDE = 2.4;
+/** Turning on the spot takes small steps: one full stride of them turns you this far, radians. A foot stays put under you for 0.6 of it, and a hip turns no further than half of that each way. */
+export const TURN_STRIDE = 1.7;
 
 /** What the body does at this speed over the floor and this turn. The state it is in holds on a little, so it never flickers. */
 export function animOf(was: Anim, speed: number, turn: number): Anim {

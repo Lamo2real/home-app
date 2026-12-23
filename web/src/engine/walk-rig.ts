@@ -26,6 +26,10 @@ export type WalkFigure = {
   eye: Vec3; side: number; arm: number; shown: number; still: boolean;
 };
 
+/** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
+export const PERSON_FILE = { full: '/assets/person/person-1.bin', small: '/assets/person/person-1-small.bin' } as const;
+/** You walk in and the person's file is not here yet: this much longer, ms; then the figure built from code walks this once. */
+const WAIT_MS = 1500;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
 const FADE_S = 0.14;
 const HEAD = { some: 0.3, all: 0.2 } as const;
@@ -74,6 +78,11 @@ export class WalkRig {
   private hold: Vec3 | null = null;
   private on = false;
   private avatar: Avatar | null = null;
+  /** The person on his way from his file, and he himself when he came too late for this walk. */
+  private coming: Promise<void> | null = null;
+  private late: Avatar | null = null;
+  private wait = 0;
+  private gone = false;
   private readonly shade = makeShade();
   private ready = false;
   /** The next frame cuts: with Reduce Motion walking in, changing eyes and leaving glide nowhere. */
@@ -87,10 +96,13 @@ export class WalkRig {
   private last = 0;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  /** `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. `prepare`: gets the graphics chip ready to draw this. */
+  /**
+   * `reduced`: Reduce Motion is on. `changed`: something is ready to be drawn. `prepare`: gets the graphics chip ready to
+   * draw this. `file`: the person's (person.ts); without one the figure built from code walks.
+   */
   constructor(
     private eyes: WalkCamera, private readonly reduced: () => boolean, private readonly changed: () => void,
-    private readonly prepare: (o: THREE.Object3D) => Promise<unknown> = async () => {},
+    private readonly prepare: (o: THREE.Object3D) => Promise<unknown> = async () => {}, private readonly file?: string,
   ) {
     this.root.name = 'walk';
     this.root.visible = false;
@@ -126,6 +138,7 @@ export class WalkRig {
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
     if (!fades) this.shown = 1;
     else if (!there) this.shown = 0; // changing eyes on the way in, you stand there already
+    if (this.late && !this.shown) { this.drop(); this.put(this.late); this.late = null; }
     if (this.eyes === 'third') this.dress();
     this.avatar?.setPose(this.pose());
     this.avatar?.tick(10); // standing, not on its way to it
@@ -191,6 +204,8 @@ export class WalkRig {
 
   /** How far the camera is behind you, m. */
   get arm(): number { return this.rig.arm; }
+  /** The figure stands in the sun and is seen: it has a shadow. */
+  get casts(): boolean { return this.sunny; }
 
   /** Something seen here is between the camera and you: aiming goes past it. */
   between(p: THREE.Vector3): boolean {
@@ -235,26 +250,68 @@ export class WalkRig {
   }
 
   dispose() {
-    this.avatar?.dispose();
-    this.avatar = null;
+    this.gone = true;
+    clearTimeout(this.wait);
+    this.drop();
+    this.late?.dispose();
     this.shade.geometry.dispose();
     this.shade.material.map?.dispose();
     this.shade.material.dispose();
   }
 
+  /** Has the figure ready before anyone walks in: home at rest is a good time for it. True once it can be drawn. */
+  async makeReady(): Promise<boolean> {
+    if (this.eyes !== 'third' || !this.file) return this.ready;
+    await this.fetch();
+    return this.ready;
+  }
+
+  /** For a picture nobody sees: the whole figure, or as it is again. */
+  wear(on: boolean) { this.root.visible = on ? this.ready : this.shown > 0; }
+
   /**
    * The figure is made the first time someone walks seen from behind, and comes in once it can be drawn without holding up
-   * the camera on its way. One that can't be loaded is left out: you still walk.
+   * the camera on its way.
    */
   private dress() {
     if (this.avatar) return;
-    const a = this.avatar = makeAvatar();
+    if (!this.file) { this.put(makeAvatar()); return; }
+    void this.fetch();
+    this.wait ||= window.setTimeout(() => { if (!this.avatar && !this.gone) this.put(makeAvatar()); }, WAIT_MS);
+  }
+
+  /** The person from his file, once. Too late for this walk he walks the next one; without him the figure built from code does. */
+  private fetch(): Promise<void> {
+    return this.coming ??= import('./person').then((m) => m.loadPerson(this.file!)).then(async (a) => {
+      this.fade(a, 1);
+      await this.prepare(a.object);
+      if (this.gone) a.dispose();
+      else if (this.avatar) this.late = a;
+      else await this.put(a);
+    }).catch((e: unknown) => {
+      console.warn('Lumen: the person did not load, so the figure built from code walks.', e);
+      if (!this.avatar && !this.gone) return this.put(makeAvatar());
+    });
+  }
+
+  /** This one walks from now on, as soon as it can be drawn. One that can't be loaded is left out: you still walk. */
+  private put(a: Avatar): Promise<void> {
+    this.avatar = a;
+    this.ready = false;
     this.root.add(a.object);
-    a.load().then(async () => {
+    a.setPose(this.pose());
+    return a.load().then(async () => {
       this.fade(); // its materials as they will be drawn
       await this.prepare(this.root);
       if (this.avatar === a) { this.ready = true; this.changed(); }
     }).catch((e: unknown) => console.warn('The figure did not load.', e));
+  }
+
+  private drop() {
+    this.avatar?.object.removeFromParent();
+    this.avatar?.dispose();
+    this.avatar = null;
+    this.ready = false;
   }
 
   private pose() {
@@ -265,12 +322,11 @@ export class WalkRig {
    * Grain by grain (alphaHash, for a character from a file too), not see-through: half gone, you never see into its head.
    * Hair cut out of a picture (alphaTest) stays a cut-out, gone half-way: its soft edges would be grainy for good.
    */
-  private fade() {
-    this.faded = this.shown;
-    this.shade.material.opacity = this.shown * SHADE.dark;
-    this.avatar?.object.traverse((o) => {
+  private fade(a = this.avatar, shown = this.shown) {
+    if (a === this.avatar) { this.faded = shown; this.shade.material.opacity = shown * SHADE.dark; }
+    a?.object.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = !x.alphaTest; x.opacity = this.shown; }
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = !x.alphaTest; x.opacity = shown; }
     });
   }
 }

@@ -25,6 +25,17 @@ vi.mock('../src/engine/avatar', () => ({
   },
 }));
 
+/** The person from his file (engine/person.ts): here a stand-in too, who comes or fails when a test says so. */
+let him: { came: () => void; failed: (e: Error) => void; asked: string[]; gone: number };
+vi.mock('../src/engine/person', () => ({
+  loadPerson: (url: string) => new Promise((ok, failed) => {
+    const object = new THREE.Group();
+    object.name = 'him';
+    object.add(new THREE.Mesh(new THREE.BoxGeometry(), skin));
+    him = { asked: [url], gone: 0, failed, came: () => ok({ object, load: async () => {}, setPose(p: Figure) { pose = p; }, tick: () => false, dispose() { him.gone++; } }) };
+  }),
+}));
+
 const layout = demo as unknown as HomeLayout, world = walkWorld(layout);
 
 /** In the living room, with room for the camera behind you. */
@@ -152,5 +163,83 @@ describe('a character from a file', () => {
       expect(all()).toEqual([true, false, shown, shown]);
     }
     expect(all()).toEqual([true, false, 0, 0]);
+  });
+});
+
+describe('the person from his file', () => {
+  const enter = (rig: WalkRig) => rig.enter(layout, world, [-3, -0.1], -Math.PI / 2, rig.startPitch, 1.25);
+  const walkers = (rig: WalkRig) => rig.root.children.filter((o) => o.type === 'Group').map((o) => o.name);
+  const soon = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r)); };
+  const start = async () => {
+    const changed = vi.fn(), rig = new WalkRig('third', () => false, changed, undefined, '/assets/person/x.bin');
+    let now = 1000;
+    const frames = (n = 20) => { for (let i = 0; i < n; i++) rig.tick(now += 16, null, rig.view(-Math.PI / 2, rig.startPitch).pos); return rig.figure?.shown; };
+    return { rig, changed, frames };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('fetched while you are at home he walks in with you; fetched once', async () => {
+    const { rig, frames } = await start(), ready = rig.makeReady();
+    await soon();
+    expect(him.asked).toEqual(['/assets/person/x.bin']);
+    him.came();
+    expect(await ready).toBe(true);
+    const mine = him;
+    enter(rig);
+    expect([walkers(rig), frames()]).toEqual([['him'], 1]);
+    await rig.makeReady();
+    expect(him).toBe(mine);
+    rig.dispose();
+    expect(him.gone).toBe(1);
+  });
+  it('a slow line: after a moment the figure built from code walks, and he takes over at the next walk, never in the middle of one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { rig, frames } = await start();
+    enter(rig);
+    await vi.dynamicImportSettled();
+    expect([walkers(rig), frames()]).toEqual([[], 0]);
+    vi.advanceTimersByTime(1600);
+    file.came();
+    vi.useRealTimers();
+    await soon();
+    expect([walkers(rig), frames()]).toEqual([[''], 1]);
+    him.came();
+    await soon();
+    expect([walkers(rig), frames()]).toEqual([[''], 1]);
+    enter(rig); // looking about from where you stand: still the same walk
+    expect(walkers(rig)).toEqual(['']);
+    rig.leave(true);
+    frames();
+    enter(rig);
+    await soon();
+    expect([walkers(rig), frames()]).toEqual([['him'], 1]);
+  });
+  it('no file, no matter: the figure built from code walks, and nobody asks again and again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), { rig, frames } = await start();
+    enter(rig);
+    await soon();
+    const mine = him;
+    him.failed(new Error('404'));
+    await soon();
+    file.came();
+    await soon();
+    expect([walkers(rig), frames(), warn.mock.calls.length]).toEqual([[''], 1, 1]);
+    rig.leave(true);
+    enter(rig);
+    await rig.makeReady();
+    expect(him).toBe(mine);
+  });
+  it('through your own eyes he is not fetched; and one that comes after the view is gone is let go of', async () => {
+    const changed = vi.fn(), own = new WalkRig('first', () => false, changed, undefined, '/assets/person/y.bin'), was = him;
+    enter(own);
+    await own.makeReady();
+    await soon();
+    expect(him).toBe(was);
+    const { rig } = await start(), ready = rig.makeReady();
+    await soon();
+    rig.dispose();
+    him.came();
+    await ready;
+    expect(him.gone).toBe(1);
   });
 });
