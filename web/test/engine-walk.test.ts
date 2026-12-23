@@ -348,12 +348,12 @@ describe('what the dot and a tap reach', () => {
     const { h, canvas } = await walking([-3.2, -0.1], WEST);
     const walls: { wallIndex: number; at: [number, number] }[] = [];
     h.on('wall', (e) => walls.push(e));
-    const p = onScreen([-5.1, 1.9, 0.1]); // between the television and the corner
+    const p = onScreen([-5.1, 1.9, -0.6]); // between the television and the window
     tap(canvas, p.x, p.y);
     expect(walls).toHaveLength(1);
     expect(layout.walls[walls[0]!.wallIndex]).toMatchObject({ a: [-5.2, 3.8], b: [-5.2, -3.8] });
     expect(walls[0]!.at[0]).toBeCloseTo(-5.1, 1);
-    expect(walls[0]!.at[1]).toBeCloseTo(0.1, 1);
+    expect(walls[0]!.at[1]).toBeCloseTo(-0.6, 1);
     // Just inside the bathroom, looking in: the camera is still out in the hall, and sees the hall side of the wall you came through.
     const hallSide: [number, number, number] = [3.32, 1.2, 0.74];
     h.placeForTests([2.8, 0.95], SOUTH, 0);

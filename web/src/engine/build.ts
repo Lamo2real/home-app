@@ -16,7 +16,7 @@ import {
 } from './furniture/lamps';
 import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
-import { M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
+import { CAP, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
 import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
@@ -105,7 +105,7 @@ export function buildGridHint() {
 /**
  * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
  * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
- * full-height shadow-only twins that block the sun instead. A wall is one mesh and its cap another; an outer wall has the
+ * full-height shadow-only twins that block the sun instead. A wall and its dark cap are one mesh; an outer wall has the
  * rooms' paint towards the rooms and its own towards the street (`rooms` tell which side is which). What else is on it
  * (skirting, door frames, curtains) hangs in the wall's group: furniture/wall-dressing.ts.
  */
@@ -169,7 +169,7 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
     }
     if (cursor < len + t / 2) pieces.push({ x0: cursor, x1: len + t / 2, y0: 0, y1: h });
 
-    const solid: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
+    const solid: THREE.BufferGeometry[] = [];
     for (const p of pieces) {
       const pw = p.x1 - p.x0;
       const ph = p.y1 - p.y0;
@@ -183,14 +183,13 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
         g.getAttribute('color').array.set(c, from * 3);
       }
       solid.push(g);
-      if (p.y1 >= h - 1e-3) caps.push(new THREE.BoxGeometry(pw, 0.012, t + 0.002).translate(x, h + 0.006, 0));
+      if (p.y1 >= h - 1e-3) solid.push(paint(new THREE.BoxGeometry(pw, 0.012, t + 0.002).translate(x, h + 0.006, 0), CAP));
     }
     if (solid.length) {
       const m = mesh(joined(solid), M.wall, false, [index * 1.37, 0, index * 0.71]);
       m.userData = { wallPiece: true };
       wall.add(m);
     }
-    if (caps.length) wall.add(mesh(joined(caps), M.wallCap, false));
     // The window frames are in the sun's way too: their bars show in the light on the floor.
     if (!frames.empty) for (const m of dressing(frames.build()).children.slice()) {
       m.castShadow = false;

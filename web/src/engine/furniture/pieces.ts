@@ -7,9 +7,10 @@
  */
 import * as THREE from 'three';
 import type { Furniture } from '../../../../shared/contract';
-import { M, TRIM } from '../materials/palette';
-import { Kit, block, dressing, finite, mesh, mirrorGlass, roundBox, seeded } from '../materials/shapes';
+import { M, RUG, TRIM } from '../materials/palette';
+import { Kit, block, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
 import type { Around } from './context';
+import { mirrorMesh } from './mirror';
 import { fitTo, haveModel, modelMeshes, type PieceId } from './models';
 
 type Make = (k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) => void;
@@ -130,15 +131,19 @@ function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number
 }
 
 const FURNITURE: Record<string, Make> = {
-  rug: (k, w, _h, d, _a, _r, dress) => {
+  rug: (k, w, _h, d) => {
     k.box(M.rug, w, 0.012, d, 0, 0, 0, 0.004).noShadow(M.rug);
-    // A pale band woven in a hand's width from the edge.
-    const e = Math.min(0.09, w * 0.08, d * 0.08), t = Math.min(0.03, w * 0.03);
+    // A pale band woven in a hand's width from the edge: the same wool, lighter on its corners.
+    const e = Math.min(0.09, w * 0.08, d * 0.08), t = Math.min(0.03, w * 0.03), pale = new THREE.Color('#e6dfd3'), wool = new THREE.Color(RUG);
+    const band = (bw: number, bd: number, x: number, z: number) => {
+      const g = roundBox(bw, 0.002, bd, 0).translate(x, 0.0125, z), c = new Float32Array(g.getAttribute('position').count * 3);
+      for (let i = 0; i < c.length; i += 3) { c[i] = pale.r / wool.r; c[i + 1] = pale.g / wool.g; c[i + 2] = pale.b / wool.b; }
+      k.add(M.rug, g.setAttribute('color', new THREE.BufferAttribute(c, 3)));
+    };
     if (Math.min(w, d) > 0.6) for (const s of [-1, 1]) {
-      dress.kit.box(M.fabricLight, w - e * 2, 0.002, t, 0, 0.0115, s * (d / 2 - e), 0);
-      dress.kit.box(M.fabricLight, t, 0.002, d - e * 2 - t, s * (w / 2 - e), 0.0115, 0, 0);
+      band(w - e * 2, t, 0, s * (d / 2 - e));
+      band(t, d - e * 2 - t, s * (w / 2 - e), 0);
     }
-    dress.kit.noShadow(M.fabricLight);
   },
   sofa: (k, w, h, d) => {
     k.box(M.fabric, w, 0.3, d, 0, 0.1, 0, 0.04, undefined, 2);
@@ -219,7 +224,7 @@ const FURNITURE: Record<string, Make> = {
   counter: (k, w, h, d, a, rnd, dress) => counter(k, w, h, d, a, rnd, dress),
   island: (k, w, h, d, _a, rnd, dress) => {
     k.box(M.woodLight, w - 0.1, h - 0.03 - 0.09, d - 0.14, 0, 0.09, 0, 0.003);
-    k.box(M.trim, w - 0.16, 0.09, d - 0.22, 0, 0, 0, 0.002, TRIM.black);
+    k.box(M.woodLight, w - 0.16, 0.09, d - 0.22, 0, 0, 0, 0.002, '#2a2726');
     for (const s of [-1, 1]) k.box(M.woodLight, 0.024, h - 0.03, d - 0.06, s * (w / 2 - 0.045), 0, 0, 0.003);
     k.box(M.counterTop, w, 0.03, d, 0, h - 0.03, 0, 0.005);
     if (!dress.put('bowl', w * 0.18, h, 0, 0.7, 1.05, 0.16)) stack(dress.kit, w * 0.18, h, 0, rnd, 2);
@@ -279,9 +284,11 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.ceramic, w, 0.3, 0.16, 0, h - 0.05, -d / 2 + 0.08, 0.03, undefined, 3);
   },
   // Wall-hung: the back (-z) is against the wall, the glass faces +z.
-  mirror: (k, w, h, d) => {
+  mirror: (k, w, h, d, _a, _r, dress) => {
     k.box(M.metal, w, h, d, 0, 0, 0, 0.003);
-    k.add(M.mirror, mirrorGlass(w - 0.03, h - 0.03).translate(0, h / 2, d / 2 + 0.003)).noShadow(M.mirror);
+    const glass = mirrorMesh(w - 0.03, h - 0.03);
+    glass.position.set(0, h / 2, d / 2 + 0.003);
+    dress.models.push(glass);
   },
   // Like a wardrobe, but low: doors under a top that overhangs a little.
   cabinet: (k, w, h, d, a, rnd, dress) => {
@@ -444,7 +451,7 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
 
 /** A kitchen run: cupboards and drawers under a stone top, with the sink, hob, oven and hood where they belong. */
 function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) {
-  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], shelves: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
+  const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], panes: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.03, front = d / 2 - 0.045;
   k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, '#cfc8bc');
   k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#8d8579');
   k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
@@ -475,23 +482,17 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     k.box(M.trim, q - p, 0.7, 0.32, (p + q) / 2, 1.5, -d / 2 + 0.16, 0.001, '#cfc8bc');
     fronts(k, p, q, 1.502, 2.198, -d / 2 + 0.322, FRONT, { handle: 'none' });
   }
-  for (const [p, q] of c.shelves) {
-    dress.kit.box(M.woodLight, q - p, 0.022, 0.2, (p + q) / 2, 1.47, wall + 0.1, 0.003);
-    for (let x = p + 0.12, i = 0; x < q - 0.08; x += 0.15, i++) {
-      if (i % 3 === 2) dress.put('plant_small', x, 1.492, wall + 0.1, i, 0.62, 0.02);
-      else jar(dress.kit, x, 1.492, wall + 0.1, 0.036, 0.1 + (i % 2) * 0.035, i % 2 ? '#d9cbb2' : '#b98e6a');
-    }
-  }
-  // On the worktop, away from the hob, the sink and any lamp: a board against the wall, jars, a kettle.
+  // On the worktop, away from the hob, the sink and any lamp: a board against the wall and spoons by the hob, a kettle by
+  // the water.
   const taken = [c.sink, c.hob].filter((x) => x !== null);
   const spot = (r: number): number | null => {
     for (let x = -half + r + 0.03; x < half - r; x += 0.06) if (taken.every((t) => Math.abs(t - x) > 0.32 + r) && dress.free(x, -0.1, r)) { taken.push(x > 0 ? x - 0.25 + r : x + r - 0.25); return x; }
     return null;
   };
-  const t = dress.kit, back = wall + 0.03, first = spot(0.16);
+  const t = dress.kit, back = wall + 0.03, first = c.hob === null ? null : spot(0.16);
   if (first !== null) {
     // It leans on the wall, and lies flat in front of a window: standing there it would go through the window board.
-    if (c.shelves.some(([p, q]) => first + 0.15 > p && first - 0.15 < q)) t.add(M.woodLight, roundBox(0.26, 0.018, 0.36, 0.008).translate(first - 0.02, h + 0.009, 0));
+    if (c.panes.some(([p, q]) => first + 0.15 > p && first - 0.15 < q)) t.add(M.woodLight, roundBox(0.26, 0.018, 0.36, 0.008).translate(first - 0.02, h + 0.009, 0));
     else t.add(M.woodLight, roundBox(0.26, 0.38, 0.018, 0.008).rotateX(-0.12).translate(first, h + 0.19, back + 0.035));
     jar(t, first + 0.2, h, back + 0.09, 0.045, 0.16, '#e9e3d8');
     for (let i = 0; i < 4; i++) t.bar(M.woodLight, [first + 0.2, h + 0.1, back + 0.09], [first + 0.17 + i * 0.022, h + 0.27 + rnd() * 0.03, back + 0.075 + (i % 2) * 0.035], 0.005, 6);
@@ -607,7 +608,7 @@ export function drawPiece(f: Furniture, a: Around = {}): { obj: THREE.Group; fin
     obj.add(own);
     TOPPED[f.kind]?.(dress, w, h, d, a, rnd);
   } else {
-    const k = new Kit(seed);
+    const k = new Kit(seed, FINE.has(f.kind));
     FURNITURE[f.kind]!(k, w, h, d, a, rnd, dress);
     k.build(obj);
     for (const m of dress.solid) obj.add(m);

@@ -330,7 +330,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   expect(w.reads[0]!.openings).toEqual([
     { wall: 0, kind: 'door', centerCm: 300, widthCm: 90 },
     { wall: 2, kind: 'window', centerCm: 200, widthCm: 180 },
-    { wall: 3, kind: 'window', centerCm: 150, widthCm: 120 },
+    { wall: 3, kind: 'window', centerCm: 85, widthCm: 110 },
   ]);
 
   // The review: how sure Lumen is, then its wall checks, then the furniture.

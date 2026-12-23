@@ -7,42 +7,42 @@ export const SURFACE_FILES = {
     size: 1.8,
     mean: '#9a7b5e',
     large: {
-      color: 'oak_herringbone-color.f4a81280.webp',
+      color: 'oak_herringbone-color.bd764d79.webp',
       normal: 'oak_herringbone-normal.4a95e138.webp',
-      orm: 'oak_herringbone-orm.4bd569c6.webp'
+      orm: 'oak_herringbone-orm.087be22e.webp'
     },
     small: {
       color: 'oak_herringbone-color-s.743bd3ca.webp',
       normal: 'oak_herringbone-normal-s.2b565744.webp',
-      orm: 'oak_herringbone-orm.4bd569c6.webp'
+      orm: 'oak_herringbone-orm.087be22e.webp'
     }
   },
   oak_plank: {
     size: 1.7,
     mean: '#a5876a',
     large: {
-      color: 'oak_plank-color.b44d608e.webp',
+      color: 'oak_plank-color.62d3f2fa.webp',
       normal: 'oak_plank-normal.abe967fa.webp',
-      orm: 'oak_plank-orm.ec8fbecd.webp'
+      orm: 'oak_plank-orm.274f4ca7.webp'
     },
     small: {
       color: 'oak_plank-color-s.4c5ecf83.webp',
       normal: 'oak_plank-normal-s.af49ab5c.webp',
-      orm: 'oak_plank-orm.ec8fbecd.webp'
+      orm: 'oak_plank-orm.274f4ca7.webp'
     }
   },
   tile_wall: {
     size: 1,
     mean: '#ecebe8',
     large: {
-      color: 'tile_wall-color.ee7ab9bc.webp',
-      normal: 'tile_wall-normal.8170df79.webp',
-      orm: 'tile_wall-orm.f47e1105.webp'
+      color: 'tile_wall-color.f262c405.webp',
+      normal: 'tile_wall-normal.60d22b90.webp',
+      orm: 'tile_wall-orm.7795c2e1.webp'
     },
     small: {
       color: 'tile_wall-color-s.dc2f1313.webp',
-      normal: 'tile_wall-normal-s.60d22b90.webp',
-      orm: 'tile_wall-orm.f47e1105.webp'
+      normal: 'tile_wall-normal.60d22b90.webp',
+      orm: 'tile_wall-orm.7795c2e1.webp'
     }
   },
   tile_floor: {
@@ -50,23 +50,23 @@ export const SURFACE_FILES = {
     mean: '#c9c0b2',
     large: {
       color: 'tile_floor-color.f2db5962.webp',
-      normal: 'tile_floor-normal.ac7f5a4a.webp',
-      orm: 'tile_floor-orm.7a2cf776.webp'
+      normal: 'tile_floor-normal.4c78862f.webp',
+      orm: 'tile_floor-orm.30281c30.webp'
     },
     small: {
       color: 'tile_floor-color-s.ffe50bc0.webp',
-      normal: 'tile_floor-normal-s.4c78862f.webp',
-      orm: 'tile_floor-orm.7a2cf776.webp'
+      normal: 'tile_floor-normal.4c78862f.webp',
+      orm: 'tile_floor-orm.30281c30.webp'
     }
   },
   wall_paint: {
     size: 3,
     mean: '#ffffff',
     large: {
-      normal: 'wall_paint-normal.9f67ee67.webp'
+      normal: 'wall_paint-normal.6548598e.webp'
     },
     small: {
-      normal: 'wall_paint-normal-s.6548598e.webp'
+      normal: 'wall_paint-normal.6548598e.webp'
     }
   },
   rug_wool: {
@@ -74,12 +74,12 @@ export const SURFACE_FILES = {
     mean: '#cecece',
     tint: 0.62,
     large: {
-      color: 'rug_wool-color.bbab9f4a.webp',
-      normal: 'rug_wool-normal.2ce95483.webp'
+      color: 'rug_wool-color.e8fa0b3c.webp',
+      normal: 'rug_wool-normal.34624618.webp'
     },
     small: {
       color: 'rug_wool-color-s.cf5bf51b.webp',
-      normal: 'rug_wool-normal-s.34624618.webp'
+      normal: 'rug_wool-normal.34624618.webp'
     }
   },
   fabric_linen: {
@@ -87,12 +87,12 @@ export const SURFACE_FILES = {
     mean: '#cbcbcb',
     tint: 0.6,
     large: {
-      color: 'fabric_linen-color.eef56f3b.webp',
-      normal: 'fabric_linen-normal.527d3adf.webp'
+      color: 'fabric_linen-color.34d24009.webp',
+      normal: 'fabric_linen-normal.011edbe2.webp'
     },
     small: {
       color: 'fabric_linen-color-s.89a59c30.webp',
-      normal: 'fabric_linen-normal-s.011edbe2.webp'
+      normal: 'fabric_linen-normal.011edbe2.webp'
     }
   },
   fabric_weave: {
@@ -100,12 +100,12 @@ export const SURFACE_FILES = {
     mean: '#b3b3b3',
     tint: 0.45,
     large: {
-      color: 'fabric_weave-color.424fb97a.webp',
-      normal: 'fabric_weave-normal.a6ff7b52.webp'
+      color: 'fabric_weave-color.30fc991b.webp',
+      normal: 'fabric_weave-normal.c04b729a.webp'
     },
     small: {
       color: 'fabric_weave-color-s.445cb3c3.webp',
-      normal: 'fabric_weave-normal-s.c04b729a.webp'
+      normal: 'fabric_weave-normal.c04b729a.webp'
     }
   },
   oak_veneer: {
@@ -113,27 +113,27 @@ export const SURFACE_FILES = {
     mean: '#a58460',
     large: {
       color: 'oak_veneer-color.adae5bb9.webp',
-      normal: 'oak_veneer-normal.f55ae567.webp',
-      orm: 'oak_veneer-orm.dc407c5d.webp'
+      normal: 'oak_veneer-normal.86423b53.webp',
+      orm: 'oak_veneer-orm.8ed7ee8a.webp'
     },
     small: {
       color: 'oak_veneer-color-s.08aedea7.webp',
-      normal: 'oak_veneer-normal-s.86423b53.webp',
-      orm: 'oak_veneer-orm.dc407c5d.webp'
+      normal: 'oak_veneer-normal.86423b53.webp',
+      orm: 'oak_veneer-orm.8ed7ee8a.webp'
     }
   },
   walnut_veneer: {
     size: 1.8,
     mean: '#8b6a51',
     large: {
-      color: 'walnut_veneer-color.88f8e95a.webp',
-      normal: 'walnut_veneer-normal.91e6b937.webp',
-      orm: 'walnut_veneer-orm.b07c94cf.webp'
+      color: 'walnut_veneer-color.85f7843b.webp',
+      normal: 'walnut_veneer-normal.e8d74719.webp',
+      orm: 'walnut_veneer-orm.107242d9.webp'
     },
     small: {
       color: 'walnut_veneer-color-s.b088d6ea.webp',
-      normal: 'walnut_veneer-normal-s.e8d74719.webp',
-      orm: 'walnut_veneer-orm.b07c94cf.webp'
+      normal: 'walnut_veneer-normal.e8d74719.webp',
+      orm: 'walnut_veneer-orm.107242d9.webp'
     }
   },
   metal_brushed: {
@@ -141,12 +141,12 @@ export const SURFACE_FILES = {
     mean: '#e7e7e7',
     tint: 0.8,
     large: {
-      color: 'metal_brushed-color.71b6f112.webp',
-      orm: 'metal_brushed-orm.0eca1a02.webp'
+      color: 'metal_brushed-color.4d959da6.webp',
+      orm: 'metal_brushed-orm.c10434a4.webp'
     },
     small: {
-      color: 'metal_brushed-color-s.4d959da6.webp',
-      orm: 'metal_brushed-orm.0eca1a02.webp'
+      color: 'metal_brushed-color.4d959da6.webp',
+      orm: 'metal_brushed-orm.c10434a4.webp'
     }
   },
   marble: {
@@ -154,11 +154,11 @@ export const SURFACE_FILES = {
     mean: '#dcdbd8',
     large: {
       color: 'marble-color.3972b371.webp',
-      orm: 'marble-orm.7e25ff51.webp'
+      orm: 'marble-orm.4ed4c311.webp'
     },
     small: {
       color: 'marble-color-s.ef16a955.webp',
-      orm: 'marble-orm.7e25ff51.webp'
+      orm: 'marble-orm.4ed4c311.webp'
     }
   }
 } as const;
@@ -262,28 +262,28 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 1,
         color: [
-          'armchair-legs-color.7509f9f8.webp',
+          'armchair-legs-color.45cb6ac6.webp',
           'armchair-legs-color-s.4690416d.webp' ],
         normal: [
-          'armchair-legs-normal.b571c9db.webp',
-          'armchair-legs-normal-s.bb1e358a.webp' ],
+          'armchair-legs-normal.bb1e358a.webp',
+          'armchair-legs-normal-s.8a36bba9.webp' ],
         orm: [
-          'armchair-legs-orm.23748ea7.webp',
-          'armchair-legs-orm-s.8de0ed89.webp' ],
+          'armchair-legs-orm.8de0ed89.webp',
+          'armchair-legs-orm-s.1e216e31.webp' ],
         ao: true
       },
       pillow: {
         rough: 1,
         metal: 1,
         color: [
-          'armchair-pillow-color.ea9ab2b4.webp',
+          'armchair-pillow-color.2cb866d4.webp',
           'armchair-pillow-color-s.513b23b1.webp' ],
         normal: [
-          'armchair-pillow-normal.579c3fbb.webp',
-          'armchair-pillow-normal-s.cc8dd032.webp' ],
+          'armchair-pillow-normal.cc8dd032.webp',
+          'armchair-pillow-normal-s.4bee80de.webp' ],
         orm: [
-          'armchair-pillow-orm.7d72998b.webp',
-          'armchair-pillow-orm-s.4489de45.webp' ],
+          'armchair-pillow-orm.4489de45.webp',
+          'armchair-pillow-orm-s.64344a26.webp' ],
         ao: true
       }
     }
@@ -299,14 +299,14 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'coffee_table-color.86fb7ec1.webp',
+          'coffee_table-color.64c3efc0.webp',
           'coffee_table-color-s.06e954df.webp' ],
         normal: [
-          'coffee_table-normal.dcfeb927.webp',
-          'coffee_table-normal-s.4d208aa1.webp' ],
+          'coffee_table-normal.4d208aa1.webp',
+          'coffee_table-normal-s.bd210e2a.webp' ],
         orm: [
-          'coffee_table-orm.9f576357.webp',
-          'coffee_table-orm-s.ec2529ee.webp' ]
+          'coffee_table-orm.ec2529ee.webp',
+          'coffee_table-orm-s.b8a89d2f.webp' ]
       }
     }
   },
@@ -321,14 +321,14 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 1,
         color: [
-          'coffee_table_round-color.c9283008.webp',
+          'coffee_table_round-color.236816b7.webp',
           'coffee_table_round-color-s.4b2a1ec1.webp' ],
         normal: [
-          'coffee_table_round-normal.245a4b8d.webp',
-          'coffee_table_round-normal-s.0d66d5bf.webp' ],
+          'coffee_table_round-normal.0d66d5bf.webp',
+          'coffee_table_round-normal-s.c4cfcdaa.webp' ],
         orm: [
-          'coffee_table_round-orm.4a8a1a08.webp',
-          'coffee_table_round-orm-s.ba7781c6.webp' ],
+          'coffee_table_round-orm.ba7781c6.webp',
+          'coffee_table_round-orm-s.eed6d2cf.webp' ],
         ao: true
       }
     }
@@ -344,14 +344,14 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'tv_console-color.de53592b.webp',
+          'tv_console-color.1c0bb39b.webp',
           'tv_console-color-s.866d3b91.webp' ],
         normal: [
-          'tv_console-normal.5282b6a6.webp',
-          'tv_console-normal-s.9b43e147.webp' ],
+          'tv_console-normal.9b43e147.webp',
+          'tv_console-normal-s.01f7a5d2.webp' ],
         orm: [
-          'tv_console-orm.6e0bea86.webp',
-          'tv_console-orm-s.668c869a.webp' ],
+          'tv_console-orm.668c869a.webp',
+          'tv_console-orm-s.e0995987.webp' ],
         ao: true
       }
     }
@@ -367,14 +367,14 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 1,
         color: [
-          'chair-color.6954481f.webp',
+          'chair-color.89bd943c.webp',
           'chair-color-s.d1b41515.webp' ],
         normal: [
-          'chair-normal.0f73a9b0.webp',
-          'chair-normal-s.ed7051d4.webp' ],
+          'chair-normal.ed7051d4.webp',
+          'chair-normal-s.9190920e.webp' ],
         orm: [
-          'chair-orm.e3154883.webp',
-          'chair-orm-s.b682a4d2.webp' ],
+          'chair-orm.b682a4d2.webp',
+          'chair-orm-s.55c49fd4.webp' ],
         ao: true
       }
     }
@@ -390,14 +390,14 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 1,
         color: [
-          'nightstand-color.5015b576.webp',
+          'nightstand-color.eb8567f8.webp',
           'nightstand-color-s.1740c14d.webp' ],
         normal: [
-          'nightstand-normal.6f3144b3.webp',
-          'nightstand-normal-s.33059be2.webp' ],
+          'nightstand-normal.33059be2.webp',
+          'nightstand-normal-s.d83cb854.webp' ],
         orm: [
-          'nightstand-orm.e51dfcca.webp',
-          'nightstand-orm-s.26e57b78.webp' ],
+          'nightstand-orm.26e57b78.webp',
+          'nightstand-orm-s.cde2417b.webp' ],
         ao: true
       }
     }
@@ -413,7 +413,7 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'plant-pot-color.f83cd2e7.webp',
+          'plant-pot-color.a6414c5c.webp',
           'plant-pot-color-s.13131fe6.webp' ],
         normal: [
           'plant-pot-normal.62477bd2.webp',
@@ -426,7 +426,7 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'plant-leaves-color.a12f86bc.webp',
+          'plant-leaves-color.26b07b93.webp',
           'plant-leaves-color-s.a2e41468.webp' ],
         normal: [
           'plant-leaves-normal.e55787eb.webp',
@@ -463,7 +463,7 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'plant_low-leaves-color.b2ddbb10.webp',
+          'plant_low-leaves-color.d9cac0f7.webp',
           'plant_low-leaves-color-s.f8e6b87a.webp' ],
         normal: [
           'plant_low-leaves-normal.3baca182.webp',

@@ -6,8 +6,9 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { M, TRIM } from '../materials/palette';
-import { Kit, bothSides, dressing, mirrorGlass, roundBox } from '../materials/shapes';
+import { Kit, bothSides, dressing, roundBox } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
+import { mirrorMesh } from './mirror';
 import { CASING, type Item, type Side } from './wall-plan';
 
 const OAK = '#a98962';
@@ -139,7 +140,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       for (const x of [i.x0 + b / 2, i.x1 - b / 2]) k.box(M.trim, b, i.y1, deep, x, 0, 0, 0, white);
       k.box(M.trim, w - b * 2, b, deep, (i.x0 + i.x1) / 2, i.y1 - b, 0, 0, white);
       // Where two floors meet: an oak strip over the seam.
-      if (i.sill) k.box(M.woodLight, w - b * 2, 0.01, Math.min(deep, 0.12), (i.x0 + i.x1) / 2, 0, 0, 0.005);
+      if (i.sill) k.box(M.trim, w - b * 2, 0.01, Math.min(deep, 0.12), (i.x0 + i.x1) / 2, 0, 0, 0.005, OAK);
       return;
     }
     case 'leaf': {
@@ -211,8 +212,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
     }
     case 'mirror':
       on(k, M.trim, t, i.s, i.w, i.h, 0.02, i.x, i.y, 0.002, 0.003, TRIM.black);
-      k.add(M.mirror, flat(mirrorGlass(i.w - 0.016, i.h - 0.016), t, i.s, i.x, i.y + i.h / 2, 0.024));
-      return;
+      return; // its glass: drawDressing
     case 'towels': {
       const z = i.s * (t / 2 + 0.07);
       k.bar(M.chrome, [i.x - 0.29, i.y, z], [i.x + 0.29, i.y, z], 0.009, 10);
@@ -244,6 +244,12 @@ export function drawDressing(items: readonly Item[], t: number, seed: number): T
   const k = new Kit(seed);
   for (const i of items) draw(k, i, t, seed);
   const g = k.build();
+  for (const i of items) if (i.k === 'mirror') {
+    const glass = mirrorMesh(i.w - 0.016, i.h - 0.016, i.room);
+    glass.position.set(i.x, i.y + i.h / 2, i.s * (t / 2 + 0.024));
+    glass.rotation.y = i.s > 0 ? 0 : Math.PI;
+    g.add(glass);
+  }
   g.name = 'dressing';
   g.traverse((o) => { o.castShadow = false; });
   return dressing(g);
