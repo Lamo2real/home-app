@@ -32,7 +32,7 @@ const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l
 
 /**
  * The anchor for a room label: the room's centre when it is free, else the nearest free spot inside the
- * room (searched outwards in 4 px steps), else null (the caller tries a smaller label or fewer rules).
+ * room (searched outwards in 3 px steps), else null (the caller tries a smaller label or fewer rules).
  * With `soft`, a free spot may still cover those things: the one covering least wins (nearest on a tie).
  */
 export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks: { rects: Rect[]; circles: Circle[] }, lines: 1 | 2 = 2, reach = 160, contain = true, soft?: Soft): Point | null {
@@ -54,12 +54,20 @@ export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks
     return c === 0;
   };
   if (consider(centre)) return best;
-  const step = 4;
+  const step = 3;
   for (let ring = 1; ring * step <= reach; ring++) {
     const d = ring * step;
     // Down and up first (names read best on their own row), then sideways and the corners.
     const tries: Point[] = [[0, d], [0, -d], [d, 0], [-d, 0], [d, d], [-d, d], [d, -d], [-d, -d]];
     for (const [dx, dy] of tries) if (consider([centre[0] + dx, centre[1] + dy])) return best;
+  }
+  if (best || !contain) return best;
+  // Nothing straight across, up or down: the free spot nearest the centre anywhere in the room (an L-shaped room, a full one).
+  let near = Infinity;
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  for (let y = Math.min(...ys) + 15; y < Math.max(...ys); y += step) for (let x = Math.min(...xs) + half; x < Math.max(...xs); x += step) {
+    const far = Math.hypot(x - centre[0], y - centre[1]);
+    if (far < near && free([x, y])) { best = [x, y]; near = far; }
   }
   return best;
 }
