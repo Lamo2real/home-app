@@ -124,7 +124,9 @@ test('the time of day is one pill and a menu: Now first, a check on the choice, 
   await pill(page).click();
   await expect(menu(page)).toBeVisible();
   const vp = page.viewportSize()!;
-  await page.mouse.click(vp.width / 2, vp.height / 2);
+  const under = (await menu(page).boundingBox())!, at = { x: vp.width / 2, y: vp.height * 0.62 }; // on the home, clear of the menu
+  expect(at.y).toBeGreaterThan(under.y + under.height);
+  await page.mouse.click(at.x, at.y);
   await expect(menu(page)).toHaveCount(0);
   // ...and only closes it: the lamp or room under the tap is not pressed.
   await expect(page.getByRole('dialog', { name: /controls$/ })).toHaveCount(0);

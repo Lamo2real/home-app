@@ -485,7 +485,7 @@
   .plan-tool-many { display: none; }
   .plan-tool { padding: 0 8px; }
   .plan-tool:has(.plan-tool-label) { padding: 0 2px; }
-  .plan-tool-label { font-size: 0.71875rem; letter-spacing: -0.01em; }
+  .plan-tool-label { font-size: 0.75rem; letter-spacing: -0.02em; }
   .plan-snap-select { font-size: 16px; }
   .plan-scale { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); }
   .plan-hint { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 4px); }

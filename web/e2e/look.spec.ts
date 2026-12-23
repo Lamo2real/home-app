@@ -10,8 +10,10 @@ const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
 /** The wall's colour as three numbers, however the browser writes a mixed colour. */
 const wall = (page: Page) => page.evaluate(() => {
-  const c = getComputedStyle(document.body).backgroundColor, n = (c.match(/[\d.]+/g) ?? []).map(Number);
-  return n.slice(0, 3).map((v) => Math.round(c.startsWith('color(') ? v * 255 : v));
+  const pen = document.createElement('canvas').getContext('2d')!;
+  pen.fillStyle = getComputedStyle(document.body).backgroundColor;
+  pen.fillRect(0, 0, 1, 1);
+  return [...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)];
 });
 const tag = (info: { project: { name: string } }) => info.project.name;
 
@@ -23,18 +25,39 @@ async function faults(page: Page, root = 'body'): Promise<string[]> {
   return page.evaluate((root) => {
     type C = [number, number, number, number];
     const out = new Set<string>();
+    // Any colour the browser can write (rgb, color(srgb …), color-mix, lab …), read by painting it.
+    const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const read = new Map<string, C | null>();
     const parse = (c: string): C | null => {
-      const n = (t: string) => t.split(/[\s,/]+/).filter(Boolean).map(Number);
-      let m = c.match(/^rgba?\(([^)]+)\)/);
-      if (m) { const v = n(m[1]!); return [v[0]!, v[1]!, v[2]!, v[3] ?? 1]; }
-      m = c.match(/^color\(srgb ([^)]+)\)/);
-      if (m) { const v = n(m[1]!); return [v[0]! * 255, v[1]! * 255, v[2]! * 255, v[3] ?? 1]; }
-      return null;
+      if (!read.has(c)) {
+        if (!CSS.supports('color', c)) read.set(c, null);
+        else {
+          pen.clearRect(0, 0, 1, 1);
+          pen.fillStyle = '#000';
+          pen.fillStyle = c;
+          pen.fillRect(0, 0, 1, 1);
+          const d = pen.getImageData(0, 0, 1, 1).data;
+          read.set(c, [d[0]!, d[1]!, d[2]!, d[3]! / 255]);
+        }
+      }
+      return read.get(c)!;
     };
     const over = (a: C, b: C): C => [0, 1, 2].map((i) => a[i]! * a[3] + b[i]! * (1 - a[3])).concat(1) as C;
     const lum = (c: C) => { const [r, g, b] = c.slice(0, 3).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
     const ratio = (a: C, b: C) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
-    const stops = (s: CSSStyleDeclaration) => [...s.backgroundImage.matchAll(/rgba?\([^)]*\)|color\(srgb [^)]*\)/g)].map((m) => parse(m[0])).filter((c): c is C => !!c);
+    /** The colours of the gradients behind an element: each part between commas that is a colour, its place left off. */
+    const stops = (s: CSSStyleDeclaration) => {
+      const text = s.backgroundImage, found: C[] = [];
+      let depth = 0, from = 0;
+      const take = (part: string) => { const c = part.trim(), k = c.startsWith('#') ? c.split(' ')[0]! : c.slice(0, c.lastIndexOf(')') + 1); const v = k && parse(k); if (v) found.push(v); };
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === '(') { if (depth === 0) from = i + 1; depth++; }
+        else if (text[i] === ')') { depth--; if (depth === 0) take(text.slice(from, i)); }
+        else if (text[i] === ',' && depth === 1) { take(text.slice(from, i)); from = i + 1; }
+      }
+      if (!found.length && text.includes('gradient(')) out.add(`gradient not read: ${text.slice(0, 80)}`);
+      return found;
+    };
     const say = (e: Element) => `${(e as HTMLElement).className || e.tagName} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 28)}"`;
     // Everything counts as being there, also what a finger goes through (the blue plate under the chosen tab).
     const all = document.createElement('style');
@@ -71,7 +94,8 @@ async function faults(page: Page, root = 'body'): Promise<string[]> {
       if (i < 0 || stack.slice(0, i).some((e) => !el.contains(e) && !e.contains(el))) continue; // something lies over it
       let fade = 1;
       for (let e: Element | null = el; e; e = e.parentElement) fade *= Number(getComputedStyle(e).opacity);
-      const ink = parse(s.color)!;
+      const ink = parse(s.color);
+      if (!ink) { out.add(`colour not read, ${s.color}: ${say(el)}`); continue; } // never a silent pass
       const worst = Math.min(...ground(stack.slice(i)).map((g) => ratio(over([ink[0], ink[1], ink[2], ink[3] * fade], g), g)));
       if (worst < 4.45) out.add(`contrast ${worst.toFixed(2)}: ${say(el)}`);
       if (parseFloat(s.fontSize) < 11.9) out.add(`tiny ${s.fontSize}: ${say(el)}`);
