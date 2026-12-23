@@ -27,6 +27,8 @@ const NECK_BACK = (7 * Math.PI) / 180;
  */
 const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.24, fade: 0.24 };
 const OWN = 0.07;
+/** How much further each finger bends when his hands hang, radians. */
+const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
 /** Too small to see in his shadow. */
 const NO_SHADOW = /^(eye|lace|fade)$/;
 
@@ -48,6 +50,8 @@ export class Person implements Avatar {
   private readonly arm: Arm;
   /** His right hand, bone by bone: relaxed, and reaching. */
   private readonly hand: [bone: THREE.Object3D, relaxed: Turn, reaching: Turn][];
+  /** Left, right: how his hands hang from his arms. */
+  private readonly wrists: Turn[] = [];
   private pose: AvatarPose = STANDING;
   private moving = AT_REST;
 
@@ -68,7 +72,7 @@ export class Person implements Avatar {
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
-      material.alphaToCoverage = material.alphaTest > 0; // his hair, cut out, has soft edges and leaves no specks from further away
+      material.alphaToCoverage = false; // his hair is cut out: with soft edges light specks showed all over it from a few steps away
     });
     this.skeleton = this.meshes[0]!.skeleton;
     object.updateMatrixWorld(true);
@@ -90,6 +94,9 @@ export class Person implements Avatar {
     this.toHips = at('thigh_l').add(at('thigh_r')).multiplyScalar(0.5).sub(at('pelvis'));
     this.toPelvis = bones.pelvis!.parent!.matrixWorld.clone().invert();
     this.arm = { upper: at('upperarm_r').distanceTo(at('lowerarm_r')), lower: at('lowerarm_r').distanceTo(at('hand_r')), hand: HAND };
+    // Hanging, his fingers are a little more bent than in the file, the outer ones most, and his thumb lies nearer to them.
+    for (const s of ['l', 'r']) for (const [finger, bent] of CURL) for (const [n, k] of [['01', 0.6], ['02', 1], ['03', 0.7]] as const) bones[`${finger}_${n}_${s}`]!.quaternion.multiply(about(AHEAD, bent * k));
+    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, 0.45)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
     this.hand = Object.entries(file.hand).map(([n, q]) => [bones[n]!, bones[n]!.quaternion.clone(), new THREE.Quaternion(...q)]);
     this.tick(0);
   }
@@ -136,7 +143,9 @@ export class Person implements Avatar {
       const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, 0, 'ZXY'));
       set(`upperarm_${s}`, shoulder); set(`lowerarm_${s}`, shoulder.clone().multiply(about(AHEAD, a.elbow)));
     });
-    for (const [bone, relaxed, reaching] of this.hand) bone.quaternion.copy(relaxed).slerp(reaching, reach?.k ?? 0);
+    // His hands go along with his arms, loosely.
+    b.arms.forEach((a, i) => bones[`hand_${i ? 'r' : 'l'}`]!.quaternion.copy(this.wrists[i]!).multiply(about(AHEAD, 0.05 + a.swing * 0.35)));
+    for (const [bone, relaxed, reaching] of this.hand) { if (bone !== bones.hand_r) bone.quaternion.copy(relaxed); bone.quaternion.slerp(reaching, reach?.k ?? 0); }
     object.updateMatrixWorld(true);
     if (reach?.k) {
       const from = object.worldToLocal(bones.upperarm_r!.getWorldPosition(new THREE.Vector3())), at = object.worldToLocal(new THREE.Vector3(...reach.at));

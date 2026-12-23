@@ -240,10 +240,11 @@ export function handAt(t: number): number | null {
 }
 
 /**
- * A foot is held where it landed until the body pulls it this far away (m, radians): then it gives way. A body that went
+ * A foot is held where it landed until the body pulls it this far away (m, radians), or `alone` times that when no other
+ * one can carry it: then it steps after it. Is that other one this far through the air, it `lands` first. A body that went
  * this much further or less far than its stride says (m) did not walk there: it was put there, and its feet with it.
  */
-const HELD = { by: 0.32, turn: 0.9, off: 0.004 } as const;
+const HELD = { by: 0.32, turn: 0.9, alone: 1.55, lands: 0.8, off: 0.004 } as const;
 /**
  * Standing, a foot further than `near` from where it stands at ease (m; a radian counts as `turned`) steps there, one after
  * the other, in `long` s and `lift` m high; one that was in the air comes down in `down` s. How fast a foot tips, radians a
@@ -251,7 +252,7 @@ const HELD = { by: 0.32, turn: 0.9, off: 0.004 } as const;
  * round on its ball, heel up; a foot in the air is this `clear` of the floor, m; one comes down in `brakes` s when you stop
  * running; and none goes faster than this `quick` and the body together, m/s: in a quick turn it comes down where it got to, and steps again.
  */
-const STEPS = { near: 0.03, turned: 0.15, long: 0.24, lift: 0.045, down: 0.16, tips: 14, tipsRunning: 20, lowest: 0.09, twist: 0.5, clear: 0.012, brakes: 0.1, quick: 5.5 } as const;
+const STEPS = { near: 0.03, turned: 0.15, long: 0.24, lift: 0.045, down: 0.16, tips: 14, tipsRunning: 20, lowest: 0.1, twist: 0.5, clear: 0.012, brakes: 0.1, quick: 5.5 } as const;
 /** The heel of a foot left behind (or to the side, `i` 0 left, 1 right) comes up, as far as it does in a stride: a leg is only so long. */
 const heelUp = ({ fwd, x }: FootAt, i: number) => (fwd > 0.1 ? 0 : -52 * DEG * clamp((Math.hypot(fwd, x - (i ? 0.08 : -0.08)) / (1.35 * 0.62) - 0.15) / 0.45, 0, 1) ** 2);
 const walkedThere = (a: Doing, b: Doing) => {
@@ -310,8 +311,10 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
     let step = stands || f.down || was.step?.long === STEPS.brakes ? was.step : i === drops ? sets(STEPS.brakes, 0.012, inRoom(d, { ...f.at, fwd: 0.05 + d.speed ** 2 / (2 * THIRD.brake) })) : null; // where the body comes to a stop
     if (!step && stands) step = !was.down ? sets(STEPS.down, 0.01 + 0.15 * Math.min(0.2, Math.hypot(here.fwd - AT_EASE[i]!.fwd, here.x - AT_EASE[i]!.x))) : steps === i ? sets(STEPS.long, STEPS.lift) : null;
     if (!step && !stands && f.down && !was.down && !was.loose && far > 0.03 + (STEPS.quick + d.speed) * dt) step = sets(STEPS.down, 0.01 + 0.15 * Math.min(0.2, far)); // it did not get there in time
-    // Pulled too far by a body that goes on: it doesn't wait for its turn when the other foot can carry.
-    if (!step && !stands && f.down && was.down && both && (far > HELD.by || Math.abs(twist) > HELD.turn)) step = sets(STEPS.down, STEPS.lift);
+    const other = gait[1 - i]!, more = both && other.down ? 1 : other.air > HELD.lands ? Infinity : HELD.alone, away = HELD.by * more, round = HELD.turn * more;
+    // Pulled too far by a body that goes on, or turned too far under it: it steps after it, it is not dragged. In the
+    // quickest turns that is before the other foot is down: a little hop.
+    if (!step && !stands && f.down && was.down && (far > away || Math.abs(twist) > round)) step = sets(STEPS.down, STEPS.lift);
     if (step) {
       const k = Math.min(1, step.k + dt / step.long), s = smooth((k - 0.05) / 0.7), a = from(step.at, step.way), to = step.to ? { ...f.at, ...onBody(d, step.to) } : stands ? AT_EASE[i]! : f.at;
       busy = true;
@@ -322,7 +325,7 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
     }
     if (stands || stays || (f.down && was.down)) {
       if (stands && far < 1e-9 && Math.abs(twist) < 1e-9 && !f.shape.pitch && !was.shape.pitch && !blend.go && !blend.turn) return { ...put(f.at, f.shape, { down: true }), by: UNMOVED }; // at ease
-      const k = !stands && far > HELD.by ? HELD.by / far : 1, by = stands ? twist : clamp(twist, -HELD.turn, HELD.turn);
+      const k = !stands && far > away ? away / far : 1, by = stands ? twist : clamp(twist, -round, round);
       const at = { fwd: f.at.fwd + (here.fwd - f.at.fwd) * k, x: f.at.x + (here.x - f.at.x) * k, turn: f.at.turn + by };
       if (by !== twist) { // round on its ball
         const [p, q] = [ballOf([0, 0], was.way), ballOf([0, 0], d.heading + at.turn)], on = onBody(d, [d.pos[0] + p[0] - q[0], d.pos[1] + p[1] - q[1]]);

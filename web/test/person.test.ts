@@ -76,6 +76,26 @@ describe('the person', () => {
     expect(low).toBeGreaterThan(-0.005);
   });
 
+  // The view turned with the mouse or a thumb while you walk: far quicker than the arrow keys turn it.
+  it.each([
+    ['the view turned for a moment, quickly', (i, o) => (i > o && i < o + 50 ? 3 : 0), 0.01], ['the view swung to and fro', (i, o) => 4 * Math.sin((i + o) / 14), 0.01],
+    ['a quarter turn in a flick', (i, o) => (i > o && i < o + 12 ? (Math.PI / 2 / 11) * 60 : 0), 0.01], ['the view turned as fast as a hand goes', (i, o) => (i > o && i < o + 50 ? 5 : 0), 0.04],
+  ] as [string, (i: number, o: number) => number, number][])('walking, %s: a foot that is turned too far steps, it is not dragged', async (_, rate, most) => {
+    const a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name));
+    for (const o of [0, 9, 18, 27]) {
+      let f: Figure = standAt([0, 0], 0), yaw = 0, slide = 0, low = 0;
+      const from: (THREE.Vector3 | null)[] = [];
+      a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(10);
+      for (let i = 0; i < 190; i++) {
+        if (i < 160) yaw += rate(i - 60, o) / 60;
+        f = moveFigure(open, f, { forward: i < 160 ? 1 : 0, right: 0 }, yaw, 1 / 60); a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(1 / 60);
+        points(sole, 9).forEach((p, k) => { low = Math.min(low, p.y); if (p.y > 0.004) { from[k] = null; return; } from[k] ??= p; slide = Math.max(slide, Math.hypot(p.x - from[k]!.x, p.z - from[k]!.z)); });
+      }
+      expect(slide, `${o} frames later`).toBeLessThan(most);
+      expect(low, `${o} frames later`).toBeGreaterThan(-0.006);
+    }
+  });
+
   // In a home you start and stop all the time: a foot steps to its place then too, it is not pulled over the floor.
   const W: WalkInput = { forward: 1, right: 0 }, NONE: WalkInput = { forward: 0, right: 0 }, BACK: WalkInput = { forward: -1, right: 0 };
   it.each([
@@ -147,7 +167,7 @@ describe('the person', () => {
     expect(all.reduce((n, { m }) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(50_000);
     for (const { m, name } of all) {
       const { transparent, alphaTest, alphaToCoverage } = m.material as THREE.Material, hair = /hair|fade/.test(name);
-      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([false, hair, hair]);
+      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([false, hair, false]); // soft edges left light specks all over his hair
     }
     expect(readFileSync(`${root}/public${PERSON_FILE.full}`).length).toBeLessThan(1_300_000);
     expect(readFileSync(`${root}/public${PERSON_FILE.small}`).length).toBeLessThan(850_000);

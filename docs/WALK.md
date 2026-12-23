@@ -139,7 +139,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
 - **Furniture and lamps** go when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
-- It goes in a fifth of a second, grain by grain, and comes back half a second after it was last in the way, so it never
+- It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
   there. The camera looks a moment ahead: what it is about to go through is gone by then, and only your own side of it.
 - **Light and shadow stay.** What has gone still keeps the sun out and still throws its shadow, so no light comes in
@@ -161,8 +161,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   where it is to within a centimetre, at every speed, round bends and turning on the spot. So it does when he sets off
   (the foot with less weight goes first) and when he stops: then each foot steps to its place beside the other, one after
   the other, within about half a second. With his feet far apart he stands a few centimetres lower. In a quick turn a
-  foot goes round on its ball, heel up, and that stays within 2.5 cm. Not solved yet: when you walk and turn the view at
-  the same time, a part of a sole can still move up to 11 cm (measured with real keys). A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
+  foot goes round on its ball, heel up, and that stays within 2.5 cm. When you turn the view as you walk, a foot that is
+  turned or pulled too far steps after him instead of being dragged; only as fast as a hand can swing the mouse (5 radians
+  a second) a part of a sole may still move up to 4 cm. His hands hang with bent fingers and go along with his arms. A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
@@ -170,7 +171,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair, so you see him
   from head to foot at night with every lamp off.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
-  before the camera is 0.2 m from his head. His hair is cut out of a picture, with soft edges, and stays a cut-out:
+  before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code
@@ -189,8 +190,8 @@ stays the one a little longer, so it never goes to and fro between two (`web/src
 Hue light behind them, and only in your room.
 
 **What you see.** A thin light line comes round it in 0.12 s, 2 px wide near and far, with a dark one outside it so it
-shows on a white wall too. It stands still: no pulse, no glow. Where you stand in front of the lamp the line goes on,
-faint. Under the dot stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
+shows on a white wall too. It stands still: no pulse, no glow. Where you or a chair stand in front of the lamp there is
+no line: it would look printed on your back. Under the dot (on a phone on its side at the top, beside you) stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
 click", with a controller "A", on a phone "tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this
 lamp".
 

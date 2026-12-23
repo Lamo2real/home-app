@@ -4,15 +4,15 @@
  * and in a dark room. It comes in a moment and stands still: no pulse and no glow.
  *
  * Drawn after the picture, on top of it. The lamp's own pixels are marked (the stencil), then the lamp is drawn again a
- * line's width to every side: what is not marked is the line. Where you, or a chair, stand in front of the lamp the line
- * goes on, faint: a lamp you are right in front of would be hidden behind you, line and all.
+ * line's width to every side: what is not marked is the line. Where you, or a chair, stand in front of the lamp there is
+ * none: it would look printed on your back. The lamp's name says which one it is.
  */
 import * as THREE from 'three';
 
 /** How wide the light line and the dark one outside it are, CSS pixels, and how long the line takes to come or go, s. */
 const LINE = { light: 2, dark: 1, s: 0.12 } as const;
-/** How strong the dark line is, and the light one behind something. */
-const DIM = { dark: 0.45, behind: 0.28 } as const;
+/** How strong the dark line is. */
+const DIM = 0.45;
 const LIGHT = '#fff4dc', DARK = '#14181d', OFF = '#b4bac2';
 /** Drawn a line's width aside in so many directions. */
 const ROUND = 16;
@@ -29,12 +29,12 @@ void main() {
 }`;
 const FRAGMENT = 'uniform vec4 colour; void main() { gl_FragColor = colour; }';
 
-/** `line`: a line's width to every side, where nothing is marked; else the lamp itself, only marked. `behind`: also behind something. */
-function material(line: boolean, behind = false) {
+/** `line`: a line's width to every side, where nothing is marked; else the lamp itself, only marked. */
+function material(line: boolean) {
   const m = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false, colorWrite: line,
     defines: line ? { ROUND } : {}, uniforms: { aside: { value: new THREE.Vector2() }, colour: { value: new THREE.Vector4() } },
-    depthTest: !behind, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     stencilWrite: true, stencilRef: 1, stencilFunc: line ? THREE.NotEqualStencilFunc : THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   });
   return m;
@@ -51,9 +51,8 @@ export class WalkOutline {
   private readonly root = new THREE.Group();
   private readonly light = material(true);
   private readonly dark = material(true);
-  private readonly faint = material(true, true);
-  /** In the order they are drawn: what you see of the lamp and its two lines, then what is behind something. */
-  private readonly passes = [material(false), this.light, this.dark, material(false, true), this.faint];
+  /** In the order they are drawn: what you see of the lamp, then its two lines. */
+  private readonly passes = [material(false), this.light, this.dark];
   private lamp: THREE.Object3D | null = null;
   private parts: THREE.Mesh[] = [];
   /** How much of the line is there, 0..1, and how much there should be. */
@@ -68,7 +67,7 @@ export class WalkOutline {
 
   /** The line goes round this lamp, or away. `works`: it can be switched; the line of one that Hue can't reach is dull. True when that is new. */
   show(lamp: THREE.Object3D | null, works = true): boolean {
-    for (const m of [this.light, this.faint]) m.uniforms.colour!.value.set(...new THREE.Color().setStyle(works ? LIGHT : OFF, THREE.LinearSRGBColorSpace).toArray(), 1);
+    this.light.uniforms.colour!.value.set(...new THREE.Color().setStyle(works ? LIGHT : OFF, THREE.LinearSRGBColorSpace).toArray(), 1);
     const want = lamp ? 1 : 0, fresh = want !== this.want || (!!lamp && (lamp !== this.lamp || works !== this.works));
     this.want = want;
     this.works = works;
@@ -116,12 +115,11 @@ export class WalkOutline {
     this.last = more ? now : 0;
     if (!this.k) { if (!want) this.wear(null); return more; }
     if (!r.clearStencil || !r.getSize) return more; // a test's stand-in
-    const size = r.getSize(new THREE.Vector2()), { light, dark, faint, root, passes } = this;
+    const size = r.getSize(new THREE.Vector2()), { light, dark, root, passes } = this;
     this.parts.forEach((p, i) => { for (let n = 0; n < passes.length; n++) root.children[i * passes.length + n]!.matrixWorld.copy(p.matrixWorld); });
-    for (const [m, px] of [[light, LINE.light], [dark, LINE.light + LINE.dark], [faint, LINE.light]] as const) m.uniforms.aside!.value.set((2 * px) / size.x, (2 * px) / size.y);
+    for (const [m, px] of [[light, LINE.light], [dark, LINE.light + LINE.dark]] as const) m.uniforms.aside!.value.set((2 * px) / size.x, (2 * px) / size.y);
     light.uniforms.colour!.value.w = this.k;
-    faint.uniforms.colour!.value.w = DIM.behind * this.k;
-    dark.uniforms.colour!.value.set(...new THREE.Color().setStyle(DARK, THREE.LinearSRGBColorSpace).toArray(), DIM.dark * this.k);
+    dark.uniforms.colour!.value.set(...new THREE.Color().setStyle(DARK, THREE.LinearSRGBColorSpace).toArray(), DIM * this.k);
     const clears = r.autoClear;
     try {
       r.autoClear = false;

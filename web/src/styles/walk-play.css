@@ -4,7 +4,7 @@
 /* A key or a button to press, as it looks on the thing itself. */
 .walk-key {
   display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin: 0 2px; border-radius: 5px; vertical-align: middle;
-  font: 600 11px/1 var(--font-body, inherit); color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent);
+  font: 600 12px/1 var(--font-body, inherit); color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--text) 38%, transparent); border-bottom-width: 2px;
 }
 
@@ -28,6 +28,8 @@
   width: min(340px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-m);
   animation: walk-aim-in 0.24s var(--ease-glide) backwards;
 }
+/* Not see-through: the line round a lamp would shine through its words. */
+.walk-settings.glass { background: linear-gradient(var(--glass-strong), var(--glass-strong)), var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .walk-settings .walk-window-head { padding: 0 0 4px 6px; }
 .walk-row {
   display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px; min-height: 56px; padding: 6px; border: 0; border-radius: var(--radius-s);
@@ -61,7 +63,10 @@
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
   .walk-set { top: calc(var(--below-bar) + 8px); right: calc(var(--gutter) + var(--tap) + 8px); }
-  .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); }
+  /* As wide as there is room between the stick and you: you stand a little left of the middle. */
+  .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); --map: clamp(76px, calc(42vw - 192px - env(safe-area-inset-left)), 112px); width: var(--map); height: var(--map); }
+  /* The lamp's name over the dot, not on your back; the hint is there while it shows. */
+  .walk-aim-live:not(:has(~ .walk-hint)) .walk-aim { top: calc(var(--below-bar) + 8px); left: calc(50% - 24px); transform: none; max-width: min(320px, calc(50vw - 110px - env(safe-area-inset-right))); }
   /* The hand beside the button that changes eyes: over it is the "?". */
   .chip.walk-hand { bottom: calc(12px + 60px + 12px + var(--safe-b)); right: calc(max(var(--gutter-p), env(safe-area-inset-right)) + 150px); }
   /* Below the bar on the smallest phone too. */

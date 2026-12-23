@@ -31,7 +31,7 @@ export const OPEN = {
   still: 0.35,
   /** It shuts again this long after it was last in the way, s: so it never flickers. Coming and going take `fade`, s. */
   hold: 0.5,
-  fade: 0.2,
+  fade: 0.16,
   /** A wall this far from the camera, m, with you both on one side of it, and a thing this far past you, can't be in the way again just like that: they need not wait. */
   clear: 0.6,
   /** Furniture nearer to the camera than this is in the way, m; a lamp a little nearer; and a wall it all but touches. */

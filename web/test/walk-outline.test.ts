@@ -60,11 +60,16 @@ describe('the line round a lamp', () => {
     const { line, draw, drawn, r, cleared, root } = setup(), { g, shade } = lamp();
     line.show(g);
     draw(0, true);
-    expect(drawn.at(-1)).toMatchObject({ meshes: 2 * 5, clears: false });
+    expect(drawn.at(-1)).toMatchObject({ meshes: 2 * 3, clears: false });
     expect([r.autoClear, cleared()]).toEqual([true, 1]);
-    for (const o of root.children.slice(0, 5)) expect(o.matrixWorld.equals(shade.matrixWorld)).toBe(true);
+    for (const o of root.children.slice(0, 3)) expect(o.matrixWorld.equals(shade.matrixWorld)).toBe(true);
     const wide = ((root.children[1] as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.aside!.value as THREE.Vector2;
     expect([wide.x * 500, wide.y * 250]).toEqual([2, 2]); // px
+  });
+  it('stops where you or a chair stand in front of the lamp: it is not printed on your back', () => {
+    const { line, root } = setup();
+    line.show(lamp().g);
+    expect(root.children.every((o) => ((o as THREE.Mesh).material as THREE.Material).depthTest)).toBe(true);
   });
   it('is made ready once, unseen; not while a line shows', () => {
     const { line, draw, drawn } = setup(), a = lamp(), camera = new THREE.PerspectiveCamera();
