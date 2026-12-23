@@ -94,7 +94,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     lit: 0.55, street: 0.25, haze: 0.0016, disc: 0.35,
   },
   blue_hour: {
-    sky: 'blue', sun: linear('#8fa4d8'), sunE: 0, skyE: 0.16, tint: [0.88, 0.96, 1.04], sat: 0.6,
+    sky: 'blue', sun: linear('#8fa4d8'), sunE: 0, skyE: 0.18, tint: [0.98, 0.98, 0.98], sat: 0.36,
     out: { exposure: 4, wb: balance([1, 0.72, 0.5], 0.15) },
     home: { exposure: 1.2, lamp: 1, wb: NONE, adapt: 0.56, sky: 1.6 },
     walk: { exposure: 1.6, lamp: 1, wb: NONE, adapt: 0.72, view: 0.4 },

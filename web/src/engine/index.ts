@@ -900,11 +900,11 @@ export async function createHouse(
    * ends in a hard line. Checked before every frame, so a new limit or a new photo takes it along.
    */
   function fitFar() {
-    if (light.aside) return;
     const reach = building ? building.reach * 1.15 + Math.max(0, building.bounds.max.y) : 0;
     const d = camera.position.distanceTo(controls.target);
     const out = Number.isFinite(controls.maxDistance) ? Math.max(controls.maxDistance, d) : d;
-    const far = Math.max(FAR_M, out + reach + 10);
+    // The tour keeps its own reach: its rug and its pools of light lie at one height, and which shows hangs on the depth's last digit.
+    const far = Math.max(light.aside ? 200 : FAR_M, out + reach + 10);
     if (Math.abs(far - camera.far) > camera.far * 0.02 || far > camera.far) {
       camera.far = far;
       camera.updateProjectionMatrix();

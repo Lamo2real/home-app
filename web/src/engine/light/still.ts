@@ -104,11 +104,12 @@ export class StillView {
     this.add = new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, n: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, vertexShader: FULL,
-      // One very bright picture never leaves a speck. The sum has 10 bits: after n pictures it rounds each new one to n / 1024
+      // One very bright picture never leaves a speck, and a bright lamp keeps its colour. The sum has 10 bits: after n pictures it rounds each new one to n / 1024
       // of itself, always the same way on a plain wall, and rings would appear. A little noise of that size evens it out.
       fragmentShader: `uniform sampler2D t; uniform float n; varying vec2 vUv; ${HASH}
         void main() {
-          vec3 c = min(texture2D(t, vUv).rgb, vec3(24.0));
+          vec3 c = texture2D(t, vUv).rgb;
+          c *= min(1.0, 24.0 / max(1e-3, max(c.r, max(c.g, c.b))));
           vec3 r = vec3(hash(gl_FragCoord.xy + n), hash(gl_FragCoord.yx + n * 1.7), hash(gl_FragCoord.xy * 1.3 + n * 2.3));
           gl_FragColor = vec4(c * (1.0 + (r - 0.5) * n / 1024.0), 1.0);
         }`,
