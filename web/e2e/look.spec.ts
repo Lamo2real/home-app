@@ -178,9 +178,9 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
   // Its photograph keeps its place while there is none: the same mount, 3 wide to 2 high.
   const box = await card('Evening').locator('.photo').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
   expect(box.width / box.height).toBeCloseTo(1.5, 1);
-  // Until then it shows a bare wall in the scene's own light, each its own.
+  // Until then it shows a room out of focus in the scene's own light, each its own.
   const mount = (name: string) => card(name).locator('.photo').evaluate((e) => getComputedStyle(e).backgroundImage);
-  expect(await mount('Evening')).toContain('radial-gradient');
+  expect(await mount('Evening')).toContain('room-soft');
   expect(await mount('Evening')).not.toBe(await mount('Work'));
   await inEveryLight(page, 'scenes', tag(info));
   await page.getByRole('button', { name: 'New mode' }).first().click();
@@ -190,7 +190,7 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
 
 test('Settings: every page of it', async ({ page }, info) => {
   test.setTimeout(process.env.CI ? 300_000 : 120_000);
-  for (const at of ['', '/me', '/lights', '/sun', '/home', '/building', '/app', '/people', '/help', '/start&new=1']) {
+  for (const at of ['', '/me', '/lights', '/sun', '/home', '/building', '/app', '/people', '/help', '/credits', '/start&new=1']) {
     const [path, more] = at.split('&');
     await page.goto(`/settings${path}?demo=1${more ? `&${more}` : ''}`);
     await storeReady(page);

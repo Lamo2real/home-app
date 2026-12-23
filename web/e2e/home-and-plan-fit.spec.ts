@@ -246,3 +246,32 @@ test('a plan picture to trace starts centred on the home and moves by exact cm',
   expect(Math.round(saved[0] * 100)).toBe(before + 100);
   await expect.poll(async () => (await centre()).img[0]! - c0.img[0]!).toBeGreaterThan(3); // 1 m to the right
 });
+
+test('choosing furniture or a lamp on a phone leaves the whole plan in sight, and puts it back after', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the sheet is the phone\'s');
+  await page.goto('/plan?demo=1');
+  await storeReady(page);
+  const names = page.locator('.pl-room-label'), sheet = page.locator('.plan-panel');
+  await expect(names.first()).toBeVisible();
+  const tops = () => names.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
+  const before = await tops();
+  for (const tool of ['Furniture', 'Lamp']) {
+    await page.getByRole('button', { name: tool, exact: true }).click();
+    await expect(sheet).toHaveAttribute('data-open', 'true');
+    await stopsMoving(sheet);
+    await expect.poll(async () => {
+      const top = (await sheet.boundingBox())!.y, bar = (await page.locator('.plan-toolbar').boundingBox())!;
+      const [y0, y1] = await names.evaluateAll((els) => { const r = els.map((e) => e.getBoundingClientRect()); return [Math.min(...r.map((b) => b.top)), Math.max(...r.map((b) => b.bottom))]; });
+      return y0! >= bar.y + bar.height && y1! <= top;
+    }, { message: tool }).toBe(true);
+  }
+  // The last piece of a row is reached by flicking it, and is whole then.
+  await page.getByRole('button', { name: 'Furniture', exact: true }).click();
+  const last = page.locator('.plan-cat-item').last();
+  await last.scrollIntoViewIfNeeded();
+  const box = (await last.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await last.click();
+  await expect(sheet).toHaveAttribute('data-open', 'false');
+  await expect.poll(tops).toEqual(before);
+});

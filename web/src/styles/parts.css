@@ -172,11 +172,13 @@
 .photo { position: relative; display: block; overflow: hidden; border-radius: 5px; background: var(--slot-2); box-shadow: inset 0 0 0 1px var(--groove), 0 1px 0 var(--groove-lit); aspect-ratio: 3 / 2; }
 /* Until there is a photograph, and where none can be taken: a room out of focus, in the scene's own light, or in the light
    of this hour. It stands still. Without the picture it is a wall in that light. */
-.photo { --in: var(--light, #e9e1d5); }
-:root[data-light='night'] .photo { --in: var(--light, #a8845c); }
+.photo { --in: var(--light, #fbf3e6); --air: 10%; }
+.photo:not([style*='--light']) { --air: 42%; } /* a room by day: the air itself is light */
+:root[data-light='night'] .photo:not([style*='--light']) { --in: #b8915f; --air: 6%; }
+:root[data-light='night'] [data-on='false'] > .photo:not([style*='--light']) { --in: #57514c; } /* its lamps are off */
 .photo[data-empty] {
-  background: linear-gradient(color-mix(in srgb, var(--in) 90%, #9a9aa6), color-mix(in srgb, var(--in) 80%, #6c6660)), url('/assets/ui/room-soft-1.webp') center / cover, #b9b2a8;
-  background-blend-mode: multiply;
+  background: linear-gradient(color-mix(in srgb, var(--in) var(--air), transparent) 0 0), linear-gradient(color-mix(in srgb, var(--in) 90%, #9a9aa6), color-mix(in srgb, var(--in) 80%, #6c6660)), url('/assets/ui/room-soft-1.webp') center / cover, #b9b2a8;
+  background-blend-mode: normal, multiply;
 }
 .photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 1; transition: opacity 220ms ease-out; }
 .photo > img[data-in='false'] { opacity: 0; }
