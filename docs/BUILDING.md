@@ -181,7 +181,7 @@ Keeping things in step:
 
 ### How it is built
 
-`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (26,000 triangles). Walls are cut round
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (31,000 triangles). Walls are cut round
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine

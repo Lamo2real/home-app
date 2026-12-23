@@ -964,6 +964,8 @@ Rules:
   building in the layout says whether there is one, and where.
 - The caller checks a spec that came from outside first (`cleanHouse`); the engine builds what it is given. A spec that is
   not the picked building (30 % bigger or smaller, or 40 m away) is left out, and the house is worked out from the outline.
+- `home.seen` (optional, a direction in the spec's own plan) says from which side the building view first looks at the house;
+  without it, from the side the home is on.
 - A real home's spec is private: it is fetched at run time and never committed.
 - The pictures of the materials are fetched once the 3D view is there and go into the graphics card one a frame: they
   never hold the first view or a flight up. Still 0 frames when nothing moves.

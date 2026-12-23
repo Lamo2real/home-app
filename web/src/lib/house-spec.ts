@@ -530,15 +530,17 @@ export function houseBlock(spec: HouseSpec): HouseBody[] {
 
 /** Another building was chosen when the two differ this much in size, or lie this many metres apart (a house taken out of its block: less, or it could be the one next door). */
 const LIKE = 0.3, APART_M = 40, ALONE_M = 20, SAME_M = 0.1;
-/**
- * Where the house stands on the plan, or null when it was made for another building than the one the owner picked. A
- * house drawn on a map is moved onto that building's outline: the home's pin can be a few metres off, the walls not.
- */
+
 /** The box round some rings: its middle and its size. */
 function boxOf(rings: readonly (readonly (readonly [number, number])[])[]): { at: HousePoint; size: HousePoint } {
   const xs = rings.flatMap((r) => r.map((p) => p[0])), ys = rings.flatMap((r) => r.map((p) => p[1])), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
   return { at: [(a + b) / 2, (c + d) / 2], size: [b - a, d - c] };
 }
+
+/**
+ * Where the house stands on the plan, or null when it was made for another building than the one the owner picked. A
+ * house drawn on a map is moved onto that building's outline: the home's pin can be a few metres off, the walls not.
+ */
 export function seatHouse(spec: HouseSpec, building: { footprint: readonly (readonly [number, number])[]; origin?: readonly [number, number] }, northDeg = 0): HousePlace | null {
   const place = housePlace(spec, northDeg, [building.origin?.[0] ?? 0, building.origin?.[1] ?? 0]), theirs = middle([building.footprint.map((p): HousePoint => [p[0], p[1]])]);
   for (const bodies of [houseBlock(spec), [spec.bodies[spec.home.body]!]]) {
