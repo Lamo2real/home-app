@@ -1,0 +1,609 @@
+/** Walking seen from behind: how you move, and where the camera may be (docs/WALK.md "Seen from behind"). */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import {
+  animOf, backwards, cameraAt, cameraWorld, headLook, inBetween, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Figure, type Rig, type Vec3,
+} from '../src/lib/third-person';
+import { isFree, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
+import type { Point } from '../src/lib/layout-edit';
+import { memoryStorage } from './fake-provider';
+
+/** Two 6 × 6 m rooms side by side, 2.5 m high; the wall between them (x = 6) has a 0.9 m door in its middle, and room A's bottom wall a window. */
+function twoRooms(extra: Partial<HomeLayout> = {}): HomeLayout {
+  return {
+    version: 1, name: 't', placeholder: false,
+    rooms: [
+      { id: 'a', name: 'A', archetype: 'living_room', polygon: [[0, 0], [6, 0], [6, 6], [0, 6]] },
+      { id: 'b', name: 'B', archetype: 'bedroom', polygon: [[6, 0], [12, 0], [12, 6], [6, 6]] },
+    ],
+    walls: [
+      { a: [0, 0], b: [12, 0], thickness: 0.2 },
+      { a: [12, 0], b: [12, 6], thickness: 0.2 },
+      { a: [12, 6], b: [0, 6], thickness: 0.2, openings: [{ at: 9, width: 1, kind: 'window' }] },
+      { a: [0, 6], b: [0, 0], thickness: 0.2 },
+      { a: [6, 0], b: [6, 6], thickness: 0.1, openings: [{ at: 3, width: 0.9, kind: 'door' }] },
+    ],
+    fixtures: [],
+    furniture: [],
+    ...extra,
+  };
+}
+
+const ground = walkWorld(twoRooms());
+const world = cameraWorld(twoRooms());
+const UP = 0, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2, DOWN = Math.PI;
+const FORWARD: WalkInput = { forward: 1, right: 0 };
+const STILL: WalkInput = { forward: 0, right: 0 };
+const DESKTOP = 1512 / 982, PHONE = 402 / 874;
+
+/** Walks for `seconds` at `fps` (a number, or a list of frame times that repeats). */
+function walk(from: Figure, input: WalkInput, yaw: number, seconds: number, fps: number | number[] = 60, w = ground): Figure {
+  const times = Array.isArray(fps) ? fps : [1 / fps];
+  let f = from, t = 0;
+  for (let i = 0; t < seconds - 1e-9; i++) {
+    const dt = Math.min(times[i % times.length]!, seconds - t);
+    f = moveFigure(w, f, input, yaw, dt);
+    t += dt;
+  }
+  return f;
+}
+
+/** The camera settled behind you at once. */
+const settled = (me: Point, yaw: number, pitch = 0, aspect = DESKTOP, w: CameraWorld = world, g = ground, from: Rig = ownEyes(me)) =>
+  moveRig(w, g, from, me, yaw, pitch, { camera: 'third', aspect, dt: 0, instant: true });
+
+/** Inside a block, or nearer to it than `gap`. */
+function touches(b: Block, p: Vec3, gap = 0): boolean {
+  const dx = p[0] - b.c[0], dz = p[2] - b.c[1];
+  const x = Math.abs(dx * b.cos - dz * b.sin) - b.hw, z = Math.abs(dx * b.sin + dz * b.cos) - b.hd;
+  const y = Math.max(b.y0 - p[1], p[1] - b.y1);
+  return Math.max(x, y, z) < gap;
+}
+/** Nothing solid stands on the line from your eyes to the camera (looked at every centimetre). */
+function clearLine(w: CameraWorld, me: Point, cam: Vec3): boolean {
+  const eye: Vec3 = [me[0], WALK.eye, me[1]];
+  const n = Math.ceil(Math.hypot(cam[0] - eye[0], cam[1] - eye[1], cam[2] - eye[2]) / 0.01);
+  for (let i = 0; i <= n; i++) {
+    const p = eye.map((v, k) => v + ((cam[k]! - v) * i) / (n || 1)) as Vec3;
+    if (w.solid.some((b) => touches(b, p))) return false;
+  }
+  return true;
+}
+
+describe('spring', () => {
+  it('is exact: one long step ends where many short ones do', () => {
+    const [x1, v1] = spring(3, -2, 0.5, 6, 0.8);
+    let x = 3, v = -2;
+    for (let i = 0; i < 80; i++) [x, v] = spring(x, v, 0.5, 6, 0.01);
+    expect(x).toBeCloseTo(x1, 9);
+    expect(v).toBeCloseTo(v1, 9);
+  });
+
+  it('starts softly, never swings past, and lands', () => {
+    let x = 0, v = 0, was = 0;
+    const steps: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      [x, v] = spring(x, v, 1, 9, 1 / 60);
+      steps.push(x - was);
+      was = x;
+      expect(x).toBeLessThanOrEqual(1);
+    }
+    expect(steps[0]!).toBeLessThan(Math.max(...steps) * 0.35);
+    expect(x).toBeCloseTo(1, 5);
+  });
+});
+
+describe('turnBetween', () => {
+  it('goes the short way round', () => {
+    expect(turnBetween(0.1, 0.4)).toBeCloseTo(0.3);
+    expect(turnBetween(3, -3)).toBeCloseTo(2 * Math.PI - 6);
+    expect(turnBetween(-3, 3)).toBeCloseTo(6 - 2 * Math.PI);
+    expect(turnBetween(0, 7 * Math.PI)).toBeCloseTo(Math.PI);
+    expect(turnBetween(10 * Math.PI + 0.2, 0)).toBeCloseTo(-0.2);
+  });
+});
+
+describe('how you move', () => {
+  it('speeds up smoothly to walking pace, and with Shift to running', () => {
+    let f = standAt([3, 5], UP);
+    const speeds: number[] = [];
+    for (let i = 0; i < 30; i++) { f = moveFigure(ground, f, FORWARD, UP, 1 / 60); speeds.push(f.speed); }
+    expect(speeds[0]).toBeGreaterThan(0);
+    expect(speeds[0]).toBeLessThan(WALK.speed * 0.1);
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]! - speeds[i - 1]!).toBeLessThan(THIRD.accel / 60 + 1e-6);
+    expect(f.speed).toBeCloseTo(WALK.speed, 3);
+    expect(f.anim).toBe('walk');
+    const r = walk(f, { ...FORWARD, run: true }, UP, 0.5);
+    expect(r.speed).toBeCloseTo(WALK.run, 3);
+    expect(r.anim).toBe('run');
+  });
+
+  it('comes to a stop within a step, and then nothing moves any more', () => {
+    const f = walk(standAt([3, 5], UP), FORWARD, UP, 1);
+    let g = f, frames = 0;
+    while (!standsStill(g) && frames < 100) { g = moveFigure(ground, g, STILL, UP, 1 / 60); frames++; }
+    expect(frames).toBeLessThan(15);
+    expect(f.pos[1] - g.pos[1]).toBeGreaterThan(0.02);
+    expect(f.pos[1] - g.pos[1]).toBeLessThan(0.15);
+    expect(g.anim).toBe('idle');
+    expect(moveFigure(ground, g, STILL, UP, 1 / 60)).toEqual(g);
+  });
+
+  it('walks the same way at any frame rate, turns and all', () => {
+    const path = (fps: number | number[]) => {
+      let f = standAt([2, 4], UP);
+      f = walk(f, { forward: 1, right: 0 }, UP, 0.7, fps);
+      f = walk(f, { forward: -0.6, right: 0.8, run: true }, 0.4, 0.8, fps);
+      return walk(f, STILL, 0.4, 0.6, fps);
+    };
+    const sharp = path(480);
+    for (const fps of [20, 30, 60, 144, [1 / 60, 1 / 24, 1 / 90, 0.08]]) {
+      const f = path(fps);
+      expect(Math.hypot(f.pos[0] - sharp.pos[0], f.pos[1] - sharp.pos[1])).toBeLessThan(0.02);
+      expect(Math.abs(turnBetween(f.heading, sharp.heading))).toBeLessThan(0.01);
+      expect(Math.abs(f.phase - sharp.phase)).toBeLessThan(0.03);
+    }
+  });
+
+  it('turns towards the way it walks: sideways with A and D, round and towards you with S', () => {
+    const at = (input: WalkInput, yaw: number) => walk(standAt([3, 3], yaw), input, yaw, 1).heading;
+    expect(turnBetween(at({ forward: 0, right: -1 }, UP), LEFT)).toBeCloseTo(0, 2);
+    expect(turnBetween(at({ forward: 0, right: 1 }, UP), RIGHT)).toBeCloseTo(0, 2);
+    expect(Math.abs(turnBetween(at({ forward: -1, right: 0 }, UP), DOWN))).toBeCloseTo(0, 2);
+    // Seen from the camera, not from the body: looking left, forward is to the left.
+    expect(turnBetween(at(FORWARD, LEFT), LEFT)).toBeCloseTo(0, 2);
+  });
+
+  it('turns round before it walks back: it never slides backwards', () => {
+    let f = standAt([3, 3], UP), went = 0;
+    for (let i = 0; i < 90; i++) {
+      const g = moveFigure(ground, f, { forward: -1, right: 0 }, UP, 1 / 60);
+      const moved = [g.pos[0] - f.pos[0], g.pos[1] - f.pos[1]] as const;
+      const faced = -Math.sin(g.heading) * moved[0] - Math.cos(g.heading) * moved[1];
+      if (Math.hypot(...moved) > 1e-3) { expect(faced).toBeGreaterThan(-0.2 * Math.hypot(...moved)); went++; }
+      if (i === 5) expect(g.anim).toBe('turn');
+      f = g;
+    }
+    expect(went).toBeGreaterThan(50);
+    expect(f.pos[1]).toBeGreaterThan(3.9);
+    expect(f.speed).toBeCloseTo(WALK.speed, 3);
+  });
+
+  it('a stick pushed half way walks at half speed', () => {
+    expect(walk(standAt([3, 5], UP), { forward: 0.5, right: 0 }, UP, 1).speed).toBeCloseTo(WALK.speed / 2, 3);
+  });
+
+  it('a turning key turns the body on the spot, and it stops turning soon after', () => {
+    let yaw = 0, f = standAt([3, 3], 0);
+    for (let i = 0; i < 40; i++) { yaw += WALK.turn / 60; f = moveFigure(ground, f, { ...STILL, turn: 1 }, yaw, 1 / 60); }
+    expect(f.anim).toBe('turn');
+    expect(f.pos).toEqual([3, 3]);
+    expect(f.phase).toBeGreaterThan(0.2);
+    expect(turnBetween(f.heading, yaw)).toBeGreaterThan(0);
+    for (let i = 0; i < 80; i++) f = moveFigure(ground, f, STILL, yaw, 1 / 60);
+    expect(standsStill(f)).toBe(true);
+    expect(f.heading).toBeCloseTo(yaw, 6);
+    // Only looking round (the mouse) turns the camera, not the body.
+    expect(moveFigure(ground, f, STILL, yaw + 2, 1 / 60).heading).toBeCloseTo(yaw, 6);
+  });
+
+  it('a wall stops you where it stops a step, and the legs stop with you', () => {
+    const f = walk(standAt([3, 1], UP), FORWARD, UP, 2);
+    expect(f.pos[1]).toBeCloseTo(0.1 + WALK.radius, 3);
+    expect(f.speed).toBeLessThan(0.02);
+    expect(f.anim).toBe('idle');
+    const phase = f.phase;
+    expect(walk(f, FORWARD, UP, 1).phase).toBeCloseTo(phase, 2);
+    // Off again at once: no speed is left over from pushing.
+    expect(walk(f, { forward: -1, right: 0 }, UP, 1).pos[1]).toBeGreaterThan(0.9);
+  });
+
+  it('slides along a wall, at the speed that gets it on', () => {
+    const f = walk(standAt([1, 0.4], UP), { forward: 1, right: 1 }, UP, 1.5);
+    expect(f.pos[1]).toBeCloseTo(0.1 + WALK.radius, 2);
+    expect(f.pos[0]).toBeGreaterThan(2);
+    expect(f.speed).toBeCloseTo(WALK.speed * Math.SQRT1_2, 1);
+  });
+
+  it('walks through a door, never through a wall, whatever the frame time', () => {
+    for (const dt of [1 / 60, 0.1, 5]) {
+      const frames = Math.ceil(1.5 / Math.min(dt, 0.1));
+      let f = standAt([5, 3], RIGHT);
+      for (let i = 0; i < frames; i++) f = moveFigure(ground, f, { ...FORWARD, run: true }, RIGHT, dt);
+      expect(f.pos[0]).toBeGreaterThan(6.4);
+      let g = standAt([5, 1], RIGHT);
+      for (let i = 0; i < frames; i++) g = moveFigure(ground, g, { ...FORWARD, run: true }, RIGHT, dt);
+      expect(g.pos[0]).toBeCloseTo(6 - 0.05 - WALK.radius, 2);
+      expect(isFree(ground, g.pos)).toBe(true);
+    }
+  });
+
+  it('moves the legs by the ground it covers', () => {
+    for (const [run, speed] of [[false, WALK.speed], [true, WALK.run]] as const) {
+      const f = walk(standAt([3, 5.5], UP), { ...FORWARD, run }, UP, 0.6);
+      const g = walk(f, { ...FORWARD, run }, UP, 0.5);
+      const strides = (f.pos[1] - g.pos[1]) / strideLength(speed);
+      expect((g.phase - f.phase + 1) % 1).toBeCloseTo(strides % 1, 2);
+    }
+    expect(strideLength(1.4)).toBeCloseTo(1.4);
+    expect(strideLength(2.8)).toBeCloseTo(2.1);
+    expect(strideLength(0)).toBeGreaterThan(0.5);
+  });
+
+  it('Reduce Motion: full speed and turned at once, and it stops at once', () => {
+    let f = moveFigure(ground, standAt([3, 5], DOWN), FORWARD, UP, 1 / 60, true);
+    expect(f.speed).toBeCloseTo(WALK.speed, 6);
+    expect(f.heading).toBeCloseTo(0, 6);
+    f = moveFigure(ground, f, STILL, UP, 1 / 60, true);
+    expect(standsStill(f)).toBe(true);
+    expect(f.speed).toBe(0);
+  });
+
+  it('broken input stands still', () => {
+    const f = moveFigure(ground, standAt([3, 3], 0), { forward: NaN, right: Infinity }, 0, 1 / 60);
+    expect(f.pos).toEqual([3, 3]);
+    expect(moveFigure(ground, f, FORWARD, 0, -1).pos).toEqual([3, 3]);
+  });
+});
+
+describe('what the body does', () => {
+  it('idle, walk, run, turn, each holding on a little so it never flickers', () => {
+    expect(animOf('idle', 0, 0)).toBe('idle');
+    expect(animOf('idle', 0.1, 0)).toBe('idle');
+    expect(animOf('walk', 0.1, 0)).toBe('walk');
+    expect(animOf('walk', 2.1, 0)).toBe('walk');
+    expect(animOf('run', 2.1, 0)).toBe('run');
+    expect(animOf('walk', 2.8, 5)).toBe('run');
+    expect(animOf('idle', 0, 0.4)).toBe('idle');
+    expect(animOf('turn', 0, -0.4)).toBe('turn');
+    expect(animOf('idle', 0, -1)).toBe('turn');
+    expect(animOf('run', 0, 0)).toBe('idle');
+  });
+
+  it('the head looks where you look, as far as a neck goes, and straight ahead when that is behind it', () => {
+    expect(headLook(1, 1.5, 0).yaw).toBeCloseTo(0.5);
+    expect(headLook(0, 1.6, 0).yaw).toBeCloseTo((65 * Math.PI) / 180);
+    expect(headLook(0, -1.6, 0).yaw).toBeCloseTo((-65 * Math.PI) / 180);
+    expect(headLook(0, Math.PI, 1)).toEqual({ yaw: 0, pitch: 0 });
+    expect(headLook(0, 0, 0.5).pitch).toBeCloseTo(0.35);
+    expect(headLook(0, 0, -1.4).pitch).toBeCloseTo((-35 * Math.PI) / 180);
+  });
+});
+
+describe('what is in the camera’s way', () => {
+  it('walls with their doors cut out and the wall over a door left in; a window blocks', () => {
+    // 4 outer walls (the window's too), the middle wall in two pieces and the one over its door.
+    expect(world.solid).toHaveLength(7);
+    const over = world.solid.find((b) => b.y0 > 0)!;
+    expect([over.y0, over.y1]).toEqual([2.1, 2.5]);
+    expect(over.hw * 2).toBeCloseTo(0.9);
+    expect(world.top).toBe(2.5);
+  });
+
+  it('furniture up to its own height, the cupboard over a counter, and lamps you could look into', () => {
+    const w = cameraWorld(twoRooms({
+      furniture: [
+        { id: 's', kind: 'sofa', roomId: 'a', position: [2, 0, 3] },
+        { id: 'c', kind: 'counter', roomId: 'a', position: [3, 0, 0.41], rotation: 0 },
+        { id: 't', kind: 'tv', roomId: 'a', position: [2, 1.25, 0.2] },
+        { id: 'x', kind: 'plant', roomId: 'a', position: [NaN, 0, 1] },
+      ],
+      fixtures: [
+        { id: 'f', kind: 'floor_lamp', roomId: 'a', position: [1, 0, 1] },
+        { id: 'p', kind: 'pendant', roomId: 'a', position: [3, 1.7, 3] },
+        { id: 'k', kind: 'ceiling', roomId: 'a', position: [2, 2.45, 2] },
+      ],
+    }));
+    const [sofa, counter, cupboard, tv] = w.solid.slice(7);
+    expect(w.solid).toHaveLength(11);
+    expect([sofa!.y0, sofa!.y1]).toEqual([0, 0.8]);
+    expect([counter!.y0, counter!.y1]).toEqual([0, 0.9]);
+    expect(cupboard!.y0).toBe(1.5);
+    expect(cupboard!.c[1] - cupboard!.hd).toBeCloseTo(counter!.c[1] - counter!.hd); // both against the wall
+    expect(tv!.y0).toBe(1.25);
+    expect(w.lamps).toHaveLength(2);
+    expect(w.lamps[0]!.y0).toBeCloseTo(1.3);
+  });
+
+  it('broken walls and a home without walls leave a camera that still works', () => {
+    const w = cameraWorld(twoRooms({ walls: [{ a: [NaN, 0], b: [1, 1] }, { a: [2, 2], b: [2, 2] }] }));
+    expect(w.solid).toHaveLength(0);
+    expect(settled([3, 3], 0, -0.6, DESKTOP, w, walkWorld(twoRooms({ walls: [] }))).arm).toBe(THIRD.arm);
+    // Walls lower than you: no ceiling either.
+    const low = twoRooms({ walls: twoRooms().walls.map((x) => ({ ...x, height: 1.1 })) });
+    expect(settled([3, 5], UP, -0.6, DESKTOP, cameraWorld(low), walkWorld(low)).arm).toBe(THIRD.arm);
+  });
+});
+
+describe('the camera behind you', () => {
+  it('in the open: a full arm behind you, past your right shoulder, looking where you look', () => {
+    const me: Point = [3, 3];
+    const r = settled(me, UP);
+    expect(r.arm).toBe(THIRD.arm);
+    expect(r.side).toBeCloseTo(shoulderFor(DESKTOP));
+    expect(cameraAt(r, UP, 0)).toEqual([3 + r.side, WALK.eye, 3 + THIRD.arm]);
+    // Turned to the left it swings round to your right.
+    const [x, , z] = cameraAt(settled(me, LEFT), LEFT, 0);
+    expect(x).toBeCloseTo(3 + THIRD.arm);
+    expect(z).toBeCloseTo(3 - r.side);
+    // Looking down it rises, looking up it sinks.
+    expect(cameraAt(settled(me, UP, -0.3), UP, -0.3)[1]).toBeGreaterThan(WALK.eye + 0.3);
+    expect(cameraAt(settled(me, UP, 0.3), UP, 0.3)[1]).toBeLessThan(WALK.eye - 0.3);
+    expect(r.still && r.seen).toBe(true);
+  });
+
+  it('nearer to your shoulder on a tall phone', () => {
+    expect(shoulderFor(PHONE)).toBeCloseTo(0.254, 2);
+    expect(shoulderFor(DESKTOP)).toBe(0.4);
+    expect(shoulderFor(NaN)).toBeCloseTo(0.34);
+    expect(settled([3, 3], UP, 0, PHONE).side).toBeLessThan(settled([3, 3], UP).side);
+  });
+
+  it('comes in when a wall, the ceiling or tall furniture is behind you; looks over a sofa', () => {
+    expect(settled([3, 4.5], UP).arm).toBeCloseTo(6 - 0.1 - THIRD.margin - 4.5, 3); // the wall
+    const down = settled([3, 3], UP, -1); // looking down: up under the ceiling
+    expect(cameraAt(down, UP, -1)[1]).toBeCloseTo(2.5 - THIRD.margin, 3);
+    const up = settled([3, 3], UP, 1.2); // looking up: down behind you, not into the floor
+    expect(cameraAt(up, UP, 1.2)[1]).toBeCloseTo(THIRD.low, 3);
+    const w = cameraWorld(twoRooms({ furniture: [
+      { id: 'w', kind: 'wardrobe', roomId: 'a', position: [1.5, 0, 4] },
+      { id: 's', kind: 'sofa', roomId: 'a', position: [4.5, 0, 4] },
+    ] }));
+    expect(settled([1.5, 3], UP, 0, DESKTOP, w).arm).toBeCloseTo(4 - 0.3 - THIRD.margin - 3, 3);
+    expect(settled([4.5, 3], UP, 0, DESKTOP, w).arm).toBe(THIRD.arm);
+  });
+
+  it('through a door it stays in the room behind you, under the wall over it', () => {
+    const inDoor = settled([6, 3], RIGHT, -0.14);
+    expect(inDoor.arm).toBeGreaterThan(1.8);
+    expect(cameraAt(inDoor, RIGHT, -0.14)[0]).toBeLessThan(4.3);
+    expect(Math.abs(inDoor.side)).toBeGreaterThan(0.1);
+    // A step past it, it looks after you through the door, closer behind your back than in the open.
+    const past = settled([7, 3], RIGHT, -0.14);
+    expect(past.arm).toBeGreaterThan(1.8);
+    expect(Math.abs(past.side)).toBeLessThan(0.26);
+    expect(Math.abs(past.side)).toBeGreaterThan(0.1);
+  });
+
+  it('keeps you in sight: it never looks past the end of a wall that hides you', () => {
+    // Your back to the wall beside the door, the door on your left: there is room for the camera there, not for you.
+    const me: Point = [6.4, 3.6];
+    const r = settled(me, RIGHT, -0.14);
+    expect(r.arm).toBeLessThan(0.5);
+    expect(clearLine(world, me, cameraAt(r, RIGHT, -0.14))).toBe(true);
+  });
+
+  it('with your back to a wall you look with your own eyes, and your figure is not in the way', () => {
+    const me: Point = [3, 6 - 0.1 - WALK.radius];
+    const r = settled(me, UP);
+    expect(r.arm).toBeLessThan(0.03);
+    expect(Math.abs(r.side)).toBeLessThan(0.02);
+    expect(r.seen).toBe(false);
+    expect(settled([3, 4.5], UP).seen).toBe(true);
+  });
+
+  it('changes over to the left shoulder along a wall on your right, and stays there without flickering', () => {
+    const me: Point = [6 - 0.05 - WALK.radius, 4];
+    const r = settled(me, UP);
+    expect(r.side).toBeCloseTo(-0.4);
+    expect(r.arm).toBeGreaterThan(1.5);
+    // Out in the open it keeps the shoulder it has: both are as good.
+    expect(settled([3, 3], UP, 0, DESKTOP, world, ground, r).side).toBeCloseTo(-0.4);
+    // Back over the right one when the left is worse.
+    expect(settled([0.1 + WALK.radius, 4], UP, 0, DESKTOP, world, ground, r).side).toBeCloseTo(0.4);
+    // Walking on along the wall it changes over once, smoothly.
+    let g = settled([3, 5], UP), changes = 0, last = 1;
+    for (let i = 0; i < 240; i++) {
+      const x = Math.min(me[0], 3 + i * 0.0233);
+      const n = moveRig(world, ground, g, [x, 5 - i * 0.01], UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+      expect(Math.abs(n.side - g.side)).toBeLessThan(0.05);
+      if (Math.sign(n.side) !== last) { changes++; last = Math.sign(n.side); }
+      g = n;
+    }
+    expect(changes).toBe(1);
+  });
+
+  it('is never in a wall, a cupboard, the ceiling or a lamp, and nothing solid stands between: anywhere in the demo home', () => {
+    const layout = demo as unknown as HomeLayout;
+    const w = cameraWorld(layout), g = walkWorld(layout);
+    let spots = 0, full = 0;
+    for (let x = -5; x < 5.2; x += 0.35) {
+      for (let z = -3.7; z < 3.8; z += 0.35) {
+        if (!isFree(g, [x, z])) continue;
+        spots++;
+        for (let k = 0; k < 12; k++) {
+          const yaw = (k / 12) * Math.PI * 2 + 0.1;
+          for (const pitch of [-1.3, -0.5, -0.14, 0.4, 1.3]) {
+            const r = settled([x, z], yaw, pitch, k % 2 ? PHONE : DESKTOP, w, g);
+            const cam = cameraAt(r, yaw, pitch);
+            const where = `at ${x.toFixed(2)}, ${z.toFixed(2)} yaw ${yaw.toFixed(2)} pitch ${pitch}`;
+            // Where you already stand nearer to a wall than the margin (a picture on it), no nearer than that.
+            expect(w.solid.some((b) => touches(b, cam, 0.12)), where).toBe(false);
+            if (r.arm > THIRD.close) expect(w.lamps.some((b) => touches(b, cam, 0.05)), where).toBe(false);
+            expect(cam[1], where).toBeLessThan(2.5 - 0.15);
+            expect(cam[1], where).toBeGreaterThan(THIRD.low - 1e-6);
+            expect(clearLine(w, [x, z], cam), where).toBe(true);
+            if (pitch === -0.14 && r.arm > 1) full++;
+          }
+        }
+      }
+    }
+    expect(spots).toBeGreaterThan(150);
+    expect(full / (spots * 12)).toBeGreaterThan(0.5); // and mostly there is room to see yourself, even in the corners
+  }, 60_000);
+
+  it('comes in fast and goes out slowly', () => {
+    // A door post swings in behind you, then out again.
+    const near: Point = [3, 5], open: Point = [3, 3];
+    const time = (from: Rig, me: Point) => {
+      let r = { ...from, eye: me }, t = 0;
+      const start = r.arm, end = settled(me, UP).arm;
+      while (Math.abs(r.arm - end) > Math.abs(start - end) * 0.1 && t < 5) {
+        r = moveRig(world, ground, r, me, UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+        t += 1 / 60;
+      }
+      return t;
+    };
+    // Something in the way at once: there in the same frame.
+    expect(time(settled(open, UP), near)).toBeLessThan(0.05);
+    const out = time(settled(near, UP), open);
+    expect(out).toBeGreaterThan(0.5);
+    expect(out).toBeLessThan(1.4);
+  });
+
+  it('turning with the keys, it comes in before a tall cupboard is in the way: no jump', () => {
+    const furniture = [{ id: 'w', kind: 'wardrobe', roomId: 'a', position: [1.2, 0, 4.2] as Vec3, size: [0.6, 2.1, 0.6] as Vec3 }];
+    const w = cameraWorld(twoRooms({ furniture })), g = walkWorld(twoRooms({ furniture }));
+    const me: Point = [3, 3];
+    const turn = (dt: number) => {
+      let r = settled(me, 0.4, 0, DESKTOP, w, g), yaw = 0.4, big = 0, least: number = THIRD.arm;
+      while (yaw > -1) {
+        yaw -= WALK.turn * dt;
+        const n = moveRig(w, g, r, me, yaw, 0, { camera: 'third', aspect: DESKTOP, dt });
+        big = Math.max(big, r.arm - n.arm);
+        least = Math.min(least, n.arm);
+        r = n;
+      }
+      return { big, least };
+    };
+    for (const fps of [30, 60, 120]) {
+      const { big, least } = turn(1 / fps);
+      expect(least).toBeLessThan(1.75); // it did have to come in, half a metre
+      expect(big).toBeLessThan(5 / fps); // and took its time: 8 cm a frame at 60 frames a second
+    }
+  });
+
+  it('at no moment goes through a wall, however fast you spin and whatever the frame rate', () => {
+    for (const dt of [1 / 120, 1 / 60, 1 / 10, 0.5]) {
+      let f = standAt([5.2, 2.6], 0), yaw = 0, r = settled(f.pos, yaw);
+      for (let i = 0; i < 240; i++) {
+        yaw += 0.35 * Math.sin(i / 9);
+        f = moveFigure(ground, f, { forward: 1, right: Math.sin(i / 20), run: i % 80 > 40 }, yaw, dt);
+        r = moveRig(world, ground, r, f.pos, yaw, 0.3 * Math.sin(i / 13), { camera: 'third', aspect: DESKTOP, dt });
+        const cam = cameraAt(r, yaw, 0.3 * Math.sin(i / 13));
+        expect(world.solid.some((b) => touches(b, cam, THIRD.margin - 0.01))).toBe(false);
+        expect(clearLine(world, f.pos, cam)).toBe(true);
+      }
+    }
+  });
+
+  it('swings after you a little while you walk, and is still soon after you stop', () => {
+    let f = standAt([3, 5], UP), r = settled([3, 3.5], UP);
+    r = settled(f.pos, UP);
+    for (let i = 0; i < 60; i++) {
+      f = moveFigure(ground, f, FORWARD, UP, 1 / 60);
+      r = moveRig(world, ground, r, f.pos, UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+    }
+    expect(r.eye[1] - f.pos[1]).toBeGreaterThan(0.1);
+    expect(r.eye[1] - f.pos[1]).toBeLessThan(0.3);
+    expect(r.still).toBe(false);
+    let frames = 0;
+    while (!(r.still && standsStill(f)) && frames < 400) {
+      f = moveFigure(ground, f, STILL, UP, 1 / 60);
+      r = moveRig(world, ground, r, f.pos, UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+      frames++;
+    }
+    expect(frames).toBeLessThan(160);
+    const after = moveRig(world, ground, r, f.pos, UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+    expect(after).toEqual(r);
+  });
+
+  it('moves the same way at any frame rate', () => {
+    const run = (fps: number) => {
+      let r = settled([3, 5], UP);
+      for (let i = 0; i < fps * 0.5; i++) r = moveRig(world, ground, r, [3, 3], 0.2, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / fps });
+      return r;
+    };
+    const sharp = run(480);
+    for (const fps of [20, 30, 60, 120]) {
+      const r = run(fps);
+      expect(Math.abs(r.arm - sharp.arm)).toBeLessThan(0.08);
+      expect(Math.abs(r.side - sharp.side)).toBeLessThan(0.02);
+      expect(Math.abs(r.eye[1] - sharp.eye[1])).toBeLessThan(0.001);
+    }
+  });
+
+  it('goes to your own eyes for first person, exactly, and out of them again', () => {
+    const me: Point = [3, 3];
+    let r = settled(me, 0.7, -0.2), frames = 0;
+    while (!r.still || r.arm) { r = moveRig(world, ground, r, me, 0.7, -0.2, { camera: 'first', aspect: DESKTOP, dt: 1 / 60 }); if (++frames > 200) break; }
+    expect(frames).toBeLessThan(60);
+    expect(cameraAt(r, 0.7, -0.2)).toEqual([3, WALK.eye, 3]);
+    expect(r.seen).toBe(false);
+    // Walking with your own eyes, the camera is never late.
+    const on = moveRig(world, ground, r, [3.02, 3], 0.7, -0.2, { camera: 'first', aspect: DESKTOP, dt: 1 / 60 });
+    expect(cameraAt(on, 0.7, -0.2)).toEqual([3.02, WALK.eye, 3]);
+    expect(on.still).toBe(true);
+    let out = on;
+    for (let i = 0; i < 150; i++) out = moveRig(world, ground, out, me, 0.7, -0.2, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 });
+    expect(out.arm).toBe(THIRD.arm);
+    expect(out.seen).toBe(true);
+  });
+
+  it('changing over while you walk never jumps, either way', () => {
+    let f = standAt([3, 5.5], UP), r = settled([3, 5.5], UP), cam = cameraAt(r, UP, 0);
+    for (let i = 0; i < 160; i++) {
+      f = moveFigure(ground, f, { ...FORWARD, run: true }, UP, 1 / 60);
+      r = moveRig(world, ground, r, f.pos, UP, 0, { camera: i > 25 && i < 90 ? 'first' : 'third', aspect: DESKTOP, dt: 1 / 60 });
+      const next = cameraAt(r, UP, 0);
+      expect(Math.hypot(next[0] - cam[0], next[1] - cam[1], next[2] - cam[2])).toBeLessThan(0.32);
+      cam = next;
+      if (i === 80) expect(cam).toEqual([f.pos[0], WALK.eye, f.pos[1]]);
+    }
+  });
+
+  it('a lamp behind you does not bring it in, but it never ends up inside the shade', () => {
+    const lamp = (z: number) => cameraWorld(twoRooms({ fixtures: [{ id: 'f', kind: 'floor_lamp', roomId: 'a', position: [3.4, 0, z] }] }));
+    expect(settled([3, 2], UP, 0, DESKTOP, lamp(3)).arm).toBe(THIRD.arm); // between: you look past it
+    const w = lamp(4.2); // right where the camera would be
+    const r = settled([3, 2], UP, 0, DESKTOP, w);
+    expect(r.arm).toBeLessThan(THIRD.arm);
+    expect(touches(w.lamps[0]!, cameraAt(r, UP, 0), 0.1)).toBe(false);
+  });
+});
+
+describe('aiming past yourself', () => {
+  const me: Point = [3, 3];
+  const r = settled(me, UP);
+
+  it('skips what stands between the camera and you, not what is ahead or beside you', () => {
+    const at = (x: number, z: number, y = 1.5): Vec3 => [x, y, z];
+    expect(inBetween(r, UP, 0, at(3.4, 4.5))).toBe(true); // on the dot's line, behind your back
+    expect(inBetween(r, UP, 0, at(3, 4))).toBe(true); // right behind you
+    expect(inBetween(r, UP, 0, at(3, 4, 0.4))).toBe(true); // at any height
+    expect(inBetween(r, UP, 0, at(3.4, 2.9))).toBe(false); // ahead
+    expect(inBetween(r, UP, 0, at(3.4, 3.2))).toBe(false); // beside you
+    expect(inBetween(r, UP, 0, at(1.8, 4))).toBe(false); // a lamp you see on the left
+    expect(inBetween(r, UP, 0, at(4.6, 4))).toBe(false); // and on the right
+  });
+
+  it('nothing is between with your own eyes', () => {
+    const own = moveRig(world, ground, ownEyes(me), me, UP, 0, { camera: 'first', aspect: DESKTOP, dt: 0, instant: true });
+    expect(inBetween(own, UP, 0, [3, 1.6, 2.9])).toBe(false);
+  });
+
+  it('the dot looks level past your shoulder: straight back from it is the camera', () => {
+    const cam = cameraAt(r, 0.5, -0.3), d = backwards(0.5, -0.3);
+    expect(Math.hypot(...d)).toBeCloseTo(1);
+    const past = cam.map((v, i) => v - d[i]! * r.arm);
+    expect(past[1]).toBeCloseTo(WALK.eye);
+    expect(Math.hypot(past[0]! - 3, past[2]! - 3)).toBeCloseTo(r.side);
+  });
+});
+
+describe('the choice on this device', () => {
+  beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('from behind until you choose, and then as you chose', () => {
+    expect(readWalkCamera()).toBe('third');
+    rememberWalkCamera('first');
+    expect(readWalkCamera()).toBe('first');
+    rememberWalkCamera('third');
+    expect(readWalkCamera()).toBe('third');
+    localStorage.setItem('lumen.walkCamera', 'sideways');
+    expect(readWalkCamera()).toBe('third');
+  });
+});
