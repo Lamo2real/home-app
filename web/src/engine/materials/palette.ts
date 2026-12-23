@@ -5,17 +5,17 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
-import { mirrorRoom, shine, skin, tilesStand } from './library';
+import { mirrorRoom, shine, skin, tilesStand, whole } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
+  whole(new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra }));
 
 export const M = {
   /** Every wall. Its colour is on its corners (`WALL_COLOR`): one material, one draw for a wall's two sides. */
-  wall: skin(std('#ffffff', 0.92, { vertexColors: true }), 'wall_paint', { relief: 0.55 }),
+  wall: skin(std('#ffffff', 0.92), 'wall_paint', { relief: 0.55 }),
   ceiling: skin(std('#f1ece5', 0.95), 'wall_paint', { relief: 0.4 }),
   /** Painted woodwork: skirting, door and window frames, doors, radiators, switches. Coloured on its corners. */
-  trim: std('#ffffff', 0.42, { vertexColors: true }),
+  trim: std('#ffffff', 0.42),
   wallCap: std('#3a322c', 0.9),
   slab: std('#2a2420', 0.95),
   // Floors.
@@ -34,7 +34,7 @@ export const M = {
   fabric: skin(std('#8e8578', 1), 'fabric_linen', { tint: '#8e8578' }),
   fabricLight: skin(std('#e6dfd3', 1), 'fabric_linen', { tint: '#e6dfd3' }),
   linen: skin(std('#f1ece3', 1), 'fabric_linen', { tint: '#f1ece3' }),
-  curtain: skin(std('#eee9df', 1, { side: THREE.DoubleSide }), 'fabric_linen', { tint: '#eee9df', relief: 0.7 }),
+  curtain: skin(std('#eee9df', 1), 'fabric_linen', { tint: '#eee9df', relief: 0.7 }),
   fabricWarm: skin(std('#b27e5c', 1), 'fabric_weave', { tint: '#b27e5c' }),
   rug: skin(std('#7d6b5a', 1), 'rug_wool', { tint: '#8a7867' }),
   // Metal.
@@ -54,7 +54,7 @@ export const M = {
   leafDark: std('#3c5530', 0.85),
   pot: std('#a46e4f', 0.9),
   /** Small coloured things drawn together: book spines, picture frames, bottles. Coloured on their corners. */
-  small: std('#ffffff', 0.78, { vertexColors: true }),
+  small: std('#ffffff', 0.78),
   // Window glass marks the stencil with its window's number where it is seen: that window's view draws only there
   // (window-views.ts). Each pane sets the number just before it is drawn (buildWalls).
   glass: new THREE.MeshStandardMaterial({

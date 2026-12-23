@@ -260,7 +260,7 @@ const FURNITURE: Record<string, Make> = {
     // Oak doors in an oak case, on a dark foot set back.
     k.box(M.woodLight, w, h - 0.06, d - 0.022, 0, 0.06, -0.011, 0.002);
     k.box(M.trim, w - 0.04, 0.06, d - 0.06, 0, 0, -0.01, 0, TRIM.black);
-    fronts(k, -w / 2 + 0.004, w / 2 - 0.004, 0.064, h - 0.022, d / 2 - 0.022, FRONT, { wide: 0.5, mat: M.woodLight });
+    fronts(k, -w / 2 + 0.004, w / 2 - 0.004, 0.064, h - 0.022, d / 2 - 0.022, '#ffffff', { wide: 0.5, mat: M.woodLight });
     k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
   desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),

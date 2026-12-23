@@ -50,11 +50,39 @@ export function roundBox(w: number, h: number, d: number, r = 0.004, steps = 1):
   return g;
 }
 
+/**
+ * Every corner has a colour and a place on the picture, needed or not: one kind of corner for the whole home, so the
+ * graphics card has one thing to get ready for it (docs/MATERIALS.md "One shader").
+ */
+export function complete(geo: THREE.BufferGeometry, mat: THREE.Material, colour = '#ffffff'): THREE.BufferGeometry {
+  if (!(mat as THREE.MeshStandardMaterial).vertexColors) return geo;
+  if (!geo.getAttribute('color')) paint(geo, colour);
+  if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2));
+  return geo;
+}
+
+/** The same shape seen from behind too, as corners of its own: cloth and leaves then need no shader of their own. */
+export function bothSides(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), n = geo.getAttribute('position').count;
+  for (const [name, a] of Object.entries(geo.attributes) as [string, THREE.BufferAttribute][]) {
+    const was = a.array as Float32Array, all = new Float32Array(was.length * 2);
+    all.set(was);
+    all.set(name === 'normal' ? was.map((v) => -v) : was, was.length);
+    g.setAttribute(name, new THREE.BufferAttribute(all, a.itemSize));
+  }
+  const front = geo.index ? [...geo.index.array] : Array.from({ length: n }, (_, i) => i), all = [...front];
+  for (let i = 0; i < front.length; i += 3) all.push(front[i]! + n, front[i + 2]! + n, front[i + 1]! + n);
+  g.setIndex(all);
+  g.userData = { ...geo.userData };
+  geo.dispose();
+  return g;
+}
+
 /** One mesh of a shape, its picture laid on in metres (`at`: where the shape stands, so neighbours carry on). */
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast = true, at?: readonly [number, number, number]): THREE.Mesh {
   const metres = metresOf(mat);
   if (metres) metreUv(geo, metres, at);
-  if ((mat as THREE.MeshStandardMaterial).vertexColors && !geo.getAttribute('color')) paint(geo, '#ffffff');
+  complete(geo, mat);
   use(mat);
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = cast;
@@ -120,7 +148,7 @@ export class Kit {
     this.n++;
     if (metres) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
     else if (geo.userData.uv !== 'own') geo.deleteAttribute('uv');
-    if ((mat as THREE.MeshStandardMaterial).vertexColors && !geo.getAttribute('color')) paint(geo, colour ?? '#ffffff');
+    complete(geo, mat, colour);
     let list = this.parts.get(mat);
     if (!list) this.parts.set(mat, (list = []));
     list.push(geo);

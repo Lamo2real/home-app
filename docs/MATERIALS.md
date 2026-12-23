@@ -60,7 +60,8 @@ The pictures are not flipped on their way in. The reliefs' up and down is turned
    a quiet moment (`requestIdleCallback`), never in the middle of a move.
 3. The home is drawn again at most every 350 ms while files come in, and then rests: 0 frames.
 4. A furniture model shows only when its shape and all its pictures are here. Its piece is then built again
-   (`LayoutView.sync` with the same layout). While you drag a piece this waits for the drop.
+   (`LayoutView.sync` with the same layout). That waits for the drop while you drag a piece, and for the end of a flight of
+   the tour or of Home's opening.
 
 `house.drawing` stays true until everything is in, so tests can wait for it. A file that fails is not asked for again
 until the next start. When the engine goes, or the graphics card loses its memory, everything goes back to plain and
@@ -80,6 +81,17 @@ taking turns with the build before this):
 | Picture memory, phone size | 16 MB | 81 MB |
 
 The service worker keeps these files when they are first used. They are never in its list of files to fetch at install.
+
+## One shader
+
+A browser builds a shader for every different kind of material, and on a machine that has never seen the home each takes a
+tenth of a second or so. So everything solid is of one kind: a material fills the same slots whether it has pictures for
+them or not (`whole`: one dot that changes nothing), and a shape has a colour and a place on the picture at every corner
+(`complete`). Cloth and leaves have their back as a shape of its own (`bothSides`) in place of a two-sided material.
+
+What is left are shiny things (they show the sky), leaves cut out of their picture, lamp shades, and glass. Home and a walk
+through it need 20 shaders in place of 41, and the opening on a new machine is as quick as it was before there were any
+pictures.
 
 ## Two sizes
 

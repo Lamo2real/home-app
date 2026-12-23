@@ -14,6 +14,7 @@ import { drawPiece, modelFor } from '../src/engine/furniture/pieces';
 import { LayoutView, localBounds } from '../src/engine/layout-view';
 import { PIECE_FILES } from '../src/engine/materials/files';
 import { M } from '../src/engine/materials/palette';
+import { bothSides } from '../src/engine/materials/shapes';
 import { FURNITURE_CATALOG } from '../src/lib/catalog';
 import { cameraWorld } from '../src/lib/third-person';
 import { unzipped } from './files';
@@ -169,5 +170,32 @@ describe('what only dresses a room', () => {
     const boxed = (kind: string) => buildFurnitureItem(item(kind, FURNITURE_CATALOG.find((c) => c.kind === kind)!.size)).userData.bpBoxed === true;
     expect(['sofa', 'bookshelf', 'plant', 'bed', 'wardrobe', 'fridge'].map(boxed)).toEqual([true, true, true, true, true, true]);
     expect(['dining_table', 'chair', 'coffee_table', 'desk', 'rug', 'tv'].map(boxed)).toEqual([false, false, false, false, false, false]);
+  });
+});
+
+describe('one shader for nearly everything (docs/MATERIALS.md "One shader")', () => {
+  it('whatever is solid fills the same slots, and has a colour and a place on the picture at every corner', () => {
+    everything();
+    const v = new LayoutView(home, 16), shaders = new Map<string, string>();
+    v.root.traverse((o) => {
+      const m = o as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial;
+      if (!m.isMesh || !mat.isMeshStandardMaterial || mat.transparent) return;
+      const slots = ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'vertexColors', 'flatShading'].map((k) => (mat[k as keyof typeof mat] ? 1 : 0)).join('');
+      shaders.set(`${slots} side ${mat.side}${mat.alphaTest ? ' cut out' : ''}`, m.name || String(m.parent?.name));
+      for (const a of ['position', 'normal', 'uv', 'color']) expect(m.geometry.getAttribute(a)?.array, `${a} of ${m.parent?.name}`).toBeInstanceOf(Float32Array);
+    });
+    expect([...shaders.keys()]).toEqual(['11111010 side 0']);
+    v.dispose();
+  });
+
+  it('cloth and leaves have their back as corners of its own, facing the other way', () => {
+    const g = new THREE.PlaneGeometry(1, 1), n = g.getAttribute('position').count, b = bothSides(g.clone());
+    expect(b.getAttribute('position').count).toBe(n * 2);
+    expect(b.index!.count).toBe(g.index!.count * 2);
+    const facing = (at: number) => { const p = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(b.getAttribute('position'), b.index!.getX(at + k))); return p[1]!.sub(p[0]!).cross(p[2]!.sub(p[0]!)).normalize(); };
+    const normal = (at: number) => new THREE.Vector3().fromBufferAttribute(b.getAttribute('normal'), b.index!.getX(at));
+    for (const at of [0, g.index!.count]) expect(facing(at).dot(normal(at))).toBeCloseTo(1);
+    expect(normal(0).z).toBeCloseTo(1);
+    expect(normal(g.index!.count).z).toBeCloseTo(-1);
   });
 });

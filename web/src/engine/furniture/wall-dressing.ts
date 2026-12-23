@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { M, TRIM } from '../materials/palette';
-import { Kit, dressing, mirrorGlass, roundBox } from '../materials/shapes';
+import { Kit, bothSides, dressing, mirrorGlass, roundBox } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { CASING, type Item, type Side } from './wall-plan';
 
@@ -63,7 +63,7 @@ function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Sid
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  return inMetres(g);
+  return bothSides(inMetres(g));
 }
 
 /** A flat shape on a wall, facing the room. `z`: how far out of the wall's face. */

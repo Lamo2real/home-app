@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fixture, Shade, ShadeStyle } from '../../../../shared/contract';
 import { chandelierRadius, type ResolvedFixture } from '../../lib/catalog';
-import { RELIEF, use } from '../materials/library';
+import { RELIEF, use, whole } from '../materials/library';
 import { M, TRIM } from '../materials/palette';
 import { Kit, mesh, roundBox } from '../materials/shapes';
 import { metreUv } from '../materials/uv';
@@ -127,9 +127,9 @@ function shadeGeometry(s: Shade): THREE.BufferGeometry {
 
 /** The part of a lamp that glows. `offColor`: how it looks when it is off. */
 export const emissive = (offColor?: string, roughness = 0.45) => {
-  const m = new THREE.MeshStandardMaterial({
+  const m = whole(new THREE.MeshStandardMaterial({
     color: offColor ?? '#f3ede3', emissive: new THREE.Color('#000000'), emissiveIntensity: 1, roughness,
-  });
+  }));
   if (offColor) m.userData.off = offColor;
   return m;
 };

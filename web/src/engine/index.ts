@@ -842,8 +842,11 @@ export async function createHouse(
     upload: (t) => renderer.initTexture(t),
     changed: (rebuild) => {
       if (disposed) return;
-      // While a piece is being dragged the drawing stands still: what came in waits for the drop, as an edit does.
-      if (rebuild) {
+      // Nothing is built in the middle of a move: what came in waits for the end of a flight of the tour, and for the
+      // drop while a piece is being dragged, as an edit does.
+      if (rebuild && tourRun && !tourRun.settled) furnitureWaits = true;
+      else if (rebuild) {
+        furnitureWaits = false;
         if (dragging) queuedLayout ??= model.layout;
         else build(model.layout);
         schedulePrewarm();
@@ -851,6 +854,7 @@ export async function createHouse(
       requestRender();
     },
   };
+  let furnitureWaits = false;
   function furnish() {
     if (!disposed) startRooms(rooms);
   }
@@ -2320,6 +2324,7 @@ export async function createHouse(
     const st = shotTime(shot.kind, elapsed, r.instant);
     if (st.phase === 'still') {
       settleShot(r);
+      if (furnitureWaits) rooms.changed(true);
       emitTour(r, 'still', 1);
       return applyLevel(r, dt);
     }
@@ -2708,6 +2713,7 @@ export async function createHouse(
     anchorsDirty = true;
     if ('back' in r) focusRoom(r.back ?? null, 0);
     if (r.edit !== undefined) house.setEditMode(r.edit);
+    if (furnitureWaits) rooms.changed(true);
     r.sky?.();
     requestRender();
   }

@@ -208,6 +208,27 @@ async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
 
 // ---------- surfaces on materials ----------
 
+const neutral = (r: number, g: number, b: number, colour: boolean) => {
+  const t = new THREE.Texture(dot(r, g, b) as HTMLImageElement);
+  t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+};
+const WHITE = neutral(255, 255, 255, true), FLAT = neutral(128, 128, 255, false), EVEN = neutral(255, 255, 255, false);
+
+/**
+ * Gives a material what it has no picture for as one dot that changes nothing. Nearly everything solid in the home then
+ * runs on one shader, and a machine that sees the home for the first time has few to build (docs/MATERIALS.md "One
+ * shader"). What is made of it needs colours on its corners: `mesh` and `Kit` see to that.
+ */
+export function whole<T extends THREE.MeshStandardMaterial>(m: T): T {
+  m.vertexColors = true;
+  m.map ??= WHITE;
+  if (!m.normalMap) { m.normalMap = FLAT; m.normalScale.set(0, 0); }
+  m.aoMap ??= EVEN; m.roughnessMap ??= EVEN; m.metalnessMap ??= EVEN;
+  return m;
+}
+
 /** Which way up the reliefs are: their pictures are not flipped, so up and down are. */
 export const RELIEF = (strength = 1) => new THREE.Vector2(strength, -strength);
 
@@ -259,7 +280,7 @@ export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {
   m.userData.metres = how.metres ?? s.size;
   if (GRAIN[id]) m.userData.grain = GRAIN[id];
   worn.set(m, pics);
-  return m;
+  return whole(m);
 }
 
 /** Something made of this material is drawn: its pictures are wanted. */

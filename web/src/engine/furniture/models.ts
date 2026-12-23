@@ -5,8 +5,9 @@
  */
 import * as THREE from 'three';
 import { PIECE_FILES } from '../materials/files';
-import { RELIEF, assetUrl, follow, picture, queue, shine, want, type Picture } from '../materials/library';
+import { RELIEF, assetUrl, follow, picture, queue, shine, want, whole, type Picture } from '../materials/library';
 import { shareMaterial } from '../materials/palette';
+import { bothSides, complete } from '../materials/shapes';
 import { readPiece, unzip, type PackedPiece } from './pack';
 
 export type PieceId = keyof typeof PIECE_FILES;
@@ -76,9 +77,10 @@ async function fetchPiece(file: string): Promise<PackedPiece | null> {
 function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] } {
   const mats = PIECE_FILES[id].mats as unknown as Record<string, Mat>, pictures: Picture[] = [];
   const parts = piece.parts.map((p) => {
-    const m = materialOf(mats[p.material]!);
+    const mat = mats[p.material]!, m = materialOf(mat);
     pictures.push(...m.pictures);
-    return { geometry: p.geometry, material: m.material };
+    const geometry = complete(p.geometry, m.material);
+    return { geometry: mat.two ? bothSides(geometry) : geometry, material: m.material };
   });
   return { parts, pictures };
 }
@@ -107,11 +109,11 @@ function materialOf(mat: Mat): { material: THREE.MeshStandardMaterial; pictures:
   let m = made.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
-      color: '#ffffff', roughness: mat.rough, metalness: mat.metal, vertexColors: true, map: color?.tex ?? null, normalMap: normal?.tex ?? null,
+      color: '#ffffff', roughness: mat.rough, metalness: mat.metal, map: color?.tex ?? null, normalMap: normal?.tex ?? null, normalScale: RELIEF(),
       roughnessMap: orm?.tex ?? null, metalnessMap: orm && mat.metal > 0 ? orm.tex : null, aoMap: mat.ao ? orm?.tex ?? null : null,
-      side: mat.two ? THREE.DoubleSide : THREE.FrontSide, alphaTest: mat.cut ?? 0,
+      alphaTest: mat.cut ?? 0,
     });
-    m.normalScale.copy(RELIEF());
+    whole(m);
     shine(m, mat.metal === 1 && !orm ? 2 : 1);
     made.set(key, shareMaterial(m));
   }
