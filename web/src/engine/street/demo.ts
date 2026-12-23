@@ -1,0 +1,189 @@
+/**
+ * The sample home's street (docs/STREET.md "The sample street"): a made-up quarter of a made-up town. No real street
+ * was copied; it is laid out here by rules and a fixed row of numbers, so it is the same on every visit. The sample
+ * home's building (providers/demo.ts DEMO_BUILDING) fills its own small block in the middle.
+ */
+import { DEMO_BUILDING, DEMO_SITE } from '../../providers/demo';
+import { buildingHeights, planToEnu } from '../../lib/building';
+import type { AreaKind, CarKind, P2, RoofKind, RoofLook, StreetCar, StreetHouse, StreetLamp, StreetSpec, StreetThing, StreetTree, WallLook, WindowStyle } from '../../lib/street-spec';
+import { chance } from './solid';
+
+const between = (v: number, a: number, b: number) => a + (b - a) * v;
+const pick = <T>(v: number, all: readonly T[]): T => all[Math.min(all.length - 1, Math.floor(v * all.length))]!;
+const soft = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Streets that are all straight look drawn: past the home's own corner everything bends a little. */
+function bend([e, n]: P2): P2 {
+  const k = soft(48, 190, Math.hypot(e, n));
+  return [e + k * (15 * Math.sin(n / 118 + 0.4) + 6 * Math.sin(n / 47)), n + k * (13 * Math.sin(e / 131 + 1.1) + 5 * Math.sin(e / 53 + 2))];
+}
+/** Level by the home, a hill to the north-west, lower to the south-east. */
+function hill(e: number, n: number): number {
+  const k = soft(40, 230, Math.hypot(e, n));
+  return k * (7.5 * Math.sin((n - e) / 260) + 3 * Math.sin(e / 97 + n / 141) - 0.5);
+}
+
+type Way = { along: 'n' | 'e'; at: number; width: number; walk: number; wire: boolean; lanes: boolean; trees: 'lime' | 'cherry' | null };
+/** Streets that run north (`at`: metres east) and east (`at`: metres north). The four round the home come first. */
+const NORTH: Way[] = [
+  { along: 'n', at: -29.5, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'n', at: 19.5, width: 9, walk: 3, wire: true, lanes: false, trees: null },
+  { along: 'n', at: 103, width: 15, walk: 4.5, wire: false, lanes: true, trees: 'lime' }, { along: 'n', at: -118, width: 10, walk: 3, wire: true, lanes: false, trees: 'cherry' },
+  { along: 'n', at: 186, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'n', at: -198, width: 12, walk: 3.5, wire: false, lanes: true, trees: null },
+];
+const EAST: Way[] = [
+  { along: 'e', at: -13, width: 12, walk: 3, wire: true, lanes: false, trees: 'cherry' }, { along: 'e', at: 29.5, width: 9, walk: 3, wire: true, lanes: false, trees: null },
+  { along: 'e', at: -98, width: 10, walk: 3, wire: true, lanes: false, trees: null }, { along: 'e', at: 108, width: 13, walk: 4, wire: false, lanes: true, trees: 'lime' },
+  { along: 'e', at: 184, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'e', at: -182, width: 12, walk: 3.5, wire: false, lanes: true, trees: null },
+];
+const END = 262;
+
+const PLASTER = ['#e4ddd0', '#d8c9ac', '#d8c9ac', '#cfae9b', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#b98d78', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#3f4d44', '#f0ede6'] as const;
+
+function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {
+  const c = (k: number) => chance(id, k, 4099), modern = c(1) < 0.16, look: WallLook = modern ? pick(c(2), ['plaster', 'brick', 'stone'] as const) : c(2) < 0.76 ? 'plaster' : c(2) < 0.94 ? 'brick' : 'stone';
+  const ground = shops ? between(c(3), 3.9, 4.4) : between(c(3), 3.2, 3.7), each = modern ? 2.85 : between(c(4), 3.05, 3.4), eaves = ground + each * (floors - 1) + 0.7;
+  const kind: RoofKind = modern ? 'flat' : pick(c(5), ['pitched', 'pitched', 'mansard', 'mansard', 'hipped', 'flat'] as const), cover: RoofLook = kind === 'flat' ? 'felt' : pick(c(6), ['seam', 'seam', 'clay', 'seam', 'clay', 'seam'] as const);
+  const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'two', 'two', 'cross'] as const);
+  return {
+    outline, holes: [], base: null, eaves,
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7f5b4c', '#745144', '#8a6452'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#87949b', '#6f7679', '#a3b8ab', '#744c43'] as const) : '#6c6f70' },
+    wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
+    windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.5, 3.2), width: modern ? 2.3 : between(c(12), 1.05, 1.35), height: modern ? 1.45 : between(c(13), 1.65, 1.95), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
+    shops,
+  };
+}
+
+/** Houses side by side round a block, with a yard in the middle. The block runs from (w, s) to (e, n). */
+function block(w: number, s: number, e: number, n: number, seed: number, out: StreetHouse[], shop: (x: number, y: number) => boolean): { yard: P2[] | null } {
+  const W = e - w, D = n - s, deep = Math.min(12.5, D * 0.42, W * 0.42), corners = (a: number, b: number, c: number, d: number): P2[] => [bend([a, b]), bend([c, b]), bend([c, d]), bend([a, d])];
+  let id = seed * 64;
+  const row = (from: number, to: number, put: (a: number, b: number) => P2[], mid: (m: number) => P2) => {
+    const at = mid((from + to) / 2), wide = Math.hypot(at[0], at[1]) > 150 ? 1.35 : 1, count = Math.max(1, Math.round((to - from) / (wide * between(chance(seed, id, 5), 15, 23))));
+    let a = from;
+    for (let k = 0; k < count; k++) { const b = k === count - 1 ? to : a + ((to - from) / count) * between(chance(id, 2), 0.88, 1.12); const m = mid((a + b) / 2); out.push(house(put(a, b), id++, shop(m[0], m[1]), pick(chance(id, 6), [4, 5, 5, 5, 6, 6] as const))); a = b; }
+  };
+  row(w, e, (a, b) => corners(a, s, b, s + deep), (m) => [m, s]);
+  row(w, e, (a, b) => corners(a, n - deep, b, n), (m) => [m, n]);
+  if (D - 2 * deep > 14) { row(s + deep, n - deep, (a, b) => corners(w, a, w + deep, b), (m) => [w, m]); row(s + deep, n - deep, (a, b) => corners(e - deep, a, e, b), (m) => [e, m]); }
+  return { yard: W - 2 * deep > 8 && D - 2 * deep > 8 ? corners(w + deep, s + deep, e - deep, n - deep) : null };
+}
+
+export function demoStreet(): StreetSpec {
+  const h = buildingHeights(DEMO_BUILDING), place = (p: P2): P2 => { const [e, n] = planToEnu(p, DEMO_SITE.northDeg, DEMO_BUILDING.origin); return [e, n]; };
+  const home = { outline: DEMO_BUILDING.footprint.map((p) => place(p as P2)), holes: (DEMO_BUILDING.holes ?? []).map((r) => r.map((p) => place(p as P2))), top: h.eaves - h.ground + 0.9, yard: [] };
+  const houses: StreetHouse[] = [], areas: { ring: P2[]; kind: AreaKind }[] = [], trees: StreetTree[] = [], cars: StreetCar[] = [], lamps: StreetLamp[] = [], things: StreetThing[] = [], crossings: StreetSpec['crossings'] = [];
+  const north = NORTH.slice().sort((a, b) => a.at - b.at), east = EAST.slice().sort((a, b) => a.at - b.at), side = (w: Way, s: 1 | -1) => w.at + s * (w.width / 2 + w.walk);
+  const shop = (x: number, y: number) => Math.abs(x - 103) < 14 || (Math.abs(y + 13) < 12 && Math.abs(x) < 105) || Math.abs(y - 108) < 13;
+  const cell = (list: Way[], i: number): [number, number] => [i < 0 ? -END : side(list[i]!, 1), i + 1 >= list.length ? END : side(list[i + 1]!, -1)];
+  let seed = 1;
+  const tree = (at: P2, kind: StreetTree['kind'], k: number) => trees.push({ at: bend(at), kind, height: kind === 'lime' ? between(k, 11.5, 16) : kind === 'cherry' ? between(k, 4.8, 6.6) : kind === 'pine' ? between(k, 9, 15) : between(k, 0.9, 1.7), crown: kind === 'lime' ? between(k, 3.1, 4.6) : kind === 'cherry' ? between(k, 2.3, 3.1) : kind === 'pine' ? between(k, 1.8, 2.6) : between(k, 0.6, 1) });
+  for (let i = -1; i < north.length; i++) for (let j = -1; j < east.length; j++) {
+    const [w, e] = cell(north, i), [s, n] = cell(east, j), mx = (w + e) / 2, my = (s + n) / 2;
+    seed++;
+    if (w < 0 && e > 0 && s < 0 && n > 0) continue; // the home's own block
+    if (mx < -30 && mx > -110 && my < -20 && my > -90) { park(w, s, e, n, areas, trees, things, houses); continue; }
+    if (mx > 110 && mx < 180 && my > 115 && my < 180) { areas.push({ ring: [[w, s], [e, s], [e, n], [w, n]].map((p) => bend(p as P2)), kind: 'grass' }); for (let k = 0; k < 26; k++) tree([between(chance(seed, k, 1), w + 4, e - 4), between(chance(seed, k, 2), s + 4, n - 4)], chance(seed, k, 3) < 0.65 ? 'lime' : 'pine', chance(seed, k, 4)); continue; }
+    const { yard } = block(w, s, e, n, seed, houses, shop);
+    if (yard) {
+      areas.push({ ring: yard, kind: pick(chance(seed, 9), ['gravel', 'setts', 'grass', 'asphalt', 'gravel'] as const) });
+      const c: P2 = [mx, my];
+      for (let k = 0; k < 2 + Math.floor(chance(seed, 10) * 3); k++) { const p: P2 = [c[0] + (chance(seed, k, 11) - 0.5) * (e - w - 40), c[1] + (chance(seed, k, 12) - 0.5) * (n - s - 40)]; if (Math.abs(p[0] - mx) < (e - w) / 2 - 16 && Math.abs(p[1] - my) < (n - s) / 2 - 16) { tree(p, chance(seed, k, 13) < 0.5 ? 'cherry' : 'lime', chance(seed, k, 14)); things.push({ at: bend([p[0] + 3.4, p[1] + 1]), angle: 90 * Math.floor(chance(seed, k, 15) * 4), kind: chance(seed, k, 16) < 0.5 ? 'bench' : 'hedge' }); } }
+      furnish(mx, my, (e - w) / 2 - 13, (n - s) / 2 - 13, seed, areas, trees, things, lamps);
+    }
+  }
+  // ---------- along the streets: cars, lamps, trees, small things
+  const COLORS = ['#e6e7e8', '#e6e7e8', '#8d9297', '#8d9297', '#5b6066', '#17191c', '#17191c', '#1d2a3f', '#2b3a4c', '#b9bdc0', '#6e1f1c', '#3c4a40'] as const, KINDS: readonly CarKind[] = ['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'];
+  const all = [...NORTH, ...EAST];
+  all.forEach((w, wi) => {
+    const cross = w.along === 'n' ? EAST : NORTH, at = (along: number, off: number): P2 => (w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), dir = w.along === 'n' ? 0 : 90, free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
+    // The way things point after the bend.
+    const turned = (v: number, off: number, d: number) => { const p = bend(at(v - 1, off)), q = bend(at(v + 1, off)); return d - dir + ((Math.atan2(q[0] - p[0], q[1] - p[1]) * 180) / Math.PI); };
+    for (const s of [1, -1] as const) {
+      let k = 0;
+      for (let v = -END + 6; v < END - 6; v += 5.75, k++) {
+        const r = (q: number) => chance(wi, s + 2, k, q);
+        if (!free(v, 8.5)) continue;
+        const gap = w.trees && k % (w.trees === 'lime' ? 2 : 3) === 1;
+        if (w.trees && gap && w.trees === 'cherry') { tree(at(v, s * (w.width / 2 - 0.4)), 'cherry', r(1)); continue; }
+        if (gap && w.trees === 'lime') tree(at(v, s * (w.width / 2 + 1.1)), 'lime', r(1));
+        if (w.width < 9.5 && s < 0) continue; // narrow streets: cars on one side
+        if (r(2) < 0.74 && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
+      }
+      k = 0;
+      for (let v = -END + 11; v < END - 6; v += 17, k++) {
+        const r = (q: number) => chance(wi, s + 5, k, q);
+        if (!free(v, w.walk + 9)) continue;
+        const wall = w.width / 2 + w.walk - 0.5, kerb = w.width / 2 + 0.55, a = turned(v, 0, dir + (s > 0 ? -90 : 90));
+        if (r(1) < 0.36) { things.push({ at: bend(at(v, s * wall)), angle: a + 90, kind: 'bike' }); if (r(2) < 0.6) things.push({ at: bend(at(v + 2, s * wall)), angle: a + 90 + (r(3) - 0.5) * 20, kind: 'bike' }); }
+        else if (r(1) < 0.46) things.push({ at: bend(at(v, s * wall)), angle: a, kind: 'box' });
+        if (r(4) < 0.3) things.push({ at: bend(at(v + 4, s * kerb)), angle: a, kind: 'bin' });
+        if (r(5) < 0.5) things.push({ at: bend(at(v - 3, s * kerb)), angle: turned(v, 0, dir), kind: 'sign' });
+      }
+      if (!w.wire) for (let v = -END + 8; v < END - 6; v += 27) if (free(v + (s > 0 ? 0 : 13), 4)) lamps.push({ at: bend(at(v + (s > 0 ? 0 : 13), s * (w.width / 2 - 0.35))), height: 8, kind: 'post', angle: turned(v, 0, dir + (s > 0 ? -90 : 90)) });
+    }
+    if (w.wire) for (let v = -END + 4; v < END; v += 25.5) lamps.push({ at: bend(at(v + 3.5, 0)), height: 8.4, kind: 'wire', angle: turned(v + 3.5, 0, dir + 90) });
+    for (const c of cross) for (const s of [1, -1] as const) {
+      const v = c.at + s * (c.width / 2 + 3.4);
+      if (Math.abs(v) > 190 || chance(wi, Math.round(c.at), s + 2) > 0.62) continue;
+      crossings.push({ at: bend(at(v, 0)), length: w.width - 0.6, width: 3.2, angle: turned(v, 0, dir + 90) });
+      for (const o of [1, -1] as const) if (w.lanes || c.lanes) things.push({ at: bend(at(v + s * 2, o * (w.width / 2 + 0.6))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)), kind: w.lanes && c.lanes ? 'signal' : 'sign' });
+    }
+  });
+  things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
+  // ---------- the town further out
+  const far: StreetSpec['far'] = [];
+  for (let gx = -15; gx <= 15; gx++) for (let gy = -15; gy <= 15; gy++) {
+    const r = (q: number) => chance(gx + 40, gy + 40, q), cx = gx * 78 + between(r(1), -7, 7), cy = gy * 70 + between(r(2), -6, 6);
+    if (Math.max(Math.abs(cx), Math.abs(cy)) < END + 34 || Math.hypot(cx, cy) > 1180 || r(3) < 0.1) continue;
+    const hw = between(r(4), 24, 33), hd = between(r(5), 20, 29), base = hill(cx, cy), w = (gx * 0.05 + gy * 0.03) % 0.3, turn = (p: P2): P2 => bend([cx + p[0] * Math.cos(w) - p[1] * Math.sin(w), cy + p[0] * Math.sin(w) + p[1] * Math.cos(w)]);
+    const bar = (a: number, b: number, c: number, d: number, k: number, tall = 0) => far.push({ ring: [turn([a, b]), turn([c, b]), turn([c, d]), turn([a, d])], base, top: base + (tall || between(r(k), 14, 24)) });
+    if (r(6) < 0.05) { bar(-9, -9, 9, 9, 7, between(r(8), 38, 58)); continue; }
+    bar(-hw, -hd, hw, -hd + 12, 10); bar(-hw, hd - 12, hw, hd, 11);
+    if (Math.hypot(cx, cy) < 820) { bar(-hw, -hd + 12, -hw + 12, hd - 12, 12); bar(hw - 12, -hd + 12, hw, hd - 12, 13); }
+  }
+  const G = 91, cm: number[] = [];
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) cm.push(Math.round(100 * hill(-450 + i * 10, -450 + j * 10)));
+  const lane = (w: Way) => { const line: P2[] = []; for (let v = -END; v <= END; v += 14) line.push(bend(w.along === 'n' ? [w.at, v] : [v, w.at])); return { line, width: w.width, pavement: [w.walk, w.walk] as [number, number], paving: 'asphalt' as const, lanes: w.lanes }; };
+  return { v: 1, credits: [], latitude: DEMO_SITE.lat, ground: [{ x: -450, y: -450, cell: 10, cols: G, rows: G, cm }], streets: all.map(lane), areas, crossings, home, houses, far, trees, lamps, cars, things, photos: [] };
+}
+
+/** What people put in a yard: a bed with bushes along its north side and a hedge before it, tables, bikes under the wall, a low lamp. */
+function furnish(mx: number, my: number, hw: number, hd: number, seed: number, areas: { ring: P2[]; kind: AreaKind }[], trees: StreetTree[], things: StreetThing[], lamps: StreetLamp[]): void {
+  if (hw < 7 || hd < 7) return;
+  const c = (k: number) => chance(seed, k, 613), long = Math.min(hw - 1.5, between(c(1), 6, 11)), from = mx - long * between(c(2), 0.4, 1), put = (x: number, y: number, kind: StreetThing['kind'], angle: number) => things.push({ at: bend([x, y]), angle, kind });
+  areas.push({ ring: [[from, my + hd - 4.4], [from + long, my + hd - 4.4], [from + long, my + hd - 0.6], [from, my + hd - 0.6]].map((p) => bend(p as P2)), kind: 'bed' });
+  for (let x = from + 0.9, k = 0; x < from + long; x += 1.6, k++) trees.push({ at: bend([x, my + hd - 1.3 - 1.2 * c(20 + k)]), kind: 'bush', height: between(c(40 + k), 0.8, 1.9), crown: between(c(60 + k), 0.6, 1.05) });
+  for (let x = from + 1.1; x < from + long; x += 2.2) put(x, my + hd - 4.1, 'hedge', 180);
+  for (let k = 0; k < 1 + Math.floor(c(3) * 2.4); k++) put(from + 1.4 + k * 2.9, my + hd - 6.4, 'table', 180);
+  for (let k = 0; k < 2 + Math.floor(c(4) * 4); k++) put(mx - hw + 1.2, my - hd * 0.3 + k * 0.62, k % 3 === 2 ? 'stand' : 'bike', 270);
+  if (c(5) < 0.6) { put(mx - hw + 2.4, my - hd + 2.2, 'shelter', 0); put(mx - hw + 5.4, my - hd + 2.2, 'shelter', 0); }
+  put(mx + hw - 1, my - hd + 1.2, 'bin', 0);
+  lamps.push({ at: bend([mx + hw * 0.35, my + hd - 5.6]), height: 3.6, kind: 'park', angle: 0 });
+}
+
+/** A small park with winding paths, old trees, benches, and a church with its tower at one end. */
+function park(w: number, s: number, e: number, n: number, areas: { ring: P2[]; kind: AreaKind }[], trees: StreetTree[], things: StreetThing[], houses: StreetHouse[]): void {
+  const at = (x: number, y: number): P2 => bend([between(x, w, e), between(y, s, n)]), strip = (line: P2[], half: number): P2[] => { const l: P2[] = [], r: P2[] = []; line.forEach((p, i) => { const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!, d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d; l.push([p[0] + nx * half, p[1] + ny * half]); r.unshift([p[0] - nx * half, p[1] - ny * half]); }); return [...l, ...r]; };
+  areas.push({ ring: [at(0, 0), at(0.5, 0), at(1, 0), at(1, 0.5), at(1, 1), at(0.5, 1), at(0, 1), at(0, 0.5)], kind: 'grass' });
+  const path = (f: (t: number) => [number, number]) => { const line: P2[] = []; for (let i = 0; i <= 14; i++) line.push(at(...f(i / 14))); areas.push({ ring: strip(line, 1.35), kind: 'gravel' }); return line; };
+  const a = path((t) => [t, 0.95 - 0.62 * t + 0.1 * Math.sin(t * 7)]), b = path((t) => [0.45 + 0.13 * Math.sin(t * 5), t]);
+  areas.push({ ring: Array.from({ length: 16 }, (_, i) => { const v = (i / 16) * Math.PI * 2, c = at(0.53, 0.62); return [c[0] + Math.cos(v) * 5.5, c[1] + Math.sin(v) * 5.5] as P2; }), kind: 'gravel' });
+  [...a, ...b].forEach((p, i) => { if (i % 3 === 1) things.push({ at: [p[0] + 2, p[1] + 1.2], angle: 200 + ((i * 37) % 90), kind: 'bench' }); });
+  // A pond with a crooked rim, a bed of flowers by the round place, and benches that look at the water.
+  const pond = at(0.23, 0.6), shore = (v: number, more = 0): P2 => { const r = 1 + 0.13 * Math.sin(v * 2 + 1) + 0.08 * Math.sin(v * 5); return [pond[0] + Math.cos(v) * (8.4 * r + more), pond[1] + Math.sin(v) * (5.6 * r + more)]; }, around = (n: number, more: number) => Array.from({ length: n }, (_, i) => shore((i / n) * Math.PI * 2, more));
+  areas.push({ ring: around(28, 0.9), kind: 'gravel' }, { ring: around(28, 0), kind: 'water' });
+  areas.push({ ring: [at(0.62, 0.6), at(0.72, 0.6), at(0.72, 0.67), at(0.62, 0.67)], kind: 'bed' });
+  for (const v of [0.3, 1.5, 2.6]) things.push({ at: shore(v, 2), angle: 270 - (v * 180) / Math.PI, kind: 'bench' });
+  for (const v of [3.6, 4.4, 5.1]) trees.push({ at: shore(v, 1.6), kind: 'bush', height: 1.4 + 0.2 * v / 5, crown: 1.1 });
+  const clear = (p: P2) => Math.hypot(p[0] - pond[0], (p[1] - pond[1]) * 1.4) > 13 && [...a, ...b].every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 3.1);
+  for (let k = 0; k < 74; k++) {
+    const x = 0.03 + 0.94 * chance(k, 71), y = 0.03 + 0.94 * chance(k, 72), p = at(x, y);
+    if (!clear(p) || (x < 0.42 && y < 0.36)) continue;
+    const rim = Math.min(x, y, 1 - x, 1 - y) < 0.1, kind = rim ? (chance(k, 73) < 0.75 ? 'lime' : 'bush') : pick(chance(k, 73), ['lime', 'cherry', 'cherry', 'bush', 'lime'] as const), v = chance(k, 74);
+    trees.push({ at: p, kind, height: kind === 'lime' ? between(v, 12, 17) : kind === 'cherry' ? between(v, 5, 6.8) : between(v, 1, 1.9), crown: kind === 'lime' ? between(v, 3.4, 4.9) : kind === 'cherry' ? between(v, 2.4, 3.2) : between(v, 0.7, 1.2) });
+  }
+  const box = (x0: number, y0: number, x1: number, y1: number): P2[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], wall = { look: 'plaster' as const, color: '#e3d6bb' }, windows = { style: 'two' as const, floors: 1, ground: 8, bay: 5.2, width: 1.5, height: 4, frame: '#4b4338' };
+  houses.push({ outline: box(0.14, 0.08, 0.4, 0.26), holes: [], base: null, eaves: 9, roof: { kind: 'pitched', top: 15.5, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows, shops: false });
+  houses.push({ outline: box(0.04, 0.115, 0.138, 0.225), holes: [], base: null, eaves: 25, roof: { kind: 'hipped', top: 39, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows: { ...windows, floors: 0 }, shops: false });
+}

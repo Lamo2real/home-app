@@ -14,6 +14,9 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
+/** The map's free server (docs/STREET.md "From the map"): a spec that stubs no answer gets an empty map. */
+const REAL_MAP = 'https://overpass-api.de/**';
+
 export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void; tipsSeen: void }>({
   /**
    * The mouse lock while walking (docs/WALK.md "Moving") is the browser's own: headless Chromium refuses it on macOS
@@ -36,12 +39,15 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
    * inside the home, as they always have; a spec that sets `lumen.startView` itself (building.spec.ts) keeps it.
    * Home's opening (docs/BUILDING.md "Opening Home") is off too, unless a spec sets `lumen.intro` itself
    * (home-show.spec.ts sets 'on').
+   * So is the 3D street (docs/STREET.md): a browser without a graphics card, as on GitHub's runners, draws none anyway,
+   * and a Mac with one then sees the same. A spec that wants it sets `lumen.street` itself (street.spec.ts sets 'on').
    */
   startInside: [
     async ({ context }, use) => {
       await context.addInitScript(() => {
         if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home');
         if (!localStorage.getItem('lumen.intro')) localStorage.setItem('lumen.intro', 'off');
+        if (!localStorage.getItem('lumen.street')) localStorage.setItem('lumen.street', 'off');
       });
       await use();
     },
@@ -64,6 +70,7 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
         (url) => REAL_HUE.test(url.hostname),
         (route) => route.abort('blockedbyclient'),
       );
+      await context.route(REAL_MAP, (route) => route.fulfill({ json: { elements: [] } }));
       await use();
     },
     { auto: true },

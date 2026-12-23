@@ -15,6 +15,8 @@ import { lampBeside, lampsByDot, type Lamp } from '../lib/walk-aim';
 import { floorUnder, type StepFloor } from '../lib/footsteps';
 import { OPEN, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
+import { buildingHeights } from '../lib/building';
+import type { StreetSpec } from '../lib/street-spec';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
 import { homeBox, labelPoint, roomWalls, tourRooms, WALL_REACH } from '../lib/tour';
@@ -41,6 +43,7 @@ import { WalkOpen } from './walk-open';
 import { WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
+import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
 
 export type { EngineRef } from './layout-view';
@@ -196,6 +199,12 @@ export type House = {
   setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void;
   /** What the home's house really looks like (lib/house-spec.ts); null: worked out from the building's outline. */
   setHouse(spec: HouseSpec | null): void;
+  /** The 3D street round the building and out of the windows (docs/STREET.md); null takes it away. */
+  setStreet(street: StreetSpec | null): void;
+  /** What lies on that street's ground, and which leaves its trees wear. */
+  setWeather(weather: StreetWeather): void;
+  /** Whether this device draws streets at all (`able`), and for tests: it stands, shows, is still being made, its triangles. */
+  readonly street: StreetHost['stats'];
   /** The fly-in from the whole building into the home (into one room when given). */
   goInside(roomId?: string): void;
   /** The fly-out from the home to the whole building. */
@@ -409,6 +418,13 @@ export async function createHouse(
   /** What has opened for that camera. */
   const walkOpen = new WalkOpen();
 
+  /** The street round the building and out of the windows (docs/STREET.md "In the app"). */
+  const street = new StreetHost({
+    quality, renderer, wake: () => requestRender(), changed: () => { if (frames > 0) schedulePrewarm(); requestRender(); },
+    compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
+  });
+  scene.add(street.root);
+
   // ---------- render on demand ----------
 
   let frames = 0;
@@ -488,6 +504,7 @@ export async function createHouse(
     if (fadeTween && stepFade(now)) more = true;
     // The fade moved the walls' top: keep the camera over it (the same frame, so it never dips in for one).
     if (cameraTween?.clear && !tourRun && !walkState) overTheWalls();
+    showStreet();
     // The views out of the windows show once you stand in the room, not while the camera glides there; only the
     // windows of the room you stand in, and of the one the camera behind you is in.
     windowViews.root.visible = !!walkState && !poseTween;
@@ -671,6 +688,7 @@ export async function createHouse(
     glow = Math.min(1, Math.max(0, (s.lampGain - 0.6) / 0.4)) * 0.9;
     building?.setGlow(glow);
     houseReady &&= houseShows();
+    street.setSky(s);
     if (frames > 0) schedulePrewarm();
     requestRender();
   }
@@ -832,7 +850,7 @@ export async function createHouse(
    */
   function fitFar() {
     if (!building || (tourRun && !tourRun.outside)) return;
-    const reach = building.reach * 1.15 + Math.max(0, building.bounds.max.y);
+    const reach = (street.stats.shown ? street.reach : building.reach * 1.15) + Math.max(0, building.bounds.max.y);
     const d = camera.position.distanceTo(controls.target);
     const out = Number.isFinite(controls.maxDistance) ? Math.max(controls.maxDistance, d) : d;
     const far = Math.max(200, out + reach + 10);
@@ -840,6 +858,17 @@ export async function createHouse(
       camera.far = far;
       camera.updateProjectionMatrix();
     }
+  }
+
+  /**
+   * The street shows wherever its building does, and while you walk; never in the tour's blueprint look. It brings its own ground, so
+   * the building's plate, photo and shadows and the home's own disc are not drawn then (docs/STREET.md "In the app").
+   */
+  function showStreet() {
+    street.show(!!building && !tourRun?.fill && (building.root.visible || !!walkState || !!poseTween));
+    const mask = street.stats.shown ? 0 : 1;
+    ground.layers.mask = mask;
+    for (const o of building?.root.children ?? []) if (/^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)) o.layers.mask = mask;
   }
 
   /** Walking, the picture starts nearer to the camera, so it can stand close to a wall; also on the way out, until the glide has left that wall. */
@@ -1049,6 +1078,7 @@ export async function createHouse(
       fitFar();
     }
     was?.dispose();
+    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: buildingHeights(next.building).ground } : null);
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
@@ -3129,6 +3159,7 @@ export async function createHouse(
     setGround(photo) {
       groundPhoto = photo;
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
+      street.setPhotos(photo ? [photo].flat() : []);
       fitFar();
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));
@@ -3139,6 +3170,9 @@ export async function createHouse(
       houseSpec = spec;
       if (syncBuilding(model.layout)) requestRender();
     },
+    setStreet: (spec) => street.set(spec),
+    setWeather: (w) => street.setWeather(w),
+    get street() { return street.stats; },
     goInside: (roomId) => goInside(roomId),
     showBuilding,
     settleOutside(ms = SETTLE_MS) {
@@ -3238,6 +3272,7 @@ export async function createHouse(
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);
       building?.dispose();
+      street.dispose();
       windowViews.dispose();
       if (warmTimer) clearTimeout(warmTimer);
       walkOpen.dispose();

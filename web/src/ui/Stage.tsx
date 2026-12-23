@@ -25,6 +25,7 @@ import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
 import { matchesNow, PHONE_QUERY } from './media';
+import { useStreet } from './useStreet';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
@@ -261,6 +262,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     houseRef.current?.highlight(hlKind && hlId ? { kind: hlKind, id: hlId } : null);
   }, [hlKind, hlId, ready]);
   useEffect(() => { if (windowViews) houseRef.current?.setWindowViews(windowViews); }, [windowViews, ready]);
+  // The 3D street round the building and out of the windows (docs/STREET.md).
+  const streetCredits = useStreet(ready ? houseRef.current : null, { demo: mode === 'demo', layout, sky: liveOn ? sky : null, now });
   // While walking, the views out of the windows are read again once their links may have run out.
   const isWalking = !!walking;
   useEffect(() => {
@@ -423,7 +426,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding]);
   const credit = !layout.building ? ''
     : mode === 'demo' ? 'A made-up building (demo)'
-    : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT].filter(Boolean).join(' · ');
+    : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT, ...streetCredits].filter(Boolean).join(' · ');
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */

@@ -1,0 +1,184 @@
+# The street around the home
+
+The home stands in a real street: houses across the road, parked cars, trees, lamps that come on at dusk, windows that
+light up in the evening, rain and snow on the ground. You see it round the building, from the air, and through your own
+windows while you walk (docs/WALK.md). Code comments cite this file as `docs/STREET.md`.
+
+It is a picture of the place, not a map: nothing on it can be tapped, and nothing in it says who lives there.
+
+## In the app
+
+- **Where it shows:** wherever the building shows (docs/BUILDING.md), in the flight between the building and the home,
+  and while you walk inside. Never in the tour's navy blueprint look (docs/TOUR.md), and not while you only look down
+  into the home.
+- **When it comes:** nothing is loaded, asked for or built before the first time it would show. Then it is made a
+  piece at a time, so the page never stands still, and appears when it is ready. Nothing waits for it.
+- **What it replaces:** the building's own ground (the plate, the photo, the soft shadows) and the home's disc are
+  hidden while a street stands, because the street brings its own ground.
+- **The views out of the windows:** a window with the owner's own photos (docs/WINDOW-VIEWS.md) shows those; every
+  other window shows the street.
+- **When something fails** there is simply no street, and the building stands on its own ground as before. A street
+  that cannot be built is not tried again until there is another one.
+- **While nothing moves, nothing is drawn.** Cars are parked, leaves are still, lamps do not flicker.
+- **Which devices:** one with a graphics card. Drawn by the processor alone a picture takes about a second, so such a
+  browser gets no street, and the map is not asked for one. `localStorage["lumen.street"]` is `on` (draw it anyway) or
+  `off` (never). The browser tests start with `off`, so they see the same with and without a graphics card; the
+  street's own test sets `on`.
+
+The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` and `street` (its state).
+`engine/street/in-home.ts` decides when to build, `ui/useStreet.ts` brings the data and the weather.
+
+## Where it comes from
+
+`lib/street-source.ts` takes the first that fits:
+
+1. **The owner's place pack**, a street measured for this very home. It is used only when its own house lies where the
+   app has the building: most corners must match, or size and place must be alike. It may have been measured from
+   another point than the home's pin; then the whole street is moved.
+2. **The sample home:** its made-up street. It never asks the internet.
+3. **A building found on the map** (Settings, Your building): what OpenStreetMap knows around it.
+4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
+
+## From the map
+
+`lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
+parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
+
+- **What goes out:** the home's place to five decimals, as the building search already sends it. No cookies, no name.
+- **What is kept:** shapes and kinds. Names, addresses and house numbers are never read into the street.
+- **How often:** once. The street is kept on this device (IndexedDB `lumen-street`) for 90 days and is forgotten when
+  somebody else signs in. After a "no" the server is left alone for ten minutes, and an old street is used if there is one.
+- **What the map does not know** is filled in by plain rules, the same on every visit: floors like the houses around,
+  calm wall colours, windows by the kind of house, cars along the kerb away from crossings, lamps every 27 m when the
+  map has none, trees in a park that has none.
+- **Credit:** "Street © OpenStreetMap contributors" in the credit line of the view.
+
+A street from the map is believable, not exact. Heights without a tag, colours and windows are guesses, and the ground
+is flat.
+
+## The format
+
+`lib/street-spec.ts`, version 1. A `StreetSpec` is plain JSON:
+
+| Part | What it says |
+|---|---|
+| `ground` | Up to 4 square grids of heights in centimetres, finest first |
+| `streets` | Middle line, width, pavements left and right, paving, painted lanes |
+| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings. A later area lies over an earlier one |
+| `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
+| `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
+| `far` | Plain blocks for the skyline |
+| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard) |
+| `photos` | Photos of the ground from straight above, with where their edges lie |
+| `credits`, `latitude` | Whom to thank; for the seasons |
+
+- **Units:** metres. A place is `[east, north]` of the home's pin. Angles are compass degrees. Heights are above the
+  ground at the building's foot, so no height above the sea is needed. A house's `eaves` and `roof.top` are above its
+  own foot.
+- **`readStreet` checks everything** before the engine sees it: numbers inside their limits, outlines with an area and
+  all turned the same way, colours only as `#rrggbb`, links only to this site, this device or `https`. One broken tree
+  is left out and counted; it never costs the whole street. A street from a newer Lumen is refused.
+- **Its limits** are `STREET_MAX`. What is over them is cut off, the nearest kept.
+
+## Limits
+
+| | Computer | Phone |
+|---|---|---|
+| Triangles drawn at once, at most | 600,000 | 200,000 |
+| Ground and houses together, at most | 60 % of that | 60 % of that |
+| The town far away, at most | 130,000 | 30,000 |
+| Pictures | `hi`, 1024 px | `lo`, 512 px |
+
+- They hold for **any** street the format allows, from any place. `test/street-engine.test.ts` counts them on a street
+  filled up to every limit, with every model loaded.
+- **When there is too much**, houses lose balconies, sills and roof windows first, then become plain blocks; trees,
+  cars and small things get plainer far away first (`levels.ts`), and are left out before the limit is ever crossed.
+- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is three flat pictures.
+- The street has no real lamps and no shadow pass of its own, and the home's lamps are left out of its materials.
+
+## Light
+
+`light.ts`, `maps.ts`. The street uses the engine's sun and sky, so it always fits the home's own light. Everything
+else comes from flat maps seen from above, worked out in the browser:
+
+- **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree.
+- **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
+- **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
+  real light is added, however many lamps there are.
+- **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
+- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour.
+
+`setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
+exposure, and `air: 0` when it draws its own haze.
+
+## The sky
+
+`sky-dome.ts` is a plain sky from the horizon's colour to the zenith's, for a scene that has none. Hide it
+(`street.dome.visible = false`) where a real sky is drawn.
+
+## The ground
+
+`ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
+covers. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+
+Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
+there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
+the one the building already has (docs/BUILDING.md).
+
+Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
+still waves that mirror the sky) and rock are worked out over the picture that comes nearest; a street without any
+of them keeps no map for it. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
+edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
+
+**A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
+put bushes, hedges, tables, benches, bikes and a low lamp in it.
+
+## The houses
+
+`houses.ts`. A wall is one flat sheet. Its windows are worked out for every pixel: glass set back in the wall, a room
+with its own walls and furniture behind it, curtains, and the sky and the houses across mirrored in the glass. So a
+whole town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys, roof windows and the
+roofs themselves are real shapes. A balcony near a computer's eye has real bars; further off, and on a phone, its bars are
+drawn on a flat pane. A wall right behind a house that is nearly as tall has no windows.
+
+Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
+trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
+behind it are worked out for every pixel too.
+
+## Trees, cars and small things
+
+`crowd.ts`, `shapes.ts`. Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
+lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
+posts, or are low ones for a park.
+
+## Far away
+
+`far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
+first when there is not room for all.
+
+## Weather and seasons
+
+- **On the ground:** rain and thunder make it wet, snow covers it, everything else leaves it dry. Only while the light
+  follows the real sky (Live, docs/LIVE-SUN.md); otherwise it is dry.
+- **On the trees:** bare from November to March, fresh leaves in April, yellow and brown ones in October, green in
+  between. South of the equator half a year later. Near the equator always green.
+
+## The sample street
+
+`demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 580 trees
+and bushes, furnished yards and a park with a pond, the same on every visit. No place in it is real.
+
+## Files
+
+- `web/public/assets/street/1/` and `ground/1/`: pictures (WebP) and models (`.pack`). A computer
+  loads at most 3.6 MB of them, a phone at most 1.8 MB. All CC0, with their makers in `CREDITS.txt`.
+- **`.pack`** is a plain list of corners and triangles in gzip, unpacked by the browser itself (`pack.ts`). No wasm and
+  no workers, so the site's security header stays as it is.
+- They are loaded the first time a street shows, never before, and are not in the service worker's first download.
+  Until one arrives, or if it never does, a plain stand-in of the same colour is used.
+- The folder's number goes up with every change: files under `/assets/` are kept for a year.
+
+## Tests
+
+`street-spec`, `street-engine`, `street-osm`, `street-source`, `street-host` and `engine-street` in `web/test`, and
+`web/e2e/street.spec.ts`. No test asks the real map: `web/e2e/test.ts` answers for it.
