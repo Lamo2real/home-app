@@ -8,11 +8,12 @@ import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut'
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
+import { HomeLight } from '../src/engine/light/home-light';
 import { PACE, Pace, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
-import { cutPlane, joinEngine, lt, skyChanged } from '../src/engine/light/shared';
+import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
 import { paintedSky, SkyView } from '../src/engine/light/sky';
 import { Warmer } from '../src/engine/light/warm';
@@ -149,6 +150,22 @@ describe('the skies (docs/LIVE-SUN.md "The skies")', () => {
   });
 });
 
+describe('the night sky (docs/LIVE-SUN.md "The skies")', () => {
+  it('has no white glow where the moon of the photograph stands, and is as light as before', () => {
+    const view = new SkyView({} as THREE.WebGLRenderer, new THREE.Scene(), true, vi.fn(), () => Promise.reject(new Error('offline')));
+    view.set(MOODS.night, new THREE.Vector3(0, 0.7, 0.7));
+    const at: number[] = [], c = new THREE.Color();
+    // Over the town's own glow, all the way round.
+    for (let a = 0; a < 64; a++) at.push(lum(view.toward(new THREE.Vector3(Math.cos(a / 10) * 0.92, 0.4, Math.sin(a / 10) * 0.92), c).toArray()));
+    expect(Math.max(...at) / Math.min(...at)).toBeLessThan(2.6);
+    let sum = 0;
+    for (let y = 0.5; y < 16; y++) for (let a = 0; a < 64; a++) sum += (lum(view.toward(new THREE.Vector3(Math.cos(a / 10.2), 0, Math.sin(a / 10.2)).multiplyScalar(Math.sqrt(1 - (y / 16) ** 2)).setY(y / 16), c).toArray()) * (y / 16) * 2 * Math.PI) / 1024;
+    expect(sum / MOODS.night.skyE).toBeGreaterThan(0.8);
+    expect(sum / MOODS.night.skyE).toBeLessThan(1.35);
+    view.dispose();
+  });
+});
+
 describe('the cut (docs/LIVE-SUN.md "The fly-in")', () => {
   it('the camera moves at once, never back, and arrives', () => {
     expect(flyEase(0)).toBe(0);
@@ -206,6 +223,44 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(Math.max(...others)).toBeGreaterThan(0);
     expect(round[at]![2]).toBeGreaterThan(8 * Math.max(...others));
     expect(lt.ltLampRoom.value[0]).toBe(home.at(0, 0) + 1);
+  });
+
+  it('between two doorways that lead to different rooms the light changes with no edge', () => {
+    const { data } = home.map, share = (c: number) => data[c * 4 + 3]!;
+    const steps: number[] = [];
+    for (let j = 1; j < CELLS; j++) for (let i = 1; i < CELLS; i++) {
+      const c = j * CELLS + i;
+      for (const o of [c - 1, c - CELLS]) {
+        if (data[c * 4] === data[o * 4] && data[c * 4] !== NOWHERE && share(c) && share(o) && data[c * 4 + 2] !== data[o * 4 + 2]) steps.push(share(c) + share(o));
+      }
+    }
+    // Of 254: only right at two door posts that stand side by side is there a step at all.
+    steps.sort((a, b) => b - a);
+    expect(steps.length).toBeGreaterThan(20);
+    expect(steps[4]).toBeLessThan(60);
+  });
+
+  it('no room is seen darker than the least there is, a lit one stays as it is, and at night what is added is cool', () => {
+    const lift = (HomeLight.prototype as unknown as { lift(least: number, day: number): void }).lift;
+    put('ltRoomFrom', 1, 1, 1, 0.6, 0); put('ltRoomFrom', 1, 1, 1, 0.6, 1);
+    lift.call({ light: { own: [], round: [[0, 0, 0], [2, 2, 2]] }, eye: [1, 1, 1] }, 0.2, 0);
+    const [r, g, b, , r2] = lt.ltRoomAmb.value;
+    expect(lum([r!, g!, b!])).toBeCloseTo(0.2, 1);
+    expect(b).toBeGreaterThan(r!);
+    expect(r2).toBeLessThan(2.02);
+    // The light that is added has no side it comes from.
+    expect(lt.ltRoomFrom.value[3]).toBeCloseTo(0, 5);
+    expect(lt.ltRoomFrom.value[7]).toBeGreaterThan(0.59);
+  });
+
+  it('another sky ends a still view that is half made, so it cannot put the old sun back', () => {
+    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), h: { requestRender } };
+    HomeLight.prototype.resky.call(at as unknown as HomeLight);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(requestRender).toHaveBeenCalled();
+    at.still.running = false;
+    HomeLight.prototype.resky.call(at as unknown as HomeLight);
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });
 

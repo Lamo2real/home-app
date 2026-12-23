@@ -69,7 +69,7 @@ const EYE = 9;
  */
 const LEAST = { night: 0.2, day: 1.4 } as const;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
-/** By day the eye takes a room lit by a blue sky for white, this much of the way; and white walls are seen as white, not grey: so much wider it opens. */
+/** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
 /** Pictures in the still view. */
 const STILL = { high: 128, low: 48 } as const;
@@ -438,7 +438,7 @@ export class HomeLight {
     const sum: Rgb = [0, 0, 0], rooms = this.rooms.list, at = this.here();
     rooms.forEach((r, i) => { const w = r === at ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
     const day = daylight(m), adapted = adaptTo(sum, m.home.adapt + (m.walk.adapt - m.home.adapt) * k);
-    const { r, g, b: blue } = this.sky.wallSky, clean = balance([r, g, blue].map((v) => v / Math.max(1e-6, lum([r, g, blue]))) as Rgb, DAY_WHITE * day * k);
+    const { r, g, b: blue } = this.sky.wallSky, clean = balance([r, g, blue].map((v) => v / Math.max(1e-6, lum([r, g, blue]))) as Rgb, DAY_WHITE * day * k * smoothstep(0, 0.2, 1 - r / Math.max(1e-6, blue)));
     const want = look.map((v, i) => v * adapted[i]! * clean[i]!) as Rgb;
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
     const here = at ? rooms.indexOf(at) : -1, round = here < 0 ? null : this.light.round[here]!;

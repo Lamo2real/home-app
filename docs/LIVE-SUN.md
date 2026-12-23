@@ -101,6 +101,8 @@ sharp picture only once you stand in a room (from above there is no sky to see).
   for twice, and the service worker does not store any of them ahead of time.
 - **The sun in the photograph is turned to where the sun really is**, and taken out of its light: the sun is a light of
   its own, with a shadow. Glass never mirrors it, so nothing glints.
+- **The moon in the night photograph is held back** (`MOON_CUT` in `sky.ts`): it stands low, and seen with a night's long
+  exposure it was a white glow over the roofs. The light this takes is given back to the whole sky.
 - No WebAssembly: the files are read by the browser itself, under the live security header.
 
 ## The moods
@@ -127,6 +129,12 @@ black, and why a red lamp warms a whole room. Seen from above, the open rooms ge
 under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
 
+**No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
+one, as moonlight leaves a room with its lamps off; by day the light that finds its way into a hall or a bathroom with no
+window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
+of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
+different rooms neither counts, so the light has no edge there (`plan-map.ts`).
+
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
@@ -142,6 +150,9 @@ The building's walls work their windows out in the shader, so a whole street cos
 16 cm back and the sun throws the opening's edge onto it, every window has a room behind it with curtains or a blind, and
 some have a lamp on in the evening (which ones is the same every night). The glass mirrors what is opposite: the houses
 across from above, the sky from below.
+
+By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
+`shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 ## The building and the ground
 
