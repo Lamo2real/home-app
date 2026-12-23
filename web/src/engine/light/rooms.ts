@@ -31,6 +31,10 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 /** How high rooms are taken to be, metres. */
 const HIGH = 2.6;
 
+/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
+const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
+export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
+
 /** The spaces with their windows and doorways, from the layout. */
 export function roomShapes(layout: HomeLayout): Rooms {
   const home = planHome(layout), at = home.at;

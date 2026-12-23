@@ -17,7 +17,7 @@ import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
 import type { Mood } from './moods';
 import { smallScreen } from './pace';
-import type { RoomShape } from './rooms';
+import { windowKey, type RoomShape } from './rooms';
 import { lt, put } from './shared';
 import type { SkyView } from './sky';
 import type { Warmer } from './warm';
@@ -56,9 +56,6 @@ type Lamp = {
   size: [number, number, number]; along?: THREE.Vector3;
   aim?: THREE.Vector3; angle?: number; penumbra?: number;
 };
-
-/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
-const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
 
 /** The page's own work in one frame, ms at most. */
 const FRAME_MS = 7;
@@ -424,7 +421,7 @@ export class StillView {
       } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
-    const key = WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * lt.ltHaze.value[3]!;
+    const key = windowKey(lt.ltHaze.value[3]!);
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
         spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.3, penumbra: 1, color: sky.wallSky.clone(),

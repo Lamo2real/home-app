@@ -19,9 +19,9 @@ import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, windowKey, type Rooms, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
-import { joinEngine, lt, MAX_ROOMS, put, sky as state, skyChanged } from './shared';
+import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
@@ -383,7 +383,7 @@ export class HomeLight {
     this.sky.dome.visible = this.surfaces.far.visible = !on;
     ground.visible = on;
     M.wallCap.color.copy(on ? this.cap : CUT_WALL);
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltDay', 'ltStreetTint'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -466,6 +466,13 @@ export class HomeLight {
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, 0);
+    // The windows you see light their rooms: the same light as in the still view, without its shadows.
+    const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, { wallSky } = this.sky;
+    seenNow.forEach((w, i) => {
+      put('ltWindow', w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep, w.w * w.h, i);
+      put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, 0, i);
+    });
+    put('ltDay', wallSky.r * glass, wallSky.g * glass, wallSky.b * glass, seenNow.length);
     this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
     const seen = (m.out.exposure * Math.pow(m.walk.view, k)) / e;
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]!) / this.eye![i]!) as Rgb;

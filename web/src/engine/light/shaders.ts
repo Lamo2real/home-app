@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { CELLS } from './plan-map';
-import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS } from './shared';
+import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
 const PLACE = /* glsl */ `
 #if defined( STANDARD ) && defined( USE_ENVMAP )
@@ -18,6 +18,9 @@ uniform vec4 ltMode;
 uniform vec4 ltHome;
 uniform vec4 ltPlan;
 uniform vec4 ltInside;
+uniform vec4 ltDay;
+uniform vec4 ltWindow[${MAX_WINDOWS}];
+uniform vec4 ltWindowTo[${MAX_WINDOWS}];
 uniform vec4 ltSkyIn;
 uniform vec4 ltShade;
 uniform vec4 ltRoomBox[${MAX_ROOMS}];
@@ -79,6 +82,20 @@ vec3 ltRoomLight() {
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+// The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
+vec3 ltWindows() {
+  float s = 0.0;
+  for (int i = 0; i < ${MAX_WINDOWS}; i++) {
+    if (float(i) >= ltDay.w) break;
+    vec4 w = ltWindow[i], to = ltWindowTo[i];
+    vec3 v = w.xyz - ltW;
+    float d2 = dot(v, v) + 0.2 * w.w;
+    vec3 d = v * inversesqrt(d2);
+    float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
+    s += mine * w.w * max(0.0, dot(ltWn, d)) * smoothstep(0.267, 1.0, -dot(to.xy, d.xz)) / d2;
+  }
+  return ltDay.rgb * s;
+}
 // Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
 // before a window lets the day through, so by day a curtain is brighter than the wall beside it.
 float ltCorner() {
@@ -125,6 +142,7 @@ const SOFT = /* glsl */ `
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
     iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
+    if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltWindows();
     if (ltStreetTint.w > 0.5 && ltFar > 0.5) iblIrradiance += ltStreetLight();`;
 
 /**
