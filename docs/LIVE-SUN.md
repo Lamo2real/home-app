@@ -160,6 +160,8 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 
 - It never holds the page up: at most 7 ms of work a frame, and nothing new is sent before the graphics card is done with
   the last of it. A touch gets the plain view back on the next frame.
+- **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
+  out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
 - The working pictures are given back 10 s after it is done. A very large window (over 9.5 million points) has no still view.
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.
@@ -183,7 +185,7 @@ For the street, the building, the rooms and the figure: `web/src/engine/light/in
 
 | Call | What for |
 |---|---|
-| `registerMaterial(m, { outside, cut })` | Once per material of the building or the street: no home lamps on it, the outside's exposure, and `cut: true` when the fly-in takes it off. Materials inside the home need nothing |
+| `registerMaterial(m, { outside, cut, finished })` | Once per material of the building or the street: no home lamps on it, the outside's exposure, and `cut: true` when the fly-in takes it off. Materials inside the home need nothing. `finished: true` for a picture that is right as it is (`toneMapped: false`: a photo out of the window, the mark round a chosen piece), with `outside: false` |
 | `skyState()` | The way to the sun, its colour and strength, the sky's light, `night` (0 by day to 1), the haze's colour and the outside's exposure. Always the same object; read it, never change it |
 | `onSky(fn)` | Calls `fn` now and at every change of the sky; returns a function that stops it |
 | `requestRender()` | One more frame, because something of yours changed. The still view starts over after it |

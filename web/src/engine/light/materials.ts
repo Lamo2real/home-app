@@ -10,6 +10,8 @@ export type JoinOptions = {
   outside?: boolean;
   /** Part of the building: the fly-in takes it off from the top down. */
   cut?: boolean;
+  /** A finished picture (`toneMapped: false`, such as a photo out of the window): the still view shows it in its own colours too. */
+  finished?: boolean;
 };
 
 /**
@@ -17,14 +19,18 @@ export type JoinOptions = {
  * A `ShaderMaterial` must end with three's `tonemapping_fragment` and `colorspace_fragment` to be seen with the right
  * exposure, and lights itself: from `skyState()`.
  */
-export function registerMaterial<T extends THREE.Material>(m: T, { outside = true, cut = false }: JoinOptions = {}): T {
+export function registerMaterial<T extends THREE.Material>(m: T, { outside = true, cut = false, finished = false }: JoinOptions = {}): T {
+  const own = m as unknown as THREE.ShaderMaterial;
   if (outside && !m.defines?.LT_OUTSIDE) {
     m.defines = { ...m.defines, LT_OUTSIDE: '' };
-    const own = m as unknown as THREE.ShaderMaterial;
     if (own.isShaderMaterial) {
       Object.assign(own.uniforms, { ltOut: lt.ltOut, ltWb: lt.ltWb });
       if (!own.fragmentShader.includes('<fog_pars_fragment>')) own.fragmentShader = `uniform vec4 ltOut;\n${own.fragmentShader}`;
     }
+  }
+  if (finished) {
+    m.defines = { ...m.defines, LT_FINISHED: '' };
+    if (own.isShaderMaterial) own.uniforms.ltBack = lt.ltBack;
   }
   if (cut) {
     m.clippingPlanes = [cutPlane];

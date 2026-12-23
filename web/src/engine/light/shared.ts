@@ -34,6 +34,8 @@ export const lt = {
   ltWb: vec(),
   /** The sky's strength and tint inside the open home, rgb. */
   ltSkyIn: vec(),
+  /** Only while the still view is made: what its curve multiplies light by (rgb), and that it is on (w). For finished pictures. */
+  ltBack: vec(),
   /** The home: its lowest and highest point, 1 when its rooms have their light, and how shut it is (0 seen from above, 1 inside). */
   ltHome: vec(),
   /** The home on the plan: min x, min z, max x, max z. */

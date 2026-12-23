@@ -5,7 +5,7 @@
  * light ever waits for the graphics card. All zeros draws exactly what three.js draws.
  *
  * `LT_OUTSIDE` (a define, `registerMaterial`): a surface of the building or the street. It leaves the home's lamps out,
- * and always has the outside's own exposure.
+ * and always has the outside's own exposure. `LT_FINISHED`: a finished picture, that no curve may change.
  */
 import * as THREE from 'three';
 import { CELLS } from './plan-map';
@@ -214,6 +214,37 @@ vec3 CustomToneMapping( vec3 color ) {
   return clamp( color, 0.0, 1.0 );
 }`;
 
+/**
+ * The way back through that curve, for what is a finished picture already (`LT_FINISHED`: a photo out of the window). While
+ * the view moves it is drawn as it is; the still view puts the curve over everything, and then this gives the light that
+ * comes out of the curve as the picture was: exact to a step or two of 255. A thin colour over something (the mark under a
+ * chosen piece) counts for much more as light than as paint: its opacity squared looks the same.
+ */
+const BACK = /* glsl */ `
+#ifdef LT_FINISHED
+uniform vec4 ltBack;
+vec3 ltBend( vec3 x ) {
+  vec3 x2 = x * x, x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+vec3 ltToLight( vec3 c ) {
+  const mat3 toWide = mat3( 0.627409, 0.069125, 0.016423, 0.329260, 0.919549, 0.088048, 0.043272, 0.011321, 0.895617 );
+  const mat3 outset = mat3( 0.899797, 0.111421, 0.111421, 0.087200, 0.875576, 0.087200, 0.013003, 0.013003, 0.801379 );
+  const mat3 inset = mat3( 2.114514, - 0.370541, - 0.165953, - 1.027466, 1.552986, - 0.254686, - 0.087107, - 0.182332, 1.420629 );
+  c = outset * pow( max( toWide * clamp( c, 0.0, 1.0 ), 0.0 ), vec3( 1.0 / 2.2 ) );
+  float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  c = pow( max( l + ( c - l ) / 1.3, 0.0 ), vec3( 1.0 / 1.35 ) );
+  // The curve's own bend has no way back on paper: found by halving, twelve times.
+  vec3 a = vec3( 0.0 ), b = vec3( 1.0 );
+  for ( int i = 0; i < 12; i ++ ) {
+    vec3 m = 0.5 * ( a + b ), s = step( ltBend( m ), c );
+    a = mix( a, m, s ); b = mix( m, b, s );
+  }
+  return inset * exp2( 0.5 * ( a + b ) * 16.499999 - 12.47393 ) / ltBack.rgb;
+}
+#endif
+`;
+
 /** Puts `to` in for `from`, or says which three.js text it no longer finds (a newer three.js). */
 function swap(chunks: Record<string, string>, name: string, from: string, to: string) {
   const text = chunks[name];
@@ -268,6 +299,8 @@ export function installLight() {
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
   swap(C, 'tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', CURVE);
   C.tonemapping_pars_fragment = `uniform vec4 ltWb;\n${C.tonemapping_pars_fragment}`;
+  C.colorspace_pars_fragment += BACK;
+  C.colorspace_fragment = `#ifdef LT_FINISHED\nif ( ltBack.w > 0.5 ) gl_FragColor = vec4( ltToLight( gl_FragColor.rgb ), gl_FragColor.a * gl_FragColor.a );\n#endif\n${C.colorspace_fragment}`;
   for (const lib of ['physical', 'standard', 'lambert', 'phong', 'toon', 'basic', 'matcap', 'points', 'dashed', 'sprite', 'shadow', 'normal']) {
     const l = (THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, THREE.IUniform> } | undefined>)[lib];
     if (l) Object.assign(l.uniforms, lt, maps);

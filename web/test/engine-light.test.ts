@@ -11,6 +11,7 @@ import {
 import { PACE, Pace, softwareDrawn } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, roomShapes } from '../src/engine/light/rooms';
+import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
 import { paintedSky, SkyView } from '../src/engine/light/sky';
@@ -300,6 +301,40 @@ describe('joining the light (docs/LIVE-SUN.md "Joining the light")', () => {
     const m = registerMaterial(new THREE.ShaderMaterial({ fragmentShader: 'void main() {\n#include <tonemapping_fragment>\n}' }));
     expect(m.uniforms.ltOut).toBe(lt.ltOut);
     expect(m.fragmentShader).toContain('uniform vec4 ltOut;');
+  });
+
+  it('a finished picture says so, and gets the numbers for its way back through the still view’s curve', () => {
+    const photo = registerMaterial(new THREE.ShaderMaterial({ toneMapped: false }), { outside: false, finished: true });
+    const line = registerMaterial(new THREE.LineBasicMaterial({ toneMapped: false }), { outside: false, finished: true });
+    expect(photo.defines).toHaveProperty('LT_FINISHED');
+    expect(photo.uniforms.ltBack).toBe(lt.ltBack);
+    expect(line.defines).toHaveProperty('LT_FINISHED');
+    // While the view moves it is drawn as it is.
+    expect(lt.ltBack.value.every((v) => v === 0)).toBe(true);
+  });
+
+  it('that way back is the curve’s own, the other way round', () => {
+    installLight();
+    const chunks = THREE.ShaderChunk as unknown as Record<string, string>, on = chunks.tonemapping_pars_fragment!, back = chunks.colorspace_pars_fragment!;
+    const matrix = (text: string, name: string) => {
+      const body = new RegExp(`mat3 ${name} = mat3\\(([\\s\\S]*?)\\);`).exec(text)![1]!;
+      return new THREE.Matrix3().fromArray(body.replace(/vec3/g, '').replace(/- /g, '-').match(/-?\d+\.\d+/g)!.map(Number));
+    };
+    const nothing = new THREE.Matrix3().toArray();
+    const undoes = (a: THREE.Matrix3, b: THREE.Matrix3) => a.clone().multiply(b).toArray().forEach((v, i) => expect(v).toBeCloseTo(nothing[i]!, 3));
+    undoes(matrix(back, 'toWide'), matrix(on, 'LINEAR_REC2020_TO_LINEAR_SRGB'));
+    undoes(matrix(back, 'outset'), matrix(on, 'AgXOutsetMatrix'));
+    undoes(matrix(back, 'inset'), matrix(on, 'AgXInsetMatrix').multiply(matrix(on, 'LINEAR_SRGB_TO_LINEAR_REC2020')));
+    // The same bend, the same range of light, and the same two last touches.
+    const bend = (text: string) => /15\.5 \* x4 \* x2[^;]*/.exec(text.replace(/\s+/g, ' '))![0].match(/\d+\.\d+/g);
+    expect(bend(back)).toEqual(bend(on));
+    const range = Number(/AgxMaxEv = ([\d.]+)/.exec(on)![1]) + Number(/AgxMinEv = - ([\d.]+)/.exec(on)![1]);
+    expect(Number(/\* ([\d.]+) - 12\.47393/.exec(back)![1])).toBeCloseTo(range, 4);
+    expect(on).toContain('AgxMinEv = - 12.47393');
+    expect(on).toContain('vec3( 1.35 )');
+    expect(back).toContain('vec3( 1.0 / 1.35 )');
+    expect(on).toContain('ltL + 1.3 * ( color - ltL )');
+    expect(back).toContain('l + ( c - l ) / 1.3');
   });
 
   it('tells of the sky at once and when it changes, until it is stopped', () => {

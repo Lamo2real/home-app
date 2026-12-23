@@ -348,6 +348,10 @@ export class StillView {
       lt.ltMode.value.set(mode); lt.ltShade.value.set(shade); lt.ltLampRoom.value.set(lampRoom); town.twBeam.value.copy(beam);
       renderer.shadowMap.needsUpdate = true;
     });
+    // A finished picture among all this light (a photo out of the window) goes back through the curve that is put over it later.
+    const e = renderer.toneMappingExposure, wb = lt.ltWb.value;
+    put('ltBack', wb[0]! * e, wb[1]! * e, wb[2]! * e, 1);
+    undo.push(() => put('ltBack', 0, 0, 0, 0));
     put('ltLampRoom', 0, 0, 0, 0, 0);
     // Lamps as small areas with shadows, one after another; the plain view's own rest meanwhile.
     this.lid = place === 'open' && this.h.lid()?.visible ? this.h.lid() : null;
