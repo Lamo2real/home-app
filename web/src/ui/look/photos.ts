@@ -116,7 +116,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const photo = await mine.s.print({ sky, lamps: spec.lamps, lit: spec.lit });
     if (!photo || stopped) return false;
     put(spec, remember(spec.key, photo));
-    void keepPhoto(spec.key, photo);
+    // With stand-ins in it, it is good for now: the next visit takes a better one.
+    if (studio!.finer() === 'here') void keepPhoto(spec.key, photo);
     return true;
   }
 
@@ -135,6 +136,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
           if (stopped) return;
           if (kept) put(spec, remember(spec.key, kept));
         }
+        // A home brings in its surfaces and its furniture after its first picture: a new photograph waits for them.
+        if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();
         const spec = next.find((x) => session?.id === `${layoutKey(store.get().layout)}.${x.roomId}`) ?? next[0];

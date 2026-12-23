@@ -1,16 +1,19 @@
 /** Who makes the photographs (docs/LOOK.md "Photographs"): when it works, when it waits, when it stops for good. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
-import type { PhotoSession } from '../src/engine/photo/studio';
+import type { PhotoSession, Studio } from '../src/engine/photo/studio';
+import { keepPhoto } from '../src/lib/photo-cache';
 import { askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
 import { startPhotos } from '../src/ui/look/photos';
 import { hueStore } from './helpers';
+
+vi.mock('../src/lib/photo-cache', async (real) => { const m = await real<typeof import('../src/lib/photo-cache')>(); return { ...m, keepPhoto: vi.fn(m.keepPhoto) }; });
 
 const CARD = 'scene:reading';
 type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: number };
 
 /** A home whose studio draws nothing but keeps count. `during` runs at each drawing, `print` hands over the picture. */
-function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }) }: { during?: (s: Sitting, nth: number) => void; print?: () => Blob | null } = {}) {
+function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }), finer = () => 'here' }: { during?: (s: Sitting, nth: number) => void; print?: () => Blob | null; finer?: Studio['finer'] } = {}) {
   const sittings: Sitting[] = [];
   const open = (): PhotoSession => {
     const s: Sitting = { lost: false, closed: false, drawings: 0, prints: 0 };
@@ -22,7 +25,7 @@ function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' 
       close() { s.closed = true; },
     };
   };
-  const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open }, frames: 0, walking: false };
+  const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open, finer }, frames: 0, walking: false };
   return { house: house as unknown as House, sittings };
 }
 
@@ -38,6 +41,7 @@ describe('the photograph maker', () => {
   let n = 0;
   beforeEach(() => {
     n = 0;
+    vi.mocked(keepPhoto).mockClear();
     URL.createObjectURL = () => `blob:${++n}`;
     URL.revokeObjectURL = () => {};
   });
@@ -48,6 +52,7 @@ describe('the photograph maker', () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(photoShown(CARD)).toBe('blob:1');
     expect(sittings).toMatchObject([{ drawings: 4, prints: 1 }]);
+    expect(keepPhoto).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sittings).toMatchObject([{ drawings: 4, prints: 1, closed: true }]);
     expect(vi.getTimerCount()).toBe(0);
@@ -68,6 +73,24 @@ describe('the photograph maker', () => {
     await vi.advanceTimersByTimeAsync(8000);
     expect(sittings).toMatchObject([{ prints: 0, closed: true }, { drawings: 4, prints: 1 }]);
     expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('waits until the surfaces and the furniture of the home are in', async () => {
+    let state: ReturnType<Studio['finer']> = 'coming';
+    const { sittings } = await begin({ finer: () => state });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sittings).toEqual([]);
+    state = 'here';
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+    expect(keepPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a photograph with stand-ins in it when some of them never came, and does not keep it for the next visit', async () => {
+    await begin({ finer: () => 'missing' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:1');
+    expect(keepPhoto).not.toHaveBeenCalled();
   });
 
   it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {

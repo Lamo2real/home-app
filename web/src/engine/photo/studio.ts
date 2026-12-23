@@ -24,7 +24,14 @@ export type PhotoSession = {
   readonly over: boolean;
   close(): void;
 };
+/**
+ * What a home brings in only after its first picture: the pictures of its surfaces, the models of its furniture. `begin`
+ * asks for them if nothing has yet (Rooms opened first); 'missing': they have come, but not all of them.
+ */
+export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
 export type Studio = {
+  /** Whether the home is as fine as it gets; asks for what is still missing. */
+  finer(): ReturnType<Finer['state']>;
   open(o: { roomId: string; spot: PhotoSpot; width: number; height: number; world?: PhotoWorld; /** 1: as good as it gets; less: fewer drawings. */ care?: number }): PhotoSession;
   /** Runs a step with the renderer set for photographs, then puts it back. */
   own<T>(go: () => T): T;
@@ -50,7 +57,7 @@ const p3 = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 /** Which sky a direction shows: part above, part edge, or the light the street throws back up. */
 const skyParts = (y: number): [string, number][] => { if (y < 0) return [['skyG', 1]]; const t = (1 - y) ** 3; return [['skyZ', 1 - t], ['skyH', t]]; };
 
-export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeModel, gone: () => boolean): Studio {
+export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeModel, gone: () => boolean, late?: Finer): Studio {
   // Asked for only when a photograph is wanted: a home that never takes one is not touched.
   const context = () => renderer.getContext() as WebGL2RenderingContext;
   const able = () => { if (gone()) return false; const gl = context(); return !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float'); };
@@ -315,6 +322,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
 
   return {
     open, own,
+    finer() { late?.begin(); return late?.state() ?? 'here'; },
     settled: () => new Promise<void>((ok) => {
       const gl = context(), s = gl.isContextLost() ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!s) { ok(); return; }
