@@ -70,9 +70,14 @@ test('the tour shots: plan, rise, a room, the whole home; still between them and
   await page.evaluate(() => window.__lumen!.house!.tour.end());
   await page.waitForFunction(() => !window.__lumen!.house!.drawing);
   expect(await page.evaluate(() => window.__lumen!.house!.tour.running)).toBe(false);
-  const f1 = await page.evaluate(() => window.__lumen!.frames());
+  // Home draws nothing by itself, but for Live's sun: a step every 30 s, one frame each (docs/LIVE-SUN.md). When a
+  // step falls in the half second, look again: the next is 30 s away.
+  const idle = () => page.evaluate(() => ({ frames: window.__lumen!.frames(), sun: window.__lumenStore!.get().now }));
+  let from = await idle();
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f1);
+  let to = await idle();
+  if (to.sun !== from.sun) { from = await idle(); await page.waitForTimeout(500); to = await idle(); }
+  expect(to.frames).toBe(from.frames);
 });
 
 test('Reduce motion: each shot is one frame', async ({ page }) => {
