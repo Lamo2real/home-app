@@ -8,7 +8,7 @@ import type { Building } from '../../../../shared/contract';
 import { BUILDING_LIMITS } from '../../../../shared/contract';
 import {
   BuildingSearchError, buildingFrom, DEFAULT_LEVELS, floorWords, homeMiddle, levelsOf, MOVE_STEP_M, moveHome,
-  outlineSize, readStartView, TURN_STEP_DEG, turnHome, writeStartView, type BuildingCandidate, type StartView,
+  outlineSize, readStartView, TURN_STEP_DEG, turnHome, turnStep, writeStartView, type BuildingCandidate, type StartView,
 } from '../../lib/building';
 import { playSound } from '../../lib/sound';
 import { BuildingMap } from '../BuildingMap';
@@ -129,7 +129,7 @@ export function BuildingScreen() {
   const setLevels = (levels: number) => edit((d) => ({ ...d, building: { ...d.building, levels, floor: Math.min(d.building.floor, levels - 1) } }));
   const setFloor = (floor: number) => edit((d) => ({ ...d, building: { ...d.building, floor } }));
   const move = (east: number, north: number) => edit((d) => ({ ...d, building: moveHome(d.building, d.northDeg, east, north) }));
-  const turnBy = (deg: number) => edit((d) => ({ ...d, ...turnHome(d.building, d.northDeg, deg, middle) }));
+  const turnBy = (deg: number) => edit((d) => ({ ...d, ...turnHome(d.building, d.northDeg, turnStep(d.building, deg), middle) }));
   const dirty = !!draft && (!saved || JSON.stringify(draft.building) !== JSON.stringify(saved) || draft.northDeg !== site.northDeg);
 
   const save = () => {

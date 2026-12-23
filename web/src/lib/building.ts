@@ -311,6 +311,20 @@ export function turnHome(b: Building, northDeg: number, deg: number, about: P2):
 }
 
 /**
+ * How far one press of Turn goes: `step`, or less when the home's walls come level with the building's longest wall on
+ * the way. A compass is easily some degrees off, and by steps alone the home would never stand straight in its house.
+ */
+export function turnStep(b: Building, step: number): number {
+  let long = 0, off = 0;
+  b.footprint.forEach((p, i) => {
+    const q = b.footprint[(i + 1) % b.footprint.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l > long + 0.01) { long = l; off = Math.atan2(q[1] - p[1], q[0] - p[0]) / RAD; }
+  });
+  off -= 90 * Math.round(off / 90);
+  return Math.abs(off) > 0.05 && Math.sign(off) === Math.sign(step) && Math.abs(off) < Math.abs(step) ? off : step;
+}
+
+/**
  * The building after the home's site changed from `from` to `to`: a north turned by d turns the building by d about
  * the home's middle (the building stays put in the world, the home turns in it); a moved pin moves the photo's pin
  * (`origin`) with it, so the photo stays under the outline.

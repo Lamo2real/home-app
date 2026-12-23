@@ -98,7 +98,8 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    "1 floor up", "2 floors up"… (the same in every country, unlike "first floor"). Each is a − / + pair of 48 px
    buttons around the number.
 3. **Put your home in place.** Your home's rooms are drawn on the map in the accent colour. Drag them (mouse or
-   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press), until they
+   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press, less when
+   your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
 4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
