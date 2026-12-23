@@ -13,9 +13,9 @@ the Scenes page in `web/src/ui/Pages.tsx`, validation in `api/src/home_api/model
 
 The **Scenes** tab:
 
-- **New mode** opens the editor. **Save how the lights are now** still names the lights as they are in one step.
+- **New scene** opens the editor. **Save how the lights are now** still names the lights as they are in one step.
 - **Showing now: Cinema** under the title, and the mode's card lit up, when the lamps show a mode.
-- **Your modes**: one card per mode. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
+- **Your scenes** (only once there is one): one card per scene. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
 - **Ideas**: Cinema, Reading, Deep work, Evening work, Late night work, Friends over, Night, Daylight. One tap
   adds it as a mode (with the success sound); it then leaves Ideas and can be changed like any other.
 - **Ready-made**: Lumen's built-in scenes, as before.
@@ -78,4 +78,4 @@ So a whole-home mode costs at most one call per room, and tapping the mode that 
 
 Modes are stored for the household (`HOME#default` / `SCENE#<id>`, DynamoDB), so every signed-in device sees
 the same ones. At most 100; the API refuses a 101st with 409 `too_many_scenes`, and the page says so and hides
-New mode and Ideas.
+New scene and Ideas.

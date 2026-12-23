@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppScene, HomeState, LightTarget } from '../../shared/contract';
 import { SUGGESTIONS } from '../src/lib/modes';
-import { layoutKey, mainRoom, photoSpec, roomView, type PlanInput } from '../src/lib/photo-plan';
+import { layoutKey, mainRoom, photoSpec, roomView, sceneRoom, type PlanInput } from '../src/lib/photo-plan';
 import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
 import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
 import { hueHome, light } from './fake-provider';
@@ -82,6 +82,17 @@ describe('a scene', () => {
     expect(idea.sky.altitude).toBe(-20);
     expect(idea.lamps.size).toBeGreaterThan(0);
   });
+});
+
+it('for the whole home each scene shows in the room it is made for, when the home has one', () => {
+  const l = twoRooms();
+  l.rooms[1]!.archetype = 'office';
+  expect(sceneRoom(l, 'idea:deep-work')).toBe('b');
+  expect(sceneRoom(l, 'scene:work')).toBe('b');
+  expect(sceneRoom(l, 'idea:cinema')).toBe('a');
+  expect(sceneRoom(l, 'scene:my-own')).toBe('a');
+  l.rooms[1]!.archetype = 'storage';
+  expect(sceneRoom(l, 'idea:deep-work')).toBe('a');
 });
 
 it('the living room is the one for scenes; without one, the largest room with a lamp', () => {

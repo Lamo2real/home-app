@@ -3,7 +3,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { pointInPolygon } from '../src/lib/layout-edit';
 import { cast, photoWorld } from '../src/lib/photo-rays';
-import { inPicture, NEAREST, photoSpot, pictureRay, PHOTO_ASPECT, scoreSpot } from '../src/lib/photo-spot';
+import { inPicture, mainPieces, NEAREST, photoSpot, pictureRay, PHOTO_ASPECT, scoreSpot } from '../src/lib/photo-spot';
 import { twoRooms } from './helpers';
 
 /** Where the camera stands (docs/LOOK.md "Photographs"). */
@@ -11,6 +11,19 @@ const home = demo as unknown as HomeLayout;
 
 describe('photoSpot', () => {
   const world = photoWorld(home);
+  it.each([['dining', 'dining_table'], ['bedroom', 'bed'], ['office', 'desk'], ['living_room', 'sofa'], ['kitchen', 'counter'], ['bathroom', 'bathtub']])('%s: the picture is of its %s', (archetype, kind) => {
+    const room = home.rooms.find((r) => r.archetype === archetype)!, s = photoSpot(home, room.id, world)!, main = mainPieces(home, room.id);
+    expect([...main].map((i) => home.furniture[i]!.kind)).toContain(kind);
+    let star = 0, sofa = 0, all = 0;
+    for (let u = -0.95; u <= 0.951; u += 0.1) for (let v = -0.95; v <= 0.951; v += 0.1) {
+      const h = cast(world, s.pos, pictureRay(s, u, v), 14, true);
+      all++;
+      if (h.what === 'thing' && main.has(h.id)) star++;
+      if (h.what === 'thing' && home.furniture[h.id]?.kind === 'sofa') sofa++;
+    }
+    expect(star / all).toBeGreaterThan(0.06);
+    if (kind !== 'sofa') expect(sofa / all).toBeLessThan(0.04);
+  });
   it.each(home.rooms.map((r) => [r.name, r.id]))('%s: in the room or its doorway, at eye height, with nothing right in front', (_, id) => {
     const s = photoSpot(home, id, world)!, ring = home.rooms.find((r) => r.id === id)!.polygon;
     expect(s.pos[1]).toBeCloseTo(1.45);

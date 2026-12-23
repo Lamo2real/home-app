@@ -183,7 +183,7 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
   expect(await mount('Evening')).toContain('room-soft');
   expect(await mount('Evening')).not.toBe(await mount('Work'));
   await inEveryLight(page, 'scenes', tag(info));
-  await page.getByRole('button', { name: 'New mode' }).first().click();
+  await page.getByRole('button', { name: 'New scene' }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await inEveryLight(page, 'mode', tag(info), '[role="dialog"]');
 });
