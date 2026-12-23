@@ -112,13 +112,22 @@ export function onSkyChange(fn: (s: SkyState) => void): () => void {
 }
 export function skyChanged() { for (const fn of [...listeners]) fn(sky); }
 
-/** What a running engine offers the other parts (light/index.ts `requestRender`): the newest one is asked. */
-const engines: { requestRender: () => void }[] = [];
-export function joinEngine(e: { requestRender: () => void }): () => void {
+/** Where street lamps' heads are, metres, plan axes. Null: none said, eight stand round the block. */
+export type StreetLamps = readonly (readonly [number, number, number])[] | null;
+/** What a running engine offers the other parts (light/index.ts): the newest one is asked for a frame, all of them get the lamps. */
+export type LightEngine = { requestRender(): void; streetLamps(at: StreetLamps): void };
+const engines: LightEngine[] = [];
+let lamps: StreetLamps = null;
+export function joinEngine(e: LightEngine): () => void {
   engines.push(e);
+  e.streetLamps(lamps);
   return () => { const i = engines.indexOf(e); if (i >= 0) engines.splice(i, 1); };
 }
 export function askForRender() { engines[engines.length - 1]?.requestRender(); }
+export function placeStreetLamps(at: StreetLamps) {
+  lamps = at;
+  for (const e of engines) e.streetLamps(at);
+}
 
 /** What the fly-in cuts away: everything of the building above this height (light/cut.ts). */
 export const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);

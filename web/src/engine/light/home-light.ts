@@ -153,7 +153,10 @@ export class HomeLight {
       windows: () => this.seenWindows(), lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, warmer: this.warmer,
     }, this.stillCount(), () => this.pace.worst()) : null;
-    this.leave = joinEngine({ requestRender: () => h.requestRender() });
+    // (Lamps said before there was an engine come at once, before it can draw.)
+    let begun = false;
+    this.leave = joinEngine({ requestRender: () => h.requestRender(), streetLamps: (at) => { this.surfaces.setLamps(at); if (begun) h.requestRender(); } });
+    begun = true;
     this.rooms = roomShapes(layout);
     this.old(false);
   }

@@ -13,7 +13,7 @@ import { cutHeight } from './cut';
 import { clamp01, smoothstep } from './ease';
 import { registerMaterial } from './materials';
 import { CELLS } from './plan-map';
-import { cutPlane, MAX_STREET_LAMPS, put } from './shared';
+import { cutPlane, MAX_STREET_LAMPS, put, type StreetLamps } from './shared';
 import { windowWall } from './windows';
 
 const NOISE = /* glsl */ `
@@ -170,7 +170,7 @@ export class Surfaces {
   private ring: THREE.Mesh | null = null;
   private eaves = 0;
   private homeTop = 0;
-  private lamps: readonly (readonly [number, number, number])[] | null = null;
+  private lamps: StreetLamps = null;
 
   /** `changed`: the ground's own colour is known now (it lights what stands on it). */
   constructor(scene: THREE.Scene, private readonly changed: () => void = () => {}) {
@@ -307,7 +307,7 @@ export class Surfaces {
   }
 
   /** Street lamps: where their heads are, metres, plan axes. None given: eight round the block, as most streets have. */
-  setLamps(at: readonly (readonly [number, number, number])[] | null) {
+  setLamps(at: StreetLamps) {
     this.lamps = at;
     this.placeLamps();
   }

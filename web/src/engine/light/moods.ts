@@ -192,8 +192,8 @@ export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   // Under a grey sky there are no shadows to speak of, and the light is even and white.
   const grey = smoothstep(0.35, 0.85, veil) * own;
   const k = clamp01(el / 30);
-  // The sun comes up from nothing: under the horizon it (and the moon, whose place Live does not know) throws no light.
-  clear.sunE *= s.castShadow ? smoothstep(0, 1.5, el) : 0;
+  // The sun comes up from nothing over 4 degrees, so that no step of it shows: under the horizon it (and the moon, whose place Live does not know) throws no light.
+  clear.sunE *= s.castShadow ? smoothstep(0, 4, el) : 0;
   const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 });
   cloudy.lit = lerp(0.3, 0.1, k);
   return mixMood({ ...clear, sun, sunE: clear.sunE * (1 - 0.5 * veil * own) }, { ...cloudy, sun }, grey);
