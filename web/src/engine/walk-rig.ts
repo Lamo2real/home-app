@@ -14,7 +14,7 @@ import {
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
-import { clampPitch, pushOut, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
+import { clampPitch, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
 import { makeAvatar, type Avatar } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
@@ -30,6 +30,8 @@ const FADE_S = 0.14;
 const HEAD = { some: 0.3, all: 0.2 } as const;
 /** What you aim at stays under the dot only when it is at least this far from you, m: nearer, the view would swing round for it. */
 const HOLD_FROM = 1.2;
+/** Moved further than this by a change of the plan, m, the camera is with you at once. */
+const CUT_FROM = 0.3;
 /** You look a little down when you walk in with your own eyes, radians. */
 const OWN_PITCH = -0.06;
 /** The patch of shade under the feet: m across and along, m over the floor (over a rug and the lamps' pools of light), and how dark. */
@@ -71,7 +73,7 @@ export class WalkRig {
   private avatar: Avatar | null = null;
   private readonly shade = makeShade();
   private ready = false;
-  /** With Reduce Motion the next frame cuts: walking in, changing eyes and leaving glide nowhere. */
+  /** The next frame cuts: with Reduce Motion walking in, changing eyes and leaving glide nowhere. */
   private cut = false;
   /** How much of the figure is drawn, 0..1, and what its materials have now. */
   private shown = 0;
@@ -114,11 +116,12 @@ export class WalkRig {
     this.avatar?.tick(10); // standing, not on its way to it
   }
 
-  /** The plan changed while you walk: you stay put, out of anything new. */
-  setLayout(layout: HomeLayout, world: WalkWorld) {
+  /** The plan changed while you walk, and this is where you stand now. Far from where you stood it is a cut: what is in between may be a wall. */
+  setLayout(layout: HomeLayout, pos: Point) {
     this.layout = layout;
     this.home = cameraWorld(layout);
-    this.fig = { ...this.fig, pos: pushOut(world, this.fig.pos) };
+    this.cut ||= distance(pos, this.fig.pos) > CUT_FROM;
+    this.fig = { ...this.fig, pos };
   }
 
   /** Whose eyes from now on. `aim` is the place under the dot now, if there is one: it stays there. */

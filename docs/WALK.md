@@ -34,6 +34,9 @@ that room. Walking is not offered while arranging (Move), and not on a home with
 - You walk through doors, never through walls, windows or furniture taller than 15 cm (a rug is walked on;
   a TV on the wall, a shelf or a mirror is not in the way). What you see is what is in the way: the chairs a dining table
   is drawn with as well. You may walk into the next room through a door; the top bar then names the room you are in.
+- When the plan changes while you walk (a length you type here, another device) you stay where you stand, out of anything
+  new. A wall that came past you takes you along to the nearest free spot in your room: you never end up outside.
+- Keys held while the camera still glides in count from the moment you stand there, Shift too.
 - Looking up or down stops 80° from level.
 - Mouse look (a computer: a mouse, not a finger or pen) locks the mouse to the view (Pointer Lock). Walking in
   from a mouse click or a key locks it at once (a finger or a pen, even on a laptop with a touch screen, never

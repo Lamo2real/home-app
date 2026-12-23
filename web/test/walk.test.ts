@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
-import { clampPitch, clearance, edgeLook, isFree, keysInput, lockedLook, pushOut, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
+import { clampPitch, clearance, edgeLook, isFree, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, step, walkWorld, WALK, yawTowards } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
 
 /** Two 4 × 4 m rooms side by side; the wall between them has a 0.9 m door in its middle. */
@@ -211,6 +211,49 @@ describe('where you start', () => {
     expect(startSpot(w, 'nope')).toBeNull();
     const tiny = walkWorld({ ...twoRooms(), rooms: [{ id: 't', name: 'T', archetype: 'other', polygon: [[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]] }] });
     expect(startSpot(tiny, 't')).toBeNull();
+  });
+});
+
+describe('when the plan changes under your feet', () => {
+  /** The same home with every point beyond x moved to it: what a shorter length of a wall does. */
+  const shorter = (x: number, l = twoRooms()): HomeLayout => {
+    const f = (p: Point): Point => [Math.min(p[0], x), p[1]];
+    return { ...l, rooms: l.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })), walls: l.walls.map((w) => ({ ...w, a: f(w.a), b: f(w.b) })) };
+  };
+  const was = walkWorld(twoRooms());
+
+  it('you stay where you stand, and step out of a new thing by no more than it takes', () => {
+    expect(standAfter(was, was, [7.4, 3], 'b')).toEqual([7.4, 3]);
+    expect(standAfter(was, walkWorld(shorter(7.8)), [6, 1], 'b')).toEqual([6, 1]);
+    const now = walkWorld(twoRooms({ furniture: [{ id: 'n', kind: 'bookshelf', roomId: 'b', position: [6, 0, 2.2], size: [1, 2, 0.4] }] })), p = standAfter(was, now, [6, 2.05], 'b');
+    expect(isFree(now, p)).toBe(true);
+    expect(Math.hypot(p[0] - 6, p[1] - 2.05)).toBeLessThan(0.3);
+  });
+
+  it('a wall that came past you takes you along: you are never left outside, but in your own room, as near as can be', () => {
+    for (const [x, at] of [[6.4, [7.6, 3]], [6.4, [7.6, 0.4]], [7.2, [7.3, 2]], [5, [7.6, 2]]] as [number, Point][]) {
+      const now = walkWorld(shorter(x)), p = standAfter(was, now, at, 'b');
+      expect(walkRoomAt(now, p), `${at} in a room up to ${x}`).toBe('b');
+      expect(isFree(now, p)).toBe(true);
+      expect(x - p[0]).toBeLessThan(0.1 + WALK.radius + 0.12); // right behind the wall that moved
+      expect(Math.abs(p[1] - at[1])).toBeLessThan(0.11);
+    }
+  });
+
+  it('your room gone, or too full to stand in, you are in the nearest other one; nowhere to stand at all leaves you be', () => {
+    const l = twoRooms(), without = walkWorld({ ...l, rooms: [l.rooms[0]!] });
+    const p = standAfter(was, without, [7, 2], 'b');
+    expect(walkRoomAt(without, p)).toBe('a');
+    expect(isFree(without, p)).toBe(true);
+    const full = walkWorld(twoRooms({ furniture: [{ id: 'n', kind: 'wardrobe', roomId: 'b', position: [6, 0, 2], size: [3.9, 2, 3.9] }] }));
+    expect(walkRoomAt(full, standAfter(was, full, [6, 2], 'b'))).toBe('a');
+    const none = walkWorld({ ...l, rooms: [], walls: [] });
+    expect(standAfter(was, none, [6, 2], 'b')).toEqual([6, 2]);
+  });
+
+  it('in a door, also between rooms drawn along the faces of the wall, you stay in it', () => {
+    const l = twoRooms(), apart = walkWorld({ ...l, rooms: [{ ...l.rooms[0]!, polygon: [[0, 0], [3.9, 0], [3.9, 4], [0, 4]] }, { ...l.rooms[1]!, polygon: [[4.1, 0], [8, 0], [8, 4], [4.1, 4]] }] });
+    for (const w of [was, apart]) for (const x of [3.92, 4, 4.07]) expect(standAfter(w, w, [x, 2], 'a')).toEqual([x, 2]);
   });
 });
 

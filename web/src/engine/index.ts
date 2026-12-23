@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
 import { sameSide, THIRD, type WalkCamera } from '../lib/third-person';
-import { clampPitch, edgeLook, keysInput, lockedLook, walkRoomAt, startSpot, walkWorld, WALK, WALK_KEYS, pushOut, type WalkInput, type WalkWorld } from '../lib/walk';
+import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
 import type { GroundPhoto } from '../lib/aerial';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
@@ -527,9 +527,10 @@ export async function createHouse(
     if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
     if (tourRun && r.changed) retouchTour(r.structure);
     if (walkState && r.changed) {
-      // The plan changed under your feet (another device, undo; a floor lamp moved): stay put, out of anything new.
+      // The plan changed under your feet (another device, undo; a floor lamp moved; the length of a wall you typed here).
+      const was = walkState.world;
       walkState.world = walkWorld(model.layout);
-      walkRig.setLayout(model.layout, walkState.world);
+      walkRig.setLayout(model.layout, standAfter(was, walkState.world, walkRig.pos, walkState.roomId));
       fullWalls();
     }
     if (r.structure || r.fixtures.size) renderer.shadowMap.needsUpdate = true;
@@ -1364,8 +1365,7 @@ export async function createHouse(
     if (e.code === 'KeyV') { if (!e.repeat) setWalkCamera(walkRig.camera === 'third' ? 'first' : 'third'); return; }
     if (!WALK_KEYS.has(e.code)) return;
     e.preventDefault();
-    if (poseTween) return;
-    ws.keys.add(e.code);
+    ws.keys.add(e.code); // held on the way in, it counts from the moment you stand there
     requestRender();
   };
   const onKeyUp = (e: KeyboardEvent) => {

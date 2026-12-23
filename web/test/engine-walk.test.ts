@@ -512,6 +512,49 @@ describe('in and out', () => {
     expect(camera().position.toArray()).toEqual(eye);
   });
 
+  it('a wall that comes past you takes you and the camera along in one cut: you are never left outside your room', async () => {
+    const { h } = await walking([-4.8, 0.1], EAST);
+    const pull = (p: [number, number]): [number, number] => [p[0] < -3.5 ? p[0] + 1.2 : p[0], p[1]];
+    h.setLayout({
+      ...layout,
+      walls: layout.walls.map((w) => ({ ...w, a: pull(w.a), b: pull(w.b) })),
+      rooms: layout.rooms.map((r) => ({ ...r, polygon: r.polygon.map(pull) })),
+    });
+    frame();
+    const { pos, eye } = h.walkFigure!;
+    expect(pos[0]).toBeGreaterThan(-4 + WALK.radius);
+    expect(pos[0]).toBeLessThan(-3.4);
+    expect(h.walkSpot!.roomId).toBe('living');
+    expect(eye[0]).toBeGreaterThan(-3.9); // the first picture already is from inside
+    settle();
+    expect(h.walkFigure!.pos).toEqual(pos);
+  });
+
+  it('keys held while the camera still glides in count from the moment you stand there; let go before, they do not', async () => {
+    const { h } = await house();
+    h.walk('living');
+    await dressed();
+    advance(300);
+    const from = h.walkSpot!.pos;
+    key('KeyW'); key('ShiftLeft');
+    advance(300);
+    expect(h.walkSpot!.pos).toEqual(from); // not before the camera is with you
+    advance(900);
+    expect(h.walkFigure!.anim).toBe('run');
+    expect(h.walkFigure!.speed).toBeGreaterThan(2);
+    key('KeyW', 'keyup'); key('ShiftLeft', 'keyup');
+    settle();
+    h.leaveWalk();
+    settle();
+    h.walk('living');
+    advance(300);
+    key('KeyW');
+    advance(200);
+    key('KeyW', 'keyup');
+    settle();
+    expect(h.walkSpot!.pos).toEqual(from);
+  });
+
   it('gives the figure back to the GPU when the view goes', async () => {
     const { h } = await walking([-3, -0.1], EAST);
     const gone = vi.fn();

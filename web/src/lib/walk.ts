@@ -224,6 +224,25 @@ function nearestFree(world: WalkWorld, poly: Point[], want: Point): Point | null
   return best;
 }
 
+/** In a room, or in a door between two that were drawn along the faces of the wall, not its middle. */
+const inHome = (world: WalkWorld, p: Point): boolean =>
+  world.rooms.some((r) => pointInPolygon(p, r.polygon) || r.polygon.some((a, i) => distance(p, closest(p, a, r.polygon[(i + 1) % r.polygon.length]!)) < 0.2));
+
+/**
+ * Where you stand once the plan has changed under your feet: where you stood, out of anything new. When a wall came past
+ * you (it was made shorter) and left you outside, or in a gap too narrow for you, the nearest free spot in your room; in
+ * the nearest room when yours is gone or full.
+ */
+export function standAfter(was: WalkWorld, now: WalkWorld, p: Point, roomId: string | null): Point {
+  const at = pushOut(now, p);
+  if (isFree(now, at) && (inHome(now, at) || !inHome(was, p))) return at;
+  const spots = now.rooms.flatMap((r) => {
+    const spot = nearestFree(now, r.polygon.filter(finiteP), p);
+    return spot ? [{ spot, off: r.id === roomId ? -1 : distance(spot, p) }] : [];
+  });
+  return spots.sort((a, b) => a.off - b.off)[0]?.spot ?? at;
+}
+
 /** How far you can walk straight ahead before something is in the way (up to `max`), m. */
 export function clearance(world: WalkWorld, pos: Point, yaw: number, max: number): number {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
