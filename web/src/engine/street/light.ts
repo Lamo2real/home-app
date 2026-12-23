@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
-import { areaOf, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
+import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
 
 export type Quality = 'high' | 'low';
 /** The sky as the engine has it (engine/sun.ts `ResolvedSky` fits), and what lies on the ground. */
@@ -76,7 +76,7 @@ export class StreetLight {
   /** Works the maps out, a piece at a time: whoever runs it may let the page draw in between. */
   *bake(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, void> {
     const S = this.sunArea, ground = groundMap(spec, S);
-    this.high.set(heightMap(spec, S, ground, houseBase));
+    this.high.set(drawnIn(drawnIn(heightMap(spec, S, ground, houseBase), S), S));
     this.withCars.set(this.high);
     for (const c of spec.cars) {
       const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
 import { demoStreet } from '../src/engine/street/demo';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
-import { areaOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
+import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
@@ -102,6 +102,18 @@ describe('light without shadow passes', () => {
   it('lets less of the sky in next to a house than out on the street', () => {
     const m = openMap(h, a, ground, new Float32Array(a.cells * a.cells));
     expect(at(m, 0, -6.5)).toBeLessThan(at(m, 0, -30)); expect(at(m, 0, -30)).toBeGreaterThan(0.75);
+  });
+  describe('along a wall that runs slantwise to the map', () => {
+    const w = 0.5, x = [Math.cos(w), Math.sin(w)], y = [-Math.sin(w), Math.cos(w)], p = (l: number, k: number): [number, number] => [x[0]! * l + y[0]! * k, x[1]! * l + y[1]! * k];
+    const s = readStreet({ v: 1, houses: [{ ...box(0, 0, 5, 20), outline: [p(-25, -6), p(25, -6), p(25, 6), p(-25, 6)] }] }).spec, g = groundMap(s, a), high = heightMap(s, a, g, () => 0);
+    const beside = (m: Float32Array, off: number) => Array.from({ length: 120 }, (_, i) => { const q = p(-15 + i * 0.25, -6 - off); return readMap(m, a, q[0], q[1]); });
+    it('low sun along the wall lights the ground right up to it, and the other side is in the shade', () => {
+      const to: [number, number] = [Math.cos(w - 0.15), Math.sin(w - 0.15)], shade = (h: Float32Array) => shadeMap(h, a, to, 0.6, new Float32Array(a.cells * a.cells));
+      expect(Math.max(...beside(shade(high), 0.1))).toBeGreaterThan(3); // the fault
+      const m = shade(drawnIn(drawnIn(high, a), a));
+      expect(Math.max(...beside(m, 0.1))).toBeLessThan(-0.3); // all of it lit: a shadow's edge is 0.3 m soft
+      const q = p(-15, 6.5); expect(readMap(m, a, q[0], q[1])).toBeGreaterThan(5);
+    });
   });
   it('lights the ground under a lamp, and nothing behind a house', () => {
     const l = lampMap(spec, a, h, ground);

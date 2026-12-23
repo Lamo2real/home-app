@@ -4,7 +4,7 @@ import type { Building, HomeLayout, LayoutRoom, Site } from '../../shared/contra
 import {
   BuildingSearchError, buildingFrom, buildingHeights, buildingStatus, cleanBuilding, enuToPlan, findBuildings, floorWords,
   followSite, fromEnu, homeMiddle, joinRings, levelHeightOf, levelsOf, moveHome, osmNumber, outlineSize, overpassQuery,
-  parseOverpass, planToEnu, pointInRing, SLAB_M, toEnu, turn, turnHome, windowBays, type BuildingCandidate, type P2,
+  parseOverpass, planToEnu, pointInRing, SLAB_M, toEnu, turn, turnHome, turnStep, windowBays, type BuildingCandidate, type P2,
 } from '../src/lib/building';
 import { setBuilding, setSite } from '../src/lib/layout-edit';
 import { DEMO_BUILDING, demoBuildings, demoHomeLayout, DEMO_SITE } from '../src/providers/demo';
@@ -21,6 +21,24 @@ const room = (id: string, polygon: P2[]): LayoutRoom => ({ id, name: id, archety
 
 /** A way's shape as Overpass returns it: closed, the first point repeated last. */
 const geometry = (ring: P2[]) => [...ring, ring[0]!].map((p) => fromEnu(p, SITE));
+
+describe('one press of Turn', () => {
+  const straight: Building = { footprint: square(-15, -6, 21, 7), levels: 5, levelHeight: 3, floor: 2, roof: 'flat', origin: [4, -9] };
+  const press = (b: Building, deg: number) => turnHome(b, 0, turnStep(b, deg), [0, 0]).building;
+  it('stops where the home stands straight in its building, and goes on from there by whole steps', () => {
+    const askew = turnHome(straight, 0, -8, [0, 0]).building; // the compass was 8 degrees off
+    expect(turnStep(askew, 5)).toBe(5);
+    const nearer = press(askew, 5);
+    expect(turnStep(nearer, 5)).toBeCloseTo(3, 1);
+    press(nearer, 5).footprint.forEach((p, i) => near(p, straight.footprint[i]! as P2, 0.04));
+    expect(turnStep(press(nearer, 5), 5)).toBe(5);
+    expect(turnStep(nearer, -5), 'the other way is away from straight').toBe(-5);
+  });
+  it('does the same to the left, and for a home that stands across its building', () => {
+    const b = turnHome(straight, 0, 93, [0, 0]).building;
+    expect(turnStep(b, -5)).toBeCloseTo(-3, 1);
+  });
+});
 
 describe('metres, the plan and north', () => {
   it('turns metres east and north into degrees and back', () => {

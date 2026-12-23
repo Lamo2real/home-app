@@ -1,8 +1,9 @@
 /**
  * Which street stands round the home (docs/STREET.md "Where it comes from"), best first: the one in the owner's place
- * pack; in the sample home its made-up one; for a building found on the map, what OpenStreetMap knows round it. That
- * is asked for once and kept on this device, so the map is not asked again on every visit. Nothing waits for a street,
- * and no street is never an error: the building then stands on its own ground.
+ * pack; in the sample home its made-up one; for a building found on the map, what OpenStreetMap knows round it, but
+ * only after the owner said yes (lib/street-yes.ts). That is asked for once and kept on this device, so the map is not
+ * asked again on every visit. Nothing waits for a street, and no street is never an error: the building then stands on
+ * its own ground.
  */
 import type { Building, Site } from '../../../shared/contract';
 import { buildingHeights, planToEnu, type P2 } from './building';
@@ -10,7 +11,7 @@ import { fitStreet, moveStreet, readStreet, type StreetSpec } from './street-spe
 
 /** The street of the owner's place pack as it was sent, and how to open one of the pack's pictures by its name. */
 export type PlaceStreet = { data: unknown; picture: (name: string) => Promise<string | null> };
-export type StreetWish = { demo: boolean; building: Building; site: Pick<Site, 'lat' | 'lon' | 'northDeg'>; place?: PlaceStreet | null };
+export type StreetWish = { demo: boolean; /** The owner said yes to asking the map. Without it nothing goes out. */ mayAsk: boolean; building: Building; site: Pick<Site, 'lat' | 'lon' | 'northDeg'>; place?: PlaceStreet | null };
 type Ways = { fetch?: typeof fetch; signal?: AbortSignal; now?: () => number };
 
 export async function findStreet(w: StreetWish, ways: Ways = {}): Promise<StreetSpec | null> {
@@ -22,7 +23,7 @@ export async function findStreet(w: StreetWish, ways: Ways = {}): Promise<Street
     try { const s = fitted(await withPictures(w.place.data, w.place.picture)); if (s) return s; } catch (e) { console.warn('Lumen: the street in the place file cannot be used', e); }
   }
   if (w.demo) return fitted((await import('../engine/street/demo')).demoStreet());
-  if (!w.building.osmId) return null;
+  if (!w.building.osmId || !w.mayAsk) return null;
   const home = { outline, holes: (w.building.holes ?? []).map((r) => r.map(enu)), top: h.top - h.ground, osmId: w.building.osmId };
   const raw = await fromMap(w.building.osmId, w.site, home, ways);
   return raw ? readStreet(raw).spec : null;
@@ -91,5 +92,8 @@ function device<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequ
 const keptStreet = (key: string) => device<Kept>('readonly', (s) => s.get(key));
 /** One home, one street: the one before goes. */
 const keepStreet = (key: string, v: Kept) => device('readwrite', (s) => { s.clear(); return s.put(v, key); });
+
+/** The owner took the yes back: what the map said goes too. */
+export const forgetStreet = () => device('readwrite', (s) => s.clear());
 
 export function resetStreetForTests(): void { failedAt = -Infinity; }

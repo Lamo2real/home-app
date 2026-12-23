@@ -81,6 +81,17 @@ export function heightMap(spec: StreetSpec, a: Area, ground: Float32Array, house
 }
 
 /**
+ * The lowest of each cell and the eight round it: every house a cell smaller all round. A wall that runs slantwise to the
+ * map is a staircase in it, and in low sun along the wall every step that sticks out throws a dark scallop on the lit ground.
+ */
+export function drawnIn(h: Float32Array, a: Area): Float32Array {
+  const n = a.cells, rows = new Float32Array(n * n), out = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0, k = j * n; i < n; i++, k++) rows[k] = Math.min(h[k]!, i ? h[k - 1]! : Infinity, i < n - 1 ? h[k + 1]! : Infinity);
+  for (let j = 0; j < n; j++) for (let i = 0, k = j * n; i < n; i++, k++) out[k] = Math.min(rows[k]!, j ? rows[k - n]! : Infinity, j < n - 1 ? rows[k + n]! : Infinity);
+  return out;
+}
+
+/**
  * Below which height each cell is in the shade: walks away from the sun, one line of cells at a time, and carries the
  * highest thing so far down with the sun's slope. `to`: the way to the sun on the ground (east, north), `rise`: how
  * much it climbs per metre. One look per cell, however long the shadows are.

@@ -98,13 +98,16 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    "1 floor up", "2 floors up"… (the same in every country, unlike "first floor"). Each is a − / + pair of 48 px
    buttons around the number.
 3. **Put your home in place.** Your home's rooms are drawn on the map in the accent colour. Drag them (mouse or
-   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press), until they
+   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press, less when
+   your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
 4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
    back (Ctrl/Cmd+Z, like any layout edit).
 5. **When Lumen opens, show** *The whole building* (default) or *Just my home*. Kept on this device only
    (`lumen.startView`), like the sky choice.
+6. **Find the street around my home** asks OpenStreetMap for the houses, streets and trees around it, once, after a
+   press (docs/STREET.md "From the map"). **Forget the street** takes that back.
 
 Errors, in plain words, with Step down: "Lumen couldn't reach the building map. Check the internet and try again."
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
@@ -115,7 +118,7 @@ sits on your building." (none within 60 m).
 | What | From | When | Kept |
 |---|---|---|---|
 | Building outlines, floors, height, roof shape | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
-| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | By itself, once the 3D view is there: once for a saved building whose place pack brings no street | On this device for 90 days, without names or addresses |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after **Find the street around my home** is pressed (shown when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
 | How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
@@ -153,7 +156,7 @@ Keeping things in step:
   middle of your home by the same angle: the building stays put in the real world and your home turns inside it.
 - Moving the home's pin moves `origin` with it, so the photo still lies under the outline.
 - Once saved, the building needs no further Overpass call: the outline is in the layout. The street round it is asked for
-  once more by itself (docs/STREET.md "Where it comes from"). Picking another building
+  only when its own button is pressed (docs/STREET.md "From the map"). Picking another building
   asks Overpass again.
 
 ## How it is drawn
