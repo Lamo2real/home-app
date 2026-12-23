@@ -176,7 +176,7 @@ const WALL_COLOR = /* glsl */ `
       float lit = step(1.0 - stShare, stH2(cell + 5.7)) * (0.5 + 0.7 * s4); if (kind > 0.5) lit = kind > 1.5 ? 0.45 : step(0.25, stH2(vec2(seed * 41.0, floor(col / 3.0)))) * 0.95 + 0.05;
       vec3 warm = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.78, 0.52), s3 * s3); if (kind > 0.5 && kind < 1.5) warm = vec3(1.0, 0.76, 0.5);
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
-      vec3 lamp = warm * lit * stNight * 0.7 * stGlowK, day = (stHaze + stZenith) * 0.75 + stAcross;
+      vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
       vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day);
       // Curtains, a net or a blind just behind the glass.
@@ -314,8 +314,8 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
     key: 'bits', rise: '12.0', off: 0.7, vertexHead: 'attribute vec4 tone; varying vec4 vTone;', vertex: 'vTone = tone;', fragmentHead: 'varying vec4 vTone;',
-    // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, a third of them stay, spread evenly.
-    color: `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : stHash(floor(gl_FragCoord.xy)) > 0.36) discard; }
+    // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, every third column of pixels stays: still upright bars, and no speckle.
+    color: `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
   ` + 'diffuseColor.rgb = vTone.rgb * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = vTone.a > 1.5 ? vTone.a - ${BARS.toFixed(1)} : vTone.a;`,
   }), 'bits');
   return {

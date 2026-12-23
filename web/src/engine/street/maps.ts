@@ -133,11 +133,11 @@ export type LampLight = { /** Light on the flat ground. */ flat: Float32Array; /
 export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array): LampLight {
   const n = a.cells, flat = new Float32Array(n * n), east = new Float32Array(n * n), north = new Float32Array(n * n);
   for (const l of spec.lamps) {
-    const ci = (l.at[0] - a.x0) / a.cell - 0.5, cj = (l.at[1] - a.y0) / a.cell - 0.5, reach = l.kind === 'park' ? 14 : 34, r = Math.ceil(reach / a.cell);
+    const ci = (l.at[0] - a.x0) / a.cell - 0.5, cj = (l.at[1] - a.y0) / a.cell - 0.5, reach = l.kind === 'park' ? 18 : 34, r = Math.ceil(reach / a.cell);
     const i0 = Math.max(0, Math.floor(ci - r)), i1 = Math.min(n - 1, Math.ceil(ci + r)), j0 = Math.max(0, Math.floor(cj - r)), j1 = Math.min(n - 1, Math.ceil(cj + r));
     if (i0 > i1 || j0 > j1) continue;
     const foot = ground[Math.min(n - 1, Math.max(0, Math.round(cj))) * n + Math.min(n - 1, Math.max(0, Math.round(ci)))]!, top = foot + l.height;
-    const power = l.kind === 'park' ? l.height * l.height * 0.8 : 64;
+    const power = l.kind === 'park' ? l.height * l.height : 64;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = (ci - i) * a.cell, dy = (cj - j) * a.cell, d2 = dx * dx + dy * dy;
       if (d2 > reach * reach) continue;
@@ -149,7 +149,7 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
       if (!clear) continue;
       // Soft to nothing at the rim, so no lamp ends in a ring.
-      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up) / Math.pow(d2 + up * up, 1.5);
+      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 0.7)) / Math.pow(d2 + up * up, 1.85); // most of a lamp's light falls straight down: each has a pool of its own
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;

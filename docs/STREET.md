@@ -67,7 +67,7 @@ is flat.
 | `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings. A later area lies over an earlier one |
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
-| `far` | Plain blocks for the skyline |
+| `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
 | `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard) |
 | `photos` | Photos of the ground from straight above, with where their edges lie |
 | `credits`, `latitude` | Whom to thank; for the seasons |
@@ -104,7 +104,8 @@ else comes from flat maps seen from above, worked out in the browser:
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are.
+  real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
+- **Night** is dark over the roofs and lit below: a yard or a lane also gets a little warm light from the windows round it.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour.
 
@@ -126,7 +127,7 @@ there is one: at street height a photo's painted cars and shadows would look wro
 the one the building already has (docs/BUILDING.md).
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
-still waves that mirror the sky) and rock are worked out over the picture that comes nearest; a street without any
+still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
 of them keeps no map for it. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
 edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
@@ -139,7 +140,7 @@ put bushes, hedges, tables, benches, bikes and a low lamp in it.
 with its own walls and furniture behind it, curtains, and the sky and the houses across mirrored in the glass. So a
 whole town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys, roof windows and the
 roofs themselves are real shapes. A balcony near a computer's eye has real bars; further off, and on a phone, its bars are
-drawn on a flat pane. A wall right behind a house that is nearly as tall has no windows.
+drawn on a flat pane; where they are finer than a pixel, every third column of pixels is a bar. A wall right behind a house that is nearly as tall has no windows.
 
 Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
@@ -166,7 +167,8 @@ first when there is not room for all.
 ## The sample street
 
 `demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 580 trees
-and bushes, furnished yards and a park with a pond, the same on every visit. No place in it is real.
+and bushes, furnished yards and a park with a pond, the same on every visit. The yard inside the home's own block has a
+lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back windows look down on it. No place in it is real.
 
 ## Files
 

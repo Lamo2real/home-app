@@ -21,7 +21,7 @@ type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; colo
 /** Metres of the models as they are made: the lime 14.9 m high with a crown 4.2 m wide each way, the cherry 5.4 and 2.8. */
 const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
 /** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
-const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.16, 0.09], van: [1.1, 0.7, 0.05] };
+const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.16, 0.09], van: [1.04, 0.36, 0.06] };
 
 const FARTHER: Record<Quality, number> = { high: 1, low: 0.62 };
 const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true, looks: [
@@ -154,7 +154,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     // A leaf is lit the same from both sides: it keeps the crown's own way of facing.
     normal: '#ifdef DOUBLE_SIDED\n  if (stThin > 0.5) normal *= faceDirection;\n#endif',
     // A leaf lets some light through, so the shady side of a crown is never black.
-    light: 'if (stThin > 0.5) stOpen = min(1.5, stOpen * 1.9);', rough: 'roughnessFactor = 0.9;',
+    light: 'if (stThin > 0.5) stOpen = min(1.5, stOpen * 1.9 + 0.12);', rough: 'roughnessFactor = 0.9;',
   });
   const card = (name: 'lime' | 'cherry') => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), light, {
     key: 'card', rise: 'card.y * 14.0', off: 0.0, uniforms: { stSheet: sheet, stLeafTint: name === 'cherry' ? cherryTint : leafTint },
@@ -162,10 +162,10 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     vertex: 'vSheet = uv; vCard = card; vTree = body.w; vEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition);',
     fragmentHead: 'varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree; uniform sampler2D stSheet; uniform vec3 stLeafTint;',
     color: /* glsl */ `
-  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
+  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6 + 2.2 * stBare); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
     float square = abs(dot(normalize(vEye), normalize(vStN))); a *= vCard.x > 1.5 ? smoothstep(0.35, 0.8, square) : smoothstep(0.1, 0.45, square);
     if (a < 0.02) discard;
-    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), smoothstep(0.02, 0.2, (t.g - t.r) / (t.g + 0.001))); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
+    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), smoothstep(0.02, 0.2, (t.g - t.r) / (t.g + 0.001))); c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.6, 0.55, 0.5), 0.8 * stBare); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
     diffuseColor = vec4(c, a); }`,
     // Light on a crown comes from all round: no side of the flat picture may turn dark.
     normal: 'normal = normalize((viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz + 0.66 * normalize(vViewPosition));', rough: 'roughnessFactor = 1.0;',

@@ -177,9 +177,11 @@ function houseOf(v: unknown): StreetHouse | null {
   };
 }
 
-function farOf(v: unknown): FarBlock | null {
+function farOf(v: unknown, grids: readonly HeightGrid[]): FarBlock | null {
   if (!isObj(v)) return null;
-  const r = ring(v.ring, 20), base = num(v.base, -H, H), top = num(v.top, -H, H);
+  const r = ring(v.ring, 20), top = num(v.top, -H, H);
+  // A tower or a mast often comes without the ground it stands on: then it stands on the street's own ground.
+  const base = num(v.base, -H, H) ?? (r && v.base === null ? groundAt(grids, r[0]![0], r[0]![1]) : null);
   return r && base !== null && top !== null && top > base + 1 ? { ring: r, base, top } : null;
 }
 
@@ -220,17 +222,18 @@ export function readStreet(raw: unknown): { spec: StreetSpec; lost: number } {
     outline: ring(raw.home.outline, 6), holes: holesOf(raw.home.holes), top: within(raw.home.top, 2, H, 10),
     yard: list(raw.home.yard).slice(0, M.holes).flatMap((y) => { const outline = isObj(y) ? ring(y.outline, 6) : null; return outline ? [{ outline, top: within((y as { top: unknown }).top, 2, H, 10) }] : []; }),
   } : null;
+  const ground = each(raw.ground, M.grids, gridOf, lost);
   const spec: StreetSpec = {
     v: 1,
     credits: list(raw.credits).filter((c): c is string => typeof c === 'string' && c.length > 0 && c.length <= 240).slice(0, M.credits),
     latitude: within(raw.latitude, -90, 90, 50),
-    ground: each(raw.ground, M.grids, gridOf, lost),
+    ground,
     streets: each(nearest(raw.streets, firstOf('line')), M.streets, streetOf, lost),
     areas: each(raw.areas, M.areas, (v) => { const r = isObj(v) ? ring(v.ring, 1) : null; return r ? { ring: r, kind: oneOf((v as { kind: unknown }).kind, AREAS, 'gravel') } : null; }, lost),
     crossings: each(raw.crossings, M.crossings, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, length: within((v as { length: unknown }).length, 2, 40, 8), width: within((v as { width: unknown }).width, 1.5, 8, 3), angle: angle((v as { angle: unknown }).angle) } : null; }, lost),
     home: home?.outline ? { ...home, outline: home.outline } : null,
     houses: each(nearest(raw.houses, firstOf('outline')), M.houses, houseOf, lost),
-    far: each(nearest(raw.far, firstOf('ring')), M.far, farOf, lost),
+    far: each(nearest(raw.far, firstOf('ring')), M.far, (v) => farOf(v, ground), lost),
     trees: each(nearest(raw.trees, at), M.trees, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, height: within((v as { height: unknown }).height, 0.4, 45, 9), crown: within((v as { crown: unknown }).crown, 0.2, 14, 3), kind: oneOf((v as { kind: unknown }).kind, ['lime', 'cherry', 'bush', 'pine'] as const, 'lime') } : null; }, lost),
     lamps: each(nearest(raw.lamps, at), M.lamps, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, height: within((v as { height: unknown }).height, 2, 20, 8), kind: oneOf((v as { kind: unknown }).kind, ['wire', 'post', 'park'] as const, 'post'), angle: angle((v as { angle: unknown }).angle) } : null; }, lost),
     cars: each(nearest(raw.cars, at), M.cars, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, angle: angle((v as { angle: unknown }).angle), kind: oneOf((v as { kind: unknown }).kind, ['estate', 'hatch', 'suv', 'van'] as const, 'estate'), color: colour((v as { color: unknown }).color, '#8c9196') } : null; }, lost),

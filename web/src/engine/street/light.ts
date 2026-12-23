@@ -121,7 +121,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.735, 0.47).multiplyScalar(4.6 * night * own);
+    u.stLamp.value.setRGB(1, 0.76, 0.52).multiplyScalar(6.5 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -204,7 +204,12 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     // The home's lamps never reach the street: left out here, or every pixel outside would add up sixteen of them.
     const lights = THREE.ShaderChunk.lights_fragment_begin
       .replace(/#if \( NUM_(POINT|SPOT|RECT_AREA)_LIGHTS > 0 \)/g, '#if 0 && ( NUM_$1_LIGHTS > 0 )')
-      .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ${THREE.ShaderChunk.lights_fragment_begin.includes('ltMode') ? 'ltMode.y > 0.5 ? stOpen : stLit' : 'stLit'};`);
+      .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+  #ifdef LT_LIT
+    directLight.color *= ltMode.y > 0.5 ? stOpen : stLit; // the still view's one piece of the sky at a time (engine/light)
+  #else
+    directLight.color *= stLit;
+  #endif`);
     const off = (p.off ?? 0.6).toFixed(2);
     let f = shader.fragmentShader
       .replace('#define STANDARD', '#define STANDARD\n#undef USE_SHADOWMAP')
@@ -223,12 +228,17 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   float stFlat = 2.0 * stS.g * stS.g; vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.12 * length(stTo);
   vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.42 * stWall * stSide * mix(1.0, 0.1, smoothstep(3.5, 10.0, vStRise)) + 0.03 * stFlat);
+  // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
+  float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
+  stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.46, 0.34, 0.23) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.12, 0.155, 0.22));
   ${p.light ?? ''}
   ${lights}`)
       // The street's lamps are in the maps already: a scene that adds some to everything outside leaves these out.
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('ltStreetTint.w > 0.5', 'false'))
       .replace('#include <lights_fragment_end>', `
-  irradiance = irradiance * stOpen + stBounce * (1.0 - 0.85 * stOpen) * mix(1.0, 0.8, stSide) + stLamps;
+  // Roofs under a night sky are the darkest thing in a town: what is lit are its streets and windows.
+  float stDusk = 1.0 - 0.5 * stNight * stLift; irradiance *= stDusk; iblIrradiance *= stDusk;
+  irradiance = irradiance * stOpen + stBounce * (1.0 - 0.85 * stOpen) * (1.0 + 1.2 * (1.0 - stOpen) * (1.0 - stOpen)) * mix(1.0, 0.8, stSide) + stLamps;
   iblIrradiance *= stOpen;
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
