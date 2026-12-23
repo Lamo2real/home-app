@@ -127,6 +127,19 @@ const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
 /** Half of a letter that is written in two parts: no text the API can keep. */
 const HALF = /\p{Surrogate}/u;
 
+/**
+ * Whether Lumen can draw the house and the street in it: asked before anything is sent, so a pack that would show nothing
+ * never takes the place of one that works. Throws the reason in plain words.
+ */
+export async function canBuild({ data }: Pick<PlaceParcel, 'data'>): Promise<void> {
+  const [{ cleanHouse }, { readStreet, StreetSpecError }] = await Promise.all([import('./house-spec'), import('./street-spec')]);
+  const { error } = data.house ? cleanHouse(data.house) : { error: null };
+  if (error) throw bad(`Lumen can’t build this house. In the house file, ${error.replace(': ', ' ')}.`);
+  try { if (data.street) readStreet(data.street); } catch (e) {
+    throw bad(e instanceof StreetSpecError && e.code === 'newer_version' ? 'This street was made for a newer Lumen. Update Lumen, then try again.' : 'Lumen can’t build this street. The street file isn’t one it knows.');
+  }
+}
+
 /** Why the API would refuse this JSON (api/src/home_api/importer/place.py `_check_values`), or null. */
 export function whatIsWrong(doc: object): string | null {
   const todo: [object, number][] = [[doc, 1]];

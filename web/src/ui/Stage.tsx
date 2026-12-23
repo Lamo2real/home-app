@@ -9,6 +9,7 @@ import { demoHouse } from '../engine/house/demo-house';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
+import { cleanHouse, type HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
@@ -80,6 +81,15 @@ function pillSize(el: HTMLElement): [number, number] {
  * tags and the scene bar step aside, and the keyboard goes back to the Tour button when it ends. `onEngine` tells
  * Shell when the engine is ready (or can't be), so it can hand it to the tour.
  */
+/** The house to build (docs/BUILDING.md): the owner's from the place pack, the demo's own, or null for a plain one. */
+function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'place'>): HouseSpec | null {
+  if (mode === 'demo') return demoHouse(layout.building);
+  if (!place?.house) return null;
+  const { spec, error } = cleanHouse(place.house);
+  if (error) console.warn('Lumen: the house in the place file cannot be used.', error);
+  return spec;
+}
+
 export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
   const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
@@ -113,6 +123,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const windowViews = useSyncExternalStore(subscribeWindowViews, cachedWindowViews, () => null);
 
   const layout = useApp((s) => s.layout);
+  const place = useApp((s) => s.place);
+  const placeStatus = useApp((s) => s.placeStatus);
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
   const failedLights = useApp((s) => s.failed);
@@ -140,7 +152,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let stopPhotos: (() => void) | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: store.get().mode === 'demo' ? demoHouse(store.get().layout.building) : null })
+    createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) })
       .then((h) => {
         if (cancelled) { h.dispose(); return; }
         house = h;
@@ -210,8 +222,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, []);
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
-  // The demo's house is made up (docs/BUILDING.md "The demo house"), as long as its own building stands.
-  useEffect(() => { houseRef.current?.setHouse(mode === 'demo' ? demoHouse(layout.building) : null); }, [mode, layout.building, ready]);
+  // The real house from the place pack; the demo's is made up (docs/BUILDING.md "The demo house").
+  const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place]);
+  useEffect(() => { houseRef.current?.setHouse(houseSpec); }, [houseSpec, ready]);
   useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
   // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
   const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);
@@ -276,7 +289,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, [hlKind, hlId, ready]);
   useEffect(() => { if (windowViews) houseRef.current?.setWindowViews(windowViews); }, [windowViews, ready]);
   // The 3D street round the building and out of the windows (docs/STREET.md).
-  const streetCredits = useStreet(ready ? houseRef.current : null, { demo: mode === 'demo', layout, sky: liveOn ? sky : null, now });
+  // Held back until this device's copy of the place pack is read: the map is not asked for a street the pack has.
+  const placeStreet = useMemo(() => (place?.street ? { data: place.street, picture: (name: string) => store.placePicture(name) } : null), [place, store]);
+  const streetCredits = useStreet(ready && (place || placeStatus !== 'loading') ? houseRef.current : null, { demo: mode === 'demo', layout, sky: liveOn ? sky : null, now, place: placeStreet });
   // While walking, the views out of the windows are read again once their links may have run out.
   const isWalking = !!walking;
   useEffect(() => {

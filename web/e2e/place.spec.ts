@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { HomeLayout, Place, PlaceData } from '../../shared/contract';
+import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { clearSounds, homeFor, isPhone, recordSounds, SHOTS, signedIn, sounds, storeReady, TILE, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
 
@@ -17,7 +18,7 @@ const BUCKET = 'https://home-app-import-123456789012.s3.eu-north-1.amazonaws.com
 const CSP = [...readFileSync(new URL('../../infra/site.tf', import.meta.url), 'utf8').match(/csp = join\("; ", \[([\s\S]*?)\n {2}\]\)/)![1]!.matchAll(/^\s*"(.*)",/gm)]
   .map((m) => m[1]).join('; ').replaceAll('${var.region}', 'eu-north-1').replaceAll('${local.import_endpoint}', BUCKET);
 
-const HOUSE = { version: 1, floors: [{ up: 0, windows: [[1, 2.5], [3, 2.5]] }] };
+const HOUSE = DEMO_HOUSE; // one Lumen can build: any other is refused before it is sent
 const STREET = { v: 1, trees: [[4, -7.25]], photos: [{ url: 'above.jpg' }] };
 const DROPLET = 900, STEP_DOWN = 440;
 /** On `/` the 3D home is drawn first, which holds everything else up on a busy machine. */
@@ -257,6 +258,10 @@ test('what is wrong with a file is said in plain words, and what was there stays
   await said('A file in this .zip points to a place outside it, so Lumen won’t open it.');
   await pick(page).setInputFiles(zipFile({ 'house.json': JSON.stringify(HOUSE), 'wall.jpg': 'not a picture' }));
   await said('Lumen can’t open the picture “wall.jpg”. Save it again as a JPEG or WebP picture.');
+  await pick(page).setInputFiles(zipFile({ 'house.json': '{"version":1}' }));
+  await said('Lumen can’t build this house. In the house file, frame should be a group of named values.');
+  await pick(page).setInputFiles(zipFile({ 'street.json': '{"v":2}' }));
+  await said('This street was made for a newer Lumen. Update Lumen, then try again.');
   expect(w.asked.filter((a) => !a.startsWith('GET'))).toEqual([]); // nothing left this device
 
   w.refuse.push({ call: 'PUT /place', status: 400, code: 'place_data', message: 'Lumen can\'t use this place file. It has too many values.' });
@@ -266,7 +271,7 @@ test('what is wrong with a file is said in plain words, and what was there stays
 
   // Stopped: no error, and nothing changed.
   w.gate = new Promise(() => {});
-  await pick(page).setInputFiles(zipFile({ 'house.json': '{"new":true}' }));
+  await pick(page).setInputFiles(zipFile({ 'house.json': JSON.stringify({ ...HOUSE, frame: { ...HOUSE.frame, turn: 30 } }) }));
   await card(page).getByRole('button', { name: 'Stop' }).click();
   await expect(card(page).getByText('Add a new place file')).toBeVisible();
   await expect(card(page).getByRole('alert')).toHaveCount(0);

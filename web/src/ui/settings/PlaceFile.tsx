@@ -5,7 +5,7 @@
 import { AlertTriangle, FileArchive, FolderOpen, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PlacePack, PlaceStep } from '../../lib/place';
-import { readPlaceFolder, readPlaceZip, type PlaceParcel } from '../../lib/place-file';
+import { canBuild, readPlaceFolder, readPlaceZip, type PlaceParcel } from '../../lib/place-file';
 import { playSound } from '../../lib/sound';
 import { errorText } from '../../state/store';
 import { useApp, useAppStore } from '../context';
@@ -64,6 +64,7 @@ export function PlaceFile() {
     setError(null); setDone(null); setWork('reading');
     try {
       const parcel = await read();
+      await canBuild(parcel);
       await store.addPlace(parcel, setWork, signal);
       playSound('success');
       setDone({ left: leftText(parcel.left) });

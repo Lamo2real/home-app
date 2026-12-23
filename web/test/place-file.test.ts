@@ -1,7 +1,8 @@
 /** Reading the place file (docs/PLACE.md "The place file"): made-up files only. Every .zip is built here, byte by byte. */
 import { describe, expect, it } from 'vitest';
-import { PLACE_LIMITS } from '../../shared/contract';
-import { cleanPicture, readPlaceFolder, readPlaceZip } from '../src/lib/place-file';
+import { PLACE_LIMITS, type PlaceData } from '../../shared/contract';
+import { DEMO_HOUSE } from '../src/engine/house/demo-house';
+import { canBuild, cleanPicture, readPlaceFolder, readPlaceZip } from '../src/lib/place-file';
 
 // The web types have no Node typings, so the module names are built at run time.
 const node = <T>(name: string) => import(/* @vite-ignore */ ['node', name].join(':')) as Promise<T>;
@@ -178,6 +179,17 @@ describe('a place file', () => {
       bytes: api('BYTES'), dataBytes: api('DATA_BYTES'), values: api('VALUES'), depth: api('DEPTH'), number: api('NUMBER'), text: api('TEXT'), field: api('FIELD'),
       pictures: api('PICTURES'), pictureBytes: api('PICTURE_BYTES'), pictureSide: api('PICTURE_SIDE'), picturePixels: api('PICTURE_PIXELS'),
     }).toEqual(PLACE_LIMITS);
+  });
+});
+
+describe('before a place file is sent', () => {
+  const said = (house: unknown, street?: unknown) => canBuild({ data: { v: 1, files: [], ...(house ? { house } : {}), ...(street ? { street } : {}) } as PlaceData }).then(() => 'fine', (e: Error) => e.message);
+  it('its house and street are ones Lumen can build, or it says what is wrong', async () => {
+    expect(await said(DEMO_HOUSE, STREET)).toBe('fine');
+    expect(await said(null)).toBe('fine');
+    expect(await said(HOUSE)).toBe('Lumen can’t build this house. In the house file, frame should be a group of named values.');
+    expect(await said(null, { v: 2 })).toBe('This street was made for a newer Lumen. Update Lumen, then try again.');
+    expect(await said(null, { trees: [] })).toBe('Lumen can’t build this street. The street file isn’t one it knows.');
   });
 });
 
