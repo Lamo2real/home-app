@@ -110,8 +110,8 @@ describe('light without shadow passes', () => {
     it('low sun along the wall lights the ground right up to it, and the other side is in the shade', () => {
       const to: [number, number] = [Math.cos(w - 0.15), Math.sin(w - 0.15)], shade = (h: Float32Array) => shadeMap(h, a, to, 0.6, new Float32Array(a.cells * a.cells));
       expect(Math.max(...beside(shade(high), 0.1))).toBeGreaterThan(3); // the fault
-      const m = shade(drawnIn(high, a));
-      expect(Math.max(...beside(m, 0.1))).toBeLessThan(0.1);
+      const m = shade(drawnIn(drawnIn(high, a), a));
+      expect(Math.max(...beside(m, 0.1))).toBeLessThan(-0.3); // all of it lit: a shadow's edge is 0.3 m soft
       const q = p(-15, 6.5); expect(readMap(m, a, q[0], q[1])).toBeGreaterThan(5);
     });
   });

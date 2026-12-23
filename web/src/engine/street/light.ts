@@ -76,7 +76,7 @@ export class StreetLight {
   /** Works the maps out, a piece at a time: whoever runs it may let the page draw in between. */
   *bake(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, void> {
     const S = this.sunArea, ground = groundMap(spec, S);
-    this.high.set(drawnIn(heightMap(spec, S, ground, houseBase), S));
+    this.high.set(drawnIn(drawnIn(heightMap(spec, S, ground, houseBase), S), S));
     this.withCars.set(this.high);
     for (const c of spec.cars) {
       const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];
