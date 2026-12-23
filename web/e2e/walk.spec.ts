@@ -895,6 +895,24 @@ test('the small map shows where you are and which rooms are lit; it can be hidde
   await expect(map).toHaveCount(0);
 });
 
+test('a phone on its side: neither the map nor the lamp\'s name lies over you', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a phone');
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.evaluate(() => localStorage.setItem('lumen.walkMap', 'on'));
+  await reopen(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await page.evaluate(([p]) => window.__lumen!.house!.placeForTests(p!, -1.26, -0.14), [BY_THE_LAMP]);
+  await settled(page);
+  await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 }); // it goes by itself
+  await expect(page.locator('.walk-aim-name')).toHaveText('Reading lamp');
+  const [map, name] = [(await page.locator('.walk-map').boundingBox())!, (await page.locator('.walk-aim').boundingBox())!];
+  // You stand a little left of the middle, from 36 % to 47 % of the way across; your head is under the name's row.
+  expect((map.x + map.width) / 667).toBeLessThan(0.36);
+  expect(name.y + name.height).toBeLessThan(0.36 * 375);
+  await page.screenshot({ path: `${SHOTS}/walk-side-${info.project.name}.png` });
+});
+
 test('you hear your steps while you walk; a switch in Walk settings turns them off, and they stay off', async ({ page }) => {
   test.slow();
   await page.addInitScript(() => {

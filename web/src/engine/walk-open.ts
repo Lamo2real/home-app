@@ -1,6 +1,6 @@
 /**
  * Walls, furniture and lamps that open for the camera behind you (docs/WALK.md "Walls open for the camera").
- * lib/walk-walls.ts says what is in the way; here it fades away, grain by grain, and comes back.
+ * lib/walk-walls.ts says what is in the way; here it fades away, evenly, and comes back.
  *
  * - A wall opens from corner to corner, with its lintels, window frames, glass and shut doors. A drawn piece that runs on
  *   past the corner is cut there while you walk (`split`); the plan's own meshes come back as they were when you leave.
@@ -29,7 +29,10 @@ type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are 
 const each = <T,>(m: Mats, f: (x: THREE.Material) => T): T[] => (Array.isArray(m) ? m.map(f) : [f(m)]);
 const swap = (m: Mats, f: (x: THREE.Material) => THREE.Material): Mats => (Array.isArray(m) ? m.map(f) : f(m));
 
-/** The fading look of a material: grain by grain, for a see-through one just more see-through. What cuts out of a picture stays a cut-out. */
+/**
+ * The fading look of a material: more and more see-through. Only its nearest side is seen meanwhile (it still writes depth), so
+ * no back or inside shows. What cuts out of a picture stays a cut-out.
+ */
 function fading(m: THREE.Material): THREE.Material {
   const { userData } = m;
   m.userData = {}; // not copied: it may hold anything
@@ -37,7 +40,7 @@ function fading(m: THREE.Material): THREE.Material {
   m.userData = userData;
   c.onBeforeCompile = m.onBeforeCompile;
   c.customProgramCacheKey = m.customProgramCacheKey;
-  if (!m.transparent && !m.alphaTest) c.alphaHash = true;
+  if (!m.alphaTest) c.transparent = true;
   return c;
 }
 

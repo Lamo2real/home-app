@@ -60,13 +60,13 @@ describe('walls', () => {
     open.undress();
     expect(looks(model.root)).toEqual(before);
   });
-  it('fade grain by grain and are gone, with lintel, cap and frame, from corner to corner; the wall next to it stays', () => {
+  it('fade evenly, without grain, and are gone, with lintel, cap and frame, from corner to corner; the wall next to it stays', () => {
     const { model, run } = dressed();
     expect(run(BATH, 100)).toBe(true);
     // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it.
     const half = shown(model, 5).filter((p) => p.from >= 1.2).map((p) => p.m.material as THREE.MeshStandardMaterial);
     expect(half.length).toBeGreaterThan(3);
-    for (const m of half) { expect(m.alphaHash).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); expect(m.transparent).toBe(false); }
+    for (const m of half) { expect(m.transparent).toBe(true); expect(m.alphaHash).toBe(false); expect(m.depthWrite).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); }
     expect(run(BATH, 150)).toBe(false);
     expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
     const rest = shown(model, 5);
@@ -150,7 +150,7 @@ describe('the whole of it', () => {
     open.warm = false;
     run(BATH, 16);
     expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
-    expect(shown(model, 5).every(({ m }) => !(m.material as THREE.Material).alphaHash)).toBe(true);
+    expect(shown(model, 5).every(({ m }) => !(m.material as THREE.Material).transparent || m.material === M.glass)).toBe(true);
   });
   it('the plan changing under your feet leaves open what is open', () => {
     const { model, doors, open, run } = dressed();
