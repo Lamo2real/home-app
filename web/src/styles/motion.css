@@ -1,0 +1,46 @@
+/*
+ * How things move (docs/MOTION.md): like real parts. A key goes down under the finger, a cap slides in its slot, the
+ * enamel glides to where you are, a lamp glows up when it comes on. Nothing sweeps, glints or loops, but for the one
+ * ring that turns while a lamp is asked. Reduce motion makes all of it instant (base.css).
+ */
+.nav, .scenebar, .tabbar { position: relative; }
+.nav > .nav-item, .tabbar > .tab, .scenebar > .scene-chip { z-index: 1; }
+.indicator {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  transition: transform var(--t-glide) var(--ease-glide), width var(--t-glide) var(--ease-glide), height var(--t-glide) var(--ease-glide);
+}
+.indicator[data-still] { transition: none; }
+.tab svg { transition: scale var(--t-press) ease-out; }
+.tab:active svg { scale: 0.92; }
+
+/* A lamp comes on: its own light spreads once from the glass, and is gone. */
+.hotspot-bloom, .orb-bloom {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--g-core) 0%, var(--g-halo) 34%, transparent 70%);
+  animation: lamp-bloom 0.7s var(--ease-out) both;
+}
+.hotspot-bloom { width: 22px; height: 22px; }
+.orb-bloom { inset: 0; }
+.hotspot-bloom[data-done], .orb-bloom[data-done] { display: none; }
+@keyframes lamp-bloom { from { transform: scale(0.8); opacity: 0.75; } to { transform: scale(2.6); opacity: 0; } }
+
+/* A room's own switch: its lamps come on, or go off, one after another. Anything else shows at once. */
+[data-wave] .light-row .opal { transition: background var(--t-state) ease-out, box-shadow var(--t-state) ease-out; transition-delay: calc(var(--i, 0) * 55ms); }
+
+/* A page is there at once; only its words and plates come up out of the wall's own light. */
+.page { animation: page-in 0.2s ease-out backwards; }
+@keyframes page-in { from { opacity: 0; } }
+/* A panel, a menu, a dialog: up from where it lives. */
+.inspector, .tod-menu, .sky-card { animation: near-in var(--t-state) var(--ease-out) backwards; }
+@keyframes near-in { from { opacity: 0; } }
+@media (max-width: 767px) { .stage > .inspector { animation-name: sheet-in; animation-duration: 0.3s; } }
+@keyframes sheet-in { from { opacity: 0; clip-path: inset(48px 0 0 0); } }
+
+/* The home comes up out of the wall's colour the first time it draws, never again on coming back. */
+.canvas-host:not([data-drawn]) canvas { animation: stage-in 0.6s ease-out backwards; }
+@keyframes stage-in { from { opacity: 0; } }
+
+.toast { animation: toast-in 0.3s var(--ease-glide); }
+@keyframes toast-in { from { opacity: 0; clip-path: inset(0 0 100% 0 round var(--r3)); } to { clip-path: inset(0 0 0 0 round var(--r3)); } }
+
+input, textarea { caret-color: var(--link); }

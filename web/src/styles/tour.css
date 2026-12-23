@@ -1,0 +1,312 @@
+/*
+ * The home tour at /tour keeps its blueprint look (docs/TOUR.md): near-black navy, thin blue lines on a grid, white
+ * type, one accent per room. Its colours live here and nowhere else: the rest of the app is docs/LOOK.md.
+ */
+.shell[data-tour], .tour {
+  --bg: #05080f;
+  --bg-raised: #0a1120;
+  --bg-sunken: #03050a;
+  --glass: rgba(8, 14, 28, 0.76);
+  --glass-strong: rgba(7, 12, 24, 0.92);
+  --line: rgba(120, 170, 255, 0.12);
+  --line-strong: rgba(120, 170, 255, 0.24);
+  --text: #eef3fb;
+  --text-2: #a3b3cb;
+  --text-3: #71839d;           /* 5.0 : 1 on --bg, 4.7 : 1 on --bg-raised */
+  --bp: #1e6bff;               /* blueprint fill */
+  --bp-edge: #6fb6ff;          /* blueprint lines */
+  --accent: #4d9bff;           /* selection, focus ring, primary buttons */
+  --accent-ink: #03101f;
+  --lamp: #f2b35c;             /* only for "a lamp is on" */
+  --danger: #f08f78;
+  --ok: #a6cf93;
+  --radius-xs: 4px; --radius-s: 6px; --radius-m: 8px; --radius: 10px; --radius-l: 12px;
+  --blur: saturate(140%) blur(18px);
+  /* The shared parts (a toast, a key) in the same colours while the tour is on. */
+  --plate: #0a1120; --plate-2: #0a1120; --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);
+  --link: var(--accent); --focus: var(--accent); --bad: var(--danger); --rim: var(--line-strong);
+  --mat-plate: #0a1120; --mat-enamel: var(--accent); --on-enamel: var(--accent-ink);
+  --edge: inset 0 0 0 1px var(--line-strong); --h1: 0 0 #0000; --h2: 0 0 #0000; --h3: 0 16px 40px -16px rgba(0, 0, 0, 0.7);
+  --sh-plate: var(--edge); --sh-near: var(--edge), var(--h3); --sh-key: var(--edge); --sh-enamel: 0 0 #0000;
+  color-scheme: dark;
+}
+.shell[data-tour] { background: var(--bg); }
+.shell[data-tour]::before { display: none; }
+.stage[data-tour] { background: var(--bg); }
+.tour .btn { height: var(--tap); padding: 0 16px; border-radius: var(--radius-s); background: rgba(120, 170, 255, 0.08); font-size: var(--fs-m); }
+.tour .btn.primary { background: var(--accent); color: var(--accent-ink); }
+
+/* Type roles (docs/TOUR.md "Type"). Every number is tabular, so nothing shifts as it changes. */
+.tour .numeral {
+  font: 200 clamp(64px, 3rem + 4vw, 120px)/0.9 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.tour .metric { font: 300 clamp(44px, 2rem + 2.4vw, 72px)/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tour .metric-unit { font-size: 0.32em; font-weight: 500; letter-spacing: 0; margin-left: 0.2em; color: var(--text-2); }
+.tour .display-title { font: 700 clamp(24px, 1.2rem + 1.2vw, 36px)/1.1 var(--font-display); letter-spacing: -0.015em; }
+/* Small letter-spaced labels: three words at most, never a sentence. */
+.tour .caps { font-size: 10.5px; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-3); }
+.tour .stat { display: grid; gap: 2px; min-width: 0; }
+.tour .stat-label { font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tour .stat-value { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.tour .room-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--room, var(--text-3)); }
+
+/* The 1 px card (docs/TOUR.md "The card"): a thin line, near-square corners, no drop shadow. */
+.tour .card {
+  background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--line); border-radius: var(--radius-xs);
+}
+.tour .card-head { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.tour .card-title { display: flex; align-items: center; gap: 10px; font: 700 15px/1.2 var(--font-display); }
+.tour .card-title::before { content: ''; flex: none; width: 3px; height: 16px; border-radius: 1px; background: var(--bar, var(--accent)); }
+.tour .card-tag { margin-left: auto; }
+
+/*
+ * Bracket corners: four L marks, 12 px long and 1.5 px thick, 4 px outside the box. CSS only: the top pair
+ * is ::before, the bottom pair ::after, each two strokes per corner drawn by background gradients.
+ * Set --br (colour) on the element; [data-bracket='off'] hides them, so they can fade in and settle.
+ */
+.tour .bracket { position: relative; --br: var(--line-strong); --br-len: 12px; --br-w: 1.5px; --br-out: 4px; }
+.tour .bracket::before, .tour .bracket::after {
+  content: ''; position: absolute; inset: calc(-1 * var(--br-out)); pointer-events: none; z-index: 1;
+  --stroke: linear-gradient(var(--br), var(--br));
+  background-image: var(--stroke), var(--stroke), var(--stroke), var(--stroke); background-repeat: no-repeat;
+  background-size: var(--br-len) var(--br-w), var(--br-w) var(--br-len), var(--br-len) var(--br-w), var(--br-w) var(--br-len);
+  transition: opacity 0.32s var(--ease-out), inset 0.32s var(--ease-out);
+}
+.tour .bracket::before { background-position: left top, left top, right top, right top; }
+.tour .bracket::after { background-position: left bottom, left bottom, right bottom, right bottom; }
+.tour .bracket[data-bracket='off']::before, .tour .bracket[data-bracket='off']::after { opacity: 0; inset: calc(-1 * var(--br-out) - 4px); }
+
+/* ---------- tour (docs/TOUR.md, drawing UI-TOUR-001) ---------- */
+
+/* The tour fills the window: the sidebar and the tab bar step aside. */
+.shell[data-tour] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.shell[data-tour] .sidebar, .shell[data-tour] .tabbar { display: none; }
+
+.tour {
+  position: absolute; inset: 0; z-index: 15; overflow: hidden; color: var(--text);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  --tour-g: 56px; --tour-hud: 360px; --tour-card: 360px;
+}
+.tour > * { position: absolute; }
+
+/* Words in and out (docs/TOUR.md "Motion"): opacity and blur only, never a transform. */
+.tour [data-vis] { transition: opacity 300ms var(--ease-out), filter 300ms var(--ease-out); }
+.tour [data-vis='out'] { opacity: 0; filter: blur(6px); pointer-events: none; transition-duration: 160ms; }
+
+/* The flight: a soft blue light at the centre, and on high quality a soft blur (washAt in lib/tour-shots.ts). */
+.tour-flight { inset: 0; pointer-events: none; }
+.tour-wash, .tour-blur { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
+.tour-wash { background: radial-gradient(ellipse 70% 70% at 50% 50%, var(--bp) 0%, rgba(30, 107, 255, 0.55) 40%, rgba(30, 107, 255, 0) 100%); }
+/* The layers stay on screen at opacity 0; each flight plays lib/tour-shots.ts flightFrames on them (Web Animations):
+   the wash up to 0.25 from 35 to 55 % of the move (washAt), the blur 2.5 px round the top speed only (blurAt). */
+.tour-blur { backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
+
+/* ----- the left HUD ----- */
+.tour-hud-slot { pointer-events: none; }
+/* Phone only: a light navy shade behind the HUD's words while they show, so they read over a bright blueprint line.
+   It fades out with the words before a flight and back in with them, so nothing dark hangs over a move. On a computer
+   there is none: the camera keeps the shot out of the HUD column, and on a room step setMask fades the blueprint off
+   the words (docs/TOUR.md "Phone and computer layouts"). */
+.tour-shade { pointer-events: none; opacity: 0; transition: opacity 300ms var(--ease-out); }
+.tour-shade[data-shade='out'] { transition-duration: 160ms; }
+.tour[data-wide] .tour-shade { display: none; }
+.tour:not([data-wide]) .tour-shade { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px + 48px); background: linear-gradient(180deg, rgba(5, 8, 15, 0.6) 0%, rgba(5, 8, 15, 0.6) 55%, rgba(5, 8, 15, 0) 100%); }
+.tour:not([data-wide]) .tour-shade[data-shade='in'] { opacity: 1; }
+.tour-hud { position: absolute; }
+.tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+.tour .tour-numeral .numeral { color: var(--room, var(--text)); }
+.tour-of { font-size: 20px; font-weight: 400; color: var(--text-3); letter-spacing: 0.02em; }
+.tour .tour-title { margin-top: 12px; }
+.tour .tour-caps { margin-top: 8px; }
+.tour-rows { display: grid; gap: 14px; margin: 28px 0 0; }
+.tour-rows dd, .tour-stats dd { margin: 0; }
+.tour-walls { margin-top: 22px; width: 220px; display: grid; gap: 8px; }
+.tour-walls-head { display: flex; justify-content: space-between; align-items: baseline; }
+.tour-walls-bar { height: 2px; background: var(--line-strong); overflow: hidden; }
+.tour-walls-bar > span { display: block; height: 100%; background: var(--bp-edge); transform: scaleX(0); transform-origin: left; }
+
+/* ----- the right side: the card, or the rooms legend on the plan ----- */
+.tour-side { display: grid; pointer-events: none; }
+.tour-side > * { pointer-events: auto; }
+.tour .tour-card {
+  display: grid; gap: 16px; padding: 20px; border-radius: 2px; min-width: 0;
+  background: color-mix(in srgb, var(--bg-raised) 90%, transparent);
+  --br-len: 12px; --br-w: 1.5px; --br-out: 4px;
+}
+.tour-card .card-head { min-height: 24px; }
+.tour-card-main { display: grid; gap: 16px; min-width: 0; }
+.tour-big { display: grid; gap: 6px; min-width: 0; }
+.tour .tour-big .metric { margin: 0; white-space: nowrap; }
+.tour-caption { font-size: 13px; line-height: 1.25; color: var(--text-2); }
+.tour-chart { min-width: 0; }
+.tour-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tour .tour-stats .stat { align-content: start; }
+.tour .tour-stats .stat-value { overflow-wrap: anywhere; }
+.tour-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 0.05em; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-strong); }
+.tour-note { display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tour-end { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tour .tour-end .btn { min-height: var(--tap); justify-content: center; }
+.tour .tour-whole { --br: var(--accent); --bar: var(--accent); }
+/* The ring's key: which arc is which room (a computer); one plain line instead on a phone. */
+.tour-ring-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.tour-ring-key li { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 12px; line-height: 1.3; color: var(--text-2); min-width: 0; }
+.tour-ring-key .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--room); }
+.tour-key-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.tour-key-on { color: var(--text-3); font-size: 11px; white-space: nowrap; }
+.tour-ring-most { display: none; margin: 0; font-size: 13px; color: var(--text-2); }
+.tour:not([data-wide]) .tour-ring-key { display: none; }
+.tour:not([data-wide]) .tour-ring-most { display: block; }
+
+.tour-legend-head { padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+.tour-legend ul { list-style: none; margin: 0; padding: 0; }
+.tour-legend-row {
+  display: grid; grid-template-columns: 8px 22px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: var(--tap); padding: 0 12px; text-align: left; border-bottom: 1px solid var(--line);
+  border-radius: 2px; transition: background 0.2s var(--ease-out);
+}
+.tour-legend-row:hover { background: rgba(120, 170, 255, 0.06); }
+.tour .tour-legend-row .room-dot { background: var(--room); }
+.tour .tour-legend-index { color: var(--room); letter-spacing: 0.1em; }
+.tour-legend-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-legend-area { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+
+/* ----- top right and the controls ----- */
+.tour-top { display: flex; align-items: center; gap: 16px; top: calc(24px + var(--safe-t)); right: 24px; }
+.tour .tour-counter { color: var(--text-2); }
+/* A small caps line top left that anchors the screen, as the counter does top right (real data only). */
+.tour-eyebrow { top: calc(24px + var(--safe-t)); left: var(--tour-g); height: 48px; display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text-3); pointer-events: none; }
+.tour-eyebrow-mark { width: 8px; height: 8px; border: 1px solid var(--bp-edge); transform: rotate(45deg); }
+.tour-btn {
+  display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: none; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  color: var(--text); transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+}
+.tour-btn:hover:not(:disabled) { border-color: var(--accent); }
+.tour-btn:focus-visible { border-radius: 50%; }
+.tour-btn:disabled { opacity: 0.35; }
+.tour-controls { left: 0; right: 0; bottom: calc(32px + var(--safe-b)); display: grid; justify-items: center; gap: 12px; pointer-events: none; }
+.tour-controls > * { pointer-events: auto; }
+.tour-marks { display: flex; gap: 6px; }
+.tour-mark { position: relative; width: 24px; height: 2px; border-radius: 1px; background: var(--line-strong); overflow: hidden; }
+.tour-mark[data-state='done'], .tour-mark[data-state='now']:empty { background: var(--text-2); }
+.tour-mark-fill { position: absolute; inset: 0; background: var(--text); transform-origin: left; animation: tour-mark linear both paused; }
+.tour-mark-fill[data-run] { animation-play-state: running; }
+@keyframes tour-mark { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tour-buttons { display: flex; gap: 8px; }
+
+/* ----- the plan's dimension lines and room labels ----- */
+.tour-plan-marks { inset: 0; pointer-events: none; animation: tour-fade 300ms var(--ease-out) both; }
+.tour-dims, .tour-tints { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* Each room in its legend dot's accent on the plan: a 15 % tint and a thin edge just inside its walls. */
+.tour-tint { fill: var(--room); fill-opacity: 0.15; stroke: var(--room); stroke-opacity: 0.95; stroke-width: 2; stroke-linejoin: round; }
+.tour-dim { stroke: var(--bp-edge); stroke-opacity: 0.75; stroke-width: 1; }
+.tour-ext { stroke: var(--bp-edge); stroke-opacity: 0.4; stroke-width: 1; }
+.tour-dim-text { fill: var(--text); font: 500 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.tour-room-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; white-space: nowrap; text-shadow: 0 0 6px rgba(3, 16, 48, 0.9); }
+.tour-room-name { font-size: 11px; font-weight: 600; color: #fff; }
+.tour-room-area { font-size: 10.5px; color: #d6e6ff; }
+
+/* ----- the charts (tour-charts.tsx): lines by stroke-dashoffset, bars by clip-path, 700 ms ----- */
+.tc { display: block; overflow: visible; }
+.tc-axis { stroke: var(--line-strong); stroke-width: 1; }
+.tc-guide { stroke: var(--line); stroke-width: 1; }
+.tc-bar-label { fill: var(--text-3); font: 600 10.5px var(--font); letter-spacing: 0.06em; }
+.tc-off { fill: none; stroke: var(--text-3); stroke-width: 1; }
+.tc-track-bar { fill: var(--text); fill-opacity: 0.06; }
+.tc-sun-tick { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 2; }
+.tc-sun-time { fill: var(--text-2); }
+/* The Daylight band: the sun up in a faint wash, the sun on the windows in full colour, now as a thin line. */
+.tc-band { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.tc-up { fill: var(--tc); fill-opacity: 0.22; }
+.tc-lit { fill: var(--tc); }
+.tc-now-line { stroke: var(--text); stroke-width: 1.5; }
+.tc-wipe { clip-path: inset(0 100% 0 0); }
+.tour-chart[data-draw] .tc-wipe { animation: tc-wipe 700ms var(--ease-out) both; }
+@keyframes tc-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.tour[data-reduced] .tc-wipe { clip-path: none; animation: none !important; }
+/* The Windows card's outline: windows white, doors grey, over the room's line. */
+.tc-window { stroke: var(--text); stroke-width: 5; stroke-linecap: butt; }
+.tc-door { stroke: var(--text-2); stroke-width: 5; stroke-linecap: butt; }
+.tc-room-fill { fill: var(--tc); fill-opacity: 0.1; }
+.tc-lamp { fill: var(--tc); stroke: var(--bg); stroke-width: 1.5; }
+.tc-track { fill: none; stroke: var(--line); stroke-width: 6; }
+.tc-arc { fill: none; stroke-width: 6; }
+.tc-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tc-dot { fill: var(--text); }
+.tc-label { fill: var(--text-3); font: 500 10px var(--font); font-variant-numeric: tabular-nums; }
+.tc-horizon { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 4 4; }
+.tc-fill { fill: var(--tc); fill-opacity: 0.35; }
+/* Sunrise and sunset: a thin tick on the horizon, so a short winter day still reads. */
+.tc-tick { stroke: var(--tc); stroke-width: 1.5; stroke-linecap: round; }
+.tc-line { fill: none; stroke: var(--tc); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tc-now { fill: var(--tc); }
+.tc-now-ring { fill: none; stroke: var(--tc); stroke-opacity: 0.45; }
+.tc-track-thin { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.tc-tint { stroke: color-mix(in srgb, var(--tc) 25%, transparent); stroke-width: var(--ring-w, 7px); }
+.tc-on { fill: none; stroke: var(--tc); stroke-width: var(--ring-w, 7px); }
+.tc-draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.tc-grow { clip-path: inset(100% 0 0 0); }
+.tc-late { opacity: 0; }
+.tour-chart[data-draw] .tc-draw { animation: tc-draw 700ms var(--ease-out) both; }
+.tour-chart[data-draw] .tc-grow { animation: tc-grow 700ms var(--ease-out) both; }
+.tour-chart[data-draw] .tc-late { animation: tour-fade 400ms var(--ease-out) 300ms both; }
+@keyframes tc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes tc-grow { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ----- computer (docs/TOUR.md "Phone (390 wide) and computer layouts") ----- */
+.tour[data-wide] .tour-hud-slot { left: var(--tour-g); top: 0; bottom: 0; width: var(--tour-hud); }
+.tour[data-wide] .tour-hud { top: 22%; left: 0; right: 0; }
+.tour[data-wide] .tour-side { right: var(--tour-g); top: 0; bottom: 0; width: var(--tour-card); align-content: center; }
+
+/* ----- phone: the HUD on top, the card docked above the controls ----- */
+.tour:not([data-wide]) .tour-hud-slot { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px); }
+.tour:not([data-wide]) .tour-hud { top: calc(var(--safe-t) + 12px); left: 12px; right: 12px; }
+.tour:not([data-wide]) .tour-numeral .numeral { font-size: 56px; }
+.tour:not([data-wide]) .tour-of { font-size: 13px; }
+.tour:not([data-wide]) .tour-title { font-size: 22px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour:not([data-wide]) .tour-caps { margin-top: 4px; }
+.tour:not([data-wide]) .tour-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.tour:not([data-wide]) .tour-walls { margin-top: 12px; width: min(220px, 60%); }
+.tour:not([data-wide]) .tour-top { top: calc(var(--safe-t) + 8px); right: 12px; gap: 10px; }
+.tour:not([data-wide]) .tour-controls { bottom: calc(8px + var(--safe-b)); gap: 8px; }
+.tour:not([data-wide]) .tour-side {
+  left: 12px; right: 12px; bottom: calc(var(--safe-b) + 8px + var(--tap) + 8px + 2px + 8px);
+  height: var(--dock-h); align-content: end; justify-items: center;
+}
+.tour:not([data-wide]) .tour-side > * { width: 100%; max-width: 560px; }
+.tour:not([data-wide]) .tour-card { padding: 16px; gap: 12px; }
+/* Every room's card is the same height on a phone, so its top edge never moves from step to step. */
+/* At least that height: with larger text it grows upward and never clips its stats. */
+.tour:not([data-wide]) .tour-card:not(.tour-whole) { box-sizing: border-box; min-height: var(--dock-card-h); align-content: space-between; }
+.tour:not([data-wide]) .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; }
+.tour:not([data-wide]) .tour-big .metric { font-size: 40px; }
+.tour:not([data-wide]) .tour-caption { font-size: 12px; }
+.tour:not([data-wide]) .tour-legend { padding: 6px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
+/* A phone: the rows alone (the section is still named "Rooms" for screen readers), so the plan gets the height. */
+.tour:not([data-wide]) .tour-legend-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; margin: 0; border: 0; }
+.tour:not([data-wide]) .tour-legend ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+/* A phone: no index column, so the whole name fits ("Living room"); the area in 12 px tabular figures. */
+.tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 6px; padding: 0 6px; }
+.tour:not([data-wide]) .tour-legend-index { display: none; }
+.tour:not([data-wide]) .tour-legend-name { font-size: 13px; }
+.tour:not([data-wide]) .tour-legend-area { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* A tour that can't start: a plain note in the middle. */
+.tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.tour-blocked > * { position: static; }
+.tour .tour-notice { display: grid; gap: 14px; max-width: 380px; padding: 22px; }
+.tour .tour-notice .btn { min-height: var(--tap); justify-self: start; }
+
+/* Reduce motion: instant cuts, nothing counts or draws in, no wash, no blur (docs/TOUR.md "Motion"). */
+.tour[data-reduced] [data-vis] { transition: none; }
+.tour[data-reduced] .tc-draw { stroke-dasharray: none; stroke-dashoffset: 0; animation: none !important; }
+.tour[data-reduced] .tc-grow { clip-path: none; animation: none !important; }
+.tour[data-reduced] .tc-late { opacity: 1; animation: none !important; }
+.tour[data-reduced] .tour-mark-fill { animation: none; transform: none; }
+.tour[data-reduced] .tour-plan-marks { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tour [data-vis], .tour-legend-row, .tour-btn { transition: none; }
+  .tour .bracket::before, .tour .bracket::after { transition: none; }
+}
+@keyframes tour-fade { from { opacity: 0; } }

@@ -33,6 +33,7 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
 import { WindowViewLayer } from './window-views';
+import { uiHooks, type UiHooks } from './photo/ui-hooks';
 
 export type { EngineRef } from './layout-view';
 export type { LiveSky } from './sun';
@@ -193,6 +194,8 @@ export type House = {
   orbitForTests(o: { distance: number; polar: number; azimuth?: number }): void;
   /** The home tour (CONTRACT v1.18). */
   readonly tour: TourControl;
+  /** For the interface round the home (engine/photo/ui-hooks.ts, docs/LOOK.md). */
+  readonly ui: UiHooks;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
   /** Tests: a frame is booked (something is still moving). */
@@ -306,6 +309,10 @@ export async function createHouse(
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, NEAR, 200);
+  const ui = uiHooks({
+    camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
+    taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
+  });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -690,7 +697,7 @@ export async function createHouse(
 
   /** fitDistance for the canvas as it is now. */
   function fitFrom(center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[]) {
-    return fitDistance(camera, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, base, pts);
+    return fitDistance(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, base, pts);
   }
 
   /**
@@ -2754,6 +2761,7 @@ export async function createHouse(
   onDprChange();
 
   const house: House = {
+    ui,
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }

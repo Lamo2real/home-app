@@ -13,13 +13,13 @@ export const NEAR = 0.1;
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
 
 /**
- * Where the home has to fit, in canvas pixels: under the top bar and the sky row, above the scene bar,
- * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable.
+ * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
+ * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable (docs/LOOK.md "Home").
  */
 export function fitInsets(w: number) {
   const phone = w < 768;
-  const top = 12 + 48 + 8 + 48 + 8; // S1 + top bar + S6 + sky row + S6
-  const bottom = phone ? 12 + 48 + 8 : 12 + 60 + 8; // S9 + scene bar (chips on the phone) + S6
+  const top = phone ? 12 + 48 + 8 + 60 + 8 : 12 + 48 + 8 + 48 + 8; // the keys (two rows on a phone), or the keys and the sky row
+  const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
   const m = 24;
   return { l: m, r: m, t: top + m, b: bottom + m };
 }

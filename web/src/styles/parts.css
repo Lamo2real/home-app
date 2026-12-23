@@ -1,0 +1,215 @@
+/*
+ * The parts (docs/LOOK.md "The parts"): solid plates, keys, porcelain switches and dimmers, opal lamps, trays, pockets,
+ * photographs. Nothing is see-through, nothing glints. A plate never lies on a plate: inside one, a groove divides.
+ */
+
+/* ---------- plate ---------- */
+.plate, .panel, .glass, .card-plate {
+  background: var(--mat-plate); color: var(--ink); border: 0; border-radius: var(--r3); box-shadow: var(--sh-plate);
+}
+/* Nearer to you: menus, sheets, notes over the home. */
+.glass, .near { box-shadow: var(--sh-near); }
+
+/* ---------- key ---------- */
+.btn, .chip {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: none;
+  min-height: var(--tap); padding: 0 16px; border: 0; border-radius: var(--r2);
+  background: var(--mat-plate); color: var(--ink); box-shadow: var(--sh-key);
+  font-size: var(--fs-m); font-weight: 560; line-height: 1.2; white-space: nowrap; text-decoration: none;
+  transition: transform var(--t-press) ease-out, box-shadow var(--t-press) ease-out;
+}
+.btn > svg, .chip > svg { color: inherit; }
+@media (hover: hover) { .btn:hover:not(:disabled), .chip:hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--cap-1), var(--plate)); } }
+:root[data-light='night'] :is(.btn, .chip):hover:not(:disabled) { background: linear-gradient(calc(180deg + var(--lx) * -40deg), #3e3e40, var(--plate)); }
+.btn:active:not(:disabled), .chip:active:not(:disabled) { transform: translateY(1px) scale(0.99); box-shadow: var(--edge), 0 0 1px var(--shade-2); }
+.btn.icon, .chip.icon { width: var(--tap); padding: 0; }
+.btn.small { padding: 0 12px; font-size: var(--fs-m); }
+.btn.large { padding: 0 20px; min-height: 52px; font-size: 1rem; }
+.btn.primary, .chip[aria-pressed='true'], .btn.primary:hover:not(:disabled), .chip[aria-pressed='true']:hover:not(:disabled),
+:root[data-light='night'] :is(.btn.primary, .chip[aria-pressed='true']):hover:not(:disabled) { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+.btn.primary:active:not(:disabled) { box-shadow: inset 0 1px 0 var(--enamel-lit), 0 0 1px var(--shade-2); }
+.btn.danger { color: var(--bad); }
+.btn.danger.primary { background: var(--mat-red); color: var(--on-enamel); }
+/* Words alone: the quiet way out. */
+.btn.ghost, .btn.ghost:hover:not(:disabled), :root[data-light='night'] .btn.ghost:hover:not(:disabled) { background: none; box-shadow: none; }
+.btn.ghost { color: var(--link); }
+.btn.ghost.danger { color: var(--bad); }
+.btn.ghost:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+.chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- status lamp: always beside words ---------- */
+.led, .status-dot {
+  flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--led-off);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.25), 0 1px 0 var(--groove-lit);
+}
+.led.ok { background: var(--led-ok); }
+.led.warn { background: var(--led-warn); }
+.led.bad { background: var(--led-bad); }
+
+/* ---------- switch: a porcelain cap in a deep slot, the lamp's own light behind it ---------- */
+.switch {
+  --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e;
+  position: relative; flex: none; display: block; width: 72px; height: var(--tap); border-radius: var(--r3);
+}
+.switch::before {
+  content: ''; position: absolute; inset: 7px 2px; border-radius: 12px; background: var(--mat-channel);
+  box-shadow: var(--cut-rim), var(--cut); transition: box-shadow var(--t-state);
+}
+.switch::after {
+  content: ''; position: absolute; top: 10px; left: 5px; width: 32px; height: 28px; border-radius: 9px;
+  background: radial-gradient(120% 120% at calc(50% + var(--lx) * -28%) 118%, var(--cap-1), var(--cap-2) 72%);
+  box-shadow: 0 0 0 1px var(--cap-rim), inset calc(var(--lx) * -1px) 1px 0 var(--lit), inset 0 -1px 0 var(--unlit), calc(var(--dx) * 2) calc(var(--dy) * 2) 3px var(--shade-1), 0 1px 1px var(--shade-2);
+  transition: transform var(--t-state) cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.switch:is([aria-checked='true'], [data-on='true'])::before {
+  background: linear-gradient(90deg, var(--g-core), var(--g-body) 70%);
+  box-shadow: var(--cut-rim), inset calc(var(--dx) * 1.5) calc(var(--dy) * 1.5) 3px rgba(60, 30, 0, 0.28), 0 0 calc(4px + 14px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(var(--spill) * 60%), transparent);
+}
+.switch:is([aria-checked='true'], [data-on='true'])::after { transform: translateX(30px); }
+/* After dark the lit slot shines on the side of the cap. */
+:root[data-light='night'] .switch:is([aria-checked='true'], [data-on='true'])::after { background: linear-gradient(90deg, #fff4e4, #cfc3b4 45%, #aaa095); }
+.switch:active:not(:disabled)::after { scale: 0.97; }
+.switch:disabled { opacity: 0.45; }
+/* Asked, waiting: a still ring on the cap, the light behind it not yet sure. */
+.switch[data-waiting]::before { filter: saturate(0.45) brightness(0.94); }
+.switch[data-waiting]::after {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 5.5px, var(--enamel) 6px, var(--enamel) 8px, transparent 8.5px),
+    radial-gradient(120% 120% at calc(50% + var(--lx) * -28%) 118%, var(--cap-1), var(--cap-2) 72%);
+}
+
+/* ---------- dimmer: a cap you slide; the light fills the slot behind it ---------- */
+.slider {
+  --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e; --v: 0; --cap: 36px;
+  --lit-to: calc(var(--cap) / 2 + (100% - var(--cap)) * var(--v) / 100);
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: var(--tap); margin: 0; background: none; touch-action: pan-y;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 20px; border-radius: 10px;
+  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--mat-channel);
+  box-shadow: var(--cut-rim), var(--cut), 0 0 calc(18px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(var(--spill) * var(--v) * 0.5%), transparent);
+}
+.slider::-moz-range-track {
+  height: 20px; border-radius: 10px; box-shadow: var(--cut-rim), var(--cut);
+  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--mat-channel);
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--cap); height: 44px; margin-top: -12px; border: 0; border-radius: 11px; outline: 1px solid var(--cap-rim);
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1.5px), var(--cap-line) calc(50% - 1.5px), var(--cap-line) calc(50% + 0.5px), var(--lit) calc(50% + 0.5px), var(--lit) calc(50% + 1.5px), transparent calc(50% + 1.5px)) 50% 50% / 100% 46% no-repeat,
+    linear-gradient(180deg, var(--cap-1), var(--cap-2));
+  box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--lit), inset 0 -1px 0 var(--unlit), var(--h1);
+}
+.slider::-moz-range-thumb {
+  width: var(--cap); height: 44px; border: 0; border-radius: 11px; outline: 1px solid var(--cap-rim);
+  background: linear-gradient(180deg, var(--cap-1), var(--cap-2)); box-shadow: inset 0 1px 0 var(--lit), var(--h1);
+}
+.slider[data-off='true'] { --lit-to: 0%; }
+/* Warmth and colour: the whole slot shows what each place gives. */
+.slider[data-all]::-webkit-slider-runnable-track { background: var(--all); box-shadow: var(--cut-rim), var(--cut); }
+.slider[data-all]::-moz-range-track { background: var(--all); }
+/* A setting that isn't a lamp (sound, opacity): blue enamel fills the slot. */
+.slider.plain { --g-core: var(--enamel-lit); --g-body: var(--enamel); --g-halo: transparent; }
+.slider[data-waiting]::-webkit-slider-runnable-track { filter: saturate(0.45) brightness(0.94); }
+.slider:disabled { opacity: 0.45; }
+.slider:focus-visible { outline-offset: -1px; border-radius: var(--r3); }
+
+/* A number in a small cut-out window. */
+.value {
+  display: inline-grid; place-items: center; min-width: 64px; min-height: 30px; padding: 3px 9px; border-radius: var(--r1);
+  background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-size: var(--fs-m); font-weight: 600; white-space: nowrap;
+}
+
+/* ---------- opal: a lamp, in its own light ---------- */
+.opal {
+  --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e;
+  position: relative; flex: none; display: block; width: 28px; height: 28px; border-radius: 50%;
+  background: radial-gradient(circle at calc(50% + var(--lx) * 22%) 24%, var(--glass-1), var(--glass-2) 60%, var(--glass-3));
+  box-shadow: 0 0 0 1px var(--rim), calc(var(--dx) * 2) calc(var(--dy) * 2) 4px var(--shade-1);
+}
+.opal[data-on='true'] {
+  background: radial-gradient(circle at 50% 46%, var(--g-core) 22%, var(--g-body) 74%, color-mix(in srgb, var(--g-body), #502000 16%));
+  box-shadow: 0 0 0 1px var(--rim), 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2);
+}
+:root[data-light='night'] .opal[data-on='true'] { box-shadow: 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2); }
+.opal.big { width: 48px; height: 48px; }
+
+/* Glass beads to pick a colour from. */
+.beads { display: grid; grid-template-columns: repeat(auto-fill, var(--tap)); gap: 4px 8px; justify-content: space-between; }
+.bead { position: relative; display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; }
+.bead > .opal { width: 38px; height: 38px; box-shadow: 0 0 0 1px var(--rim), calc(var(--dx) * 2) calc(var(--dy) * 2) 4px var(--shade-1); }
+.bead[aria-pressed='true'] > .opal { outline: 3px solid var(--focus); outline-offset: 3px; }
+.bead.any > .opal { background: conic-gradient(from 210deg, #ff9a86, #ffd27a, #b9e59a, #8fdcf0, #a5a6f2, #f29fd0, #ff9a86); }
+.bead.any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+
+/* ---------- tray: choose one ---------- */
+.segmented {
+  display: flex; gap: 4px; padding: 4px; min-width: 0; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut);
+  overflow-x: auto; scrollbar-width: none;
+}
+.segmented::-webkit-scrollbar { display: none; }
+.seg {
+  position: relative; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--tap); min-width: var(--tap); padding: 0 14px; border-radius: 11px; color: var(--ink); font-size: var(--fs-m); font-weight: 560; white-space: nowrap;
+}
+.seg[aria-pressed='true'], .seg[aria-checked='true'], .seg[aria-selected='true'] {
+  color: var(--on-enamel); background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit), var(--h1);
+}
+
+/* ---------- pocket: where you type or pick ---------- */
+.input, .select, .pf-input, .auth-input {
+  display: block; width: 100%; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--r2);
+  background-color: var(--plate-2); color: var(--ink); box-shadow: var(--cut-rim), var(--cut); font: inherit; font-size: 1rem;
+}
+.input::placeholder, .pf-input::placeholder { color: var(--ink-3); opacity: 1; }
+.select {
+  appearance: none; -webkit-appearance: none; padding-right: 36px; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.input:focus-visible, .select:focus-visible, .pf-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; border-radius: var(--r2); }
+
+/* ---------- photograph: a print on a plain mount ---------- */
+.photo { position: relative; display: block; overflow: hidden; border-radius: 5px; background: var(--slot-2); box-shadow: inset 0 0 0 1px var(--groove), 0 1px 0 var(--groove-lit); aspect-ratio: 3 / 2; }
+.photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 1; transition: opacity 220ms ease-out; }
+.photo > img[data-in='false'] { opacity: 0; }
+.photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), inset calc(var(--dx) * 1.5) calc(var(--dy) * 1.5) 4px var(--shade-2); pointer-events: none; }
+
+/* ---------- notes ---------- */
+.notice { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); color: var(--ink); font-size: var(--fs-m); line-height: 1.4; }
+.notice svg { margin-top: 2px; }
+.notice.warn { color: var(--ink); }
+.notice.warn svg { color: var(--led-warn); }
+
+/* The one ring that turns: something was asked and has not answered yet. */
+.spinner { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rim); border-top-color: var(--link); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.state-line { display: inline-flex; align-items: center; gap: 7px; }
+.state-line[data-state='failed'] { color: var(--bad); font-weight: 560; }
+
+.toast {
+  /* Centred by left, right and auto margins, so its entrance never moves it sideways. */
+  position: absolute; left: 12px; right: 12px; top: calc(var(--topbar-h) + 14px + var(--safe-t)); z-index: 40; margin-inline: auto;
+  display: flex; gap: 12px; align-items: center; width: fit-content; max-width: 520px; padding: 8px 8px 8px 16px; font-size: var(--fs-m);
+}
+.toast .led { margin: 0; }
+/* Hue busy: a quiet note. Nothing to press, so it never catches a tap meant for the home. */
+.toast.quiet { padding: 12px 16px; color: var(--ink-2); pointer-events: none; }
+.empty { padding: 28px; text-align: center; color: var(--ink-2); display: grid; gap: 12px; justify-items: center; }
+
+/* A key cap on a real keyboard. */
+.keycap {
+  display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 8px; font-weight: 650; font-size: var(--fs-s); color: #26211c;
+  background: radial-gradient(130% 110% at 50% 115%, #fffdfa, #ded8cf 78%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 #a69e92, 0 4px 6px var(--shade-1);
+}
+:root[data-light='night'] .keycap { color: #1e1a16; background: radial-gradient(130% 110% at 50% 115%, #d5ccc0, #a59c91 78%); box-shadow: inset 0 1px 0 rgba(255, 236, 210, 0.6), 0 2px 0 #5e5750, 0 4px 7px var(--shade-1); }
+
+.groove { height: 2px; margin: 0; border: 0; background: linear-gradient(var(--groove) 50%, var(--groove-lit) 50%); }
+
+/* Windows' high contrast mode paints its own colours: keep every edge. */
+@media (forced-colors: active) {
+  .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal { border: 1px solid ButtonText; }
+  .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true'] { background: Highlight; forced-color-adjust: none; }
+  .shell::before { display: none; }
+}
+@media (prefers-contrast: more) { .plate, .panel, .glass, .btn, .chip, .segmented, .value, .input { outline: 1px solid var(--ink-2); outline-offset: -1px; } }

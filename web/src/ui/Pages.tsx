@@ -1,6 +1,6 @@
 /**
- * The Rooms and Scenes pages (docs/MODES.md for light modes), in the blueprint look: accent dots, caps indexes and
- * bracket corners (docs/TOUR.md "How the pages take it on").
+ * The Rooms and Scenes pages (docs/LOOK.md "Rooms" and "Scenes", docs/MODES.md for light modes): one plate per room and
+ * per scene, each with a photograph taken from the person's own 3D home.
  */
 import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -10,15 +10,16 @@ import {
   describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
 } from '../lib/modes';
 import { matchRooms } from '../lib/placement';
-import { useWave } from './motion';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, intendedHome } from '../lib/scenes';
-import { roomMarks, stepLabel, type RoomMark } from '../lib/tour';
-import { describeShown, navigate, useApp, useAppStore, viewLight } from './context';
+import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
+import { useWave } from './motion';
+import { useGlow } from './parts/lamp';
+import { Photo } from './parts/Photo';
+import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
 import { ConfirmDialog } from './settings/ConfirmDialog';
-import { Eyebrow } from './settings/headings';
 
 // ---------- Rooms ----------
 
@@ -30,29 +31,25 @@ export function RoomsPage() {
   const rooms = home?.rooms ?? [];
   const unassigned = home?.lights.filter((l) => !l.roomId) ?? [];
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
-  // Each room keeps one accent and number everywhere: here, in the tour and on Home (docs/TOUR.md).
-  const layout = useApp((s) => s.layout);
-  const marks = useMemo(() => roomMarks(layout, home), [layout, home]);
 
   return (
     <div className="page">
       <div className="page-inner">
         <header className="page-head">
           <div>
-            <Eyebrow>Your home</Eyebrow>
             <h1 className="page-title">Rooms</h1>
             {home && <p className="page-sub num">{onCount} of {home.lights.length} lights on</p>}
           </div>
           {home && (
             <button className="btn" onClick={() => store.applyScene('off')} disabled={!onCount}>
-              <Power size={16} /> All off
+              <Power size={18} aria-hidden="true" /> All off
             </button>
           )}
         </header>
         {status === 'unlinked' ? <ConnectHue what="your rooms" /> : !home ? <div className="empty">Loading your lights…</div>
           : !rooms.length && !home.lights.length ? <NoLamps /> : (
           <div className="room-grid">
-            {rooms.map((r) => <RoomPanel key={r.id} room={r} mark={marks.get(r.id)} />)}
+            {rooms.map((r) => <RoomPanel key={r.id} room={r} />)}
             {unassigned.length > 0 && (
               <RoomPanel room={{ id: '__none', name: 'Not in a room', archetype: 'other', lightIds: unassigned.map((l) => l.id) }} />
             )}
@@ -82,73 +79,40 @@ function NoLamps({ room }: { room?: boolean }) {
   );
 }
 
-function RoomPanel({ room, mark }: { room: Room; mark?: RoomMark }) {
+function RoomPanel({ room }: { room: Room }) {
   const store = useAppStore();
-  const views = useApp((s) => room.lightIds.map((id) => viewLight(s, id)).filter((v) => !!v));
-  const lit = views.filter((v) => v.shown.on && v.light.reachable);
-  const avg = lit.length ? Math.round(lit.reduce((a, v) => a + v.shown.brightness, 0) / lit.length) : 0;
-  const [drag, setDrag] = useState<number | null>(null);
+  const sum = useRoomSum(room.lightIds);
+  const glow = useGlow();
   const [wave, startWave] = useWave<true>();
-  const shownAvg = drag ?? avg;
-  const anyOn = lit.length > 0;
-  const color = lit[0]?.color ?? '#f2b35c';
+  const anyOn = sum.lit.length > 0;
   const real = room.id !== '__none';
-  const unreachable = views.filter((v) => !v.light.reachable).length;
-  // The layout room that shows this Hue room: its photos (docs/ROOM-PHOTOS.md "Where it opens from").
+  // The layout room that shows this Hue room: its photograph here, and its photos (docs/ROOM-PHOTOS.md "Where it opens from").
   const layoutRoomId = useApp((s) => (real && s.home ? matchRooms(s.layout, s.home).get(room.id)?.id ?? null : null));
 
   return (
-    <section className="panel room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined}
-      style={{ ['--light' as string]: color, ...(mark ? { ['--room' as string]: mark.accent } : {}) }}>
-      <div className="room-panel-head">
-        <div>
-          <p className="room-mark caps num" aria-hidden="true">
-            <span className="room-dot" />{mark && <span className="room-index">{stepLabel(mark.index)}</span>}
-          </p>
-          <h2 className="room-panel-name" id={`room-${room.id}`}>{room.name}</h2>
-          <p className="room-panel-meta num">
-            {anyOn ? `${avg}% bright` : 'All off'}
-            {unreachable > 0 && <span className="room-panel-bad"> · {unreachable} not responding</span>}
-          </p>
+    <section className="plate room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined} data-print={!!layoutRoomId}>
+      {layoutRoomId && <Photo of={{ kind: 'room', id: layoutRoomId }} className="room-print" />}
+      <div className="room-panel-body">
+        <div className="room-panel-head">
+          <div>
+            <h2 className="room-panel-name" id={`room-${room.id}`}>{room.name}</h2>
+            <p className="room-panel-meta num"><RoomWords sum={sum} /></p>
+          </div>
+          {real && (
+            <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
+              onClick={() => { startWave(true); store.setRoomOn(room.id, !anyOn); }} />
+          )}
         </div>
-        <p className="room-count">
-          <span className="room-count-n">{lit.length}</span>
-          <span className="room-count-of">of {views.length} on</span>
-        </p>
-        {real && (
-          <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name}
-            onClick={() => { startWave(true); store.setRoomOn(room.id, !anyOn); }} />
+        {real && <RoomDimmer roomId={room.id} name={room.name} sum={sum} />}
+        <div className="light-rows">
+          {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
+        </div>
+        {roomPhotosSupported(layoutRoomId) && (
+          <div className="room-panel-foot">
+            <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={18} aria-hidden="true" /> Photos</button>
+          </div>
         )}
       </div>
-      {real && (
-        <input
-          className="slider" type="range" min={1} max={100} value={Math.max(1, shownAvg)} aria-label={`${room.name} brightness`}
-          style={{ ['--track' as string]: `linear-gradient(90deg, ${color} 0%, ${color} ${shownAvg}%, rgba(150,190,255,.07) ${shownAvg}%)` }}
-          onChange={(e) => { const b = Number(e.target.value); setDrag(b); store.setRoomBrightness(room.id, b); }}
-          onPointerUp={() => setTimeout(() => setDrag(null), 900)}
-          onBlur={() => setDrag(null)}
-        />
-      )}
-      <div className="light-rows">
-        {views.map((v, i) => (
-          <div className="light-row" key={v.light.id} style={{ ['--i' as string]: Math.min(i, 8) }}>
-            <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
-              <span className="mini-orb" data-on={v.shown.on && v.light.reachable} style={{ ['--light' as string]: v.color }} />
-              <span className="light-row-text">
-                <span className="light-row-name">{v.light.name}</span>
-                <span className="light-row-meta num">
-                  {v.state === 'pending' ? 'Waiting for the lamp…' : !v.light.reachable ? 'Not responding' : v.state === 'failed' ? 'Not confirmed' : describeShown(v)}
-                </span>
-              </span>
-            </button>
-            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={real ? `${v.light.name}, ${room.name}` : v.light.name}
-              disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
-          </div>
-        ))}
-      </div>
-      {roomPhotosSupported(layoutRoomId) && (
-        <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={16} aria-hidden="true" /> Photos</button>
-      )}
     </section>
   );
 }
@@ -193,18 +157,17 @@ export function ScenesPage() {
   };
 
   const card = (s: AppScene, meta: string) => (
-    <div key={s.id} className="scene-cell bracket" data-bracket={active === s.id ? 'on' : 'off'} style={{ ['--sw' as string]: s.swatch }}>
-      <button className="scene-card" style={{ ['--sw' as string]: s.swatch }} aria-pressed={active === s.id}
-        disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <span className="swatch" style={{ ['--sw' as string]: s.swatch }} />
-        <span>
+    <div key={s.id} className="scene-cell">
+      <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
+        <Photo of={{ kind: 'scene', id: s.id }} />
+        <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
-          <span className="scene-card-meta">{active === s.id ? 'Showing now' : meta}</span>
+          <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
         </span>
       </button>
       {!s.builtIn && home && (
-        <button className="btn small ghost card-actions"
-          aria-label={`Change ${s.name}`} onClick={() => setEditing({ draft: draftFromScene(s, home), saved: true })}><Pencil size={16} /></button>
+        <button className="btn card-actions"
+          aria-label={`Change ${s.name}`} onClick={() => setEditing({ draft: draftFromScene(s, home), saved: true })}><Pencil size={18} aria-hidden="true" /></button>
       )}
     </div>
   );
@@ -214,15 +177,14 @@ export function ScenesPage() {
       <div className="page-inner">
         <header className="page-head">
           <div>
-            <Eyebrow>Your light</Eyebrow>
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
             <p className="page-sub mode-now" role="status">{activeName ? `Showing now: ${activeName}` : ''}</p>
           </div>
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
-              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={16} /> New mode</button>
-            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={16} /> Save how the lights are now</button>
+              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New mode</button>
+            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> Save how the lights are now</button>
           </div>
         </header>
 
@@ -234,7 +196,7 @@ export function ScenesPage() {
         </div>
 
         {naming !== null && (
-          <form className="panel scene-save"
+          <form className="plate scene-save"
             onSubmit={async (e) => {
               e.preventDefault();
               const name = naming.trim();
@@ -242,7 +204,7 @@ export function ScenesPage() {
               if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
             }}>
             <input className="input" autoFocus placeholder={`Name this mode for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
-            <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={16} /> Save</button>
+            <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={18} aria-hidden="true" /> Save</button>
             <button className="btn ghost" type="button" onClick={() => setNaming(null)}>Cancel</button>
           </form>
         )}
@@ -271,24 +233,20 @@ export function ScenesPage() {
               </div>
             </div>
             <div className="scene-grid">
-              {ideas.map((idea) => {
-                const sw = suggestionScene(idea, home, layout).swatch;
-                return (
-                  <button key={idea.key} className="scene-card idea-card" style={{ ['--sw' as string]: sw }} disabled={adding !== null}
-                    aria-label={`Add ${idea.name}`}
-                    onClick={async () => {
-                      setAdding(idea.key);
-                      await store.saveCustomScene(suggestionScene(idea, home, layout));
-                      setAdding(null);
-                    }}>
-                    <span className="idea-plus" aria-hidden="true"><Plus size={18} /></span>
-                    <span>
-                      <span className="scene-card-name">{idea.name}</span>
-                      <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>
-                    </span>
-                  </button>
-                );
-              })}
+              {ideas.map((idea) => (
+                <button key={idea.key} className="scene-card idea-card" disabled={adding !== null} aria-label={`Add ${idea.name}`}
+                  onClick={async () => {
+                    setAdding(idea.key);
+                    await store.saveCustomScene(suggestionScene(idea, home, layout));
+                    setAdding(null);
+                  }}>
+                  <Photo of={{ kind: 'idea', id: idea.key }}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
+                  <span className="scene-card-text">
+                    <span className="scene-card-name">{idea.name}</span>
+                    <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>
+                  </span>
+                </button>
+              ))}
             </div>
           </section>
         )}
@@ -351,9 +309,11 @@ export function ScenesPage() {
             {hueScenes.length === 0 ? <p className="section-sub">No Hue scenes {scope ? 'in this room' : 'yet'}.</p> : (
               <div className="scene-grid">
                 {hueScenes.map((s) => (
-                  <button key={s.id} className="scene-card" style={{ ['--sw' as string]: '#7a8aa6' }} onClick={() => store.recallHueScene(s.id)}>
-                    <span className="scene-card-name">{s.name}</span>
-                    <span className="scene-card-meta">{home?.rooms.find((r) => r.id === s.roomId)?.name ?? 'Zone'}</span>
+                  <button key={s.id} className="scene-card hue-card" onClick={() => store.recallHueScene(s.id)}>
+                    <span className="scene-card-text">
+                      <span className="scene-card-name">{s.name}</span>
+                      <span className="scene-card-meta">{home?.rooms.find((r) => r.id === s.roomId)?.name ?? 'Zone'}</span>
+                    </span>
                   </button>
                 ))}
               </div>

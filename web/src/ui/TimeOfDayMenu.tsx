@@ -1,3 +1,4 @@
+/** The time of day on Home (docs/TIME-AND-LOCATION.md): a key that shows the choice, and a plate with six rows under it. */
 import {
   Check, ChevronDown, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudSnow, CloudSun, MapPin, Moon, Sun, Sunrise, Sunset,
 } from 'lucide-react';
@@ -149,10 +150,10 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
         onClick={() => (open ? close(true) : openAt(Math.max(0, chosenIndex)))}
         onKeyDown={onPillKey}
       >
-        {live ? <LiveIcon size={16} strokeWidth={1.8} aria-hidden="true" /> : <mood.Icon size={16} strokeWidth={1.8} aria-hidden="true" />}
+        {live ? <LiveIcon size={20} strokeWidth={1.8} aria-hidden="true" /> : <mood.Icon size={20} strokeWidth={1.8} aria-hidden="true" />}
         <span className="tod-label">{pillLabel}</span>
-        {live && Glyph && <Glyph className="tod-weather" size={13} strokeWidth={1.8} aria-hidden="true" />}
-        <ChevronDown className="tod-chev" size={14} strokeWidth={2} aria-hidden="true" />
+        {live && Glyph && <Glyph className="tod-weather" size={18} strokeWidth={1.8} aria-hidden="true" />}
+        <ChevronDown className="tod-chev" size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       {/* A tap anywhere else only closes the menu: it doesn't also press a lamp or turn the 3D view. */}
       {open && <div className="tod-scrim" aria-hidden="true" onClick={() => close(true)} />}
@@ -170,12 +171,12 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
                 data-live={c === 'live'} data-unset={c === 'live' && !site}
                 onClick={() => pick(c)}
               >
-                <Icon className="tod-row-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
+                <Icon className="tod-row-icon" size={20} strokeWidth={1.8} aria-hidden="true" />
                 <span className="tod-row-text">
                   <span className="tod-row-name">{m ? m.label : 'Now'}</span>
                   {!m && <span className="tod-row-sub">{nowSub}</span>}
                 </span>
-                {selected ? <Check className="tod-check" size={16} strokeWidth={2.2} aria-hidden="true" /> : <span className="tod-check" aria-hidden="true" />}
+                {selected ? <Check className="tod-check" size={18} strokeWidth={2.2} aria-hidden="true" /> : <span className="tod-check" aria-hidden="true" />}
               </div>
             );
           })}

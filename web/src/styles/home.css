@@ -1,0 +1,217 @@
+/* Home (docs/LOOK.md "Home"): the 3D home is the hero; the parts round it are few, small and solid. */
+.stage { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, var(--wall), var(--wall-2)); }
+.canvas-host { position: absolute; inset: 0; }
+.canvas-host canvas { display: block; outline: none; }
+.stage-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--ink-2); }
+.overlay { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---------- the keys at the top ---------- */
+.topbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 12; pointer-events: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: calc(12px + var(--safe-t)) var(--gutter) 0;
+}
+.topbar[hidden] { display: none; }
+.topbar > *, .topbar .views > * { pointer-events: auto; }
+.topbar .spacer { flex: 1 1 0; min-width: 0; pointer-events: none; }
+.topbar .chip { max-width: 220px; box-shadow: var(--edge), var(--h2); }
+.topbar .chip:active:not(:disabled) { box-shadow: var(--edge), var(--h1); }
+.topbar .chip[aria-pressed='true'], .topbar .chip.primary { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h2); }
+.views { display: contents; }
+
+@media (max-width: 767px) {
+  .topbar { gap: 8px; padding-inline: var(--gutter-p); }
+  .topbar .chip { padding: 0 13px; max-width: 46vw; }
+  .topbar .views { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; flex: 0 0 100%; pointer-events: none; }
+  .views .chip { flex-direction: column; gap: 4px; min-height: 60px; padding: 0 2px; font-size: var(--fs-s); }
+  .views .chip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .views .chip-text { text-transform: capitalize; max-width: 100%; }
+  /* A panel is open: the row for the view steps aside until it closes. */
+  .stage[data-panel] .views { display: none; }
+}
+
+/* The time of day, and its menu. */
+.tod { position: relative; }
+.tod-pill { min-width: 136px; padding-right: 12px; justify-content: flex-start; }
+.tod-pill .tod-chev { margin-left: auto; color: var(--ink-3); }
+.tod-pill .tod-weather { color: var(--ink-2); }
+.tod-scrim { position: fixed; inset: 0; z-index: 30; }
+.tod-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 31; width: 268px; max-width: calc(100vw - 24px); display: grid; gap: 2px; padding: 6px;
+  max-height: calc(100dvh - var(--below-bar) - 24px); overflow-y: auto;
+}
+.tod-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 5px 12px; border-radius: 9px; text-align: left; font-weight: 560; color: var(--ink); }
+.tod-row-icon { flex: none; color: var(--ink-2); }
+.tod-row-text { flex: 1; min-width: 0; }
+.tod-row-name { display: block; }
+.tod-row-sub { display: block; font-size: var(--fs-s); font-weight: 450; line-height: 1.35; color: var(--ink-2); }
+.tod-check { flex: none; width: 18px; }
+.tod-row[data-live='true'] { margin-bottom: 6px; }
+@media (hover: hover) { .tod-row:hover:not([aria-selected='true']) { background: var(--groove); } }
+.tod-row[aria-selected='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
+.tod-row[aria-selected='true'] :is(.tod-row-icon, .tod-row-sub) { color: var(--on-enamel); }
+.tod-row:focus-visible { outline-offset: -3px; }
+.tod-row[aria-selected='true']:focus-visible { outline-color: var(--on-enamel); }
+
+/* ---------- a lamp on the home: opal glass in its own light ---------- */
+.hotspot {
+  position: absolute; left: 0; top: 0; width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
+  display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
+}
+.hotspot .opal { width: 22px; height: 22px; transition: scale var(--t-press) ease-out; }
+.hotspot .opal[data-on='false'] { width: 17px; height: 17px; }
+.hotspot[data-dim='true'] .opal { opacity: 0.5; }
+.hotspot:active .opal { scale: 0.9; }
+.hotspot[aria-pressed='true'] .opal { box-shadow: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); }
+.hotspot[data-state='failed'] .opal { box-shadow: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
+.hotspot[data-state='pending'] .opal::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--on-enamel); border-top-color: var(--enamel); animation: spin 0.9s linear infinite; }
+.hotspot[data-edit='true'] { touch-action: none; }
+.hotspot[data-edit='true'] .opal { width: 26px; height: 26px; box-shadow: 0 0 0 3px var(--plate), 0 0 0 5px var(--enamel), var(--h2); }
+.hotspot:focus-visible { outline-offset: -6px; }
+/* A lamp's name on a small plate, on a computer while the pointer rests on it. */
+.hotspot-label {
+  position: absolute; left: 50%; top: calc(100% - 4px); transform: translateX(-50%); padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+  background: var(--mat-plate); color: var(--ink); box-shadow: var(--sh-near); font-size: var(--fs-s); font-weight: 600; opacity: 0; visibility: hidden; pointer-events: none; z-index: 2;
+}
+@media (hover: hover) { .hotspot:hover { z-index: 3; } .hotspot:hover .hotspot-label { opacity: 1; visibility: visible; } }
+.hotspot:focus-visible { z-index: 3; }
+.hotspot:focus-visible .hotspot-label { opacity: 1; visibility: visible; }
+
+/* ---------- a room's name: a small plate in a 48 px target ---------- */
+.room-tag {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap);
+  pointer-events: auto; border-radius: var(--r2);
+}
+.room-tag[data-settle] { transition: transform var(--t-state) var(--ease-out); }
+.room-tag[data-hidden='true'] { display: none; }
+.room-tag-pill {
+  display: inline-block; max-width: 180px; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 8px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: 0.875rem; font-weight: 600; line-height: 1.3;
+}
+@media (hover: hover) { .room-tag:hover .room-tag-pill { background: linear-gradient(180deg, var(--cap-1), var(--plate)); } }
+:root[data-light='night'] .room-tag:hover .room-tag-pill { background: linear-gradient(180deg, #3e3e40, var(--plate)); }
+.room-tag:active .room-tag-pill { scale: 0.97; }
+.building-home .room-tag-pill { padding: 11px 18px; font-size: var(--fs-m); background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h3); }
+.building-home:hover .room-tag-pill { background: var(--mat-enamel); }
+/* A phone: names step aside while a panel is open. */
+@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 4px 9px; font-size: var(--fs-s); } }
+
+/* ---------- the shelf of scenes ---------- */
+.scenebar-wrap {
+  position: absolute; left: 0; right: 0; bottom: 16px; z-index: 12; display: grid; justify-items: center; gap: 10px; padding: 0 var(--gutter); pointer-events: none;
+}
+.scenebar-wrap > * { pointer-events: auto; max-width: 100%; }
+.scenebar { position: relative; display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.scenebar::-webkit-scrollbar { display: none; }
+.scene-chip {
+  position: relative; flex: none; display: grid; gap: 5px; width: 122px; padding: 5px 5px 6px; border-radius: 9px; scroll-snap-align: center;
+  color: var(--ink); font-size: var(--fs-s); font-weight: 600; line-height: 1.3; text-align: center; transition: color var(--t-state);
+}
+.scene-chip .photo { width: 100%; aspect-ratio: auto; height: 72px; }
+.scene-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-chip[aria-pressed='true'] { color: var(--on-enamel); }
+.scene-chip:active .photo { scale: 0.985; }
+@media (hover: hover) { .scene-chip:hover:not([aria-pressed='true']) { background: var(--groove); } }
+.scene-ind { width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: 9px; background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
+@media (max-width: 767px) {
+  .scenebar-wrap { bottom: 12px; padding: 0 var(--gutter-p); }
+  .scenebar { padding: 6px; gap: 4px; }
+  .scene-chip { width: 98px; padding: 4px 4px 5px; }
+  .scene-chip .photo { height: 52px; }
+  .stage[data-panel] .scenebar-wrap { display: none; }
+}
+/* The shelf stands clear of a panel on a computer. */
+@media (min-width: 768px) { .stage[data-panel] .scenebar-wrap { right: calc(var(--panel-w) + var(--gutter)); } }
+
+/* ---------- notes over the home ---------- */
+.scope-note {
+  display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 6px 4px 16px; font-size: var(--fs-m); font-weight: 560; border-radius: var(--r3);
+}
+.scope-note.wrap { padding: 10px 16px; max-width: 560px; }
+.arrange-note.scope-note { padding: 6px 6px 6px 16px; }
+.scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.empty-note { display: grid; gap: 8px; justify-items: start; max-width: 470px; padding: 18px 20px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
+.empty-note strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
+.empty-note-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+
+/* ---------- the sky, in Live ---------- */
+.sky-row { position: absolute; left: 0; right: 0; top: var(--below-bar); z-index: 11; display: flex; justify-content: flex-end; padding: 0 var(--gutter); pointer-events: none; }
+.sky-row > * { pointer-events: auto; }
+.sky-chip.chip { max-width: 100%; white-space: normal; text-align: left; box-shadow: var(--edge), var(--h2); }
+.sky-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--led-off); }
+.sky-chip[data-sun='direct'] .sky-dot { background: #f2a33a; box-shadow: 0 0 6px 1px rgba(242, 163, 58, 0.55); }
+.sky-chip[data-sun='up'] .sky-dot { background: #f2a33a; }
+.sky-card {
+  position: absolute; top: calc(100% + 8px); right: var(--gutter); width: min(360px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 18px; font-size: var(--fs-m);
+  max-height: calc(100dvh - var(--below-bar) - 140px); overflow-y: auto; overscroll-behavior: contain;
+}
+.sky-card-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.sky-card-title { font-size: var(--fs-l); font-weight: 650; }
+.sky-card-sub, .sky-note { color: var(--ink-2); }
+.sky-note[data-tone='warn'] { color: var(--bad); }
+.sky-facts { display: grid; margin: 0; }
+.sky-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; box-shadow: var(--sh-row); }
+.sky-facts dt { color: var(--ink-2); }
+.sky-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.sky-card-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.sky-source { font-size: var(--fs-s); color: var(--ink-3); }
+.sky-prompt svg { flex: none; color: var(--link); }
+@media (max-width: 767px) {
+  .sky-row { justify-content: center; padding: 0 var(--gutter-p); }
+  .sky-card { right: 12px; }
+  .stage[data-panel] .sky-row { display: none; }
+}
+/* The quiet way out in the corner of a card. */
+.insp-close { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: -8px -8px 0 0; border-radius: var(--r2); color: var(--ink-2); }
+@media (hover: hover) { .insp-close:hover { background: var(--groove); color: var(--ink); } }
+
+/* ---------- a lamp's panel, a room's plate, a piece of furniture ---------- */
+.inspector {
+  position: absolute; z-index: 24; right: var(--gutter); top: calc(var(--below-bar) + 8px); width: var(--panel-w); display: grid; align-content: start; gap: 14px; padding: 18px;
+  max-height: calc(100% - var(--below-bar) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 18px;
+}
+.inspector::-webkit-scrollbar { display: none; }
+.insp-head { display: flex; align-items: center; gap: 14px; }
+.insp-lamp { position: relative; flex: none; display: grid; }
+.insp-title { flex: 1; min-width: 0; }
+.insp-name { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.insp-sub { font-size: var(--fs-m); color: var(--ink-2); line-height: 1.35; }
+.field { display: grid; gap: 4px; }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-weight: 600; }
+.insp-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 14px; box-shadow: var(--sh-row); }
+.insp-height { font-size: var(--fs-m); color: var(--ink-2); }
+.insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); }
+.insp-truth { font-size: var(--fs-s); color: var(--ink-3); }
+.insp-hint { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--ink-2); }
+.piece-head { min-height: 32px; }
+/* On its own page (Rooms) there are no keys above it. */
+.page + .inspector, .page .inspector { top: calc(16px + var(--safe-t)); max-height: calc(100% - 32px - var(--safe-t)); }
+
+/* The room's plate. */
+.room-dim { display: flex; align-items: center; gap: 14px; }
+.room-dim .slider { flex: 1; min-width: 0; }
+.room-view { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.room-view .insp-head { gap: 12px; }
+.room-view .light-rows { min-height: 0; margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
+.room-view-foot { display: flex; gap: 10px; }
+.room-view-foot .room-show-walk { flex: 1; }
+
+@media (max-width: 767px) {
+  .inspector, .page .inspector {
+    left: 0; right: 0; top: auto; bottom: 0; width: auto; padding: 18px 16px 16px; gap: 12px; border-radius: 22px 22px 0 0;
+    max-height: calc(100% - var(--safe-t) - 250px);
+  }
+  .page .inspector { max-height: calc(100% - var(--safe-t) - 80px); }
+  .room-view { max-height: min(430px, calc(100% - var(--safe-t) - 300px)); }
+}
+
+/* ---------- the opening ---------- */
+.home-intro { position: absolute; inset: 0; z-index: 20; display: grid; align-items: end; justify-items: center; padding-bottom: 20px; }
+.home-intro-skip { padding: 12px 18px; font-size: var(--fs-m); font-weight: 560; }
+.stage[data-cinema] .overlay { visibility: hidden; }
+
+/* The credit under a photo from above. */
+.building-credit {
+  position: absolute; left: var(--gutter); bottom: calc(16px + var(--shelf-h) + 10px); z-index: 11; padding: 4px 9px; border-radius: 6px;
+  background: var(--mat-plate); color: var(--ink-2); box-shadow: var(--edge), var(--h1); font-size: var(--fs-s); max-width: calc(100% - 2 * var(--gutter));
+}
+@media (max-width: 767px) { .building-credit { left: var(--gutter-p); } }

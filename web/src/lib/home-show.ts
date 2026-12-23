@@ -1,59 +1,28 @@
 /**
- * Home moves like the owner's video (docs/BUILDING.md "Opening Home", docs/TOUR.md "Rooms on Home"), as pure rules:
- * the opening (the building settles, the fly-in to the plan, the walls rise, the home fills in), once per app launch,
- * and a room tapped on Home shown the way the tour shows it. The engine's tour (CONTRACT v1.18, `house.tour`) does the
- * moving; ui/HomeShow.tsx plays these beats on it. No clock of its own: the caller passes the time and the events.
+ * Home's opening and a room shown on Home, as pure rules (docs/BUILDING.md "Opening Home", docs/LOOK.md "A room on
+ * Home"): the building settles, then the camera flies in to the home, once per app launch. ui/HomeShow.tsx and
+ * ui/RoomView.tsx play them. No clock of its own: the caller passes the time and the events.
  */
 import type { HomeLayout, HomeState } from '../../../shared/contract';
 import { FLIGHT_MS } from './flight';
 import { roomLights, tourRooms } from './tour';
-import { shotMs, type TourShot } from './tour-shots';
 
 /** The building view settles this long before the fly-in, ms (engine settleOutside). */
 export const SETTLE_MS = 2000;
-/** The flat plan holds this long before the walls rise: long enough to read it as a plan, ms. From the building the
- *  fly-in has already shown it as it landed, so the hold is shorter. */
-export const PLAN_HOLD_MS = { building: 500, home: 900 } as const;
 
-/** One beat of the opening: the building settles, a hold, or a tour shot (with the blue wash when it is a flight). */
-export type IntroBeat =
-  | { kind: 'settle'; ms: number }
-  | { kind: 'hold'; ms: number }
-  | { kind: 'shot'; shot: TourShot; instant: boolean; wash: number };
+/** One beat of the opening: the building settles, or the flight in through the roof. */
+export type IntroBeat = { kind: 'settle' | 'inside'; ms: number };
 
 /**
- * The opening's beats. From the building: it settles (2 s), the fly-in lands straight above the plan (2 s, the blue
- * wash), a short hold, the walls rise (2.4 s), the home fills in as the camera comes to Home's own view (1.8 s). Without
- * a building it starts on the plan (one frame). Reduce motion: no beats (the caller cuts to the end).
+ * The opening's beats: the building settles (2 s), then the fly-in to Home's own view (2 s). A home with no building
+ * has nothing to fly in from, and Reduce motion cuts to the end: no beats.
  */
 export function introBeats(o: { building: boolean; reduced: boolean }): IntroBeat[] {
-  if (o.reduced) return [];
-  const tail: IntroBeat[] = [
-    { kind: 'shot', shot: { kind: 'rise' }, instant: false, wash: 0 },
-    { kind: 'shot', shot: { kind: 'home' }, instant: false, wash: 0 },
-  ];
-  if (o.building) {
-    return [
-      { kind: 'settle', ms: SETTLE_MS },
-      { kind: 'shot', shot: { kind: 'plan' }, instant: false, wash: FLIGHT_MS },
-      { kind: 'hold', ms: PLAN_HOLD_MS.building },
-      ...tail,
-    ];
-  }
-  return [{ kind: 'shot', shot: { kind: 'plan' }, instant: true, wash: 0 }, { kind: 'hold', ms: PLAN_HOLD_MS.home }, ...tail];
+  return o.reduced || !o.building ? [] : [{ kind: 'settle', ms: SETTLE_MS }, { kind: 'inside', ms: FLIGHT_MS }];
 }
 
-/** How long a beat may take before the opening moves on anyway (a lost event, a hidden tab), ms. */
-export function beatLimit(b: IntroBeat): number {
-  if (b.kind !== 'shot') return b.ms;
-  const own = b.shot.kind === 'plan' && b.wash > 0 ? FLIGHT_MS : shotMs(b.shot.kind);
-  return (b.instant ? 0 : own) + 1500;
-}
-
-/** The whole opening, ms, as planned (for tests and the docs; the real one waits on the engine's 'still'). */
-export function introMs(beats: readonly IntroBeat[]): number {
-  return beats.reduce((t, b) => t + (b.kind === 'shot' ? (b.instant ? 0 : b.shot.kind === 'plan' && b.wash > 0 ? FLIGHT_MS : shotMs(b.shot.kind)) : b.ms), 0);
-}
+/** The whole opening, ms. */
+export const introMs = (beats: readonly IntroBeat[]): number => beats.reduce((t, b) => t + b.ms, 0);
 
 // ---------- once per app launch ----------
 
@@ -68,12 +37,12 @@ export const INTRO_KEY = 'lumen.intro';
 
 /**
  * Whether the opening plays now: once per launch, on Home itself (not the tour at /tour), when the 3D view is there
- * and the plan has a room with a shape, and not turned off on this device.
+ * and there is a building to fly in from, and not turned off on this device.
  */
 export function shouldPlayIntro(o: {
   played: boolean; path: string; visible: boolean; ready: boolean; failed: boolean; layout: HomeLayout; off: boolean; editMode: boolean;
 }): boolean {
-  return !o.played && !o.off && o.path === '/' && o.visible && o.ready && !o.failed && !o.editMode && tourRooms(o.layout).length > 0;
+  return !o.played && !o.off && o.path === '/' && o.visible && o.ready && !o.failed && !o.editMode && !!o.layout.building && tourRooms(o.layout).length > 0;
 }
 
 /** Any key skips the opening, except a modifier pressed on its own (a shortcut being started). */
@@ -82,20 +51,7 @@ export const skipsIntro = (key: string): boolean => !MODIFIERS.has(key);
 
 // ---------- a room on Home ----------
 
-/**
- * What the room view on Home does next, from what runs now (`running`: the room shown, or null while it flies back to
- * the whole home; undefined: not running) and what is wanted (`want`: the focused room, null for none). `eligible`
- * false (walking, arranging, another tab, the tour): it ends at once.
- */
-export type ShowAction = 'none' | 'start' | 'room' | 'leave' | 'end';
-export function showAction(running: string | null | undefined, want: string | null, eligible: boolean): ShowAction {
-  if (running === undefined) return eligible && want ? 'start' : 'none';
-  if (!eligible) return 'end';
-  if (want) return want === running ? 'none' : 'room';
-  return running === null ? 'none' : 'leave';
-}
-
-/** Whether a room tapped on Home is shown the tour's way: it has a shape the tour can frame. */
+/** Whether a room tapped on Home gets its own view: it has a shape to stand in front of. */
 export function showsRoom(layout: HomeLayout, roomId: string | null): boolean {
   return !!roomId && tourRooms(layout).some((r) => r.id === roomId);
 }

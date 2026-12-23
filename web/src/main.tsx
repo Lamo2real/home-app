@@ -12,6 +12,7 @@ import { HueApiProvider } from './providers/hue-api';
 import { Store } from './state/store';
 import { BrandMark } from './ui/BrandMark';
 import { StoreContext, useAppStore, useApp } from './ui/context';
+import { firstLight, followSky } from './ui/look/light';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { SnapPage } from './ui/snap/SnapPage';
@@ -20,6 +21,8 @@ import './styles/app.css';
 
 // Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
 startInstallCapture();
+// The page's light (docs/LOOK.md "One light"), before the first paint: the sky picked last time, or day and night by the clock.
+firstLight();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 
@@ -63,6 +66,7 @@ async function boot(): Promise<Boot> {
   const cfg = await loadConfig();
   if (!cfg) {
     const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
+    followSky(store);
     void store.boot();
     return { store, auth: null };
   }
@@ -71,6 +75,7 @@ async function boot(): Promise<Boot> {
   if (invited && auth.email?.toLowerCase() !== invited) auth.clear();
   const provider = new HueApiProvider(cfg.apiBase, () => auth.accessToken());
   const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
+  followSky(store);
   void store.boot();
   return { store, auth };
 }

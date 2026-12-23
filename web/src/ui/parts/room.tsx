@@ -1,0 +1,68 @@
+/** One room's lamps as one (docs/LOOK.md "Rooms"): what they do now, one switch, one dimmer, and a line per lamp. */
+import { useState, type CSSProperties } from 'react';
+import { describeLamp, useApp, useAppStore, viewLight, type LightView } from '../context';
+import { Opal, useGlow } from './lamp';
+
+export type RoomSum = { views: LightView[]; lit: LightView[]; avg: number; away: number };
+
+export function useRoomSum(lightIds: readonly string[]): RoomSum {
+  const views = useApp((s) => lightIds.map((id) => viewLight(s, id)).filter((v) => !!v));
+  const lit = views.filter((v) => v.shown.on && v.light.reachable);
+  return {
+    views, lit,
+    avg: lit.length ? Math.round(lit.reduce((a, v) => a + v.shown.brightness, 0) / lit.length) : 0,
+    away: views.filter((v) => !v.light.reachable).length,
+  };
+}
+
+/** "3 of 4 on, 55 % bright", or "All off"; and how many lamps don't answer. */
+export function RoomWords({ sum }: { sum: RoomSum }) {
+  return (
+    <>
+      {sum.lit.length ? `${sum.lit.length} of ${sum.views.length} on, ${sum.avg} % bright` : sum.views.length ? 'All off' : 'No lamps yet'}
+      {sum.away > 0 && <span className="room-panel-bad">, {sum.away} not responding</span>}
+    </>
+  );
+}
+
+/** The whole room up and down at once. The cap follows the hand; the number is where it stands. */
+export function RoomDimmer({ roomId, name, sum }: { roomId: string; name: string; sum: RoomSum }) {
+  const store = useAppStore();
+  const glow = useGlow();
+  const [drag, setDrag] = useState<number | null>(null);
+  const off = !sum.lit.length && drag === null;
+  const level = Math.max(1, drag ?? sum.avg);
+  return (
+    <div className="room-dim">
+      <input
+        className="slider" type="range" min={1} max={100} value={level} aria-label={`${name} brightness`} data-off={off}
+        style={{ ...glow({ xy: sum.lit[0]?.shown.xy, mirek: sum.lit[0]?.shown.mirek, brightness: level }), ['--v' as string]: ((level - 1) / 99) * 100 } as CSSProperties}
+        onChange={(e) => { const b = Number(e.target.value); setDrag(b); store.setRoomBrightness(roomId, b); }}
+        onPointerUp={() => setTimeout(() => setDrag(null), 900)}
+        onBlur={() => setDrag(null)}
+      />
+      <span className="value num" aria-hidden="true">{off ? 'Off' : `${level} %`}</span>
+    </div>
+  );
+}
+
+/** One lamp in a list: its glass, its name, what it does, its own switch. The name opens its panel. */
+export function LampRow({ v, label, index = 0 }: { v: LightView; label?: string; index?: number }) {
+  const store = useAppStore();
+  const glow = useGlow();
+  const on = v.shown.on && v.light.reachable;
+  const own = glow(v.shown);
+  return (
+    <div className="light-row" style={{ ['--i' as string]: Math.min(index, 8) }}>
+      <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
+        <Opal on={on} glow={own} />
+        <span className="light-row-text">
+          <span className="light-row-name">{v.light.name}</span>
+          <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>
+        </span>
+      </button>
+      <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={label ?? v.light.name} style={own}
+        data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
+    </div>
+  );
+}

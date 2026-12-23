@@ -1,3 +1,4 @@
+/** What the sky is doing over the home, in Live (docs/LIVE-SUN.md): one line on a key, and a card with the details. */
 import { CloudOff, MapPin, RotateCw, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SkyResponse } from '../../../shared/contract';
@@ -11,7 +12,7 @@ export function LivePrompt() {
   return (
     <div className="sky-row">
       <p className="scope-note glass wrap sky-prompt" role="status">
-        <MapPin size={14} aria-hidden="true" />
+        <MapPin size={18} aria-hidden="true" />
         Live needs to know where the home is.
         <button className="scope-link" onClick={() => navigate('/settings/sun')}>Set the location in Settings</button>
       </p>
@@ -33,7 +34,7 @@ function weatherNote(sky: SkyResponse | null, status: SkyStatus, demo: boolean):
 }
 
 /**
- * The Live readout: a glass chip saying what the sky is doing, and a card with the detail
+ * The Live readout: a key saying what the sky is doing, and a card with the detail
  * (sunrise, sunset, cloud, direct and diffuse light, when the weather was last updated).
  */
 export function SkyReadout({ view }: { view: LiveView }) {
@@ -69,7 +70,7 @@ export function SkyReadout({ view }: { view: LiveView }) {
       >
         <span className="sky-dot" aria-hidden="true" />
         <span className="chip-text sky-summary" aria-live="polite">{narrow ? view.short : view.summary}</span>
-        {failing && <CloudOff size={14} aria-label="Weather not up to date" />}
+        {failing && <CloudOff size={18} aria-label="Weather not up to date" />}
       </button>
       {open && (
         <section className="sky-card glass" id={cardId} role="dialog" aria-label="Live sky">
@@ -78,7 +79,7 @@ export function SkyReadout({ view }: { view: LiveView }) {
               <h2 className="sky-card-title">Live sky</h2>
               <p className="sky-card-sub">{view.summary}</p>
             </div>
-            <button className="insp-close" onClick={() => setOpen(false)} aria-label="Close"><X size={16} strokeWidth={1.8} /></button>
+            <button className="insp-close" onClick={() => setOpen(false)} aria-label="Close"><X size={20} strokeWidth={1.8} aria-hidden="true" /></button>
           </div>
           <dl className="sky-facts num">
             <div><dt>Sun</dt><dd>{describeSun(view.sun)}</dd></div>
@@ -92,10 +93,10 @@ export function SkyReadout({ view }: { view: LiveView }) {
           {note && <p className="sky-note" data-tone={failing ? 'warn' : 'info'}>{note}</p>}
           <div className="sky-card-actions">
             {failing && (
-              <button className="btn small" onClick={() => store.refreshSky()}><RotateCw size={14} /> Try again</button>
+              <button className="btn" onClick={() => store.refreshSky()}><RotateCw size={18} aria-hidden="true" /> Try again</button>
             )}
-            <button className="btn small ghost" onClick={() => { setOpen(false); navigate('/settings/sun'); }}>
-              <MapPin size={14} /> Location
+            <button className="btn" onClick={() => { setOpen(false); navigate('/settings/sun'); }}>
+              <MapPin size={18} aria-hidden="true" /> Location
             </button>
           </div>
           <p className="sky-source">{demo ? 'Sun position computed for the demo home in Stockholm.' : 'Sun position computed on this device. Weather from Open-Meteo for the area around the home.'}</p>
