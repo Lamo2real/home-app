@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -15,6 +15,25 @@ describe('camera fit', () => {
 
   it('a phone keeps the scene bar clear', () => {
     expect(fitInsets(390).b).toBeLessThan(fitInsets(1440).b);
+  });
+
+  it('stands the home in the free part when that lets it be bigger, and never under the bars', () => {
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), mid = new THREE.Vector3();
+    const place = (w: number, h: number) => {
+      const camera = new THREE.PerspectiveCamera(BASE_FOV, w / h), polar = w < h ? 0.78 : 0.86, az = -0.62 + (w < h ? Math.PI / 2 : 0);
+      const old = fitDistance(camera, w, h, mid, polar, az, 5, pts), at = fitHome(camera, w, h, mid, polar, az, 5, pts), ins = fitInsets(w, h);
+      camera.position.setFromSphericalCoords(at.dist, polar, az).add(at.center);
+      camera.lookAt(at.center); camera.updateMatrixWorld();
+      for (const p of pts) {
+        const v = p.clone().project(camera), x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+        expect(x, `${w}x${h}`).toBeGreaterThan(ins.l - 1); expect(x, `${w}x${h}`).toBeLessThan(w - ins.r + 1);
+        expect(y, `${w}x${h}`).toBeGreaterThan(ins.t - 1); expect(y, `${w}x${h}`).toBeLessThan(h - ins.b + 1);
+      }
+      return { ...at, old };
+    };
+    // Tall enough: as it was, round its own middle. Short, or a phone held sideways: moved, and bigger for it.
+    expect(place(402, 808).center).toBe(mid);
+    for (const [w, h] of [[375, 601], [320, 502], [786, 402]] as const) { const at = place(w, h); expect(at.dist, `${w}x${h}`).toBeLessThan(at.old * 0.97); }
   });
 
   it('moves back until every point is inside the free area, and never closer than the guess', () => {

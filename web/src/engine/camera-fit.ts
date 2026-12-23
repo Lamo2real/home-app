@@ -12,15 +12,19 @@ export const NEAR = 0.1;
 /** A camera spot and what it looks at. */
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
 
+/** A phone held sideways (styles/home.css "a phone held sideways"): one row of keys, scenes by name, the sky at the right. */
+const LOW = 500;
+
 /**
  * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
  * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable (docs/LOOK.md "Home").
  */
-export function fitInsets(w: number) {
-  const phone = w < 768;
-  const top = phone ? 12 + 48 + 8 + 60 + 8 : 12 + 48 + 8 + 48 + 8; // the keys (two rows on a phone), or the keys and the sky row
-  const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
+export function fitInsets(w: number, h = Infinity) {
   const m = 24;
+  if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: 8 + 48 + 8 + m, b: 8 + 60 + 8 + m };
+  const phone = w < 768;
+  const top = 12 + 48 + 8 + (phone ? 60 + 8 : 0) + 48 + 8; // the keys (two rows on a phone) and the sky row
+  const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
   return { l: m, r: m, t: top + m, b: bottom + m };
 }
 
@@ -47,7 +51,7 @@ export function fitDistance(
   center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], insets?: FitInsets,
 ): number {
   if (!w || !h) return base;
-  const ins = insets ?? fitInsets(w);
+  const ins = insets ?? fitInsets(w, h);
   if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;
@@ -132,4 +136,21 @@ export function centreOn(
     c.addScaledVector(right, dx / ppm).addScaledVector(ahead, -dy / (ppm * down));
   }
   return c;
+}
+
+/**
+ * The home in the free part of the screen: where to look and from how far. Round its own middle when that fits; where
+ * the bars take more on one side than the other (a short or a sideways phone), in the middle of what they leave, as
+ * soon as it can stand nearer, so bigger, that way.
+ */
+export function fitHome(
+  camera: THREE.PerspectiveCamera, w: number, h: number,
+  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[],
+): { center: THREE.Vector3; dist: number } {
+  const dist = fitDistance(camera, w, h, center, polar, azimuth, base, pts), ins = fitInsets(w, h);
+  if (dist <= base || w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return { center, dist };
+  let c = center, d = dist;
+  // Nearer changes how the walls lean, so the middle is found again from there.
+  for (let i = 0; i < 3; i++) { c = centreOn(camera, w, h, c, polar, azimuth, d, pts, ins); d = fitDistance(camera, w, h, c, polar, azimuth, base, pts); }
+  return d < dist * 0.97 ? { center: c, dist: d } : { center, dist };
 }

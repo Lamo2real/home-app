@@ -39,7 +39,7 @@ function weatherNote(sky: SkyResponse | null, status: SkyStatus, demo: boolean):
  */
 export function SkyReadout({ view }: { view: LiveView }) {
   // Below 480 px the long line would wrap in its pill: fewer words there.
-  const narrow = useMediaQuery('(max-width: 479px)');
+  const narrow = useMediaQuery('(max-width: 479px), (max-height: 500px)');
   const store = useAppStore();
   const sky = useApp((s) => s.sky);
   const status = useApp((s) => s.skyStatus);

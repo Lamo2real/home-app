@@ -105,6 +105,10 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 
 - Every lamp is an opal you can press, 48 px, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
+- The home stands in the middle of the free part, not of the screen, when it can be bigger there (`fitHome` in
+  `engine/camera-fit.ts`): on a short phone, and on one held sideways.
+- A phone held sideways has every bar as low as a finger allows: five small keys at the side, one row of keys, the
+  scenes by name, the sky at the right.
 - A room's name is a small plate. Press it to go to the room.
 
 ### Names never cover a lamp
@@ -144,7 +148,7 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
-- **Scenes**: every scene is a photograph of your own living room (or the room you pick) in that light. The one that is
+- **Scenes**: every scene is a photograph of your own living room (or the room you pick there) in that light. The one that is
   on has a blue frame and says so. An idea has a plus on its corner.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 

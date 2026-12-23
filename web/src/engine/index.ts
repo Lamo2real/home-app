@@ -28,7 +28,7 @@ import { BuildingView } from './building';
 import { flightFloor } from '../lib/facade';
 import { flightEase, flightFade, flightPose, FLIGHT_MS, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkRig, type WalkFigure } from './walk-rig';
@@ -694,9 +694,9 @@ export async function createHouse(
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const dist = fitFrom(center, polar, azimuth, v.pos.distanceTo(center), pts);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center), pts);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
-    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center.clone() };
+    return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }
 
   /** fitDistance for the canvas as it is now. */

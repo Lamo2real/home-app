@@ -54,6 +54,21 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
   }
 });
 
+test('no bar covers a lamp on any phone, upright or held sideways', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'phone sizes');
+  test.setTimeout(150_000);
+  for (const size of [{ width: 402, height: 874 }, { width: 402, height: 714 }, { width: 375, height: 667 }, { width: 320, height: 568 }, { width: 874, height: 402 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/?demo=1');
+    await hotspotsSettled(page);
+    const covered = await page.locator('.hotspot').evaluateAll((els, d) => els.filter((e) => {
+      const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !e.contains(document.elementFromPoint(x + dx!, y + dy!)));
+    }).map((e) => e.getAttribute('aria-label')), size.width === 320 ? 8 : 17); // the glass you see is 34 px; on the smallest phone its middle
+    expect(covered, `${size.width} x ${size.height}`).toEqual([]);
+  }
+});
+
 test('the live-sky readout is never cut off', async ({ page }) => {
   await page.goto('/?demo=1');
   const chip = page.locator('.sky-summary');
