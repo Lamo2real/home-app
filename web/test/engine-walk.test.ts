@@ -437,6 +437,26 @@ describe('in and out', () => {
     expect(h.frames).toBe(n);
   });
 
+  it('a room shown on Home right after a walk: nobody stands in its picture, and the glide out does not take the camera back later', async () => {
+    const show = (h: House) => h.tour.start({ top: 120, right: 440, bottom: 120, left: 440 }, { fill: false, endAt: 'home' });
+    const { h } = await walking([-3, -0.1], EAST);
+    h.leaveWalk();
+    frame();
+    show(h);
+    frame();
+    expect(figure().visible).toBe(false);
+    settle();
+    h.tour.end();
+    settle();
+    const at = camera().position.clone();
+    const other = await house(); // where nobody ever walked
+    show(other.h);
+    settle();
+    other.h.tour.end();
+    settle();
+    expect(camera().position.distanceTo(at)).toBeLessThan(1e-6);
+  });
+
   it('a plan that changes under your feet moves you out of the new thing, the camera with you', async () => {
     const { h } = await walking([-3, -0.1], EAST);
     h.setLayout({ ...layout, furniture: [...layout.furniture, { id: 'new', kind: 'bookshelf', roomId: 'living', position: [-3.1, 0, -0.1], size: [0.8, 2, 0.8] } as HomeLayout['furniture'][number]] });

@@ -2433,6 +2433,7 @@ export async function createHouse(
     if (tourRun) { tourRun.insets = { ...insets }; reframeTour(); requestRender(); return; }
     const fromBuilding = o.from === 'building' && view === 'building' && !!building && !walkState && !editMode;
     if (walkState) leaveWalk();
+    walkRig.leave(true); // nobody stands in the tour's picture
     // Still gliding out of a walk: a tour that ends on Home flies on from there; one that gives the camera back lands it
     // first. Left running, the old glide would take the camera once the tour is over.
     if (o.endAt === 'home') poseTween = null; else finishGlide();

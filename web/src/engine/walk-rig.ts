@@ -119,8 +119,12 @@ export class WalkRig {
     if (this.on && c === 'third') this.dress();
   }
 
-  /** You stop walking: the figure goes, the camera is the engine's again. */
-  leave() { this.on = false; this.hold = null; }
+  /** You stop walking: the figure fades (`now`: is gone at once), the camera is the engine's again. */
+  leave(now = false) {
+    this.on = false;
+    this.hold = null;
+    if (now) { this.shown = 0; this.root.visible = false; }
+  }
 
   /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
   step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
@@ -166,6 +170,7 @@ export class WalkRig {
   /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. True while something still moves. */
   tick(now: number, sun: THREE.Vector3 | null): boolean {
     this.castsNew = false;
+    if (!this.on && !this.shown) { this.castsNew = this.sunny; this.sunny = false; }
     if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0, quick = this.reduced();
     const want = this.on && this.ready && this.rig.seen ? 1 : 0, was = this.shown;
@@ -216,12 +221,13 @@ export class WalkRig {
     return { ...this.fig, look: headLook(this.fig.heading, ...this.look) };
   }
 
+  /** Grain by grain (alphaHash, for a character from a file too), not see-through: half gone, you never see into its head. */
   private fade() {
     this.faded = this.shown;
     this.shade.material.opacity = this.shown * SHADE.dark;
     this.avatar?.object.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const x of Array.isArray(m) ? m : m ? [m] : []) x.opacity = this.shown;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = true; x.opacity = this.shown; }
     });
   }
 }

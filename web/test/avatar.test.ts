@@ -69,7 +69,7 @@ describe('the figure', () => {
       expect([m.castShadow, m.receiveShadow]).toEqual([true, true]);
       const material = m.material as THREE.MeshStandardMaterial;
       expect(material.isMeshStandardMaterial).toBe(true);
-      expect([material.transparent, material.opacity, material.depthWrite]).toEqual([true, 1, true]);
+      expect([material.alphaHash, material.transparent, material.opacity, material.depthWrite]).toEqual([true, false, 1, true]);
     }
   });
 

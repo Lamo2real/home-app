@@ -236,8 +236,8 @@ function skin(parts: readonly Skinned[], material: THREE.Material, bones: THREE.
 
 const cloth = (color: string, roughness = 0.95) => new THREE.MeshStandardMaterial({
   color, roughness, metalness: 0,
-  // Always in the see-through pass (as the window glass): fading it later changes a number, not its shader.
-  transparent: true,
+  // Fades grain by grain, not see-through (you never see into a head), and fading it changes a number, not its shader.
+  alphaHash: true,
   // Its back is to the lamps you walk towards: a little of its own colour, so you never lose yourself in the dark.
   emissive: color, emissiveIntensity: 0.05,
 });
