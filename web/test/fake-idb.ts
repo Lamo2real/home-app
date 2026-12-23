@@ -1,11 +1,12 @@
 /** A small IndexedDB for tests: open, one store, get, put, clear. jsdom has none. */
-export function fakeIndexedDB() {
+export function fakeIndexedDB(how: { silent?: boolean } = {}) {
   const dbs = new Map<string, Map<string, Map<string, unknown>>>();
   const later = (f: () => void) => { queueMicrotask(f); };
   return {
     dbs,
     open(name: string) {
       const req: Record<string, unknown> = {}, fresh = !dbs.has(name), stores = dbs.get(name) ?? new Map<string, Map<string, unknown>>();
+      if (how.silent) return req;
       dbs.set(name, stores);
       req.result = {
         createObjectStore: (s: string) => stores.set(s, new Map()), close: () => {},

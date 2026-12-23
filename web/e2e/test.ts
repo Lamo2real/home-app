@@ -39,12 +39,15 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
    * inside the home, as they always have; a spec that sets `lumen.startView` itself (building.spec.ts) keeps it.
    * Home's opening (docs/BUILDING.md "Opening Home") is off too, unless a spec sets `lumen.intro` itself
    * (home-show.spec.ts sets 'on').
+   * So is the 3D street (docs/STREET.md): a browser without a graphics card, as on GitHub's runners, draws none anyway,
+   * and a Mac with one then sees the same. A spec that wants it sets `lumen.street` itself (street.spec.ts sets 'on').
    */
   startInside: [
     async ({ context }, use) => {
       await context.addInitScript(() => {
         if (!localStorage.getItem('lumen.startView')) localStorage.setItem('lumen.startView', 'home');
         if (!localStorage.getItem('lumen.intro')) localStorage.setItem('lumen.intro', 'off');
+        if (!localStorage.getItem('lumen.street')) localStorage.setItem('lumen.street', 'off');
       });
       await use();
     },

@@ -72,6 +72,20 @@ describe('the map is asked once', () => {
     await expect(findStreet(wish(), ask(() => { throw new DOMException('stop', 'AbortError'); }))).rejects.toMatchObject({ name: 'AbortError' });
     expect(await findStreet(wish(), ask(map())), 'stopping is not a "no"').not.toBeNull();
   });
+  it('goes on without the kept copy when the browser never answers', async () => {
+    vi.stubGlobal('indexedDB', fakeIndexedDB({ silent: true }));
+    const f = map(), t = Date.now();
+    expect(await findStreet(wish(), ask(f))).not.toBeNull(); expect(f).toHaveBeenCalledTimes(1); expect(Date.now() - t).toBeLessThan(6000);
+  }, 10_000);
+  it('waits for a kept copy that comes late because the page is busy', async () => {
+    await findStreet(wish(), ask(map()));
+    // The browser's answer is there at once, but every turn of the page first draws for 400 ms: 2 s are over long before.
+    const real = db.open.bind(db); let busy = true;
+    db.open = ((name: string) => { const req = real(name) as { onsuccess?: () => void; onupgradeneeded?: () => void }, slow: Record<string, unknown> = {}; const later = (n: number, go: () => void) => { if (n) setTimeout(() => { const end = Date.now() + 400; while (Date.now() < end); later(n - 1, go); }, 0); else go(); };
+      req.onsuccess = () => later(busy ? 6 : 0, () => { slow.result = (req as { result?: unknown }).result; (slow.onsuccess as () => void)(); }); return slow; }) as never;
+    const f = map(); expect(await findStreet(wish(), ask(f))).not.toBeNull(); busy = false;
+    expect(f).not.toHaveBeenCalled();
+  }, 20_000);
   it('and forgotten when somebody else signs in', async () => {
     noteAccount('one'); await findStreet(wish(), ask(map())); expect(db.dbs.has(STREET_DB)).toBe(true);
     noteAccount('two'); expect(db.dbs.has(STREET_DB)).toBe(false);

@@ -50,7 +50,7 @@ async function fromMap(osmId: string, site: StreetWish['site'], home: { outline:
   if (now() - failedAt < AGAIN_MS) return kept?.street ?? null;
   try {
     const { askMap, streetFromMap } = await import('./street-osm'), street = streetFromMap(await askMap(site, { fetch, signal }), site, home);
-    await keepStreet(key, { at: now(), street });
+    void keepStreet(key, { at: now(), street });
     return street;
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw e;
@@ -67,7 +67,11 @@ type Kept = { at: number; street: unknown };
 function device<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T | null> {
   return new Promise((done) => {
     const nothing = () => done(null);
-    setTimeout(nothing, 2000);
+    // Some browsers never answer. Counted in turns of the page, not in seconds alone: while a slow device draws, an answer
+    // that has long come waits for its turn, and the map would be asked again for nothing.
+    let turns = 8;
+    const wait = () => { if (turns-- > 0) setTimeout(wait, 250); else nothing(); };
+    wait();
     try {
       const open = indexedDB.open(STREET_DB, 1);
       open.onupgradeneeded = () => { open.result.createObjectStore(STORE); };
