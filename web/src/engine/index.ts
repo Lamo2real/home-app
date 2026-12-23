@@ -791,7 +791,7 @@ export async function createHouse(
   /** Fits the sun's shadow box tightly around what it falls on: the home, and seen from outside the building with it. */
   function fitShadow() {
     const box = light.aside ? model.bounds : light.boxes().sun, whole = box !== model.bounds && !!building;
-    const fit = fitSunShadow(box, light.aside ? currentSky.direction : light.toSun, whole ? building!.bounds.min.y : ground.position.y);
+    const fit = fitSunShadow(box, light.plain ? currentSky.direction : light.toSun, whole ? building!.bounds.min.y : ground.position.y);
     const side = Math.round(light.shadowSize(shadowMapSize));
     if (sun.shadow.mapSize.x !== side) {
       sun.shadow.mapSize.setScalar(side);
@@ -827,6 +827,7 @@ export async function createHouse(
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
     light.backdrop.set(s.hemiSky);
+    if (light.software) light.toSun.copy(s.direction).normalize();
     applyTourFill(light.aside);
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
   }

@@ -247,8 +247,11 @@ export class HomeLight {
       this.toSun.copy(mode.sky.direction).normalize();
     } else {
       this.mood = MOODS[mode.time];
-      const [turn, up] = PRESET_SUN[mode.time], a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
-      this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+      // (Without a graphics card it stands where the plain numbers say: engine/index.ts tourSky.)
+      if (!this.software) {
+        const [turn, up] = PRESET_SUN[mode.time], a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
+        this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+      }
     }
     if (this.aside) return;
     // Another mood is a cut, for the eye too; Live's sun creeping on is not.
