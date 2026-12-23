@@ -1,43 +1,38 @@
 /**
  * The light that comes round in a room (docs/LIVE-SUN.md "The rooms"), worked out with arithmetic, not drawn: the lamps'
- * and windows' light in the room, times what its walls send back, over its surface. One soft colour a room, changed only
+ * and windows' light in the room, times what its walls send back, over its surface. One soft colour a space, changed only
  * when a lamp or the sky changes: it is why a lit room's walls are never black, and why a red lamp warms a whole room. An
- * open doorway lets each room's light into the next. Lamps also keep to their own room while the view moves (no light
- * through walls); the still view then traces the real shadows.
+ * open doorway lets each room's light into the next. Lamps also keep to their own space while the view moves (no light
+ * through walls); the still view then traces the real shadows. Which space a spot is in: plan-map.ts.
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../../shared/contract';
 import { lum, type Rgb } from './moods';
-import { clearRooms, MAX_POINTS, MAX_ROOMS, put } from './shared';
+import { NO_HOME, planHome, type Home, type Space } from './plan-map';
+import { clearRooms, MAX_POINTS, put, setPlanMap } from './shared';
 
-type Box = [number, number, number, number];
 export type RoomWindow = { at: THREE.Vector3; normal: THREE.Vector3; w: number; h: number; deep: number };
-export type RoomShape = {
-  id: string; box: Box;
+export type RoomShape = Space & {
   /** The surface of its walls, floor and ceiling, m². */
   area: number;
-  /** Openings to other rooms: which one, how large (m²), and where. */
+  /** Openings to other spaces: which one, how large (m²), and where. */
   doors: { to: number; area: number; at: [number, number] }[];
   /** Windows in outside walls; `normal` points into the room, `deep` is half the wall. */
   windows: RoomWindow[];
 };
+/** The home's spaces with all this needs of them, and what is where. */
+export type Rooms = { list: RoomShape[]; at: Home['at']; home: Home };
+export const NO_ROOMS: Rooms = { list: [], at: () => -1, home: NO_HOME };
 /** A lamp as this needs it: where it is, and what light it has. */
 export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.SpotLight | null };
 
-const inside = (b: Box, x: number, z: number, pad = 0) => x > b[0] - pad && x < b[2] + pad && z > b[1] - pad && z < b[3] + pad;
+/** How high rooms are taken to be, metres. */
+const HIGH = 2.6;
 
-/** The rooms with their windows and doorways, from the layout. */
-export function roomShapes(layout: HomeLayout): RoomShape[] {
-  const rooms: RoomShape[] = [];
-  for (const r of layout.rooms.slice(0, MAX_ROOMS)) {
-    const p = (r.polygon ?? []).filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1]));
-    if (p.length < 3) continue;
-    const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
-    const box: Box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    const w = box[2] - box[0], d = box[3] - box[1];
-    if (!(w > 0.05) || !(d > 0.05)) continue;
-    rooms.push({ id: r.id, box, area: 2 * w * d + 2 * (w + d) * 2.6, windows: [], doors: [] });
-  }
+/** The spaces with their windows and doorways, from the layout. */
+export function roomShapes(layout: HomeLayout): Rooms {
+  const home = planHome(layout), at = home.at;
+  const list: RoomShape[] = home.spaces.map((s) => ({ ...s, area: Math.max(4, 2 * s.floor + s.round * HIGH), windows: [], doors: [] }));
   for (const wall of layout.walls) {
     const [ax, az] = wall.a, [bx, bz] = wall.b;
     const len = Math.hypot(bx - ax, bz - az);
@@ -46,27 +41,28 @@ export function roomShapes(layout: HomeLayout): RoomShape[] {
     for (const o of wall.openings ?? []) {
       if (!Number.isFinite(o.at) || !(o.width > 0)) continue;
       const cx = ax + ux * o.at, cz = az + uz * o.at;
-      const roomAt = (side: number, off: number) => rooms.findIndex((r) => inside(r.box, cx - uz * side * off, cz + ux * side * off));
+      const roomAt = (side: number, off: number) => at(cx - uz * side * off, cz + ux * side * off);
       if (o.kind !== 'window') {
         const i = roomAt(1, 0.4), j = roomAt(-1, 0.4);
         if (i < 0 || j < 0 || i === j) continue;
         const area = o.width * ((o.head ?? 2.05) - (o.sill ?? 0));
-        rooms[i]!.doors.push({ to: j, area, at: [cx, cz] });
-        rooms[j]!.doors.push({ to: i, area, at: [cx, cz] });
+        list[i]!.doors.push({ to: j, area, at: [cx, cz] });
+        list[j]!.doors.push({ to: i, area, at: [cx, cz] });
         continue;
       }
       const sill = o.sill ?? 0.45, head = o.head ?? 2.15;
       for (const side of [1, -1]) {
         const i = roomAt(side, 0.4);
         if (i < 0 || roomAt(-side, 0.6) >= 0) continue;
-        rooms[i]!.windows.push({
+        list[i]!.windows.push({
           at: new THREE.Vector3(cx, (sill + head) / 2, cz), normal: new THREE.Vector3(-uz * side, 0, ux * side),
           w: o.width, h: head - sill, deep: (wall.thickness ?? 0.2) / 2 + 0.02,
         });
       }
     }
   }
-  return rooms;
+  setPlanMap(home.map.box, home.map.data);
+  return { list, at, home };
 }
 
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
@@ -85,7 +81,7 @@ export type RoomsLight = {
  * Works the rooms' light out and writes it for the shaders. `sky`: the light on a wall outside, which comes in by the
  * windows; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut).
  */
-export function lightRooms(rooms: readonly RoomShape[], lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color): RoomsLight {
+export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color): RoomsLight {
   const light: Rgb[] = rooms.map(() => [0, 0, 0]);
   /** The middle of each room's light, weighed: x y z and how much. */
   const from = rooms.map(() => [0, 0, 0, 0]);
@@ -94,7 +90,6 @@ export function lightRooms(rooms: readonly RoomShape[], lamps: Iterable<RoomLamp
     f[0] += c[0]; f[1] += c[1]; f[2] += c[2];
     m[0]! += x * w; m[1]! += y * w; m[2]! += z * w; m[3]! += w;
   };
-  const roomOf = (x: number, z: number) => rooms.findIndex((r) => inside(r.box, x, z, 0.05));
   for (const { source, light: l } of lamps) {
     if (!l || !(l.intensity > 0)) continue;
     const i = roomOf(source.x, source.z);
@@ -119,13 +114,14 @@ export function lightRooms(rooms: readonly RoomShape[], lamps: Iterable<RoomLamp
   const round: Rgb[] = [], shut = lum(open.toArray()) <= 0;
   rooms.forEach((r, i) => {
     const f = light[i]!, m = from[i]!;
-    const top = (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) * 0.55;
+    const top = r.floor * 0.55;
     // Without its ceiling less of a lamp's light comes back. The walls are a little warm: what comes round is too.
     const k = ((shut ? 1 : 0.72) * ROUND) / r.area;
     const c: Rgb = [(f[0] + open.r * top) * k * 1.04, (f[1] + open.g * top) * k, (f[2] + open.b * top) * k * 0.93];
     round.push(c);
     put('ltRoomBox', r.box[0], r.box[1], r.box[2], r.box[3], i);
-    put('ltRoomAmb', c[0], c[1], c[2], 0, i);
+    // The last number: how far it is to the far end, so a large space gets darker away from its light.
+    put('ltRoomAmb', c[0], c[1], c[2], Math.max(1.5, Math.hypot(r.box[2] - r.box[0], r.box[3] - r.box[1]) / 2), i);
     if (m[3]! > 1e-6) put('ltRoomFrom', m[0]! / m[3]!, m[1]! / m[3]!, m[2]! / m[3]!, LEAN, i);
     else put('ltRoomFrom', 0, 0, 0, 0, i);
   });
@@ -133,8 +129,7 @@ export function lightRooms(rooms: readonly RoomShape[], lamps: Iterable<RoomLamp
   const p = new THREE.Vector3();
   for (let i = 0; i < MAX_POINTS; i++) {
     const l = points[i], k = l ? roomOf(l.getWorldPosition(p).x, p.z) : -1;
-    if (k < 0) put('ltLampBox', -1e6, -1e6, 1e6, 1e6, i);
-    else put('ltLampBox', ...rooms[k]!.box, i);
+    put('ltLampRoom', k + 1, 0, 0, 0, i);
   }
   return { own: light, round };
 }

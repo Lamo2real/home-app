@@ -18,6 +18,7 @@ import type { Mood } from './moods';
 import type { RoomShape } from './rooms';
 import { lt, put } from './shared';
 import type { SkyView } from './sky';
+import type { Warmer } from './warm';
 import { town } from './windows';
 
 /** What the picture is of: the building from outside, the open home from above, or a room you stand in. */
@@ -35,6 +36,11 @@ export type StillHost = {
   windows(): RoomShape['windows'];
   /** The lid that keeps Live's sun out of the open home: the sky still comes in from above. */
   lid(): THREE.Object3D | null;
+  /** What stands in the rooms with you: this alone keeps off the light that comes round from the walls. */
+  things(): (THREE.Object3D | null)[];
+  /** The walls' own shadow rests for the sun's light (light/caster.ts), and is back. */
+  restWalls(on: boolean): void;
+  warmer: Warmer;
 };
 
 /** Evenly spread points in the unit square (the R2 sequence), and on a line. */
@@ -55,6 +61,8 @@ const REST_MS = 10_000;
 /** Bigger than this and the working pictures would take too much memory: no still view, pixels. */
 const MAX_PIXELS = 9_500_000;
 
+const HALF = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } as const;
+
 const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
 
@@ -64,6 +72,8 @@ export class StillView {
   running = false;
   done = false;
   private ready = false;
+  /** Its shaders have been drawn with, one after another (warm.ts). */
+  private warmed = false;
   /** Set after each batch: the graphics card has finished it once this says so. */
   private fence: WebGLSync | null = null;
   private sent = 0;
@@ -80,6 +90,9 @@ export class StillView {
   private restore: (() => void) | null = null;
   private lamps: { point: Lamp[]; spot: Lamp[] } = { point: [], spot: [] };
   private lid: THREE.Object3D | null = null;
+  /** Standing in a room: what throws the sun's shadow but not the room's own. */
+  private solid: THREE.Object3D[] = [];
+  private inside = false;
   private perStep = 2;
   private slow = 0;
   private rest = 0;
@@ -138,9 +151,8 @@ export class StillView {
       !!t && (t.width ?? t.image?.width) === w && (t.height ?? t.image?.height) === h;
     const kept = from > 0 && fits(this.sum);
     if (!fits(this.sum)) this.free();
-    const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } as const;
-    this.sample ??= new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, stencilBuffer: true });
-    this.sum ??= new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false });
+    this.target();
+    this.sum ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
     renderer.setRenderTarget(null);
     if (kept) this.draw(from, 1);
@@ -164,6 +176,7 @@ export class StillView {
   drop() {
     this.stop();
     this.done = false;
+    this.n = 0;
   }
 
   /** Back to the plain view's own lights. Safe to call at any time. */
@@ -189,13 +202,42 @@ export class StillView {
    */
   private warm() {
     const { renderer, scene, camera } = this.h, turn = ++this.turn;
-    this.ready = false;
+    this.ready = this.warmed = false;
     this.setUp();
     renderer.setRenderTarget(this.sample);
     const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn);
     renderer.setRenderTarget(null);
     this.restore?.(); this.restore = null;
     void built.then(() => { if (turn === this.turn) this.ready = true; });
+  }
+
+  /**
+   * Another kind of picture's shaders, made and drawn with once ahead of time (the open home's, while the building still
+   * stands): `place` sets that picture up and puts it back. The finished picture stays on the screen meanwhile. False when
+   * `current()` turned false before the end.
+   */
+  async ahead(place: (then: () => void) => void, current: () => boolean): Promise<boolean> {
+    const { renderer, scene, camera, warmer } = this.h;
+    const shoot = <T>(draw: () => T) => {
+      let out: T;
+      place(() => {
+        this.target();
+        this.setUp();
+        renderer.shadowMap.needsUpdate = false;
+        renderer.setRenderTarget(this.sample);
+        try { out = draw(); } finally { renderer.setRenderTarget(null); this.restore?.(); this.restore = null; }
+      });
+      return out!;
+    };
+    const mine = () => current() && !this.running;
+    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine))) || !mine()) return false;
+    return warmer.all(() => shoot(() => warmer.step(scene, camera, 'still')), mine);
+  }
+
+  /** The picture that each one is drawn into. */
+  private target() {
+    const { x: w, y: h } = this.size;
+    this.sample ??= new THREE.WebGLRenderTarget(w, h, { ...HALF, depthBuffer: true, stencilBuffer: true });
   }
 
   /** A few pictures more, and the average so far. True while there is more to do. */
@@ -206,7 +248,7 @@ export class StillView {
     if (this.fence) {
       // The graphics card is still at the last batch: send nothing, so a touch is answered at once.
       if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        if (performance.now() - this.sent < 900) return true;
+        if (performance.now() - this.sent < (this.warmed ? 900 : 4000)) return true;
         // A device this slow would take minutes: it keeps the plain view.
         this.drop();
         this.free();
@@ -215,6 +257,7 @@ export class StillView {
       }
       gl.deleteSync(this.fence); this.fence = null;
       const took = performance.now() - this.sent;
+      if (!this.warmed) this.h.warmer.took(took);
       if (this.n >= this.total) {
         this.stop();
         this.done = true;
@@ -227,6 +270,16 @@ export class StillView {
       this.slow = took > 250 ? this.slow + 1 : 0;
       if (this.slow > 3) { this.drop(); this.free(); this.tooSlow(); return false; }
     }
+    if (!this.warmed) {
+      this.setUp();
+      renderer.setRenderTarget(this.sample);
+      renderer.shadowMap.needsUpdate = false;
+      const more = this.h.warmer.step(this.h.scene, this.h.camera, 'still');
+      renderer.setRenderTarget(null);
+      this.restore?.(); this.restore = null;
+      this.warmed = !more;
+      if (more) { this.sendOff(); return true; }
+    }
     if (this.n === 0) {
       renderer.setRenderTarget(this.sum);
       this.clear();
@@ -236,10 +289,16 @@ export class StillView {
     const t0 = performance.now();
     for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
     this.draw(this.n, this.n >= this.total ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    this.sendOff();
+    return true;
+  }
+
+  /** What was drawn goes to the graphics card; the fence says when it is done with it. */
+  private sendOff() {
+    const { gl } = this;
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     this.sent = performance.now();
-    return true;
   }
 
   /** The average of `n` pictures onto the screen, `k` of it over the plain one. */
@@ -271,17 +330,17 @@ export class StillView {
     this.off = frame ? [frame.offsetX / frame.fullWidth, frame.offsetY / frame.fullHeight] : [0, 0];
     const s = sun.shadow, c = s.camera;
     const keep = { color: sun.color.clone(), intensity: sun.intensity, pos: sun.position.clone(), target: sun.target.position.clone(), radius: s.radius, bias: s.bias, normalBias: s.normalBias, box: [c.left, c.right, c.top, c.bottom, c.near, c.far] as const };
-    const mode = lt.ltMode.value.slice(), shade = lt.ltShade.value.slice(), lampBox = lt.ltLampBox.value.slice(), beam = town.twBeam.value.clone();
+    const mode = lt.ltMode.value.slice(), shade = lt.ltShade.value.slice(), lampRoom = lt.ltLampRoom.value.slice(), beam = town.twBeam.value.clone();
     undo.push(() => {
       sun.color.copy(keep.color); sun.intensity = keep.intensity; sun.position.copy(keep.pos); sun.target.position.copy(keep.target);
       s.radius = keep.radius; s.bias = keep.bias; s.normalBias = keep.normalBias;
       sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
       [c.left, c.right, c.top, c.bottom, c.near, c.far] = keep.box; c.updateProjectionMatrix();
       if (frame) camera.setViewOffset(frame.fullWidth, frame.fullHeight, frame.offsetX, frame.offsetY, frame.width, frame.height); else camera.clearViewOffset();
-      lt.ltMode.value.set(mode); lt.ltShade.value.set(shade); lt.ltLampBox.value.set(lampBox); town.twBeam.value.copy(beam);
+      lt.ltMode.value.set(mode); lt.ltShade.value.set(shade); lt.ltLampRoom.value.set(lampRoom); town.twBeam.value.copy(beam);
       renderer.shadowMap.needsUpdate = true;
     });
-    put('ltLampBox', -1e6, -1e6, 1e6, 1e6, 0);
+    put('ltLampRoom', 0, 0, 0, 0, 0);
     // Lamps as small areas with shadows, one after another; the plain view's own rest meanwhile.
     this.lid = place === 'open' && this.h.lid()?.visible ? this.h.lid() : null;
     if (this.lid) set(this.lid, 'visible', true);
@@ -308,6 +367,15 @@ export class StillView {
     set(this.spot as THREE.Light, 'visible', true);
     // Shadows that are painted for the moving view rest: here they are real.
     scene.traverse((o) => { if (o.userData.painted && o.visible) set(o, 'visible', false); });
+    this.inside = place === 'inside';
+    this.solid = [];
+    if (this.inside) {
+      const mine = new Set<THREE.Object3D>();
+      for (const t of this.h.things()) t?.traverse((o) => mine.add(o));
+      scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o.castShadow && !mine.has(o)) this.solid.push(o); });
+      const { solid } = this;
+      undo.push(() => { for (const o of solid) o.castShadow = true; this.h.restWalls(false); });
+    }
     this.restore = () => { for (const f of undo.reverse()) f(); };
   }
 
@@ -335,6 +403,7 @@ export class StillView {
     const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);
     const box = isSun ? boxes.sun : boxes.sky;
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
+    let share = 1;
     if (isSun) {
       const r = (mood.disc * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
       const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(side, dir).normalize();
@@ -348,12 +417,14 @@ export class StillView {
       const y = down ? -Math.min(0.98, r2(s, 0)) : Math.max(0.015, r2(q, 0)), t = r2(down ? s : q, 1) * Math.PI * 2, f = Math.sqrt(1 - y * y);
       d.set(Math.cos(t) * f, y, Math.sin(t) * f);
       if (down) sun.color.copy(sky.groundLight); else sky.toward(d, sun.color);
-      sun.intensity = (2 * Math.PI * this.total) / (down ? nDown : nUp);
+      share = down ? nDown : nUp;
+      sun.intensity = (2 * Math.PI * this.total) / share;
     }
     if (this.lid) this.lid.visible = isSun;
+    // In a room the light that comes round comes from its walls, ceiling and floor: only what stands in it keeps that off.
+    if (this.inside) { for (const o of this.solid) o.castShadow = isSun; this.h.restWalls(!isSun); }
     town.twBeam.value.copy(d);
-    put('ltShade', i + 1, 0, 0);
-    put('ltMode', 1, isSun ? 0 : 1, 0);
+    put('ltMode', 1, isSun ? 0 : 1, this.inside ? 1 : 0, isSun ? 0 : sun.intensity);
     const texel = (2 * radius) / sun.shadow.mapSize.x;
     sun.target.position.copy(c); sun.position.copy(c).addScaledVector(d, radius + 1);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
@@ -361,8 +432,10 @@ export class StillView {
     sc.left = sc.bottom = -radius; sc.right = sc.top = radius; sc.near = 0.1;
     sc.far = 2 * radius + 1 + Math.min(300, (2 * radius) / Math.max(0.05, Math.abs(d.y)));
     sc.updateProjectionMatrix();
-    const soft = isSun ? 1.6 : 9;
-    sun.shadow.radius = soft; sun.shadow.normalBias = Math.max(0.01, texel * (1.2 + 0.3 * soft)); sun.shadow.bias = -0.0002;
+    // A piece of the sky is as wide as its share of it: that is how fast its shadows go soft. In the map's own measures.
+    const wide = isSun ? 0 : Math.sqrt(2 / share), range = sc.far - sc.near;
+    put('ltShade', i + 1, 0, (wide * range) / (2 * radius), 1.4 / range);
+    sun.shadow.radius = 1.6; sun.shadow.normalBias = Math.max(0.01, texel * (isSun ? 1.7 : 2)); sun.shadow.bias = isSun ? -0.0002 : -0.012 / range;
     const { point, spot } = this.lamps;
     if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
     if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);

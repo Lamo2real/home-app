@@ -14,14 +14,16 @@ import { M } from '../build';
 import type { LayoutView } from '../layout-view';
 import type { ResolvedSky } from '../sun';
 import { HomeCaster } from './caster';
+import { FloorContact } from './contact';
 import { adaptTo, EXPOSURE, liveMood, lum, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { Pace, PACE, softwareDrawn, type PaceLevel } from './pace';
-import { lightRooms, roomShapes, type RoomShape, type RoomsLight } from './rooms';
+import { lightRooms, NO_ROOMS, roomShapes, type Rooms, type RoomsLight } from './rooms';
 import { installLight } from './shaders';
 import { joinEngine, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
+import { Warmer } from './warm';
 import { town } from './windows';
 
 export type LightHost = {
@@ -61,6 +63,13 @@ const EYE = 9;
 /** Pictures in the still view. */
 const STILL = { high: 128, low: 48 } as const;
 
+/** How thick the walls' stand-ins are for the light, as a share of the wall. */
+const THIN = 0.12;
+/** How far the lids over the rooms come down over the walls, metres. */
+const LID_M = 0.03;
+const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+LID.shadowSide = THREE.DoubleSide;
+
 /** A cut wall's top: what is inside a wall, in the light of the room. */
 const CUT_WALL = new THREE.Color('#8b857b');
 let capColour: THREE.Color | null = null;
@@ -92,13 +101,16 @@ export class HomeLight {
   readonly surfaces: Surfaces;
   readonly still: StillView | null;
   readonly pace: Pace;
+  /** Gets new shaders ready without a freeze. */
+  readonly warmer: Warmer;
   /** The old look is on (the tour's): nothing of this shows. */
   aside = false;
   private level: PaceLevel;
-  private rooms: RoomShape[] | null = null;
+  private rooms: Rooms = NO_ROOMS;
   private light: RoomsLight | null = null;
   private points: THREE.PointLight[] | null = null;
   private readonly caster: HomeCaster;
+  private readonly contact: FloorContact | null;
   private mode: Mode = { kind: 'preset', time: 'night' };
   /** How shut the home is round you: 0 seen from above .. 1 standing in it. */
   private shut = 0;
@@ -124,14 +136,17 @@ export class HomeLight {
     const software = !!gl && softwareDrawn(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.pace = new Pace((l) => { this.level = l; this.stepped(); }, software ? PACE.length - 1 : 0);
     this.level = PACE[this.pace.level]!;
+    this.warmer = new Warmer(renderer);
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
     scene.add(this.sky.dome);
-    this.surfaces = new Surfaces(scene);
+    this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
     this.caster = new HomeCaster(h.world);
+    this.contact = gl ? new FloorContact(renderer) : null;
     this.still = gl && !software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), lid: () => h.model.roof,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, warmer: this.warmer,
     }, this.stillCount(), () => this.pace.worst()) : null;
     this.leave = joinEngine({ requestRender: () => h.requestRender() });
     this.rooms = roomShapes(layout);
@@ -263,13 +278,15 @@ export class HomeLight {
   }
   private near = false;
 
-  /** The windows of the room you stand in, and of those you see through its doorways. */
+  /** The windows of the space you stand in, and of those you see through its doorways. */
   private seenWindows() {
-    const at = this.h.walkRoom(), rooms = this.rooms ?? [], here = rooms.find((r) => r.id === at);
-    if (!here) return rooms.flatMap((r) => r.windows);
-    const near = new Set([here, ...here.doors.map((d) => rooms[d.to]!)]);
+    const { list } = this.rooms, here = this.here();
+    if (!here) return list.flatMap((r) => r.windows);
+    const near = new Set([here, ...here.doors.map((d) => list[d.to]!)]);
     return [...near].flatMap((r) => r.windows);
   }
+  /** The space you stand in while walking. */
+  private here() { const id = this.h.walkRoom(); return id ? this.rooms.list.find((r) => r.ids.includes(id)) : undefined; }
 
   // ---------- the plan and the building ----------
 
@@ -321,13 +338,25 @@ export class HomeLight {
   }
 
   /**
-   * The walls' tops are cuts: drawn in even light, never in the shadow of their own full height. And the stand-ins that
-   * throw the walls' shadows are half as thick, so a wall never shades the ends of those that meet it.
+   * The walls' tops are cuts: drawn in even light, never in the shadow of their own full height. The stand-ins that
+   * throw the walls' shadows are thin, so a wall never shades the ends of those that meet it. The lids that keep the
+   * sun out come down over the walls' tops, so no line of light gets in under them; they never keep a lamp's light off
+   * the ceiling.
    */
   private fitWalls(old: boolean) {
-    const { walls, wallShadows } = this.h.model;
+    const { walls, wallShadows, roof } = this.h.model;
     walls?.traverse((o) => { if ((o as THREE.Mesh).material === M.wallCap) o.receiveShadow = old; });
-    for (const wall of wallShadows?.children ?? []) for (const piece of wall.children) piece.scale.z = old ? 1 : 0.5;
+    for (const wall of wallShadows?.children ?? []) for (const piece of wall.children) piece.scale.z = old ? 1 : THIN;
+    for (const lid of (roof?.children ?? []) as THREE.Mesh[]) {
+      const y = (lid.userData.y ??= lid.position.y) as number, g = lid.geometry;
+      // Both its faces count: the nearer one to the sun is well over what lies right under it.
+      lid.userData.shade ??= lid.material;
+      lid.material = old ? (lid.userData.shade as THREE.Material) : LID;
+      lid.position.y = y - (old ? 0 : LID_M);
+      lid.scale.y = old ? 1 : 1 + LID_M / 0.06;
+      lid.onBeforeShadow = old ? () => {} : (_r, _o, _c, from) => g.setDrawRange(0, (from as THREE.OrthographicCamera).isOrthographicCamera ? Infinity : 0);
+      g.setDrawRange(0, Infinity);
+    }
   }
 
   // ---------- each frame ----------
@@ -359,16 +388,16 @@ export class HomeLight {
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
     if (!this.light || k !== target || !cut) {
       this.points ??= this.findPoints();
-      this.light = lightRooms(this.rooms ?? [], model.fixtures.values(), this.points, this.sky.wallSky, this.open);
+      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open);
     }
-    this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]);
+    if (this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()])) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
-    const sum: Rgb = [0, 0, 0], rooms = this.rooms ?? [];
-    rooms.forEach((r, i) => { const w = r.id === room ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
+    const sum: Rgb = [0, 0, 0], rooms = this.rooms.list, at = this.here();
+    rooms.forEach((r, i) => { const w = r === at ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
     const adapted = adaptTo(sum, m.home.adapt + (m.walk.adapt - m.home.adapt) * k);
     const want = look.map((v, i) => v * adapted[i]!) as Rgb;
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
-    const here = rooms.findIndex((r) => r.id === room), round = here < 0 ? null : this.light.round[here]!;
+    const here = at ? rooms.indexOf(at) : -1, round = here < 0 ? null : this.light.round[here]!;
     const open = round ? Math.pow(Math.min(3, Math.max(1, Math.pow(0.2 / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
     const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
     this.wide += (open - this.wide) * ease;
@@ -412,14 +441,15 @@ export class HomeLight {
 
   // ---------- the graphics card ----------
 
-  contextLost() { this.still?.lost(); this.sky.lost(); }
-  contextRestored() { if (!this.aside) this.lightSky(); }
+  contextLost() { this.still?.lost(); this.sky.lost(); this.warmer.lost(); }
+  contextRestored() { this.caster.clear(); if (!this.aside) this.lightSky(); }
 
   dispose() {
     this.leave();
     this.still?.dispose();
     this.old(true);
     this.caster.clear();
+    this.contact?.dispose();
     this.sky.dispose();
     this.surfaces.dispose();
   }

@@ -8,7 +8,8 @@
  * and always has the outside's own exposure.
  */
 import * as THREE from 'three';
-import { lt, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS } from './shared';
+import { CELLS } from './plan-map';
+import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS } from './shared';
 
 const PLACE = /* glsl */ `
 #ifdef STANDARD
@@ -16,13 +17,24 @@ uniform vec4 ltMode;
 uniform vec4 ltHome;
 uniform vec4 ltPlan;
 uniform vec4 ltSkyIn;
+uniform vec4 ltShade;
 uniform vec4 ltRoomBox[${MAX_ROOMS}];
 uniform vec4 ltRoomAmb[${MAX_ROOMS}];
 uniform vec4 ltRoomFrom[${MAX_ROOMS}];
-uniform vec4 ltLampBox[${MAX_POINTS}];
+uniform vec4 ltLampRoom[${MAX_POINTS}];
+uniform vec4 ltMapBox;
+uniform sampler2D ltPlanMap;
+uniform sampler2D ltFloorMap;
 uniform vec4 ltStreet[${MAX_STREET_LAMPS}];
 uniform vec4 ltStreetTint;
+uniform vec4 ltOut;
 vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
+// The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of that one, 0 .. 0.5.
+vec3 ltSpace = vec3(-1.0);
+// What the furniture over it leaves of the light on the floor.
+float ltUnder = 1.0;
+// How any lamp's light arrives here, and whose: 1 every lamp's; else those of the space, and some of the next one's.
+vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0);
 // Where this spot is in the world, a little in front of its surface; ltIn: in the home; ltFar: outside it.
 void ltPlace(vec3 viewPos, vec3 viewNormal) {
   ltWn = viewNormal * mat3(viewMatrix);
@@ -34,19 +46,33 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
     ltFar = 1.0 - step(ltHome.x - 0.05, ltW.y) * step(ltW.y, ltHome.y) * step(-0.4, min(e.x, e.y));
   #endif
   ltIn = ltHome.z * (1.0 - ltFar);
+  if (ltIn > 0.5) {
+    vec2 uv = clamp((ltW.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999);
+    vec4 t = floor(texelFetch(ltPlanMap, ivec2(uv * ${CELLS}.0), 0) * 255.0 + 0.5);
+    if (t.r < 250.0) ltSpace = vec3(t.r, t.b, texture2D(ltPlanMap, uv).a);
+    if (ltWn.y > 0.7 && ltW.y < 0.12) ltUnder = 1.0 - texture2D(ltFloorMap, uv).r;
+    if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, min(1.0, 2.0 * ltSpace.z));
+  }
+  // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines a little way through a
+  // doorway. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
+  ltLamp = vec3(mix(1.0, ltUnder, 0.7 * step(ltShade.x, 0.5))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
+}
+// All sums, no choices: this is worked out for every lamp there is.
+vec3 ltReach(float room) {
+  return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + ltWhose.w * float(room == ltWhose.z));
+}
+vec3 ltRound(int i) {
+  // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
+  vec3 to = ltRoomFrom[i].xyz - ltW;
+  float d = length(to);
+  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * (1.16 - 0.42 * smoothstep(0.15, 1.5, d / ltRoomAmb[i].w));
 }
 // The light that comes round in the room this spot is in; below zero in no room.
 vec3 ltRoomLight() {
   if (ltIn < 0.5) return vec3(0.0);
-  for (int i = 0; i < ${MAX_ROOMS}; i++) {
-    vec4 b = ltRoomBox[i];
-    if (ltW.x > b.x && ltW.x < b.z && ltW.z > b.y && ltW.z < b.w) {
-      // More of it comes from the side of the room where the light is, so a body has a light and a dark side.
-      vec3 to = ltRoomFrom[i].xyz - ltW;
-      return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (length(to) + 0.4)));
-    }
-  }
-  return vec3(-1.0);
+  if (ltSpace.x < 0.0) return vec3(-1.0);
+  vec3 c = ltRound(int(ltSpace.x));
+  return ltSpace.z > 0.004 ? mix(c, ltRound(int(ltSpace.y)), ltSpace.z) : c;
 }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
@@ -72,16 +98,47 @@ const SOFT = /* glsl */ `
     // Seen from above the rooms are open: less sky the deeper you look, more on what faces up. Standing inside: none.
     float ltOpen = mix(mix(0.38, 0.95, clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)), 0.0, ltHome.w);
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
-    iblIrradiance += (1.0 - ltMode.x) * ltSky * getIBLIrradiance( geometryNormal );
+    iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltSky * getIBLIrradiance( geometryNormal );
     // Corners and what faces up get a little less of what comes round.
-    iblIrradiance += ltInRoom * max(ltAmb, vec3(0.0)) * (0.92 - 0.18 * ltWn.y);
+    ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
+    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * (0.92 - 0.18 * ltWn.y);
     if (ltStreetTint.w > 0.5 && ltFar > 0.5) iblIrradiance += ltStreetLight();`;
 
-/** One look at the sun's shadow, twice over: a turning disc of taps for the still view, a tent of 4 x 4 for the moving one. */
+/**
+ * One look at the sun's shadow, three times over: a turning disc of taps for the still view's sun, rays into a piece of the
+ * sky for its soft light, and a tent of 4 x 4 for the moving view.
+ */
 const SHADOW = /* glsl */ `
+			// (A lamp's own shadow has a wider radius: it is not this light.)
+			if ( ltShade.x > 0.0 && ltShade.z > 0.0 && shadowRadius < 2.0 ) {
+				// This light stands for a whole piece of the sky. Three rays into that piece, others at every pixel and every
+				// picture: how far off is what lies that way, and is it still in the way where the ray passes it? So a shadow is
+				// sharp at a thing's foot and soft far from it, and no single direction leaves a mark on a wall.
+				float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( ltShade.x, 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
+				float gap = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy ) ), s = 0.0;
+				for ( int k = 0; k < 3; k ++ ) {
+					float r = sqrt( fract( ( float( k ) + 0.5 ) / 3.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
+					vec2 u = vec2( cos( b ), sin( b ) ) * r * ltShade.z;
+					if ( gap > 0.0 ) d = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + u * gap ) );
+					else {
+						float g = ltShade.w;
+						d = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + u * g ) );
+						if ( d < 0.6 * g ) {
+							d = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + u * g * 0.25 ) );
+							if ( d < 0.15 * g ) d = 0.0;
+						}
+					}
+					float lit = step( d, 0.0 );
+					#ifdef STANDARD
+					// What stands further off in a room sends light back itself.
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, 0.85 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
+					#endif
+					s += lit;
+				}
+				return mix( 1.0, s / 3.0, shadowIntensity );
+			}
 			if ( ltShade.x > 0.0 ) {
-				// The still view turns a small disc of taps a little further at every pixel and every picture: the average is
-				// smooth, with no pattern and no streaks from the few directions a sky is made of.
+				// The sun itself: a small disc of taps, turned a little further at every pixel and every picture.
 				vec2 t = shadowRadius / shadowMapSize;
 				float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( ltShade.x, 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
 				float s = 0.0;
@@ -173,8 +230,9 @@ export function installLight() {
   swap(C, 'lights_fragment_maps', 'iblIrradiance += getIBLIrradiance( geometryNormal );', SOFT);
   // In a room the glass and the metal mirror the room, not the sky.
   swap(C, 'lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
-    'radiance += mix(1.0, mix(0.3, 0.04, ltHome.w), ltIn) * getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\nuniform vec4 ltShade;');
+    `radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+		if ( ltIn > 0.5 ) radiance += max( ltRoomLight(), vec3( 0.0 ) ) * RECIPROCAL_PI * ltUnder;`);
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef STANDARD\nuniform vec4 ltShade;\n#endif');
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp
   // at a time still reaches them.
@@ -183,23 +241,34 @@ export function installLight() {
       `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct ) && ( ! defined( LT_OUTSIDE ) || NUM_${kind}_LIGHTS < 3 )`);
   }
   swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef STANDARD\nltPlace( vViewPosition, geometryNormal );\n#endif\nIncidentLight directLight;');
-  // A lamp keeps to its own room while the view moves (nothing shades it then).
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
 		#ifdef STANDARD
-		{ vec4 b = ltLampBox[ i ]; vec2 e = min( ltW.xz - b.xy, b.zw - ltW.xz ); directLight.color *= mix( 1.0, smoothstep( - 0.12, 0.02, min( e.x, e.y ) ), ltIn ); }
+		directLight.color *= ltReach( ltLampRoom[ i ].x );
 		#endif`);
-  // In the still view the sun stands in for a piece of the sky: in the home that is as strong as the open top lets it in.
-  swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+  swap(C, 'lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
 		#ifdef STANDARD
-		if ( ltMode.y > 0.5 ) directLight.color *= mix( vec3( 1.0 ), ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn );
+		directLight.color *= ltLamp;
 		#endif`);
-  C.fog_pars_fragment = `uniform vec4 ltOut;\n#ifdef STANDARD\nuniform vec4 ltHaze;\nuniform vec4 ltHazeSun;\nuniform vec4 ltSunView;\n#endif\n${C.fog_pars_fragment}`;
+  // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
+  // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
+  // highlights: a floor would show one dot for every direction.
+  swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+		#if defined( STANDARD ) && UNROLLED_LOOP_INDEX == 0
+		vec3 ltShine = reflectedLight.directSpecular;
+		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ( 0.92 - 0.18 * ltWn.y ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn );
+		#endif`);
+  swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( STANDARD ) && ( NUM_DIR_LIGHTS > 0 )
+	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;
+#endif
+#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`);
+  C.fog_pars_fragment = `#ifdef STANDARD\nuniform vec4 ltHaze;\nuniform vec4 ltHazeSun;\nuniform vec4 ltSunView;\n#else\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
   swap(C, 'tonemapping_fragment', 'toneMapping( gl_FragColor.rgb )', 'toneMapping( gl_FragColor.rgb * ( ltWb.x > 0.0 ? ltWb.rgb : vec3( 1.0 ) ) )');
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
   swap(C, 'tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', CURVE);
   C.tonemapping_pars_fragment = `uniform vec4 ltWb;\n${C.tonemapping_pars_fragment}`;
   for (const lib of ['physical', 'standard', 'lambert', 'phong', 'toon', 'basic', 'matcap', 'points', 'dashed', 'sprite', 'shadow', 'normal']) {
     const l = (THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, THREE.IUniform> } | undefined>)[lib];
-    if (l) Object.assign(l.uniforms, lt);
+    if (l) Object.assign(l.uniforms, lt, maps);
   }
 }

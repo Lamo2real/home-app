@@ -16,7 +16,10 @@ const vec = () => ({ value: new Float32Array(4) });
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 
 export const lt = {
-  /** The still view: x: the sky's light comes from one shadowed direction after another, not from its map; y: this is one. */
+  /**
+   * The still view: x: the sky's light comes from one shadowed direction after another, not from its map; y: this is one;
+   * z: the light that comes round in a room does too (you stand in it); w: how much one direction counts for.
+   */
   ltMode: vec(),
   /** x: the still view's picture number + 1 (0: the moving view); y: smooth edges for the sun's shadow. */
   ltShade: vec(),
@@ -35,17 +38,39 @@ export const lt = {
   ltHome: vec(),
   /** The home on the plan: min x, min z, max x, max z. */
   ltPlan: vec(),
-  /** Per room: its box (min x, min z, max x, max z), the light that comes round, the middle of its light and how one-sided it is. */
+  /** Per space: its box (min x, min z, max x, max z), the light that comes round and how large it is, the middle of its light and how one-sided it is. */
   ltRoomBox: vecs(MAX_ROOMS),
   ltRoomAmb: vecs(MAX_ROOMS),
   ltRoomFrom: vecs(MAX_ROOMS),
-  /** Per lamp, in three's own order: its room's box. */
-  ltLampBox: vecs(MAX_POINTS),
+  /** Per lamp, in three's own order: x: the space it lights, counted from 1 (0: everywhere). */
+  ltLampRoom: vecs(MAX_POINTS),
+  /** What the picture of the spaces covers: min x, min z, and one over its width and depth. */
+  ltMapBox: vec(),
   /** Street lamps: where, and how strong; their colour, w: any lit. */
   ltStreet: vecs(MAX_STREET_LAMPS),
   ltStreetTint: vec(),
 };
 export type LightUniform = keyof typeof lt;
+
+/**
+ * Pictures the shaders look up. three.js would copy a texture for every material: not taking it for one (`isTexture`), it hands on
+ * the very same picture, as it does the numbers above.
+ */
+export const shared = <T extends THREE.Texture>(t: T): T => { Object.defineProperty(t, 'isTexture', { value: false }); return t; };
+const map = shared(new THREE.DataTexture(new Uint8Array(4 * 128 * 128).fill(255), 128, 128));
+map.minFilter = map.magFilter = THREE.LinearFilter;
+export const maps = {
+  /** Which space every spot of the home is in (plan-map.ts). */
+  ltPlanMap: { value: map as THREE.Texture },
+  /** How much the furniture keeps the light off the floor, 0 none (contact.ts). */
+  ltFloorMap: { value: shared(new THREE.Texture()) as THREE.Texture },
+};
+/** Another plan: its picture, and what it covers. */
+export function setPlanMap(box: readonly [number, number, number, number], data: Uint8Array) {
+  map.image.data.set(data);
+  map.needsUpdate = true;
+  put('ltMapBox', box[0], box[1], 1 / (box[2] - box[0]), 1 / (box[3] - box[1]));
+}
 
 /** Writes one vector (of an array: the `i`th). */
 export function put(k: LightUniform, x: number, y: number, z: number, w = 0, i = 0) {
@@ -58,7 +83,6 @@ export function clearRooms(from = 0) {
   for (let i = from; i < MAX_ROOMS; i++) put('ltRoomBox', 1, 1, -1, -1, i);
 }
 clearRooms();
-for (let i = 0; i < MAX_POINTS; i++) put('ltLampBox', -1e6, -1e6, 1e6, 1e6, i);
 
 /** The sky as it stands now, for whatever stands outside (light/index.ts `skyState`). */
 export type SkyState = {

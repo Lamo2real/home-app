@@ -107,15 +107,20 @@ const PLAIN = new THREE.Color('#77756d');
 /** A photo from above is a little brighter than what it shows: it was taken in full sun. */
 const PHOTO = 0.85;
 
-/** A photo's colours, small and soft, for the ground past it; and their middle. Null without a canvas (tests). */
-function rimOf(photo: GroundPhoto): { map: THREE.DataTexture; mean: THREE.Color } | null {
-  const n = 32, canvas = document.createElement('canvas');
-  canvas.width = canvas.height = n;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  if (!g || typeof g.getImageData !== 'function') return null;
+/**
+ * A photo's colours, small and soft, for the ground past it; and their middle. Null without a canvas (tests). The browser
+ * makes it small by itself, so the page never waits for a large picture to come back from the graphics card.
+ */
+async function rimOf(photo: GroundPhoto): Promise<{ map: THREE.DataTexture; mean: THREE.Color } | null> {
+  const n = 32;
   let d: Uint8ClampedArray;
   try {
-    g.drawImage(photo.image as CanvasImageSource, 0, 0, n, n);
+    const small = await createImageBitmap(photo.image as ImageBitmapSource, { resizeWidth: n, resizeHeight: n, resizeQuality: 'high' });
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = n;
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(small, 0, 0, n, n);
+    small.close();
     d = g.getImageData(0, 0, n, n).data;
   } catch { return null; }
   const data = new Uint16Array(n * n * 4), mean = new THREE.Color(0, 0, 0), at = new THREE.Color();
@@ -158,7 +163,8 @@ export class Surfaces {
   private homeTop = 0;
   private lamps: readonly (readonly [number, number, number])[] | null = null;
 
-  constructor(scene: THREE.Scene) {
+  /** `changed`: the ground's own colour is known now (it lights what stands on it). */
+  constructor(scene: THREE.Scene, private readonly changed: () => void = () => {}) {
     const m = registerMaterial(new THREE.MeshStandardMaterial({ roughness: 1, depthWrite: false }));
     m.userData = { fa: this.fa };
     m.onBeforeCompile = farShader;
@@ -242,7 +248,9 @@ export class Surfaces {
     building.root.add(r);
   }
 
+  private shown: GroundPhoto | null = null;
   private photo(photos: GroundPhoto | readonly GroundPhoto[] | null, northDeg: number) {
+    this.shown = null;
     this.fa.faMap.value?.dispose();
     this.fa.faMap.value = null;
     this.fa.faBox.value.set(0, 0, 0, 0);
@@ -250,13 +258,17 @@ export class Surfaces {
     const list = photos === null ? [] : Array.isArray(photos) ? photos : [photos as GroundPhoto];
     const wide = [...list].sort((a, b) => (b.east - b.west) * (b.north - b.south) - (a.east - a.west) * (a.north - a.south))[0];
     const mesh = this.building?.root.getObjectByName('ground-photo');
-    const rim = wide && mesh ? rimOf(wide) : null;
-    if (!wide || !mesh || !rim) return;
-    this.fa.faMap.value = rim.map;
-    this.fa.faBox.value.set(mesh.position.x, mesh.position.z, (wide.east - wide.west) / 2, (wide.south - wide.north) / 2);
-    const a = (northDeg * Math.PI) / 180;
-    this.fa.faTurn.value.set(Math.cos(a), -Math.sin(a));
-    this.albedo.copy(rim.mean);
+    if (!wide || !mesh || typeof createImageBitmap !== 'function') return;
+    this.shown = wide;
+    void rimOf(wide).then((rim) => {
+      if (this.shown !== wide || !rim) { rim?.map.dispose(); return; }
+      this.fa.faMap.value = rim.map;
+      this.fa.faBox.value.set(mesh.position.x, mesh.position.z, (wide.east - wide.west) / 2, (wide.south - wide.north) / 2);
+      const a = (northDeg * Math.PI) / 180;
+      this.fa.faTurn.value.set(Math.cos(a), -Math.sin(a));
+      this.albedo.copy(rim.mean);
+      this.changed();
+    });
   }
 
   private standing = 1;
@@ -316,6 +328,7 @@ export class Surfaces {
 
   dispose() {
     this.undress();
+    this.shown = null;
     this.fa.faMap.value?.dispose();
     this.far.geometry.dispose();
     this.far.material.dispose();
