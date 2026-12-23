@@ -24,6 +24,7 @@ Lumen is a home you light. Motion carries that one idea and nothing else.
 | The tour: to a room | The camera orbits to the room, 2.0 s `easeInOut` (2.4 s out to the whole home), under a soft blue wash (up to 0.22 by 35 %, gone by 85 %) and, on high quality, up to 3 px of blur. No streaks, sweeps or glints | One calm move, one room |
 | The tour: a room fills in | After landing, the room takes its real floor, walls, furniture and light under a blue copy of itself that fades 0.7 → 0 in 0.8 s; the room before goes back to blueprint in the first 0.5 s of the next move | You see which room is "on stage" |
 | The tour: text and card | Out 160 ms before a move; in 300 ms, 120 ms after landing, opacity and blur 6 → 0 px (never moved). Numbers count up 900 ms `easeOut`, charts draw in 700 ms, the step mark fills over the step's time | The numbers arrive with the room, nothing shifts |
+| Walking, seen from behind (docs/WALK.md "Seen from behind") | You turn, set off and stop like a person; the camera follows you, comes in fast when a wall is behind you and goes out slowly; the figure comes and goes in 0.14 s. The view itself never bobs | You feel where you are in the room, and nothing jumps |
 | Room tags on Home | The chip's fill and line brighten on hover, 200 ms; a tag fades out (200 ms) when you zoom into a room | Quiet, like the tour's labels |
 
 Only real changes animate, and each plays once:

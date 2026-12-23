@@ -918,3 +918,31 @@ No stored data and no HTTP route changes. Engine (§6): `house.setGround` also t
 lamp and room anchors while the building still stands round the home, and builds its shaders and first frame
 before it starts. The browser also asks Esri's `World_Imagery/MapServer/identify` (same host as the tiles, 4
 decimals, no credentials) how sharp its photo is there; the site's `connect-src` allows it (docs/BUILDING.md).
+
+## v1.21 (2026-12-23) — walk seen from behind
+
+Spec: `docs/WALK.md` ("Seen from behind", "The figure"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged): whose eyes you walk with is a choice on this device
+(`lumen.walkCamera`), which the app reads and stores; the engine only takes it and says when it changed. Engine (§6),
+added:
+
+```ts
+type WalkCamera = 'third' | 'first';                         // a camera behind you, or your own eyes
+createHouse(el, { /* …as before… */ walkCamera?: WalkCamera });  // how you walk at first (default 'third')
+house.setWalkCamera(camera: WalkCamera): void;               // at any time; while walking the camera moves there
+readonly walkCamera: WalkCamera;
+house.on('walkcamera', ({ camera: WalkCamera }) => {});      // it changed: the V key, or setWalkCamera
+readonly walkFigure: WalkFigure | null;                      // tests: you and the camera now (engine/walk-rig.ts); null when not walking
+```
+
+Rules (what v1.10, v1.12 and v1.15 say about walking stays, with these changes):
+
+- `walkSpot` is where *you* stand, not where the camera is, and `yaw` and `pitch` are the way the camera looks. The room
+  in `walk`, `wall` and `walkSpot` is yours too. With `'third'` you speed up, turn and stop as a person does, so `pos`
+  still changes for a moment after the last key; with `'first'`, or Reduce Motion, you stop at once, as before.
+- `aim`, `select` and `wall` (the dot, a tap, a click, Enter) reach the first thing ahead of you: your own figure and
+  anything between the camera and you are passed over. `wall` is only for a wall's side that you are on.
+- V changes it while walking, where the walking keys are read, not as a repeat and not with Cmd, Ctrl or Alt. What is under the
+  dot stays there while the camera moves.
+- The windows of the room the camera is in show their views too (`setWindowViews`).
+- The figure is never in a pick, and is drawn only while walking with `'third'`. Still 0 frames when nothing moves.

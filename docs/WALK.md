@@ -1,7 +1,7 @@
 # Walk inside a room
 
-Stand in your own room, at eye height, and see how the lamps light it, the way you would in a game.
-Code comments cite this file as `docs/WALK.md`.
+Walk about in your own home, the way you would in a game, and see how the lamps light it. You see yourself from behind;
+one key or button shows it through your own eyes instead. Code comments cite this file as `docs/WALK.md`.
 
 **Drawing:** `docs/drawings/walk.html` (UI-WK-001: sheet 1 the computer and phone layouts, centre dot, lamp name card, hint, help button, top bar chips and phone stick, `walk.png`; sheet 2 mouse look: the mouse locked to the view, and the edge bands where it can't be; the wall sheet) and the motion film `docs/drawings/walk-motion.html`.
 
@@ -9,8 +9,8 @@ Code comments cite this file as `docs/WALK.md`.
 
 | How | Where you stand |
 |---|---|
-| Double-click (computer) or double-tap (phone) a room in the 3D view | Where you tapped, facing into the room |
-| The **Walk in** button in the top bar, once a room is chosen | The middle of the room, facing its longest side |
+| Double-click (computer) or double-tap (phone) a room in the 3D view. On Home the first tap already opens that room's own view; a second one within 0.4 s walks in | Where you tapped first, facing into the room |
+| The **Walk in** button, once a room is chosen (at the top of the view) | The middle of the room, facing its longest side |
 
 A spot that is inside a piece of furniture, a wall or outside the room is moved to the nearest free spot in
 that room. Walking is not offered while arranging (Move), and not on a home with no walls.
@@ -23,12 +23,14 @@ that room. Walking is not offered while arranging (Move), and not on a home with
 | Walk | W A S D, or the up and down arrows | The round stick bottom-left |
 | Turn without the mouse | The left and right arrows, or Q and E | Drag |
 | Walk faster | Hold Shift | Push the stick all the way |
+| Your own eyes, or yourself from behind | V, or the button at the top right | The button at the bottom right |
 | Turn a lamp on or off | Put it under the dot in the middle (which names it) and click, or press Enter | Tap the lamp |
 | Fix a wall | Put it under the dot and click | Tap it |
 | Free the mouse | Esc (a click on the view locks it again) | |
 | Leave | Esc with the mouse free (so Esc twice), or **Leave** | **Leave** |
 
-- Eye height 1.6 m, walking speed 1.4 m/s, 2.8 m/s with Shift. Nobody's head bobs: no sway, no bounce.
+- Your eyes are 1.6 m up. You walk 1.4 m/s, 2.8 m/s with Shift. The view never bobs: no sway, no bounce (seen from
+  behind, the figure moves as it walks and the camera does not).
 - You walk through doors, never through walls, windows or furniture taller than 15 cm (a rug is walked on;
   a TV on the wall, a shelf or a mirror is not in the way). You may walk into the next room through a door; the
   top bar then names the room you are in.
@@ -63,28 +65,86 @@ that room. Walking is not offered while arranging (Move), and not on a home with
   stays too, with a short note that its scenes change the whole home.
 - The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
   lamp is not switched (the error sound plays), the same as in the light panel.
-- The view is wider when you walk in (70° instead of 32°), the walls are full height (no dollhouse cut), and the
-  rooms get a ceiling that the lamps light.
-
+- The view is wider when you walk in (70° through your own eyes instead of 32°; "Seen from behind" has its own), the
+  walls are full height (no dollhouse cut), and the rooms get a ceiling that the lamps light.
 - Walking keys are not read while a text field, a menu or a dialog has the keyboard (the time-of-day menu keeps
   its arrows). On a Mac, pressing Cmd drops every held key, since the Mac never says when they are let go.
 - Keyboard and screen readers: walking in moves the keyboard to the view (W A S D and Enter work at once), the lamp
-  under the dot is read out as it changes, and leaving puts the keyboard back on **Walk in**.
+  under the dot is read out as it changes, a change of eyes is read out too, and leaving puts the keyboard back on
+  **Walk in**. V is not read where the walking keys are not, nor with Cmd, Ctrl or Alt.
+
+## Seen from behind
+
+This is how you walk until you choose otherwise. The choice is kept on this device (`lumen.walkCamera`: `third` or
+`first`), never in the account. The numbers are `THIRD` in `web/src/lib/third-person.ts`.
+
+**You.** W walks away from the camera, S towards it, A and D to the sides: you turn round first and then walk, never
+backwards or sideways. You speed up over a fifth of a second and stop in about a tenth of a metre. Half a turn takes
+about half a second. Looking round with the mouse, a drag or an edge turns the camera round you, and your head follows it
+as far as a neck goes; your body turns when you walk, or with the turning keys. With W held you walk where you look.
+Walls, doors and furniture stop you exactly as they do with your own eyes.
+
+**The camera** is on an arm behind you.
+
+- With nothing in the way it is 2.2 m behind your eyes and looks past your right shoulder (0.25 m beside you on a phone
+  held upright, up to 0.4 m on a wide screen), so the dot in the middle is never on your own head. With a wall on that
+  side it looks past the left one. In a doorway it comes in behind your head.
+- You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
+  camera comes near, so a tight corner still shows the room.
+- It is never in or behind a wall, the ceiling, a tall or low piece of furniture or a lamp's shade, and none of them is
+  ever between it and you: it keeps 0.2 m from all of them and stays 0.7 m off the floor. A door is open to it, a window
+  is not.
+- It comes in fast (about a quarter of a second, and at once if a wall is already there) and goes out slowly (about a
+  second), so a door post you pass does not make it jump. While you turn or walk it looks a quarter of a second ahead,
+  and comes in before something is in the way, not after.
+- In a small room, or with your back to a wall, there is no room for it: it comes in to your own eyes. Nearer than
+  0.34 m you are not drawn, and you are again from 0.42 m.
+
+**Aiming.** The dot acts on what is ahead of *you*, not on what the camera sees first. Your own figure is never in the
+way of a tap, and neither is anything between the camera and you. Only the side of a wall that you are on can be measured.
+When you change eyes, what is under the dot stays under it, so a lamp you were about to click is still the one.
+
+**Room, views and light.** The room you are in is the one the figure stands in, wherever the camera is. The figure's
+shadow falls where the sun falls: it is drawn again only while you stand in the sun, and at rest nothing is drawn at all.
+
+## The figure
+
+A grown-up of 1.72 m in a jumper, trousers and socks, built from code: no download, and nobody in particular. It has
+18 bones, about 31,000 triangles and 6 materials, and is made the first time someone walks seen from behind.
+
+- Four states: standing, walking, running and turning on the spot. Its legs move by the ground it covers, so a foot on
+  the floor never slides: a left and a right step together are 1.4 m at walking speed and 2.1 m running, as a real
+  grown-up's are. When something holds it, its legs slow down too.
+- It casts a shadow from the sun, takes shadows and lamp light, and has a soft patch of shade under its feet, so it stands
+  on the floor also where there is no sun.
+- It comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into its head).
+- It is not part of what can be tapped or picked, and it is not in Home, the tour or the Plan.
+- **A character from a file** can take its place without touching the rest: `Avatar` in `web/src/engine/avatar.ts` has
+  `load`, `setPose`, `tick` and `dispose`. Its feet are at the origin and it faces −z. `Figure.phase` (0: the left heel
+  lands, 0.5: the right one) is where its walking clip has to be. If its file does not load you still walk, without a
+  figure.
 
 ## Motion
 
-Going in, the camera glides from the dollhouse view down to your eyes in 0.9 s while the view widens; leaving
-glides back to the room from above. With Reduce Motion on, both are instant. The engine draws only while you move,
-look or a lamp fades: standing still costs nothing (CONTRACT §6).
+Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view
+widens; leaving glides back to the room from above. V brings it in to your eyes in about half a second, and out behind
+you again in about a second. With Reduce Motion on, all of these are instant, you walk at full speed and stop at once,
+and the camera is always where it wants to be; the figure's legs still step. The engine draws only while you move, look
+or a lamp fades: standing still costs nothing (CONTRACT §6). After the last key you and the camera come to rest within
+two and a half seconds.
 
 ## Words
 
 - Hint, shown for 6 s after walking in, and again on the **?** button: computer "Move the mouse to look around. W A S
-  D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees
-  the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to look. Keep it near an edge to
-  turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to
-  leave."; phone "Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall
-  to measure it."
+  D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. V to see
+  through your own eyes. Esc frees the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to
+  look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a
+  wall to measure it. V to see through your own eyes. Esc to leave."; phone "Drag to look around. Use the stick to walk.
+  Tap a lamp to turn it on or off. Tap a wall to measure it." With your own eyes the V sentence is "V to see yourself
+  from behind."
+- The button: **My eyes** while you see yourself, **From behind** with your own eyes (to a screen reader "See through my
+  eyes" and "See me from behind"; on a computer the tip adds "(V)"). It says what it will show, as Leave says what it will
+  do. After the change a screen reader hears "You see through your own eyes." or "You see yourself from behind."
 - With the mouse freed mid-walk (and no sheet or card open), a small note in the hint's place: "Click the view to
   look around.", until it is locked again (the **?** still shows the hint).
 - Top bar: the room's name and **Leave**.
@@ -133,15 +193,21 @@ Escape in it closes it.
 ## Views out of the windows
 
 Windows with photos show the owner's own view through the glass while walking; a tap on the glass (not the wall round it) opens a card
-to add or see them (docs/WINDOW-VIEWS.md).
+to add or see them (docs/WINDOW-VIEWS.md). Seen from behind, the windows of the room the camera is in show theirs too.
 
 ## Files
 
 - `web/src/lib/walk.ts`: pure walking rules (where you start, how far a step goes, what is in the way, how far a
   locked mouse move turns: `lockedLook`, how fast the mouse at an edge turns: `edgeLook`). Tested in `web/test/walk.test.ts`.
+- `web/src/lib/third-person.ts`: walking seen from behind: how you speed up, turn and stride, where the camera may be, what
+  is between it and you, the choice kept on the device. Tested in `web/test/third-person.test.ts`.
+- `web/src/lib/gait.ts`: how the figure moves its body (`web/test/gait.test.ts`). `web/src/engine/avatar.ts`: the figure,
+  behind the `Avatar` interface (`web/test/avatar.test.ts`).
+- `web/src/engine/walk-rig.ts`: you and the camera from frame to frame, the figure's fade and shade.
+  `web/test/engine-walk.test.ts` tests it in the engine.
 - `web/src/lib/layout-edit.ts`: `insideRun`, `setInsideLength`, `insideHold` (tested in `web/test/layout-edit.test.ts`);
   `web/src/lib/room-photos.ts`: `nearestPhoto`; `web/src/lib/shot-planner.ts`: `walkWallShot`.
-- `web/src/engine/index.ts`: `walk`, `leaveWalk`, the walk camera, keys, drag and mouse look (the lock, the
-  `walkmouse` event), the wall pick, the ceiling.
-- `web/src/ui/Walk.tsx`: the stick, the hint, the lamp name under the dot. `web/src/ui/WallSheet.tsx`: the wall sheet.
+- `web/src/engine/index.ts`: `walk`, `leaveWalk`, `setWalkCamera`, keys, drag and mouse look (the lock, the
+  `walkmouse` event), what the dot reaches, the wall pick, the ceiling.
+- `web/src/ui/Walk.tsx`: the stick, the hint, the button between your eyes and the camera behind you, the lamp name under the dot. `web/src/ui/WallSheet.tsx`: the wall sheet.
 - `web/e2e/walk.spec.ts`; the signed-in photo part in `web/e2e/room-photos.spec.ts`.

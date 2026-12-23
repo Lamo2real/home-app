@@ -69,8 +69,8 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 - The wall is drawn **only through its own window's glass**: each window's glass marks the stencil with that
   window's number (1 to 255), and its photos draw only where that number is. So a view never shows inside another
   room or through the other window of the same room, and walls in front of the glass still hide it.
-- Drawn only **while walking**, once the camera has reached your eyes. From the dollhouse the windows look as
-  before.
+- Drawn only **while walking**, once the camera has reached you (behind you, or your own eyes: docs/WALK.md). From the
+  dollhouse the windows look as before.
 - **Day or night:** the day photos show at sunrise, afternoon and sunset; the night photos at blue hour and night.
   With Live (docs/LIVE-SUN.md) they follow the real sun: night once it is below the horizon, fading over the 3°
   round it. A change crossfades in 0.9 s (docs/MOTION.md: light takes a moment), at once with Reduce Motion. The
@@ -78,10 +78,12 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
   jumps in half-loaded.
 - **Cost:** photos load when a walk starts, only for the windows of the room you stand in (the current time's
   first, the other time only when it is needed), at most 2048 px on the long side (1024 px on quality "low"),
-  and are freed when you walk into another room or the walk ends. A view seen through a door, in the next room's
-  window, is not drawn: that window looks as before until you walk in. The view is still
-  drawn only while something moves: standing still costs nothing (0 frames). A window with no photos costs
-  nothing.
+  and are freed when you walk into another room or the walk ends. Seen from behind, the camera may still be in the
+  room you came from while you stand in the doorway: that room's windows keep their views too, until you walk into
+  another room, so a camera swinging in and out of a doorway loads nothing twice. A view seen through a door, in the
+  window of a room neither you nor the camera is in, is not drawn: that window looks as before until you walk in. The
+  view is still drawn only while something moves: standing still costs nothing (0 frames). A window with no photos
+  costs nothing.
 - The photos come from the private bucket with presigned links (15 minutes). While walking the app reads the
   list again once the links may have run out (every 10 minutes); a photo already loaded is kept.
 
