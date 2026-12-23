@@ -137,7 +137,8 @@ put bushes, hedges, tables, benches, bikes and a low lamp in it.
 `houses.ts`. A wall is one flat sheet. Its windows are worked out for every pixel: glass set back in the wall, a room
 with its own walls and furniture behind it, curtains, and the sky and the houses across mirrored in the glass. So a
 whole town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys, roof windows and the
-roofs themselves are real shapes. A wall right behind a house that is nearly as tall has no windows.
+roofs themselves are real shapes. A balcony near a computer's eye has real bars; further off, and on a phone, its bars are
+drawn on a flat pane. A wall right behind a house that is nearly as tall has no windows.
 
 Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves

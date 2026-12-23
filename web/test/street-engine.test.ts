@@ -175,6 +175,17 @@ describe('small things', () => {
   });
 });
 
+describe('balconies', () => {
+  // The street's houses right across from the home, one of them with balconies for sure: many of the same.
+  const row = readStreet({ v: 1, houses: Array.from({ length: 8 }, (_, i) => ({ outline: [[-60 + i * 15, -30], [-45 + i * 15, -30], [-45 + i * 15, -18], [-60 + i * 15, -18]], eaves: 16, wall: { look: 'plaster' }, windows: { style: 'cross', floors: 5 } })), streets: [{ line: [[-80, -10], [80, -10]], width: 8, pavement: [3, 3], paving: 'asphalt' }] }).spec;
+  const bits = (quality: Quality) => { const s = createStreet({ spec: row, sky: SKY, quality }), m = s.group.getObjectByName('street-bits') as THREE.Mesh, a = m.geometry.getAttribute('tone').array as Float32Array; s.dispose(); return [...a].filter((v, i) => i % 4 === 3 && v > 1.5).length / 4; };
+  it('have real bars up close on a computer, and flat panes with drawn bars on a phone: never a solid black box', () => {
+    expect(bits('high')).toBe(0);
+    const low = bits('low');
+    expect(low).toBeGreaterThan(3); expect(low % 3).toBe(0);
+  });
+});
+
 describe('making a street', () => {
   const spec = readStreet(demoStreet()).spec;
   it('keeps the trees of the season that is asked for last, whichever file comes first', async () => {

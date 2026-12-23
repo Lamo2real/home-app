@@ -314,7 +314,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
     key: 'bits', rise: '12.0', off: 0.7, vertexHead: 'attribute vec4 tone; varying vec4 vTone;', vertex: 'vTone = tone;', fragmentHead: 'varying vec4 vTone;',
-    color: 'diffuseColor.rgb = vTone.rgb * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: 'roughnessFactor = vTone.a;',
+    // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, a third of them stay, spread evenly.
+    color: `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : stHash(floor(gl_FragCoord.xy)) > 0.36) discard; }
+  ` + 'diffuseColor.rgb = vTone.rgb * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = vTone.a > 1.5 ? vTone.a - ${BARS.toFixed(1)} : vTone.a;`,
   }), 'bits');
   return {
     group, triangles,
@@ -495,6 +497,8 @@ function awning(bits: Solid, from: P2, to: P2, out: P2, top: number, v: number):
   for (const [p, turn] of [[from, true], [to, false]] as const) { const q = [P(p, 0, top), P(p, 0, top - 0.3), P(p, reach, hem), P(p, reach, low)]; bits.face(turn ? q : q.slice().reverse(), cloth); }
 }
 
+/** Added to a piece's roughness: it is a row of upright bars 13 cm apart, with nothing between them. */
+export const BARS = 2;
 function balcony(B: Solid, x: number, y: number, n: number, dx: number, dy: number, nx: number, ny: number, wide: number, bars: boolean, color: string): void {
   const deep = 1.05, hw = wide / 2, iron = [...linear(color), 0.55], slab = [...linear('#a39f97'), 0.9], at = (s: number, t: number): [number, number] => [x + dx * s + nx * t, n + dy * s + ny * t];
   const c = at(0, deep / 2), H = 1.02;
@@ -502,5 +506,9 @@ function balcony(B: Solid, x: number, y: number, n: number, dx: number, dy: numb
   const rail = (s: number, t: number, hl: number, ux: number, uy: number, h: number, hy: number, hd: number) => { const p = at(s, t); B.box(p[0], y + h, -p[1], hl, hy, hd, ux, -uy, [iron], ''); };
   for (const h of bars ? [H, 0.1] : [H]) { rail(0, deep - 0.03, hw, dx, dy, h, 0.025, 0.02); for (const s of [-1, 1]) rail(s * (hw - 0.02), deep / 2, deep / 2, nx, ny, h, 0.025, 0.02); }
   if (bars) { const k = Math.round(wide / 0.13); for (let i = 0; i <= k; i++) { const p = at(-hw + (wide * i) / k, deep - 0.03); B.box(p[0], y + 0.55, -p[1], 0.009, 0.46, 0.009, dx, -dy, [iron], 'bt'); } for (const s of [-1, 1]) for (let i = 1; i < 8; i++) { const p = at(s * (hw - 0.02), (deep * i) / 8); B.box(p[0], y + 0.55, -p[1], 0.009, 0.46, 0.009, dx, -dy, [iron], 'bt'); } }
-  else { rail(0, deep - 0.03, hw, dx, dy, 0.5, 0.42, 0.012); for (const s of [-1, 1]) rail(s * (hw - 0.02), deep / 2, deep / 2, nx, ny, 0.5, 0.42, 0.012); }
+  else {
+    // Further off, and on a phone: one flat piece a side, its bars worked out for every pixel (BARS).
+    const pane = (p: [number, number], q: [number, number]) => B.face([[p[0], y + 0.09, -p[1]], [q[0], y + 0.09, -q[1]], [q[0], y + 1.0, -q[1]], [p[0], y + 1.0, -p[1]]], [...iron.slice(0, 3), BARS + iron[3]!]);
+    pane(at(-hw, deep - 0.03), at(hw, deep - 0.03)); for (const s of [-1, 1]) pane(at(s * (hw - 0.02), 0), at(s * (hw - 0.02), deep));
+  }
 }
