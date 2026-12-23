@@ -34,7 +34,6 @@ export type HouseMesh = {
 
 /** The material number of the cut itself (house/material.ts), how thick the outside walls show there, and where it lies until then. */
 export const CUT = 255;
-const WALL_M = 0.45, CUT_Y = -0.02;
 
 type Hole = { x0: number; x1: number; z0: number; z1: number };
 const EPS = 1e-4;
@@ -131,6 +130,8 @@ class Builder {
   private readonly mats: Record<string, number>;
   private readonly types: Record<string, number>;
   private readonly band: [number, number];
+  /** Where a body's roof goes: a house lower than the home's floor keeps its own when the rest is taken off. */
+  private crown: Solid = this.solid.roof;
   private body = 0;
   private seed = 1;
   private readonly walls: HouseMesh['walls'] = [];
@@ -441,7 +442,7 @@ class Builder {
   }
 
   private roof(body: HouseBody) {
-    const r = body.roof, s = this.solid.roof, rings = [body.outline, ...(body.holes ?? [])], top = body.top;
+    const r = body.roof, s = this.crown, rings = [body.outline, ...(body.holes ?? [])], top = body.top;
     const sloped = new Set(r.edges ?? houseEdges(body).map((_, i) => i));
     const offsets = (ring: number, d: number) => { const from = rings.slice(0, ring).reduce((n, q) => n + q.length, 0); return rings[ring]!.map((_, i) => (sloped.has(from + i) ? d : 0)); };
     const p3 = (p: HousePoint, z: number): V3 => { const q = this.plan(p); return [q[0], z - this.heights.zero, q[1]]; };
@@ -498,7 +499,7 @@ class Builder {
   }
 
   private dormers(body: HouseBody) {
-    const s = this.solid.roof;
+    const s = this.crown;
     const edges = houseEdges(body);
     for (const d of body.roof.dormers ?? []) {
       this.on(d.edge);
@@ -538,7 +539,7 @@ class Builder {
   }
 
   private thing(body: HouseBody, t: HouseThing) {
-    const s = this.solid.roof, z = this.roofAt(body, t.at), [w, d, h] = t.size, a = ((t.turn ?? 0) * Math.PI) / 180, m = this.m(t.material), cap = this.m(t.cap ?? t.material);
+    const s = this.crown, z = this.roofAt(body, t.at), [w, d, h] = t.size, a = ((t.turn ?? 0) * Math.PI) / 180, m = this.m(t.material), cap = this.m(t.cap ?? t.material);
     const c = Math.cos(a), n = Math.sin(a), at = (x: number, y: number): HousePoint => [t.at[0] + x * c - y * n, t.at[1] + x * n + y * c];
     // It stands on a sloping roof: its walls start a little under it.
     const ring = (rx: number, ry: number, sides = 4): HousePoint[] => (sides === 4 ? [at(-rx, -ry), at(rx, -ry), at(rx, ry), at(-rx, ry)] : Array.from({ length: sides }, (_, i) => { const q = (i / sides) * Math.PI * 2; return at(Math.cos(q) * rx, Math.sin(q) * ry); }));
@@ -579,18 +580,6 @@ class Builder {
     }
   }
 
-  /** Where the house is cut open its outside walls show as a band: it lies inside the house until the cut comes down to this part's own top (kept as its v). */
-  private section(body: HouseBody) {
-    if (body.top - this.heights.zero < 0) return;
-    for (const q of [body.outline, ...(body.holes ?? [])]) {
-      const inner = insetRing(q, q.map(() => WALL_M));
-      q.forEach((a, k) => {
-        const j = (k + 1) % q.length, ring: HousePoint[] = [a, q[j]!, inner[j]!, inner[k]!];
-        this.solid.roof.face(ring.map((p) => { const [x, z] = this.plan(p); return [x, CUT_Y, z] as V3; }), ring.map((): HousePoint => [0, body.top - this.heights.zero]), CUT, 1, [0, 1, 0]);
-      });
-    }
-  }
-
   build(): HouseMesh {
     const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec);
     for (const i of order) {
@@ -613,10 +602,10 @@ class Builder {
       this.quoins(b);
       this.on(null);
       // In this order: what closes the house comes before what stands on it (house/material.ts, the cut).
-      this.solid.roof.lid = true;
-      this.section(b);
+      const top = this.crown = b.top - this.heights.zero < 0 ? this.solid.below : this.solid.roof;
+      top.lid = true;
       this.roof(b);
-      this.solid.roof.lid = false;
+      top.lid = false;
       this.dormers(b);
       this.on(null);
       for (const t of b.things ?? []) this.thing(b, t);

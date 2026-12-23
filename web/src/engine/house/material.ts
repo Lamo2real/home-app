@@ -489,13 +489,16 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(v
 export function shadowMaterial(u: HouseUniforms, of: 'walls' | 'panes'): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = (s) => {
-    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut;
+    s.uniforms.hsCut = u.hsShadowCut; s.uniforms.hsTop = u.hsTop; s.uniforms.hsOut = u.hsOut; s.uniforms.hsFade = u.hsFade;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float hsCut; uniform float hsTop; uniform float hsOut; attribute vec4 ${of === 'walls' ? 'hsMat' : 'hsInfo'};${of === 'walls' ? ' varying float vHsOver;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${of === 'walls' ? 'vHsOver = transformed.y > hsCut && abs(hsMat.z - 1.0) > 0.5 && hsMat.x < 254.5 ? 1.0 : 0.0;\n' : ''}if (transformed.y > hsCut) transformed.y = hsCut - 0.002 - max(hsTop - transformed.y, 0.0) * 0.008;\n${leftOut(BEFORE[of])}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 float hsToward = normalize((modelViewMatrix * vec4(normal, 0.0)).xyz).z;
 if (hsToward > 0.0) { mvPosition.z -= 0.02 + 0.07 * min(sqrt(1.0 - hsToward * hsToward) / max(hsToward, 0.05), 5.0); gl_Position = projectionMatrix * mvPosition; }`);
+    // Its shadow thins out with it.
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float hsFade;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= hsFade) discard;');
     if (of === 'walls') {
       s.uniforms.hsLid = u.hsLid;
       s.fragmentShader = s.fragmentShader
@@ -519,24 +522,37 @@ const YARD = /* glsl */ `
   else diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.08, 0.8), clamp(0.5 + 1.4 * slow, 0.0, 1.0)) * (1.0 + 0.7 * fine * near + 0.4 * rough * mid);
 }`;
 
+/** The open house's rooms (section.ts): boards along or across, tiles, or plain; each a little different, and calm from far off. */
+const SECTION = /* glsl */ `
+{
+  vec2 at = vHsP.xz; float px = max(fwidth(at.x), fwidth(at.y)), near = 1.0 - smoothstep(0.02, 0.09, px);
+  diffuseColor.rgb *= 0.94 + 0.12 * hsNoise(at * 2.3);
+  if (vHsKind > 0.5 && vHsN.y > 0.5) {
+    vec2 size = vHsKind > 1.5 ? vec2(0.4) : vec2(1.3, 0.13), c = at / size;
+    c.x += vHsKind > 1.5 ? 0.0 : 0.37 * floor(c.y);
+    vec2 f = (0.5 - abs(fract(c) - 0.5)) * size; float joint = 1.0 - smoothstep(0.003, 0.008 + px, min(f.x, f.y));
+    diffuseColor.rgb *= 1.0 + near * ((vHsKind > 1.5 ? 0.1 : 0.32) * (hsHash2(floor(c)) - 0.5) - 0.3 * joint);
+  }
+}`;
+
 /**
  * What lies on the ground round the house, the photo from above, plain worn paving or a yard (`kind`), lit by the same sun, sky
  * and street lamps. It writes no depth, so its layers lie on each other in the order they are drawn.
  */
-export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialParameters, kind: 'photo' | 'ground' | 'yard' = 'photo'): THREE.MeshStandardMaterial {
+export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialParameters, kind: 'photo' | 'ground' | 'yard' | 'section' = 'photo'): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false, ...o });
   m.name = `house-${kind}`;
-  const yard = kind === 'yard';
+  const yard = kind === 'yard' || kind === 'section';
   m.userData = { lit: true };
   m.defines = { ...m.defines, ...OUTSIDE };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;${yard ? ' attribute float hsKind; flat varying float vHsKind;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = vec3(0.0, 1.0, 0.0);${yard ? ' vHsKind = hsKind;' : ''}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = ${kind === 'section' ? 'normal' : 'vec3(0.0, 1.0, 0.0)'};${yard ? ' vHsKind = hsKind;' : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}${yard ? '\nflat varying float vHsKind;' : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${yard ? YARD : kind === 'ground' ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'section' ? SECTION : yard ? YARD : kind === 'ground' ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);');
