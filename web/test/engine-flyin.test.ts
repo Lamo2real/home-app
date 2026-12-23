@@ -16,6 +16,8 @@ import { demoHomeLayout, DEMO_BUILDING } from '../src/providers/demo';
 type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; shadow: boolean };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
+/** Whether the graphics card has finished the shaders it was asked for. */
+let built = true;
 
 vi.mock('three', async (importOriginal) => {
   const real = await importOriginal<typeof import('three')>();
@@ -31,7 +33,8 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     setSize() {}
     dispose() {}
-    compile() { return new Set<THREE.Material>(); }
+    compile() { return new Set<THREE.Material>(built ? [] : [new real.MeshBasicMaterial()]); }
+    properties = { has: () => true, get: () => ({ currentProgram: { isReady: () => built } }) };
     private scissorTest = false;
     getScissorTest() { return this.scissorTest; }
     setScissorTest(on: boolean) { this.scissorTest = on; }
@@ -78,6 +81,7 @@ beforeEach(() => {
   compiles.length = 0;
   rafQueue = [];
   reduce = false;
+  built = true;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
   vi.stubGlobal('cancelAnimationFrame', () => { rafQueue = []; });
@@ -175,6 +179,52 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     expect(h.view).toBe('home');
     expect(ended).toBeGreaterThanOrEqual(FLIGHT_MS - 20);
     expect(ended).toBeLessThan(FLIGHT_MS + 400);
+    h.dispose();
+  });
+
+  it('opened inside the home, the camera leaves at once and the house comes in when it can be drawn: no frame waits for it', async () => {
+    const h = await house(layout, 'home');
+    const start = camera().position.clone(), outside = renders.at(-1)!.scene.getObjectByName('building')!;
+    expect(outside.visible).toBe(false);
+    built = false;
+    h.showBuilding();
+    for (let i = 0; i < 40; i++) frame();
+    expect(camera().position.distanceTo(start)).toBeGreaterThan(3);
+    expect(outside.visible).toBe(false);
+    built = true;
+    await wait(40);
+    frame();
+    expect(outside.visible).toBe(true);
+    expect(renders.at(-1)!.shadow).toBe(true);
+    settle();
+    expect(h.view).toBe('building');
+    // From then on it is there from the first frame, both ways.
+    h.goInside();
+    frame();
+    expect(outside.visible).toBe(true);
+    settle();
+    expect(outside.visible).toBe(false);
+    h.showBuilding();
+    for (let i = 0; i < 4; i++) frame();
+    expect(outside.visible).toBe(true);
+    h.dispose();
+  });
+
+  it('a slow graphics card: landed outside, your home stays in view until the house is there', async () => {
+    const h = await house(layout, 'home');
+    const scene = renders.at(-1)!.scene, outside = scene.getObjectByName('building')!;
+    const homes = () => scene.children.filter((o) => o !== outside && o.visible && !(o as THREE.Light).isLight).length;
+    const inside = homes();
+    built = false;
+    h.showBuilding();
+    settle();
+    expect(outside.visible).toBe(false);
+    expect(homes()).toBeGreaterThanOrEqual(inside - 1); // the grid has gone, the home has not
+    built = true;
+    await wait(40);
+    settle();
+    expect(outside.visible).toBe(true);
+    expect(homes()).toBeLessThan(inside - 1);
     h.dispose();
   });
 

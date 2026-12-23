@@ -13,17 +13,21 @@ export const PICTURED: readonly HouseKind[] = ['plaster', 'render', 'brick', 'bl
 
 export const pictureUrl = (kind: HouseKind, what: 'c' | 'd', small: boolean): string => `${FOLDER}/${small ? 's/' : ''}${kind}-${what}.webp`;
 
+/** One picture on its way into its layer of the tones or the reliefs. */
+type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement };
+
 export class HousePictures {
   readonly tone: THREE.DataArrayTexture;
   readonly relief: THREE.DataArrayTexture;
   /** 1 for every layer whose two pictures are in the graphics card. */
   readonly ready: number[];
   readonly kinds: HouseKind[];
-  /** Called when a picture has arrived and the house should be drawn again. */
+  /** Called when a picture has arrived, or is still waiting, and the house should be drawn again. */
   onReady: (() => void) | null = null;
-  private readonly waiting: { layer: number; tone: HTMLImageElement; relief: HTMLImageElement }[] = [];
+  private readonly waiting: Picture[] = [];
   /** What is in the graphics card, kept to put it in again: a phone that slept may have thrown everything out. */
-  private readonly inside: typeof this.waiting = [];
+  private readonly inside: Picture[] = [];
+  private frame = -1;
   private gone = false;
 
   constructor(kinds: Iterable<HouseKind>, private readonly small: boolean, anisotropy: number) {
@@ -62,31 +66,31 @@ export class HousePictures {
         return img;
       })).then(([tone, relief]) => {
         if (this.gone) return;
-        this.waiting.push({ layer, tone: tone!, relief: relief! });
+        this.waiting.push({ layer, to: 'tone', img: tone! }, { layer, to: 'relief', img: relief! });
         this.onReady?.();
       }, () => { /* it stays plain */ });
     });
   }
 
-  /** Puts what has arrived into the graphics card (from a mesh's onBeforeRender: only there is the renderer at hand). */
+  /**
+   * Puts the next picture that has arrived into the graphics card, one for every frame drawn: all at once they would
+   * hold a flight up for a quarter of a second. From a mesh's onBeforeRender: only there is the renderer at hand.
+   */
   upload(renderer: THREE.WebGLRenderer) {
-    if (typeof renderer.copyTextureToTexture !== 'function') return;
-    if (this.inside.length && !renderer.properties.has(this.tone)) this.waiting.push(...this.inside.splice(0));
-    if (!this.waiting.length) return;
-    // Room for the smaller copies is only made with the texture itself: make it while they are still asked for.
+    if (typeof renderer.copyTextureToTexture !== 'function' || renderer.info.render.frame === this.frame) return;
+    this.frame = renderer.info.render.frame;
+    if (this.inside.length && !renderer.properties.has(this.tone)) {
+      this.ready.fill(0);
+      this.waiting.unshift(...this.inside.splice(0));
+    }
+    const next = this.waiting.shift();
+    if (!next) return;
+    // Room for the smaller copies is only made with the texture itself, before the first picture goes in.
     for (const t of [this.tone, this.relief]) renderer.initTexture(t);
-    const all = this.waiting.splice(0);
-    all.forEach(({ layer, tone, relief }, i) => {
-      for (const [img, to] of [[tone, this.tone], [relief, this.relief]] as const) {
-        const from = new THREE.Texture(img);
-        // The smaller copies are made once, after the last picture.
-        to.generateMipmaps = i === all.length - 1;
-        renderer.copyTextureToTexture(from, to, null, new THREE.Vector3(0, 0, layer));
-        to.generateMipmaps = true;
-      }
-      this.ready[layer] = 1;
-    });
-    this.inside.push(...all);
+    renderer.copyTextureToTexture(new THREE.Texture(next.img), this[next.to], null, new THREE.Vector3(0, 0, next.layer));
+    this.inside.push(next);
+    if (this.inside.filter((p) => p.layer === next.layer).length === 2) this.ready[next.layer] = 1;
+    if (this.waiting.length) this.onReady?.();
   }
 
   dispose() {

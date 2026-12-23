@@ -54,6 +54,8 @@ describe('the shaders', () => {
 describe('the materials\' pictures', () => {
   afterEach(() => { vi.restoreAllMocks(); });
   const stub = (decode: (src: string) => Promise<void>) => vi.spyOn(globalThis, 'Image').mockImplementation(() => { const i = { src: '', decoding: '', decode() { return decode(this.src); } }; return i as unknown as HTMLImageElement; });
+  /** A renderer that counts its frames. */
+  const renderer = (o: object) => ({ properties: { has: () => true }, info: { render: { frame: 0 } }, ...o }) as unknown as THREE.WebGLRenderer;
 
   it('are there for every kind but the plain one, in two sizes, each small enough for a phone\'s line', () => {
     expect([...PICTURED, 'plain'].sort()).toEqual([...HOUSE_KINDS].sort());
@@ -75,26 +77,43 @@ describe('the materials\' pictures', () => {
     expect(p.layer('plain')).toBe(-1);
     expect(p.ready).toEqual([0, 0]);
     copy.mockImplementation((_: THREE.Texture, to: THREE.Texture) => { order.push(`copy ${to.generateMipmaps}`); });
-    p.upload({ copyTextureToTexture: copy, initTexture: (t: THREE.Texture) => { order.push(`room ${t.generateMipmaps}`); } } as unknown as THREE.WebGLRenderer);
+    const card = renderer({ copyTextureToTexture: copy, initTexture: (t: THREE.Texture) => { order.push(`room ${t.generateMipmaps}`); } });
+    // One picture a frame, however many meshes are drawn in it, and another frame is asked for while more wait.
+    card.info.render.frame = 1;
+    p.upload(card);
+    p.upload(card);
     // Made after the first picture was put in, a texture has no smaller copies, and brick shimmers far off.
-    expect(order).toEqual(['room true', 'room true', 'copy false', 'copy false', 'copy true', 'copy true']);
-    expect(p.ready).toEqual([1, 1]);
+    expect(order).toEqual(['room true', 'room true', 'copy true']);
+    expect(p.ready).toEqual([0, 0]);
+    expect(changed).toHaveBeenCalledTimes(3);
+    const shown: number[][] = [];
+    for (let f = 2; f < 7; f++) { card.info.render.frame = f; p.upload(card); shown.push([...p.ready]); }
+    // A material shows once both its pictures are in; the last frame has nothing left to do and asks for no other.
+    expect(shown.map((r) => r[0]! + r[1]!)).toEqual([1, 1, 2, 2, 2]);
+    expect(copy).toHaveBeenCalledTimes(4);
+    expect(changed).toHaveBeenCalledTimes(5);
     p.dispose();
   });
 
   it('puts them in again when the graphics card has thrown everything out', async () => {
     stub(async () => {});
-    const p = new HousePictures(['brick'], false, 1), copy = vi.fn(), changed = vi.fn(), card = { has: () => true };
-    const renderer = { copyTextureToTexture: copy, initTexture: vi.fn(), properties: card } as unknown as THREE.WebGLRenderer;
+    const p = new HousePictures(['brick'], false, 1), copy = vi.fn(), changed = vi.fn(), kept = { has: () => true };
+    const card = renderer({ copyTextureToTexture: copy, initTexture: vi.fn(), properties: kept });
+    const draw = () => { card.info.render.frame++; p.upload(card); };
     p.onReady = changed;
     p.load();
     await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-    p.upload(renderer);
-    p.upload(renderer);
+    draw(); draw(); draw();
     expect(copy).toHaveBeenCalledTimes(2);
-    card.has = () => false;
-    p.upload(renderer);
+    expect(p.ready).toEqual([1]);
+    kept.has = () => false;
+    draw();
+    // Until they are back the material is its plain colour, not black.
+    expect(p.ready).toEqual([0]);
+    kept.has = () => true;
+    draw(); draw();
     expect(copy).toHaveBeenCalledTimes(4);
+    expect(p.ready).toEqual([1]);
     p.dispose();
   });
 
@@ -104,7 +123,8 @@ describe('the materials\' pictures', () => {
     p.onReady = changed;
     p.load();
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-    p.upload({ copyTextureToTexture: vi.fn(), initTexture: vi.fn() } as unknown as THREE.WebGLRenderer);
+    const card = renderer({ copyTextureToTexture: vi.fn(), initTexture: vi.fn() });
+    for (let f = 1; f < 4; f++) { card.info.render.frame = f; p.upload(card); }
     expect(p.ready[p.layer('seam')]).toBe(1);
     expect(p.ready[p.layer('brick')]).toBe(0);
     p.dispose();

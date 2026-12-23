@@ -67,6 +67,10 @@ when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a
   each), and again whenever the time of day, the building or the photo change (they change the shaders). Then the whole
   house's own shadow is drawn again. Measured on a laptop with shaders it had never seen: no frame of the flight over
   22 ms.
+- **The first flight out, when Lumen opened on *Just my home*:** the house has never been drawn, so its shaders are built
+  when it is asked for (`readyHouse`). The camera leaves at once; the house comes in as soon as it can be drawn (about a
+  third of a second), and on a slow device your home stays in view until then. That first time two frames take about
+  150 ms; after it every flight is even.
 - A drag during the flight stops the camera there (as every flight does); the fade still finishes.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
@@ -228,8 +232,8 @@ Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches and rain marks over metres, dirt splashed up from the pavement, hollows that see less sky. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
-1.4 MB or 0.4 MB). They load after the first view, one by one, and never hold a frame up; a picture that does not come leaves
-its material the plain colour. They are plain `<img>` WebP from Lumen's own site, so the security header stays as it is, and
+1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
+the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>` WebP from Lumen's own site, so the security header stays as it is, and
 the service worker does not fetch them ahead.
 
 All are free to use without conditions (CC0). Credits (also in `web/public/assets/facade/credits.txt`):
@@ -268,7 +272,7 @@ shader: no real lights, no extra draw calls). The lamps themselves are not drawn
 Seven draw calls for the house, nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
 moves. 0 frames while still. The house is built from the layout when the engine starts, so it is in the first frame. Phones
 and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
-pictures are put in again.
+pictures are put in again, one a frame; until they are back the materials are plain.
 
 ## Demo
 

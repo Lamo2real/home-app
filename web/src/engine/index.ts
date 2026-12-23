@@ -761,6 +761,8 @@ export async function createHouse(
   let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null } | null = null;
   let houseSpec: HouseSpec | null = opts.house ?? null;
   let shadowCut: number | null = null;
+  /** The house has been drawn, or may be: its shaders are there. Opened inside the home, it has not (readyHouse). */
+  let houseReady = false;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
   let fadeTween: { from: number; to: number; t0: number; flight?: boolean } | null = null;
@@ -813,12 +815,14 @@ export async function createHouse(
   function applyFade(s: number) {
     fade = s;
     building?.setFade(s);
+    const there = !!building && (houseReady || building.stays);
+    if (building && !there) building.root.visible = false;
     // The home is drawn once the cut has come down to it: until then the house hides it.
-    const whole = !!building && s > 0.001 && building.cutAt > model.bounds.max.y + 0.25;
+    const whole = there && s > 0.001 && building!.cutAt > model.bounds.max.y + 0.25;
     world.visible = !whole;
     ground.visible = !whole;
     updateGrid();
-    const cut = building?.shadowCut ?? null;
+    const cut = there ? building!.shadowCut : null;
     if (cut !== shadowCut) { shadowCut = cut; fitShadow(); renderer.shadowMap.needsUpdate = true; }
   }
 
@@ -976,6 +980,7 @@ export async function createHouse(
       setView('home');
       if (framed && out) jumpTo(homeView());
     }
+    houseReady = view === 'building';
     applyFade(tourRun ? 0 : view === 'building' && !fadeTween ? 1 : fade);
     anchorsDirty = true;
     if (frames > 0) schedulePrewarm();
@@ -1017,10 +1022,35 @@ export async function createHouse(
     return p;
   }
 
+  /**
+   * Opened inside the home, the house round it has never been drawn. Its shaders are built when it is first asked for,
+   * as the flight will need them (see-through, cut open, whole), while the camera is already on its way; the house comes
+   * in once they are there. Built on the frames that need them, they would stop the flight for a second or two.
+   */
+  function readyHouse() {
+    if (houseReady || !building) return;
+    const b = building, current = () => !disposed && building === b;
+    const built = [0.08, 0.5, 1].map((s) => {
+      b.setFade(s);
+      b.root.visible = true;
+      world.visible = s < 1;
+      return compileAndWait(renderer as unknown as Compiler, b.root, camera, current, scene);
+    });
+    applyFade(fade);
+    void Promise.all(built).then(() => {
+      if (!current() || houseReady) return;
+      houseReady = true;
+      applyFade(fade);
+      requestRender();
+      // Once it has landed out there, the flight back in is prepared, as when Lumen opens on the building.
+      schedulePrewarm(FLY_IN_MS + 400);
+    });
+  }
+
   function showBuilding() {
     if (view === 'building' || !building || walkState || editMode || tourRun) return;
     setView('building');
-    building.root.visible = true;
+    readyHouse();
     fadeTo(1, true);
     const to = buildingCamera();
     flyTo(to, FLY_IN_MS, { via: overHome(to.pos, camera.position.distanceTo(controls.target)) });
