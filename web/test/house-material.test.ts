@@ -63,7 +63,7 @@ describe('the materials\' pictures', () => {
   });
 
   it('asks only for the kinds the house has, and puts them in once the renderer is at hand', async () => {
-    const asked: string[] = [];
+    const asked: string[] = [], order: string[] = [];
     stub(async (src) => { asked.push(src); });
     const p = new HousePictures(['brick', 'plain', 'brick', 'seam'], true, 1), changed = vi.fn(), copy = vi.fn();
     p.onReady = changed;
@@ -72,9 +72,27 @@ describe('the materials\' pictures', () => {
     expect(asked.sort()).toEqual(['brick', 'seam'].flatMap((k) => ['c', 'd'].map((w) => `/assets/facade/v1/s/${k}-${w}.webp`)).sort());
     expect(p.layer('plain')).toBe(-1);
     expect(p.ready).toEqual([0, 0]);
-    p.upload({ copyTextureToTexture: copy } as unknown as THREE.WebGLRenderer);
-    expect(copy).toHaveBeenCalledTimes(4);
+    copy.mockImplementation((_: THREE.Texture, to: THREE.Texture) => { order.push(`copy ${to.generateMipmaps}`); });
+    p.upload({ copyTextureToTexture: copy, initTexture: (t: THREE.Texture) => { order.push(`room ${t.generateMipmaps}`); } } as unknown as THREE.WebGLRenderer);
+    // Made after the first picture was put in, a texture has no smaller copies, and brick shimmers far off.
+    expect(order).toEqual(['room true', 'room true', 'copy false', 'copy false', 'copy true', 'copy true']);
     expect(p.ready).toEqual([1, 1]);
+    p.dispose();
+  });
+
+  it('puts them in again when the graphics card has thrown everything out', async () => {
+    stub(async () => {});
+    const p = new HousePictures(['brick'], false, 1), copy = vi.fn(), changed = vi.fn(), card = { has: () => true };
+    const renderer = { copyTextureToTexture: copy, initTexture: vi.fn(), properties: card } as unknown as THREE.WebGLRenderer;
+    p.onReady = changed;
+    p.load();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    p.upload(renderer);
+    p.upload(renderer);
+    expect(copy).toHaveBeenCalledTimes(2);
+    card.has = () => false;
+    p.upload(renderer);
+    expect(copy).toHaveBeenCalledTimes(4);
     p.dispose();
   });
 
@@ -84,7 +102,7 @@ describe('the materials\' pictures', () => {
     p.onReady = changed;
     p.load();
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-    p.upload({ copyTextureToTexture: vi.fn() } as unknown as THREE.WebGLRenderer);
+    p.upload({ copyTextureToTexture: vi.fn(), initTexture: vi.fn() } as unknown as THREE.WebGLRenderer);
     expect(p.ready[p.layer('seam')]).toBe(1);
     expect(p.ready[p.layer('brick')]).toBe(0);
     p.dispose();

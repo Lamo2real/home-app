@@ -22,6 +22,8 @@ export class HousePictures {
   /** Called when a picture has arrived and the house should be drawn again. */
   onReady: (() => void) | null = null;
   private readonly waiting: { layer: number; tone: HTMLImageElement; relief: HTMLImageElement }[] = [];
+  /** What is in the graphics card, kept to put it in again: a phone that slept may have thrown everything out. */
+  private readonly inside: typeof this.waiting = [];
   private gone = false;
 
   constructor(kinds: Iterable<HouseKind>, private readonly small: boolean, anisotropy: number) {
@@ -68,7 +70,11 @@ export class HousePictures {
 
   /** Puts what has arrived into the graphics card (from a mesh's onBeforeRender: only there is the renderer at hand). */
   upload(renderer: THREE.WebGLRenderer) {
-    if (!this.waiting.length || typeof renderer.copyTextureToTexture !== 'function') return;
+    if (typeof renderer.copyTextureToTexture !== 'function') return;
+    if (this.inside.length && !renderer.properties.has(this.tone)) this.waiting.push(...this.inside.splice(0));
+    if (!this.waiting.length) return;
+    // Room for the smaller copies is only made with the texture itself: make it while they are still asked for.
+    for (const t of [this.tone, this.relief]) renderer.initTexture(t);
     const all = this.waiting.splice(0);
     all.forEach(({ layer, tone, relief }, i) => {
       for (const [img, to] of [[tone, this.tone], [relief, this.relief]] as const) {
@@ -80,11 +86,12 @@ export class HousePictures {
       }
       this.ready[layer] = 1;
     });
+    this.inside.push(...all);
   }
 
   dispose() {
     this.gone = true;
-    this.waiting.length = 0;
+    this.waiting.length = this.inside.length = 0;
     this.tone.dispose();
     this.relief.dispose();
   }

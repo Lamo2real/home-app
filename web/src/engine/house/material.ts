@@ -148,8 +148,8 @@ void hsSurface() {
   float on = A.w < -0.5 ? 0.0 : hsReady[layer];
   vec3 at = vec3(vHsUv.x * C.x, -vHsUv.y * C.y, float(layer));
   vec2 span = max(abs(dFdx(vHsUv)), abs(dFdy(vHsUv))); float wide = max(span.x, span.y);
-  // Far off, where a course of bricks is about one pixel, the joints melt into the wall: they would only flicker.
-  float melt = 1.6 * B.w * smoothstep(0.012, 0.03, wide);
+  // Far off, where a course of bricks is a pixel or two, the joints melt into the wall a little early: they would only flicker.
+  float melt = 0.4 * B.w * smoothstep(0.012, 0.03, wide);
   vec3 tone = mix(vec3(1.0), texture(hsTone, at, melt).rgb * 2.5, on * D.w);
   vec3 rel = mix(vec3(0.5, 0.5, 1.0 - B.w), texture(hsRelief, at, melt).rgb, on);
   vec3 c = A.rgb * tone;
