@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from botocore.exceptions import ClientError
 from PIL import Image
 
 from home_api.consent import CONSENT_VERSION
@@ -376,6 +377,78 @@ def test_a_file_that_did_not_arrive_or_is_another_size(svc: Services, aws: dict[
     assert keep(USER, out["id"])[1]["error"]["code"] == "place_not_sent"
     send(aws, out, data, files)
     assert keep(USER, out["id"])[0] == 200
+
+
+@pytest.fixture
+def real_s3(svc: Services, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """S3 as the API's role sees it: a missing file is 403, not 404, because the role may list by folder only."""
+    client = svc.photos._s3
+
+    def strict(name: str, code: str) -> None:
+        ask = getattr(client, name)
+
+        def answer(**kw: Any) -> Any:
+            try:
+                return ask(**kw)
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] not in ("404", "NoSuchKey"):
+                    raise
+                raise ClientError({"Error": {"Code": code, "Message": "Forbidden"}}, name) from exc
+
+        monkeypatch.setattr(client, name, answer)
+
+    strict("head_object", "403")
+    strict("get_object", "AccessDenied")
+    strict("copy_object", "AccessDenied")
+    return client
+
+
+def test_a_missing_file_is_said_plainly_though_s3_says_403(svc: Services, aws: dict[str, Any], real_s3: Any) -> None:
+    data, files = as_json(["a.webp"]), {"a.webp": webp()}
+    _, out = start(USER, data, files)
+    data_key, picture_key = key_of(out["dataUrl"]), key_of(out["files"][0]["url"])
+    for arrived in ({}, {data_key: data}):
+        for key, body in arrived.items():
+            aws["s3"].put_object(Bucket=IMPORT_BUCKET, Key=key, Body=body)
+        status, body = keep(USER, out["id"])
+        assert (status, body["error"]["code"]) == (409, "place_not_sent")
+    aws["s3"].put_object(Bucket=IMPORT_BUCKET, Key=picture_key, Body=files["a.webp"])
+    assert keep(USER, out["id"])[0] == 200
+
+
+@pytest.mark.parametrize("step", ["check_data", "picture_size"])
+def test_files_removed_while_they_are_checked(
+    svc: Services, aws: dict[str, Any], real_s3: Any, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    data, files = as_json(["a.webp"]), {"a.webp": webp()}
+    _, out = start(USER, data, files)
+    send(aws, out, data, files)
+    check = getattr(place_mod, step)
+
+    def meanwhile(*args: Any) -> Any:
+        for key in keys(aws, "gone/"):
+            aws["s3"].delete_object(Bucket=IMPORT_BUCKET, Key=key)
+        return check(*args)
+
+    monkeypatch.setattr(place_mod, step, meanwhile)
+    status, body = keep(USER, out["id"])
+    assert (status, body["error"]["code"]) == (409, "place_not_sent")
+    assert keys(aws) == [] and read(USER) is None
+
+
+def test_a_real_refusal_by_s3_is_not_called_a_missing_file(
+    svc: Services, aws: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = as_json([])
+    _, out = start(USER, data, {})
+    send(aws, out, data, {})
+
+    def refuse(**kw: Any) -> Any:
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "Forbidden"}}, "GetObject")
+
+    monkeypatch.setattr(svc.photos._s3, "get_object", refuse)
+    status, body = keep(USER, out["id"])
+    assert (status, body["error"]["code"]) == (500, "internal_error")
 
 
 def test_an_upload_is_good_for_a_day_and_only_so_many_start(svc: Services, clock: FakeClock) -> None:

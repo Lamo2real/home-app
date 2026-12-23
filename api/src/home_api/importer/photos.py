@@ -194,6 +194,11 @@ class PhotoBucket:
         return deleted
 
     def list_keys(self, prefix: str) -> list[str]:
+        return list(self.list_sizes(prefix))
+
+    def list_sizes(self, prefix: str) -> dict[str, int]:
+        """The bytes of every object under `prefix`, by key. The sure way to know a file is there: the API's role may
+        list by folder only, so S3 answers a read of a missing file with 403, as it would for one it may not read."""
         at = self._at(prefix)
         pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=at)
-        return [prefix + obj["Key"][len(at) :] for page in pages for obj in page.get("Contents", [])]
+        return {prefix + obj["Key"][len(at) :]: obj["Size"] for page in pages for obj in page.get("Contents", [])}
