@@ -100,11 +100,14 @@ is flat.
 `light.ts`, `maps.ts`. The street uses the engine's sun and sky, so it always fits the home's own light. Everything
 else comes from flat maps seen from above, worked out in the browser:
 
-- **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree.
+- **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
+  knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
   real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
-- **Night** is dark over the roofs and lit below: a yard or a lane also gets a little warm light from the windows round it.
+  Shop windows, and the home's own building, light the pavement right before them.
+- **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
+  reaches has only cool moonlight.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour.
 

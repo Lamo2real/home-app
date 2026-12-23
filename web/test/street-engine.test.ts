@@ -111,6 +111,26 @@ describe('light without shadow passes', () => {
     const l = lampMap(spec, a, h, ground);
     expect(at(l.flat, 20, -20)).toBeGreaterThan(at(l.flat, 32, -20) * 6);
   });
+  it('gives the shade of a slanted roof a straight edge, not a staircase', () => {
+    // The north edge climbs 1 in 10; the sun stands in the south, 45 degrees up, so the shade ends 20 m north of it.
+    const slanted = { ...spec, lamps: [], houses: [{ ...box(0, 0, 5, 20), outline: [[-20, -10], [20, -10], [20, 2], [-20, -2]] as [number, number][] }] };
+    const off = (rim?: Float32Array) => {
+      const m = shadeMap(heightMap(slanted, a, ground, () => 0, rim), a, [0, -1], 1, new Float32Array(a.cells * a.cells), rim);
+      let most = 0;
+      for (let e = -12; e <= 12; e++) for (let n = 12; n < 30; n++) {
+        const p = at(m, e + 0.5, n + 0.5), q = at(m, e + 0.5, n + 1.5);
+        if (p > 0 && q <= 0) most = Math.max(most, Math.abs(n + 0.5 + p / (p - q) - (20 + (e + 0.5) / 10)));
+      }
+      return most;
+    };
+    expect(off()).toBeGreaterThan(0.4);
+    expect(off(new Float32Array(a.cells * a.cells))).toBeLessThan(0.3);
+  });
+  it('lights the pavement before a shop, and not far from it', () => {
+    const l = lampMap({ ...spec, lamps: [], houses: [{ ...spec.houses[0]!, shops: true }] }, a, h, ground);
+    expect(at(l.flat, 0, -6.5)).toBeGreaterThan(0.1); expect(at(l.flat, 0, -14)).toBe(0);
+    expect(Math.max(...lampMap({ ...spec, lamps: [] }, a, h, ground).flat)).toBe(0);
+  });
   it('knows where the road ends', () => {
     const m = roadMap(spec, a);
     expect(readMap(m, a, 0, -20)).toBeLessThan(0); expect(readMap(m, a, 0, -14)).toBeGreaterThan(0); expect(Math.abs(readMap(m, a, 0, -16))).toBeLessThan(0.6);
