@@ -141,7 +141,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
 
   return (
     <div className="home-map-wrap">
-      <div className="home-map bmap" ref={hostRef} role="application" aria-label="Map of the buildings around your home. Tap your building, then drag your home into place." />
+      <div className="home-map bmap" data-photo={photo || undefined} ref={hostRef} role="application" aria-label="Map of the buildings around your home. Tap your building, then drag your home into place." />
       {touch && !failed && <p className="home-map-hint">Use two fingers to move the map.</p>}
       {failed && <p className="home-map-failed">The map couldn’t load. You can still use the buttons below.</p>}
     </div>

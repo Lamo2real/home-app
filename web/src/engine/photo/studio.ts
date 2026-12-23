@@ -49,8 +49,9 @@ const p3 = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 const skyParts = (y: number): [string, number][] => { if (y < 0) return [['skyG', 1]]; const t = (1 - y) ** 3; return [['skyZ', 1 - t], ['skyH', t]]; };
 
 export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeModel, gone: () => boolean): Studio {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  const able = () => !gone() && !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float');
+  // Asked for only when a photograph is wanted: a home that never takes one is not touched.
+  const context = () => renderer.getContext() as WebGL2RenderingContext;
+  const able = () => { if (gone()) return false; const gl = context(); return !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float'); };
   const clear = new THREE.Color();
   const own = <T>(go: () => T): T => {
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
@@ -307,7 +308,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   return {
     open, own,
     settled: () => new Promise<void>((ok) => {
-      const s = gl.isContextLost() ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      const gl = context(), s = gl.isContextLost() ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!s) { ok(); return; }
       gl.flush();
       const look = () => {
@@ -317,7 +318,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     }),
     get able() { return able(); },
     get weak() {
-      const x = gl.getExtension('WEBGL_debug_renderer_info');
+      const gl = context(), x = gl.getExtension('WEBGL_debug_renderer_info');
       return /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     },
   };

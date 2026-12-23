@@ -14,7 +14,7 @@ export * from '@playwright/test';
 /** Hosts that lead, directly or through Lumen's live server, to the owner's real lights. */
 export const REAL_HUE = /(^|\.)meethue\.com$|\.cloudfront\.net$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/;
 
-export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void; tipsSeen: void }>({
+export const test = base.extend<{ noRealHue: void; startInside: void; noPointerLock: void; tipsSeen: void; noPhotos: void }>({
   /**
    * The mouse lock while walking (docs/WALK.md "Moving") is the browser's own: headless Chromium refuses it on macOS
    * and grants it on Linux (GitHub's runners), then lets go or keeps it as it likes. So no spec leans on it: every page
@@ -54,6 +54,18 @@ export const test = base.extend<{ noRealHue: void; startInside: void; noPointerL
   tipsSeen: [
     async ({ context }, use) => {
       await context.addInitScript(() => { if (localStorage.getItem('lumen.plan.hints') === null) localStorage.setItem('lumen.plan.hints', '["plan","bar","many"]'); });
+      await use();
+    },
+    { auto: true },
+  ],
+  /**
+   * The photographs of the home (docs/LOOK.md "Photographs") are taken while nothing else goes on, which is most of a
+   * test. Specs leave them out, so the graphics card is free for what they look at; photos.spec.ts sets
+   * `lumen.photos` itself and sees them.
+   */
+  noPhotos: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => { if (localStorage.getItem('lumen.photos') === null) localStorage.setItem('lumen.photos', 'off'); });
       await use();
     },
     { auto: true },
