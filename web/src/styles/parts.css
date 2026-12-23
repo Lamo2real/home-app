@@ -64,8 +64,8 @@
   box-shadow: var(--cut-rim), inset calc(var(--dx) * 1.5) calc(var(--dy) * 1.5) 3px rgba(60, 30, 0, 0.28), 0 0 calc(4px + 14px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(var(--spill) * 60%), transparent);
 }
 .switch:is([aria-checked='true'], [data-on='true'])::after { transform: translateX(30px); }
-/* After dark the lit slot shines on the side of the cap. */
-:root[data-light='night'] .switch:is([aria-checked='true'], [data-on='true'])::after { background: linear-gradient(90deg, #fff4e4, #cfc3b4 45%, #aaa095); }
+/* After dark one light for every cap, on or off: the room's, from above. */
+:root[data-light='night'] .switch:not([data-waiting])::after { background: linear-gradient(180deg, var(--cap-1), var(--cap-2)); }
 .switch:active:not(:disabled)::after { scale: 0.97; }
 .switch:disabled { opacity: 0.45; }
 /* Asked, waiting: a still ring on the cap, the light behind it not yet sure. */

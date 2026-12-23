@@ -18,6 +18,7 @@ import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
+import { homeMark } from './home-mark';
 import { groundMaterial } from './house/material';
 import { CUT_FLOOR, cutHeight } from './light/cut';
 
@@ -172,6 +173,8 @@ export class BuildingView {
   private readonly tallest: number;
   private readonly plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** The soft line round the home's floor: shown while you look at the whole building. */
+  readonly mark: THREE.Mesh;
   /** The yards' ground, until a real photo from above shows them. */
   private readonly yard: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly fadeMap = edgeFadeTexture();
@@ -211,6 +214,8 @@ export class BuildingView {
     // The house's soft shadow on the ground at its foot: a strip of bands, not a picture, so it is as sharp at 300 m as
     // up close.
     this.shadow = new THREE.Mesh(contactShadowGeometry(house.rings.map((r) => [r.outline, ...r.holes]), h.ground - 0.01), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+    this.mark = homeMark([house.rings[0]!.outline, ...house.rings[0]!.holes], shapes, h.home[0], h.home[1]);
+    this.root.add(this.mark);
     this.shadow.name = 'contact-shadow';
     this.shadow.renderOrder = ORDER.shadow;
     this.root.add(this.shadow);
@@ -252,6 +257,9 @@ export class BuildingView {
     }
     return best === Infinity ? new THREE.Vector3(mx, y, mz) : new THREE.Vector3(mx + dx * best, y, mz + dz * best);
   }
+
+  /** Over the roof above the rooms: how high the Your home button stands. */
+  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], this.house.tallest + 2, this.home[1]); }
 
   /** The middle of the rooms, for the camera to look from the home's own side. */
   get homeMiddle(): P2 { return this.home; }

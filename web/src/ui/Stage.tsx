@@ -14,6 +14,7 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots, type Box } from '../lib/hotspots';
+import { homeOutline, seeRooms, standNames, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
@@ -26,7 +27,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { placeNames } from './look/places';
+import { LAMP_CLEAR, placeNames } from './look/places';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { Photo } from './parts/Photo';
@@ -67,13 +68,27 @@ const STILL_MS = 160;
 /** A room name's plate on screen, measured once per size of the window (read every frame). */
 const pillSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
 function pillSize(el: HTMLElement): [number, number] {
-  const pill = el.firstElementChild as HTMLElement | null;
+  const pill = el.querySelector<HTMLElement>('.room-tag-pill');
   const text = pill?.textContent ?? '';
   const got = pillSizes.get(el);
   if (got && got.vw === window.innerWidth && got.text === text) return got.size;
   const size: [number, number] = pill ? [pill.offsetWidth, pill.offsetHeight] : [0, 0];
   if (size[0] > 0) pillSizes.set(el, { vw: window.innerWidth, text, size }); // not laid out yet: measure again
   return size;
+}
+
+/** Which ends of the row of scenes have more behind them: those fade out instead of cutting a picture in two. */
+function markMore(row: HTMLElement) {
+  row.toggleAttribute('data-more-l', row.scrollLeft > 4);
+  row.toggleAttribute('data-more-r', row.scrollLeft < row.scrollWidth - row.clientWidth - 4);
+}
+
+/** The thin line from the middle of a plate to what it names, px from there; none when it stands on it. */
+function setLead(el: HTMLElement, to: { x: number; y: number } | null) {
+  el.toggleAttribute('data-lead', !!to);
+  if (!to) return;
+  el.style.setProperty('--lead', `${Math.hypot(to.x, to.y).toFixed(1)}px`);
+  el.style.setProperty('--lead-turn', `${Math.atan2(to.y, to.x).toFixed(4)}rad`);
 }
 
 /**
@@ -322,7 +337,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     if (!home || !at) return;
     // Never under the photo's credit (or the scene bar under it): the button's whole 48 px stays its own, 8 px over
     // the credit's top.
-    let y = at.y;
+    // It stands over the roof, on a thin stem that comes down to the home's own floor.
+    const roof = anchorsRef.current['building:roof'], bar = roomFor.current ?? (hostRef.current && measureRoom(hostRef.current));
+    let y = Math.max(Math.min(roof?.y ?? at.y, at.y - 64), bar ? bar.lamps.t + 8 : 0);
     const frame = home.offsetParent, credit = home.closest('.stage')?.querySelector<HTMLElement>('.building-credit');
     if (frame && credit) {
       const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
@@ -330,6 +347,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     }
     home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
     home.style.visibility = at.visible ? '' : 'hidden';
+    setLead(home, at.y - y > home.offsetHeight / 2 ? { x: 0, y: at.y - y } : null);
   }
 
   /** Where names and lamps may not stand: the keys, the shelf, an open panel. Read again when something moved or changed. */
@@ -367,7 +385,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const ids = [...hotspotRefs.current.keys()];
     const spots = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y }));
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps);
-    const lamps: { x: number; y: number }[] = [];
+    const lamps: { x: number; y: number; r: number }[] = [];
     for (const id of ids) {
       if (id.startsWith('room:')) continue;
       const el = hotspotRefs.current.get(id)!, a = seen[id];
@@ -378,22 +396,33 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const shows = a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
-      if (shows) lamps.push({ x: at.x, y: at.y });
+      // A lamp that is on is a ball; one that is off, a dot.
+      if (shows) lamps.push({ x: at.x, y: at.y, r: el.dataset.on === 'true' ? LAMP_CLEAR : 8 });
       el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
     }
-    // Then the names: each takes the nearest free place, never on a lamp (ui/look/places.ts).
+    // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
       return { id, x: seen[id]!.x, y: seen[id]!.y, w, h };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     const last = settled ? null : steps.current;
-    const placed = placeNames(shown, lamps, room.blocks, room.names, undefined, last);
+    const plan = store.get().layout, W = host.clientWidth, H = host.clientHeight;
+    const sight = shown.length && !store.get().focusRoom ? houseRef.current?.ui?.sight() ?? null : null;
+    const map = sight && seeRooms(plan, sight, W, H);
+    const placed = new Map<string, Stand>();
+    if (sight && map) {
+      const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, room.blocks, room.names, last);
+      for (const [id, p] of own) placed.set(`room:${id}`, p);
+    } else if (shown.length) {
+      // The camera is too low to look into the rooms: beside the middle of each floor (ui/look/places.ts).
+      for (const [id, p] of placeNames(shown, lamps, room.blocks, room.names)) if (p.clear) placed.set(id, { x: p.x, y: p.y, tip: null });
+    }
     for (const n of names) {
-      const el = hotspotRefs.current.get(n.id)!, p = placed.get(n.id);
-      if (p) steps.current.set(n.id, { dx: p.x - n.x, dy: p.y - n.y });
+      const el = hotspotRefs.current.get(n.id)!, p = placed.get(n.id), id = n.id.slice(5), mid = map?.mid[map.ids.indexOf(id)];
+      if (p && mid) steps.current.set(id, { dx: p.x - mid.x, dy: p.y - mid.y });
       const at = p ?? n;
       el.toggleAttribute('data-settle', settled);
       // At rest on whole pixels, so its words are sharp; on the way in between, so it glides.
@@ -401,7 +430,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
       el.dataset.offscreen = String(!seen[n.id]!.visible);
       // A name with no free place steps out rather than cover a lamp.
-      el.style.visibility = p?.clear ? '' : 'hidden';
+      el.style.visibility = p ? '' : 'hidden';
+      setLead(el, p?.tip ? { x: p.tip.x - at.x, y: p.tip.y - at.y } : null);
     }
     clearTimeout(stillTimer.current);
     if (!settled) stillTimer.current = setTimeout(() => placeHotspots(true), STILL_MS);
@@ -460,7 +490,19 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const scenesHere = !unlinkedFocus || !!walking;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
-  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLElement>(`${barShown}|${active}|${visible}`);
+  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown}|${active}|${visible}`);
+  // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
+  useEffect(() => {
+    const row = sceneRef.current;
+    if (!row) return;
+    const on = row.querySelector<HTMLElement>(':scope > [aria-pressed="true"]');
+    if (on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: sceneStill || matchesNow('(prefers-reduced-motion: reduce)') ? 'instant' : 'smooth' });
+    markMore(row);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => markMore(row));
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [barShown, active, visible, isWalking, scenes]);
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
@@ -520,7 +562,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       {inBuilding && !touring && (
         <div className="overlay">
           <button ref={homeButtonRef} className="room-tag building-home" onClick={() => houseRef.current?.goInside()}>
-            <span className="room-tag-pill">Your home</span>
+            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">Your home</span>
           </button>
         </div>
       )}
@@ -532,7 +574,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
           >
-            <span className="room-tag-pill">{r.name}</span>
+            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{r.name}</span>
           </button>
         ))}
 
@@ -711,7 +753,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </div>
           )}
           {!editMode && !notLinked && !noLamps && scenesHere && (
-            <nav className="scenebar plate near" aria-label="Scenes" ref={sceneRef}>
+            <>
+            {walking && !unlinkedFocus && <p className="scene-for plate near"><span>{walkName}</span> scenes</p>}
+            <nav className="scenebar plate near" aria-label="Scenes">
+              <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
@@ -719,7 +764,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                   <span className="scene-chip-name">{s.name}</span>
                 </button>
               ))}
+              </div>
             </nav>
+            </>
           )}
         </div>
       )}

@@ -654,6 +654,7 @@ export async function createHouse(
       return;
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
+    if (building) building.mark.visible = view === 'building' && !tourRun;
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -1956,7 +1957,10 @@ export async function createHouse(
       const [x, z] = roomLabelAt(r.polygon);
       out[`room:${r.id}`] = inside(new THREE.Vector3(x, 0.05, z));
     }
-    if (view === 'building' && building && !tourRun) out['building:home'] = project(building.facadeToward(camera.position));
+    if (view === 'building' && building && !tourRun) {
+      out['building:home'] = project(building.facadeToward(camera.position));
+      out['building:roof'] = project(building.overHome());
+    }
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
     if (tourRun) {
       const hb = homeBox(model.layout);

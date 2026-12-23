@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { boxCorners } from '../camera-fit';
 import type { Move, Rect } from '../../lib/make-room';
+import type { Sight } from '../../lib/room-sight';
 
 /** How much of a room's walls has to show, m from the floor: its lamps and furniture; the wall tops may slip under the keys. */
 const ROOM_TOP = 2.2;
@@ -21,9 +22,20 @@ export type UiHooks = {
   /** Moves and shrinks the picture (null: as it was). Off while the tour or a walk has the camera. */
   move(m: Move | null): void;
   readonly moved: Move | null;
+  /** The way Home's camera sees now, the move included, so a name can stand on the room it names (lib/room-sight.ts). */
+  sight(): Sight | null;
   /** The camera without the move, for framing. */
   plain(): THREE.PerspectiveCamera;
 };
+
+/** A camera in plain numbers: a spot (x, y) px of a w x h canvas looks from `eye` along d + x * dx + y * dy. */
+export function sightOf(c: THREE.PerspectiveCamera, w: number, h: number): Sight {
+  c.updateMatrixWorld();
+  const eye = c.getWorldPosition(new THREE.Vector3()), at = (x: number, y: number) => new THREE.Vector3(x, y, 0.5).unproject(c);
+  const o = at(-1, 1), d = o.clone().sub(eye), k = 1 / d.length();
+  const v = (p: THREE.Vector3, n: number) => p.multiplyScalar(n).toArray();
+  return { eye: eye.toArray(), dx: v(at(1, 1).sub(o), k / w), dy: v(at(-1, -1).sub(o), k / h), d: v(d, k) };
+}
 
 export function uiHooks(e: {
   camera: THREE.PerspectiveCamera;
@@ -59,6 +71,10 @@ export function uiHooks(e: {
     get heading() { return e.heading(); },
     get moved() { return at; },
     plain: () => (at && !e.taken() ? still() : e.camera),
+    sight() {
+      const { w, h } = e.size();
+      return e.taken() || !w || !h ? null : sightOf(e.camera, w, h);
+    },
     homeBox() {
       const { w, h } = e.size(), b = e.bounds();
       if (e.taken() || !w || !h || b.isEmpty()) return null;
