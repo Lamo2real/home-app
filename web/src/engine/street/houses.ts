@@ -539,7 +539,7 @@ function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [n
 
 /** What stands on roofs: panes that lie in them, hatches, air pipes, boxes, a rail along the edge, a walk along the ridge. */
 function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean): void {
-  const box = longBox(h.outline), rise = h.roof.top - h.eaves, zinc = [...linear('#8f979b'), 0.5], dark = [...linear('#3c4144'), 0.6], pane = [...linear('#26313a'), 0.15], [ux, uy] = box.u;
+  const box = longBox(h.outline), rise = h.roof.top - h.eaves, zinc = [...linear('#8f979b'), 0.5], dark = [...linear('#3c4144'), 0.6], pane = [...linear('#26313a'), 0.6], [ux, uy] = box.u;
   if (box.hw < 3 || h.eaves < 6) return;
   const spot = (s: number, t: number): P2 => [box.c[0] + ux * s - uy * t, box.c[1] + uy * s + ux * t];
   if (top.ridge) {
