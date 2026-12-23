@@ -4,8 +4,8 @@
  * the OpenStreetMap outline (house/auto.ts); either way seven draw calls (house/index.ts). Round it lies the ground,
  * with the photo from above when there is one, and a soft contact shadow at the walls' foot.
  *
- * `setFade` runs the fly-in: the house is cut from the top down, the roof riding down as its lid, until the home stands
- * open; then what is left goes. `setGlow` turns on the lamps in the rooms and in the street.
+ * `setFade` runs the fly-in: all from the home's floor up lifts off as one piece and fades, until the home stands open among
+ * its neighbours' rooms (house/section.ts); then what is left goes, unless it stays. `setGlow` turns on the lamps in the rooms and in the street.
  */
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
@@ -19,7 +19,7 @@ import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
 import { groundMaterial } from './house/material';
-import { CUT_FLOOR, cutHeight } from './light/cut';
+import { CUT_FLOOR } from './light/cut';
 
 /** How far the contact shadow reaches from the walls, metres, and how dark it is at the wall's foot. */
 const SHADOW_REACH = 5.5;
@@ -36,6 +36,10 @@ const ROOM_LIGHT = 1.5;
 const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
 const CUT_END = CUT_FLOOR;
+/** Between which shares of the building standing its upper piece lifts off: when the open house stays, and when it goes too. */
+const OPENS = { stays: [0.3, 0], goes: [0.62, 0.17] } as const;
+/** How far it goes up while it fades, metres. */
+const LIFT_M = 5;
 /** A window is the home's own when one of its rooms comes this near to it (an outside wall and a little). */
 const OWN_M = 1.05;
 
@@ -160,6 +164,8 @@ export class BuildingView {
   lookOut = false;
   /** The house stands up to here now, metres; far above everything while it is whole. */
   cutAt = Infinity;
+  /** The upper piece is on its way, or away: the home shows. */
+  opening = false;
   /**
    * Where the house's shadow is cut; null while the building is away. The sun's shadow must be drawn again when it
    * changes. Once the cut is down at the home its shadow is already that of the open house, so the home stands in the sun
@@ -197,7 +203,7 @@ export class BuildingView {
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
     const place = seat ?? housePlace(spec, northDeg, building.origin), seen = spec.home.seen;
     if (seen && Math.hypot(...seen) > 1e-6) this.seenFrom = [place.x[0] * seen[0] + place.y[0] * seen[1], place.x[1] * seen[0] + place.y[1] * seen[1]];
-    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house });
+    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }
@@ -336,18 +342,19 @@ export class BuildingView {
   get roofShowsPhoto(): boolean { return this.house.uniforms.hsPhotoU.value.w > 0; }
 
   /**
-   * 1: the whole building; 0: the home stands free (or, with `stays`, on the open house). On the way the house is cut off
-   * from the top down (lib/flight.ts fadeParts): its roof rides down as a lid that turns into the bare cut as it nears
-   * the home.
+   * 1: the whole building; 0: the home stands free (or, with `stays`, on the open house). On the way
+   * the roof stays on at first; then all from the home's floor up goes up and away as one piece, so nothing is ever cut through.
    */
   setFade(s: number) {
     this.fade = s;
-    const h = this.house.heights, ceiling = h.home[1], out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
+    const out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
+    // The roof stays on until the camera is near; then all over the home's floor goes up and away as one piece.
+    const [from, to] = this.stays ? OPENS.stays : OPENS.goes, gone = clamp01((from - s) / (from - to));
     this.cutAt = whole ? Infinity
-      : this.stays ? cutHeight(s, this.tallest)
-      : CUT_END + (ceiling - CUT_END) * p.home + (this.tallest + 0.06 - ceiling) * p.above;
-    const cast = this.cutAt > ceiling + 0.25 ? this.cutAt : CUT_END;
-    this.house.setCut(Math.min(1e6, this.cutAt), whole ? 0 : 1 - smooth(ceiling + 0.4, ceiling + 4, this.cutAt), Math.min(1e6, cast));
+      : CUT_END + (this.tallest + 0.06 - CUT_END) * (1 - smooth(0.15, 1, gone));
+    const lift = whole ? 0 : LIFT_M * gone * gone * (3 - 2 * gone), k = whole ? 1 : 1 - smooth(0.12, 1, gone);
+    this.opening = !whole && gone > 0;
+    this.house.setOpen(k, lift, CUT_END);
     this.house.setLookOut(out);
     const rest = this.stays ? 1 : p.rest;
     this.house.setOpacity(rest);
@@ -356,7 +363,7 @@ export class BuildingView {
     this.plate.material.opacity = this.stays ? 1 : p.plate;
     if (this.yard) this.yard.material.opacity = rest;
     this.root.visible = this.stays || s > 0.001;
-    this.shadowCut = this.root.visible ? cast : null;
+    this.shadowCut = !this.root.visible ? null : this.opening ? CUT_END : Infinity;
   }
 
   /**

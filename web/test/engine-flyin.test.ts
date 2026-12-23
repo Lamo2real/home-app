@@ -182,27 +182,32 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
-  /** What the house's shaders read (house/material.ts): how high it stands, where its shadow is cut, how open the cut is. */
+  /** What the shaders of the floors below read (house/material.ts): how high they stand, where their shadow is cut, how open the cut is. */
   const cutOf = () => {
-    const m = (renders.at(-1)!.scene.getObjectByName('roof')! as THREE.Mesh).material as THREE.Material, s = { uniforms: {} as Record<string, { value: number }>, vertexShader: '', fragmentShader: '' };
+    const m = (renders.at(-1)!.scene.getObjectByName('below')! as THREE.Mesh).material as THREE.Material, s = { uniforms: {} as Record<string, { value: number }>, vertexShader: '', fragmentShader: '' };
     m.onBeforeCompile(s as never, null as never);
     return { at: s.uniforms.hsCut!.value, shadow: s.uniforms.hsShadowCut!.value, open: s.uniforms.hsCutOpen!.value };
   };
 
-  it('the cut opens over the home below its ceiling: a lid keeps no light out of the rooms, and is back on the way out', async () => {
+  it('the roof stays on until the camera is near, then all over the home\'s floor lifts off in one piece, and is back on the way out', async () => {
     const h = await house(layout, 'building');
-    const ceiling = Math.max(2.5, ...layout.walls.map((w) => w.height ?? 0));
     expect(cutOf()).toEqual({ at: 1e6, shadow: 1e6, open: 0 });
-    let sunk = false, high = false;
+    const roof = renders.at(-1)!.scene.getObjectByName('roof')!, from = camera().position.y;
+    let on = 0, away = 0, last = 0;
     h.goInside();
     for (let i = 0; i < 240 && rafQueue.length; i++) {
       frame();
       const c = cutOf();
-      // Well over the ceiling the lid is shut and throws its shadow; from under it on it is open, and the rooms are in the light.
-      if (c.at > ceiling + 1 && c.at < 1e6) { high = true; expect(c.open).toBe(0); expect(c.shadow).toBe(c.at); }
-      if (c.at < ceiling - 0.2) { sunk = true; expect(c.open, `cut at ${c.at.toFixed(2)} m`).toBeGreaterThan(0); expect(c.shadow).toBe(CUT_FLOOR); }
+      // Whole, or open on the floor line: never a height in between, which would cut through windows.
+      expect([1e6, CUT_FLOOR]).toContain(c.at);
+      expect(c.shadow).toBe(c.at);
+      if (c.at > 1e5) { on++; expect(roof.visible).toBe(true); expect(roof.position.y).toBe(0); expect(away).toBe(0); }
+      else { away++; expect(roof.position.y).toBeGreaterThanOrEqual(last); last = roof.position.y; if (on) expect(camera().position.y).toBeLessThan(from); }
     }
-    expect([high, sunk]).toEqual([true, true]);
+    // The roof was still on after a good third of the way, and there was time to see it go.
+    expect(on * 16).toBeGreaterThan(FLY_MS * 0.35);
+    expect(away).toBeGreaterThan(20);
+    expect(roof.visible).toBe(false);
     settle();
     expect(cutOf()).toEqual({ at: CUT_FLOOR, shadow: CUT_FLOOR, open: 1 });
     h.showBuilding();

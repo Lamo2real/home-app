@@ -1080,7 +1080,7 @@ export async function createHouse(
     light.surfaces.slice(s);
     street.clearView(s > 0.5);
     if (building) building.root.visible = !light.aside;
-    const whole = !!building && (light.aside ? s >= 0.999 : s > 0.001 && light.surfaces.cutAt > model.bounds.max.y + 0.25);
+    const whole = !!building && (light.aside ? s >= 0.999 : !building.opening);
     world.visible = !whole;
     ground.visible = !whole && light.aside;
     if (building) renderer.shadowMap.needsUpdate = true;
