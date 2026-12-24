@@ -123,7 +123,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.4, 0.3, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.7, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -158,7 +158,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     rim = me * smoothstep(-0.075, 0.0, d);
     own = mix(own, cloth * (1.0 - 0.45 * rim), me); face = vec3(P.x + R.x * t, y, P.z + R.z * t); at_ = mix(q, face, me);
     // What is light behind you runs round your edge.
-    glow *= 1.0 - me * (1.0 - 0.4 * rim);
+    glow = mix(glow, glow * (0.5 * cloth + 1.1 * rim * rim), me);
   }
   vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.0, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
@@ -173,7 +173,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     float in_ = smoothstep(blur, -blur, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)) * step(0.01, size.x);
     lamps += (1.0 - me * step(length(face.xz - P.xz), along)) * c * vec3(1.12, 0.94, 0.7) * (2.1 * in_ * (0.3 + 0.7 * exp(-1.1 * k.x * k.x - 1.6 * k.y * k.y)) + 0.05 * exp(-2.2 * length(max(d, 0.0))) / (0.12 + dot(o, o))) * RECIPROCAL_PI;
   }
-  return light * own * RECIPROCAL_PI + glow + lamps;
+  return light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
 }`;
 
 /** Makes the home's window material into this glass. Never where there is no graphics card. */
