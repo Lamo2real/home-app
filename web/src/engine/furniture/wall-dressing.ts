@@ -39,20 +39,26 @@ export function windowFrame(k: Kit, o: Pick<Opening, 'at' | 'width'>, y0: number
   }
 }
 
+/** How far a curtain and its rod hang from the wall's face, m: the folds stay clear of the window board and the frame. */
+const HANGS = 0.098;
+
 /** Cloth hanging in folds: `w` wide, from y0 to y1, its middle `z` from the wall's own middle. */
 function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Side, seed: number): THREE.BufferGeometry {
-  const folds = Math.max(3, Math.round(w / 0.058)), n = folds * 6, rows = 5, h = y1 - y0, pos: number[] = [], uv: number[] = [], index: number[] = [];
+  const folds = Math.max(3, Math.round(w / 0.08)), n = folds * 10, rows = 5, h = y1 - y0, pos: number[] = [], uv: number[] = [], shade: number[] = [], index: number[] = [];
   for (let j = 0; j <= rows; j++) {
     const v = j / rows; // 0 at the foot
     let along = 0, px = 0, pz = 0;
     for (let i = 0; i <= n; i++) {
       const u = i / n, wave = Math.sin(u * folds * Math.PI * 2 + seed + Math.sin(u * 5 + seed) * 0.5);
-      const deep = (0.02 + 0.008 * Math.sin(u * 9 + seed * 3)) * (0.75 + 0.35 * (1 - v)), gather = 1 - 0.07 * Math.sin(v * Math.PI) - 0.02 * v;
+      const deep = (0.03 + 0.006 * Math.sin(u * 9 + seed * 3)) * (0.78 + 0.22 * (1 - v)), gather = 1 - 0.07 * Math.sin(v * Math.PI) - 0.02 * v;
       const X = (u - 0.5) * w * gather, Z = wave * deep;
       if (i) along += Math.hypot(X - px, Z - pz);
       px = X; pz = Z;
       pos.push(x + X, y0 + v * h, s * (z + Z));
       uv.push(along, v * h);
+      // Down between two folds less light gets in, seen from either side.
+      const k = 0.62 + 0.38 * Math.min(1, 0.5 + 0.5 * wave + 0.22);
+      shade.push(k, k * 0.99, k * 0.97);
     }
   }
   for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
@@ -62,6 +68,7 @@ function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Sid
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return bothSides(inMetres(g));
@@ -200,13 +207,13 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       return;
     }
     case 'rod': {
-      const z = i.s * (t / 2 + 0.06);
+      const z = i.s * (t / 2 + HANGS);
       k.bar(M.trim, [i.x0, i.y, z], [i.x1, i.y, z], 0.0095, 10, TRIM.black);
       for (const x of [i.x0, i.x1]) k.add(M.trim, new THREE.SphereGeometry(0.017, 12, 8).translate(x, i.y, z), TRIM.black);
       for (const x of [i.x0 + 0.05, i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
       return;
     }
-    case 'curtain': k.add(M.curtain, curtain(i.x1 - i.x0, i.y0, i.y1, (i.x0 + i.x1) / 2, t / 2 + 0.052, i.s, seed + i.x0 * 3.1)); return;
+    case 'curtain': k.add(M.curtain, curtain(i.x1 - i.x0, i.y0, i.y1, (i.x0 + i.x1) / 2, t / 2 + HANGS, i.s, seed + i.x0 * 3.1)); return;
     case 'switch':
       on(k, M.trim, t, i.s, 0.082, 0.082, 0.009, i.x, i.y - 0.041, 0, 0.003, '#f7f5f1');
       on(k, M.trim, t, i.s, 0.052, 0.052, 0.004, i.x, i.y - 0.026, 0.009, 0.0015, '#ffffff');

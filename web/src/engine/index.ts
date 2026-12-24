@@ -42,6 +42,7 @@ import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
 import { noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
+import { Mirrors } from './mirrors';
 import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
@@ -451,6 +452,7 @@ export async function createHouse(
     compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
   });
   scene.add(street.root);
+  const mirrors = new Mirrors(renderer, scene, camera, (on) => walkRig.mirrored(on));
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root,
@@ -458,7 +460,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => street.setSky(sky),
+    skyMade: (sky) => street.setSky(sky), beforeStill: (i) => mirrors.before('light', !!walkState, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -661,6 +663,7 @@ export async function createHouse(
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     if (building) building.mark.visible = view === 'building' && !tourRun;
+    mirrors.before('screen', !!walkState);
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -1635,7 +1638,7 @@ export async function createHouse(
     undress();
     walkOpen.warm = true;
     warmFor = key;
-    if (!light.still?.redraw()) renderer.render(scene, camera); // the finished picture stays finished
+    if (!light.still?.redraw()) { mirrors.before('screen', !!walkState); renderer.render(scene, camera); } // the finished picture stays finished
     lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 
@@ -3478,6 +3481,7 @@ export async function createHouse(
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       stopRooms(rooms);
       light.dispose();
+      mirrors.free();
       model.dispose();
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);

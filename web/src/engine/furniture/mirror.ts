@@ -1,12 +1,14 @@
 /**
- * What a mirror shows (docs/MATERIALS.md "Mirrors"): the room in front of it as plain boxes (its walls, tiles, doorways,
- * windows and furniture), looked at the way a real reflection goes. It is a small picture the processor works out when your
- * eye has moved; a reflection drawn by the graphics card would draw the home a second time.
+ * What a mirror shows (docs/MATERIALS.md "Mirrors"). While you walk and stand before one, engine/mirrors.ts draws the real room
+ * and you in it. Everywhere else, and without a graphics card, it is the room in front of it as plain boxes (its walls, tiles,
+ * doorways, windows and furniture), looked at the way a real reflection goes: a small picture the processor works out when
+ * your eye has moved.
  */
 import * as THREE from 'three';
 import { whole } from '../materials/library';
 import { TRIM, WALL_COLOR } from '../materials/palette';
 import { dressing } from '../materials/shapes';
+import { drawsPlain } from '../light/no-card';
 
 /** A box in front of the mirror, m: x to the right as the glass faces (+z), y up from its middle, z away from it. */
 export type Seen = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; colour: string };
@@ -75,6 +77,28 @@ function painter(s: Scene, w: number, h: number, px: Uint8Array) {
   };
 }
 
+/** A mirror's glass, for engine/mirrors.ts: how large, the room it hangs in, and what its shader is told. */
+export type Glass = {
+  w: number; h: number; room: Scene;
+  /** 1 while the real reflection stands in it; that picture; where on it each corner of the glass lies. */
+  uniforms: { mrOn: { value: number }; mrMap: { value: THREE.Texture | null }; mrAt: { value: THREE.Matrix4 } };
+};
+/** Every glass there is, until its shape is thrown away. */
+export const glasses = new Map<THREE.Mesh, Glass>();
+
+/** Silver behind glass gives nearly all of the light back, and no colour of its own. */
+const SILVER = 0.95;
+/** The reflection goes in last of all: it is a finished picture (the moving view) or plain light (the still view), like all round it. */
+function reflects(m: THREE.MeshStandardMaterial, u: Glass['uniforms']) {
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('void main() {', 'uniform mat4 mrAt;\nvarying vec4 vMr;\nvoid main() {\n\tvMr = mrAt * vec4(position, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float mrOn;\nuniform sampler2D mrMap;\nvarying vec4 vMr;\nvoid main() {')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n\tif (mrOn > 0.5) gl_FragColor.rgb = ${SILVER} * texture2DProj(mrMap, vMr).rgb;`);
+  };
+  m.customProgramCacheKey = () => 'mirror';
+}
+
 /** A mirror's glass, `w` by `h` m, facing +z, its middle at (0, 0, 0). Its picture follows your eye as a reflection does. */
 export function mirrorMesh(w: number, h: number, scene: Scene = SOME_ROOM): THREE.Mesh {
   const W0 = Math.max(w, 0.004), H0 = Math.max(h, 0.004), px = new Uint8Array(W * H * 4), draw = painter(scene, W0, H0, px);
@@ -83,11 +107,17 @@ export function mirrorMesh(w: number, h: number, scene: Scene = SOME_ROOM): THRE
   map.magFilter = map.minFilter = THREE.LinearFilter;
   const g = new THREE.PlaneGeometry(W0, H0), o = new THREE.Mesh(g, whole(new THREE.MeshStandardMaterial({ color: '#f4f7f6', roughness: 0.5, metalness: 0, map })));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
-  g.addEventListener('dispose', () => map.dispose());
+  const uniforms: Glass['uniforms'] = { mrOn: { value: 0 }, mrMap: { value: null }, mrAt: { value: new THREE.Matrix4() } };
+  if (!drawsPlain()) {
+    reflects(o.material as THREE.MeshStandardMaterial, uniforms);
+    glasses.set(o, { w: W0, h: H0, room: scene, uniforms });
+  }
+  g.addEventListener('dispose', () => { map.dispose(); glasses.delete(o); });
   const eye = new THREE.Vector3(), was = new THREE.Vector3(0.2, 0.1, 1.2);
   const look = () => { draw(was.x, was.y, was.z); map.needsUpdate = true; };
   look();
   o.onBeforeRender = (_r, _s, camera) => {
+    if (uniforms.mrOn.value) return;
     o.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
     if (eye.z < 0.05 || eye.lengthSq() > NEAR * NEAR || eye.distanceToSquared(was) < 1e-5) return;
     was.copy(eye);

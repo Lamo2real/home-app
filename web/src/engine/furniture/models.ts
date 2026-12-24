@@ -19,6 +19,9 @@ type Model = { parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStan
 /** How far a model may be stretched one way against another. */
 export const STRETCH = 1.25;
 
+/** Worn leather: duller than its picture says, its creases half as deep. Else every crease shows a window, like chrome. */
+const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = { armchair: { pillow: { rough: 1.6, relief: 0.5 } } };
+
 const ready = new Map<PieceId, Model>();
 const asked = new Set<PieceId>();
 /** Asked for of an engine that is gone: the next one asks again. */
@@ -86,7 +89,7 @@ function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] }
       plain.push(mat.two ? bothSides(p.geometry) : p.geometry);
       return [];
     }
-    const m = materialOf(mat);
+    const m = materialOf(mat, WORN[id]?.[p.material]);
     pictures.push(...m.pictures);
     const geometry = complete(p.geometry, m.material);
     return [{ geometry: mat.two ? bothSides(geometry) : geometry, material: m.material }];
@@ -118,7 +121,7 @@ export function modelMeshes(id: PieceId, scale: readonly [number, number, number
 const made = new Map<string, THREE.MeshStandardMaterial>();
 
 /** A model's material. Pieces that share their pictures share it too. */
-function materialOf(mat: Mat): { material: THREE.MeshStandardMaterial; pictures: Picture[] } {
+function materialOf(mat: Mat, worn?: { rough: number; relief: number }): { material: THREE.MeshStandardMaterial; pictures: Picture[] } {
   const pic = (f: Files | undefined, colour: boolean) => (f ? picture([`furniture/${f[0]}`, `furniture/${f[1]}`], colour) : null);
   const color = pic(mat.color, true), normal = pic(mat.normal, false), orm = pic(mat.orm, false);
   const key = JSON.stringify(mat);
@@ -129,6 +132,7 @@ function materialOf(mat: Mat): { material: THREE.MeshStandardMaterial; pictures:
       roughnessMap: orm?.tex ?? null, metalnessMap: orm && mat.metal > 0 ? orm.tex : null, aoMap: mat.ao ? orm?.tex ?? null : null,
       alphaTest: mat.cut ?? 0,
     });
+    if (worn) { m.roughness *= worn.rough; m.metalness = 0; m.normalScale.multiplyScalar(worn.relief); }
     whole(m);
     shine(m, mat.metal === 1 && !orm ? 2 : 1);
     made.set(key, shareMaterial(m));

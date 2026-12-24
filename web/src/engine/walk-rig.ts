@@ -312,6 +312,13 @@ export class WalkRig {
   /** For a picture nobody sees: the whole figure, or as it is again. */
   wear(on: boolean) { this.root.visible = on ? this.ready : this.shown > 0; }
 
+  /** For a mirror (engine/mirrors.ts): all of you, though through your own eyes, or close behind you, you are not drawn; or as you are again. */
+  mirrored(on: boolean) {
+    if (!this.on || !this.ready || !this.avatar) return;
+    if (this.shown < 1) { const now = this.shown; if (on && !now) this.avatar.setPose(this.pose()); this.fade(this.avatar, on ? 1 : now); this.faded = now; }
+    this.root.visible = on || this.shown > 0;
+  }
+
   /**
    * The figure is made the first time someone walks seen from behind, and comes in once it can be drawn without holding up
    * the camera on its way.
