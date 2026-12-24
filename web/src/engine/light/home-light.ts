@@ -11,6 +11,7 @@ import type { HomeLayout, TimeOfDay } from '../../../../shared/contract';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
 import { M } from '../build';
+import { capTint } from '../materials/palette';
 import type { LayoutView } from '../layout-view';
 import type { StreetSky } from '../street';
 import type { ResolvedSky } from '../sun';
@@ -524,6 +525,7 @@ export class HomeLight {
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);
+    capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
     // The windows you see light their rooms: the same light as in the still view, without its shadows.
     const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, pane = windowLight([r, g, blue], this.eye, day);

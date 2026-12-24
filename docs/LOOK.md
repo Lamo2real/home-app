@@ -126,18 +126,28 @@ lamps, so it should not be missing. While the home turns, a name keeps its place
 ### Lamps
 
 The lamp itself is what you see; its button lies round it (`FixtureView.middleDelta`, measured from the drawn parts). One
-that is on has a thin ring in its own light's colour, hollow. One that is off is a small quiet dot. Its name shows while the
+that is on has a thin ring in its own light's colour, hollow. One that is off is a small porcelain plate with a bulb on it. Its name shows while the
 pointer or the keyboard is on it, and once it is pressed: then the ring is blue, and by day its light is drawn stronger
 (`house.ui.lamp`), so what the panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
 On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
 when some are on; come closer or go to the room, and each lamp has its button. From far away each lamp you can see has only a
 small mark (`data-mark`), so a white disc on the ceiling says that it is a lamp. The first time on Home one line says what to
 tap; it is gone for good once a lamp was opened or the line was put away.
-When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
-the low walls on your side are looked through), its button comes out just over that wall, on a short stem down to the lamp.
-Buttons nudged 48 px apart get the same stem when they end up more than 14 px from their lamp. While you move things (Move)
-every button stands on its lamp. The lamp whose panel is open is never behind a wall: the walls in front of it go down
-(`lowerWalls` in `engine/index.ts`), and its ring stays round it. Lines, stems and end dots are light with a thin dark edge, by day and after dark.
+When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and the low walls on your side are looked
+through), or the lamp went with a wall that is cut (`house.ui.cutAway`), there is nothing to see in a ring: then the plate
+with the bulb is lit in the lamp's colour, at the lamp's own place. No stems. Two lamps closer than 48 px: only their buttons
+make room for each other, what is drawn stays on each lamp, and a press on a mark is always that lamp (`pressedMark` in
+`Stage.tsx`). While you move things (Move) every button stands on its lamp.
+
+### The cut
+
+`engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end at 0.4 of their
+height, and so does everything in and on them. A window shows its frame and pane cut through, curtains go, a wardrobe or a
+bookcase that stands against such a wall ends with it and is closed on top, a TV or a cupboard that hangs on it goes. The
+top of a wall is bricks in mortar between two coats of plaster (`capOf` in `engine/build.ts`), in the sky's even light by day and a quiet
+warm grey at night. The lamp whose panel is open is never behind a wall: the wall before it gets a gap as wide as needed
+(`lampRays`, `gapFor`), never through a door's frame, and the rest of it stands. Shadows of walls and photographs keep the
+whole shape (`userData.whole`). A machine with no graphics card makes nothing new: there a wall is drawn low as it is.
 
 ### The home makes room
 

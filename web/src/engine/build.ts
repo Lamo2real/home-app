@@ -105,7 +105,7 @@ export function buildGridHint() {
 /**
  * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
  * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
- * full-height shadow-only twins that block the sun instead. A wall and its dark cap are one mesh; an outer wall has the
+ * full-height shadow-only twins that block the sun instead. A wall and its cut top (`capOf`) are one mesh; an outer wall has the
  * rooms' paint towards the rooms and its own towards the street (`rooms` tell which side is which). What else is on it
  * (skirting, door frames, curtains) hangs in the wall's group: furniture/wall-dressing.ts.
  */

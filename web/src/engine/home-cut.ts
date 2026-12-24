@@ -97,15 +97,15 @@ const long = (w: Wall) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 /** A gap wide enough for what must be seen through it: never through a door's frame, and no stump of a wall left at its end. */
 export function gapFor(w: Wall, from: number, to: number, was?: Gap | 'all'): Gap {
   const len = long(w);
-  // It stays as it is while it does: it doesn't creep along the wall as the home turns.
-  if (was && was !== 'all' && was[0] <= from - 0.3 && was[1] >= to + 0.3 && was[1] - was[0] < to - from + 2.6) return was;
   let a = from - 0.6, b = to + 0.6;
   for (const o of w.openings ?? []) {
     const l = o.at - o.width / 2 - 0.14, r = o.at + o.width / 2 + 0.14;
     if (a > l && a < r) a = l;
     if (b > l && b < r) b = r;
   }
-  return [a < 0.6 ? -1 : a, b > len - 0.6 ? len + 1 : b];
+  const gap: Gap = [a < 0.6 ? -1 : a, b > len - 0.6 ? len + 1 : b];
+  // It stays as it is while that does: it doesn't creep along the wall as the home turns.
+  return was && was !== 'all' && was[0] <= from - 0.3 && was[1] >= to + 0.3 && was[1] - was[0] < gap[1] - gap[0] + 1.2 ? was : gap;
 }
 
 /** Where the solid wall is at this height, between x0 and x1. */
