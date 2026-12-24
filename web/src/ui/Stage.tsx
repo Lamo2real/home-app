@@ -368,7 +368,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
-    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > *, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
+    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > *, .sky-row > *, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
     // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.

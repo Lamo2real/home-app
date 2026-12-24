@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { sightOf } from '../src/engine/photo/ui-hooks';
-import { hiddenBy, homeOutline, seeRooms, spotOf, standNames, type Name } from '../src/lib/room-sight';
+import { hiddenBy, homeOutline, seeRooms, spotOf, standNames, type Name, type Sight } from '../src/lib/room-sight';
 import { ceilingHeight } from '../src/lib/tour';
 
 /** Each room's name stands on its own room, from every side and on both shapes of screen (docs/LOOK.md). */
@@ -112,5 +112,24 @@ describe('names beside the home and lamps with no button', () => {
     const place = (soft: boolean) => standNames([{ id: 'living', w: 110, h: 32 }], seen, homeOutline(layout, big), [{ ...at, r: 400, soft }], [], { l: 0, t: 0, r: 1224, b: 982 }).get('living');
     expect(place(true)?.tip).toBeNull();
     expect(place(false)?.tip).not.toBeNull();
+  });
+});
+
+describe('the smallest phone with wide letters', () => {
+  // Measured on the demo at 320 x 568 with DejaVu Sans, where the keys take one more row: 147 px are left for the home.
+  const sight = {eye: [41.02502, 57.00388, 29.14732], dx: [0.0006284407, 0.0, -0.0008802813], dy: [0.0006258039, -0.0007606587, 0.000446767], d: [-0.7995367, -0.4821381, -0.3581675]} as Sight;
+  const list: Name[] = ([['living', 120], ['dining', 81], ['kitchen', 74], ['hall', 75], ['bedroom', 84], ['office', 60], ['bath', 90]] as const).map(([id, w]) => ({ id, w, h: 25 }));
+  const lamps = [{x: 153.6, y: 253.2, r: 13, soft: true}, {x: 158.2, y: 242.2, r: 13, soft: true}, {x: 153.5, y: 282.7, r: 13, soft: true}, {x: 140.4, y: 249.2, r: 13, soft: true}, {x: 191.9, y: 289.7, r: 13, soft: true}];
+  const blocks = [{l: 8, t: 8, r: 160, b: 64}, {l: 160, t: 64, r: 312, b: 120}, {l: 8, t: 120, r: 74, b: 188}, {l: 74, t: 120, r: 140, b: 188}, {l: 140, t: 120, r: 220, b: 188}, {l: 220, t: 120, r: 312, b: 188}, {l: -4, t: 188, r: 324, b: 244}, {l: 8, t: 391, r: 312, b: 494}];
+  it('at most one room goes without its name, and no name or line is on a key or on another name', () => {
+    const placed = standNames(list, seeRooms(layout, sight, 320, 502)!, homeOutline(layout, sight), lamps, blocks, {l: 8, t: 8, r: 312, b: 494});
+    expect(placed.size).toBeGreaterThanOrEqual(list.length - 1);
+    const plates = list.filter((n) => placed.has(n.id)).map((n) => { const p = placed.get(n.id)!; return { l: p.x - n.w / 2, r: p.x + n.w / 2, t: p.y - n.h / 2, b: p.y + n.h / 2 }; });
+    plates.forEach((a, i) => { for (const b of [...plates.slice(i + 1), ...blocks]) expect(a.l >= b.r || a.r <= b.l || a.t >= b.b || a.b <= b.t).toBe(true); });
+    // No line goes behind a key: a name up among the keys, its line lost behind them, says nothing.
+    for (const { x, y, tip } of placed.values()) if (tip) for (let k = 0; k <= 12; k++) {
+      const px = x + ((tip.x - x) * k) / 12, py = y + ((tip.y - y) * k) / 12;
+      expect(blocks.some((b) => px > b.l && px < b.r && py > b.t && py < b.b)).toBe(false);
+    }
   });
 });
