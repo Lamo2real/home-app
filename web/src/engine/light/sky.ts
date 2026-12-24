@@ -11,6 +11,7 @@ import { UltraHDRLoader } from 'three/examples/jsm/loaders/UltraHDRLoader.js';
 import { lum, type Mood, type Rgb, type SkyName } from './moods';
 import { smallScreen } from './pace';
 import { lt } from './shared';
+import { compileAndWait, type Compiler } from '../compile-wait';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from './skies';
 
 /** The sides of the cube the light map is made of: on a big screen (three.js's own size), and on a phone (a quarter of the memory). */
@@ -22,6 +23,21 @@ class LightMaker extends THREE.PMREMGenerator {
     super(renderer);
     const own = this as unknown as { _setSize(n: number): void }, was = own._setSize;
     own._setSize = (n) => was.call(this, Math.min(n, side));
+  }
+
+  /** Has its own shader and those of `also` (what it is made from) built in the background: then making a map never holds the page up. */
+  prepare(renderer: THREE.WebGLRenderer, side: number, also: THREE.Object3D[], current: () => boolean): Promise<boolean> {
+    const own = this as unknown as { _setSize(n: number): void; _allocateTargets(): THREE.WebGLRenderTarget; _blurMaterial: THREE.Material | null };
+    own._setSize(side);
+    const to = own._allocateTargets(), all = new THREE.Scene(), was = renderer.getRenderTarget();
+    if (own._blurMaterial) all.add(new THREE.Mesh(new THREE.PlaneGeometry(), own._blurMaterial));
+    const homes = also.map((o) => o.parent);
+    all.add(...also);
+    renderer.setRenderTarget(to);
+    const ready = compileAndWait(renderer as unknown as Compiler, all, new THREE.PerspectiveCamera(), current);
+    renderer.setRenderTarget(was);
+    also.forEach((o, i) => { if (homes[i]) homes[i]!.add(o); else o.removeFromParent(); });
+    return ready.then((ok) => { to.dispose(); return ok; });
   }
 
   /** Gives back what it only works with; three.js makes that again for the next map. */
@@ -262,6 +278,13 @@ export class SkyView {
     const map = new THREE.WebGLRenderTarget(3 * this.side, 4 * this.side, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
     map.texture.mapping = THREE.CubeUVReflectionMapping;
     this.put(map);
+  }
+
+  /** Has what makes the map built in the background, before the first full picture (docs/LIVE-SUN.md "A first visit"). */
+  async prepare(): Promise<void> {
+    if (!this.real || this.pmrem) return;
+    const maker = this.pmrem = new LightMaker(this.renderer, this.side);
+    await maker.prepare(this.renderer, this.side, [...this.envScene.children], () => !this.gone && this.pmrem === maker);
   }
 
   private make() {

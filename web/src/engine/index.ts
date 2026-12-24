@@ -254,6 +254,8 @@ export type House = {
   readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
+  /** Tests: the simple first picture still stands (docs/LIVE-SUN.md "A first visit"). */
+  readonly simple: boolean;
   /** Nothing moves: the picture that stands is only getting finer. */
   readonly refining: boolean;
   /** Tests: a frame is booked (something is still moving). */
@@ -590,6 +592,8 @@ export async function createHouse(
 
   /** The simple first picture is on the screen (light/quick.ts), and when the full look began to come in over it (0: not yet). */
   let simple = false, softFrom = 0;
+  /** Where the camera stood in the simple picture that was kept to fade away. */
+  let keptAt = '';
   /** Told once the simple picture has been drawn. */
   let simpleShown: (() => void) | null = null;
   /** What came while the first picture was being built (the photo of the ground, the street, the furniture): its shaders are still to be built. */
@@ -612,22 +616,25 @@ export async function createHouse(
     hold = 'building';
     const { quick } = light, here = () => !disposed && !!hold, t0 = performance.now();
     if (quick) await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here));
+    // (What came meanwhile, as the photo of the ground does, is in it too.)
+    if (quick && late && here()) { late = false; await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here)); }
     if (!here()) return;
     const fresh = performance.now() - t0 > FRESH_MS;
     const show = () => { simple = true; anchorsDirty = true; requestRender(); };
     // Nothing saved: the simple picture first, by itself. What the graphics card has to build for the full one would only hold it up.
     if (quick && fresh) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
     let built = false;
-    const first = firstShaders(simple).then(() => { built = true; });
-    if (quick && !simple) await Promise.race([first, new Promise((r) => setTimeout(r, GRACE_MS))]); else await first;
+    const all = firstShaders(simple).then(() => { built = true; });
+    if (quick && !simple) await Promise.race([all, new Promise((r) => setTimeout(r, GRACE_MS))]); else await all;
     if (!built && here()) show();
+    await light.prepare();
+    if (!here()) return;
     do {
       late = false;
       await firstShaders(simple);
-      const step = (open: boolean) => () => {
-        const { slice } = light.surfaces;
-        // Cut a little: what only the cut shows is drawn with too.
-        if (open) { light.surfaces.slice(0); showWorld(true); } else if (building && fade === 1) slice.call(light.surfaces, 0.97);
+      const step = (cut: number | null, open: boolean) => () => {
+        if (cut !== null) light.surfaces.slice(cut);
+        if (open) showWorld(true);
         const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
         applyFade(fade);
         if (simple) drawSimple(); else renderer.clear();
@@ -635,8 +642,11 @@ export async function createHouse(
       };
       // (While something moves in the simple picture nothing is built: it would stutter.)
       const rests = () => !simple || atRest();
-      if (!(await light.warmer.all(step(false), here, rests))) return;
-      if (simple && !world.visible && !(await light.warmer.all(step(true), here, rests))) return;
+      // The picture that comes, cut a little: what only the cut shows is drawn with too. Behind a simple picture there is time for
+      // the way in or out as well: half open, and at its other end.
+      const first: [number | null, boolean] = [building && fade === 1 ? 0.97 : null, false];
+      const way: [number | null, boolean][] = !simple || !building ? [] : [[0.5, fade < 1], [fade < 1 ? 1 : 0, fade === 1]];
+      for (const at of [first, ...way]) if (!(await light.warmer.all(step(...at), here, rests))) return;
     } while (late && here());
     if (!here()) return;
     hold = '';
@@ -774,7 +784,11 @@ export async function createHouse(
       return;
     }
     const over = simple ? soft(now) : 0;
-    if (over > 0) { drawSimple(); light.quick!.keep(); renderer.shadowMap.needsUpdate = true; }
+    if (over > 0) {
+      // The simple picture is drawn again only while something moves in it: else the one that was kept will do.
+      const at = `${camera.matrixWorld.elements.map((n) => n.toFixed(4))}|${camera.zoom}|${fade}|${renderer.domElement.width}`;
+      if (at !== keptAt) { drawSimple(); light.quick!.keep(); keptAt = at; renderer.shadowMap.needsUpdate = true; }
+    }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     mirrors.before('screen', walkState && walkRig.pos);
     drawHome();
@@ -3634,6 +3648,7 @@ export async function createHouse(
     get on() { return street.on; },
     get house() { return !!building && !light.plain && !light.aside; },
     want: () => street.want(),
+    ...(light.warms && { step: (scene: THREE.Scene, eye: THREE.Camera) => light.warmer.step(scene, eye, 'photo', 1) }),
     lend: (night, withStreet, use) => (building && outside.house
       ? building.lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
   };
@@ -3786,6 +3801,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
+    get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
     get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming; },
     get light() {

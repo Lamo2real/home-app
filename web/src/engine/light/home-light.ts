@@ -676,6 +676,8 @@ export class HomeLight {
   // ---------- the graphics card ----------
 
   // What it held is thrown away while it is gone: afterwards the new one would be asked for things it never had.
+  /** Everything of its own that the full look needs, built in the background (docs/LIVE-SUN.md "A first visit"). */
+  async prepare(): Promise<void> { await Promise.all([this.sky.prepare(), this.contact?.prepare()]); }
   contextLost() { this.still?.lost(); this.sky.lost(); this.warmer.lost(); this.caster.clear(); }
   contextRestored() { if (!this.aside) this.lightSky(); }
 

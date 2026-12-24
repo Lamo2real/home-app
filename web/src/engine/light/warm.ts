@@ -32,8 +32,8 @@ export class Warmer {
    * Draws the next few things whose shaders are new to this `kind` of picture, with the camera, the lights and the target as they are
    * set (call three's compile() for them first). True while there are more.
    */
-  step(scene: THREE.Scene, camera: THREE.Camera, kind: string): boolean {
-    const all = this.fresh(scene, kind), next = all.slice(0, this.many);
+  step(scene: THREE.Scene, camera: THREE.Camera, kind: string, many = this.many): boolean {
+    const all = this.fresh(scene, kind), next = all.slice(0, many);
     if (!next.length) return false;
     const show = new Set(next.map(([, o]) => o)), masks: [THREE.Object3D, number][] = [], culled: THREE.Object3D[] = [];
     scene.traverse((o) => {

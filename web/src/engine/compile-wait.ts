@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 
-type Program = { isReady?: () => boolean };
-type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
+type Program = { isReady?: () => boolean; usedTimes?: number };
+type Props = { get(m: THREE.Material): { currentProgram?: Program; programs?: Map<string, Program> } | undefined };
 /** What this needs of a WebGLRenderer (a test stands in its own). */
 export type Compiler = {
   compile(scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> | void;
@@ -79,6 +79,11 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
     return Promise.resolve(false);
   }
   const props = renderer.properties;
+  // The shaders that were just asked for, not the one a material has when it is asked again: the picture on the screen uses the same
+  // materials with other shaders, done long ago, and what is built here would be taken for done with them.
+  const wanted = new Map<THREE.Material, Program[]>();
+  for (const m of left) wanted.set(m, [...(props?.get(m)?.programs?.values() ?? [])]);
+  const done = (p: Program) => p.usedTimes === 0 || (p.isReady?.() ?? true);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const poll = () => {
@@ -87,7 +92,7 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
         for (const m of left) {
           const program = props?.get(m)?.currentProgram;
           // No program: the material was thrown away (or never built); nothing to wait for.
-          if (!program || (program.isReady?.() ?? true)) left.delete(m);
+          if (!program || (done(program) && wanted.get(m)!.every(done))) left.delete(m);
         }
       } catch {
         left.clear();

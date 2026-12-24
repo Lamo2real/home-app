@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { compileAndWait, type Compiler } from '../compile-wait';
 import type { Box } from './plan-map';
 import { SHADOW_LAYER } from '../build';
 import { maps, shared } from './shared';
@@ -43,8 +44,32 @@ export class FloorContact {
     maps.ltFloorMap.value = shared(this.to.texture);
   }
 
+  /** What is still to be drawn, while its shaders are built in the background. */
+  private waits: [THREE.Mesh | null, Box] | null = null;
+  private built = false;
+  private gone = false;
+
+  /**
+   * Its two shaders, built in the background: the first picture of a visit does not wait for them (docs/LIVE-SUN.md "A first visit").
+   * Until this is done `draw` only keeps in mind what to draw.
+   */
+  async prepare(): Promise<void> {
+    if (this.built) return;
+    const { renderer } = this, both = new THREE.Scene(), target = renderer.getRenderTarget(), one = new THREE.PlaneGeometry();
+    both.add(new THREE.Mesh(one, this.low), new THREE.Mesh(one, this.smear));
+    renderer.setRenderTarget(this.to);
+    const ready = compileAndWait(renderer as unknown as Compiler, both, new THREE.OrthographicCamera(), () => !this.gone);
+    renderer.setRenderTarget(target);
+    await ready;
+    if (this.gone || this.built) return;
+    this.built = true;
+    if (this.waits) this.draw(...this.waits);
+  }
+
   /** Draws it for what stands in the home (`things`: one mesh, light/caster.ts); `box`: what the picture covers. */
   draw(things: THREE.Mesh | null, box: Box) {
+    if (!this.built) { this.waits = [things, box]; return; }
+    this.waits = null;
     const { renderer } = this;
     const from = new THREE.WebGLRenderTarget(SIDE, SIDE, { generateMipmaps: false }), mid = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false });
     const w = box[2] - box[0], d = box[3] - box[1];
@@ -87,5 +112,5 @@ export class FloorContact {
     from.dispose(); mid.dispose();
   }
 
-  dispose() { this.to.dispose(); this.low.dispose(); this.smear.dispose(); }
+  dispose() { this.gone = true; this.to.dispose(); this.low.dispose(); this.smear.dispose(); }
 }
