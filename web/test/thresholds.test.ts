@@ -8,7 +8,7 @@ import { glasses } from '../src/engine/furniture/mirror';
 import { drawPiece } from '../src/engine/furniture/pieces';
 import { backlight, findBacklights, shineBack } from '../src/engine/light/backlight';
 import { drawPlain } from '../src/engine/light/no-card';
-import { floorJoints } from '../src/engine/thresholds';
+import { endOf, floorJoints } from '../src/engine/thresholds';
 
 const room = (id: string, floor: string, polygon: [number, number][], archetype = 'living_room') => ({ id, name: id, floor, polygon, archetype }) as unknown as LayoutRoom;
 
@@ -20,6 +20,18 @@ describe('thresholds', () => {
     expect([j!.a, j!.b].sort((p, q) => p[1] - q[1])).toEqual([[4, 1], [4, 3]]);
     expect(floorJoints([parquet, { ...hall, floor: 'wood' }])).toEqual([]);
     expect(floorJoints([parquet, room('c', 'stone', [[5, 0], [6, 0], [6, 3], [5, 3]])])).toEqual([]);
+  });
+  it('are cut slantwise at a corner, stop at the side of one that goes on, and end in line where the next begins', () => {
+    const go = { a: [0, 0], b: [2, 0] } as const, on = { a: [2, 0], b: [4, 0] } as const, down = { a: [2, 0], b: [2, 2] } as const;
+    expect(endOf([go], go, go.b)(0.02)).toBeCloseTo(0.035); // under a wall
+    const corner = endOf([go, down], go, go.b), other = endOf([go, down], down, down.a);
+    // Its right, looking out over its end (z runs down the plan), is the inside of the corner.
+    expect([corner(0.035), corner(0), corner(-0.035)]).toEqual([-0.035, 0, 0.035].map((v) => expect.closeTo(v, 6)));
+    expect([other(0.035), other(-0.035)]).toEqual([0.035, -0.035].map((v) => expect.closeTo(v, 6)));
+    expect(endOf([go, on, down], go, go.b)(0.02)).toBe(0);
+    expect(endOf([go, on, down], down, down.a)(0.02)).toBeCloseTo(-0.023);
+    const all = { a: [0, 0], b: [4, 0] } as const;
+    expect(endOf([all, down], down, down.a)(0)).toBeCloseTo(-0.023);
   });
   it('are one draw for a whole home, over the joint, and only dress it', () => {
     const floors = buildFloors(demo.rooms as unknown as LayoutRoom[]), strips = floors.getObjectByName('thresholds')!, meshes: THREE.Mesh[] = [];

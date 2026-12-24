@@ -71,6 +71,8 @@ export class Solid {
   }
 }
 
+/** A window's number (0..255) when its left sash stands open: OPEN and over; AJAR is the open sash itself. */
+export const AJAR = 243, OPEN = 244;
 /** What fills one opening: its type's number, a number of its own, when its lamp comes on, whether it is one of the home's, and whether it stands before the home's rooms (as Solid's `before`). */
 export type PaneInfo = { type: number; seed: number; rank: number; home: boolean; before: boolean };
 
@@ -83,7 +85,7 @@ export class Panes {
   readonly index: number[] = [];
   count = 0;
 
-  pane(p: V3[], at: HousePoint[], size: HousePoint, n: V3, i: PaneInfo) {
+  pane(p: V3[], at: HousePoint[], size: HousePoint, n: V3, i: PaneInfo, counts = true) {
     const k = this.pos.length / 3;
     p.forEach((q, j) => {
       this.pos.push(q[0], q[1], q[2]);
@@ -92,7 +94,7 @@ export class Panes {
       this.info.push(i.type, i.seed & 255, Math.round(i.rank * 255), (i.home ? 1 : 0) + (i.before ? 2 : 0));
     });
     for (let j = 1; j < p.length - 1; j++) this.index.push(k, k + j, k + j + 1);
-    this.count++;
+    if (counts) this.count++;
   }
 
   get triangles(): number { return this.index.length / 3; }

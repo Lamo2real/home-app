@@ -27,7 +27,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { LAMP_CLEAR, OFF_CLEAR, placeNames } from './look/places';
+import { LAMP_CLEAR, OFF_CLEAR, placeNames, tagLamps } from './look/places';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
@@ -81,6 +81,16 @@ function pillSize(el: HTMLElement): [number, number] {
   return size;
 }
 
+/** A lamp's name on its plate, measured once per size of the window. */
+const labelSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
+function labelSize(el: HTMLElement): [number, number] {
+  const text = el.textContent ?? '', got = labelSizes.get(el);
+  if (got && got.vw === window.innerWidth && got.text === text) return got.size;
+  const size: [number, number] = [el.offsetWidth, el.offsetHeight];
+  if (size[0] > 0) labelSizes.set(el, { vw: window.innerWidth, text, size });
+  return size;
+}
+
 /** The thin line from the middle of a plate to what it names, px from there; none when it stands on it. */
 /** A press this near a lamp's mark means that lamp, px, also where the button of the one beside it lies over it. */
 const MARK_PX = 13;
@@ -124,6 +134,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const tourRef = useRef<HTMLButtonElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const houseRef = useRef<House | null>(null);
+  /** Lets the photographs begin: after the home's first picture, or at once on a page where the home is out of sight and draws none. */
+  const photosMay = useRef<(() => void) | null>(null);
   const hotspotRefs = useRef(new Map<string, HTMLElement>());
   const anchorsRef = useRef<Record<string, Anchor>>({});
   const [failed, setFailed] = useState<string | null>(null);
@@ -193,7 +205,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         if (h.ui) setHomeHeading(h.ui.heading);
-        if (h.photos) stopPhotos = startPhotos(store, h, quality);
+        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { photosMay.current = ok; const off = h.on('frame', () => { off(); setTimeout(ok, 0); }); }));
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
         setMarked(h.view === 'building');
@@ -277,7 +289,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     try { off = localStorage.getItem(INTRO_KEY) === 'off'; } catch { /* storage blocked: it plays */ }
     if (shouldPlayIntro({ played: introPlayed(), off, path: touring ? '/tour' : '/', visible, ready, failed: !!failed, layout, editMode })) setIntro(true);
   }, [ready, visible, touring, failed, layout, editMode]);
-  useEffect(() => { if (!intro) houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready, intro]);
+  // Before useHomeMakesRoom measures: it asks where the room will stand once the camera is there.
+  useLayoutEffect(() => { if (!intro) houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready, intro]);
   // A room tapped on Home: its plate stands beside it (docs/LOOK.md "A room on Home"), unless a lamp's panel is there.
   const roomShown = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home' && showsRoom(layout, focusRoom) ? focusRoom : null;
   const roomPlate = roomShown && selection?.kind !== 'light' ? roomShown : null;
@@ -345,6 +358,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   useEffect(() => { if (!visible) houseRef.current?.leaveWalk(); }, [visible, ready]);
   useEffect(() => {
     const onVis = () => houseRef.current?.setActive(visible && document.visibilityState === 'visible');
+    if (!visible) photosMay.current?.();
     onVis();
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
@@ -468,7 +482,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const r = el.dataset.on === 'true' ? LAMP_CLEAR : OFF_CLEAR;
       if (shows) lamps.push({ x: at.x, y: at.y, r }, { x: m.x, y: m.y, r }, { x: a.x, y: a.y, r: m === a ? r : 6 });
       // No button, only a small mark that says it is a lamp: a name keeps off it where it can.
-      else if (marks.has(id)) lamps.push({ x: m.x, y: m.y, r: el.dataset.on === 'true' ? 11 : 6, soft: true }, { x: a.x, y: a.y, r: 6, soft: true });
+      else if (marks.has(id)) lamps.push({ x: m.x, y: m.y, r: el.dataset.on === 'true' ? 11 : 8, soft: true }, { x: a.x, y: a.y, r: 12, soft: true });
       // On quarters of a pixel, which the browser keeps exactly.
       el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
@@ -486,9 +500,23 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       return { id, x: seen[id]!.x, y: seen[id]!.y, w, h };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
-    // The picked lamp's own name is out: the rooms' names keep off it too.
-    const tag = picked && hotspotRefs.current.get(picked.id), label = tag?.querySelector<HTMLElement>('.hotspot-label'), on = picked && spread?.get(picked.id);
-    const blocks = label && on ? [...room.blocks, { l: on.x - label.offsetWidth / 2 - 4, r: on.x + label.offsetWidth / 2 + 4, t: on.y + 16, b: on.y + 24 + label.offsetHeight }] : room.blocks;
+    // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
+    const chosen = store.get().focusRoom, blocks = [...room.blocks];
+    const named = arranging ? [] : ids.filter((id) => drawn.current.has(id) && (id === picked?.id || (!!chosen && plan.fixtures.find((f) => f.id === id)?.roomId === chosen)))
+      .sort((a, b) => Number(b === picked?.id) - Number(a === picked?.id));
+    const tags = tagLamps(named.flatMap((id) => {
+      const label = hotspotRefs.current.get(id)!.querySelector<HTMLElement>('.hotspot-label'), [w, h] = label ? labelSize(label) : [0, 0];
+      return w ? [{ id, ...drawn.current.get(id)!, w, h }] : [];
+    }), [...drawn.current].map(([id, p]) => ({ id, ...p })), room.blocks, room.names);
+    for (const id of ids) if (!id.startsWith('room:')) {
+      const el = hotspotRefs.current.get(id)!, t = tags.get(id), p = drawn.current.get(id), at = spread?.get(id), says = !!t && !!p && !!at && (t.clear || id === picked?.id);
+      if (!says) { el.removeAttribute('data-tag'); continue; }
+      el.dataset.tag = t.side;
+      el.style.setProperty('--tx', `${(p.x - at.x + t.dx).toFixed(1)}px`);
+      el.style.setProperty('--ty', `${(p.y - at.y + t.dy).toFixed(1)}px`);
+      const [w, h] = labelSize(el.querySelector<HTMLElement>('.hotspot-label')!), x = p.x + t.dx, y = p.y + t.dy;
+      blocks.push({ l: x - w / 2 - 4, r: x + w / 2 + 4, t: y - h / 2 - 4, b: y + h / 2 + 4 });
+    }
     const last = settled ? null : steps.current;
     const map = sight && shown.length && !store.get().focusRoom ? seeRooms(plan, sight, W, H) : null;
     const placed = new Map<string, Stand>();
@@ -545,7 +573,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     return () => { ro.disconnect(); root.removeProperty('--topbar-h'); root.removeProperty('--below-bar'); };
   }, [visible, ready]);
 
-  // Leaving the tour puts the keyboard back on the Tour button (docs/TOUR.md "Controls").
+  // Leaving the tour puts the keyboard back on the Tour button, or on More, which holds it on a phone (docs/TOUR.md "Controls").
   const wasTouring = useRef(touring);
   useEffect(() => {
     if (wasTouring.current && !touring) requestAnimationFrame(() => tourRef.current?.focus({ preventScroll: true }));
@@ -559,6 +587,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const selectedFixture = selection?.kind === 'light' ? layout.fixtures.find((f) => f.hueLightId === selection.id)?.id ?? null : null;
   useHomeMakesRoom(houseRef, hostRef, anchorsRef, {
     on: visible && ready && !touring && !intro && !walking, lamp: selection?.kind === 'light' && !editMode ? selectedFixture ?? '' : null, room: roomPlate, view,
+    lampRoom: layout.fixtures.find((f) => f.id === selectedFixture)?.roomId ?? null,
   });
   // The lamp being changed lights its room as strongly as the eye needs to see it, by day too (engine ui.lamp).
   useEffect(() => { houseRef.current?.ui?.lamp(editMode || touring ? null : selectedFixture); }, [selectedFixture, editMode, touring, ready]);
@@ -583,7 +612,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
   const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []);
   useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
-  const [mapRow, setMapRow] = useState<HTMLElement | null>(null);
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
@@ -626,8 +654,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
+  const startTour = () => { store.select(null); navigate('/tour'); };
   const tourChip = (
-    <button ref={tourRef} className="chip glass labelled tour-chip" onClick={() => { store.select(null); navigate('/tour'); }}
+    <button ref={tourRef} className="chip glass labelled tour-chip" onClick={startTour}
       aria-label="Take a tour of your home" title="Take a tour of your home">
       <Play size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Tour</span>
     </button>
@@ -638,7 +667,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
-  const statusText = statusFull.length > BRIDGE_NAME_MAX ? 'Hue Bridge' : statusFull;
+  // On a phone held upright one short word, whole, is all there is room for.
+  const statusText = tallPhone ? (mode === 'demo' ? 'Demo' : notLinked ? 'Connect' : 'Hue') : statusFull.length > BRIDGE_NAME_MAX ? 'Hue Bridge' : statusFull;
 
   // ----- edit-mode dragging on the hotspot itself -----
   const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
@@ -742,7 +772,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         {walking ? (
           <>
             <p className="chip glass walk-room" role="status"><Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">{walkName}</span></p>
-            <span className="walk-map-row" ref={setMapRow} />
             <span className="spacer" />
             <TimeOfDayMenu view={sunView} />
             <button className="chip glass labelled walk-leave" onClick={() => houseRef.current?.leaveWalk()} aria-label="Leave and see the whole room" title="Leave (Esc)">
@@ -780,8 +809,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         )}
         {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
         <div className="views" data-fold={tallPhone || undefined}>
-          {canTour && tourChip}
-          {tallPhone ? <MoreKey arranging={editMode} onArrange={arrange} onHome={wholeHome} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
+          {canTour && !tallPhone && tourChip}
+          {tallPhone ? <MoreKey keyRef={tourRef} arranging={editMode} onArrange={arrange} onHome={wholeHome} onTour={canTour ? startTour : undefined} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
           <button
             className="chip glass labelled" aria-pressed={editMode} onClick={arrange}
             title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
@@ -801,7 +830,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </>}
       </div>
 
-      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} room={walkName ?? undefined} mapRow={mapRow} />}
+      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} room={walkName ?? undefined} />}
       {walking && wallPick && (
         <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
       )}
@@ -888,8 +917,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
-                    // Several scenes leave one room dark: their pictures would be the same black square.
-                    ? <span className="photo photo-mood" data-wait={picturesComing || undefined}><SceneMark scene={s} dark /></span>
+                    // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark /></Photo>
                     : <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>

@@ -27,6 +27,15 @@ describe('makeRoom', () => {
     expect(m.k).toBe(0.7);
     expect((after(box, m).l + after(box, m).r) / 2).toBeCloseTo(208);
   });
+  it('a room fills the part that is free, up to as much bigger as it may be', () => {
+    const w = 402, h = 780, free = { l: 8, r: 394, t: 70, b: 380 }, room = { l: 120, r: 340, t: 200, b: 420 };
+    const m = makeRoom(room, free, w, h, 0.8, 1.7), at = shown({ x: room.l, y: room.t }, m, w, h), to = shown({ x: room.r, y: room.b }, m, w, h);
+    expect(m.k).toBeCloseTo(310 / 220);
+    expect(at.x).toBeGreaterThanOrEqual(free.l - 0.01); expect(at.y).toBeGreaterThanOrEqual(free.t - 0.01);
+    expect(to.x).toBeLessThanOrEqual(free.r + 0.01); expect(to.y).toBeLessThanOrEqual(free.b + 0.01);
+    expect(makeRoom({ l: 190, r: 210, t: 200, b: 220 }, free, w, h, 0.8, 1.7).k).toBe(1.7);
+    expect(makeRoom(room, free, w, h, 0.8).k).toBe(1);
+  });
   it('stays put without a shape or without room', () => {
     expect(makeRoom({ l: 5, r: 5, t: 0, b: 9 }, { l: 0, r: 500, t: 0, b: 500 }, W, H)).toEqual(STAY);
     expect(makeRoom({ l: 0, r: 500, t: 0, b: 500 }, { l: 0, r: 20, t: 0, b: 500 }, W, H)).toEqual(STAY);

@@ -54,6 +54,7 @@ import { partsOf, WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { WalkHide } from './walk-hide';
 import { CELL, FarShapes } from './lod';
+import { outlook } from './sectors';
 import { onCeiling } from './furniture/lamps';
 import { CUT_SHARE, gapFor, HomeCut, type Cuts, type Gap } from './home-cut';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
@@ -331,6 +332,9 @@ const WARM_FRAME = -2;
 const OUT_SHUTS = 0.4;
 /** Walking from behind is made ready this long after the last frame, ms: nothing moves then, so nobody sees the moment it takes. */
 const WARM_MS = 1200;
+/** Without a graphics card it also waits this long after the last press or key, ms. */
+const HANDS_OFF_MS = 4000;
+const TOUCHES = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
 /** The corner of the canvas the tour's looks are drawn into once at start (compileTour), px (drawing buffer). */
 const PREWARM_PX = [192, 128] as const;
 /** `--bg` in app.css: the tour's background. */
@@ -477,8 +481,8 @@ export async function createHouse(
     compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
   });
   scene.add(street.root);
-  const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); walkHide.whole(on); },
-    () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world);
+  const mirrors = new Mirrors(renderer, scene, camera, (on, faint) => { if (!faint) walkRig.mirrored(on); else if (on) walkRig.root.visible = false; else walkRig.wear(false); walkOpen.whole(on); walkHide.whole(on); },
+    () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world, farShapes);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
@@ -621,7 +625,7 @@ export async function createHouse(
     if (resizeDue && !waits) { resizeDue = false; sizeCanvas(); }
     if (quiet) {
       quiet = false;
-      if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position))) {
+      if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position, (x, z) => light.comesFrom(x, z)))) {
         light.frame(now, currentSky.exposure);
         still.begin(true);
         frames++;
@@ -679,9 +683,11 @@ export async function createHouse(
     windowViews.root.visible = !!walkState && !poseTween;
     windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
-    if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
+    if (walkRig.tick(now, light.sunlit, camera.position, (x, z) => light.comesFrom(x, z))) more = true;
     if (openWalls(now)) more = true;
     if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
+    outlook.camera = camera; // (the still view's pictures are taken with it too)
+    outlook.box = walkState && !poseTween && !tourRun && !light.software ? walkHide.outlook(model.layout, camera, walkOpen.open.walls) : null;
     hangLamps();
 
     for (const [id, tw] of tweens) {
@@ -730,7 +736,7 @@ export async function createHouse(
     // What throws the walls' shadows for them is in the home's one shadow now (light/caster.ts): here it would only be drawn for nothing.
     const idle = !plain && !!twins?.visible && !twins.children[0]?.children.some((o) => o.castShadow);
     if (idle) twins.visible = false;
-    if (!plain && walkState && !poseTween) walkHide.veil(model.walls, camera.position, walkOpen.open.walls);
+    if (!plain && walkState && !poseTween) { camera.updateMatrixWorld(); walkHide.veil(model.walls, camera.position, walkOpen.open.walls, camera); }
     if (!plain && !walkState && !poseTween && farShapes.far(camera, renderer.domElement.height, camera.position.distanceTo(model.bounds.getCenter(mid)))) farShapes.on();
     try { renderer.render(scene, camera); } finally {
       farShapes.off();
@@ -1737,7 +1743,7 @@ export async function createHouse(
   function dressOpen(keep = false) {
     if (walkRig.walls !== 'open') return;
     walkOpen.dress(model.layout, { walls: model.walls, doors: ceiling?.getObjectByName('shut-doors') ?? null, objectFor: (ref) => model.objectFor(ref) }, keep);
-    mirrors.forget();
+    mirrors.forget(); farShapes.reset();
   }
 
   /** One drawn frame of it; true while there is more to draw. */
@@ -1769,6 +1775,15 @@ export async function createHouse(
     return JSON.stringify(n);
   };
 
+  /**
+   * Without a graphics card each step of it holds the page for a moment, so there it waits until nobody has pressed or
+   * changed anything for a while: a dimmer, a switch and a key come first.
+   */
+  let touchedAt = -Infinity;
+  const touched = () => { touchedAt = performance.now(); };
+  for (const e of TOUCHES) window.addEventListener(e, touched, { capture: true, passive: true });
+  const handsOff = () => !light.software || performance.now() - touchedAt > HANDS_OFF_MS;
+
   /** Someone may walk seen from behind here, and there is something to make ready for it. */
   const warms = () => !disposed && walkRig.camera === 'third' && (walkRig.walls === 'open' || !!personFile);
 
@@ -1785,12 +1800,13 @@ export async function createHouse(
   /**
    * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more, and
    * the person's pictures would be sent to the graphics chip as he comes in. So he is fetched, and the whole home compiled
-   * in its fading look, while nothing moves; then all of it is drawn once into a small corner, and the picture is drawn
-   * again at once as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
+   * in its fading look, while nothing moves; then it is drawn into a small corner, a few shaders a frame and at last all of
+   * it, and the picture is drawn again at once each time as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
    */
   async function warmWalk() {
     const key = lightsNow(), opens = walkRig.walls === 'open';
     if (!walkRests() || !warms() || warmFor === key) return;
+    if (!handsOff()) { planWarmWalk(); return; }
     const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) rehearse(dressOpen); }, undress = () => { if (opens && guest) walkOpen.undress(); };
     // On a connection that is paid for by the bit he is fetched when someone walks in.
     const person = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? null : walkRig.makeReady();
@@ -1803,18 +1819,40 @@ export async function createHouse(
     await person;
     if (!(await compiled) || gen !== warmGen) return;
     if (!walkRests() || !warms() || lightsNow() !== key || guest !== !walkOpen.on) { planWarmWalk(); return; }
-    dress();
-    walkOpen.wear(true);
-    walkRig.wear(true);
-    rehearse(drawInCorner);
-    walkRig.wear(false);
-    walkOpen.wear(false);
-    walkOpen.keep((renderer as unknown as Compiler).properties);
-    undress();
+    const props = (renderer as unknown as Compiler).properties;
+    const dressed = (draw: () => void) => {
+      dress();
+      walkOpen.wear(true);
+      walkRig.wear(true);
+      try { draw(); } finally { walkRig.wear(false); walkOpen.wear(false); undress(); }
+    };
+    const putBack = () => {
+      if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
+      lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
+    };
+    // A shader or two a frame (light/warm.ts), so the page never stands still for it; whatever happens meanwhile comes first.
+    if (light.warms || light.software) {
+      light.warmer.least = light.software ? 3 : 1;
+      const can = () => gen === warmGen && walkRests() && handsOff() && warms() && lightsNow() === key && guest === !walkOpen.on;
+      const all = await light.warmer.all(() => {
+        let more = false;
+        dressed(() => {
+          renderer.compile(scene, camera); // nothing is built again: the fading looks are new ones, and hear which shader is theirs
+          rehearse(() => { more = inCorner(() => light.warmer.step(scene, camera, 'walk')); });
+          if (!more && light.software) walkOpen.keep(props);
+        });
+        putBack();
+        return more;
+      }, can);
+      if (!all) { if (gen === warmGen && !disposed) planWarmWalk(); return; }
+    }
+    // At last all of it at once, for its pictures. Where the processor draws that is a second's work: there they come as they are seen.
+    if (!light.software) {
+      dressed(() => { rehearse(drawInCorner); walkOpen.keep(props); });
+      putBack();
+    }
     walkOpen.warm = true;
     warmFor = key;
-    if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
-    lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 
   /** The whole scene and the line round a lamp once into a small corner of the canvas, nothing left out. The caller draws the picture again at once. */
@@ -3704,6 +3742,7 @@ export async function createHouse(
       street.dispose();
       windowViews.dispose();
       if (warmTimer) clearTimeout(warmTimer);
+      for (const e of TOUCHES) window.removeEventListener(e, touched, { capture: true });
       walkOpen.dispose();
       figureShadow.dispose();
       lampLine.dispose();

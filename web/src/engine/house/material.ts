@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
+import { AJAR, OPEN } from './mesh';
 import { FRONTS } from './front';
 import { registerMaterial } from '../light/materials';
 import { SUN_LEAST } from '../light/moods';
@@ -48,7 +49,7 @@ export function setHouseBounce(s: { direction: { x: number; y: number; z: number
   bounceSun.value.set(s.direction.x, s.direction.y, s.direction.z);
   noMoon.value = s.sunIntensity > SUN_LEAST ? 0 : 1;
   // Pale plaster and paving: warmer than what falls on them.
-  bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.115, 0.105, 0.09));
+  bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.112, 0.106, 0.096));
 }
 export type HouseUniforms = ReturnType<typeof houseUniforms>;
 /** How many chimneys leave soot on the roof below them. */
@@ -128,6 +129,8 @@ uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsNoMoon; uniform
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 // What the ground and the sunny walls opposite send back: less of it lower down between the houses, and little to a wall that faces the sun, for that one looks at walls in the shade.
+// What lies flat out there (a sill, a cornice, a step) sees the walls over it, sunny ones across the street too: without them a pale sill in the shade is dark blue.
+vec3 hsOntoLedge(vec3 n) { return hsBounce * vec3(1.35, 1.2, 0.95) * (1.0 - hsLit) * smoothstep(0.6, 0.95, n.y); }
 vec3 hsFromYard(vec3 p, vec3 n) { return hsBounce * (1.0 - hsLit) * (1.0 - abs(n.y)) * mix(0.68, 1.0, smoothstep(0.0, 9.0, p.y - hsGround)) * mix(1.0, 0.3, smoothstep(0.0, 0.35, dot(n, hsBounceSun))); }
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 float hsHash2(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
@@ -144,11 +147,12 @@ vec3 hsStreet(vec3 p, vec3 n) {
   }
   all /= ${LAMPS}.0;
   float high = max(p.y - hsGround, 0.0) / 9.0;
-  return hsLampTint * (e + all * 0.0024 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
+  // The lit pavement sends warm light back up the lowest two floors; over them a wall has only the night.
+  return hsLampTint * (e + all * (0.0006 / (1.0 + high * high) + 0.0062 * exp(-3.0 * high * high)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) the side toward it is a little paler.
-vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.05 + 0.015 * (1.0 - abs(n.y)) + 0.1 * max(n.y, 0.0) + 0.1 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
+vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.03 + 0.01 * (1.0 - abs(n.y)) + 0.08 * max(n.y, 0.0) + 0.2 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
 vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0, 1.0, 1.02), vec3(0.95, 1.0, 1.1), hsOut * hsLit), k); }
 // A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
 // The night's blue is taken out of it too, and old copper keeps little of its green.
@@ -159,7 +163,7 @@ vec3 hsHeld(vec3 c) {
 // After dark the eye sees hardly any colour where no lamp reaches: walls and roofs under the night sky are grey, a little of their own left in them.
 vec3 hsDim(vec3 light, vec3 c, vec3 n) {
   float moon = 0.0; for (int i = 0; i < ${LAMPS}; i++) moon += hsLamps[i].w;
-  vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00042, 0.00045, 0.0005) * (0.5 + 1.9 * max(n.y, 0.0));
+  vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00022, 0.00024, 0.00027) * (0.5 + 1.9 * max(n.y, 0.0));
   return hsGrey(e, 0.55 * hsLit) * hsHeld(c);
 }
 // Seen out of a lit room at night: what a yard full of lit windows gives its walls, warm and in broad soft patches, most of it
@@ -241,7 +245,7 @@ void hsSurface() {
   float wet = clamp((1.0 - vHsShade) * 2.0, 0.0, 1.0) * (1.0 - up);
   if (wet > 0.02) {
     vec2 way = floor(vHsN.xz * 6.0 + 0.5); float at_ = vHsUv.x * 3.7 + 0.35 * hsNoise(vHsUv * vec2(2.0, 1.3)), one = floor(at_), in_ = at_ - one, lot = hsHash2(vec2(one, way.x * 7.0 + way.y + vHsMat));
-    float some = smoothstep(0.5, 0.72, hsNoise(vec2(vHsUv.x * 0.19 + way.x * 13.0 + way.y * 5.0, vHsUv.y * 0.13 + vHsMat))) * step(0.62, lot), ends = 0.04 + 0.5 * fract(lot * 37.0);
+    float some = smoothstep(0.4, 0.62, hsNoise(vec2(vHsUv.x * 0.19 + way.x * 13.0 + way.y * 5.0, vHsUv.y * 0.13 + vHsMat))) * step(0.5, lot), ends = 0.04 + 0.5 * fract(lot * 37.0);
     c *= mix(vec3(1.0), vec3(0.8, 0.785, 0.76), D.y * some * smoothstep(ends, ends + 0.3, wet) * smoothstep(0.0, 0.3, in_) * (1.0 - smoothstep(0.45, 1.0, in_)));
   }
   float mend = smoothstep(0.71, 0.73, hsNoise(vHsUv * vec2(0.37, 0.52) + 31.0) + 0.05 * hsNoise(vHsUv * 5.0)) * step(0.9, D.y) * (1.0 - up);
@@ -255,9 +259,20 @@ void hsSurface() {
     c *= mix(vec3(1.0), vec3(0.84, 0.83, 0.815), nearby * smoothstep(0.42, 0.8, veil)) * (1.0 + nearby * 0.42 * (hand - 0.5));
   }
   // A roof: rain has washed it in long runs down the slope, and it has been mended, sheet by sheet.
+  float bare = (1.0 - up) * (1.0 - hsOut) * step(0.65, D.y) * step(hsRoof[i], 0.45);
+  if (bare > 0.0) {
+    // From outside too: broad pale and warm fields metres wide, the hand that rubbed the plaster on, grain, and thin grey runs down from the top.
+    float field = hsNoise(vHsUv * vec2(0.085, 0.13) + 61.0) * 0.65 + hsNoise(vHsUv * vec2(0.31, 0.24) + 87.0) * 0.35;
+    float rubbed = hsNoise(vHsUv * vec2(1.7, 2.1) + 15.0) * 0.5 + hsNoise(vHsUv * vec2(5.3, 6.1)) * 0.3 + hsNoise(vHsUv * 19.0) * 0.35 * (1.0 - smoothstep(0.03, 0.09, wide)) + 0.17 * smoothstep(0.03, 0.09, wide);
+    float drip = smoothstep(0.5, 0.86, hsNoise(vec2(vHsUv.x * 2.3 + 9.0, vHsUv.y * 0.09)) * 0.65 + hsNoise(vec2(vHsUv.x * 7.7, vHsUv.y * 0.21 + 3.0)) * 0.35);
+    c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.1, 1.03, 0.9), 0.2 * smoothstep(0.35, 0.75, field));
+    c *= (0.96 + 0.18 * field) * (1.0 + 0.18 * (rubbed - 0.57)) * mix(vec3(1.0), vec3(0.86, 0.85, 0.83), 0.55 * drip * D.y);
+    // The street's dirt: strongest at the foot, its upper edge uneven.
+    c *= mix(vec3(1.0), vec3(0.74, 0.71, 0.67), 0.6 * D.y * smoothstep(2.8, 0.2, high + 2.2 * (patches - 0.4)));
+  }
   float roof = smoothstep(0.25, 0.5, up) * smoothstep(6.0, 8.0, high);
   c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) , roof * D.y);
-  vec2 seam = vec2(0.0);
+  vec2 seam = vec2(0.0); float worn = 0.0;
   float laid = hsRoof[i];
   hsSheet = max(step(0.2, laid), 0.4 * smoothstep(6.0, 9.0, high) * smoothstep(0.1, 0.5, vHsN.y));
   hsPale = dot(A.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -285,6 +300,7 @@ void hsSurface() {
       if (along > 0.0 && along < 9.0) c *= 1.0 - 0.3 * exp(-0.28 * along) * (1.0 - smoothstep(0.35 * st.z, st.z + 0.12 * along, across)) * (0.55 + 0.9 * hsNoise(vec2(vHsUv.x * 4.0, vHsUv.y * 0.3)) * near);
     }
     c = mix(c, c * vec3(1.12, 1.02, 0.9), 0.35 * smoothstep(0.62, 0.86, hsNoise(vec2(vHsUv.x * 2.3, vHsUv.y * 0.5) + 17.0)) * roof);
+    worn = 0.34 * (0.5 - broad) + 0.12 * apart * (cell - 0.5) + 0.16 * smoothstep(0.45, 0.85, dirt); // washed sheets shine, sooty ones are dull
     seam.x = near * (hwBand(to, 0.004, 0.02, w) - hwBand(to, -0.02, -0.004, w)) * 0.7 + 0.016 * apart * (own - 0.5);
     seam.y = 0.02 * apart * (cell - 0.5);
   } else if (laid > 1.5) {
@@ -298,10 +314,10 @@ void hsSurface() {
   }
   float splash = (1.0 - up) * smoothstep(1.1, 0.0, high + 0.35 * patches);
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
-  hsRough = clamp(C.z + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
+  hsRough = clamp(C.z + worn + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
   hsMetal = C.w;
   hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, wide)) + seam, 1.0);
-  hsOpen = vHsShade;
+  hsOpen = vHsShade * mix(1.0, mix(0.78, 1.0, smoothstep(0.0, 8.0, high)), (1.0 - up) * (1.0 - hsOut) * (1.0 - 0.7 * hsLit)); // low between the houses a wall sees less of the sky
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
   // Pressed flat onto the cut: what little of the floors below stands over it.
@@ -310,6 +326,10 @@ void hsSurface() {
   float grit = 0.9 + 0.12 * hsNoise(vHsP.xz * 0.7) + 0.1 * (hsNoise(vHsP.xz * 9.0) - 0.5);
   c = mix(c, vec3(0.20, 0.172, 0.150) * grit, hsFlat);
   hsRough = mix(hsRough, 0.95, hsFlat); hsBump.xy *= 1.0 - hsFlat; hsOpen = mix(hsOpen, 1.0, hsFlat); hsMetal *= 1.0 - hsFlat;
+  // Out of a room by day the wall across stands in its own shade, and paint there is deep and full: dark stays dark, a pale trim stays pale.
+  float seen = hsOut * (1.0 - hsLit); c = mix(c, 1.3 * pow(max(c, 0.0), vec3(1.36)), seen);
+  c *= 1.0 + seen * (1.0 - up) * D.y * (1.0 - smoothstep(0.01, 0.05, wide)) * 0.34 * (0.6 * hsNoise(vHsUv * 41.0) + 0.4 * hsNoise(vHsUv * 97.0) - 0.5);
+  hsBump.xy *= 1.0 + 0.9 * seen;
   hsColour = c;
 }
 // The relief's normal in the surface's own directions, from how its picture lies on the screen.
@@ -379,7 +399,7 @@ vec3 hwRoom(vec2 o, vec3 d, vec2 S, vec4 r, float low, float deep, vec3 day, vec
   alb = mix(alb, mix(vec3(0.1, 0.16, 0.22), vec3(0.55, 0.34, 0.14), h1), 0.85 * pic);
   vec3 e = min(q - lo, hi - q); float corner = min(min(e.x + 1e3 * side, e.y + 1e3 * level), e.z + 1e3 * back), ao = 0.5 + 0.5 * smoothstep(0.0, 0.6, corner);
   // By day the window is the lamp: it falls off into the room; the sun itself lands where it comes through.
-  vec3 c = day * (0.055 + 0.42 / (1.0 + q.z * q.z * 0.8)) * ao;
+  vec3 c = day * (0.045 + 0.42 / (1.0 + q.z * q.z * 1.0)) * ao;
   if (sunTo.z < -0.03) { vec2 w = q.xy - sunTo.xy / sunTo.z * q.z; float in_ = hwSpan(w.x, 0.06, S.x - 0.06, 0.03) * hwSpan(w.y, 0.06, S.y - 0.06, 0.03); float f = back > 0.5 ? -sunTo.z : side > 0.5 ? abs(sunTo.x) : floor_ > 0.5 ? sunTo.y : 0.0; c += sunE * 0.62 * in_ * f; }
   // At night a lamp hangs in the room, or stands low in a corner.
   float hang = step(0.42, r.z); vec3 L = mix(vec3(lo.x + 0.6, 0.75, deep * 0.55), vec3(S.x * (0.35 + 0.3 * r.x), hi.y - 0.75, deep * (0.4 + 0.15 * r.y)), hang);
@@ -436,10 +456,13 @@ Hw hwLook() {
   }
   float sash = D.w;
   vec3 w0 = hwWood(p, S, A, B, C, sash, a), w1 = hwWood(p + par * 0.035 * fine, S, A, B, C, sash, a);
+  float ajar = step(OPEN_SEED, vHwInfo.y) * step(p.x, S.x * 0.5) * step(p.y, A.z), swung = step(AJAR_SEED, vHwInfo.y) * step(vHwInfo.y, OPEN_SEED - 0.9);
+  // An open sash leaves its frame and a dark room behind it.
+  if (ajar > 0.5) { w0 = hwWood(p, S, A, B, C, 0.0, a); w1 = w0; }
   float wood = w0.x, edge = max(w1.x - w0.x, 0.0) * fine;
   vec3 pane = hwPane(p, S, A, B, C);
   // The woodwork: a dark gap where sash meets frame, a soft bevel, a little darker low down where rain sits.
-  vec3 paint = mix(B.rgb, D.rgb, hwIn(pane.x, a)) * (0.93 + 0.1 * hsNoise(p * 7.0 + s)) * (1.0 - 0.62 * w0.y * fine) * (1.0 - 0.18 * smoothstep(sash - 0.016, sash, pane.x) * fine) * (1.0 - 0.12 * smoothstep(0.3, 0.0, p.y));
+  vec3 paint = mix(B.rgb, D.rgb, hwIn(pane.x, a)) * (0.93 + 0.1 * hsNoise(p * 7.0 + s)) * (1.0 - 0.62 * w0.y * fine) * (1.0 - 0.18 * smoothstep(sash - 0.016, sash, pane.x) * fine) * (1.0 - 0.12 * smoothstep(0.3, 0.0, p.y)) * (1.0 - 0.42 * hsOut * (1.0 - hsLit) * smoothstep(S.y - 0.32, S.y - 0.02, p.y));
   if (kind > 1.5 && kind < 2.5 && (A.z <= 0.0 || p.y < A.z)) {
     // A door: leaves with sunk panels; the top panel is glass when there are three or more.
     float n = max(1.0, C.y), cy = pane.z * n, row = floor(cy), H = (A.z > 0.0 ? A.z : S.y) - A.w * 1.5, fy = fract(cy) * H / n, W = S.x / A.y - A.w * 1.6, fx = pane.y * W;
@@ -466,17 +489,17 @@ Hw hwLook() {
   #ifdef LT_LIT
   look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
-  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : mix(0.3, 0.42, hsOut))) * step(0.02, hsLit);
+  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : mix(0.37, 0.42, hsOut))) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
   vec3 lamp = warm * on * hsGain * look_ * (0.28 + 0.8 * r.y * r.y + 0.25 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
   float mine = step(vHwInfo.z, 0.5) * step(kind, 0.5), own_on = 1.0;
-  warm = mix(warm, vec3(1.0, 0.66, 0.33), mine); 
+  warm = mix(warm, vec3(1.0, 0.69, 0.4), mine); 
   #ifdef LT_LIT
   // At night each shows its own room's lamps, their colour and whether they are on; a dark home keeps the faintest light, so it is still found.
-  if (mine > 0.5 && hsLit > 0.02) { vec3 c = hsOwnRoom(vHsP, N); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); own_on = smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)); warm = mix(warm, c / max(l, 1e-5) * 0.7, 0.45 * own_on); own_on *= hsMuch(l / max(hsGain, 1e-3)); }
+  if (mine > 0.5 && hsLit > 0.02) { vec3 c = hsOwnRoom(vHsP, N); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); own_on = smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)); warm = mix(warm, c / max(l, 1e-5) * 0.7, 0.3 * own_on); own_on *= hsMuch(l / max(hsGain, 1e-3)); }
   #endif
-  lamp = mix(lamp, warm * hsGain * look_ * on * mix(0.05, 3.4, own_on), mine);
+  lamp = mix(lamp, warm * hsGain * look_ * on * mix(0.05, 2.7, own_on), mine);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 2.4 * (1.0 - on);
   #ifdef LT_LIT
@@ -495,29 +518,33 @@ Hw hwLook() {
   vec3 ray = vec3(dot(V, T), V.y, vz);
   vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.42, 0.2, hsOut), 1.0, max(hsLit, shop)), lamp, sunTo, sunE * 0.3, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
-  vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
+  vec2 cp = p + par * 0.12 * fine; float cloth = 0.0, shut_ = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {
     if (S.y > 2.05) r.y *= 0.6; // a balcony door always has its curtains
     // Looked at from across the yard no window is a bare hole: many have a thin net over the lower half, a few over all of it.
-    float lace = hsOut * step(0.35, hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
-    float drawn = r.y < 0.62 ? mix(0.13, 0.24, r.z) : r.y < 0.75 ? mix(0.28, 0.42, r.z) : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
+    float lace = hsOut * step(mix(0.6, 0.35, hsLit), hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
+    float drawn = r.y < 0.38 ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
     cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float cur = (1.0 - hwSpan(cp.x, cw, S.x - cw, a)) * step(0.001, drawn);
-    float net = step(0.84, r.y), half_ = step(0.66, r.y) * step(r.y, 0.75);
-    float blind = step(0.75, r.y) * step(r.y, 0.84) * hwIn(cp.y - mix(S.y * 0.3, S.y * 0.86, r.z), a), low = half_ * hwIn(S.y * 0.45 - cp.y, a);
+    float net = step(0.9, r.y), half_ = step(0.6, r.y) * step(r.y, 0.7);
+    float slat = step(0.8, r.y), blind = step(0.7, r.y) * step(r.y, 0.9) * hwIn(cp.y - mix(S.y * 0.02, S.y * 0.8, r.z * r.z), a) * (1.0 - ajar), low = half_ * hwIn(S.y * 0.45 - cp.y, a);
     cloth = clamp(max(max(cur * 0.96, blind * 0.98), max(net * 0.66, low * 0.7)), 0.0, 1.0);
     float netted = lace * hwIn(mix(S.y * (A.z > 0.0 ? 0.62 : 0.55), S.y, over) - cp.y, a); cloth = max(cloth, netted * (0.6 + 0.14 * sin(cp.x * 74.0 + r.z * 9.0) * fine));
-    dye = mix(vec3(0.8, 0.78, 0.73), mix(vec3(0.6, 0.5, 0.4), vec3(0.36, 0.42, 0.44), r.x), step(0.62, r.w) * (1.0 - max(net, netted))) * fold;
+    dye = mix(vec3(0.8, 0.78, 0.73), mix(vec3(0.62, 0.42, 0.3), vec3(0.32, 0.42, 0.5), step(0.5, r.x)), step(0.62, r.w) * (1.0 - max(net, netted))) * fold;
+    // A blind: plain cloth, white, sand, grey or an old green, or slats with a shade under each.
+    vec3 roll = r.w < 0.35 ? vec3(0.9, 0.87, 0.78) : r.w < 0.6 ? vec3(0.7, 0.58, 0.4) : r.w < 0.8 ? vec3(0.5, 0.52, 0.52) : vec3(0.36, 0.44, 0.38);
+    dye = mix(dye, mix(roll, vec3(0.74, 0.73, 0.7) * (0.72 + 0.28 * smoothstep(0.1, 0.5, fract(cp.y / 0.05)) * fine), slat), blind); shut_ = blind;
     // Things on the sill: plants, now and then a small lamp.
     float bx = (p.x + par.x * 0.05 * fine) / S.x, n = floor(bx * 3.0), h = hsHash(n + s * 3.0), cx = (n + 0.5) / 3.0, top = (0.12 + 0.3 * hsHash(n + s)) * step(0.52, h);
     float leaf = step(0.001, top) * hwIn(top * (1.0 - 9.0 * (bx - cx) * (bx - cx) * (1.4 + sin(bx * 90.0 + h * 20.0) * 0.5)) + 0.0 - p.y, a + 0.01);
     inside = mix(inside, vec3(0.035, 0.06, 0.025) * (day * 0.5 + lamp * 0.35), leaf * 0.9 * clear_ * (1.0 - cloth));
     float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * look_ * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
   }
-  vec3 behind = dye * (lamp * 0.24 + day * mix(0.135, 0.035, hsLit));
+  vec3 behind = dye * (lamp * mix(0.24, 0.46, shut_) + day * mix(mix(0.15, 0.3, shut_), 0.035, hsLit));
+  inside = mix(inside, day * vec3(0.05, 0.05, 0.047) + lamp * 0.02, swung); cloth *= 1.0 - swung;
   // By day a room over there is a grey depth, not a brown box: the eye is set on the wall round it.
   inside = mix(inside, vec3(dot(inside, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.94, 1.0, 1.07), 0.85 * hsOut * (1.0 - hsLit));
-  inside = mix(inside, behind * (1.0 + 0.9 * hsOut * (1.0 - hsLit)), cloth);
+  inside = mix(inside, behind * (1.0 + 0.25 * hsOut * (1.0 - hsLit)), cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
   float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
   float side_ = floor(p.x / S.x * A.y) + (A.z > 0.0 && p.y > A.z ? 5.0 : 0.0);
@@ -535,16 +562,21 @@ Hw hwLook() {
   // It changes over the front: here a bright cloud lies in the panes, there the deep blue between two, and some look straight into the room.
   float lies = dot(vHsP, T), drift = hsNoise(vec2(lies * 0.13 + N.x * 7.0, vHsP.y * 0.17 + N.z * 5.0) + lean.xy * 0.9), cloud = smoothstep(0.38, 0.72, hsNoise(vec2(lies * 0.31 + p.x * 0.35, vHsP.y * 0.42) + drift * 2.0 + lean.xy * 2.4));
   float yard = hsOut * (1.0 - hsLit); vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
-  mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, 0.42 * drift + 0.06), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - yard));
+  // Looked down on, a pane shows the street and the walls across, not the sky; only a sash that hangs a little open still catches some.
+  float down = smoothstep(0.08, -0.35, R.y), tilt = hsHash(s + side_ * 4.7 + 11.0); sheen *= mix(1.0, 0.12 + 0.95 * smoothstep(0.62, 0.95, tilt), down);
+  mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, (0.42 * drift + 0.06) * mix(1.0, 0.35 + 0.65 * step(0.62, tilt), down)), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - yard));
   // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.
   float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
   mirror = mix(mirror, hsGrey(0.13 * across, 0.4), yard); F = mix(F, max(F, mix(0.3, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));
   vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.45) * mix(0.62, 1.15, cloud), 0.92 * edge_ * yard);
-  float under = 1.0 - 0.45 * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
+  F *= 1.0 - ajar; inside = mix(inside, inside * 1.6 + day * vec3(0.022, 0.02, 0.018), ajar * (1.0 - cloth)); // more daylight comes in by an open one
+  float under = 1.0 - mix(0.45, 0.7, yard) * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
   o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F), glass);
   o.glass = glass; o.rough = mix(o.rough, 0.9, glass);
-  o.open = mix(1.0, 0.8, glass);
+  // Set back in the wall: the lintel and the sides keep daylight off the frame and the glass.
+  float set_ = (1.0 - hsOut) * (1.0 - swung) * (1.0 - step(2.5, kind)), hood = mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.42, hwTop(p, S, B.w, C.z))) * mix(0.68, 1.0, smoothstep(0.0, 0.2, min(p.x, S.x - p.x))), set_);
+  o.open = mix(1.0, 0.8, glass) * hood; o.glow *= mix(1.0, mix(hood, 1.0, 0.35), 1.0 - hsLit);
   return o;
 }
 Hw hw;
@@ -579,7 +611,7 @@ const outside = (): string => THREE.ShaderChunk.lights_fragment_begin
 /** The house and its ground add the street lamps up themselves (hsStreet): the scene's own sum of them is left out. */
 const ownLamps = (): string => THREE.ShaderChunk.lights_fragment_maps.replace('ltStreetTint.w > 0.5', 'false');
 
-const counts = (src: string, u: HouseUniforms) => src.replace(/HS_MAT_COUNT/g, String(u.hsMatA.value.length)).replace(/HS_WIN_COUNT/g, String(u.hwA.value.length)).replace(/HS_LAYERS/g, String(u.hsReady.value.length));
+const counts = (src: string, u: HouseUniforms) => src.replace(/HS_MAT_COUNT/g, String(u.hsMatA.value.length)).replace(/HS_WIN_COUNT/g, String(u.hwA.value.length)).replace(/HS_LAYERS/g, String(u.hsReady.value.length)).replace(/OPEN_SEED/g, (OPEN - 0.5).toFixed(1)).replace(/AJAR_SEED/g, (AJAR - 0.5).toFixed(1));
 
 /** Said on every material here: it is outdoors, and it lights itself from the scene (engine/light reads this). */
 const OUTSIDE = { LT_OUTSIDE: '' };
@@ -673,16 +705,18 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
-reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= mix(1.0, mix(0.5, 1.7, step(0.9, hsSheet) * smoothstep(0.1, 0.4, vHsN.y) * (1.0 - smoothstep(0.7, 0.85, hsRough))), hsLit); // sheet metal catches the sky
+reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= mix(1.0, mix(0.5, 3.4, step(0.9, hsSheet) * smoothstep(0.1, 0.4, vHsN.y) * (1.0 - smoothstep(0.7, 0.85, hsRough))), hsLit); // sheet metal catches the sky
 { float up = 0.4 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
 reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.35 * hsLit) * mix(vec3(1.0), hsHeld(material.diffuseColor), 0.8); // the moon; and in the still view the sky, a piece at a time
 { // Looking out of the home there is no shadow drawn over there: what a ledge, a balcony or the depth of the yard keeps off is all in here.
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
-  hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.5 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
+  hsOpen = pow(max(hsOpen, 0.02), 1.0 + 1.3 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
+// The sheen of so bright a sky would lie over that shade like milk.
+{ float dull = 1.0 - 0.8 * hsOut * (1.0 - hsLit) * (1.0 - metalnessFactor); reflectedLight.indirectSpecular *= dull; reflectedLight.directSpecular *= dull; }
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
 { float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0, max(hsCutOpen, hsLit)), 2.0, hsOut) * over); }
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut)) * hsOpen;
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.12, 0.97, 0.9), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
@@ -722,7 +756,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);
 reflectedLight.indirectDiffuse *= 0.8 * hw.open * hsHeld(material.diffuseColor); reflectedLight.directDiffuse *= hsHeld(material.diffuseColor); reflectedLight.indirectSpecular *= 0.7;
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, vHsN) + hsYard(vHsP, vHsN) + hsFromYard(vHsP, vHsN)) * 0.8;`)
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, vHsN) + hsYard(vHsP, vHsN) + hsFromYard(vHsP, vHsN)) * 0.8 * hw.open;`)
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-panes HS_WIN_COUNT', u);
@@ -730,36 +764,46 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 }
 
 /**
- * The light the home's own windows let out at night (docs/BUILDING.md "At night"): light on the reveal, the sill and a hand's width of the wall round
- * each lit one, in the colour of its room's lamps. `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room, and the way it looks out. One draw call.
+ * The light the home's own windows let out at night (docs/BUILDING.md "At night"): on the reveal and the sill most of it, on the wall a wide soft patch,
+ * more below than above, and a breath of bloom on the glass, in the colour of the room's lamps. No line where it begins or ends.
+ * `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room, and the way it looks out. One draw call.
  */
 export function windowGlowMaterial(u: HouseUniforms, on: { value: number }): THREE.ShaderMaterial {
   return registerMaterial(new THREE.ShaderMaterial({
     name: 'house-window-glow', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { hsLit: u.hsLit, hsGain: u.hsGain, hsRoomLamps: u.hsRoomLamps, glowOn: on, ltMapBox: lt.ltMapBox, ltPlanMap: maps.ltPlanMap },
-    vertexShader: `attribute vec4 glowAt; attribute vec4 glowIn; uniform float hsLit; uniform float hsGain; uniform float glowOn; uniform vec3 hsRoomLamps[${MAX_ROOMS}]; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap; varying vec4 vAt; varying vec3 vGlow;
+    vertexShader: `attribute vec4 glowAt; attribute vec4 glowIn; uniform float hsLit; uniform float hsGain; uniform float glowOn; uniform vec3 hsRoomLamps[${MAX_ROOMS}]; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap; varying vec4 vAt; varying vec3 vGlow; varying vec2 vPar;
 ${MUCH}
 void main() {
   vec2 at = (glowIn.xy - ltMapBox.xy) * ltMapBox.zw; float room = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? floor(texelFetch(ltPlanMap, ivec2(at * ${CELLS}.0), 0).r * 255.0 + 0.5) : 255.0;
   vec3 c = room < 250.0 ? hsRoomLamps[int(room)] : vec3(0.0); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // Where the look through this corner meets the wall, ${(GLOW_OUT - 0.26).toFixed(2)} m behind the piece: the light lies on the wall from any side, and does not float before it.
-  vec3 look = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; float off = ${(GLOW_OUT - 0.26).toFixed(2)} / max(-dot(look.xz, glowIn.zw), 0.15 * length(look));
-  vAt = vec4(glowAt.xy + vec2(dot(look.xz, vec2(glowIn.w, -glowIn.z)), look.y) * off, glowAt.zw); vGlow = mix(vec3(1.0, 0.72, 0.42), c / max(l, 1e-5) * 0.7, 0.4) * hsGain * hsLit * glowOn * smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)) * hsMuch(l / max(hsGain, 1e-3));
+  // Where the look through this corner meets the wall, ${(GLOW_OUT - DEEP).toFixed(2)} m behind the piece: the light lies on the wall from any side, and does not float before it.
+  vec3 look = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; vPar = vec2(dot(look.xz, vec2(glowIn.w, -glowIn.z)), look.y) / max(-dot(look.xz, glowIn.zw), 0.15 * length(look));
+  vAt = vec4(glowAt.xy + vPar * ${(GLOW_OUT - DEEP).toFixed(2)}, glowAt.zw); vGlow = mix(vec3(1.0, 0.72, 0.42), c / max(l, 1e-5) * 0.7, 0.25) * hsGain * hsLit * glowOn * smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)) * hsMuch(l / max(hsGain, 1e-3));
   gl_Position = vGlow.r + vGlow.g + vGlow.b > 1e-4 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: `varying vec4 vAt; varying vec3 vGlow;
+    fragmentShader: `varying vec4 vAt; varying vec3 vGlow; varying vec2 vPar;
 void main() {
-  // Outside the opening (d metres off) and inside it (e metres in): the reveal and the sill have most, the wall a little for a hand or two, the glass itself a faint bloom.
-  vec2 q = abs(vAt.xy) - vAt.zw; float d = length(max(q, 0.0)), e = max(-max(q.x, q.y), 0.0), rim = 1.0 - smoothstep(0.6, 1.0, d / ${GLOW_REACH.toFixed(2)});
-  float low = smoothstep(0.1, -0.1, vAt.y + vAt.w), high = smoothstep(-0.1, 0.1, vAt.y - vAt.w), way = mix(mix(0.5, 1.0, low), 0.3, high);
-  gl_FragColor = vec4(vGlow * rim * (way * 0.075 * exp(-d / 0.2) * step(1e-4, d) + step(d, 1e-4) * (0.014 + 0.061 * way * exp(-e / 0.07))), 1.0);
+  vec2 p = vAt.xy, h = vAt.zw, off = max(abs(p) - h, 0.0); float down = step(p.y, 0.0);
+  // The wall: a wide hill with no edge anywhere, reaching furthest down, gone before the next corner of the house.
+  vec2 far = vec2(${GLOW_REACH.side.toFixed(2)}, mix(${GLOW_REACH.up.toFixed(2)}, ${GLOW_REACH.down.toFixed(2)}, down)), k = off / far;
+  float hill = exp(-3.2 * dot(k, k)) * (1.0 - smoothstep(0.55, 1.0, k.x)) * (1.0 - smoothstep(0.55, 1.0, k.y)), light = 0.034 * hill;
+  if (off.x + off.y <= 0.0) {
+    // In the opening: the look goes on to the glass, ${DEEP} m in. Past its rim it meets the reveal or the sill first, brightest close to the glass; the glass itself only blooms.
+    vec2 q = p + vPar * ${DEEP.toFixed(2)}, to = (h * sign(vPar) - p) / (vPar + 1e-4 * sign(vPar) + 1e-6);
+    float t = clamp(min(to.x, to.y) / ${DEEP.toFixed(2)}, 0.0, 1.0), sill = step(to.y, to.x) * step(vPar.y, 0.0);
+    light = any(greaterThan(abs(q), h)) ? mix(0.03, 0.075, t) * mix(0.8, 1.35, sill) : 0.012;
+  }
+  gl_FragColor = vec4(vGlow * light, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
   }));
 }
 /** How far that light reaches past the window, metres. */
-export const GLOW_REACH = 0.6;
+export const GLOW_REACH = { side: 0.95, up: 0.8, down: 1.9 } as const;
+/** How far in the glass stands. */
+const DEEP = 0.26;
 /** How far before the pane it is drawn, metres. */
 const GLOW_OUT = 0.4;
 /** Its shape: a flat piece before each window, clear of the reveal and the sill (the pane is about 26 cm in). */
@@ -768,7 +812,7 @@ export function windowGlow(windows: readonly { at: THREE.Vector3; n: readonly [n
   windows.forEach((w, i) => {
     const [nx, nz] = w.n, hw = w.wide / 2, hh = w.tall / 2;
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      const u = x * (hw + GLOW_REACH), v = y * (hh + GLOW_REACH);
+      const u = x * (hw + GLOW_REACH.side), v = y * (hh + (y > 0 ? GLOW_REACH.up : GLOW_REACH.down));
       pos.push(w.at.x + nz * u + nx * GLOW_OUT, w.at.y + v, w.at.z - nx * u + nz * GLOW_OUT);
       at.push(u, v, hw, hh); room.push(w.at.x - nx * 0.9, w.at.z - nz * 0.9, nx, nz);
     }

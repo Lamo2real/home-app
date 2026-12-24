@@ -167,7 +167,8 @@ export class FarShapes {
     return (this.cell * tall) / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(0.1, away)) < 1.7;
   }
 
-  on() {
+  /** `fits`: which of them; all when not said. */
+  on(fits: (m: THREE.Mesh) => boolean = () => true) {
     if (!this.list) {
       this.list = [];
       this.home.traverse((o) => {
@@ -179,7 +180,7 @@ export class FarShapes {
     for (const m of this.list) {
       const g = m.geometry;
       // What is cut open just now is another shape every moment. A few are made in a picture, the rest in the next ones.
-      if (!m.visible || m.userData.whole || (!coarseReady(g, this.cell) && performance.now() > until)) continue;
+      if (!m.visible || m.userData.whole || !fits(m) || (!coarseReady(g, this.cell) && performance.now() > until)) continue;
       const c = coarse(g, this.cell);
       if (c !== g) { this.swapped.push([m, g]); m.geometry = c; }
     }

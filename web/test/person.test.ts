@@ -175,6 +175,23 @@ describe('the person', () => {
       expect(x.emissiveIntensity, name).toBeGreaterThan(0.04); expect(x.emissiveIntensity, name).toBeLessThan(/hair|fade|jeans/.test(name) ? 0.25 : 0.1);
     }
   });
+  it('keeps light off himself: less right under his hem, between his thighs and down at the floor, all of it on his shoulders', async () => {
+    const a = await person(), at: Record<string, [THREE.Vector3, number][]> = {};
+    a.setPose(pose()); a.tick(10);
+    for (const { m, name } of skins(a.object)) {
+      const pit = m.geometry.getAttribute('pit');
+      expect(pit.count, name).toBe(m.geometry.getAttribute('position').count);
+      const all = points([{ m, name }]).map((p, i): [THREE.Vector3, number] => [p, pit.getX(i)]);
+      for (const [, k] of all) { expect(k).toBeGreaterThan(0.05); expect(k).toBeLessThanOrEqual(1); }
+      (at[name] ??= []).push(...all);
+    }
+    const mean = (name: string, from: number, to: number, where = (_: THREE.Vector3) => true) => { const some = at[name]!.filter(([p]) => p.y > from && p.y < to && where(p)); expect(some.length).toBeGreaterThan(5); return some.reduce((n, [, k]) => n + k, 0) / some.length; };
+    const legs = mean('jeans', 0.5, 0.78, (p) => p.z > 0.03);
+    const top = Math.max(...at.jeans!.map(([p]) => p.y));
+    expect(mean('jeans', top - 0.05, top + 0.01)).toBeLessThan(0.8 * legs);
+    expect(mean('jeans', 0, 0.12)).toBeLessThan(0.95 * legs);
+    expect(mean('sweater', 1.38, 1.5)).toBeGreaterThan(0.85);
+  });
   it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through', async () => {
     const all = skins((await person()).object);
     expect(all.reduce((n, { m }) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(50_000);

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
+import { AJAR } from '../src/engine/house/mesh';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy, PARAPET_M } from '../src/lib/facade';
 import { DEMO_BUILDING, demoHomeLayout } from '../src/providers/demo';
@@ -58,12 +59,13 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const v = new BuildingView(DEMO_BUILDING, rooms, 1);
     let seen = 0;
     for (const name of ['below-windows', 'home-floor-windows', 'above-windows']) {
-      const g = mesh(v, name).geometry, pos = g.getAttribute('position') as THREE.BufferAttribute, nor = g.getAttribute('normal') as THREE.BufferAttribute, index = g.getIndex()!;
+      const g = mesh(v, name).geometry, pos = g.getAttribute('position') as THREE.BufferAttribute, nor = g.getAttribute('normal') as THREE.BufferAttribute, info = g.getAttribute('hsInfo') as THREE.BufferAttribute, index = g.getIndex()!;
       for (let i = 0; i < index.count; i += 3) {
         const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index.getX(i + k))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
         const n = new THREE.Vector3().fromBufferAttribute(nor, index.getX(i));
         // The corners run counter-clockwise seen from outside: what WebGL calls the front.
         expect(b.clone().sub(a).cross(c.clone().sub(a)).dot(n)).toBeGreaterThan(0);
+        if (info.getY(index.getX(i)) === AJAR) continue; // an open sash hangs out of its window, seen from both sides
         const x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3, out = (d: number) => outsideBy([x + n.x * d, z + n.z * d], DEMO_BUILDING.footprint, DEMO_BUILDING.holes);
         // A metre before it is the street or the courtyard; a metre behind it the house.
         expect(out(1), `window at ${x},${z}`).toBeGreaterThan(0.3);

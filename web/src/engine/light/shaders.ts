@@ -12,7 +12,7 @@ import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
 import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
-/** How far the lens blurs what is outside, as a share of its distance. */
+/** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
 
 const PLACE = /* glsl */ `
@@ -150,6 +150,15 @@ float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
+// Polished wood shows what stands on it: looked along, the sheen at the foot of a thing is the thing and not the bright room behind
+// it, further out for what is higher up. (The picture of what stands on the floor, looked up where the mirrored ray passes.)
+float ltStood(vec3 viewDir, vec3 viewNormal) {
+  if (ltWn.y < 0.7 || ltW.y > 0.1 || ltHome.w < 0.5) return 1.0;
+  vec3 d = reflect(-viewDir, viewNormal) * mat3(viewMatrix);
+  vec2 way = d.xz / max(d.y, 0.2) * ltMapBox.zw, uv = (ltW.xz - ltMapBox.xy) * ltMapBox.zw;
+  float k = max(texture2D(ltFloorMap, uv + 0.12 * way).r, max(0.85 * texture2D(ltFloorMap, uv + 0.3 * way).r, 0.6 * texture2D(ltFloorMap, uv + 0.55 * way).r));
+  return 1.0 - 0.95 * smoothstep(0.1, 0.7, k);
+}
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
 // What glaze and polish mirror of the room this spot is in: the ceiling lighter, the floor darker, its corners soft, and while the
@@ -169,7 +178,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     if (min(edge_.x, edge_.y) < 0.09) {
       vec2 tile = floor(vMapUv * 8.0 + 1e-3);
       vec3 off_ = fract(sin(vec3(dot(tile, vec2(12.99, 78.23)), dot(tile, vec2(39.35, 11.14)), dot(tile, vec2(73.16, 52.24)))) * 43758.55) - 0.5;
-      face_ = normalize(face_ + 0.05 * off_);
+      face_ = normalize(face_ + 0.07 * off_);
     }
   }
   #endif
@@ -196,13 +205,17 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     float along = d.x * n.x + d.z * n.y, far = dot(w.xz - p.xz, n.xy) / along;
     if (along > -1e-3 || far < 0.0 || n.z != ltWhose.y) continue;
     vec3 h = p + d * far - w.xyz;
-    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.3, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
+    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.12, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
     vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
     #ifdef LT_ENAMEL
     soft_ *= 0.4;
     c += 1.6 * ltDay.rgb * (1.0 - smoothstep(size.x - soft_.x, size.x + soft_.x, g.x)) * (1.0 - smoothstep(size.y - soft_.y, size.y + soft_.y, g.y));
     #endif
-    c += glass * (1.0 - 0.2 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+    // In glaze it is a window and no card of light: its sashes and the bar between them are dark in it, and so are the houses across low in its panes.
+    size -= 0.07;
+    float bar_ = max(smoothstep(size.x - 0.02, size.x + 0.02, g.x), max(smoothstep(size.y - 0.02, size.y + 0.02, g.y), step(0.9, n.w) * (1.0 - smoothstep(0.035, 0.065, g.x))));
+    float pane_ = mix(1.0, (1.0 - 0.8 * bar_) * mix(0.16, 0.75, smoothstep(-0.5 * size.y, 0.8 * size.y, h.y)), glaze);
+    c += glass * pane_ * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
 }
@@ -475,14 +488,14 @@ const LEAF = /* glsl */ `#ifdef USE_AOMAP
 		#endif`;
 
 /**
- * Out of a room the eye is set on the room: what is past the window is a touch softer than the frame before it. In the still view
+ * Out of a room the far houses are a touch softer than the wall across the yard, which is as sharp as the window's frame. In the still view
  * each picture sees the outside from another point of the lens, so it costs nothing; while the view moves it is not there.
  */
 const LENS = /* glsl */ `
 #if defined( LT_OUTSIDE ) && defined( STANDARD ) && defined( USE_ENVMAP )
 if ( ltShade.x > 0.5 && ltHome.w > 0.5 ) {
 	float ltTurn = ltShade.x * 2.39996323;
-	gl_Position.xy += vec2( cos( ltTurn ), sin( ltTurn ) ) * sqrt( fract( ltShade.x * 0.618034 ) ) * vec2( projectionMatrix[ 0 ][ 0 ], projectionMatrix[ 1 ][ 1 ] ) * gl_Position.w * ${LENS_WIDE};
+	gl_Position.xy += vec2( cos( ltTurn ), sin( ltTurn ) ) * sqrt( fract( ltShade.x * 0.618034 ) ) * vec2( projectionMatrix[ 0 ][ 0 ], projectionMatrix[ 1 ][ 1 ] ) * gl_Position.w * ${LENS_WIDE} * smoothstep( 35.0, 120.0, gl_Position.w );
 }
 #endif`;
 
@@ -534,8 +547,8 @@ export function installLight() {
     `vec3 ltMirror = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
 		// Metal has only this to show: all of a sky's blue in it looks like paint.
 		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
-		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
-		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
+		radiance += mix(vec3(1.0), 0.3 * (1.0 - ltHome.w) * ltSkyIn.rgb / max(ltSkyIn.g, 0.01), ltIn) * ltMirror;
+		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder * ltStood( geometryViewDir, geometryNormal );`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif\n${SPUN}`);
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW(smallScreen() ? 9 : 5)}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp

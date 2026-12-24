@@ -46,12 +46,12 @@ describe('when it is drawn', () => {
   };
   it('while you stand before it, with all of you in it, and the glass out of its own way', () => {
     const { m, glass, renderer, whole } = set();
-    renderer.render.mockImplementation(() => { expect(glass.visible).toBe(false); expect(whole).toHaveBeenLastCalledWith(true); });
+    renderer.render.mockImplementation(() => { expect(glass.visible).toBe(false); expect(whole).toHaveBeenLastCalledWith(true, false); });
     m.before('screen', [0, 1.5]);
     expect(renderer.render).toHaveBeenCalledTimes(1);
     expect(glasses.get(glass)!.uniforms.mrOn.value).toBe(1);
     expect(glass.visible).toBe(true);
-    expect(whole).toHaveBeenLastCalledWith(false);
+    expect(whole).toHaveBeenLastCalledWith(false, false);
   });
   it('leaves the street out, unless a window is in the mirror', () => {
     const { m, renderer, street, windows } = set(), seen: boolean[] = [];
@@ -97,7 +97,7 @@ describe('when it is drawn', () => {
     expect(bed.visible && next.visible).toBe(true);
   });
   it('draws a TV’s faint reflection for a quarter of the still view’s pictures, a mirror’s for each', () => {
-    const { m, scene, glass, renderer } = set();
+    const { m, scene, glass, renderer, whole } = set();
     for (let i = 0; i < 40; i++) m.before('light', [0, 1.5], i);
     expect(renderer.render).toHaveBeenCalledTimes(40);
     glass.geometry.dispose(); glass.removeFromParent();
@@ -110,6 +110,7 @@ describe('when it is drawn', () => {
       if (renderer.render.mock.calls.length > n) at.push(i);
       expect(glasses.get(tv)!.uniforms.mrOn.value).toBe(1);
     }
+    expect(whole).toHaveBeenCalledWith(true, true); // you are left out of it
     expect(at.length).toBeGreaterThan(8);
     expect(at.length).toBeLessThan(13);
     expect(new Set(at.map((i) => i % 4)).size).toBe(4); // every lamp has its turn

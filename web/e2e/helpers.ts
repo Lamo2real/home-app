@@ -62,12 +62,13 @@ export async function openHome(page: Page) {
 }
 
 /**
- * A key for the view on Home. On a phone held upright it is in the list under More (docs/LOOK.md "Home"), which is opened first.
+ * A key for the view on Home. On a phone held upright the building has a key of its own, and the others are in the list
+ * under More (docs/LOOK.md "Home"), which is opened first.
  */
-export async function viewKey(page: Page, name: 'Arrange lamps and furniture' | 'Show the whole home' | 'Show the whole building'): Promise<Locator> {
+export async function viewKey(page: Page, name: 'Arrange lamps and furniture' | 'Show the whole home' | 'Show the whole building' | 'Take a tour of your home'): Promise<Locator> {
   const key = page.getByRole('button', { name }), more = page.locator('.more-key[aria-expanded="false"]');
   await expect(key.or(more).first()).toBeVisible();
-  if (await more.isVisible()) await more.click();
+  if (!(await key.isVisible()) && await more.isVisible()) await more.click();
   return key;
 }
 

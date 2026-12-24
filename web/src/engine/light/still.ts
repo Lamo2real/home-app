@@ -53,6 +53,8 @@ export type StillHost = {
 
 /** Evenly spread points in the unit square (the R2 sequence), and on a line. */
 const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
+/** Standing in a room, how much larger than its shade a lamp is taken: its shadows go soft with distance. */
+const SOFTER = 2.5;
 /**
  * How far aside picture `i` is taken, in parts of a point, -0.5 to 0.5 across and down. The sun has every fourth picture and each window or
  * lamp one in so many: these steps go evenly over the point in any second to eighth picture too. (R2's do not: every fourth
@@ -506,7 +508,9 @@ export class StillView {
         this.lamps.spot.push({ spot: true, pos, aim: sp.target.getWorldPosition(new THREE.Vector3()).sub(pos).normalize(), angle: Math.min(sp.angle, 1.35), penumbra: sp.penumbra, color: l.color.clone(), intensity: l.intensity, size: [0.03, 0.03, 0.03], distance: sp.distance });
       } else {
         // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
-        const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
+        const shade = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
+        // Standing in the room its light also comes off the ceiling and the wall round it: a leaf's shadow is sharp on the pot and gone across the room.
+        const wide = place === 'inside' ? Math.min(0.36, shade * SOFTER) : shade;
         this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance, shade: (l.userData.shade as number | undefined) ?? 0 });
       }
     }

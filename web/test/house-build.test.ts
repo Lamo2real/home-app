@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import type { Panes, Solid } from '../src/engine/house/mesh';
+import { AJAR, OPEN, type Panes, type Solid } from '../src/engine/house/mesh';
+import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
 import type { Building } from '../../shared/contract';
@@ -341,6 +342,35 @@ describe('the builder\'s tools', () => {
       expect(l[2]).toEqual([2, 3 - rise]);
       expect(l.at(-1)).toEqual([0, 3 - rise]);
     }
+  });
+
+  it('leaves a few windows open, each with its sash beside it, never on the home\'s floor', () => {
+    const m = build(DEMO_HOUSE), seeds = (p: Panes) => p.info.filter((_, i) => i % 4 === 1), open = [m.panes.below, m.panes.above].map((p) => seeds(p).filter((n, i, l) => n >= OPEN && n !== l[i - 1]).length), all = m.windows;
+    expect(open[0]! + open[1]!).toBeGreaterThan(all / 40);
+    expect(open[0]! + open[1]!).toBeLessThan(all / 5);
+    expect(m.panes.home.info.filter((n, i) => i % 4 === 1 && n >= AJAR)).toEqual([]);
+    // A sash is seen from both sides: two panes, four corners each.
+    for (const p of [m.panes.below, m.panes.above]) expect(p.info.filter((n, i) => i % 4 === 1 && n === AJAR).length % 8).toBe(0);
+    const sashes = [m.panes.below, m.panes.above].reduce((n, p) => n + p.info.filter((v, i) => i % 4 === 1 && v === AJAR).length / 8, 0);
+    expect(sashes).toBeGreaterThan(all / 40);
+  });
+
+  it('adds no open sash, no flowers, no lamp and no walkway without a graphics card', () => {
+    const names = Object.keys(DEMO_HOUSE.materials), used = (m: HouseMesh) => new Set(PIECES.flatMap((p) => m.solid[p].mat.filter((_, i) => i % 4 === 0).map((n) => names[n]!)));
+    expect([...used(build(DEMO_HOUSE))]).toEqual(expect.arrayContaining(['leaves', 'bloom', 'clay']));
+    drawPlain(true);
+    try {
+      const m = build(DEMO_HOUSE), mats = used(m);
+      for (const n of ['leaves', 'bloom', 'clay']) expect(mats.has(n), n).toBe(false);
+      for (const p of Object.values(m.panes)) expect(p.info.filter((n, i) => i % 4 === 1 && n >= AJAR)).toEqual([]);
+    } finally { drawPlain(false); }
+  });
+
+  it('lays the sweep\'s walkway over the roof, on feet, clear of all that stands there', () => {
+    const b = DEMO_HOUSE.bodies[1]!, w = b.things!.find((t) => t.kind === 'walkway')!, box = (t: typeof w) => [t.at[0] - t.size[0] / 2, t.at[0] + t.size[0] / 2, t.at[1] - t.size[1] / 2, t.at[1] + t.size[1] / 2] as const, a = box(w);
+    for (const t of b.things!) if (t !== w) { const q = box(t); expect(q[0] > a[1] || q[1] < a[0] || q[2] > a[3] || q[3] < a[2], `${t.kind} ${t.at}`).toBe(true); }
+    const none = build({ ...DEMO_HOUSE, bodies: DEMO_HOUSE.bodies.map((q) => (q === b ? { ...b, things: b.things!.filter((t) => t !== w) } : q)) });
+    expect(build(DEMO_HOUSE).triangles - none.triangles).toBeLessThan(400);
   });
 
   it('has every one of the demo\'s openings drawn', () => {

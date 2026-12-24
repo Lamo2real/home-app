@@ -23,8 +23,8 @@ export const STRETCH = 1.25;
 /** Worn leather: duller than its picture says, its creases half as deep. Else every crease shows a window, like chrome. */
 const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = {
   armchair: { pillow: { rough: 1.6, relief: 0.5 } },
-  // A sofa's cloth is coarser than its picture shows from across the room.
-  sofa: { fabric: { rough: 1, relief: 2.6 } }, sofa_small: { fabric: { rough: 1, relief: 2.6 } },
+  // Fine cloth. (Any deeper and what a graphics card does to a picture to keep it small shows as rows of blocks under a lamp.)
+  sofa: { fabric: { rough: 1, relief: 1 } }, sofa_small: { fabric: { rough: 1, relief: 1 } },
 };
 
 const ready = new Map<PieceId, Model>();

@@ -116,10 +116,10 @@ export const MOODS: Record<TimeOfDay, Mood> = {
   },
   night: {
     // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
-    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.17, skyE: 0.036, tint: [0.92, 0.99, 1.11], sat: 0.22,
+    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.36, skyE: 0.023, tint: [0.94, 0.99, 1.09], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
-    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 3 },
-    walk: { exposure: 2.6, lamp: 1, wb: NONE, adapt: 0.86, view: 0.36 },
+    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 2.2 },
+    walk: { exposure: 2.75, lamp: 1, wb: NONE, adapt: 0.88, view: 0.44 },
     lit: 1, street: 1, haze: 0.0011, disc: 4,
   },
 };
@@ -200,6 +200,8 @@ export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   const grey = smoothstep(0.35, 0.85, veil) * own;
   const k = clamp01(el / 30);
   // The sun comes up from nothing over 4 degrees, so that no step of it shows: under the horizon it (and the moon, whose place Live does not know) throws no light.
+  // Where the moon would be, Live has the sky alone: a little more of it, or its night is darker than the fixed one.
+  clear.skyE *= 1 + 0.45 * smoothstep(-4.5, -7, el);
   clear.sunE *= s.castShadow ? smoothstep(0, 4, el) : 0;
   const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 }, 1.2 * (1.32 + 0.9 * (1 - k)));
   // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for.)
@@ -222,5 +224,5 @@ export function moodStep(a: Mood, b: Mood): number {
 
 /** Where a fixed mood's sun stands: degrees round from the way the building faces you, and up. It lights one of the two walls you see. */
 export const PRESET_SUN: Record<TimeOfDay, [number, number]> = {
-  sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-35, 48],
+  sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-60, 30],
 };

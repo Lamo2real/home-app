@@ -101,9 +101,10 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 ## Home
 
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
-Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: Move, Whole
-home and Whole building are in a short list under **More** (`ui/MoreKey.tsx`), and while you move things **Done** is a key of
-its own. Its shelf shows whole cards only and never rests between two; a small arrow says there are more.
+Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: **Building**
+goes out to the whole building, and Move, Whole home and Tour are in a short list under **More** (`ui/MoreKey.tsx`).
+While you move things **Done** is a key of its own. The shelf has the
+same margin at both ends; where there is more, the next card fades out under a small arrow.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -122,8 +123,10 @@ its own. Its shelf shows whole cards only and never rests between two; a small a
 
 `lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
-first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
-as it can and off the furniture, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+first wall or floor. A name stands where no spot under it is another room, as near the middle of the floor you can see
+as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
+Its middle is always on its own room; its edge may lie over the top of an outer wall and past it. It is
+never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
 of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
@@ -134,20 +137,21 @@ lamps, so it should not be missing. While the home turns, a name keeps its place
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **Off**: a small pale dot with a dark edge, just over the lamp (`MARK_OVER`), so the fitting shows. The same dot by day and
-  after dark: light on dark, dark edge on light, always more than 3:1.
+- **Off**: a small hollow ring just over the lamp (`MARK_OVER`), so the fitting shows. Dark by day, a dim grey after dark, with a
+  hair of the other round it, so it is told from any wall (3:1) and never looks like a light.
 - **On**: no mark. The lamp shines, with only a breath of its own light round it.
 - **On, but not to be seen**: when a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and the low walls on
-  your side are looked through), or it went with a wall that is cut (`house.ui.cutAway`), the same dot stands at its place, lit.
-- **Near**: the dot grows into a plate with a bulb on it, pale for off and lit for on, when the pointer is on its button, the
-  keyboard is on it, or its room is chosen (on touch too). Its name shows while the pointer or the keyboard is on it.
-- **Pressed**: a blue ring round the lamp itself, and its name; by day its light is drawn stronger (`house.ui.lamp`), so what the
+  your side are looked through), or it went with a wall that is cut (`house.ui.cutAway`), the ring at its place is filled with its light and glows a little.
+- **Near**: the mark grows into a plate with a bulb on it, plain for off and lit for on, when the pointer is on its button, the
+  keyboard is on it, or its room is chosen (on touch too). Its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
+  a free side for it (`tagLamps` in `look/places.ts`: right, left, over, under).
+- **Pressed**: nothing lies over or round the lamp; its name stands beside it on a blue plate with a short line to it; by day its light is drawn stronger (`house.ui.lamp`), so what the
   panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
 
 Two lamps closer than 48 px: only their buttons make room for each other, what is drawn stays with each lamp, and a press on a
 mark is always that lamp (`pressedMark` in `Stage.tsx`). While you move things (Move) every button stands on its lamp.
 On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
-when some are on; come closer or go to the room, and each lamp has its button. From far away a lamp that is off has only the dot,
+when some are on; come closer or go to the room, and each lamp has its button. From far away a lamp that is off has only the ring,
 smaller (`data-mark`), nothing to press. The first time on Home one line says what to
 tap; it is gone for good once a lamp was opened or the line was put away.
 
@@ -169,12 +173,13 @@ whole shape (`userData.whole`). A machine with no graphics card makes nothing ne
 ### The home makes room
 
 `lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
-smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet not every home fits: then the lamp
-you pressed is what stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
+smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet there is no place for a whole home: the
+room of the lamp you pressed fills it (up to 1.7 times as big), and the lamp always stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
 picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;
-a walk begins without it, in its very first picture.
+a walk begins without it, in its very first picture. So the camera is sent to a chosen
+room before the step is worked out (`Stage.tsx`), or the home would stand where the last room was.
 
 ### The lamp panel
 
@@ -199,18 +204,22 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. The room's own photos open from a key on its photograph.
+  the photograph beside the lamps on a tablet. Two plates side by side end on one line: the lamps of the shorter one share
+  its height, and a room's only lamp is a larger row. The room's own photos open from a key on its photograph.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
+  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Make your own**
+  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`). On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
 ## Settings
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
-questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds.
+questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
+a quiet colour of its own. In "Your lamps now" a small glass before the names shows whether they are lit, in their own light. On a
+tall screen the rows stand further apart.
 
 ## Maps
 
@@ -248,8 +257,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
   last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
-  power sign (`SceneMark`). On the shelf while you walk such a scene has no photograph, which would only be black: it
-  has a plain dark picture with a moon, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  power sign (`SceneMark`). On the shelf while you walk such a scene shows
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
@@ -258,7 +267,8 @@ coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, 
 nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
 the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
 A hallway is seen straight down it, at its bench and coats, from about two and a half metres (`downTheHall`): from a corner a
-narrow hallway is only a wall. A picture of its lamps is taken from further off.
+narrow hallway is only a wall. A picture of its lamps is taken from further off. Choosing takes a while, so it waits for the
+home's own first picture and is then done one room at a time, between frames.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
@@ -278,7 +288,9 @@ narrow hallway is only a wall. A picture of its lamps is taken from further off.
 - The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
 - A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
   small lamp, so its picture is of that lamp, all of it, in the bathroom (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
-  drawn stronger, or it would vanish before a white door.
+  drawn stronger, or it would vanish before a white door, and a lamp's light on walls and floors is nearly lost in daylight
+  (`lampShare`), as when you walk there.
+- A TV's backlight shines on the wall round the TV (`halo` in `engine/photo/set.ts`), with the fall-off the 3D view's paint has.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
 - 1080 by 720 on a computer, 780 by 520 on a phone.

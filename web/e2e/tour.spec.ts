@@ -6,7 +6,7 @@
  * (worked out here by lib/tour.ts from the store's own layout and lamps). Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { drawnAtRest, isPhone, SHOTS } from './helpers';
+import { drawnAtRest, isPhone, SHOTS, viewKey } from './helpers';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 import { tourFacts } from '../src/lib/tour';
 import { stepView } from '../src/lib/tour-play';
@@ -23,7 +23,10 @@ test.afterEach(({ page }) => {
   expect(errors.get(page) ?? []).toEqual([]);
 });
 
-const tourButton = (page: Page) => page.getByRole('button', { name: 'Take a tour of your home' });
+/** On a phone held upright it is in the list under More. */
+const tourButton = (page: Page) => viewKey(page, 'Take a tour of your home');
+/** Where the keyboard comes back to after the tour. */
+const wayIn = (page: Page) => page.locator('.tour-chip, .more-key');
 const hud = (page: Page) => page.locator('.tour-hud');
 const counter = (page: Page) => page.locator('.tour-counter');
 
@@ -85,7 +88,7 @@ test('opens from the Tour button, shows the plan with real numbers, and Esc give
   await openHome(page);
   await page.waitForTimeout(300);
   const before = await tagPlaces(page);
-  await tourButton(page).click();
+  await (await tourButton(page)).click();
   await expect(page).toHaveURL(/\/tour$/);
   // The tour fills the window: the sidebar, the tab bar, the top bar and the scene bar step aside.
   await expect(page.locator('.sidebar')).toBeHidden();
@@ -120,7 +123,7 @@ test('opens from the Tour button, shows the plan with real numbers, and Esc give
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.tour')).toHaveCount(0);
-  await expect(tourButton(page)).toBeFocused();
+  await expect(wayIn(page)).toBeFocused();
   await page.waitForFunction(() => !window.__lumen!.house!.drawing);
   await page.waitForTimeout(300);
   expect(await tagPlaces(page)).toEqual(before);
@@ -208,15 +211,15 @@ test('buttons, the legend and a swipe; Pause and Play; Done leaves', async ({ pa
   await expectStep(page, 8);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(tourButton(page)).toBeFocused();
+  await expect(wayIn(page)).toBeFocused();
 });
 
 test('every target in the tour is at least 48 px', async ({ page }) => {
   await openHome(page);
-  const chip = (await tourButton(page).boundingBox())!;
+  const chip = (await (await tourButton(page)).boundingBox())!;
   expect(chip.width).toBeGreaterThanOrEqual(48);
   expect(chip.height).toBeGreaterThanOrEqual(48);
-  await tourButton(page).click();
+  await (await tourButton(page)).click();
   await pause(page);
   for (const n of ['0', '1', '8']) {
     await page.keyboard.press(n);

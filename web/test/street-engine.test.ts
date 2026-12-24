@@ -295,7 +295,8 @@ describe('the sample street’s life', () => {
     expect(Math.min(...tables.flatMap((t) => s.streets.flatMap((w) => w.line.slice(1).map((b, i) => reach(t.at, w.line[i]!, b) - w.width / 2))))).toBeGreaterThan(1);
   });
   it('puts a few people on the pavements of a street that has none, never in a house, on the road or in a car', () => {
-    const bare = readStreet({ v: 1, streets: [{ line: [[-80, -14], [80, -14]], width: 8, pavement: [3, 3], paving: 'asphalt' }], houses: [{ outline: [[20, -10], [40, -10], [40, 5], [20, 5]] }], cars: [{ at: [0, -17], angle: 90, kind: 'hatch', color: '#223344' }] }).spec, all = passersBy(bare);
+    const bare = readStreet({ v: 1, streets: [{ line: [[-80, -14], [80, -14]], width: 8, pavement: [3, 3], paving: 'asphalt' }], houses: [{ outline: [[20, -10], [40, -10], [40, 5], [20, 5]], eaves: 16 }], cars: [{ at: [0, -17], angle: 90, kind: 'hatch', color: '#223344' }] }).spec, all = passersBy(bare);
+    expect(bare.houses.length, 'a house without a height is no house').toBe(1);
     expect(all.length).toBeGreaterThan(4); expect(passersBy(s)).toEqual([]);
     for (const p of all) { expect(Math.abs(p.at[1] + 14)).toBeGreaterThan(4.5); expect(p.at[0] > 20 && p.at[0] < 40 && p.at[1] > -10).toBe(false); }
   });
@@ -417,4 +418,32 @@ it('a shadow goes with its thing: from too far off to see anybody, nobody throws
   expect(on(900)).toBe(0);
   expect(on(30)).toBeGreaterThan(0);
   s.dispose();
+});
+
+describe('the street seen from the air', () => {
+  const kinds = ['man', 'coat', 'pack', 'long', 'skirt'], isFolk = (n: string) => kinds.some((k) => n.startsWith(`street-${k}-`));
+  const from = (s: Street, h: number) => { const cam = new THREE.PerspectiveCamera(30, 0.5, 0.1, 2600), crowd = s.group.getObjectByName('street-under')!.parent as THREE.LOD; cam.position.set(-h * 0.7, h, h * 0.7); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true); crowd.update(cam); return crowd; };
+  it('is still full of people on a phone, all the far ones in one draw', () => {
+    const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'low' }), folk = from(s, 105).children.filter((o) => isFolk(o.name) && (o as THREE.InstancedMesh).count > 0) as THREE.InstancedMesh[];
+    expect(folk.reduce((n, m) => n + m.count, 0)).toBeGreaterThan(30);
+    expect(folk.length).toBe(1);
+    s.dispose();
+  });
+  it('has a soft dark under everybody who is drawn, and none where nobody is', () => {
+    const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'low' }), g = (h: number) => (from(s, h).getObjectByName('street-under') as THREE.Mesh).geometry;
+    const lit = (h: number) => { const a = g(h), on = a.getAttribute('on'), blob = a.getAttribute('blob'); let n = 0; for (let i = 0; i < on.count; i += 4) if (blob.getW(i) > 1.5 && on.getX(i) > 0.5) n++; return n; };
+    expect(lit(105)).toBeGreaterThan(30); expect(lit(900)).toBe(0);
+    s.dispose();
+  });
+  it('has somebody on every crossing round the home', () => {
+    const s = demoStreet(), near = s.crossings.filter((c) => Math.hypot(...c.at) < 48);
+    expect(near.length).toBeGreaterThan(5);
+    for (const c of near) expect(s.things.some((t) => t.kind === 'walker' && Math.hypot(t.at[0] - c.at[0], t.at[1] - c.at[1]) < c.length / 2 + 1), `${c.at}`).toBe(true);
+  });
+  it('gives the far town roofs with a slope to draw dormers on, and leaves them plain without a graphics card', () => {
+    const slopes = () => { const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'high' }), a = (s.group.getObjectByName('street-far') as THREE.Mesh).geometry.getAttribute('at'); let n = 0; for (let i = 0; i < a.count; i++) if (a.getZ(i) < -1.5) n++; s.dispose(); return n; };
+    expect(slopes()).toBeGreaterThan(500);
+    drawPlain(true);
+    try { expect(slopes()).toBe(0); } finally { drawPlain(false); }
+  });
 });

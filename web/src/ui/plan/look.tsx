@@ -271,7 +271,7 @@ export const FurnitureArt = memo(function FurnitureArt({ kind, w, d, scale, atDe
   );
 });
 
-/** A front door's mark: a small arrow outside it, pointing the way in, and its words level on a tag just inside (PlanCanvas places it). */
+/** A front door's mark: a small arrow outside it, pointing the way in, and its words level on a tag beside it (PlanCanvas places it). */
 export function FrontDoorMarks({ layout, view, tags, phone }: { layout: HomeLayout; view: View; tags: ReadonlyMap<string, DoorTag>; phone: boolean }) {
   const doors = useMemo(() => frontDoors(layout), [layout]);
   const s = view.scale;

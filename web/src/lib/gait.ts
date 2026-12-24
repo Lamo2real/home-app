@@ -119,7 +119,7 @@ export function hipJoint(h: BodyPose['hips'], i: 0 | 1, l: Legs = LEG): { x: num
  * on, tip (`roll`), turn (`yaw`) and are this much `lower`, the shoulders tip the other way (`bank`): m, degrees.
  */
 const STIFF = { feet: [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }], over: 0.01, roll: 1.5, yaw: 0, lower: 0, twist: 1.5, bank: 2.4 } as const;
-const LOOSE = { feet: [{ fwd: 0.09, x: -0.135, turn: 0.46 }, { fwd: -0.02, x: 0.078, turn: -0.12 }], over: 0.03, roll: 4.5, yaw: 5, lower: 0.012, twist: 3, bank: 5 } as const;
+const LOOSE = { feet: [{ fwd: 0.13, x: -0.15, turn: 0.55 }, { fwd: -0.02, x: 0.074, turn: -0.12 }], over: 0.042, roll: 6.5, yaw: 7, lower: 0.018, twist: 3, bank: 5 } as const;
 const atEase = (l: Legs) => (l.loose ? LOOSE : STIFF);
 /** Turning on the spot: how much of a stride a foot carries the body, and how far it turns under it (radians: a stride turns the body by TURN_STRIDE). */
 const ROUND = { down: 0.6, by: (TURN_STRIDE * 0.6) / 2 } as const;

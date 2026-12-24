@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HomeLayout } from '../../../../shared/contract';
+import { cast, photoWorld } from '../../lib/photo-rays';
+import { backFade, roundTv } from '../light/backlight';
 import { buildCeiling, buildShutDoors, disposeObject, M, SHADOW_LAYER, type FixtureView } from '../build';
 
 export type HomeModel = { layout: HomeLayout; root: THREE.Object3D; fixtures: ReadonlyMap<string, FixtureView> };
@@ -14,6 +16,8 @@ export type SetLamp = {
   bulbs: THREE.MeshStandardMaterial[]; shades: THREE.MeshStandardMaterial[];
   /** What it casts shadows with: left out of its own light. */
   casts: THREE.Mesh | null;
+  /** A TV's backlight: its light on the wall round the TV, shown only while that is photographed. */
+  halo: THREE.Mesh | null;
   at: THREE.Vector3; aim: { to: THREE.Vector3; angle: number } | null;
 };
 export type PhotoSet = { scene: THREE.Scene; lamps: SetLamp[]; box: THREE.Box3; dispose(): void };
@@ -68,6 +72,32 @@ function shape(m: THREE.Mesh, at: THREE.Matrix4, part: { start: number; count: n
     for (let i = 0; i + 2 < a.count; i += 3) for (let c = 0; c < k; c++) { const x = v[(i + 1) * k + c]!; v[(i + 1) * k + c] = v[(i + 2) * k + c]!; v[(i + 2) * k + c] = x; }
   }
   return g;
+}
+
+/** How far a backlight reaches past its TV, m. */
+const HALO = 0.55;
+/** The light of a TV's backlight on the wall it hangs on: a thin picture just off the paint. */
+function halo(id: string, layout: HomeLayout, trash: { dispose(): void }[]): THREE.Mesh | null {
+  const tv = roundTv(id);
+  if (!tv) return null;
+  const { at, n, half: [w, h] } = tv, world = photoWorld(layout);
+  const wall = cast({ ...world, blocks: world.blocks.filter((b) => b.what === 'wall') }, [at.x + n.x * 0.1, at.y, at.z + n.z * 0.1], [-n.x, 0, -n.z]);
+  if (wall.what !== 'wall' || wall.t > 0.45) return null;
+  const W = w + HALO, H = h + HALO, nx = 96, ny = 64, px = new Uint8Array(nx * ny * 4);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = Math.abs(((i + 0.5) / nx) * 2 - 1) * W, y = Math.abs(((j + 0.5) / ny) * 2 - 1) * H;
+    const d = Math.hypot(Math.max(0, x - w + 0.03), Math.max(0, y - h + 0.03)), end = Math.min(1, Math.min(W - x, H - y) / 0.2);
+    px.fill(Math.round(255 * backFade(d) * end), (j * nx + i) * 4, (j * nx + i) * 4 + 4);
+  }
+  const map = new THREE.DataTexture(px, nx, ny);
+  map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
+  const g = new THREE.PlaneGeometry(2 * W, 2 * H), mat = new THREE.MeshBasicMaterial({ map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+  const m = new THREE.Mesh(g, mat), off = 0.1 - wall.t + 0.006;
+  m.position.set(at.x + n.x * off, at.y, at.z + n.z * off);
+  m.rotation.y = Math.atan2(n.x, n.z);
+  m.visible = false;
+  trash.push(map, g, mat);
+  return m;
 }
 
 /** Built a little at a time: every `yield` is a good moment to stop. */
@@ -161,7 +191,10 @@ export function* buildSet(home: HomeModel, top: number): Generator<void, PhotoSe
     const list: Piece[] = [];
     yield* walk(v.group, v.group.parent?.matrixWorld ?? still, list, true);
     const casts = join(list), l = v.light as THREE.SpotLight | null;
+    const round = v.fixture.kind === 'strip' ? halo(v.fixture.id, home.layout, trash) : null;
+    if (round) scene.add(round);
     lamps.push({
+      halo: round,
       lightId: v.fixture.hueLightId ?? '', kind: v.fixture.kind, roomId: v.fixture.roomId, bulbs: std(v.emitters), shades: std(v.shades), casts,
       at: l ? l.getWorldPosition(new THREE.Vector3()) : v.source.clone(),
       aim: l?.isSpotLight ? { to: l.target.getWorldPosition(new THREE.Vector3()), angle: l.angle } : null,

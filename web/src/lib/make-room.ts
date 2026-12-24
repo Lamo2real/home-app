@@ -8,11 +8,11 @@ export type Move = { x: number; y: number; k: number };
 
 export const STAY: Move = { x: 0, y: 0, k: 1 };
 
-/** The smallest step that puts `box` inside `free` on a `w` x `h` canvas; never smaller than `least` of its size. */
-export function makeRoom(box: Rect, free: Rect, w: number, h: number, least = 0.7): Move {
+/** The smallest step that puts `box` inside `free` on a `w` x `h` canvas; never smaller than `least` of its size, and as big as fits up to `most`. */
+export function makeRoom(box: Rect, free: Rect, w: number, h: number, least = 0.7, most = 1): Move {
   const bw = box.r - box.l, bh = box.b - box.t, fw = free.r - free.l, fh = free.b - free.t;
   if (!(bw > 0) || !(bh > 0) || !(fw > 40) || !(fh > 40)) return STAY;
-  const k = Math.min(1, Math.max(least, Math.min(fw / bw, fh / bh)));
+  const k = Math.min(most, Math.max(least, Math.min(fw / bw, fh / bh)));
   const step = (a: number, b: number, from: number, to: number, mid: number) => {
     const lo = mid + (a - mid) * k, hi = mid + (b - mid) * k;
     if (hi - lo > to - from) return (from + to) / 2 - (lo + hi) / 2; // still too big: in the middle

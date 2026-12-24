@@ -208,7 +208,7 @@ their openings, so a window really sits back in the wall; mouldings, sills, fram
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. A dormer is cut to the big roof where the two
 meet (`dormers`): valleys, metal turned up along its cheeks, boards along its gable; one too high for the roof falls to it towards the
 back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge; along the flat top lies a cap folded from the same metal. Vents and
-chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). The house is four pieces (the floors below
+chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). A `walkway` is the sweep's narrow bridge of metal grating, on feet, with the shade it leaves on the felt. Without a graphics card there is no walkway, no open sash, no flowers and no lamp on the wall. The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
 (`web/test/house-build.test.ts` holds it to that).
@@ -229,7 +229,7 @@ European city house:
 | `frame` | Where the outlines' zero lies and which way they point: on your plan, or on the map (metres east and north of the home's pin) |
 | `ground` | The pavement's height at the front door |
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
-| `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
+| `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill; `flowers`: some of them have a box of flowers; `lamp`: a lamp on the wall over it |
 | `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, rain pipes (`pipes`), a roof and what stands on it |
 | `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
 
@@ -278,7 +278,8 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
-front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
+front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide with the hand that rubbed the plaster on, and less daylight low down between the houses. A pale sill or cornice in the shade
+sees the walls round it (`hsOntoLedge`), or it would be dark blue. On a sheet-metal roof it draws the standing
 seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
 1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
@@ -306,17 +307,20 @@ glass; and **a room behind it** (one ray against a box: walls, floor, ceiling, f
 blind, a lamp). Every room is a little different, picked by a number of its own, and the same every time. A shop has shelves
 full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. The glass mirrors the sky above, the houses across and
 the road below, softly. By day the rooms are dark, and the glass mirrors more the flatter you look along it; every pane hangs
-a hair its own way and has some of the sky in it, more near its top. The sun and the lamps are never mirrored, so nothing glints.
+a hair its own way and has some of the sky in it, more near its top; looked down on from the air most show the dark street instead, and only a few still catch the sky.
+Some windows have a blind, plain or in slats, pulled down as far as it happens to be, some curtains, some nothing. Of the windows with two sashes about one in seven stands open (`OPEN`, `AJAR` in `mesh.ts`: the
+window's own number says so; the sash is two flat panes more), never on the home's floor. The lintel and the sides keep daylight off the frame and the glass. The sun and the lamps are never mirrored, so nothing glints.
 
 Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
 the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
 
 ### At night
 
-Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
+Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
 rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
-as bright as the lamps it has on (`hsMuch`), in their colour, with light on its reveal and sill that is gone from the wall after half a metre (`windowGlow`, one draw call, only at
+as bright as the lamps it has on (`hsMuch`), in their colour. What it lets out lies brightest on the reveal and the sill, and on the wall as one wide soft patch, more below than above, gone
+before the corner of the house, with no line round the frame (`windowGlow`, `GLOW_REACH`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
 sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
 shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand

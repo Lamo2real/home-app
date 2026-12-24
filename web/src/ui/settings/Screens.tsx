@@ -8,8 +8,9 @@ import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
 import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
-import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
+import { describeLamp, navigate, useApp, useAppStore, viewLight, type LightView } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
+import { Opal, useGlow } from '../parts/lamp';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
@@ -104,10 +105,10 @@ function NextStep() {
 }
 
 /** Lamps of a room that do the same are said once: "Ceiling, Arc lamp" and what they do. */
-function alike(lamps: { name: string; is: string }[]): [is: string, names: string][] {
-  const by = new Map<string, string[]>();
-  for (const l of lamps) by.set(l.is, [...(by.get(l.is) ?? []), l.name]);
-  return [...by].map(([is, names]) => [is, names.join(', ')]);
+function alike(lamps: LightView[]): { is: string; names: string; first: LightView }[] {
+  const by = new Map<string, LightView[]>();
+  for (const l of lamps) { const is = describeLamp(l); by.set(is, [...(by.get(is) ?? []), l]); }
+  return [...by].map(([is, all]) => ({ is, names: all.map((l) => l.light.name).join(', '), first: all[0]! }));
 }
 
 /** On a computer there is room beside the list: every lamp, room by room, what it does now, and the way to change it. */
@@ -117,6 +118,7 @@ function LampsNow() {
   const pending = useApp((s) => s.pending);
   const failed = useApp((s) => s.failed);
   const H = useHeading();
+  const glow = useGlow();
   if (!wide || !home?.lights.length) return null;
   const known = new Set(home.rooms.map((r) => r.id));
   const rooms = [...home.rooms, { id: '', name: 'No room' }]
@@ -128,8 +130,8 @@ function LampsNow() {
         {rooms.map((r) => (
           <div key={r.id}>
             <dt>{r.name}</dt>
-            {alike(r.lamps.map((l) => ({ name: l.name, is: describeLamp(viewLight({ home, pending, failed }, l.id)!) }))).map(([is, names]) => (
-              <dd key={is}><span>{names}</span> <span className="num">{is}</span></dd>
+            {alike(r.lamps.map((l) => viewLight({ home, pending, failed }, l.id)!)).map(({ is, names, first }) => (
+              <dd key={is}><Opal on={first.shown.on && first.light.reachable} glow={glow(first.shown)} /><span>{names}</span> <span className="num">{is}</span></dd>
             ))}
           </div>
         ))}
