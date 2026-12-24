@@ -25,7 +25,7 @@ const NECK_BACK = (7 * Math.PI) / 180;
  * The light of his own: this share of each colour. His back is to the lamps you walk towards, and at night they may all
  * be off: you never lose yourself. Dark cloth and hair need more of it to be seen at all.
  */
-const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.24, fade: 0.24 };
+const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.17, fade: 0.17 };
 const OWN = 0.07;
 /** How much further each finger bends when his hands hang, radians. */
 const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
@@ -34,7 +34,7 @@ const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] 
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
-const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.03, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
 const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
 
 /** Where a point of him goes for that. `cloth`: of his sweater or its ribs, else of his skin and hair. */

@@ -165,7 +165,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 ## The figure
 
 **A person** of 1.75 m in a sweater, jeans and shoes, and nobody in particular. He comes from a file of the app's own
-(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 49,000 triangles). All of him is
+(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 50,000 triangles). All of him is
 free of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every
 browser unpacks by itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home
 is at rest, or as you walk in, never before the first view, and is not kept by the service worker.
