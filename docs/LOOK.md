@@ -119,7 +119,16 @@ room. So the name asks what the eye sees: from the camera through a spot of the 
 first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
 as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a thin line to its room. While the home turns, a name keeps its place as long as it can, so names do not
-jump. A lamp that is on is a ball; one that is off is a small dot, so the lamp itself shows.
+jump.
+
+### Lamps
+
+A lamp's button stands in the middle of its own shade or glass (`FixtureView.middleDelta`, measured from the drawn parts).
+One that is on is a ball in its own light; one that is off is grey glass in a light rim, nearly as big, so it is found as
+easily on a pale wall and in a dark room. When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
+the low walls on your side are looked through), its button comes out just over that wall, on a short stem down to the lamp.
+Buttons nudged 48 px apart get the same stem when they end up more than 14 px from their lamp. While you move things (Move)
+every button stands on its lamp. Lines, stems and end dots are light with a thin dark edge, by day and after dark.
 
 ### The home makes room
 
@@ -244,8 +253,10 @@ Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours
 ## Installed on an iPhone
 
 The page is as tall as iOS says it is (`height: 100%`). Do not make it `100lvh`: that was tried and taken back, because
-one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is left is a strip of bare
-wall under the tab bar.
+one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is
+left under the page then has the bar's own colour (the root's background, `shell.css`), so the bar goes down to the screen's
+edge however tall iOS says the page is, and nothing can be cut off. `web/e2e/installed-phone.spec.ts` looks at the pixels, with
+a clock of 62 px and a swipe line of 34 px.
 
 ## Files
 

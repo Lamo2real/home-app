@@ -14,6 +14,10 @@
 }
 .tab[aria-current='page'] { color: var(--on-enamel); }
 
+/* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the root's colour. It
+   is the bar's own, so the bar goes down to the edge, however tall iOS says the page is (docs/LOOK.md). */
+@media (max-width: 767px) { :root:has(.shell:not([data-tour]) > .tabbar) { background: var(--shell); } }
+
 /* ---------- computer: the side ---------- */
 .sidebar { display: none; }
 @media (min-width: 768px) {

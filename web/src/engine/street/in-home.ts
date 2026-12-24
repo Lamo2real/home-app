@@ -5,7 +5,7 @@
  * fails there is simply no street, and the building stands on its own ground as before.
  */
 import * as THREE from 'three';
-import { noCard } from '../light/no-card';
+import { noCard, STREET_KEY } from '../light/no-card';
 import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
@@ -26,8 +26,7 @@ type Needs = {
   changed: () => void;
 };
 
-/** This device: 'on' draws the street even without a graphics card (its own browser test), 'off' never. */
-export const STREET_KEY = 'lumen.street';
+export { STREET_KEY };
 /** Drawn by the processor alone a street takes about a second a picture: then there is none. */
 const drawnBySoftware = (r: Needs['renderer']) => noCard(r.getContext?.() as WebGL2RenderingContext | null | undefined);
 /** Phones get the small set, however fast they are. */

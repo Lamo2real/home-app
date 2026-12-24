@@ -31,6 +31,7 @@
   color-scheme: dark;
 }
 .shell[data-tour] { background: var(--bg); }
+:root:has(.shell[data-tour]) { background: #05080f; } /* what a phone shows under the page */
 .shell[data-tour]::before { display: none; }
 .stage[data-tour] { background: var(--bg); }
 .tour .btn { height: var(--tap); padding: 0 16px; border-radius: var(--radius-s); background: rgba(120, 170, 255, 0.08); font-size: var(--fs-m); }

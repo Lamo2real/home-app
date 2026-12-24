@@ -45,7 +45,8 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
 - **When:** never by itself. Settings, Your building has the button **Find the street around my home**, with one line
-  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street. The yes is
+  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street,
+  and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
   kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
   anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
 - **What goes out:** the home's place to five decimals, as the building search already sends it. No cookies, no name.

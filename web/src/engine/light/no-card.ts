@@ -6,6 +6,8 @@
  * all read one kind of packed picture that no processor drawing does, so a phone or a Mac is known by that at once. Only what is
  * left, an unknown machine that hides its name, does one small sum on a canvas of its own, against the clock.
  */
+import { readItem } from '../../lib/storage';
+
 type GL = WebGL2RenderingContext;
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
@@ -83,3 +85,19 @@ export function noCard(gl: GL | null | undefined): boolean {
 export function drawPlain(on: boolean) { plain = on; }
 /** Whether everything is drawn plainly here: three's own shaders, flat colours. */
 export const drawsPlain = () => plain;
+
+/** This device: 'on' draws the street even without a graphics card (its own browser test), 'off' never. */
+export const STREET_KEY = 'lumen.street';
+let streets: boolean | null = null;
+/** Whether this device draws the street, asked without the 3D home (Settings): the same answer as StreetHost's. Asked once. */
+export function drawsStreet(): boolean {
+  const wish = readItem(STREET_KEY);
+  if (wish === 'on' || wish === 'off') return wish === 'on';
+  if (streets !== null) return streets;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    streets = !!gl && !noCard(gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch { streets = false; }
+  return streets;
+}

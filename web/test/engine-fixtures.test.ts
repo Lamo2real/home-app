@@ -64,7 +64,7 @@ describe('engine fixtures: every type has its own model and light', () => {
     expect(from.distanceTo(v.source)).toBeLessThan(1e-9);
   });
 
-  it('the light sits at the source the anchors use', () => {
+  it('the light sits at the source of the lamp', () => {
     for (const kind of kinds) {
       const f = lamp(kind, kind === 'wall' || kind === 'strip' || kind === 'spot' || kind === 'track' ? { rotation: 37 } : {});
       const v = buildFixture(f, true);
@@ -73,6 +73,22 @@ describe('engine fixtures: every type has its own model and light', () => {
       close(at.toArray(), v.source.toArray());
       close(v.sourceDelta.toArray(), sourceOffset(f));
     }
+  });
+
+  it('its button stands in the middle of its own shade or glass', () => {
+    const middle = (f: Fixture) => buildFixture(f, true).middleDelta.toArray();
+    for (const kind of ['floor_lamp', 'table_lamp', 'pendant'] as const) {
+      const v = buildFixture(lamp(kind), true), box = new THREE.Box3();
+      v.group.updateMatrixWorld(true);
+      for (const m of meshes(v.group, (q) => v.shades.includes(q.material as THREE.MeshStandardMaterial))) box.expandByObject(m);
+      expect(box.isEmpty(), kind).toBe(false);
+      close(v.group.position.clone().add(v.middleDelta).toArray(), box.getCenter(new THREE.Vector3()).toArray(), 3);
+    }
+    // A ceiling lamp's glass is over where its light comes from; a strip's middle is half-way along it, whichever way it lies.
+    expect(middle(lamp('ceiling'))[1]).toBeGreaterThan(buildFixture(lamp('ceiling'), true).sourceDelta.y);
+    const [dx, dz] = directionOf(90), at = middle(lamp('strip', { rotation: 90, length: 2 }));
+    expect(at[0]).toBeCloseTo(dx, 2);
+    expect(at[2]).toBeCloseTo(dz, 2);
   });
 
   it('every type is pickable straight down onto its body', () => {
