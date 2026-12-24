@@ -10,9 +10,12 @@ import {
   type HouseBalcony, type HouseBay, type HouseBody, type HouseFace, type HouseMaterial, type HousePlace, type HousePoint, type HouseRoof, type HouseSpec, type HouseThing, type HouseTrim, type HouseWindow,
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
-import { hash32 } from '../../lib/facade';
+import { hash32, insideBy, outsideBy } from '../../lib/facade';
+import { cutRound, hasLowRoof, lowBody } from './low-roof';
+import { insetRing } from './rings';
 import { cross, dot, Panes, Solid, sub, unit, Wall, type V3 } from './mesh';
 
+export { insetRing };
 export const PIECES = ['below', 'home', 'above', 'roof'] as const;
 export type Piece = (typeof PIECES)[number];
 export type HouseMesh = {
@@ -80,22 +83,6 @@ export function drawnIn(b: Pick<HouseBay, 'shape' | 'x' | 'out' | 'cant'>, k: nu
   const from = end(0, 1) - line[0]![0], to = end(last, last - 1) - line[last]![0];
   const most = Math.min((b.x[1] - b.x[0]) / Math.max(1e-6, from - to), ...line.slice(1, last).map(([, d], i) => d / Math.max(1e-6, d - one[i + 1]![1])));
   return line.map(([x, d], i) => (i === 0 ? [x + from * most * k, 0] : i === last ? [x + to * most * k, 0] : [x + (one[i]![0] - x) * most * k, Math.max(0, d + (one[i]![1] - d) * most * k)]));
-}
-
-/** The ring with every edge moved into the house by its own distance: where the moved lines meet. */
-export function insetRing(ring: HousePoint[], by: number[]): HousePoint[] {
-  const n = ring.length;
-  return ring.map((p, i) => {
-    const h = (i + n - 1) % n, a = ring[h]!, b = ring[(i + 1) % n]!, d0 = by[h]!, d1 = by[i]!;
-    const l0 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, l1 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
-    const u0: HousePoint = [(p[0] - a[0]) / l0, (p[1] - a[1]) / l0], u1: HousePoint = [(b[0] - p[0]) / l1, (b[1] - p[1]) / l1];
-    // The inside is on the left of every edge.
-    const n0: HousePoint = [-u0[1], u0[0]], n1: HousePoint = [-u1[1], u1[0]], turn = u0[0] * u1[1] - u0[1] * u1[0];
-    if (Math.abs(turn) < 0.02) { const d = (d0 + d1) / 2; return [p[0] + n0[0] * d, p[1] + n0[1] * d]; }
-    // p + n0 d0 + u0 s lies on the second line too: (n0 d0 + u0 s) . n1 = d1
-    const s = (d1 - d0 * (n0[0] * n1[0] + n0[1] * n1[1])) / (u0[0] * n1[0] + u0[1] * n1[1]);
-    return [p[0] + n0[0] * d0 + u0[0] * s, p[1] + n0[1] * d0 + u0[1] * s];
-  });
 }
 
 /** Whether every edge still runs the way it did (an inset gone too far turns one round). */
@@ -778,6 +765,26 @@ class Builder {
     }
   }
 
+  /** What closes the open house round the home (low-roof.ts): null when none of its bodies has a sloping roof over the home's floor. */
+  lowRoof(rooms: readonly HousePoint[][]): Solid | null {
+    const { zero } = this.heights, all = this.spec.bodies.flatMap((b, i) => (hasLowRoof(b, zero) ? [{ i, low: lowBody(b, zero, (p) => Math.min(Infinity, ...rooms.map((r) => outsideBy(this.plan(p), r)))) }] : []));
+    if (!all.length) return null;
+    const s = this.crown = new Solid(), { at, x, y } = this.place;
+    this.first = -1;
+    for (const { i, low } of all) {
+      this.body = i;
+      this.roof(low);
+      for (const t of low.things ?? []) this.thing(low, t);
+    }
+    /** The body a point of the plan is in, and where in its own plane. */
+    const under = (p: HousePoint) => {
+      const d = [p[0] - at[0], p[1] - at[1]] as const, q: HousePoint = [d[0] * x[0] + d[1] * x[1], d[0] * y[0] + d[1] * y[1]];
+      for (const { low } of all) { const far = insideBy(q, low.outline, low.holes ?? []); if (far > 0) return { low, q, far }; }
+      return null;
+    };
+    return cutRound(s, rooms, (p) => under(p)?.far ?? 0, (p) => { const u = under(p); return u && this.roofAt(u.low, u.q) - zero; }, this.m(all[0]!.low.roof.slopes!.at(-1)!.material));
+  }
+
   build(): HouseMesh {
     const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec);
     for (const i of order) {
@@ -828,6 +835,12 @@ class Builder {
  * says which are, and it is out of the way while you look out of them.
  */
 export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number, z: number) => boolean): HouseMesh => new Builder(spec, place, mine).build();
+
+/** The roof round the open home (low-roof.ts), and which of the house's rings (HouseMesh.rings) wear it. */
+export function lowRoof(spec: HouseSpec, place: HousePlace, rooms: readonly HousePoint[][]): { solid: Solid; wears: boolean[] } | null {
+  const b = new Builder(spec, place), solid = b.lowRoof(rooms), at = spec.home.body;
+  return solid && { solid, wears: [at, ...spec.bodies.map((_, i) => i).filter((i) => i !== at)].map((i) => hasLowRoof(spec.bodies[i]!, b.heights.zero)) };
+}
 
 /** The materials' numbers, in the order the triangles count them. */
 export const materialList = (spec: HouseSpec): HouseMaterial[] => Object.values(spec.materials);

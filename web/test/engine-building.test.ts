@@ -285,10 +285,14 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const at = v.markToward(from, false, () => [new THREE.Vector3(x - 30, 25, z)]), one = v.house.ownWindows.find((w) => w.at === at)!;
     expect(one.n[1]).toBeCloseTo(-1, 5);
     expect(one.wide).toBeGreaterThan(1.3);
-    // On the way in it stays there, and goes once the camera has turned round the corner: it never hangs on the wall's edge.
+    // On the way in it stays there; once the house is open it stands on the rooms, so it never hangs on the wall's edge as the camera turns.
     const round = new THREE.Vector3(x - 30, 25, z);
     expect(v.markToward(round, true)).toBe(at);
-    expect([v.markShows(from), v.markShows(round)]).toEqual([true, false]);
+    expect(v.markAt(round, true).distanceTo(at)).toBeLessThan(1e-6);
+    v.stays = true;
+    v.setFade(0);
+    expect(v.markAt(round, true).distanceTo(new THREE.Vector3(x, 0.6, z))).toBeLessThan(1e-6);
+    expect(v.overHome().y).toBeLessThan(10);
     v.dispose();
   });
 

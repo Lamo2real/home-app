@@ -75,6 +75,24 @@ describe('the flight (docs/BUILDING.md "The fly-in")', () => {
     expect(Math.abs(Math.atan2(Math.sin(turned.theta), Math.cos(turned.theta)))).toBeGreaterThan(3);
   });
 
+  it('flies straight for the home: it is what you look at well before halfway, and the way out is the same way back', () => {
+    const off = (p: Pose) => Math.hypot(...p.target.map((v, i) => v - home.target[i]!)), start = off(far);
+    let last = start, r = far.radius;
+    for (let e = 0; e <= 1.0001; e += 0.01) {
+      const p = flightPose(far, null, home, e);
+      expect(off(p)).toBeLessThanOrEqual(last + 1e-9);
+      expect(p.radius).toBeLessThanOrEqual(r + 1e-9);
+      expect(p.phi).toBeGreaterThanOrEqual(home.phi - 1e-9);
+      last = off(p); r = p.radius;
+      const back = flightPose(home, null, far, 1 - e);
+      expect(back.radius).toBeCloseTo(p.radius, 6);
+      expect(back.target[0]).toBeCloseTo(p.target[0], 6);
+    }
+    expect(off(flightPose(far, null, home, 0.5))).toBeLessThan(start * 0.15);
+    // The camera keeps the building view's slant for longer than half of the way: walls stand upright.
+    expect(far.phi - flightPose(far, null, home, 0.5).phi).toBeLessThan((far.phi - home.phi) * 0.45);
+  });
+
   it('fades the floors above and the roof before the camera drops in, and brings them back only once over the roof', () => {
     const via = hoverPose([3, 5], 0, -10, 12, 14, 0.4);
     // Going in: the floors above have gone before the camera is lower than the point over the home.

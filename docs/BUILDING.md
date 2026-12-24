@@ -36,23 +36,22 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 
 ## The fly-in
 
-- 2 s, one eased move (`web/src/lib/flight.ts`), like the owner's reference recording's eased 1.5 to 2.5 s
-  moves. It moves from the first frame and slows gently into the end (`flightEase`, CSS's
-  `cubic-bezier(0.25, 0.1, 0.25, 1)`). The camera turns and tilts evenly over the whole flight from the building
-  view's angles to the home view's (never down to straight down, never a late turn), and zooms at an even pace in
-  scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
-  up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
-  on a monotone cubic, so nothing overshoots.
-- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). The real roof with its chimneys stays on
-  until the camera is near (about 1 s in). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
-  and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
+- 2.4 s, one eased move (`web/src/lib/flight.ts`, `light/cut.ts`). It moves from the first frame and slows gently into the
+  end. **Your home is what you look at all the way:** the look is on it well before halfway and the zoom runs a little ahead,
+  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. The way
+  out is the same way back. The tour's own flight goes through a point high over the home instead (`hoverPose`).
+- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). You see the whole house for the first sixth
+  of the way (0.4 s). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
+  and fades in half a second, so well before halfway your lit rooms lie open. There is no height in between, so nothing is ever cut through. A house lower than your floor
   keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
   for that half second). Going out runs it backwards. Reduce Motion: at once.
-- **What you see then is a roof** (`house/section.ts`): the rest of the house is closed at your floor's line with a flat roof of
-  its own, felt in welded lengths, a low stone edge round it and one fine line where a wall between two flats runs, and on each
-  flat's piece a low rooflight and a pipe, never higher than the edge. No rooms and no walls stand there, so only your home is open and the eye goes to it. It wears the tone of the house's own roof, and its lines go
-  quiet away from the home; at night it is dim grey felt, never navy (that look is the tour's) and never black (`house/material.ts` `SECTION`, `SOFT`). It is made up from the
-  outline alone. One mesh, a few hundred triangles; without a graphics card the same, in plain colours.
+- **What you see then is the same house, lower** (`house/low-roof.ts`): round your home stands the house's own roof, let down
+  onto your floor's line and pressed to under a metre. The same slopes in the same sheet metal, the same top and the same
+  chimneys, by the same shaders by day and by night, so the house seen from outside and the open one are one building. It is cut
+  out round your rooms; no dormers, no lift house, and nothing that stands on it comes nearer than 1.3 m to them. One mesh.
+  A house whose roof is flat has a flat one here too (`house/section.ts`): felt in welded lengths, a low stone edge and one fine line
+  where a wall between two flats runs, and on each flat's piece a low rooflight and a pipe. So has every house without a graphics
+  card, in plain colours.
 - **The tops of the home's own walls** are drawn in the sky's even light alone (`materials/palette.ts`, `M.wall`), never in the
   shadow of the wall's own full height.
 - **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
@@ -61,8 +60,9 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   without a graphics card, and not while you walk inside.
 - **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): the one you see most of from where you
   stand, so a wide one that faces you, never a narrow one round the corner. It stays on that window as long as it shows, and it never
-  changes in a flight, nor as one starts. It goes along on the way in, as a mark you cannot press, until your floor lifts off or the camera
-  has turned so far round the corner that its window no longer shows.
+  changes in a flight, nor as one starts. It goes along on the way in, as a mark you cannot press: as the house opens it comes down
+  and ends in the middle of your rooms, and it stays until the lamps and the room names take over. The hint about clicking a lamp waits for
+  those too.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
@@ -349,7 +349,7 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `low-roof.ts` (the house's own roof, let down round the open home), `section.ts` (the same for a flat roof, and the floor under the home), `rings.ts` (moving an outline in and out), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
   `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.

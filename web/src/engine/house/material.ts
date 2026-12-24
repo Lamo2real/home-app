@@ -103,6 +103,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsBounce: bounce, hsBounceSun: bounceSun, hsLit: { value: 0 }, hsGain: { value: 1 },
     /** 0 until it is really night .. 1: the moon and the sky over a town, on the roofs. */
     hsMoon: { value: 0 },
+    /** 1: the roof let down round the open home (house/low-roof.ts): beside lit rooms it is grey at night, never blue. */
+    hsLow: { value: 0 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
     hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
     /** Metres to the houses across the street, and how high they stand. */
@@ -115,7 +117,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsMoon; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
+uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsMoon; uniform float hsLow; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 // What the ground and the sunny walls opposite send back: less of it lower down between the houses, and little to a wall that faces the sun, for that one looks at walls in the shade.
@@ -613,7 +615,12 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
 { float over = max(hsPale - 0.34, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + 2.5 * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN)) * hsOpen;
-{ vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * hsSheet * mix(1.0, hsOpen, 0.6) / (1.0 + 2.0 * hsPale); }`)
+{ vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * hsSheet * mix(1.0, hsOpen, 0.6) / (1.0 + 2.0 * hsPale); }
+if (hsLow > 0.5) {
+  float k = 0.78 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
+  reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * warm, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * warm, k);
+  reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * warm, k); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * warm, k);
+}`)
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-walls HS_MAT_COUNT HS_LAYERS', u);

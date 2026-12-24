@@ -39,7 +39,7 @@ const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
 const CUT_END = CUT_FLOOR;
 /** Between which shares of the building standing its upper piece lifts off: when the open house stays, and when it goes too. */
-const OPENS = { stays: [0.3, 0], goes: [0.62, 0.17] } as const;
+const OPENS = { stays: [0.8, 0.42], goes: [0.62, 0.17] } as const;
 /** How far it goes up while it fades, metres. */
 const LIFT_M = 5;
 /** A window is the home's own when one of its rooms comes this near to it (an outside wall and a little). */
@@ -289,10 +289,12 @@ export class BuildingView {
     return pick.at;
   }
 
-  /** Whether the window the mark is on still shows its glass from there: in a flight that turns round the corner the mark goes with it, it never hangs on a wall's edge. */
-  markShows(from: THREE.Vector3): boolean {
-    const w = this.marked;
-    return !w || ((w.n[0] * (from.x - w.at.x) + w.n[1] * (from.z - w.at.z)) / from.distanceTo(w.at) > 0.2 && this.shows(w, from));
+  /** How far the house is open, 0 .. 1: the mark goes with it. */
+  private get open(): number { return this.cutAt === Infinity ? 0 : 1 - clamp01((this.cutAt - CUT_END) / (this.tallest + 0.06 - CUT_END)); }
+
+  /** Where the mark ends now: on its window, and as the house opens it moves in to the middle of the rooms, so it never hangs on a wall's edge when the camera turns. */
+  markAt(from: THREE.Vector3, keep = false, ahead?: () => readonly THREE.Vector3[]): THREE.Vector3 {
+    return this.markToward(from, keep, ahead).clone().lerp(new THREE.Vector3(this.home[0], 0.6, this.home[1]), this.open);
   }
 
   /**
@@ -317,8 +319,8 @@ export class BuildingView {
     return best === Infinity ? new THREE.Vector3(mx, y, mz) : new THREE.Vector3(mx + dx * best, y, mz + dz * best);
   }
 
-  /** Over the roof above the rooms: how high the Your home button stands. */
-  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], this.house.tallest + 2, this.home[1]); }
+  /** Over the roof above the rooms: how high the Your home button stands. It comes down as the house opens, to just over the rooms. */
+  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], THREE.MathUtils.lerp(this.house.tallest + 2, 9.5, this.open), this.home[1]); }
 
   /** The middle of the rooms, for the camera to look from the home's own side. */
   get homeMiddle(): P2 { return this.home; }
