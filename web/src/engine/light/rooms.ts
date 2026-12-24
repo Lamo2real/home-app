@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../../shared/contract';
 import { lum, type Rgb } from './moods';
 import { NO_HOME, planHome, type Home, type Space } from './plan-map';
-import { clearRooms, MAX_POINTS, put, setPlanMap } from './shared';
+import { clearRooms, MAX_POINTS, put, roomLamps, setPlanMap } from './shared';
 
 export type RoomWindow = { at: THREE.Vector3; normal: THREE.Vector3; w: number; h: number; deep: number };
 export type RoomShape = Space & {
@@ -107,12 +107,15 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     o[0] += as[0]; o[1] += as[1]; o[2] += as[2];
     m[0]! += x * w; m[1]! += y * w; m[2]! += z * w; m[3]! += w;
   };
+  roomLamps.value.fill(0);
   for (const { source, light: l } of lamps) {
     if (!l || !(l.intensity > 0)) continue;
     const i = roomOf(source.x, source.z);
     if (i < 0) continue;
     const spot = (l as THREE.SpotLight).isSpotLight ? 2 * Math.PI * (1 - Math.cos((l as THREE.SpotLight).angle)) : 4 * Math.PI;
-    const k = l.intensity * spot * 0.8, t = (l.userData.own as THREE.Color | undefined) ?? l.color;
+    const k = l.intensity * spot * 0.8, each = (k * ROUND) / rooms[i]!.area;
+    ([l.color.r, l.color.g, l.color.b] as const).forEach((v, c) => { roomLamps.value[i * 3 + c]! += v * each; });
+    const t = (l.userData.own as THREE.Color | undefined) ?? l.color;
     add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z, [t.r * k, t.g * k, t.b * k]);
   }
   rooms.forEach((r, i) => {

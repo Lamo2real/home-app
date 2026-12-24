@@ -91,7 +91,25 @@ export const M = {
 };
 
 /** The walls' paint: towards the rooms, and towards the street. */
-export const WALL_COLOR = { inside: '#ebe4da', outside: '#d9d0c4' };
+export const WALL_COLOR = { inside: '#ebe4da', outside: '#c2b8a9' };
+/** What a cut wall's top gives of itself at night (light/surfaces.ts): in step with the eye, 0 by day. */
+export const capNight = { value: 0 };
+/**
+ * The walls' tops are a cut, not a surface in a room: drawn in the sky's even light alone, without the shadow of the wall's own
+ * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CAP`).
+ */
+M.wall.onBeforeCompile = (s) => {
+  s.uniforms.capNight = capNight;
+  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float capNight;\nvoid main() {').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
+if ( vColor.r < 0.06 && ltWn.y > 0.7 ) {
+  reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );
+  vec3 capSky = getIBLIrradiance( geometryNormal );
+  reflectedLight.indirectDiffuse = vColor.rgb * ( vec3( dot( capSky, vec3( 0.3333 ) ) ) * RECIPROCAL_PI * 1.9 + capNight * mix( vec3( 1.0 ), ltOut.rgb, step( 0.5, ltOut.w ) ) );
+}
+#endif`);
+};
+M.wall.customProgramCacheKey = () => 'room-walls';
 /** The woodwork's white, its shadow lines, the steel and the black of small parts. */
 export const TRIM = { white: '#f3f0ea', line: '#8f887d', steel: '#a7a9aa', black: '#1d1c1b', radiator: '#f5f4f0' };
 

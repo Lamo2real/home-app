@@ -1,6 +1,6 @@
 /** The open house's rooms (src/engine/house/section.ts, docs/BUILDING.md "The fly-in"). */
 import { describe, expect, it } from 'vitest';
-import { ROOM_DEEP, SECTION_Y, sectionGeometry } from '../src/engine/house/section';
+import { KIND, ROOM_DEEP, SECTION_Y, sectionGeometry, type SectionWindow } from '../src/engine/house/section';
 import { buildHouse } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { FRONTS, frontTops, homeFront } from '../src/engine/house/front';
@@ -27,6 +27,23 @@ describe('the open house from above', () => {
     const one = () => [...sectionGeometry([{ outline, holes: [], top: 9 }], [home])!.getAttribute('position').array];
     expect(one()).toEqual(one());
     expect(sectionGeometry([{ outline, holes: [], top: -2 }], [home])).toBeNull();
+  });
+});
+
+describe('the rooms next door', () => {
+  const cut = (windows: SectionWindow[] = [], rooms = true) => sectionGeometry([{ outline, holes: [hole], top: 9 }], [home], windows, rooms)!;
+  const kinds = (g: ReturnType<typeof cut>) => new Set([...g.getAttribute('hsKind').array]);
+  it('have floors of boards and tiles; without a graphics card there are only the walls between flats', () => {
+    expect([...kinds(cut())].sort()).toEqual(Object.values(KIND).sort());
+    expect([...kinds(cut([], false))].sort()).toEqual([KIND.plain, KIND.cap]);
+    expect(cut([], false).getIndex()!.count).toBeLessThan(cut().getIndex()!.count / 2);
+  });
+  it('draws the storey\'s windows in the wall they are in, and none that has no room there', () => {
+    const n = cut().getAttribute('position').count, more = (w: SectionWindow) => cut([w]).getAttribute('position').count - n;
+    expect(more([[12, 0], [13.2, 0]])).toBeGreaterThan(0);
+    expect(more([[12, 0.2], [13.2, 0.2]])).toBeGreaterThan(0); // sunk into it
+    expect(more([[0.1, 0], [1.3, 0]])).toBe(0); // over a corner
+    expect(more([[12, 4], [13.2, 4]])).toBe(0); // in the middle of the house
   });
 });
 

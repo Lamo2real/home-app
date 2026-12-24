@@ -15,8 +15,10 @@ const DEEP = 0.07;
 const NEAR = 1.05, PAST = 0.2;
 /** How wide the cap on the cut is: over to the home's own wall. */
 const CAP = 0.34;
-/** The walls stand on the cut under them: from this far below the home's floor. */
-const FOOT = -0.03;
+/** The walls stand on the cut under them: from this far below the home's floor, so no gap shows. */
+const FOOT = -0.12;
+/** And, at their foot alone, a hair before it (more than the section's cap, section.ts LIP), so the two never fight for a pixel where they overlap. */
+const PROUD = 0.014;
 /** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
 const TOP = 1000;
 /** The share of its height a wall towards you keeps (engine/index.ts, the dollhouse cut). */
@@ -71,11 +73,12 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       put(f, best, i, q);
     }
   };
-  const world = (f: Way, [s, y, d]: V3): V3 => [f.u[0] * s + f.n[0] * (f.c + d), y, f.u[1] * s + f.n[1] * (f.c + d)];
+  const out_ = (y: number) => (y === FOOT ? PROUD : 0);
+  const world = (f: Way, [s, y, d]: V3): V3 => [f.u[0] * s + f.n[0] * (f.c + d + out_(y)), y, f.u[1] * s + f.n[1] * (f.c + d + out_(y))];
   each(solid, (f, k, i, at) => {
     const s = out.solid, first = s.pos.length / 3;
     i.forEach((j, q) => {
-      s.pos.push(...world(f, at[q]!)); s.nor.push(solid.nor[j * 3]!, solid.nor[j * 3 + 1]!, solid.nor[j * 3 + 2]!); s.uv.push(solid.uv[j * 2]!, solid.uv[j * 2 + 1]!);
+      s.pos.push(...world(f, at[q]!)); s.nor.push(solid.nor[j * 3]!, solid.nor[j * 3 + 1]!, solid.nor[j * 3 + 2]!); s.uv.push(solid.uv[j * 2]!, solid.uv[j * 2 + 1]! + at[q]![1] - solid.pos[j * 3 + 1]!);
       s.mat.push(solid.mat[j * 4]!, solid.mat[j * 4 + 1]!, 0, k);
     });
     s.index.push(first, first + 1, first + 2);

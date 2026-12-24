@@ -17,7 +17,7 @@ import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec
 import { drawsPlain } from '../light/no-card';
 import { FRONTS } from './front';
 import { CELLS } from '../light/plan-map';
-import { lt, maps } from '../light/shared';
+import { lt, maps, MAX_ROOMS, roomLamps } from '../light/shared';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
@@ -85,6 +85,12 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** The home's own front (house/front.ts), 0 for anything else: how high each of its walls stands. */
     hsFront: { value: 0 }, hsTops: { value: new Float32Array(FRONTS * 2) },
     hsGround: { value: ground },
+    /** What each of the home's rooms gets from its own lamps: its low windows at the front show it. */
+    hsRoomLamps: roomLamps,
+    /** The open house (section.ts): the home's middle on the plan and how far its rooms reach; the tone it goes over into. */
+    hsHomeAt: { value: new THREE.Vector3(0, 0, 8) }, hsFarTone: { value: new THREE.Color('#77787a') },
+    /** The way its walls run on the plan, and across: its floors' boards lie so. */
+    hsHomeWay: { value: new THREE.Vector4(1, 0, 0, 1) },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
     hsLit: { value: 0 }, hsGain: { value: 1 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
@@ -237,7 +243,8 @@ void hsSurface() {
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
   // Pressed flat onto the cut: what little of the floors below stands over it.
-  hsFlat = step(hsCut + 1e-3, vHsY) * hsLid;
+  // An upright face has no top to press: it keeps its own colour, or its last millimetre is a dark hairline round the house.
+  hsFlat = step(hsCut + 1e-3, vHsY) * hsLid * step(0.5, abs(vHsN.y));
   float grit = 0.9 + 0.12 * hsNoise(vHsP.xz * 0.7) + 0.1 * (hsNoise(vHsP.xz * 9.0) - 0.5);
   c = mix(c, vec3(0.20, 0.172, 0.150) * grit, hsFlat);
   hsRough = mix(hsRough, 0.95, hsFlat); hsBump.xy *= 1.0 - hsFlat; hsOpen = mix(hsOpen, 1.0, hsFlat); hsMetal *= 1.0 - hsFlat;
@@ -253,7 +260,7 @@ vec3 hsBumped(vec3 n) {
 `;
 
 const OPENINGS_GLSL = /* glsl */ `
-uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec4 hwD[HS_WINS]; uniform vec2 hsAcross;
+uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec4 hwD[HS_WINS]; uniform vec2 hsAcross; uniform float hsFront; uniform vec3 hsRoomLamps[${MAX_ROOMS}];
 varying vec4 vHwAt; flat varying vec4 vHwInfo;
 struct Hw { vec3 colour; vec3 glow; float glass; float rough; float open; };
 // How far below the opening's top edge q is.
@@ -394,6 +401,19 @@ Hw hwLook() {
   warm = mix(warm, vec3(1.0, 0.66, 0.33), mine); lamp = mix(lamp, warm * hsGain * look_ * on * 2.1, mine);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 2.4 * (1.0 - on);
+  #ifdef LT_LIT
+  // The home's own cut front (house/front.ts): the room behind it is the home's, and as bright as its own lamps make it.
+  if (hsFront > 0.5) {
+    vec2 at_ = (vHsP.xz - N.xz * 0.75 - ltMapBox.xy) * ltMapBox.zw;
+    float room_ = floor(texelFetch(ltPlanMap, ivec2(clamp(at_, 0.001, 0.999) * ${CELLS}.0), 0).r * 255.0 + 0.5);
+    if (room_ < 250.0) {
+      lamp = max(ltRoomAmb[int(room_)].rgb, vec3(0.0)) * 1.5 / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)); // as bright as the room itself looks
+      // At night a window is what the eye picks out: with a lamp of its own room on, it stands out like any lit window of the house. What only comes in by a doorway leaves it dark.
+      vec3 own_ = hsRoomLamps[int(room_)]; float much = dot(own_, vec3(0.2126, 0.7152, 0.0722)) * lamp.g / max(ltRoomAmb[int(room_)].g, 1e-4);
+      lamp += own_ / max(dot(own_, vec3(0.2126, 0.7152, 0.0722)), 1e-4) * hsGain * 1.1 * hsLit * smoothstep(0.005, 0.1, much / max(hsGain, 1e-3));
+    }
+  }
+  #endif
   vec3 ray = vec3(dot(V, T), V.y, vz);
   vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day * mix(0.42, 1.0, max(hsLit, shop)), lamp, sunTo, sunE * 0.3, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
@@ -642,10 +662,23 @@ const YARD = /* glsl */ `
   else diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.08, 0.8), clamp(0.5 + 1.4 * slow, 0.0, 1.0)) * (1.0 + 0.7 * fine * near + 0.4 * rough * mid);
 }`;
 
-/** The open house (section.ts): matt, a little different from place to place. */
-const SECTION = '\ndiffuseColor.rgb *= 0.93 + 0.08 * hsNoise(vHsP.xz * 0.9) + 0.06 * hsNoise(vHsP.xz * 9.0);';
-/** At night a dark cut is soft dark, never a black hole. `hsGain` is in step with the eye. */
-const SOFT = '\nif (vHsKind > 2.5) reflectedLight.directDiffuse += vec3(1.0, 0.93, 0.86) * 0.011 * hsLit * hsGain;';
+/** The open house (section.ts): matt, with faint boards and tiles that melt away before they could flicker. Away from the home it all goes over into the roof's tone. */
+const SECTION = /* glsl */ `
+float hsAway = smoothstep(0.0, 24.0, length(vHsP.xz - hsHomeAt.xy) - hsHomeAt.z);
+{
+  vec2 at = vHsAlong; float px = max(fwidth(at.x), fwidth(at.y)), mid = 1.0 - smoothstep(0.02, 0.12, px);
+  if (vHsKind > 0.5 && vHsKind < 1.5) {
+    vec2 c = at / vec2(1.6, 0.18); c.x += hsHash(floor(c.y)); vec2 f = abs(fract(c) - 0.5) * vec2(1.6, 0.18); float joint = min(0.8 - f.x, 0.09 - f.y);
+    diffuseColor.rgb *= (1.0 + 0.1 * (hsHash2(floor(c)) - 0.5) * mid) * (1.0 - 0.2 * (1.0 - smoothstep(0.003, 0.008 + px, joint)) * mid);
+  } else if (vHsKind > 1.5 && vHsKind < 2.5) {
+    vec2 f = abs(fract(at / 0.4) - 0.5) * 0.4; float joint = 0.2 - max(f.x, f.y);
+    diffuseColor.rgb *= 1.0 - 0.2 * (1.0 - smoothstep(0.004, 0.01 + px, joint)) * mid;
+  }
+  diffuseColor.rgb *= 0.96 + 0.08 * hsNoise(vHsP.xz * 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, hsFarTone * (vHsKind > 2.5 ? 0.7 : 1.0), 0.8 * hsAway);
+}`;
+/** At night it stays a dim model you can read, strongest round the home, never a black hole. `hsGain` is in step with the eye. */
+const SOFT = '\nreflectedLight.directDiffuse += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.95, 0.88) * mix(0.055, 0.026, hsAway) * hsLit * hsGain;';
 
 /**
  * What lies on the ground round the house, the photo from above, plain worn paving or a yard (`kind`), lit by the same sun, sky
@@ -660,10 +693,10 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;${yard ? ' attribute float hsKind; flat varying float vHsKind;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = ${kind === 'section' ? 'normal' : 'vec3(0.0, 1.0, 0.0)'};${yard ? ' vHsKind = hsKind;' : ''}`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vHsP; varying vec3 vHsN;${yard ? ' attribute float hsKind; flat varying float vHsKind;' : ''}${kind === 'section' ? ' uniform vec4 hsHomeWay; varying vec2 vHsAlong;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsP = (modelMatrix * vec4(position, 1.0)).xyz; vHsN = ${kind === 'section' ? 'normal' : 'vec3(0.0, 1.0, 0.0)'};${yard ? ' vHsKind = hsKind;' : ''}${kind === 'section' ? ' vHsAlong = vec2(dot(position.xz, hsHomeWay.xy), dot(position.xz, hsHomeWay.zw));' : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}${yard ? '\nflat varying float vHsKind;' : ''}`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON, u)}${yard ? '\nflat varying float vHsKind;' : ''}${kind === 'section' ? ' uniform vec3 hsHomeAt; uniform vec3 hsFarTone; varying vec2 vHsAlong;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${kind === 'section' ? SECTION : yard ? YARD : kind === 'ground' ? 'diffuseColor.rgb *= 0.78 + 0.26 * hsNoise(vHsP.xz * 0.11) + 0.18 * hsNoise(vHsP.xz * 0.63 + 5.0);' : ''}`)
       .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <lights_fragment_maps>', ownLamps())
