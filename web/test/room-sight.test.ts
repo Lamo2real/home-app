@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { sightOf } from '../src/engine/photo/ui-hooks';
-import { homeOutline, seeRooms, spotOf, standNames, type Name } from '../src/lib/room-sight';
+import { hiddenBy, homeOutline, seeRooms, spotOf, standNames, type Name } from '../src/lib/room-sight';
 import { ceilingHeight } from '../src/lib/tour';
 
 /** Each room's name stands on its own room, from every side and on both shapes of screen (docs/LOOK.md). */
@@ -66,5 +66,31 @@ describe('room names stand on their own rooms', () => {
 
   it('says nothing when the camera is not above the walls', () => {
     expect(seeRooms(layout, { eye: [0, 1.6, 5], d: [0, -0.1, -1], dx: [0.001, 0, 0], dy: [0, -0.001, 0] }, 400, 800)).toBeNull();
+  });
+});
+
+describe('a lamp behind a wall', () => {
+  // A room 6 x 4 m, a wall across it 2.6 m high with a door; the eye looks from +z.
+  const room = (id: string, z0: number, z1: number) => ({ id, name: id, polygon: [[-3, z0], [3, z0], [3, z1], [-3, z1]] });
+  const wall = (a: number[], b: number[], openings?: object[]) => ({ a, b, thickness: 0.1, height: 2.6, openings });
+  const two = {
+    ...layout, fixtures: [], furniture: [], rooms: [room('far', -4, 0), room('near', 0, 4)],
+    walls: [wall([-3, 0], [3, 0], [{ kind: 'door', at: 5, width: 0.9, head: 2.1 }]), wall([-3, 4], [3, 4])],
+  } as unknown as HomeLayout;
+  const c = cameraAt(1000, 800, 0, 0.75, 14), sight = sightOf(c, 1000, 800);
+  const up = (p: [number, number, number]) => hiddenBy(two, sight, 1000, 800, [p])[0]!;
+
+  it('comes out just over the wall in front of it, and not when it is seen already', () => {
+    const p: [number, number, number] = [-1, 0.6, -0.5], h = up(p);
+    expect(h).toBeGreaterThan(0.2);
+    expect(up([p[0], p[1] + h + 0.01, p[2]])).toBe(0);
+    expect(up([p[0], p[1] + h - 0.05, p[2]])).toBeGreaterThan(0);
+    expect(up([-1, 0.6, -3.5])).toBe(0); // far enough back to be seen over it
+    expect(up([-1, 0.6, 1])).toBe(0); // on this side of it
+  });
+  it('is seen through a door, over the low wall on your side, and on the wall itself', () => {
+    expect(up([2, 1.2, -0.3])).toBe(0);
+    expect(up([-1, 1.5, 3.5])).toBe(0);
+    expect(up([-1, 1.5, 0.05])).toBe(0);
   });
 });

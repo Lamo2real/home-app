@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Street, StreetOptions, StreetSky } from '../src/engine/street';
-import { softwareDrawn } from '../src/engine/light/no-card';
+import { drawsStreet, softwareDrawn } from '../src/engine/light/no-card';
 import { STREET_KEY, StreetHost } from '../src/engine/street/in-home';
 import { readStreet } from '../src/lib/street-spec';
 import { memoryStorage } from './fake-provider';
@@ -90,6 +90,12 @@ describe('who gets a street', () => {
     const slow = ready(host(card('Google SwiftShader'))); await new Promise((r) => setTimeout(r, 40)); expect(slow.stats).toMatchObject({ able: false, on: false }); expect(made).toHaveLength(0);
     localStorage.setItem(STREET_KEY, 'on'); const asked = ready(host(card('Google SwiftShader'))); await done(asked); expect(asked.stats).toMatchObject({ able: true, on: true });
     localStorage.setItem(STREET_KEY, 'off'); expect(host().stats.able).toBe(false);
+  });
+  it('Settings knows it too, without the 3D home: no button for a street nobody would see', () => {
+    // jsdom draws nothing: a device like that has no street.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); expect(drawsStreet()).toBe(false);
+    localStorage.setItem(STREET_KEY, 'on'); expect(drawsStreet()).toBe(true);
+    localStorage.setItem(STREET_KEY, 'off'); expect(drawsStreet()).toBe(false);
   });
   it('phones get the small set', async () => {
     const wide = ready(host()); await done(wide); expect(made[0]!.o.quality).toBe('high');

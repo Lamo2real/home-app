@@ -96,6 +96,7 @@ test('a home from the map: the map is asked only after a press in Settings, once
   expect(asked, 'nothing goes out by itself').toHaveLength(0);
   await page.goto('/settings/building');
   const card = page.getByTestId('street-around'), find = card.getByRole('button', { name: 'Find the street around my home' });
+  await expect(card).toContainText('Until you press it, nothing is sent.');
   await expect(card).toContainText('your home’s place on the map is sent to OpenStreetMap’s free map server');
   expect((await find.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
   expect(asked).toHaveLength(0);
@@ -117,5 +118,13 @@ test('a home from the map: the map is asked only after a press in Settings, once
   await page.goto('/settings/building');
   await card.getByRole('button', { name: 'Forget the street' }).click();
   await expect(find).toBeVisible();
+  expect(asked).toHaveLength(1);
+
+  // A device that can't draw a street isn't asked whether it wants one.
+  await page.addInitScript(() => localStorage.setItem('lumen.street', 'off'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Your building', exact: true }).first()).toBeVisible();
+  await page.waitForFunction(() => window.__lumenStore?.get().placeStatus !== 'loading' && !!window.__lumenStore?.get().layout.building?.osmId);
+  await expect(card).toHaveCount(0);
   expect(asked).toHaveLength(1);
 });

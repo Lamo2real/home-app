@@ -37,24 +37,57 @@ const inside = (x: number, z: number, poly: readonly (readonly [number, number])
   return odd;
 };
 
-/** Null when the camera is not above the walls: then no room is seen from above. */
-export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): RoomMap | null {
-  const rooms = layout.rooms.filter((r) => r.polygon.length > 2);
+const roomsOf = (layout: HomeLayout) => layout.rooms.filter((r) => r.polygon.length > 2);
+
+/** The walls as they are drawn from here, each in its own line: the outer ones on the camera's side stand low. */
+function wallsSeen(layout: HomeLayout, s: Sight, w: number, h: number) {
+  const rooms = roomsOf(layout), top = ceilingHeight(layout);
   const roomAt = (x: number, z: number) => rooms.findIndex((r) => inside(x, z, r.polygon));
-  const top = ceilingHeight(layout), [ex, ey, ez] = s.eye;
-  if (!rooms.length || !(ey > top + 0.3)) return null;
   // Back towards the camera, level: the outer walls on that side stand low.
   let bx = -(s.d[0] + (s.dx[0] * w + s.dy[0] * h) / 2), bz = -(s.d[2] + (s.dx[2] * w + s.dy[2] * h) / 2);
   const bl = Math.hypot(bx, bz) || 1;
   bx /= bl; bz /= bl;
-  const walls = layout.walls.flatMap((q) => {
+  return layout.walls.flatMap((q) => {
     const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], len = Math.hypot(ux, uz);
     if (len < 0.01) return [];
     const nx = -uz / len, nz = ux / len, mx = (q.a[0] + q.b[0]) / 2, mz = (q.a[1] + q.b[1]) / 2;
     const one = roomAt(mx + nx * 0.25, mz + nz * 0.25) >= 0, two = roomAt(mx - nx * 0.25, mz - nz * 0.25) >= 0;
     const out = one === two ? 0 : one ? -1 : 1;
-    return [{ x: q.a[0], z: q.a[1], ux: ux / len, uz: uz / len, nx, nz, len, half: (q.thickness || 0.12) / 2, top: (q.height && q.height > 0 ? q.height : top) * (out && (nx * bx + nz * bz) * out > 0.3 ? LOW : 1) }];
+    return [{ q, x: q.a[0], z: q.a[1], ux: ux / len, uz: uz / len, nx, nz, len, half: (q.thickness || 0.12) / 2, top: (q.height && q.height > 0 ? q.height : top) * (out && (nx * bx + nz * bz) * out > 0.3 ? LOW : 1) }];
   });
+}
+
+/**
+ * How much higher a point of the home would have to be for the eye to see it over the walls in between, m: 0 when it is
+ * seen already, also through a door or a window. `over`: how far above the wall's top it should come out.
+ */
+export function hiddenBy(layout: HomeLayout, s: Sight, w: number, h: number, points: readonly V3[], over = 0): number[] {
+  const walls = wallsSeen(layout, s, w, h), [ex, ey, ez] = s.eye;
+  return points.map(([x, y, z]) => {
+    let up = 0;
+    for (const q of walls) {
+      const from = (x - q.x) * q.nx + (z - q.z) * q.nz, by = (ex - x) * q.nx + (ez - z) * q.nz;
+      // Only a wall with the point on one side and the eye on the other; a lamp on the wall itself is not behind it.
+      if (Math.abs(by) < 1e-9 || Math.abs(from) <= q.half || from * (from + by) >= 0) continue;
+      // Where the line leaves the wall, on the eye's side: over its top there, it is over all of it.
+      const u = (-from + Math.sign(by) * q.half) / by, g = (x + (ex - x) * u - q.x) * q.ux + (z + (ez - z) * u - q.z) * q.uz;
+      if (u >= 1 || g < -q.half || g > q.len + q.half) continue;
+      const at = y + (ey - y) * u;
+      if (at >= q.top) continue;
+      if (q.q.openings?.some((o) => Math.abs(g - o.at) < o.width / 2 && at < (o.head ?? 2.1) && at > (o.kind === 'door' ? 0 : o.sill ?? 0.45))) continue;
+      up = Math.max(up, (q.top + over - ey * u) / (1 - u) - y);
+    }
+    return up;
+  });
+}
+
+/** Null when the camera is not above the walls: then no room is seen from above. */
+export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): RoomMap | null {
+  const rooms = roomsOf(layout);
+  const roomAt = (x: number, z: number) => rooms.findIndex((r) => inside(x, z, r.polygon));
+  const top = ceilingHeight(layout), [ex, ey, ez] = s.eye;
+  if (!rooms.length || !(ey > top + 0.3)) return null;
+  const walls = wallsSeen(layout, s, w, h);
 
   /** The room seen through a spot, and whether it is its floor. */
   const look = (px: number, py: number): [number, boolean] => {

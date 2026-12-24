@@ -616,6 +616,8 @@ export type FixtureView = {
   source: THREE.Vector3;
   /** `source` minus the lamp's position, world axes; the same wherever the lamp is moved. */
   sourceDelta: THREE.Vector3;
+  /** The middle of what glows, its shade or its glass, from the lamp's position, world axes: where its button stands. */
+  middleDelta: THREE.Vector3;
   /** Last intensity asked of the lamp (0..1); the engine's tween bookkeeping. */
   userIntensity?: number;
   userColor?: THREE.Color;
@@ -632,6 +634,18 @@ function floorGlow(x: number, y: number, z: number) {
 /** How far down an aimed lamp points, degrees: a recessed one always straight down. */
 const aimTilt = (d: DrawnFixture) => (d.kind === 'recessed' ? 90 : d.tilt);
 
+/** The middle of the parts made of these materials, in the lamp's own frame. */
+function middleOf(group: THREE.Group, of: readonly THREE.Material[], none: readonly [number, number, number]): [number, number, number] {
+  const box = new THREE.Box3(), one = new THREE.Box3();
+  for (const m of group.children as THREE.Mesh[]) {
+    if (!m.isMesh || !of.includes(m.material as THREE.Material)) continue;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    m.updateMatrix();
+    box.union(one.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix));
+  }
+  return box.isEmpty() ? [...none] : box.getCenter(new THREE.Vector3()).toArray();
+}
+
 /**
  * The lamp's model and light. `ceiling` is the ceiling height above the floor, which a pendant's
  * cord and a chandelier's canopy reach up to.
@@ -646,7 +660,7 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
   const src = sourceLocal(d);
   const y = finite(f.position[1]) ? f.position[1] : 0;
   const floorY = -y + 0.012;
-  const { emitters, shades } = drawLamp(group, d, src, ceiling - y);
+  const { emitters, shades } = drawLamp(group, d, src, ceiling - y), middle = middleOf(group, shades.length ? shades : emitters, src);
 
   const poolSize = POOL_SIZE[d.kind] ?? 2;
   /** How far out along the facing (local +z) the round pool sits. */
@@ -718,5 +732,5 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
 
   const delta = new THREE.Vector3(...turnLocal(src, d.rotation));
   const source = new THREE.Vector3(f.position[0], f.position[1], f.position[2]).add(delta);
-  return { fixture: f, group, emitters, shades, light, pool, glows, source, sourceDelta: delta };
+  return { fixture: f, group, emitters, shades, light, pool, glows, source, sourceDelta: delta, middleDelta: new THREE.Vector3(...turnLocal(middle, d.rotation)) };
 }

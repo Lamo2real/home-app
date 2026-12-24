@@ -56,14 +56,18 @@
 .tod-row[aria-selected='true']:focus-visible { outline-color: var(--on-enamel); }
 
 /* ---------- a lamp on the home: opal glass in its own light ---------- */
+/* Lines, end dots and rims over the 3D home are light with a thin dark edge, by day and after dark. */
+.stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.62); }
 .hotspot {
   position: absolute; left: 0; top: 0; width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
   display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
 }
 .hotspot .opal { width: 22px; height: 22px; transition: scale var(--t-press) ease-out; }
-/* Off: a small dot, so the lamp itself shows. */
-.hotspot .opal[data-on='false'] { width: 10px; height: 10px; }
-.hotspot:is(:hover, :focus-visible, [aria-pressed='true']) .opal[data-on='false'] { width: 16px; height: 16px; }
+/* Off: nearly as big as one that is on, grey glass in a light rim, so it is found as easily on a pale wall and in a dark room. */
+.hotspot .opal[data-on='false'] {
+  --rim-off: 0 0 0 1.5px var(--lead-ink), 0 0 0 2.5px var(--lead-edge); width: 15px; height: 15px;
+  background: radial-gradient(circle at calc(50% + var(--lx) * 22%) 26%, #a59e93, #756e64 62%, #5a534b); box-shadow: var(--mark), var(--rim-off), 0 2px 4px var(--shade-1);
+}
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
 .hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); }
@@ -96,9 +100,10 @@
 /* A thin line with a dot at its end, from under the plate to what it names. */
 .room-tag > :is(.lead, .room-tag-pill) { grid-area: 1 / 1; }
 .room-tag-pill { position: relative; }
-.lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--plate); box-shadow: 0 0 0 1px var(--shade-1); pointer-events: none; }
-.lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--shade-2); }
-.room-tag[data-lead] .lead { display: block; }
+.lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
+.lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
+:is(.room-tag, .hotspot)[data-lead] > .lead { display: block; }
+.hotspot > .lead::after { width: 6px; height: 6px; right: -3px; top: -2px; }
 .building-home .lead { background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }

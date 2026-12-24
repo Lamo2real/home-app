@@ -67,7 +67,8 @@ export type { MaskRect, TourEvent, TourInsets, TourPhase, TourShot, TourStartOpt
 export type Quality = 'high' | 'low';
 /** The whole building around the home, or the home itself (docs/BUILDING.md). */
 export type View = 'building' | 'home';
-export type Anchor = { x: number; y: number; visible: boolean };
+/** `at`: a lamp's glass in the home, world metres, so its button can come out over a wall in front of it. */
+export type Anchor = { x: number; y: number; visible: boolean; at?: [number, number, number] };
 export type EngineEvents = {
   /**
    * A tap. Furniture is reported as itself only in edit mode; otherwise a tap on it is a tap on its room. A window
@@ -1953,7 +1954,7 @@ export async function createHouse(
 
   // ---------- anchors ----------
 
-  const v3 = new THREE.Vector3();
+  const v3 = new THREE.Vector3(), mid = new THREE.Vector3();
   /** Each room's label point, worked out once per polygon. */
   const labelAt = new WeakMap<object, [number, number]>();
   const roomLabelAt = (poly: HomeLayout['rooms'][number]['polygon']) => {
@@ -1980,7 +1981,7 @@ export async function createHouse(
       const a = project(p);
       return outside ? { ...a, visible: false } : a;
     };
-    for (const [id, v] of views) out[id] = inside(v.source);
+    for (const [id, v] of views) out[id] = { ...inside(mid.copy(v.group.position).add(v.middleDelta)), at: mid.toArray() };
     // A room's tag sits well inside it (an L-shaped room's box middle can lie in the room next to it).
     for (const r of model.layout.rooms) {
       if (!r.polygon.length) continue;

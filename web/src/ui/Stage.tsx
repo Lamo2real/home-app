@@ -14,7 +14,7 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots, type Box } from '../lib/hotspots';
-import { homeOutline, seeRooms, standNames, type Stand } from '../lib/room-sight';
+import { hiddenBy, spotOf, homeOutline, seeRooms, standNames, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
@@ -27,7 +27,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { LAMP_CLEAR, placeNames } from './look/places';
+import { LAMP_CLEAR, OFF_CLEAR, placeNames } from './look/places';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { Photo } from './parts/Photo';
@@ -84,6 +84,8 @@ function markMore(row: HTMLElement) {
 }
 
 /** The thin line from the middle of a plate to what it names, px from there; none when it stands on it. */
+/** A lamp's button this far from its lamp gets a stem, px; behind a wall it goes up no more than STEM_MAX. */
+const STEM_FROM = 14, STEM_MAX = 44;
 function setLead(el: HTMLElement, to: { x: number; y: number } | null) {
   el.toggleAttribute('data-lead', !!to);
   if (!to) return;
@@ -403,7 +405,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const room = !settled && roomFor.current && performance.now() - roomFor.current.at < 250 ? roomFor.current : measureRoom(host);
     const seen = anchorsRef.current;
     const ids = [...hotspotRefs.current.keys()];
+    const sight = houseRef.current?.ui?.sight() ?? null, plan = store.get().layout, W = host.clientWidth, H = host.clientHeight;
     const spots = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y }));
+    // A lamp behind a wall: its button stands just over the wall, on a short stem down to the lamp (docs/LOOK.md "Lamps").
+    if (sight && !arranging) {
+      const at = spots.map((s) => seen[s.id]!.at ?? null), up = hiddenBy(plan, sight, W, H, at.map((p) => p ?? sight.eye));
+      spots.forEach((s, i) => {
+        const p = at[i];
+        if (p && up[i]) s.y = Math.max(s.y - STEM_MAX, Math.min(s.y, spotOf(sight, [p[0], p[1] + up[i]!, p[2]])[1] - 13));
+      });
+    }
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps);
     const lamps: { x: number; y: number; r: number }[] = [];
     for (const id of ids) {
@@ -416,11 +427,14 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const shows = a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
-      // A lamp that is on is a ball; one that is off, a dot.
-      if (shows) lamps.push({ x: at.x, y: at.y, r: el.dataset.on === 'true' ? LAMP_CLEAR : 8 });
-      el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
+      if (shows) lamps.push({ x: at.x, y: at.y, r: el.dataset.on === 'true' ? LAMP_CLEAR : OFF_CLEAR });
+      // On quarters of a pixel, which the browser keeps exactly.
+      el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
+      // Beside its lamp, it says which one it is.
+      const dx = a.x - at.x, dy = a.y - at.y;
+      setLead(el, !arranging && Math.hypot(dx, dy) > STEM_FROM ? { x: dx, y: dy } : null);
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
@@ -429,9 +443,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     const last = settled ? null : steps.current;
-    const plan = store.get().layout, W = host.clientWidth, H = host.clientHeight;
-    const sight = shown.length && !store.get().focusRoom ? houseRef.current?.ui?.sight() ?? null : null;
-    const map = sight && seeRooms(plan, sight, W, H);
+    const map = sight && shown.length && !store.get().focusRoom ? seeRooms(plan, sight, W, H) : null;
     const placed = new Map<string, Stand>();
     if (sight && map) {
       const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, room.blocks, room.names, last);
@@ -626,6 +638,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
               }}
             >
+              <i className="lead" aria-hidden="true" />
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
               <Opal className="hotspot-dot" on={on} />
               {v && <span className="hotspot-label">{v.light.name}</span>}

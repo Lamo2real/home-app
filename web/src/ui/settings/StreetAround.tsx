@@ -4,6 +4,7 @@
  */
 import { AlertTriangle, Search, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { drawsStreet } from '../../engine/light/no-card';
 import { playSound } from '../../lib/sound';
 import { findStreet, forgetStreet } from '../../lib/street-source';
 import { sayStreetYes, useStreetYes } from '../../lib/street-yes';
@@ -30,6 +31,9 @@ export function StreetAround() {
 
   // A place file that brings the street, a made-up home, a building drawn by hand: nothing to ask the map.
   if (demo || !site || !building?.osmId || hasOwn || looking) return null;
+  // This device can't draw a street: nothing to ask for. What was kept can still be forgotten.
+  const draws = drawsStreet();
+  if (!draws && !yes) return null;
   const osmId = building.osmId;
 
   const find = async () => {
@@ -50,11 +54,12 @@ export function StreetAround() {
       {yes ? (<>
         <p className="set-help" role="status">Lumen has your street. It is kept only on this {deviceWord()}.</p>
         <div className="set-actions">
-          <button className="btn" onClick={() => navigate('/')}>See it</button>
+          {draws && <button className="btn" onClick={() => navigate('/')}>See it</button>}
           <button className="btn ghost danger" onClick={forget}><Trash2 size={16} aria-hidden="true" /> Forget the street</button>
         </div>
       </>) : (<>
-        <p className="set-help">When you press the button, your home’s place on the map is sent to OpenStreetMap’s free map server (overpass-api.de). Your name is not sent.</p>
+        <p className="set-help">Lumen can draw the houses, streets and trees around your home. It has to ask a map for them.</p>
+        <p className="set-help">When you press the button, your home’s place on the map is sent to OpenStreetMap’s free map server (overpass-api.de). Your name is not sent. Until you press it, nothing is sent.</p>
         <div className="set-actions">
           <button className="btn primary" onClick={() => void find()} disabled={busy}><Search size={16} aria-hidden="true" /> {busy ? 'Looking…' : 'Find the street around my home'}</button>
         </div>

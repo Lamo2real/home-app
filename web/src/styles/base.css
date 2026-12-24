@@ -36,6 +36,8 @@ input, textarea { caret-color: var(--link); }
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--relief); mix-blend-mode: soft-light;
   background: url('/assets/ui/plaster-r-1.webp') 0 0 / 512px 512px;
 }
+/* The app's own frame never scrolls, and its plaster ends with it: under a phone's bar of keys is the bar's colour (shell.css). */
+.shell::before { position: absolute; }
 [data-side='left'] :is(.shell, .splash, .snap)::before { background-image: url('/assets/ui/plaster-l-1.webp'); }
 
 @media (prefers-reduced-motion: reduce) {
