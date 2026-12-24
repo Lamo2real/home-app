@@ -223,7 +223,9 @@
 @media (min-width: 768px) and (max-height: 500px) {
   .topbar { gap: 8px; padding-top: calc(8px + var(--safe-t)); flex-wrap: nowrap; }
   .topbar .chip { padding: 0 12px; }
-  .views .chip-text { white-space: normal; max-width: 4.6em; padding-bottom: 1px; line-height: 1.12; }
+  /* The picture over the word, as on a phone held upright, so they all fit with the widest letters too. */
+  .views .chip { flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; font-size: var(--fs-s); line-height: 1.2; }
+  .views .chip-text { max-width: none; padding: 0; }
   .tod-pill { min-width: 112px; }
   .scenebar-wrap { bottom: 8px; }
   .scene-row { padding: 6px; }

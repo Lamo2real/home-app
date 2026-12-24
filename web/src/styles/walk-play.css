@@ -72,10 +72,13 @@
 
 /* The map in a phone's top row, in the empty end of the room's key. The name comes first: the map gets what is left. */
 .walk-room:has(> .walk-mini) { position: relative; }
-.walk-room > .chip-text { flex: 0 1 auto; }
+.walk-room:has(> .walk-mini) > .chip-text { flex: 0 0 auto; max-width: calc(100% - 40px); }
 .walk-room > .walk-mini { flex: 0 1000 auto; min-width: 0; height: 38px; max-width: 62px; margin-left: auto; color: inherit; }
 .walk-mini-press { position: absolute; inset: 0; border-radius: inherit; }
 .walk-mini-press:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* On the narrowest phone the name needs the footprints' place. */
+@media (max-width: 359px) { .walk-room:has(> .walk-mini) > svg:not(.walk-mini) { display: none; } .walk-room:has(> .walk-mini) > .chip-text { max-width: calc(100% - 10px); } }
 
 @media (pointer: coarse) {
   .walk-map-box { --map: 104px; left: max(var(--gutter-p), env(safe-area-inset-left)); bottom: auto; top: calc(var(--below-bar) + 8px); }
