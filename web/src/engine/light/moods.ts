@@ -116,7 +116,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
   },
   night: {
     // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
-    sky: 'night', sun: linear('#bccbe8'), sunE: 0.5, skyE: 0.023, tint: [0.94, 0.99, 1.09], sat: 0.22,
+    sky: 'night', sun: linear('#bccbe8'), sunE: 0.62, skyE: 0.019, tint: [0.94, 0.99, 1.09], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
     home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 2.2 },
     walk: { exposure: 2.75, lamp: 1, wb: NONE, adapt: 0.88, view: 0.44 },
@@ -224,5 +224,5 @@ export function moodStep(a: Mood, b: Mood): number {
 
 /** Where a fixed mood's sun stands: degrees round from the way the building faces you, and up. It lights one of the two walls you see. */
 export const PRESET_SUN: Record<TimeOfDay, [number, number]> = {
-  sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-60, 30],
+  sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-60, 38],
 };

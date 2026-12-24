@@ -19,8 +19,8 @@ type Turn = THREE.Quaternion;
 
 /** His legs, measured on his skin, m. */
 export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: true };
-/** At ease his head is turned a little to the right of where he faces, and tipped to that side, radians. */
-const EASE = { turn: -0.2, tilt: -0.05 } as const;
+/** At ease his head is turned to the left of where he faces, where the room is beside him: you see his cheek, not only his hair. It is tipped to that side, radians. */
+const EASE = { turn: 0.5, tilt: 0.06 } as const;
 /** From his wrist to where his fingers touch, m. */
 const HAND = 0.15;
 /** His head and neck are held a little further back than the file has them, radians. */
@@ -98,13 +98,15 @@ const ROUNDS = [
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
 /** How much further each finger bends when his hands hang, radians. */
-const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
+const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]] as const;
 /**
  * His neck and shoulders as the file has them are a shop window dummy's: a long thin neck out of a wide collar, on shoulders like a coat
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
-const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+/** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
+const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
 const KNITTED = /^(sweater|rib)$/;
 const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -129,6 +131,8 @@ function shape(m: THREE.SkinnedMesh) {
   const j = new THREE.Matrix3(), v = new THREE.Vector3();
   for (let i = 0; i < from.count; i++) {
     const x = from.getX(i), y = from.getY(i), z = from.getZ(i), p = shaped(x, y, z, cloth);
+    // The sweater goes in under the ribs of its collar, all round: where it came through them their edge was ragged.
+    if (name === 'sweater' && y > 0.5) p[1] -= NECK.under * (1 - smooth(Math.hypot(x, z + 0.05), 0.09, 0.14));
     to.set(p, i * 3);
     v.fromBufferAttribute(n, i);
     if (y > 0.45 && Math.hypot(x, z) < 0.35) {
@@ -256,6 +260,9 @@ export class Person implements Avatar {
     // His hem hangs lower on one side than on the other: in front, behind.
     const hem = [Infinity, Infinity];
     for (const m of this.meshes) if ((m.material as THREE.Material).name === 'rib') for (let i = 0; i < m.geometry.getAttribute('position').count; i++) { placed(m, i); if (Math.abs(p.x) < 0.1 && p.y > 0.8) hem[+(p.z > 0)] = Math.min(hem[+(p.z > 0)]!, p.y); }
+    // Where the ribs of his collar begin they are sewn on: a line of shade in the seam.
+    const sewn: V[] = [];
+    for (const m of this.meshes) if ((m.material as THREE.Material).name === 'rib') for (let i = 0; i < m.geometry.getAttribute('position').count; i++) { placed(m, i); if (p.y > COLLAR.from) sewn.push(p.clone()); }
     for (const m of this.meshes) {
       const { name } = m.material as THREE.Material, many = m.geometry.getAttribute('position').count, out = new Float32Array(many).fill(1);
       if (!/^(hair|fade|eye)$/.test(name)) for (let i = 0; i < many; i++) {
@@ -267,6 +274,7 @@ export class Person implements Avatar {
           if (far > r) k *= 1 - 0.85 * Math.max(0, d.dot(n) / far * 0.8 + 0.2) * (r / far) ** 2;
         }
         if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
+        if (name === 'sweater' && p.y > COLLAR.from) k *= COLLAR.shade + (1 - COLLAR.shade) * Math.min(1, Math.min(...sewn.map((q) => q.distanceTo(p))) / COLLAR.wide);
         out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
       m.geometry.setAttribute('pit', new THREE.BufferAttribute(out, 1));

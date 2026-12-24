@@ -120,7 +120,7 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a wide, soft pool of its own: pale paving right under it is never burnt out, and its light runs on over the kerb and the road. At night a small warm glow stands at each lamp's
+  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`): brightest right under its head, less with every metre and with no rim anywhere, and between two lamps the road is a dark cool grey. Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
@@ -128,7 +128,9 @@ else comes from flat maps seen from above, worked out in the browser:
   light ends in a soft edge about the first floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
 - **Lit windows** glow from dusk on, about a quarter of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
-  none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
+  none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
+  Only seen from outside, and only from about 150 m on, the street lays some air of its own between the houses: paler and cooler with every block, never over the home or the street beside it.
+- **Night's blue** is taken out of the neighbours' plaster and stone, and half of it out of their roofs (`stTown`), as the home's own house has it (`hsTown`): pale and pink walls beside it looked lilac.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
@@ -141,7 +143,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. It has the grain of its stone chips, wheels wear it pale in long streaks along the way (`WORN`; the map of distances to the kerb says which way that is), squares of newer asphalt and old trenches lie in it, dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar, squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -184,7 +186,7 @@ gables (`trims`), exactly where the shader draws the window; none where a balcon
 ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks, valleys and a white frame (`dormers`); pots and vents are round (`tube`). On a phone the houses within 50 m have
 real sills and hoods too (`trims`). The first ring (66 m, `CARVED`, a computer only)
 also has a stone frame round every old window, a ledge at each floor and a row of blocks under the roof (`carve`, `surround`), pipes with a hopper, and here and there a box of flowers.
-On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward the frame, and years lie on the paint (`WEATHER`): bleached fields, runs under sills and gutters, dirt at the foot; a machine without a graphics card leaves that out.
+On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward the frame, and years lie on the paint (`WEATHER`): bleached fields, dirt at the foot, and here and there one run of dirt from a joint of the gutter or one end of a sill, each as wide, long and strong as it happens to be, with clean wall between; a lift's house on a flat roof has ribs, a door, a grille and a vent; a machine without a graphics card leaves that out.
 They are all part of the one `bits`
 mesh, so they cost triangles but no draw calls.
 
@@ -218,8 +220,8 @@ iron posts with a bell-shaped head, or are low ones for a park. One stands on th
 ## Far away
 
 `far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
-first when there is not room for all. The nearer
-blocks have slanted roofs with three chimneys each, on a phone too.
+first when there is not room for all. The nearer long blocks are rows of houses (`buildRow`): every 15.5 m another one, with a height, a colour,
+a roof (ridge, mansard or flat), a chimney and windows of its own size and spacing. Other near blocks have slanted roofs with three chimneys each, on a phone too.
 
 ## Weather and seasons
 

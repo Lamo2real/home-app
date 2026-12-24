@@ -145,7 +145,7 @@ vec3 ltRoomLight() {
   if (ltSpace.z <= 0.004) return c;
   vec3 next = ltRound(int(ltSpace.y));
   // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
-  return mix(c, next, ltSpace.z) + 7.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
+  return mix(c, next, ltSpace.z) + 13.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
@@ -235,7 +235,11 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   return mix(all_, c, own);
 }
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
+// The ceiling is lit by the whole window at once and by the ground outside, never by one point of it: evenly, a little less right over
+// the window, so it goes from light to less light with no edge. In the still view too, where a window is a cone that never gets up there.
+float ltCeil() { return ltHome.w * step(ltHome.y - 0.35, ltW.y) * smoothstep(-0.6, -0.9, ltWn.y); }
 vec3 ltWindows() {
+  float up_ = ltCeil();
   float s = 0.0;
   for (int i = 0; i < ${MAX_WINDOWS}; i++) {
     if (float(i) >= ltDay.w) break;
@@ -244,6 +248,7 @@ vec3 ltWindows() {
     float d2 = dot(v, v) + 0.2 * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
+    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / r2; continue; }
     s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
   }
   return ltDay.rgb * s;
@@ -305,7 +310,7 @@ const SOFT = /* glsl */ `
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
     iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
-    if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltWindows();
+    if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += max(1.0 - ltMode.z, ltCeil()) * ltUnder * ltWindows();
     if (ltPatchIn.w > 0.5 && ltPatchIn.w == ltWhose.y && ltInRoom > 0.5) iblIrradiance += ltUnder * ltBounce();
     // The home's walls cut open from above: their outer side gets the street's lamps, their dark tops never go black.
     float ltCut = ltIn * (1.0 - ltInRoom);
@@ -586,7 +591,7 @@ export function installLight() {
 		// as a pane does (ltPane), not as a lamp's beam.
 		if ( ltLampRoom[ 0 ].y > 0.0 ) {
 			vec3 ltTo = spotLight.position - geometryPosition; float ltD = dot( ltTo, ltTo ), ltC = dot( directLight.direction, spotLight.direction );
-			directLight.color *= ltPane( ltC, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) / max( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ltC ), 1e-3 ) * ltD / ( ltD + ltLampRoom[ 0 ].y );
+			directLight.color *= ltPane( ltC, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) / max( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ltC ), 1e-3 ) * ltD / ( ltD + ltLampRoom[ 0 ].y ) * ( 1.0 - ltCeil() );
 			// Glaze mirrors the whole window at once (ltMirrored), not this one point of it.
 			float ltOwn = ( 1.0 - ltGlazed( material.roughness, metalnessFactor ) ) * ltFloorSheen();
 			material.specularColor = ltF0 * ltOwn; material.specularF90 = ltF90 * ltOwn;
@@ -607,7 +612,7 @@ export function installLight() {
 		vec3 ltShine = reflectedLight.directSpecular;
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		// A floor in the sun is wood in the sun, not a mirror of it.
-		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { material.specularColor *= ltFloorSheen(); material.specularF90 *= ltFloorSheen(); }
+		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();

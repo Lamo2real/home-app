@@ -3,7 +3,7 @@
  * and windows. Haze does the rest. How many are drawn depends on how many triangles are left for them.
  */
 import * as THREE from 'three';
-import type { FarBlock, StreetSpec } from '../../lib/street-spec';
+import type { FarBlock, P2, StreetSpec } from '../../lib/street-spec';
 import { fill, inset, longBox } from './houses';
 import { drawsPlain } from '../light/no-card';
 import { outside, type StreetLight } from './light';
@@ -12,7 +12,15 @@ import { Solid, chance, linear } from './solid';
 const WALLS = ['#cdbb97', '#c9a98a', '#b9b1a3', '#d8cdb8', '#b58069', '#c7b187', '#9d8f80', '#dcd6c9'], ROOFS = ['#6d7276', '#87949b', '#7d5a4e', '#585b60', '#9aa19f', '#6b5f58'];
 /** Chimneys on a roof that is near enough to have a shape. */
 const STACKS = 3;
-const cost = (b: FarBlock, shaped: boolean) => (shaped ? b.ring.length * 4 + STACKS * 10 : b.ring.length * 2) + b.ring.length;
+/** How wide one house of a row is, metres. The shader begins another one at the same places. */
+const HOUSE = 15.5;
+/** A long straight block near enough to be told apart is a row of houses: how many. 0: it stays one block. */
+function rowOf(b: FarBlock): number {
+  if (drawsPlain() || b.ring.length !== 4 || b.top - b.base < 9) return 0;
+  const { hl, hw } = longBox(b.ring), [p, q, r, s] = b.ring as [P2, P2, P2, P2], area = Math.abs((r[0] - p[0]) * (s[1] - q[1]) - (s[0] - q[0]) * (r[1] - p[1])) / 2;
+  return hw < 3.5 || hw > 9 || area < 3.6 * hl * hw ? 0 : hl < HOUSE * 0.75 ? 0 : Math.round((2 * hl) / HOUSE);
+}
+const cost = (b: FarBlock, shaped: boolean) => (shaped && rowOf(b) ? rowOf(b) * 28 : shaped ? b.ring.length * 4 + STACKS * 10 : b.ring.length * 2) + b.ring.length;
 
 /** Which blocks fit into so many triangles: near ones and tall ones first. */
 export function chooseFar(all: readonly FarBlock[], room: number): { block: FarBlock; shaped: boolean }[] {
@@ -27,9 +35,11 @@ export function chooseFar(all: readonly FarBlock[], room: number): { block: FarB
 const ROW = /* glsl */ `
     // A long block is a row of houses: every 15.5 m another one begins, with a colour of its own.
     float own = floor(vAt.x / 15.5) + abs(vAt.z), edge = abs(fract(vAt.x / 15.5 + 0.5) - 0.5) * 15.5, px = max(fwidth(vAt.x), 1e-3);
+    // Each has windows of its own: how many in a row, how wide, how high a floor is.
+    bay = vec2(15.5 / (4.0 + floor(3.0 * stHash(vec2(own, 13.0)))), 2.9 + 0.75 * stHash(vec2(own, 17.0))); span = 0.15 + 0.1 * stHash(vec2(own, 19.0));
     vec3 tint = (0.78 + 0.42 * stHash(vec2(own, 3.0))) * mix(vec3(0.95, 1.0, 1.05), vec3(1.1, 0.97, 0.84), stHash(vec2(own, 8.0)));
 `, FRONT = /* glsl */ `
-      float shop = 1.0 - smoothstep(3.3 - px, 3.3 + px, vAt.y), wide = step(0.19, f.x) * (1.0 - step(0.79, f.x)) * step(0.17, f.y) * (1.0 - step(0.87, f.y)) * (1.0 - max(far.x, far.y));
+      float shop = 1.0 - smoothstep(3.3 - px, 3.3 + px, vAt.y), wide = step(0.42 - span, f.x) * (1.0 - step(0.56 + span, f.x)) * step(0.17, f.y) * (1.0 - step(0.87, f.y)) * (1.0 - max(far.x, far.y));
       c *= tint * (1.0 - 0.2 * shop) * (1.0 - 0.4 * (1.0 - smoothstep(0.08, 0.08 + px, edge)) / (1.0 + px));
       c = mix(c, c * 0.8 + 0.12, 0.6 * wide * (1.0 - win));
 `, SLOPE = /* glsl */ `
@@ -44,11 +54,42 @@ const ROW = /* glsl */ `
       stGlow = pane * step(0.72, n) * stNight * vec3(1.0, 0.66, 0.34) * 0.42 * stGlowK;
 `;
 
+/** One row: each house has its own height, colour and roof (a ridge, a mansard or a flat one) and a chimney at the wall it shares with the next. */
+function buildRow(S: Solid, b: FarBlock, many: number, id: readonly [number, number]): void {
+  const { c, u, hl, hw } = longBox(b.ring), at = (s: number, t: number, y: number) => [c[0] + u[0] * s - u[1] * t, y, -(c[1] + u[1] * s + u[0] * t)], deep = (2 * hl) / many;
+  /** Corners in a row around, turned so that they face `out`; each with its colour and its place on the front. */
+  const face = (q: number[][], out: number[], color: number[], where: number[][]) => {
+    const [a, e, f] = [q[0]!, q[1]!, q[2]!], x = [e[0]! - a[0]!, e[1]! - a[1]!, e[2]! - a[2]!], y = [f[0]! - a[0]!, f[1]! - a[1]!, f[2]! - a[2]!];
+    let n = [x[1]! * y[2]! - x[2]! * y[1]!, x[2]! * y[0]! - x[0]! * y[2]!, x[0]! * y[1]! - x[1]! * y[0]!]; const l = Math.hypot(...n) || 1, turned = n[0]! * out[0]! + n[1]! * out[1]! + n[2]! * out[2]! < 0;
+    n = n.map((v) => (turned ? -v : v) / l);
+    const v = q.map((p, i) => S.corner(p[0]!, p[1]!, p[2]!, n[0]!, n[1]!, n[2]!, color, where[i]!));
+    for (let k = 1; k + 1 < v.length; k++) if (turned) S.tri(v[0]!, v[k + 1]!, v[k]!); else S.tri(v[0]!, v[k]!, v[k + 1]!);
+  };
+  for (let k = 0; k < many; k++) {
+    const r = (q: number) => chance(...id, k, q), seed = Math.floor(r(3) * 997), wall = linear(WALLS[Math.floor(r(1) * WALLS.length)]!, 0.92), roof = linear(ROOFS[Math.floor(r(2) * ROOFS.length)]!), kind = r(5);
+    const s0 = -hl + k * deep, s1 = s0 + deep, top = Math.max(b.base + 8, b.top + [-4.2, -3, -1.4, 0, 0, 1.5][Math.floor(r(6) * 6)]!), pitch = kind < 0.6 ? hw * (0.55 + 0.25 * r(7)) : kind < 0.85 ? 3.1 : 0, eaves = top - pitch, foot = b.base - 3, flat = [0, 0, -1];
+    const rim = kind < 0.6 ? 0 : kind < 0.85 ? hw - 1.7 : hw; // half the width of what is level at the top
+    for (const t of [1, -1]) {
+      const out = [-u[1] * t, 0, -u[0] * t], h = eaves - b.base;
+      face([at(s0, t * hw, foot), at(s1, t * hw, foot), at(s1, t * hw, eaves), at(s0, t * hw, eaves)], out, wall, [[0, -3, seed], [HOUSE, -3, seed], [HOUSE, h, seed], [0, h, seed]]);
+      if (pitch) { const up = Math.hypot(hw - rim, pitch); face([at(s0, t * hw, eaves), at(s1, t * hw, eaves), at(s1, t * rim, top), at(s0, t * rim, top)], [out[0]!, 1, out[2]!], roof, [[0, 0, -2 - seed], [HOUSE, 0, -2 - seed], [HOUSE, up, -2 - seed], [0, up, -2 - seed]]); }
+      // The two ends: windows only where the row ends, a bare wall where a lower neighbour leaves it to be seen.
+      const s = t > 0 ? s1 : s0, open = k === (t > 0 ? many - 1 : 0), side = [u[0] * t, 0, -u[1] * t];
+      face([at(s, -hw, foot), at(s, hw, foot), at(s, hw, eaves), at(s, -hw, eaves)], side, wall, open ? [[0, -3, seed], [2 * hw, -3, seed], [2 * hw, h, seed], [0, h, seed]] : [flat, flat, flat, flat]);
+      if (pitch) { const g = rim ? [at(s, -hw, eaves), at(s, hw, eaves), at(s, rim, top), at(s, -rim, top)] : [at(s, -hw, eaves), at(s, hw, eaves), at(s, 0, top)]; face(g, side, wall, g.map(() => flat)); }
+    }
+    if (rim) face([at(s0, -rim, top), at(s1, -rim, top), at(s1, rim, top), at(s0, rim, top)], [0, 1, 0], roof, [flat, flat, flat, flat]);
+    const q = at(s0 + 0.7, (r(8) - 0.5) * hw * 0.7, top + 0.3), tall = 1 + 0.6 * r(9);
+    S.box(q[0]!, q[1]!, q[2]!, 0.42, tall, 0.6 + 0.6 * r(10), u[0], -u[1], [linear(r(11) < 0.5 ? '#8a6152' : '#a59f93'), flat]);
+  }
+}
+
 export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { mesh: THREE.Mesh | null; triangles: number; dispose: () => void } {
   const S = new Solid({ tone: 3, at: 3 });
   for (const { block: b, shaped } of chooseFar(spec.far, room)) {
     const id = [Math.round(b.ring[0]![0]), Math.round(b.ring[0]![1])] as const, wall = linear(WALLS[Math.floor(chance(...id, 1) * WALLS.length)]!, 0.92), roof = linear(ROOFS[Math.floor(chance(...id, 2) * ROOFS.length)]!), r = b.ring, seed = Math.floor(chance(...id, 3) * 997), h = b.top - b.base;
-    const box = longBox(r), kind = chance(...id, 5), hip = !drawsPlain() && kind < 0.6, pitch = shaped && h > 7 && box.hw > 4 ? (hip ? Math.min(5, box.hw * 0.62) : Math.min(3.4, box.hw * 0.4)) : 0, eaves = b.top - pitch;
+    const many = shaped ? rowOf(b) : 0, box = longBox(r), kind = chance(...id, 5), hip = !drawsPlain() && kind < 0.6, pitch = shaped && h > 7 && box.hw > 4 ? (hip ? Math.min(5, box.hw * 0.62) : Math.min(3.4, box.hw * 0.4)) : 0, eaves = b.top - pitch;
+    if (many) { buildRow(S, b, many, id); continue; }
     for (let i = 0; i < r.length; i++) {
       const p = r[i]!, q = r[(i + 1) % r.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (L < 0.3) continue;
@@ -75,11 +116,11 @@ export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { 
     key: rich ? 'far' : 'far-plain', rise: 'max(at.y, 6.0)', off: 1.5,
     vertexHead: 'attribute vec3 tone; attribute vec3 at; varying vec3 vTone; varying vec3 vAt;', vertex: 'vTone = tone; vAt = at;', fragmentHead: 'varying vec3 vTone; varying vec3 vAt; vec3 stGlow;',
     color: /* glsl */ `
-  { vec3 c = vTone; stGlow = vec3(0.0);
+  { vec3 c = vTone; stGlow = vec3(0.0); vec2 bay = vec2(3.1); float span = 0.23;
 ${rich ? ROW : ''}    if (vAt.z >= 0.0) {
-      vec2 q = vec2(vAt.x / 3.1, vAt.y / 3.1), f = fract(q), w = max(fwidth(q), vec2(1e-4)); vec2 id = floor(q) + vAt.z;
+      vec2 q = vAt.xy / bay, f = fract(q), w = max(fwidth(vAt.xy) / bay, vec2(1e-4)); vec2 id = floor(q) + vAt.z;
       vec2 far = smoothstep(vec2(0.35), vec2(1.0), w);
-      float win = mix(smoothstep(0.26 - w.x, 0.26 + w.x, f.x) * (1.0 - smoothstep(0.72 - w.x, 0.72 + w.x, f.x)), 0.46, far.x) * mix(smoothstep(0.26 - w.y, 0.26 + w.y, f.y) * (1.0 - smoothstep(0.8 - w.y, 0.8 + w.y, f.y)), 0.54, far.y);
+      float win = mix(smoothstep(0.49 - span - w.x, 0.49 - span + w.x, f.x) * (1.0 - smoothstep(0.49 + span - w.x, 0.49 + span + w.x, f.x)), 2.0 * span, far.x) * mix(smoothstep(0.26 - w.y, 0.26 + w.y, f.y) * (1.0 - smoothstep(0.8 - w.y, 0.8 + w.y, f.y)), 0.54, far.y);
       float n = stHash(id), pick = mix(step(0.7, n), 0.3, max(far.x, far.y));
       ${rich ? FRONT : 'c *= 0.94 + 0.12 * stHash(floor(q / 6.0) + vAt.z);'}
       c = mix(c, vec3(0.075, 0.085, 0.1) + 0.25 * stHaze, win * 0.86);

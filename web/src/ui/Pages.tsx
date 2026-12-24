@@ -15,6 +15,7 @@ import { activeScene, goesDark, intendedHome, roomList, roomScenes, roomScenesTe
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
+import { useMediaQuery } from './media';
 import { markMore, useWave } from './motion';
 import { useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
@@ -49,7 +50,11 @@ export function RoomsPage() {
         {status === 'unlinked' ? <ConnectHue what="your rooms" /> : !home ? <div className="empty">Loading your lights…</div>
           : !rooms.length && !home.lights.length ? <NoLamps /> : (
           <div className="room-grid">
-            {rooms.map((r) => <RoomPanel key={r.id} room={r} />)}
+            {rooms.map((r, i) => {
+              // Two cards side by side: the one with fewer lines of lamps gets its scenes too, so nothing is left empty at its foot.
+              const lines = (n: number) => Math.ceil(n / 2), next = rooms[i ^ 1];
+              return <RoomPanel key={r.id} room={r} fill={!!next && lines(r.lightIds.length) < lines(next.lightIds.length)} />;
+            })}
             {unassigned.length > 0 && (
               <RoomPanel room={{ id: '__none', name: 'Not in a room', archetype: 'other', lightIds: unassigned.map((l) => l.id) }} />
             )}
@@ -79,7 +84,7 @@ function NoLamps({ room }: { room?: boolean }) {
   );
 }
 
-function RoomPanel({ room }: { room: Room }) {
+function RoomPanel({ room, fill }: { room: Room; fill?: boolean }) {
   const store = useAppStore();
   const sum = useRoomSum(room.lightIds);
   const glow = useGlow();
@@ -114,8 +119,24 @@ function RoomPanel({ room }: { room: Room }) {
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
+        {fill && real && <RoomScenes room={room} />}
       </div>
     </section>
+  );
+}
+
+/** Three scenes for this room alone, one press each; only on a computer, in a card shorter than the one beside it. */
+function RoomScenes({ room }: { room: Room }) {
+  const store = useAppStore();
+  const home = useApp((s) => s.home), pending = useApp((s) => s.pending);
+  if (!home || !room.lightIds.length) return null;
+  const all = store.scenes, active = activeScene(all, intendedHome(home, pending), room.id);
+  const some = ['reading', 'evening', 'dinner', 'work', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))).slice(0, 3);
+  return (
+    <div className="room-scenes" role="group" aria-label={`Scenes for ${room.name}`}>
+      <span className="room-scenes-word">Scenes</span>
+      {some.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>{s.name}</button>)}
+    </div>
   );
 }
 
@@ -143,6 +164,7 @@ export function ScenesPage() {
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const tall = useMediaQuery('(max-width: 479px)');
   const scenes = store.scenes;
   const builtIn = scenes.filter((s) => s.builtIn);
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
@@ -199,8 +221,29 @@ export function ScenesPage() {
     );
   };
 
+  const makeOwn = (
+    <div className="page-head-actions">
+      <button className="btn primary" disabled={!home || full}
+        onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
+      <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span className="wide-words">Save how the lights are now</span><span className="narrow-words">Save lights as they are</span></button>
+    </div>
+  );
+  const nameForm = naming !== null && (
+    <form className="plate scene-save"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const name = naming.trim();
+        if (!name) return;
+        if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
+      }}>
+      <input className="input" autoFocus placeholder={`Name this scene for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
+      <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={18} aria-hidden="true" /> Save</button>
+      <button className="btn ghost" type="button" onClick={() => setNaming(null)}>Cancel</button>
+    </form>
+  );
+
   return (
-    <div className="page">
+    <div className="page scenes-page">
       <div className="page-inner">
         <header className="page-head">
           <div>
@@ -208,11 +251,7 @@ export function ScenesPage() {
             <p className="page-sub">One tap changes all the lights in {scope ? scopeName : 'your home'}.</p>
             <p className="page-sub mode-now" role="status">{!hasLights ? '' : activeName ? `Showing now: ${activeName}` : (byRoom && roomScenesText(byRoom, scenes)) || 'These lights are your own mix'}</p>
           </div>
-          <div className="page-head-actions">
-            <button className="btn primary" disabled={!home || full}
-              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
-            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span className="wide-words">Save how the lights are now</span><span className="narrow-words">Save lights as they are</span></button>
-          </div>
+          {!tall && makeOwn}
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">
@@ -224,19 +263,7 @@ export function ScenesPage() {
           </div>
         </div>
 
-        {naming !== null && (
-          <form className="plate scene-save"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const name = naming.trim();
-              if (!name) return;
-              if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
-            }}>
-            <input className="input" autoFocus placeholder={`Name this scene for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
-            <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={18} aria-hidden="true" /> Save</button>
-            <button className="btn ghost" type="button" onClick={() => setNaming(null)}>Cancel</button>
-          </form>
-        )}
+        {!tall && nameForm}
 
         {status === 'unlinked' ? <ConnectHue what="and use scenes" />
           : !home ? <div className="empty">Loading your lights…</div>
@@ -277,6 +304,9 @@ export function ScenesPage() {
             </div>
           </div>
         </section>
+
+        {/* On a phone the pictures come first: the keys to make one of your own stand under them. */}
+        {tall && <div className="scenes-own">{makeOwn}{nameForm}</div>}
 
         {mode === 'hue' && !!home && (
           <section className="section">

@@ -124,9 +124,11 @@ const CLAY = /* glsl */ `{ vec2 t = r * vec2(8.0 / 1.9, 8.0 / 2.8), f = fract(t)
 const WEATHER = /* glsl */ `{
     vec2 q = vec2(u + seed * 173.0, v); float field = stNoise(q * vec2(0.085, 0.13)) * 0.65 + stNoise(q * vec2(0.31, 0.24) + 27.0) * 0.35, old = 0.55 + 0.45 * age0;
     float rubbed = stNoise(q * vec2(1.7, 2.1) + 15.0) * 0.5 + stNoise(q * vec2(5.3, 6.1)) * 0.3 + stNoise(q * 17.0) * 0.4 * (1.0 - smoothstep(0.03, 0.09, wide)) + 0.2 * smoothstep(0.03, 0.09, wide);
-    float drip = smoothstep(0.46, 0.8, stNoise(vec2(q.x * 2.3 + 9.0, v * 0.09)) * 0.6 + stNoise(vec2(q.x * 7.7, v * 0.21 + 3.0)) * 0.4);
+    // A leaking joint of the gutter here and there: one run under it, as wide and as long as it happens to be, and clean wall between.
+    float lane = floor(q.x / 2.7), lot = stH2(vec2(lane, 3.0)), mid_ = (0.25 + 0.5 * stH2(vec2(lane, 11.0))) * 2.7, half_ = 0.09 + 0.3 * stH2(vec2(lane, 17.0)), long_ = 0.8 + 6.0 * pow(stH2(vec2(lane, 23.0)), 2.0), fall = (eaves - v) / long_;
+    float drip = step(lot, 0.3) * (0.35 + 0.65 * stH2(vec2(lane, 29.0))) * (1.0 - smoothstep(0.1, 1.0, fall)) * smoothstep(half_, 0.0, abs(q.x - lane * 2.7 - mid_) * (1.0 + 0.8 * fall)) * (0.55 + 0.75 * stNoise(vec2(q.x * 19.0, v * 0.5)));
     float l = dot(wall, vec3(0.2126, 0.7152, 0.0722)); wall = mix(wall, l * vec3(1.13, 1.02, 0.83), 0.16 + 0.34 * smoothstep(0.3, 0.75, field));
-    wall *= (0.86 + 0.26 * field) * (1.0 + (0.17 + 0.17 * smoothstep(0.02, 0.07, wide)) * (rubbed - 0.6)) * mix(vec3(1.0), vec3(0.7, 0.68, 0.65), drip * old * (0.45 + 0.55 * smoothstep(eaves - 6.0, eaves - 0.5, v)));
+    wall *= (0.86 + 0.26 * field) * (1.0 + (0.17 + 0.17 * smoothstep(0.02, 0.07, wide)) * (rubbed - 0.6)) * mix(vec3(1.0), vec3(0.7, 0.68, 0.65), min(1.0, drip * (0.6 + 0.6 * old)));
     wall *= mix(vec3(1.0), vec3(0.66, 0.63, 0.59), 0.75 * smoothstep(3.4, 0.3, v + 2.4 * (field - 0.4)));
     float mend = smoothstep(0.7, 0.72, stNoise(q * vec2(0.37, 0.52) + 31.0) + 0.05 * stNoise(q * 5.0)); wall *= mix(vec3(1.0), vec3(1.12, 1.1, 1.06), mend * step(0.35, age0));
   }`;
@@ -144,8 +146,7 @@ const WALL_COLOR = () => /* glsl */ `
   // No two houses were painted in the same year: each its own depth, warmer or cooler, and paler where the weather gets at it.
   float year = stH2(vec2(seed * 83.0, 5.0));
   vec3 wall = tint * skin * (0.89 + 0.2 * n1) * mix(vec3(0.95, 0.96, 0.98), vec3(1.1, 1.07, 1.02), year);
-  // Rain and dust: here and there a run from the gutter, each its own length; a darker foot.
-  wall *= 1.0 - 0.12 * smoothstep(0.5, 0.8, n2) * smoothstep(0.45, 0.7, stNoise(vec2(u * 0.17 + seed * 19.0, 3.0))) * smoothstep(eaves - 1.0 - 4.0 * stNoise(vec2(u * 1.3, seed * 7.0)), eaves, v);
+  // A darker foot.
   wall *= mix(0.78, 1.0, smoothstep(0.1, 1.5, v + 0.5 * n2));
   float base = 1.0 - smoothstep(0.75 - pw.y, 0.75 + pw.y, v);
   wall = mix(wall, vec3(0.19, 0.185, 0.175) * (0.8 + 0.4 * n2) * mix(1.0, skin.g, 0.5), base * step(0.5, floors));
@@ -213,7 +214,9 @@ const WALL_COLOR = () => /* glsl */ `
         vec2 by = -sign(sunT.xy) * 0.05; float cast_ = stSpan(x + by.x * -1.0, -hw - 0.15, hw + 0.15, pw.x) * stSpan(y - by.y, y0 - 0.02, y1 + 0.17, pw.y) * close * (1.0 - band); stSunK *= 1.0 - 0.7 * cast_; stSkyK *= 1.0 - 0.2 * cast_; wall = mix(wall, trim, band * 0.9);
         float sill = stSpan(x, -hw - 0.12, hw + 0.12, pw.x) * stSpan(y, y0 - 0.07, y0, pw.y) * close; wall = mix(wall, vec3(0.3, 0.31, 0.32), sill * 0.75);
         float drop = 0.2 * sunT.y / sz; stSunK *= 1.0 - 0.95 * close * stSpan(x, -hw - 0.12, hw + 0.12, pw.x + 0.02) * stSpan(y, y0 - 0.07 - drop, y0 - 0.07, pw.y + 0.01);
-        float run = stSpan(abs(x), hw - 0.16, hw + 0.06, 0.05) * smoothstep(y0 - 1.3, y0 - 0.1, y) * step(y, y0 - 0.07) + 0.5 * stSpan(x, -hw, hw, 0.05) * smoothstep(y0 - 0.8, y0 - 0.1, y) * step(y, y0 - 0.07) * stNoise(vec2(u * 9.0, seed * 40.0)); wall *= mix(vec3(1.0), vec3(0.56, 0.53, 0.49), min(1.0, run) * close * smoothstep(0.2, 0.8, s4));
+        // Rain off one end of a sill, at one window in four, never the same length or strength twice.
+        float end_ = stH2(cell + vec2(x > 0.0 ? 7.7 : 3.1, 29.0)), much = stH2(cell + vec2(x > 0.0 ? 5.3 : 1.9, 53.0)), down_ = (y0 - 0.07 - y) / (0.3 + 0.55 * much * much);
+        float run = step(end_, 0.22) * step(0.0, down_) * (1.0 - smoothstep(0.1, 1.0, down_)) * smoothstep(0.05 + 0.09 * end_ / 0.22, 0.0, abs(abs(x) - hw - 0.04)) * (0.6 + 0.6 * stNoise(vec2(u * 23.0, y * 0.7))); wall *= mix(vec3(1.0), vec3(0.6, 0.57, 0.53), min(1.0, run * (0.45 + 0.6 * much)) * close);
       }
       if (kind > 0.5 && kind < 1.5) { // the shop's name board
         float board = stSpan(x, -hw, hw, pw.x) * stSpan(y, y1 + 0.08, y1 + 0.52, pw.y); vec3 bc = mix(vec3(0.05, 0.07, 0.09), mix(vec3(0.3, 0.06, 0.05), vec3(0.06, 0.2, 0.15), step(0.5, s3)), step(0.45, stH2(vec2(seed * 91.0, 3.0))));
@@ -786,11 +789,21 @@ function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: numbe
   if (hw < 0.8 || plain) return;
   for (let k = 0; k < Math.min(12, 3 + Math.floor(hl / 1.6)) && free(); k++) {
     const p = spot((chance(id, k, 111) - 0.5) * 1.9 * hl, (chance(id, k, 112) - 0.5) * 1.8 * hw), what = chance(id, k, 113), put = (y: number, l: number, hy: number, w: number, t: number[]) => B.box(p[0], y0 + y, -p[1], l, hy, w, ux, -uy, [t]);
+    const kit = () => !drawsPlain() && free();
     if (!inRing(inner, p[0], p[1]) || h.holes.some((r) => inRing(inset(r, -1.2), p[0], p[1]))) continue;
     if (what < 0.3) { put(0.14, 0.62, 0.14, 0.95, zinc); put(0.31, 0.54, 0.035, 0.87, pane); }
     else if (what < 0.55) tube(B, [p[0], y0, -p[1]], [[0.17, 0], [0.1, 0.12], [0.1, 0.68], [0.13, 0.7], [0.2, 0.78], [0.2, 0.84], [0.01, 0.98]], zinc);
-    else if (what < 0.7) { put(0.35, 0.75, 0.4, 0.5, zinc); put(0.78, 0.55, 0.04, 0.38, dark); }
-    else if (what < 0.8 && hw > 2.4) { put(1.05, 1.5, 1.1, 1.15, [...linear(h.wall.color, 0.8), 0.9]); put(2.2, 1.62, 0.06, 1.27, dark); }
+    else if (what < 0.7) { put(0.35, 0.75, 0.4, 0.5, zinc); put(0.78, 0.55, 0.04, 0.38, dark); if (kit()) { for (const y of [0.2, 0.33, 0.46, 0.59]) put(y, 0.62, 0.035, 0.515, dark); put(0.4, 0.765, 0.24, 0.32, dark); } }
+    else if (what < 0.8 && hw > 2.4) { // The lift's house: ribs over the joints of its sheets, a door with a frame, a grille, metal round its foot and its roof.
+      const skin = [...linear(h.wall.color, 0.8), 0.9], rib = [...linear(h.wall.color, 0.62), 0.8]; put(1.05, 1.5, 1.1, 1.15, skin); put(2.2, 1.62, 0.06, 1.27, zinc);
+      if (kit()) {
+        const by = (s: number, t: number, y: number, l: number, hy: number, w: number, q: number[]) => B.box(p[0] + ux * s - uy * t, y0 + y, -(p[1] + uy * s + ux * t), l, hy, w, ux, -uy, [q]);
+        put(0.1, 1.53, 0.12, 1.18, zinc); put(2.3, 1.35, 0.05, 1, zinc); by(0.7, 0, 2.5, 0.16, 0.2, 0.16, zinc); by(0.7, 0, 2.72, 0.24, 0.03, 0.24, dark);
+        for (const s of [-1.47, -0.75, 0.75, 1.47]) by(s, 0, 1.12, 0.03, 1.02, 1.18, rib);
+        for (const t of [-1.12, 0, 1.12]) by(0, t, 1.12, 1.53, 1.02, 0.03, rib);
+        by(0, 0, 1.05, 0.5, 0.98, 1.19, zinc); by(0, 0, 1.03, 0.43, 0.92, 1.2, [...linear('#5b6266'), 0.7]); by(0, 0, 1.55, 1.54, 0.34, 0.5, zinc);
+        for (const y of [1.33, 1.44, 1.55, 1.66, 1.77]) by(0, 0, y, 1.55, 0.035, 0.44, dark);
+      } }
     else if (what < 0.9) { put(1.3, 0.025, 1.3, 0.025, dark); for (const y of [1.9, 2.2, 2.5]) put(y, 0.45, 0.015, 0.015, dark); }
     else put(0.12, 0.4, 0.12, 0.4, dark);
   }

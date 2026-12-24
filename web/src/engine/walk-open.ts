@@ -35,7 +35,7 @@ type Part = { mesh: THREE.Mesh; mat: Mats; fades?: Mats; /** gone as soon as it 
 type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are seen by. */ glows: THREE.Object3D[]; wall: boolean; now: number; /** What stays of a wall while it is open. */ beam?: THREE.Mesh };
 
 /** How much of an open wall stays under the ceiling, m. */
-const BEAM = 0.12;
+const BEAM = 0.07;
 /** How far that plaster goes on past each end of the open wall, m: out of the picture. */
 const WING = 5;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */

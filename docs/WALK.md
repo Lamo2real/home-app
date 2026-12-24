@@ -26,7 +26,7 @@ the floor you stand on.)
 
 ## On a phone
 
-Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name with a small map of the home at its end (the room you are in is blue; a press opens the large one), the time of day, **Leave**. The last
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name with a small map of the home at its end (the room you are in is blue, you are an arrow that points where you look, and two small arrows say that a press opens the large one), the time of day, **Leave**. The last
 two have their picture over their word, and the weather is only in the menu, so the room's name is never cut short. At the
 bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
 shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
@@ -130,12 +130,12 @@ open for it ("Walls open for the camera"), and only the last two points and the 
 - Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
-  the camera draws back through the open wall (2.85 m on a wide screen, 4 m on a phone) and its lens is a little narrower, so tiles and a
+  the camera draws back through the open wall (2.85 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
   mirror at the side keep their shape, and you, the bath and the mirror are in one picture. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower (`THIRD.doorway`). What would show past the ends of the room's side
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower; 2.4 m and 4° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 11° more, 13° on a phone (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
@@ -172,7 +172,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
   you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
-- **A beam stays** where the wall between two rooms was: its uppermost 0.12 m, across the ceiling (`BEAM` in
+- **A beam stays** where the wall between two rooms was: its uppermost 0.07 m, across the ceiling (`BEAM` in
   `web/src/engine/walk-open.ts`). Each room has its own light; without the beam their two ceilings would meet in a bare line.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
@@ -236,9 +236,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
+  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), his chest is turned a little and his head more to the left, where the room is beside him (`EASE` in `engine/person.ts`), so you see his cheek. No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
-  right as the file comes in (`NECK` in `web/src/engine/person.ts`).
+  right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds that are each put where cloth is pulled: round the elbows, down from the
   armpits, over the hem, no two sides alike. The folds are not painted: one picture for the whole sweater (the file's

@@ -60,9 +60,15 @@ test('phone: the scene shelf shows whole pictures only, its arrow beside them; t
   const r = (await row.boundingBox())!, a = (await more.boundingBox())!;
   expect(a.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
   expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(48);
+  // All off has a place of its own at the end: in sight whichever scenes are shown, and never wrapped or cut.
+  const off = page.getByRole('navigation', { name: 'Scenes' }).getByRole('button', { name: 'All off' }), wide = page.viewportSize()!.width;
+  const inSight = async () => { const o = (await off.boundingBox())!; expect(o.x).toBeGreaterThanOrEqual(a.x + a.width - 1); expect(o.x + o.width).toBeLessThanOrEqual(wide); expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(48); };
+  await inSight();
+  await expect(more).toHaveText('More');
   await more.click();
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
   await expect.poll(whole).toEqual({ n: 3, cut: 0 });
+  await inSight();
   const id = await page.evaluate(() => window.__lumenStore!.get().layout.fixtures.find((x) => x.hueLightId)!.hueLightId!);
   await page.evaluate((id) => window.__lumenStore!.select({ kind: 'light', id }), id);
   const sheet = page.getByRole('dialog', { name: /controls$/ });
@@ -72,6 +78,25 @@ test('phone: the scene shelf shows whole pictures only, its arrow beside them; t
   await expect(sheet.getByText(/\d{4} K/)).toHaveCount(0);
   await sheet.getByRole('button', { name: /Details/ }).click();
   await expect(sheet.getByText(/\d{4} K/)).toBeVisible();
+});
+
+test('computer: a lamp’s mark at rest is a small bulb off its shade; it grows to the key under the pointer, for the keyboard and in the chosen room', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a phone has the names of the rooms, and whole keys in a room');
+  await settled(page);
+  const lamp = page.locator('.hotspot[data-fixture="f-living-arc"]'), mark = lamp.locator('.opal');
+  const wide = () => mark.evaluate((e) => (e as HTMLElement).offsetWidth);
+  await expect.poll(wide).toBeLessThan(22);
+  const target = (await lamp.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(47.9);
+  await lamp.hover();
+  await expect.poll(wide).toBe(30);
+  await page.mouse.move(2, 2);
+  await expect.poll(wide).toBeLessThan(22);
+  await page.keyboard.press('Tab'); // the keyboard is in use: focus shows
+  await lamp.focus();
+  await expect.poll(wide).toBe(30);
+  await page.locator('.room-tag', { hasText: 'Living room' }).click();
+  await expect.poll(() => page.locator('.hotspot[data-near] .opal').evaluateAll((els) => els.map((e) => (e as HTMLElement).offsetWidth))).toEqual([30, 30, 30, 30]);
 });
 
 test('with every lamp off, the scene bar shows All off as the one that is on', async ({ page }) => {

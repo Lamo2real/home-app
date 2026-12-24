@@ -73,6 +73,8 @@ export class Solid {
 
 /** A window's number (0..255) when its left sash stands open: OPEN and over; AJAR is the open sash itself. */
 export const AJAR = 243, OPEN = 244;
+/** A strip of dirt the rain left (house/build.ts `tear`): how strong it is at a corner, 0..TEARS, goes into the corner's place along the wall as so many times TEAR metres. No wall is that long. */
+export const TEAR = 512, TEARS = 15;
 /** What fills one opening: its type's number, a number of its own, when its lamp comes on, whether it is one of the home's, and whether it stands before the home's rooms (as Solid's `before`). */
 export type PaneInfo = { type: number; seed: number; rank: number; home: boolean; before: boolean };
 

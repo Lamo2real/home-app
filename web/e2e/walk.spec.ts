@@ -185,6 +185,9 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
   expect(mini.x).toBeGreaterThanOrEqual(name.x + name.width);
   expect(mini.x + mini.width).toBeLessThanOrEqual(key.x + key.width);
   await expect(page.locator('.walk-mini [data-here]')).toHaveCount(1);
+  // You are an arrow on it, where you stand, and the sign for bigger says that it can be pressed.
+  await expect(page.locator('.walk-mini-you')).toHaveAttribute('transform', /^translate\(.+\) rotate\(/);
+  await expect(page.locator('.walk-mini-sign')).toBeVisible();
   await page.getByRole('button', { name: 'Open the map' }).click();
   await expect(page.locator('.walk-map-box')).toHaveAttribute('data-big', 'true');
   const large = await box('.walk-map-box');

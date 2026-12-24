@@ -17,19 +17,28 @@ import { furnitureParts, resolveFixture } from '../../lib/catalog';
 import { CELLS } from './plan-map';
 import type { RoomLamp, Rooms } from './rooms';
 
-export const MAX_THINGS = 18, MAX_SHINES = 10;
+export const MAX_THINGS = 26, MAX_SHINES = 10;
 /** A box in a space: x0 y0 z0, x1 y1 z1, its colour (linear), how much light it has of its own (a doorway), and the space it is in. */
-export type Thing = { lo: [number, number, number]; hi: [number, number, number]; colour: [number, number, number]; space: number; to?: number; pane?: true };
+export type Thing = { lo: [number, number, number]; hi: [number, number, number]; colour: [number, number, number]; space: number; to?: number; pane?: true; cloth?: true };
 
+/** The windows of so many walls show the real room in the still view (engine/mirrors.ts `panes`). */
+export const REAL = 2;
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 /** Only the glass reads these. */
 export const mirrored = {
-  /** The furniture: its low corner and its space, counted from 1 (0: none); its high corner; its colour, w: 1 when that is light already. */
+  /** The furniture: its low corner and its space, counted from 1 (0: none); its high corner, w: 1 for a window, 2 for a curtain; its colour, w: 1 when that is light already. */
   lgLow: vecs(MAX_THINGS), lgHigh: vecs(MAX_THINGS), lgInk: vecs(MAX_THINGS),
   /** The lamps: where, and the space; their light, and their shape in one number (`shapeOf`). */
   lgLamp: vecs(MAX_SHINES), lgLight: vecs(MAX_SHINES),
   /** You: x, z, how tall, 1 when you are there. */
   lgYou: vecs(1),
+};
+/** The room as it really stands in the panes of a wall, for the still view. */
+export const realRoom = {
+  /** The way the wall faces (x, z), how far off it is that way, 1 when there is a picture; the picture; where on it a spot of the world lies. */
+  lgReal: vecs(REAL),
+  lgReal0: { value: null as THREE.Texture | null }, lgReal1: { value: null as THREE.Texture | null },
+  lgRealAt0: { value: new THREE.Matrix4() }, lgRealAt1: { value: new THREE.Matrix4() },
 };
 
 const INK: Record<string, string> = {
@@ -50,6 +59,13 @@ const boxOf = (f: Furniture, p: ReturnType<typeof furnitureParts>[number]) => {
   return { lo: [cx - hx, y + p.y0, cz - hz], hi: [cx + hx, y + p.y1, cz + hz] } as Pick<Thing, 'lo' | 'hi'>;
 };
 
+const CLOTHED = new Set(['living_room', 'dining', 'bedroom', 'kids_bedroom', 'office']);
+/** Whether the room at this spot has curtains. */
+function hung(layout: HomeLayout, x: number, z: number): boolean {
+  const room = layout.rooms.find(({ polygon: p }) => p?.length > 2 && p.reduce((in_, a, i) => { const b = p[(i + 1) % p.length]!; return (a[1] > z) !== (b[1] > z) && x < a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !in_ : in_; }, false));
+  return !!room && CLOTHED.has(room.archetype);
+}
+
 /** What the glass can show of a plan: the furniture, the doorways and the windows of every space, the largest first. */
 export function glassThings(layout: HomeLayout, rooms: Rooms): Thing[] {
   const out: Thing[] = [];
@@ -68,6 +84,13 @@ export function glassThings(layout: HomeLayout, rooms: Rooms): Thing[] {
       const x = Math.abs(w.normal.x) > 0.5 ? 0.08 : w.w / 2, z = Math.abs(w.normal.x) > 0.5 ? w.w / 2 : 0.08;
       const at = w.at.clone().addScaledVector(w.normal, w.deep);
       out.push({ lo: [at.x - x, at.y - w.h / 2, at.z - z], hi: [at.x + x, at.y + w.h / 2, at.z + z], colour: [0.012, 0.013, 0.018], space, pane: true });
+      // Its curtains, one at each side of it (furniture/wall-plan.ts has the same measures).
+      if (w.at.y + w.h / 2 < 1.6 || !hung(layout, w.at.x + w.normal.x * 0.5, w.at.z + w.normal.z * 0.5)) continue;
+      const wide = Math.min(0.36, Math.max(0.2, w.w * 0.2)), top = w.at.y + w.h / 2 + 0.11, off = w.deep + 0.08;
+      for (const side of [-1, 1]) {
+        const mid = side * (w.w / 2 - 0.05 + wide / 2), cx = w.at.x + w.normal.x * off - w.normal.z * mid, cz = w.at.z + w.normal.z * off + w.normal.x * mid, across = Math.abs(w.normal.x) > 0.5;
+        out.push({ lo: [cx - (across ? 0.05 : wide / 2), 0.02, cz - (across ? wide / 2 : 0.05)], hi: [cx + (across ? 0.05 : wide / 2), top, cz + (across ? wide / 2 : 0.05)], colour: ink('#e9e3d7'), space, cloth: true });
+      }
     }
     for (const d of r.doors) {
       const [x0, z0, x1, z1] = r.box, wide = d.area / 4.1, side = Math.min(Math.abs(d.at[0] - x0), Math.abs(d.at[0] - x1)) < Math.min(Math.abs(d.at[1] - z0), Math.abs(d.at[1] - z1));
@@ -107,7 +130,7 @@ export function reflect(things: readonly Thing[], rooms: Rooms, lamps: Iterable<
     const t = seen[i];
     if (!t) { set('lgLow', i, 0, 0, 0, 0); continue; }
     set('lgLow', i, ...t.lo, t.space + 1);
-    set('lgHigh', i, ...t.hi, t.pane ? 1 : 0);
+    set('lgHigh', i, ...t.hi, t.pane ? 1 : t.cloth ? 2 : 0);
     // The room behind it has its own light, and some of this one's falls in.
     const light = t.to === undefined ? null : round[t.to];
     set('lgInk', i, ...(light ? t.colour.map((c, q) => (c * (light[q]! + 0.4 * round[t.space]![q]!)) / Math.PI) as [number, number, number] : t.colour), light ? 1 : 0);
@@ -127,62 +150,70 @@ export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 
 
 /** How bright a lamp's own cloth is in the glass, for its light. */
 const LAMP_SEEN = '4.8';
+/** At night: so much of what two panes mirror is seen beside the yard, and so much of the lamps in it: they hang in the room, they do not float before it. */
+const ROOM_SEEN = '0.5', LAMP_LEFT = '0.42';
 
 const MIRROR = /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
 uniform vec4 lgLow[${MAX_THINGS}]; uniform vec4 lgHigh[${MAX_THINGS}]; uniform vec4 lgInk[${MAX_THINGS}];
 uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1];
+uniform vec4 lgReal[${REAL}]; uniform sampler2D lgReal0; uniform sampler2D lgReal1; uniform mat4 lgRealAt0; uniform mat4 lgRealAt1;
 vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.64, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(${ROOM_SEEN}, 0.64, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
   int room = int(m.r); vec4 b = ltRoomBox[room]; float mine = float(room + 1);
   vec3 lo = vec3(b.x, 0.0, b.y), hi = vec3(b.z, 2.55, b.w), inv = 1.0 / (abs(R) + 1e-4) * sign(R + 1e-6), far = max((lo - P) * inv, (hi - P) * inv);
   float run = max(0.0, min(far.x, min(far.y, far.z)));
-  // The room behind you, out of focus: the eye looks through the pane at what is far, never at the room in it. So its walls run
-  // into its ceiling and its floor, and what stands in it is a soft dark shape: no line of it is laid over the houses across.
-  vec3 q = P + R * run;
-  vec3 own = mix(vec3(0.27, 0.15, 0.08), vec3(0.72, 0.68, 0.61), smoothstep(-0.1, 1.1, q.y + 0.25 * run * R.y));
-  // By day only what is light in the room comes through at all: its floor and its furniture leave the outside as it is, no veil.
-  own = mix(own, own * own * 0.9, ltHaze.w);
-  vec3 glow = vec3(0.0); float dim = 0.8 + 0.2 * smoothstep(1.2, 2.5, q.y);
+  // The room behind you, as a dark window shows it: its walls, its lighter ceiling and its floor, darker where they meet, and what
+  // stands in it, each a box where the look really meets it: the nearest hides the rest. Its edges are a little soft: the eye looks through the pane.
+  vec3 q = P + R * run, side = far.y <= min(far.x, far.z) ? vec3(0.0, -sign(R.y), 0.0) : far.x < far.z ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z));
+  vec3 e_ = min(q - lo, hi - q); float day = ltHaze.w, crease = e_.x + e_.y + e_.z - min(e_.x, min(e_.y, e_.z)) - max(e_.x, max(e_.y, e_.z)), near = run;
+  vec3 own = mix(mix(vec3(0.7, 0.65, 0.58), vec3(0.84, 0.82, 0.78), smoothstep(hi.y - 0.05, hi.y, q.y)), vec3(0.3, 0.17, 0.09), 1.0 - smoothstep(0.0, 0.07, q.y)) * (1.0 - 0.4 * exp(-max(crease, 0.0) / 0.22));
+  vec3 glow = vec3(0.0), at_ = q;
   for (int i = 0; i < ${MAX_THINGS}; i++) {
     if (lgLow[i].w != mine) continue;
-    // How near the look comes to the thing's middle, by its own size.
-    vec3 mid = 0.5 * (lgLow[i].xyz + lgHigh[i].xyz), half_ = 0.5 * (lgHigh[i].xyz - lgLow[i].xyz);
-    float t = clamp(dot(mid - P, R), 0.0, run);
-    vec3 g = abs(P + R * t - mid) - half_;
-    float in_ = 0.8 * smoothstep(0.32, -0.28, max(g.x, max(g.y, g.z))) * smoothstep(0.1, 0.6, t);
-    own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w + lgHigh[i].w * ltHaze.w * 3.2 * max(ltRoomAmb[room].rgb, vec3(0.0)), in_);
+    vec3 a = (lgLow[i].xyz - P) * inv, z = (lgHigh[i].xyz - P) * inv, in3 = min(a, z), out3 = max(a, z);
+    float t = max(in3.x, max(in3.y, in3.z)), deep = min(out3.x, min(out3.y, out3.z)) - t;
+    if (t < 0.15 || t > near + 0.05) continue;
+    float in_ = mix(1.0, 0.7, day) * smoothstep(0.0, mix(0.1, 0.9, day), deep); if (in_ <= 0.0) continue;
+    vec3 face3 = t == in3.y ? vec3(0.0, -sign(R.y), 0.0) : t == in3.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z)), h = P + R * t;
+    vec3 ink = lgInk[i].rgb;
+    // A curtain hangs in folds.
+    if (lgHigh[i].w > 1.5) ink *= 0.78 + 0.22 * sin((abs(face3.x) > 0.5 ? h.z : h.x) * 62.0);
+    own = mix(own, ink * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w + step(0.5, lgHigh[i].w) * step(lgHigh[i].w, 1.5) * day * 1.3 * max(ltRoomAmb[room].rgb, vec3(0.0)), in_);
+    if (in_ > 0.5) { near = t; side = face3; at_ = h; }
   }
+  // By day only what is light in the room comes through at all: its floor and its furniture leave the outside as it is, no veil.
+  own = mix(own, own * own * 0.9, day);
   // You, facing the glass: legs, body with its shoulders, arms, neck and head, round where they are round and lit from where the lamps are.
-  float rim = 0.0; vec3 at_ = q, face = vec3(0.0); float me = 0.0;
+  float rim = 0.0; vec3 face = vec3(0.0); float me = 0.0;
   if (lgYou[0].w > 0.5) {
     vec2 to = lgYou[0].xy - P.xz; float flat_ = max(dot(R.xz, R.xz), 1e-4), t = dot(to, R.xz) / flat_, y = P.y + R.y * t; vec2 o = R.xz * t - to;
     float x = abs(dot(o, vec2(-R.z, R.x)) / sqrt(flat_));
     float body = max(x - mix(0.16, 0.22, smoothstep(0.95, 1.36, y)) * sqrt(max(0.06, 1.0 - 38.0 * max(0.0, y - 1.38) * max(0.0, y - 1.38))), max(y - 1.55, 0.86 - y));
     float arm = length(vec2(x - 0.255 - 0.03 * (1.4 - y), y - clamp(y, 0.8, 1.36))) - 0.05, leg = max(length(vec2(x - 0.095, 0.0)) - 0.078, y - 0.95);
     float neck = max(x - 0.056, abs(y - 1.54) - 0.08), head = (length(vec2(x / 0.078, (y - 1.68) / 0.12)) - 1.0) * 0.085, d = min(min(body, arm), min(leg, min(neck, head)));
-    float away = 0.022 + 0.012 * t; me = smoothstep(away, -away, d) * step(0.25, t) * step(t, run + 0.2);
+    float away = 0.022 + 0.012 * t; me = smoothstep(away, -away, d) * step(0.25, t) * step(t, near + 0.1);
     float hair = max(smoothstep(1.715, 1.745, y), smoothstep(0.055, 0.075, x) * step(1.64, y));
     vec3 cloth = y > 1.5 ? mix(vec3(0.42, 0.29, 0.22) * (1.0 - 0.3 * smoothstep(0.03, 0.0, abs(y - 1.685)) * smoothstep(0.05, 0.02, abs(x - 0.03))), vec3(0.035, 0.022, 0.014), hair) : y > 0.93 ? vec3(0.27, 0.25, 0.23) * (0.7 + 0.3 * smoothstep(0.0, 0.05, abs(body - arm))) : vec3(0.035, 0.045, 0.075);
     rim = me * smoothstep(-0.035, 0.0, d);
-    own = mix(own, cloth * (1.0 - 0.45 * rim), me); face = vec3(P.x + R.x * t, y, P.z + R.z * t); at_ = mix(q, face, me);
+    own = mix(own, cloth * (1.0 - 0.45 * rim), me); face = vec3(P.x + R.x * t, y, P.z + R.z * t); at_ = mix(at_, face, me); side = mix(side, -N, me);
     // What is light behind you runs round your edge.
     glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
   // How wide a point of the picture is on the pane, and by how much more it is further on.
   float px_ = max(fwidth(vLgAt.x), fwidth(vLgAt.y)), eye_ = max(length(toEye), 0.1);
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.62, 2.2, ltHaze.w), lamps = vec3(0.0);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * mix(0.8, 2.0, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
     if (lgLamp[i].w != mine) continue;
     vec3 v = lgLamp[i].xyz - at_, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;
     // Each lamp's own pool on the wall and the ceiling behind it: that is the hint of the room.
-    light += mix(0.6, 0.5, me) * c / (d2 + 0.45);
+    light += c * mix(1.1, 0.5, day) * (0.3 + 0.7 * max(0.0, dot(side, v) / sqrt(d2))) / (d2 + 0.45);
     // The lamp itself, as the pane shows it: its own shade, bright cloth between two darker hems, on its post or its cord. Each of the
     // two sheets of glass gives a picture of it, a hair beside the other. Where it stands follows from where you stand.
     float code = lgLight[i].w; if (code < 1.0) { lamps += c * 0.06 * exp(-2.2 * length(P + R * clamp(dot(v, R), 0.0, run) - lgLamp[i].xyz)) * RECIPROCAL_PI; continue; }
@@ -220,8 +251,16 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec2 go_ = vec2(dot(R, vLgAlong), R.y) / max(abs(dot(R, N)), 0.12), s_ = p_ + 0.034 * go_, w_ = abs(vLgAt + 0.17 * go_) - half_;
   float sash = 1.0 - smoothstep(-px_, 0.004 + px_, min(min(s_.x - lo_.x, hi_.x - s_.x), min(s_.y - lo_.y, hi_.y - s_.y))), wall = smoothstep(-0.012, 0.012, max(w_.x, w_.y));
   own = mix(own, vec3(0.62, 0.6, 0.56) * mix(1.0, 1.7, ltHaze.w), wall); own = mix(own, vec3(0.74, 0.73, 0.7) * mix(1.0, 1.5, ltHaze.w), sash);
-  glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash);
+  glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash) * mix(${LAMP_LEFT}, 1.0, ltHaze.w);
   vec3 seen = light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
+  // Standing still, the room itself: drawn from behind the pane, with all that hangs and stands in it.
+  for (int i = 0; i < ${REAL}; i++) {
+    if (lgReal[i].w < 0.5 || dot(N.xz, lgReal[i].xy) < 0.95 || abs(dot(P.xz, lgReal[i].xy) - lgReal[i].z) > 0.12) continue;
+    seen = (i == 0 ? texture2DProj(lgReal0, lgRealAt0 * vec4(P, 1.0)) : texture2DProj(lgReal1, lgRealAt1 * vec4(P, 1.0))).rgb;
+  }
+  // At night the yard is what you look at: a wall or a shelf of the room is a hint over it, and only what shines (a lamp, the light round the TV) is seen as clearly as glass gives it.
+  float shine = dot(seen, vec3(0.2126, 0.7152, 0.0722)) / max(dot(light, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI, 1e-4);
+  share *= mix(mix(0.42, 1.0, smoothstep(0.9, 2.6, shine)), 1.0, ltHaze.w);
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);
@@ -238,7 +277,7 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
   m.blendSrc = THREE.OneFactor;
   m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, mirrored);
+    Object.assign(shader.uniforms, mirrored, realRoom);
     // A box's or a sheet's corners lie half its size from its middle: that is how each point knows how far the pane goes on.
     shader.vertexShader = shader.vertexShader.replace('void main() {', `varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
       void main() { vec2 lgBy = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); vLgAt = position.xy * lgBy; vLgHalf = abs(vLgAt); vLgAlong = modelMatrix[0].xyz / lgBy.x;`);

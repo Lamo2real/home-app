@@ -2,8 +2,9 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { drawsPlain } from '../engine/light/no-card';
@@ -14,8 +15,8 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots, type Box } from '../lib/hotspots';
-import { hiddenBy, metrePx, homeOutline, seeRooms, standNames, type Lamp, type Stand } from '../lib/room-sight';
-import { furnitureLabel, furnitureSize } from '../lib/catalog';
+import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
+import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
@@ -27,7 +28,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { LAMP_CLEAR, placeNames, tagLamps } from './look/places';
+import { besideLamps, LAMP_CLEAR, placeNames, QUIET_CLEAR, tagLamps } from './look/places';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
@@ -97,6 +98,16 @@ function labelSize(el: HTMLElement): [number, number] {
 const MARK_PX = 16;
 /** How far over its lamp a mark stands, px: its key is 30 across, so the lamp itself shows under it. And how far marks keep from each other. */
 const MARK_OVER = 24, MARK_GAP = 33;
+/** On a computer the marks at rest are small: they keep this far from each other. */
+const QUIET_GAP = 26;
+/** Half the width of a lamp's shade as it is drawn, px, and whether it is a long low light, whose mark goes over it. */
+function shadePx(f: Fixture | undefined, at: readonly [number, number, number] | null | undefined, s: Sight | null): { half: number; long: boolean } {
+  if (!f || !at || !s) return { half: 10, long: false };
+  if (f.kind === 'strip' || f.kind === 'track') return { half: 5, long: true };
+  const k = Math.hypot(...s.dx) || 1, m = resolveFixture(f).shade?.diameter ?? (f.kind === 'ceiling' ? 0.36 : 0.16);
+  const a = spotOf(s, at), b = spotOf(s, [at[0] + (s.dx[0] / k) * (m / 2), at[1] + (s.dx[1] / k) * (m / 2), at[2] + (s.dx[2] / k) * (m / 2)]);
+  return { half: Math.min(22, Math.max(5, Math.hypot(b[0] - a[0], b[1] - a[1]))), long: false };
+}
 /** On a small screen the lamps of a room are one, its name, until a metre of the home is this many px (and back again under the second). */
 const NEAR_PX = 48, FAR_PX = 44;
 function setLead(el: HTMLElement, to: { x: number; y: number } | null) {
@@ -414,6 +425,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const grouped = useRef(false);
   /** Where each lamp's mark is drawn, px. */
   const drawn = useRef(new Map<string, { x: number; y: number }>());
+  /** Which side of its lamp each small mark stood on last: kept while it is free, so none jumps as the home turns. */
+  const sides = useRef(new Map<string, number>());
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
   const steps = useRef(new Map<string, { dx: number; dy: number }>());
   /** The anchors every name stands settled for. */
@@ -447,21 +460,27 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const small = W < 768 || H < 500, metre = small && sight ? metrePx(plan, sight) : Infinity;
     grouped.current = !arranging && !store.get().focusRoom && metre < (grouped.current ? NEAR_PX : FAR_PX);
     host.parentElement!.toggleAttribute('data-grouped', grouped.current);
+    // On a computer the marks at rest are small and stand beside their lamps (docs/LOOK.md "Lamps").
+    const quiet = !small && !arranging;
+    host.parentElement!.toggleAttribute('data-quiet', quiet);
     // With a lamp's panel open, the lamps of its room are there to go on to.
     const sel = store.get().selection, picked = sel?.kind === 'light' ? plan.fixtures.find((f) => f.hueLightId === sel.id) : undefined;
     const alone = (id: string) => !grouped.current || (!!picked && (picked.id === id || (!!picked.roomId && plan.fixtures.find((f) => f.id === id)?.roomId === picked.roomId)));
     const lifted = new Set<string>(), mine = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id));
-    // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place (docs/LOOK.md "Lamps").
+    // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place, on a computer just under it, so what shows over the wall stays in sight (docs/LOOK.md "Lamps").
     if (sight && !arranging) {
       const at = mine.map((id) => seen[id]!.at ?? null), up = hiddenBy(plan, sight, W, H, at.map((p) => p ?? sight.eye));
       mine.forEach((id, i) => { if (at[i] && id !== picked?.id && (up[i] || houseRef.current?.ui?.cutAway(id))) lifted.add(id); });
     }
-    // The others have it just over them, so the fitting shows. Two lamps close together: their marks stand side by side.
-    const over = (id: string) => (arranging || id === picked?.id || lifted.has(id) ? 0 : MARK_OVER);
-    const wanted = mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y - over(id) })), only = new Set(picked ? [picked.id] : []);
-    const marksAt = arranging ? null : spreadSpots(wanted, MARK_GAP, undefined, undefined, only);
+    // The others have it just over them, so the fitting shows; on a computer beside the shade. Two lamps close together: their marks stand side by side.
+    const bare = (id: string) => arranging || id === picked?.id || (!quiet && lifted.has(id));
+    const shades = new Map(mine.map((id) => [id, quiet ? shadePx(plan.fixtures.find((f) => f.id === id), seen[id]!.at, sight) : { half: 8, long: false }]));
+    const by = quiet ? besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)!, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })), sides.current) : null;
+    const wanted = mine.map((id) => ({ id, x: seen[id]!.x + (by?.get(id)?.dx ?? 0), y: seen[id]!.y + (by?.get(id)?.dy ?? (bare(id) ? 0 : -MARK_OVER)) })), only = new Set(picked ? [picked.id] : []);
+    const marksAt = arranging ? null : spreadSpots(wanted, quiet && !store.get().focusRoom ? QUIET_GAP : MARK_GAP, undefined, undefined, only);
     const markOf = (id: string) => marksAt?.get(id) ?? seen[id]!;
-    const spots = mine.map((id) => ({ id, x: markOf(id).x, y: markOf(id).y }));
+    // The button lies over the lamp and its small mark both: either can be pressed.
+    const spots = mine.map((id) => { const m = markOf(id), a = seen[id]!; return quiet && !bare(id) ? { id, x: (m.x + a.x) / 2, y: (m.y + a.y) / 2 } : { id, x: m.x, y: m.y }; });
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps, undefined, only);
     const lamps: Lamp[] = [];
     for (const id of ids) {
@@ -475,7 +494,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const own = alone(id), shows = own && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
-      if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
+      if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: el.dataset.on === 'true' ? 15 : 8 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
+      else if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
       // From far away: no button, but a name keeps off a lamp that shines where it can.
       else if (a.visible && !own && el.dataset.on === 'true') lamps.push({ x: a.x, y: a.y, r: 12, soft: true });
       // On quarters of a pixel, which the browser keeps exactly.
@@ -486,6 +506,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Only the button makes room for its neighbours: what is drawn stays on the lamp itself.
       el.style.setProperty('--ox', !arranging && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
       el.style.setProperty('--oy', !arranging && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
+      // Which way it grows: away from its lamp, which stays in sight.
+      const go = by?.get(id);
+      el.style.setProperty('--gx', String(go ? Math.sign(go.dx) : 0));
+      el.style.setProperty('--gy', String(go ? Math.sign(go.dy) : 0));
       if (shows) drawn.current.set(id, m); else drawn.current.delete(id);
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
@@ -604,9 +628,25 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
+  // How many whole pictures the shelf has room for; it is measured again when a panel opens beside it.
+  const [cards, setCards] = useState(0), wrapWatch = useRef<ResizeObserver | null>(null), sceneCount = scenes.length;
+  const wrapEl = useRef<HTMLDivElement | null>(null);
+  const measureShelf = () => { if (wrapEl.current) setCards(shelfCards(wrapEl.current.clientWidth, sceneCount, window.innerHeight)); };
+  const measureRef = useRef(measureShelf);
+  measureRef.current = measureShelf;
+  useLayoutEffect(() => measureRef.current(), [sceneCount]);
+  const wrapRef = useRef((el: HTMLDivElement | null) => {
+    wrapWatch.current?.disconnect();
+    wrapEl.current = el;
+    if (!el) return;
+    measureRef.current();
+    if (typeof ResizeObserver === 'undefined') return;
+    wrapWatch.current = new ResizeObserver(() => measureRef.current());
+    wrapWatch.current.observe(el);
+  }).current;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
-  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}`);
+  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}|${cards}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
   useEffect(() => {
     const row = sceneRef.current;
@@ -618,7 +658,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const ro = new ResizeObserver(() => markMore(row));
     ro.observe(row);
     return () => ro.disconnect();
-  }, [barShown, active, visible, isWalking, scenes, shelf]);
+  }, [barShown, active, visible, isWalking, scenes, shelf, cards]);
   // The first time on Home: what to tap (docs/LOOK.md "Lamps"). Gone for good once a lamp was opened, or put away.
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
@@ -743,6 +783,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               data-on={on}
               data-state={v?.state ?? 'ok'}
               data-dim={dim}
+              data-near={(!!focusRoom && f.roomId === focusRoom) || undefined}
               data-edit={editMode}
               aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
               aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)} %` : 'off'}` : 'Unlinked lamp'}
@@ -796,7 +837,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               {canTour && tourChip}
               {switches ? <div className="view-switch" role="group" aria-label="What you see">{viewKeys('view-key')}</div> : (
                 <button className="chip glass labelled primary go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
-                  <DoorOpen size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Go inside</span>
+                  <HouseIcon size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Inside</span>
                 </button>
               )}
             </div>
@@ -854,7 +895,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. */}
       {!touring && !intro && !selectedLight && !(walking && wallPick) && (
-        <div className="scenebar-wrap">
+        <div className="scenebar-wrap" ref={wrapRef}>
           {editMode ? (
             !piece && (
               <p className="scope-note glass wrap arrange-note">
@@ -918,10 +959,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             <>
             {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
-            <nav className="scenebar plate near" aria-label="Scenes">
-              <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
-              <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
-              {scenes.map((s) => (
+            <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
+              {(() => { const chip = (s: (typeof scenes)[number]) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
@@ -930,9 +969,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
                 </button>
-              ))}
+              ); return <>
+              <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
+              <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
+              {scenes.filter((s) => !cards || s.id !== 'off').map(chip)}
               </div>
               <SceneMore row={sceneRef} />
+              {/* All off is the one needed most: where not all scenes fit, it has a place of its own and is always in sight. */}
+              {!!cards && scenes.filter((s) => s.id === 'off').map(chip)}
+              </>; })()}
             </nav>
             </>}
             {folds && (
@@ -953,6 +998,19 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   );
 }
 
+/** How wide a scene's picture is at least where not all of them fit, px: on a phone, and on a bigger screen. */
+const CARD = [76, 104] as const;
+/**
+ * How many whole pictures the shelf shows at a time, beside the key to more and All off: 0 when every scene fits, or on a
+ * screen too low for pictures (home.css "A phone held sideways").
+ */
+export function shelfCards(wide: number, scenes: number, high: number): number {
+  if (high <= 500 || !wide) return 0;
+  const phone = window.innerWidth < 768, room = wide - 2 * (phone ? 12 : 16);
+  if (!phone && scenes * 122 + (scenes - 1) * 6 + 16 <= room) return 0;
+  return Math.max(2, Math.min(scenes - 1, Math.floor((room - 12 - 52 - (phone ? 62 : 88) + 4) / (CARD[phone ? 0 : 1] + 4))));
+}
+
 /** On a phone, beside the scenes: on to the ones that do not fit, and from the last ones back to the first. */
 function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {
   const [end, setEnd] = useState(false);
@@ -968,7 +1026,7 @@ function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {
   return (
     <button type="button" className="scene-more" aria-label={end ? 'Back to the first scenes' : 'More scenes'} title={end ? 'Back to the first scenes' : 'More scenes'}
       onClick={() => { const el = row.current; el?.scrollTo({ left: end ? 0 : el.scrollLeft + el.clientWidth + 4, behavior: matchesNow('(prefers-reduced-motion: reduce)') ? 'instant' : 'smooth' }); }}>
-      <Arrow size={26} strokeWidth={2.2} aria-hidden="true" />
+      <Arrow size={24} strokeWidth={2.2} aria-hidden="true" /><span>{end ? 'Back' : 'More'}</span>
     </button>
   );
 }

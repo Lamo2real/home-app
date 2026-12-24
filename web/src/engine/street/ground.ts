@@ -31,19 +31,35 @@ const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
   return g;
 };
 
-/** What a road is made of and what years do to it: chips of stone in the tar, wheel lanes worn pale in long uneven streaks, broad old and newer stretches, grey-brown dirt that the rain leaves by the kerb. */
+/**
+ * What a road is made of and what years do to it: chips of stone in the tar, long thin cracks that were filled with tar, small holes cut square and
+ * closed again, a joint where the parking lane was laid on its own, grey-brown dirt that the rain leaves by the kerb. All of it fine or with a
+ * sharp edge: broad soft clouds look like soot, and like the shadow of a house.
+ */
 const WORN = /* glsl */ `{
-      float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5, clump = stNoise(stG * 4.3 + 17.0) - 0.5;
-      stC *= 1.0 + 0.34 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.24 * grit * (1.0 - smoothstep(0.04, 0.12, stPxm)) + 0.1 * clump * (1.0 - smoothstep(0.1, 0.3, stPxm));
-      float broad = stNoise(stG * 0.11 + 33.0) * 0.6 + stNoise(stG * 0.43 + 5.0) * 0.4; stC *= 0.9 + 0.2 * broad;
-      stC *= mix(vec3(1.0), vec3(1.2, 1.19, 1.17), wheel * (0.5 + 0.7 * smoothstep(0.3, 0.75, stN1))); stC *= 1.0 - 0.14 * oil * smoothstep(0.35, 0.7, stNoise(stG * 0.7 + 21.0));
-      // Along the way the wheels drew it out: which way that is, the map of distances to the kerb knows.
-      vec2 e = vec2(0.8 * stFine.z, 0.0), across = vec2(texture2D(stRoad, stF + e).r - texture2D(stRoad, stF - e).r, texture2D(stRoad, stF + e.yx).r - texture2D(stRoad, stF - e.yx).r); float sure = smoothstep(0.7, 1.3, length(across));
-      vec2 way = normalize(across + 1e-4); way = vec2(-way.y, way.x); way *= way.x + way.y < 0.0 ? -1.0 : 1.0; vec2 run = vec2(dot(stG, way), along);
-      float drawn = stNoise(run * vec2(0.16, 3.1) + 7.0) * 0.55 + stNoise(run * vec2(0.42, 8.3) + 19.0) * 0.45; stC *= 1.0 + 0.24 * sure * (drawn - 0.5) * (1.0 - smoothstep(0.1, 0.3, stPxm));
-      float dirt = (1.0 - smoothstep(0.25, 1.5, along + 0.9 * (stN3 - 0.5) + 0.7 * (stN1 - 0.5))); stC = mix(stC, stC * vec3(0.72, 0.7, 0.67), (0.75 - 0.45 * stNight) * dirt);
+      float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5;
+      stC *= 1.0 + 0.42 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.3 * grit * (1.0 - smoothstep(0.04, 0.12, stPxm));
+      // Each stretch between two joints came out of another lorry: hardly another grey, with an edge.
+      vec2 tileAt = stG * vec2(0.043, 0.031) + vec2(1.7, 5.3); stC *= 0.975 + 0.05 * stHash(floor(tileAt) + 61.0);
+      float dark = 0.0, far_ = 1.0 - 0.55 * smoothstep(0.02, 0.09, stPxm); // seen from the air they are hardly there
+      // Long cracks across the way and along it, filled with a thin line of tar: each wanders a little and ends somewhere.
+      for (int k = 0; k < 2; k++) {
+        vec2 p = (k == 0 ? stG : stG.yx) + float(k) * 41.0, size = vec2(7.3, 11.9), f = fract(p / size), id = floor(p / size) + float(k) * 19.0;
+        float bend_ = 1.5 * (stNoise(vec2(p.y * 0.33, id.x * 7.0 + 3.0)) - 0.5) + 0.34 * (stNoise(vec2(p.y * 1.9, id.x * 5.0)) - 0.5), off_ = abs((f.x - 0.3 - 0.4 * stHash(id + 2.0)) * size.x - bend_);
+        float ends_ = 0.1 + 0.36 * stHash(id + 7.0), last_ = 0.92 - 0.36 * stHash(id + 11.0);
+        dark = max(dark, far_ * (0.25 + 0.4 * stNoise(vec2(p.y * 1.1, id.x * 3.0 + 8.0))) * step(0.6, stHash(id + 23.0)) * stLine(off_, 0.022, stPxm) * smoothstep(ends_, ends_ + 0.08, f.y) * (1.0 - smoothstep(last_ - 0.08, last_, f.y)));
+      }
+      // Where the parking lane was laid on its own, a joint runs along the street.
+      dark = max(dark, 0.45 * smoothstep(0.42, 0.55, stN1) * stLine(abs(along - 2.12 - 0.05 * (stN3 - 0.5)), 0.014, stPxm));
+      stC *= 1.0 - 0.5 * dark;
+      // Small holes, cut square and closed again.
+      vec2 cutAt = stG * vec2(0.17, 0.21) + vec2(8.1, 2.7), cutF = fract(cutAt), cutId = floor(cutAt); float cut = step(0.76, stHash(cutId + 3.0));
+      vec2 lo = 0.08 + 0.4 * vec2(stHash(cutId + 9.0), stHash(cutId + 15.0)), hi = lo + 0.12 + 0.26 * vec2(stHash(cutId + 21.0), stHash(cutId + 27.0)), in2 = min(cutF - lo, hi - cutF) / vec2(0.17, 0.21); float inCut = min(in2.x, in2.y);
+      stC *= 1.0 + cut * smoothstep(-stPxm, stPxm, inCut) * (stHash(cutId + 33.0) < 0.65 ? -0.11 : 0.08); stC *= 1.0 - 0.15 * cut * stLine(abs(inCut), 0.02, stPxm);
+      float dirt = (1.0 - smoothstep(0.2, 0.95, along + 0.5 * (stN3 - 0.5) + 0.25 * grit)); stC = mix(stC, stC * vec3(0.76, 0.74, 0.71), (0.6 - 0.3 * stNight) * dirt);
       if (stA == 2) stC = mix(stC, vec3(dot(stC, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.98), 0.7); // the small stones by the kerb: grey granite
-      float drop = smoothstep(0.8, 0.86, stNoise(stG * 1.35 + 44.0)); stC *= 1.0 - 0.3 * drop * (1.0 - smoothstep(1.4, 2.6, along));
+      // A few drips of oil where cars stand, no larger than a hand.
+      float drop = smoothstep(0.86, 0.9, stNoise(stG * 4.6 + 44.0)); stC *= 1.0 - 0.3 * drop * (1.0 - smoothstep(1.4, 2.0, along)) * (1.0 - smoothstep(0.05, 0.14, stPxm));
     }`;
 
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
@@ -159,6 +175,8 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
 varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
+// A thin line: d metres from its middle, half_ its half width. Thinner than a pixel it only grows fainter.
+float stLine(float d, float half_, float px) { return (1.0 - smoothstep(half_, half_ + px, d)) * min(1.0, 2.6 * half_ / max(px, 1e-4)); }
 float stSpan2(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 stBump; float stSoak; float stShine; float stGrain; float stPool; vec2 stRipple;
 // What still water shows from a direction: its far bank, trees and houses over that, then the sky. Where the way would end
@@ -202,18 +220,18 @@ vec3 stMirrored(vec2 from, vec3 d) {
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(0.695, 0.69, 0.682) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a dark grey, neither blue nor brown
+    stC *= vec3(0.695, 0.69, 0.682) * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey, neither blue nor brown
     // Where cars stand the asphalt is older and darker, with drips of oil.
-    stC *= 1.0 - 0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3);
+    stC *= 1.0 - ${drawsPlain() ? '0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3)' : '0.07 * (1.0 - smoothstep(2.12 - stPxm, 2.12 + stPxm, along))'};
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
     vec2 stLay = stG * vec2(0.094, 0.137) + vec2(3.3, 7.1), stLayF = fract(stLay), stLayId = floor(stLay);
     float laid = step(0.72, stHash(stLayId + 5.0)), a0 = 0.12 + 0.3 * stHash(stLayId), b0 = 0.1 + 0.35 * stHash(stLayId + 31.0), a1 = a0 + 0.2 + 0.32 * stHash(stLayId + 13.0), b1 = b0 + 0.18 + 0.3 * stHash(stLayId + 17.0);
     vec2 stIn2 = min(stLayF - vec2(a0, b0), vec2(a1, b1) - stLayF) / vec2(0.094, 0.137); float inLay = min(stIn2.x, stIn2.y);
-    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.6 ? -0.2 : 0.13);
-    stC *= 1.0 - 0.4 * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
+    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.6 ? -0.16 : 0.12);
+    stC *= 1.0 - ${drawsPlain() ? '0.4' : '0.26'} * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
     // Where wheels run it is polished a little paler, and between them a little darker, evenly along the way.
     float wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
-    stC *= 1.0 + 0.07 * wheel - 0.05 * oil;
+    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '0.035 * wheel - 0.02 * oil'};
     ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
     float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));
@@ -288,8 +306,8 @@ vec3 stMirrored(vec2 from, vec3 d) {
   normal = normalize(normal * max(stBump.z, 0.2) + (vStE * stBump.x + vStO * stBump.y) * stGrain);`,
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
-    // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does.
-    light: 'if (vLevel < 0.5) stLamps *= 1.9;',
+    // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
+    light: 'if (vLevel < 0.5) stLamps *= vec3(2.6, 2.75, 3.0); stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {

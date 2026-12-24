@@ -13,6 +13,10 @@ export type Placed = { x: number; y: number; w: number; h: number; clear: boolea
 export const LAMP_CLEAR = 18;
 /** The same for a lamp that is off: a small dot. */
 export const OFF_CLEAR = 11;
+/** The same for the small mark a lamp has at rest on a computer. */
+export const QUIET_CLEAR = 13;
+/** From the edge of a shade to the middle of its small mark, px. */
+const BESIDE = 14;
 const STEP = 6, FAR = 120, TURNS = 16;
 
 /** `last`: each name's step aside last time: kept while it still is a free place, so no name jumps as the home turns. */
@@ -55,6 +59,36 @@ export function placeNames(
     const p: Placed = { x: best.x, y: best.y, w: me.w, h: me.h, clear: best.bad < 4 };
     done.push({ ...me, ...p });
     out.set(me.id, p);
+  }
+  return out;
+}
+
+/** The four places a small mark can take: right of its shade, left of it, over it, under it. */
+const WAYS = [[1, 0], [-1, 0], [0, -1], [0, 1]] as const;
+
+/**
+ * Small marks beside their lamps (docs/LOOK.md "Lamps"): right of the shade, else left, over or under it, whichever is
+ * free of the other lamps and their marks; a long low light has its mark over it, one hidden by a wall under it. `last`: the side each had, kept while free.
+ */
+export function besideLamps(
+  own: readonly (Spot & { half: number; long: boolean; hidden?: boolean })[], all: readonly (Spot & { half: number })[], last?: Map<string, number>,
+): Map<string, { dx: number; dy: number }> {
+  const out = new Map<string, { dx: number; dy: number }>(), taken: { x: number; y: number }[] = [];
+  for (const me of own) {
+    const off = me.half + BESIDE, order = me.hidden ? [3, 0, 1, 2] : me.long ? [2, 3, 0, 1] : [0, 1, 2, 3], kept = last?.get(me.id);
+    let best = order[0]!, least = Infinity;
+    for (const w of kept === undefined ? order : [kept, ...order.filter((k) => k !== kept)]) {
+      const x = me.x + WAYS[w]![0] * off, y = me.y + WAYS[w]![1] * off;
+      let bad = 0;
+      for (const o of all) if (o.id !== me.id) bad += Math.max(0, o.half + 9 - Math.hypot(o.x - x, o.y - y));
+      for (const t of taken) bad += Math.max(0, 22 - Math.hypot(t.x - x, t.y - y));
+      if (bad < least - 0.01) { least = bad; best = w; }
+      if (!bad) break;
+    }
+    last?.set(me.id, best);
+    const dx = WAYS[best]![0] * off, dy = WAYS[best]![1] * off;
+    out.set(me.id, { dx, dy });
+    taken.push({ x: me.x + dx, y: me.y + dy });
   }
   return out;
 }

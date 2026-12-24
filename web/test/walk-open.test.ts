@@ -137,7 +137,7 @@ describe('walls', () => {
     run(BATH, 400);
     const beams = shown(model, 5, true), b = new THREE.Box3().setFromObject(beams[0]!.m);
     expect(beams).toHaveLength(1);
-    expect([b.min.y, b.max.y]).toEqual([expect.closeTo(2.38, 3), expect.closeTo(2.5, 3)]);
+    expect([b.min.y, b.max.y]).toEqual([expect.closeTo(2.43, 3), expect.closeTo(2.5, 3)]);
     run(null, 900);
     expect(shown(model, 5, true)).toHaveLength(0);
   });
