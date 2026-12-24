@@ -37,7 +37,7 @@ const EAST: Way[] = [
 ];
 const END = 262;
 
-const PLASTER = ['#d9c08f', '#c9ae7c', '#d8c9ac', '#cbb09c', '#a9ab98', '#b9b5ad', '#c9a76c', '#c09a6e', '#b58f7a', '#cfc3ab', '#c2b48f', '#cdb58f'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+const PLASTER = ['#dfc897', '#d6bd8c', '#dccfb4', '#d0b6a2', '#b9bcab', '#bfbbb3', '#d6b67e', '#cba67c', '#bf9a85', '#d5cab4', '#d3c7a6', '#d6c19d'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
 const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#e9e2d2', '#f0ede6'] as const;
 
 function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {

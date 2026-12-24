@@ -160,7 +160,10 @@ trade: clothes, books, flowers, bread, or an office with a frosted band. What st
 behind it are worked out for every pixel too.
 
 **Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
-Sheet metal has its standing seams drawn by the shader.
+Sheet metal has its standing seams drawn by the shader. A roof has one coat of paint: a sheet is only a shade off its neighbour, and from far off
+not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. Every roof out to 220 m (150 m on a
+phone, `ROOFED`) has a folded cap of its own metal or tiles on its ridge and hips (`crest`), gutters, boards along its gables, panes in its
+slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes. Without a graphics card none of this is added.
 
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
@@ -199,7 +202,8 @@ iron posts with a bell-shaped head, or are low ones for a park. Round the sample
 ## Far away
 
 `far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
-first when there is not room for all.
+first when there is not room for all. The nearer
+blocks have slanted roofs with three chimneys each, on a phone too.
 
 ## Weather and seasons
 

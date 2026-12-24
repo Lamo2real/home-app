@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { groundAt, ownHouses, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
 import { reliefZ } from '../pictures/squeeze';
+import { drawsPlain } from '../light/no-card';
 import { CLEAR, type Clearing } from './clear';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
@@ -115,8 +116,8 @@ vec3 stShop(vec2 o, vec3 d, float hw, float y0, float y1, float s1, float s2, fl
 /** Pantiles at their true size: a round back and a dark valley on each, the shade every course throws on the one below, no two burnt alike. */
 const CLAY = /* glsl */ `{ vec2 t = r * vec2(8.0 / 1.9, 8.0 / 2.8), f = fract(t), one = floor(t), a = fwidth(t); vec2 seen = 1.0 - smoothstep(0.25, 0.75, a); float own = stHash(one + 3.5), old = stHash(one + 41.0);
         float back2 = 0.5 - 0.5 * cos(f.x * 6.2832), lip = smoothstep(0.72, 0.94, f.y) * (1.0 - smoothstep(1.0 - 0.02, 1.0, f.y) * 0.3);
-        slope2 *= mix(0.92, 0.66 + 0.5 * back2, seen.x) * mix(0.9, 1.08 - 0.55 * lip, seen.y) * (1.0 + (0.42 * own - 0.21) * max(seen.x, 0.35));
-        slope2 = mix(slope2, slope2 * vec3(0.62, 0.6, 0.62), step(0.93, old) * seen.x); slope2 = mix(slope2, slope2 * vec3(1.12, 1.0, 0.86), step(old, 0.12) * seen.x);
+        slope2 *= mix(0.92, 0.66 + 0.5 * back2, seen.x) * mix(0.9, 1.08 - 0.55 * lip, seen.y) * (1.0 + (0.24 * own - 0.12) * seen.x);
+        slope2 = mix(slope2, slope2 * vec3(0.78, 0.76, 0.77), step(0.93, old) * seen.x); slope2 = mix(slope2, slope2 * vec3(1.12, 1.0, 0.86), step(old, 0.12) * seen.x);
         slope2 *= mix(0.72, 1.0, smoothstep(0.0, 0.9, r.y)); slope2 = mix(slope2, vec3(dot(slope2, vec3(0.3, 0.6, 0.1))) * vec3(1.14, 1.0, 0.86), 0.2 + 0.4 * smoothstep(0.4, 0.75, stNoise(r * vec2(0.42, 0.3) + 71.0))); slope2 *= 1.0 - 0.3 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.8, r.y * 0.16) + 53.0)); stBump.x += 0.35 * sin(f.x * 6.2832) * seen.x * (1.0 - flatK); }`;
 
 const WALL_COLOR = /* glsl */ `
@@ -131,9 +132,9 @@ const WALL_COLOR = /* glsl */ `
   float n1 = stNoise(vec2(u * 0.35 + seed * 31.0, v * 0.22)), n2 = stNoise(vec2(u * 2.6 + seed * 11.0, v * 0.35));
   // No two houses were painted in the same year: each its own depth, warmer or cooler, and paler where the weather gets at it.
   float year = stH2(vec2(seed * 83.0, 5.0));
-  vec3 wall = tint * skin * (0.89 + 0.2 * n1) * mix(vec3(0.84, 0.86, 0.9), vec3(1.08, 1.05, 1.0), year);
-  // Rain and dust: streaks from the top, a darker foot.
-  wall *= 1.0 - 0.13 * smoothstep(0.45, 0.8, n2) * smoothstep(eaves - 5.0, eaves, v);
+  vec3 wall = tint * skin * (0.89 + 0.2 * n1) * mix(vec3(0.95, 0.96, 0.98), vec3(1.1, 1.07, 1.02), year);
+  // Rain and dust: here and there a run from the gutter, each its own length; a darker foot.
+  wall *= 1.0 - 0.12 * smoothstep(0.5, 0.8, n2) * smoothstep(0.45, 0.7, stNoise(vec2(u * 0.17 + seed * 19.0, 3.0))) * smoothstep(eaves - 1.0 - 4.0 * stNoise(vec2(u * 1.3, seed * 7.0)), eaves, v);
   wall *= mix(0.78, 1.0, smoothstep(0.1, 1.5, v + 0.5 * n2));
   float base = 1.0 - smoothstep(0.75 - pw.y, 0.75 + pw.y, v);
   wall = mix(wall, vec3(0.19, 0.185, 0.175) * (0.8 + 0.4 * n2) * mix(1.0, skin.g, 0.5), base * step(0.5, floors));
@@ -199,7 +200,7 @@ const WALL_COLOR = /* glsl */ `
         vec2 by = -sign(sunT.xy) * 0.05; float cast_ = stSpan(x + by.x * -1.0, -hw - 0.15, hw + 0.15, pw.x) * stSpan(y - by.y, y0 - 0.02, y1 + 0.17, pw.y) * close * (1.0 - band); stSunK *= 1.0 - 0.7 * cast_; stSkyK *= 1.0 - 0.2 * cast_; wall = mix(wall, trim, band * 0.9);
         float sill = stSpan(x, -hw - 0.12, hw + 0.12, pw.x) * stSpan(y, y0 - 0.07, y0, pw.y) * close; wall = mix(wall, vec3(0.3, 0.31, 0.32), sill * 0.75);
         float drop = 0.09 * sunT.y / sz; stSunK *= 1.0 - 0.95 * close * stSpan(x, -hw - 0.12, hw + 0.12, pw.x + 0.02) * stSpan(y, y0 - 0.07 - drop, y0 - 0.07, pw.y + 0.01);
-        float run = stSpan(abs(x), hw - 0.16, hw + 0.06, 0.05) * smoothstep(y0 - 1.3, y0 - 0.1, y) * step(y, y0 - 0.07) + 0.5 * stSpan(x, -hw, hw, 0.05) * smoothstep(y0 - 0.8, y0 - 0.1, y) * step(y, y0 - 0.07) * stNoise(vec2(u * 9.0, seed * 40.0)); wall *= 1.0 - 0.3 * run * close * (0.35 + 0.65 * s4);
+        float run = stSpan(abs(x), hw - 0.16, hw + 0.06, 0.05) * smoothstep(y0 - 1.3, y0 - 0.1, y) * step(y, y0 - 0.07) + 0.5 * stSpan(x, -hw, hw, 0.05) * smoothstep(y0 - 0.8, y0 - 0.1, y) * step(y, y0 - 0.07) * stNoise(vec2(u * 9.0, seed * 40.0)); wall *= 1.0 - 0.3 * run * close * smoothstep(0.35, 0.9, s4);
       }
       if (kind > 0.5 && kind < 1.5) { // the shop's name board
         float board = stSpan(x, -hw, hw, pw.x) * stSpan(y, y1 + 0.08, y1 + 0.52, pw.y); vec3 bc = mix(vec3(0.05, 0.07, 0.09), mix(vec3(0.3, 0.06, 0.05), vec3(0.06, 0.2, 0.15), step(0.5, s3)), step(0.45, stH2(vec2(seed * 91.0, 3.0))));
@@ -274,6 +275,8 @@ const WALL_COLOR = /* glsl */ `
 export type Houses = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; dispose: () => void };
 /** How far from the home ledges, pipes, balconies and chimneys are drawn, metres. */
 const DETAIL: Record<Quality, number> = { high: 150, low: 75 };
+/** And how far off a roof still has its caps, gutters, dormers, panes and chimneys: a roof is what one sees of a house from above. */
+const ROOFED: Record<Quality, number> = { high: 220, low: 150 };
 
 /** Room kept for each house still to come, so that every one of them stands at least as a plain block. */
 const PLAIN = 40;
@@ -328,7 +331,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
           if ((c === door && street && chance(id, 3) < 0.5) || oriels.includes(c)) continue;
           for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) if (chance(id, i, c, f) >= 0.18) hung.push([c, f]);
         }
-        if (Math.hypot(mx, my) < (quality === 'high' ? 95 : 50)) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, (c, f) => hung.some((o) => o[0] === c && o[1] === f), free);
+        if (Math.hypot(mx, my) < (quality === 'high' ? 95 : 62)) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, (c, f) => hung.some((o) => o[0] === c && o[1] === f), free);
         // Cloth over some of the shops: three panes are one shop, as the walls' own pattern has it.
         if (street && h.shops) for (let c = 0; c < cols; c += 3) {
           const to = Math.min(c + 3, cols); if (to - c < 2 || chance(id, i, c, 6) < 0.55 || !free()) continue;
@@ -339,7 +342,8 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
-    if (near) { ridges(h, base, bits, free); roofKit(h, base, bits, top, id, free); chimneys(h, base, bits, top, id); dormers(h, base, bits, id, free); }
+    // Without a graphics card a roof further off, and a pitched one, stays as plain as it was: nothing more is built.
+    if (drawsPlain() ? near : Math.hypot(...middle(h.outline)) < ROOFED[quality]) { ridges(h, base, bits, top, free); roofKit(h, base, bits, top, id, free, !near); chimneys(h, base, bits, top, id, !near); dormers(h, base, bits, top, id, free, !near); }
   });
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
@@ -384,12 +388,15 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       float weld = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.x / 1.05) - 0.5) * 1.05), cross2 = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.y / 7.0 + sheet) - 0.5) * 7.0);
       vec2 pq = floor(r / vec2(3.1, 2.3)); float patch2 = step(0.86, stHash(pq + 5.0)) * step(0.12, fract(r.x / 3.1)) * step(0.2, fract(r.y / 2.3));
       vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);
-      vec3 slope2 = c * ${look === 'clay' ? '1.0' : '(0.9 + 0.2 * stHash(floor(r / vec2(0.6, 1.4))))'} * (1.0 - 0.24 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
+      vec3 slope2 = c * (1.0 - 0.18 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
       ${look === 'clay' ? CLAY : ''}
       ${look === 'seam' ? `// Sheet metal: a standing seam every 60 cm, light on one side and with its shade on the other; every length its own age.
       { float lane = floor(r.x / 0.6), to = (fract(r.x / 0.6 + 0.5) - 0.5) * 0.6, a = fwidth(r.x) * 0.6, own = stHash(vec2(lane, 5.0)), cell = stHash(vec2(lane, floor(r.y / 1.9 + own * 7.0))), fold = (fract(r.y / 1.9 + own * 7.0) - 0.5) * 1.9, a2 = fwidth(r.y) * 0.6, lap = 1.0 - smoothstep(0.01, 0.014 + a2, abs(fold)), seen = 1.0 - smoothstep(0.1, 0.3, a), rib = 1.0 - smoothstep(0.014, 0.016 + a, abs(to)), under = smoothstep(0.012 - a, 0.012 + a, to) * (1.0 - smoothstep(0.075 - a, 0.075 + a, to));
-        slope2 *= (0.7 + 0.22 * own + 0.26 * cell) * mix(vec3(0.94, 1.0, 1.05), vec3(1.05, 1.0, 0.94), stHash(vec2(lane, 31.0))) * (1.0 - 0.12 * smoothstep(0.0, 0.8, fold)) * (1.0 + seen * (0.4 * rib - 0.5 * under * (1.0 - rib) - 0.28 * lap));
-        slope2 *= 1.0 - 0.32 * smoothstep(0.52, 0.8, stNoise(vec2(r.x * 1.1, r.y * 0.22) + 53.0)); slope2 = mix(slope2, vec3(dot(slope2, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.96), 0.5 * smoothstep(0.4, 0.75, stNoise(r * vec2(0.5, 0.33) + 71.0))); stBump.x += (1.0 - flatK) * 0.05 * (own - 0.5); }` : ''}
+        // One roof, one paint: a sheet is a shade off its neighbour near by, and nothing at all from far. The weather lies over it in broad patches, and the dirt runs down from the laps.
+        float apart = 1.0 - smoothstep(0.03, 0.1, w), broad = stNoise(vStP.xz * 0.13 + 71.0) * 0.6 + stNoise(vStP.xz * 0.37 + 13.0) * 0.4, long_ = 0.25 + 1.5 * stHash(vec2(floor(r.x * 4.5), cell * 91.0));
+        slope2 *= (0.92 + apart * (0.07 * (own - 0.5) + 0.09 * (cell - 0.5))) * (1.0 + seen * (0.4 * rib - 0.5 * under * (1.0 - rib) - 0.24 * lap));
+        slope2 *= 1.0 - seen * 0.2 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 9.0, cell * 40.0))) * (1.0 - smoothstep(0.0, long_, mod(-fold, 1.9)));
+        slope2 *= 0.8 + 0.4 * broad; slope2 = mix(slope2, vec3(dot(slope2, vec3(0.3, 0.6, 0.1))) * vec3(1.07, 1.0, 0.94), 0.36 * smoothstep(0.42, 0.75, broad)); stBump.x += (1.0 - flatK) * 0.016 * apart * (own - 0.5); }` : ''}
       c = mix(slope2, level, flatK);
     }
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;
@@ -549,7 +556,7 @@ function tube(B: Solid, [x, y, z]: readonly [number, number, number], line: read
   }
 }
 
-function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: number): void {
+function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, plain: boolean): void {
   const box = longBox(h.outline);
   if (box.hw < 3 || (h.roof.kind === 'flat' && h.windows.floors < 3)) return;
   const n = h.eaves < 6 ? 1 : Math.min(5, 1 + Math.floor(box.hl / 9)), brick = linear(chance(id, 21) < 0.5 ? '#7c5a4c' : '#a8a194');
@@ -557,6 +564,7 @@ function chimneys(h: StreetHouse, base: number, B: Solid, top: Heights, id: numb
     const s = ((k + 0.5) / n - 0.5) * 2 * box.hl * 0.86, t = (chance(id, k, 31) - 0.5) * box.hw * (top.ridge ? 0.35 : 0.8), x = box.c[0] + box.u[0] * s - box.u[1] * t, y = box.c[1] + box.u[1] * s + box.u[0] * t;
     if (!inRing(h.outline, x, y) || h.holes.some((r) => inRing(r, x, y))) continue;
     const at = top.ridge ? top.at([x, y]) : h.roof.kind === 'flat' ? h.eaves : h.roof.top, tall = 0.9 + 0.7 * chance(id, k, 41), len = 0.45 + 0.5 * chance(id, k, 51);
+    if (plain) { B.box(x, base + at + tall / 2 - 0.4, -y, len, tall / 2 + 0.4, 0.34, box.u[0], -box.u[1], [[...brick, BRICKS]]); B.box(x, base + at + tall + 0.17, -y, len * 0.75, 0.17, 0.12, box.u[0], -box.u[1], [[...linear('#6b4a3c'), 0.9]]); continue; }
     B.box(x, base + at + tall / 2 - 0.4, -y, len, tall / 2 + 0.4, 0.34, box.u[0], -box.u[1], [[...brick, BRICKS]]); B.box(x, base + at + tall - 0.32, -y, len + 0.04, 0.06, 0.38, box.u[0], -box.u[1], [[...brick, BRICKS]], ''); B.box(x, base + at + tall - 0.1, -y, len + 0.06, 0.09, 0.4, box.u[0], -box.u[1], [[...brick, BRICKS]], '');
     B.box(x, base + at + tall + 0.05, -y, len + 0.07, 0.06, 0.41, box.u[0], -box.u[1], [[...linear('#565a5c'), 0.7]]);
     for (let q = 0; q < 2 + Math.floor(len * 2); q++) { const o = (q - (1 + Math.floor(len * 2)) / 2) * 0.36; const up = 0.34 + 0.16 * chance(id, k, q); tube(B, [x + box.u[0] * o, base + at + tall + 0.1, -(y + box.u[1] * o)], [[0.14, 0], [0.11, up], [0.15, up + 0.02], [0.15, up + 0.1], [0.09, up + 0.1]], [...linear('#6b4a3c'), 0.9]); }
@@ -614,43 +622,77 @@ function cap(B: Solid, p: readonly number[], q: readonly number[], r: number, to
 }
 /** How deep a roof's sloping sides reach in, as roofOf lays them. */
 const slopeDepth = (h: StreetHouse) => { const rise = h.roof.top - h.eaves; return Math.min(longBox(h.outline).hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7)); };
-/** Tiles or folded metal over the roof's edges, and the rail over the eaves that holds the snow. */
-function ridges(h: StreetHouse, base: number, B: Solid, free: () => boolean): void {
+/** What closes a roof along a hip or a ridge: the roof's own metal (or tiles) bent over it, a slope to each side and a narrow top between them. */
+function crest(B: Solid, p: readonly number[], q: readonly number[], r: number, tone: number[]): void {
+  const dx = q[0]! - p[0]!, dz = q[2]! - p[2]!, l = Math.hypot(dx, dz) || 1, sx = -dz / l, sz = dx / l, at = (e: readonly number[], s: number, y: number) => [e[0]! + sx * s, e[1]! + y, e[2]! + sz * s], up = r * 0.55;
+  B.face([at(p, r, -0.03), at(q, r, -0.03), at(q, r * 0.45, up), at(p, r * 0.45, up)], tone); B.face([at(p, r * 0.45, up), at(q, r * 0.45, up), at(q, -r * 0.45, up), at(p, -r * 0.45, up)], tone); B.face([at(p, -r * 0.45, up), at(q, -r * 0.45, up), at(q, -r, -0.03), at(p, -r, -0.03)], tone);
+}
+/** The two slopes of a pitched roof: how far a point lies from the ridge (left of it above 0), how far each slope reaches, and how high the roof is there. */
+function pitchOf(h: StreetHouse, { a, u }: NonNullable<Heights['ridge']>) {
+  const rise = h.roof.top - h.eaves, off = (p: P2) => (p[0] - a[0]) * -u[1] + (p[1] - a[1]) * u[0], reach = (s: 1 | -1) => h.outline.reduce((m, p) => Math.max(m, s * off(p)), 0.5), left = reach(1), right = reach(-1);
+  return { off, reach: (d: number) => (d >= 0 ? left : right), y: (p: P2) => { const d = off(p); return h.roof.top - (rise * Math.abs(d)) / (d >= 0 ? left : right) + 0.05; } };
+}
+/** Metal or tiles over the roof's edges, the gutter and the boards under them, and the rail over the eaves that holds the snow. */
+function ridges(h: StreetHouse, base: number, B: Solid, top: Heights, free: () => boolean): void {
   const rise = h.roof.top - h.eaves;
-  if (h.roof.kind === 'flat' || h.roof.kind === 'pitched' || rise < 0.5) return;
-  const tone = [...linear(h.roof.color, h.roof.look === 'clay' ? 0.8 : 0.72), 0.8], iron = [...linear('#2e3234'), 0.6], depth = slopeDepth(h), rim = inset(h.outline, -0.3), inner = inset(h.outline, depth), at = (p: P2, y: number) => [p[0], base + y, -p[1]], n = rim.length;
+  if (h.roof.kind === 'flat' || rise < 0.5 || (h.roof.kind === 'pitched' && drawsPlain())) return;
+  const tone = [...linear(h.roof.color, h.roof.look === 'clay' ? 0.92 : 0.95), 0.7], iron = [...linear('#4a4f52'), 0.6], at = (p: P2, y: number) => [p[0], base + y, -p[1]];
+  if (top.ridge) {
+    const pitch = pitchOf(h, top.ridge), rim = inset(h.outline, h.eaves > 5 ? -0.35 : -0.45), n = rim.length, ends: P2[] = [], board = [...linear('#d9d2c3'), 0.8], lead = [...linear('#6f777b'), 0.5];
+    for (let i = 0; i < n && free(); i++) {
+      const p = rim[i]!, q = rim[(i + 1) % n]!, m = pitch.off(p), o = pitch.off(q), L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 0.5) continue;
+      const side = (e: P2, f: P2, deep: number, t: number[]) => B.face([at(e, pitch.y(e) - deep), at(f, pitch.y(f) - deep), at(f, pitch.y(f) + 0.03), at(e, pitch.y(e) + 0.03)], t);
+      if (m * o < 0) { // a gable: a board under each slope's edge, metal over it
+        const t = m / (m - o), r: P2 = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; ends.push(r);
+        for (const [e, f] of [[p, r], [r, q]] as const) { side(e, f, 0.26, board); crest(B, at(e, pitch.y(e)), at(f, pitch.y(f)), 0.1, tone); }
+      } else if (Math.abs(m - o) < 0.25 * L) { // the eaves: a gutter hangs along them, and over it stands the rail
+        const nx = (q[1] - p[1]) / L, ny = -(q[0] - p[0]) / L, out = (e: P2, w: number): P2 => [e[0] + nx * w, e[1] + ny * w];
+        side(p, q, 0.12, tone);
+        B.face([at(out(p, 0.02), pitch.y(p) - 0.2), at(out(q, 0.02), pitch.y(q) - 0.2), at(out(q, 0.15), pitch.y(q) - 0.06), at(out(p, 0.15), pitch.y(p) - 0.06)], lead);
+        for (const z of [0.12, 0.27]) { const e = out(p, -1), f = out(q, -1); cap(B, at(e, pitch.y(e) + z), at(f, pitch.y(f) + z), 0.03, iron); }
+      } else side(p, q, 0.16, tone);
+    }
+    if (ends.length === 2) crest(B, at(ends[0]!, h.roof.top + 0.05), at(ends[1]!, h.roof.top + 0.05), 0.2, tone);
+    return;
+  }
+  const depth = slopeDepth(h), rim = inset(h.outline, -0.3), inner = inset(h.outline, depth), n = rim.length;
   for (let i = 0; i < n && free(); i++) {
     const j = (i + 1) % n, k = 0.75 / (depth + 0.3), up = (p: P2, q: P2): P2 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
     if (Math.hypot(rim[j]![0] - rim[i]![0], rim[j]![1] - rim[i]![1]) < 2) continue;
-    cap(B, at(rim[i]!, h.eaves + 0.03), at(inner[i]!, h.roof.top + 0.03), 0.13, tone); cap(B, at(inner[i]!, h.roof.top + 0.03), at(inner[j]!, h.roof.top + 0.03), 0.13, tone);
+    crest(B, at(rim[i]!, h.eaves + 0.03), at(inner[i]!, h.roof.top + 0.03), 0.16, tone); crest(B, at(inner[i]!, h.roof.top + 0.03), at(inner[j]!, h.roof.top + 0.03), 0.16, tone);
     const p = up(rim[i]!, inner[i]!), q = up(rim[j]!, inner[j]!); for (const o of [0.12, 0.27]) cap(B, at(p, h.eaves + rise * k + o), at(q, h.eaves + rise * k + o), 0.03, iron);
   }
 }
 
 /** Windows that stand out of the roof, each with cheeks, a white frame and a little gable of its own. */
-function dormers(h: StreetHouse, base: number, B: Solid, id: number, free: () => boolean): void {
+function dormers(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean, plain: boolean): void {
   const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.8), 0.7], roof = [...linear(h.roof.color, 0.95), 0.7], frame = [...linear('#e9e3d6'), 0.7];
-  if (h.roof.kind === 'flat' || h.roof.kind === 'pitched' || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.2) return;
-  const depth = slopeDepth(h), high = (t: number) => (rise * (t + 0.3)) / (depth + 0.3), into = (y: number) => (y / rise) * (depth + 0.3) - 0.3, tall = 1.5, t0 = into(0.75), gable = 0.5, half = 0.68;
-  if (high(t0) + tall + gable > rise - 0.1) return;
+  if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && (!top.ridge || drawsPlain())) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.08) return;
+  const tall = 1.5, gable = 0.5, half = 0.68, pitch = top.ridge && pitchOf(h, top.ridge);
+  if (0.75 + tall + gable > rise - 0.1) return;
   for (let i = 0; i < h.outline.length; i++) {
     const a = h.outline[i]!, b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 8) continue;
-    const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, cols = Math.floor((L - 0.7) / h.windows.bay + 0.25), bay = L / Math.max(1, cols), clear = depth * 0.6 + 1.1;
+    // Under a ridge only the two long sides have a slope, and it goes up all the way from the wall.
+    if (L < 8 || (pitch && (pitch.off(a) * pitch.off(b) < 0 || Math.abs(pitch.off(a) - pitch.off(b)) > 0.06 * L || Math.abs(pitch.off(a)) < 0.9 * pitch.reach(pitch.off(a))))) continue;
+    const depth = pitch ? Math.abs(pitch.off(a) + pitch.off(b)) / 2 : slopeDepth(h), lift = pitch ? (0.05 * depth) / rise : 0.3, high = (t: number) => (rise * (t + lift)) / (depth + (pitch ? 0 : 0.3)), into = (y: number) => (y / rise) * (depth + (pitch ? 0 : 0.3)) - lift, t0 = into(0.75);
+    const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, cols = Math.floor((L - 0.7) / h.windows.bay + 0.25), bay = L / Math.max(1, cols), clear = pitch ? 1.5 : depth * 0.6 + 1.1;
     for (let c = cols % 2 ? 0 : 1; c < cols && free(); c += 2) {
       const s = (c + 0.5) * bay; if (s < clear || s > L - clear) continue;
       const y0 = high(t0), y1 = y0 + tall, y2 = y1 + gable, P = (u: number, t: number, y: number) => [a[0] + dx * (s + u) - nx * t, base + h.eaves + y, -(a[1] + dy * (s + u) - ny * t)];
       const back1 = into(y1), back2 = into(y2), o = 0.14, front = t0 - 0.16, box = (u0: number, u1: number, v0: number, v1: number, t: number, tone: number[]) => B.face([P(u0, t, v0), P(u1, t, v0), P(u1, t, v1), P(u0, t, v1)], tone);
       box(-half, half, y0 - 0.1, y1, t0, lead); B.face([P(-half, t0, y1), P(half, t0, y1), P(0, t0, y2)], lead);
       box(-0.56, 0.56, y0 + 0.06, y1 - 0.02, t0 - 0.05, frame);
-      for (const k of [-1, 1]) for (const [v0, v1] of [[y0 + 0.14, y0 + 0.92], [y0 + 1.0, y1 - 0.1]] as const) box(k > 0 ? 0.04 : -0.48, k > 0 ? 0.48 : -0.04, v0, v1, t0 - 0.06, [...linear(['#27313a', '#3c4a56', '#5b6b79', '#8a8f8f'][Math.floor(chance(id, i, c, k + 2, Math.round(v0)) * 4)]!), 0.25]);
+      if (plain) box(-0.46, 0.46, y0 + 0.16, y1 - 0.12, t0 - 0.06, [...linear('#3c4a56'), 0.25]);
+      else for (const k of [-1, 1]) for (const [v0, v1] of [[y0 + 0.14, y0 + 0.92], [y0 + 1.0, y1 - 0.1]] as const) box(k > 0 ? 0.04 : -0.48, k > 0 ? 0.48 : -0.04, v0, v1, t0 - 0.06, [...linear(['#27313a', '#3c4a56', '#5b6b79', '#8a8f8f'][Math.floor(chance(id, i, c, k + 2, Math.round(v0)) * 4)]!), 0.25]);
       B.face([P(-half, back1, y1), P(-half, t0, y0 - 0.1), P(-half, t0, y1)], lead); B.face([P(half, t0, y0 - 0.1), P(half, back1, y1), P(half, t0, y1)], lead);
       const e = half + o, low = y1 - (gable * o) / half; // the gable's slopes go on over the cheeks
       B.face([P(-e, front, low), P(0, front, y2), P(0, back2, y2), P(-e, back1, low)].reverse(), roof); B.face([P(e, front, low), P(e, back1, low), P(0, back2, y2), P(0, front, y2)].reverse(), roof);
+      if (plain) continue;
       // Where the two roofs meet lies a valley of metal, and it is turned up along the cheeks: both darker in the corner.
       const zinc = [...linear(h.roof.look === 'clay' ? '#4a4b4b' : h.roof.color, 0.55), 0.6], over = (u: number, t: number, y: number) => P(u, t - 0.02, y + 0.035);
       for (const k of [-1, 1]) { const v = [over(k * e, back1 + into(low) - into(y1), low), over(0, back2, y2), over(k * 0.15, back2, y2), over(k * (e + 0.13), into(low), low)], f = [over(k * half, t0, y0), over(k * (half + 0.13), t0, y0), over(k * (half + 0.13), into(low), low), over(k * half, into(low), low)]; B.face(k > 0 ? v.reverse() : v, zinc); B.face(k > 0 ? f : f.reverse(), zinc); }
-      cap(B, P(0, front, y2), P(0, back2, y2), 0.07, zinc);
+      crest(B, P(0, front, y2), P(0, back2, y2), 0.09, roof);
       for (const k of [-1, 1]) { const q = [P(k * e, front, low - 0.09), P(0, front, y2 - 0.09), P(0, front, y2), P(k * e, front, low)]; B.face(k < 0 ? q : q.reverse(), frame); }
     }
   }
@@ -668,18 +710,38 @@ function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [n
 }
 
 /** What stands on roofs: panes that lie in them, hatches, air pipes, boxes, a rail along the edge, a walk along the ridge. */
-function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean): void {
+function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean, plain: boolean): void {
   const box = longBox(h.outline), rise = h.roof.top - h.eaves, zinc = [...linear('#8f979b'), 0.5], dark = [...linear('#3c4144'), 0.6], pane = [...linear('#26313a'), 0.6], [ux, uy] = box.u;
   if (box.hw < 3 || h.eaves < 6) return;
   const spot = (s: number, t: number): P2 => [box.c[0] + ux * s - uy * t, box.c[1] + uy * s + ux * t];
   if (top.ridge) {
-    // A walk with a rail along the ridge, and pipes through the slope.
-    for (const [o, y, hy, hw] of [[0.42, 0.2, 0.03, 0.17], [0.62, 0.62, 0.02, 0.02]] as const) { const p = spot(0, o); if (free()) B.box(p[0], base + h.roof.top + y - 0.15, -p[1], box.hl * 0.8, hy, hw, ux, -uy, [dark], ''); }
-    for (let k = 0; k < 5 && free(); k++) { const s = (chance(id, k, 101) - 0.5) * 1.7 * box.hl, t = (chance(id, k, 102) - 0.5) * 1.1 * box.hw, p = spot(s, t); if (inRing(h.outline, p[0], p[1])) B.box(p[0], base + top.at(p) + 0.3, -p[1], 0.09, 0.42, 0.09, ux, -uy, [zinc]); }
+    // The sweep's walk beside the ridge on some, panes that lie in the slopes, and pipes through them.
+    const pitch = pitchOf(h, top.ridge), way = top.ridge.u, P = (p: P2, y: number) => [p[0], base + pitch.y(p) + y, -p[1]];
+    if (chance(id, 107) < 0.3) for (const [o, y, hy, hw] of [[0.75, 0.05, 0.025, 0.15], [0.95, 0.45, 0.018, 0.018]] as const) { const p = spot(0, o); if (free()) B.box(p[0], base + pitch.y(p) + y, -p[1], box.hl * 0.7, hy, hw, ux, -uy, [zinc], ''); }
+    if (!drawsPlain()) for (let k = 0; k < Math.min(8, 2 + Math.floor(box.hl / 3)) && free(); k++) {
+      const p = spot((((k >> 1) + 0.5) / Math.ceil(Math.min(8, 2 + Math.floor(box.hl / 3)) / 2) - 0.5) * 1.5 * box.hl + 1.3, (k % 2 ? 1 : -1) * box.hw * 0.36);
+      if (chance(id, k, 104) < 0.35 || !inRing(h.outline, p[0], p[1])) continue;
+      const quad = (hs: number, ht: number, y: number, tone: number[]) => { const q = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([s, t]) => P([p[0] + way[0] * s * hs - way[1] * t * ht, p[1] + way[1] * s * hs + way[0] * t * ht], y)); B.face(q, tone); };
+      quad(0.5, 0.62, 0.06, zinc); quad(0.4, 0.52, 0.085, pane);
+    }
+    for (let k = 0; k < (plain ? 0 : 5) && free(); k++) { const s = (chance(id, k, 101) - 0.5) * 1.7 * box.hl, t = (chance(id, k, 102) - 0.5) * 1.1 * box.hw, p = spot(s, t); if (inRing(h.outline, p[0], p[1])) B.box(p[0], base + top.at(p) + 0.3, -p[1], 0.09, 0.42, 0.09, ux, -uy, [zinc]); }
     return;
   }
+  // Panes that lie in the slopes of a hipped roof, over the dormers' row.
+  if (h.roof.kind === 'hipped' && rise >= 0.5 && !drawsPlain()) {
+    const deep = slopeDepth(h), k = rise / (deep + 0.3), lies = (t: number) => h.eaves + (t + 0.3) * k;
+    h.outline.forEach((a, i) => {
+      const b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, t = deep * 0.62, long = L - 2 * t - 2.4;
+      if (L < 8 || long < 0) return;
+      for (let q = 0; q < 1 + Math.floor(long / 3.4) && free(); q++) {
+        const s = L / 2 + (q - Math.floor(long / 3.4) / 2) * 3.4; if (chance(id, i, q, 105) < 0.3) continue;
+        const quad = (hs: number, ht: number, y: number, tone: number[]) => B.face(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => { const w = t + v * ht; return [a[0] + dx * (s + u * hs) - dy * w, base + lies(w) + y, -(a[1] + dy * (s + u * hs) + dx * w)]; }), tone);
+        quad(0.5, 0.58, 0.06, zinc); quad(0.4, 0.48, 0.085, pane);
+      }
+    });
+  }
   const flat = h.roof.kind === 'flat' || rise < 0.5, y0 = base + (flat ? h.eaves : h.roof.top), depth = flat ? 1.3 : 0.5 + Math.min(box.hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7)), inner = inset(h.outline, depth), hl = box.hl - depth, hw = box.hw - depth;
-  if (hw < 0.8) return;
+  if (hw < 0.8 || plain) return;
   for (let k = 0; k < Math.min(12, 3 + Math.floor(hl / 1.6)) && free(); k++) {
     const p = spot((chance(id, k, 111) - 0.5) * 1.9 * hl, (chance(id, k, 112) - 0.5) * 1.8 * hw), what = chance(id, k, 113), put = (y: number, l: number, hy: number, w: number, t: number[]) => B.box(p[0], y0 + y, -p[1], l, hy, w, ux, -uy, [t]);
     if (!inRing(inner, p[0], p[1]) || h.holes.some((r) => inRing(inset(r, -1.2), p[0], p[1]))) continue;

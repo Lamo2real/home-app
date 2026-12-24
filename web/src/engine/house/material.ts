@@ -49,6 +49,8 @@ export function setHouseBounce(s: { direction: { x: number; y: number; z: number
   bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.115, 0.105, 0.09));
 }
 export type HouseUniforms = ReturnType<typeof houseUniforms>;
+/** How many chimneys leave soot on the roof below them. */
+export const STACKS = 8;
 const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 
 /** Everything the shaders read: shared by the house's two materials and its shadow, so one change moves them all. */
@@ -110,6 +112,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
     /** Metres to the houses across the street, and how high they stand. */
     hsAcross: { value: new THREE.Vector2(20, 17) },
+    /** The chimneys, on the plan: x and z, half their width; w is 1 for one that is there. Soot runs down the roof below them. */
+    hsStacks: { value: v4(STACKS) },
     /** The photo from above on a flat roof: plan x and z to the picture's u and v; w of `hsPhotoU` is 1 while there is one. */
     hsPhoto: { value: null as THREE.Texture | null }, hsPhotoU: { value: new THREE.Vector4(0, 0, 0, 0) }, hsPhotoV: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
@@ -206,7 +210,7 @@ void hsSun(out vec3 to, out vec3 e) {
 const WALLS = /* glsl */ `
 uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS]; uniform float hsRoof[HS_MATS];
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
-uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
+uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV; uniform vec4 hsStacks[${STACKS}];
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
 float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat; float hsSheet; float hsPale;
@@ -229,10 +233,15 @@ void hsSurface() {
   float up = abs(vHsN.y), high = vHsP.y - hsGround;
   float patches = hsNoise(vHsUv * vec2(0.21, 0.27) + 3.7) * 0.6 + hsNoise(vHsUv * vec2(0.83, 0.61) + 11.0) * 0.4;
   float runs = hsNoise(vec2(vHsUv.x * 3.1, vHsUv.y * 0.16)) * (1.0 - up);
-  c *= 1.0 + D.y * (0.3 * (patches - 0.5) + 0.17 * (runs - 0.5));
-  // Under a sill, a balcony or a moulding the rain leaves its runs; and here and there the plaster has been mended.
-  float wet = clamp((1.0 - vHsShade) * 2.0, 0.0, 1.0) * (1.0 - up), thin = hsNoise(vec2(vHsUv.x * 8.0, vHsUv.y * 0.4 + 2.0)) * 0.65 + hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.8)) * 0.35;
-  c *= mix(vec3(1.0), vec3(0.75, 0.735, 0.71), D.y * wet * smoothstep(0.36, 0.72, thin));
+  c *= 1.0 + D.y * (0.24 * (patches - 0.5) + 0.06 * (runs - 0.5));
+  // Under a sill, a balcony or a gutter the rain leaves its runs: a few, each as long as it happens to be, and most of a front has none (its own patches of
+  // it, by the way it faces). The shade there says how near the ledge is. And here and there the plaster has been mended.
+  float wet = clamp((1.0 - vHsShade) * 2.0, 0.0, 1.0) * (1.0 - up);
+  if (wet > 0.02) {
+    vec2 way = floor(vHsN.xz * 6.0 + 0.5); float at_ = vHsUv.x * 3.7 + 0.35 * hsNoise(vHsUv * vec2(2.0, 1.3)), one = floor(at_), in_ = at_ - one, lot = hsHash2(vec2(one, way.x * 7.0 + way.y + vHsMat));
+    float some = smoothstep(0.5, 0.72, hsNoise(vec2(vHsUv.x * 0.19 + way.x * 13.0 + way.y * 5.0, vHsUv.y * 0.13 + vHsMat))) * step(0.62, lot), ends = 0.04 + 0.5 * fract(lot * 37.0);
+    c *= mix(vec3(1.0), vec3(0.8, 0.785, 0.76), D.y * some * smoothstep(ends, ends + 0.3, wet) * smoothstep(0.0, 0.3, in_) * (1.0 - smoothstep(0.45, 1.0, in_)));
+  }
   float mend = smoothstep(0.71, 0.73, hsNoise(vHsUv * vec2(0.37, 0.52) + 31.0) + 0.05 * hsNoise(vHsUv * 5.0)) * step(0.9, D.y) * (1.0 - up);
   c *= mix(vec3(1.0), vec3(1.075, 1.07, 1.05), mend);
   // Seen out of a window from a few metres off a wall is never one flat colour: rain has run down it in broad veils, and the
@@ -256,13 +265,26 @@ void hsSurface() {
     float own = hsHash(lane * 1.7), fold = (fract(vHsUv.y / 1.9 + own * 7.0) - 0.5) * 1.9, cell = hsHash2(vec2(lane, floor(vHsUv.y / 1.9 + own * 7.0)));
     float rib = 1.0 - smoothstep(0.014, 0.016 + w, abs(to)), shade_ = hwBand(to, 0.012, 0.075, w), lap = 1.0 - smoothstep(0.008, 0.012 + w2, abs(fold));
     float dirt = hsNoise(vec2(vHsUv.x * 1.1, vHsUv.y * 0.22) + 53.0), newer = step(0.9, hsHash2(vec2(lane + 9.0, floor(vHsUv.y / 1.9 + own * 7.0))));
-    // No two sheets are alike: each has its own tone and warmth, some are newer, all of them are darker below the lap where the dirt gathers.
-    c *= (0.66 + 0.24 * own + 0.32 * cell) * mix(1.0, 0.78, newer) * mix(vec3(0.94, 1.0, 1.05), vec3(1.05, 1.0, 0.93), hsHash(lane + 31.0)) * (1.0 - 0.14 * smoothstep(0.0, 0.8, fold)) * (1.0 + near * (0.42 * rib - 0.55 * shade_ * (1.0 - rib) - 0.3 * lap));
-    // Soot and years: long dark runs down the slope, and grey bloom where the paint has gone.
-    c *= 1.0 - 0.34 * smoothstep(0.52, 0.8, dirt); c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.95), 0.45 * smoothstep(0.45, 0.8, hsNoise(vHsUv * vec2(0.5, 0.33) + 71.0)));
-    c = mix(c, c * vec3(1.14, 1.02, 0.88), 0.55 * smoothstep(0.62, 0.86, hsNoise(vec2(vHsUv.x * 2.3, vHsUv.y * 0.5) + 17.0)) * roof);
-    seam.x = near * (hwBand(to, 0.004, 0.02, w) - hwBand(to, -0.02, -0.004, w)) * 0.7 + 0.05 * (own - 0.5);
-    seam.y = 0.06 * (cell - 0.5);
+    // One roof, one paint: a sheet is only a shade off its neighbour, and from further off not even that.
+    float apart = 1.0 - 0.8 * smoothstep(0.02, 0.07, wide), down_ = mod(-fold, 1.9);
+    c *= (0.96 + apart * (0.07 * (own - 0.5) + 0.1 * (cell - 0.5))) * mix(1.0, 0.93, newer * apart) * mix(vec3(1.0), mix(vec3(0.98, 1.0, 1.015), vec3(1.015, 1.0, 0.98), hsHash(lane + 31.0)), apart) * (1.0 + near * (0.4 * rib - 0.5 * shade_ * (1.0 - rib) - 0.26 * lap));
+    // What does show is the weather, in broad soft patches that run on over seams and hips: bleached here, darker and damper there.
+    float broad = hsNoise(vHsP.xz * 0.13 + 71.0) * 0.6 + hsNoise(vHsP.xz * 0.37 + vHsP.y * 0.2 + 13.0) * 0.4;
+    c *= 0.75 + 0.5 * broad; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.08, 1.0, 0.93), 0.34 * smoothstep(0.42, 0.75, broad));
+    // Rain takes the dirt down with it: thin runs from the laps, some short, some long, a dark line along the seams, and wide faint veils.
+    float thin = hsNoise(vec2(vHsUv.x * 9.0, cell * 40.0)), long_ = 0.25 + 1.5 * hsHash2(vec2(floor(vHsUv.x * 4.5), cell * 91.0));
+    c *= 1.0 - near * (0.2 * smoothstep(0.5, 0.8, thin) * (1.0 - smoothstep(0.0, long_, down_)) + 0.12 * (1.0 - smoothstep(0.0, 0.14, abs(to))) * hsNoise(vec2(lane * 5.0, vHsUv.y * 0.6)));
+    c *= 1.0 - 0.16 * smoothstep(0.45, 0.85, dirt);
+    // Soot below a chimney, down the slope.
+    vec2 fall = vHsN.xz; float steep = length(fall);
+    if (steep > 0.15) for (int k = 0; k < ${STACKS}; k++) {
+      vec4 st = hsStacks[k]; if (st.w < 0.5) break;
+      vec2 far_ = vHsP.xz - st.xy; float along = dot(far_, fall) / steep, across = abs(dot(far_, vec2(-fall.y, fall.x))) / steep;
+      if (along > 0.0 && along < 9.0) c *= 1.0 - 0.3 * exp(-0.28 * along) * (1.0 - smoothstep(0.35 * st.z, st.z + 0.12 * along, across)) * (0.55 + 0.9 * hsNoise(vec2(vHsUv.x * 4.0, vHsUv.y * 0.3)) * near);
+    }
+    c = mix(c, c * vec3(1.12, 1.02, 0.9), 0.35 * smoothstep(0.62, 0.86, hsNoise(vec2(vHsUv.x * 2.3, vHsUv.y * 0.5) + 17.0)) * roof);
+    seam.x = near * (hwBand(to, 0.004, 0.02, w) - hwBand(to, -0.02, -0.004, w)) * 0.7 + 0.016 * apart * (own - 0.5);
+    seam.y = 0.02 * apart * (cell - 0.5);
   } else if (laid > 1.5) {
     // Felt in lengths a metre wide, welded over each other, patched, with the rims of dried puddles.
     float w = max(fwidth(vHsUv.x), fwidth(vHsUv.y)) * 0.6, near = 1.0 - smoothstep(0.1, 0.4, w), lane = floor(vHsUv.x), own = hsHash(lane + 3.0), end_ = vHsUv.y / 6.5 + own * 5.0;
@@ -648,8 +670,8 @@ reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, (0.55 + 0.2 
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
   hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.5 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
-// Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.3, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(5.0, 2.0, hsOut) * over); }
+// Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
+{ float over = max(hsPale - 0.3, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0, max(hsCutOpen, hsLit)), 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN)) * hsOpen;
 { vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.

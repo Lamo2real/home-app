@@ -4,10 +4,10 @@
  * indoors and in the street.
  */
 import * as THREE from 'three';
-import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
+import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
-import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
+import { groundMaterial, houseUniforms, LAMPS, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
@@ -70,6 +70,7 @@ export class HouseModel {
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
     this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec));
     this.uniforms.hsTop.value = built.tallest;
+    spec.bodies.flatMap((b) => (b.things ?? []).filter((t) => t.kind === 'chimney')).slice(0, STACKS).forEach((t, i) => { const p = housePoint(place, t.at); this.uniforms.hsStacks.value[i]!.set(p[0], p[1], Math.max(t.size[0], t.size[1]) / 2, 1); });
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
     const own = { ...this.uniforms, ...this.upperOwn }, over = { walls: wallMaterial(own), panes: paneMaterial(own), shadow: { walls: shadowMaterial(own, 'walls'), panes: shadowMaterial(own, 'panes') } };
     const add = (piece: Piece, geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {

@@ -203,7 +203,7 @@ Keeping things in step:
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. A dormer is cut to the big roof where the two
 meet (`dormers`): valleys, metal turned up along its cheeks, boards along its gable; one too high for the roof falls to it towards the
-back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge. Vents and
+back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge; along the flat top lies a cap folded from the same metal. Vents and
 chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
@@ -273,9 +273,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
-cannot: slow patches, mended plaster and rain marks over metres, dark runs under sills and balconies (where the triangles say
-less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
-seams, each length of its own age; on felt the welds, patches and dried puddles. Together
+cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
+front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
+seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
 1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
 the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>`
