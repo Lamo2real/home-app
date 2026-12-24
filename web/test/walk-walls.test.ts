@@ -151,7 +151,7 @@ describe('in a doorway', () => {
       const half = Math.atan(Math.tan((rig.lens * Math.PI) / 360) * aspect);
       let blank = 0;
       for (let i = -10; i <= 10; i++) { const a = DOWN + rig.toe + (half * i) / 10, x = cam[0] + (Math.sin(a) / Math.cos(a)) * (0.8 - cam[2]); if (x < -1.2 || x > 1.8) blank++; }
-      expect(blank / 21).toBeLessThan(0.2); // from further back, where he is in it from head to foot, a little of the hall is too
+      expect(blank / 21).toBeLessThan(aspect === PHONE ? 0.2 : 0.4); // on a wide screen from further back, where he is no more than two fifths of it, more of the room he comes from is too
     }
   });
   it('one rule for the room you are in: the one you stand in, but from its doorway the one you look into', () => {
@@ -227,7 +227,7 @@ describe('what opens', () => {
     const me: Point = [-0.4, 1.31];
     expect(wallsOpen(stand(home, me, DOWN, { aspect: PHONE, still: 0 }))).toEqual([]);
     expect(wallsOpen(stand(home, me, DOWN, { aspect: PHONE, still: OPEN.still }))).toEqual(expect.arrayContaining([4, 5]));
-    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9, 10]); // and 9 and 10: from so far back the hall's walls are in between too
+    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9]); // and 9: from so far back the hall's wall is in between too (the camera is further beside him, past the end of 10)
   });
   it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
     // In the bathroom, over the right shoulder, it would stand level with the wall to the office, beside the hall's wall.
@@ -273,6 +273,9 @@ describe('what opens', () => {
     expect(thingsOpen(s)).not.toContain('living-sofa'); // beside you, not in front
     const lamp = stand(home, [-1.9, 0.05], LEFT); // the reading lamp stands between
     expect(thingsOpen(lamp)).toContain('f-living-reading');
+    const beside = thingsOpen(stand(home, [-0.3, -1.7], 1.15, { aspect: 1224 / 982, pitch: -0.1 })); // a tall lamp beside you: its shade would be the largest thing in the picture
+    expect(beside).toContain('f-living-reading');
+    expect(beside).not.toContain('f-living-arc'); // the one at the far wall stays
     const rnd = seeded(5), ground = walkWorld(home);
     for (let n = 0; n < 200;) {
       const me: Point = [-5.2 + rnd() * 10.4, -3.8 + rnd() * 7.6];
@@ -389,9 +392,28 @@ describe('in a small room', () => {
   it('the picture holds the room, and little of the plaster beside its open wall (engine/walk-open.ts WING); he is clear of the dot', () => {
     for (const aspect of [STAGE, PHONE]) for (const turn of [0, 0.25, -0.25]) for (const at of [[2.75, 2.1], [2.8, 2.3]] as Point[]) {
       const where = `${at} ${turn} ${aspect.toFixed(2)}`, { rig } = stand(home, at, DOWN + turn, { aspect });
-      expect(sees(home, at, DOWN + turn, aspect), where).toBeLessThan(aspect === PHONE ? 0.24 : 0.18);
+      // (On a wide screen from further back and lower: a little more plaster, and all of the room, its ceiling and its window. See below.)
+      expect(sees(home, at, DOWN + turn, aspect), where).toBeLessThan(aspect === PHONE ? 0.24 : 0.48);
       expect(rig.arm, where).toBeGreaterThan(1.84);
       expect(Math.abs(rig.side), where).toBeGreaterThan(0.3);
+    }
+  });
+  /** How far down the picture a place in the home is, 0 at the top, 1 at the bottom; for the way you look. */
+  const down = (me: Point, yaw: number, pitch: number, at: Vec3) => {
+    const { rig, cam } = stand(home, me, yaw, { aspect: STAGE, pitch }), y = yaw + rig.toe, p = pitch - rig.dip, [x, up, z] = at.map((v, i) => v - cam[i]!) as Vec3;
+    const flat = -x * Math.sin(y) - z * Math.cos(y), deep = flat * Math.cos(p) + up * Math.sin(p);
+    return 0.5 - (up * Math.cos(p) - flat * Math.sin(p)) / deep / Math.tan((rig.lens * Math.PI) / 360) / 2;
+  };
+  it('on a wide screen its window is below the buttons at the top, with some of its ceiling over it, and he stands over the scenes', () => {
+    const me: Point = [2.75, 2.1], see = (at: Vec3) => down(me, DOWN + 0.25, THIRD.pitch, at);
+    expect(see([2.8, 2.25, 3.7])).toBeGreaterThan(0.12); // the top of its frame; the buttons end at 0.06
+    expect(see([2.8, 2.5, 3.7])).toBeGreaterThan(0.08); // where the ceiling begins
+    expect(see([2.75, 0, 2.1])).toBeLessThan(0.88); // his shoes
+  });
+  it('he is about two fifths of the picture on a wide screen, not half of it: in a big room, a small one and a doorway', () => {
+    for (const [me, yaw, pitch] of [[[-0.3, -1.7], 1.15, -0.1], [[2.75, 2.1], DOWN + 0.25, -0.14], [[-0.1, 0.75], DOWN, -0.08]] as [Point, number, number][]) {
+      const tall = down(me, yaw, pitch, [me[0], 0, me[1]]) - down(me, yaw, pitch, [me[0], 1.75, me[1]]);
+      expect(tall, `${me}`).toBeGreaterThan(0.33); expect(tall, `${me}`).toBeLessThan(0.48);
     }
   });
   it('one that runs on into the next has no such end: the camera stays all the way back in it', () => {
@@ -406,7 +428,7 @@ describe('homes of other shapes', () => {
     for (const z of [4.1, 4.6, 5.5, 7]) expect(stand(ell, [2.6, z], LEFT).rig.arm).toBeGreaterThan(1.2);
     // And from one leg into the other nothing stops it: it comes in only as far as it takes to see past no wall's end.
     expect(stand(ell, [1.5, 3.6], DOWN).rig.arm).toBeGreaterThan(1.84);
-    expect(sees(ell, [1.5, 3.6], DOWN)).toBeLessThan(0.06);
+    expect(sees(ell, [1.5, 3.6], DOWN)).toBeLessThan(0.11); // through the wider lens
   });
   it('a thick inner wall opens as a thin one does', () => {
     const thick: HomeLayout = { ...home, walls: home.walls.map((w) => (w.thickness ? w : { ...w, thickness: 0.3 })) };

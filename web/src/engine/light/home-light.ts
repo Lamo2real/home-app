@@ -438,12 +438,19 @@ export class HomeLight {
     return shone.setRGB(...l);
   }
 
-  /** Where the middle of a room's light is (its windows by day, its lamps in the evening), for who stands here on the plan; null: no light of its own. */
-  comesFrom(x: number, z: number): readonly [number, number, number] | null {
+  /** Where the light on who stands here on the plan comes from: the middle of the room's windows by day, its strongest `lamp` there in the evening; null: no light of its own. */
+  comesFrom(x: number, z: number): readonly [x: number, y: number, z: number, lamp?: boolean] | null {
     if (this.plain) return null;
     const i = this.rooms.at(x, z), f = lt.ltRoomFrom.value;
-    return i >= 0 && i < MAX_ROOMS && f[i * 4 + 3]! > 0 ? [f[i * 4]!, f[i * 4 + 1]!, f[i * 4 + 2]!] : null;
+    // In the evening it is the one lamp of this room that shines on them most: a body has one shadow you see, not the middle of four.
+    let best: readonly [number, number, number, boolean] | null = null, most = 0;
+    if (i >= 0 && daylight(this.mood) < 0.5) for (const l of this.points ??= this.findPoints()) {
+      const [px, py, pz] = l.getWorldPosition(this.bulb).toArray(), much = (l.intensity * lum(l.color.toArray())) / ((px - x) ** 2 + (pz - z) ** 2 + (py - 0.9) ** 2 + 0.3);
+      if (much > most && this.rooms.at(px, pz) === i) { most = much; best = [px, py, pz, true]; }
+    }
+    return best ?? (i >= 0 && i < MAX_ROOMS && f[i * 4 + 3]! > 0 ? [f[i * 4]!, f[i * 4 + 1]!, f[i * 4 + 2]!] : null);
   }
+  private readonly bulb = new THREE.Vector3();
 
   /** Toward the sun when it shines (the figure's shadow follows it), else null. */
   get sunlit(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.toSun : null; }

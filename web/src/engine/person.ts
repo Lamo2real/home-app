@@ -39,13 +39,13 @@ const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
  * faces it gets more of it, the far side and the folds that lean from it much less. `pit`: what his own arms, hem and legs keep off
  * (`pits`). Cloth has no sheen: looked along it is as dark as it is, no pale line runs round him.
  */
-const SIDES = { far: 0.5, near: 1.3 } as const;
+const SIDES = { far: 0.42, near: 1.5 } as const;
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
-const DEEPER = { folds: 1.35, knit: 1.7 } as const;
+const DEEPER = { folds: 1.6, knit: 1.7, knitSmall: 2.5 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
-const KNIT = { larger: 1.5, darker: 0.7 } as const;
+const KNIT = { larger: 1.5, largerSmall: 2.1, darker: 0.9 } as const;
 /**
  * The folds of his sweater are a relief in the file's occlusion picture: red is how deep a point lies, green
  * and blue how the cloth leans there, height by width, right and down the picture. So light draws the folds, from whichever side it comes.
@@ -66,7 +66,7 @@ const LIGHT = `#include <aomap_fragment>
     if ( ltIn > 0.5 && ltSpace.x >= 0.0 ) {
       vec4 one = ltRoomFrom[ int( ltSpace.x ) ], two = ltSpace.z > 0.004 ? ltRoomFrom[ int( ltSpace.y ) ] : one;
       vec3 to = mix( normalize( one.xyz - ltW + 1e-4 ) * step( 1e-4, one.w ), normalize( two.xyz - ltW + 1e-4 ) * step( 1e-4, two.w ), ltSpace.z );
-      kept *= mix( 1.0, mix( ${SIDES.far}, ${SIDES.near}, smoothstep( -0.75, 0.85, dot( ltWn, to ) ) ), min( 1.0, length( to ) ) );
+      kept *= mix( 1.0, mix( ${SIDES.far}, ${SIDES.near}, smoothstep( -0.6, 0.9, dot( ltWn, to ) ) ), min( 1.0, length( to ) ) );
     }
   #endif
   reflectedLight.indirectDiffuse *= kept;
@@ -76,7 +76,7 @@ const LIGHT = `#include <aomap_fragment>
 const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { folds: { value: DEEPER.folds }, knit: { value: cloth ? DEEPER.knit : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 } });
+    Object.assign(s.uniforms, { folds: { value: DEEPER.folds }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 } });
     s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
     s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
@@ -206,7 +206,7 @@ export class Person implements Avatar {
       m.frustumCulled = false; // its box is that of the file's pose
       if (KNITTED.test(material.name)) {
         material.color.multiplyScalar(KNIT.darker);
-        for (const t of [material.map, material.normalMap]) t?.repeat.divideScalar(KNIT.larger);
+        for (const t of [material.map, material.normalMap]) t?.repeat.divideScalar(smallScreen() ? KNIT.largerSmall : KNIT.larger);
       }
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;

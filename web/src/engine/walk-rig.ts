@@ -43,65 +43,74 @@ const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
 const OWN_PITCH = -0.06;
 /**
- * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
- * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor. And a long
- * faint one away from where the room's light comes from (`away`): his body stands in it. As `long` as he is tall in that light, m, `least` to `most`.
+ * The shade under him, `y` m over the floor (over a rug and the lamps' pools of light): dark only right under each sole, gone when the
+ * shoe is `off` the floor, with a faint breath of it round about; and one soft shadow away from the light he stands in (`HomeLight.comesFrom`),
+ * that begins at his shoes, a leg from each, joins at his hips and gets wider, softer and fainter the further it goes. As long as he
+ * is tall in that light, m, `most` at most. A lamp's is this `dark`, a window's this, and beside his shadow in the sun this.
  */
-const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.29, long: 0.52, dark: 1, off: 0.09 }, away: { wide: 0.66, dark: 0.62, tall: 1.3, least: 0.25, most: 1.25 } } as const;
+const SHADE = { y: 0.018, off: 0.09, tall: 1.6, hips: 0.88, most: 1.7, dark: { lamp: 0.72, window: 0.58, sun: 0.2 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
 const sameBody = (a: Figure, b: Figure | null) =>
   !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
 
-/** Four soft round patches in one mesh, dark in the middle, nothing at the edge: `underFoot` puts them where they belong. */
-function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
-  const N = 32, data = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const r2 = ((i + 0.5) / N - 0.5) ** 2 * 4 + ((j + 0.5) / N - 0.5) ** 2 * 4;
-    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 1.5);
+type Shade = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & { userData: { feet: THREE.Vector4[]; away: THREE.Vector4 } };
+/** One flat piece of floor that works out his shade itself: `underFoot` says where his shoes and the light are. */
+function makeShade(): Shade {
+  const feet = [new THREE.Vector4(), new THREE.Vector4()], away = new THREE.Vector4();
+  const mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { feet: { value: feet }, away: { value: away } });
+    s.vertexShader = `varying vec2 vOn;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOn = position.xz;');
+    s.fragmentShader = `varying vec2 vOn;
+uniform vec4 feet[2]; // where (right, behind), turned, how much of it is down
+uniform vec4 away;    // the way the shadow falls, how far his hips' is, how dark
+// How far this spot is from a sole, from the line down its middle, m.
+float fromSole(vec4 f) {
+  vec2 d = vOn - f.xy;
+  d = vec2(d.x * cos(f.z) - d.y * sin(f.z), d.x * sin(f.z) + d.y * cos(f.z));
+  d.y -= clamp(d.y, -0.1, 0.1);
+  return length(d);
+}
+// The shadow of something round from a to b: this thick and this soft at each end.
+float thrown(vec2 a, vec2 b, vec2 thick, vec2 edge, vec2 dark) {
+  vec2 ab = b - a;
+  float t = clamp(dot(vOn - a, ab) / max(1e-5, dot(ab, ab)), 0.0, 1.0), r = mix(thick.x, thick.y, t), e = mix(edge.x, edge.y, t);
+  return mix(dark.x, dark.y, t) * (1.0 - smoothstep(r - e, r + e, distance(vOn, a + ab * t)));
+}
+${s.fragmentShader}`.replace('#include <map_fragment>', `
+  vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, top = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
+  float light = 1.0;
+  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.85 * feet[i].w * (1.0 - smoothstep(0.035, 0.09, d))) * (1.0 - 0.3 * feet[i].w * (1.0 - smoothstep(0.03, 0.28, d))); }
+  if (away.w > 0.0) {
+    float legs = max(thrown(feet[0].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)), thrown(feet[1].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)));
+    light *= 1.0 - away.w * max(legs, thrown(hips, top, vec2(0.13, 0.2), vec2(0.15, 0.32), vec2(0.8, 0.12)));
   }
-  const map = new THREE.DataTexture(data, N, N);
-  map.magFilter = map.minFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  const g = new THREE.BufferGeometry(), at = (n: number, all: number[]) => new THREE.Float32BufferAttribute(all, n);
-  g.setAttribute('position', at(3, new Array(48).fill(0)));
-  g.setAttribute('color', at(4, new Array(64).fill(0)));
-  g.setAttribute('uv', at(2, [0, 1, 2, 3].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
-  g.setIndex([0, 1, 2, 3].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
-  const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false });
-  // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
-  // the still view, laid over light: else it is a black smudge round his shoes while he walks.
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.a = 1.0 - linearToOutputTexel(vec4(vec3(1.0 - gl_FragColor.a), 1.0)).r;'); };
-  const m = new THREE.Mesh(g, mat);
+  diffuseColor.a *= 1.0 - light;`)
+      // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
+      // the still view, laid over light: else it is a black smudge round his shoes while he walks.
+      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.a = 1.0 - linearToOutputTexel(vec4(vec3(1.0 - gl_FragColor.a), 1.0)).r;');
+  };
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat) as unknown as Shade;
+  Object.assign(m.userData, { feet, away });
   m.frustumCulled = false; // it moves inside its own mesh
   m.renderOrder = 1; // after the floor's pools of light
   return m;
 }
 
-/** Puts the patches under two shoes. `light`: where the room's light is from him, to his right, behind him and over the floor, m. */
-function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[], light: readonly [x: number, z: number, up: number] | null) {
-  const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute, dark = m.geometry.getAttribute('color') as THREE.BufferAttribute;
-  const lay = (k: number, x: number, z: number, wide: number, long: number, turn: number, much: number) => {
-    const c = Math.cos(turn), s = Math.sin(turn);
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b], n) => {
-      const u = (a! * wide) / 2, v = (b! * long) / 2;
-      pos.setXYZ(k * 4 + n, x + u * c + v * s, 0, z - u * s + v * c);
-      dark.setXYZW(k * 4 + n, 0, 0, 0, much);
-    });
-  };
-  const [l, r] = soles as [Sole, Sole], [wide, long, much] = SHADE.wide, { shoe } = SHADE;
-  lay(0, (l.x + r.x) / 2, (l.z + r.z) / 2, wide, long + Math.abs(l.z - r.z) * 0.6, 0, much);
-  soles.forEach((f, i) => {
-    const down = 1 - Math.min(1, Math.max(0, f.up) / shoe.off);
-    lay(i + 1, f.x, f.z, shoe.wide, shoe.long, f.turn, shoe.dark * down * down);
-  });
-  const { away } = SHADE, far = light ? Math.hypot(light[0], light[1]) : 0;
-  if (light && far > 0.05) {
-    const reach = Math.min(away.most, Math.max(away.least, (away.tall * far) / Math.max(0.4, light[2]))), k = (-0.42 * reach) / far;
-    lay(3, (l.x + r.x) / 2 + light[0] * k, (l.z + r.z) / 2 + light[1] * k, away.wide, reach + away.wide, Math.atan2(light[0], light[1]), away.dark);
-  } else lay(3, 0, 0, 0, 0, 0, 0);
-  pos.needsUpdate = dark.needsUpdate = true;
+/** Puts it under two shoes. `light`: where the light is from him, to his right, behind him and over the floor, m; `dark`: how dark a shadow it throws. */
+function underFoot(m: Shade, soles: readonly Sole[], light: readonly [x: number, z: number, up: number] | null, dark: number) {
+  const { feet, away } = m.userData, far = light ? Math.hypot(light[0], light[1]) : 0;
+  soles.forEach((f, i) => { const down = 1 - Math.min(1, Math.max(0, f.up) / SHADE.off); feet[i]!.set(f.x, f.z, f.turn, down * down); });
+  if (light && far > 0.05) away.set(-light[0] / far, -light[1] / far, (Math.min(SHADE.most, (SHADE.tall * far) / Math.max(0.3, light[2] - SHADE.tall * 0.5)) * SHADE.hips) / SHADE.tall, dark);
+  else away.set(0, 0, 0, 0);
+  // No more floor than it needs: what is worked out for each point costs something.
+  const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute, [l, r] = feet as [THREE.Vector4, THREE.Vector4], end = (away.z * SHADE.tall) / SHADE.hips, x = (l.x + r.x) / 2, z = (l.y + r.y) / 2;
+  const box = [Math.min(l.x, r.x) - 0.4, Math.max(l.x, r.x) + 0.4, Math.min(l.y, r.y) - 0.4, Math.max(l.y, r.y) + 0.4] as [number, number, number, number];
+  if (away.w) { const ex = x + away.x * end, ez = z + away.y * end; box[0] = Math.min(box[0], ex - 0.55); box[1] = Math.max(box[1], ex + 0.55); box[2] = Math.min(box[2], ez - 0.55); box[3] = Math.max(box[3], ez + 0.55); }
+  [[0, 2], [1, 2], [0, 3], [1, 3]].forEach(([a, b], k) => pos.setXYZ(k, box[a!]!, 0, box[b!]!));
+  pos.needsUpdate = true;
 }
 
 export class WalkRig {
@@ -290,7 +299,7 @@ export class WalkRig {
   }
 
   /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. `light`: where a room's light is, for who stands there. True while something still moves. */
-  tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3, light?: (x: number, z: number) => Readonly<Vec3> | null): boolean {
+  tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3, light?: (x: number, z: number) => readonly [x: number, y: number, z: number, lamp?: boolean] | null): boolean {
     const cut = this.cut || this.due;
     this.due = cut && this.on && !this.ready;
     this.cut = this.castsNew = false;
@@ -315,7 +324,7 @@ export class WalkRig {
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.y = this.fig.heading;
       const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
-      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null);
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
@@ -340,7 +349,6 @@ export class WalkRig {
     clearTimeout(this.again);
     this.drop();
     this.shade.geometry.dispose();
-    this.shade.material.map?.dispose();
     this.shade.material.dispose();
   }
 

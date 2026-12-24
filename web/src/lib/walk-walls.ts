@@ -68,8 +68,9 @@ const SNUG = { all: 6.5, none: 8.5 } as const;
 
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
-/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
-const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35 } as const;
+/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m.
+ * A standing lamp is tall, and its shade is large at the height you look at: it goes also beside you, and until it is this far past you. */
+const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35, lamp: -0.25 } as const;
 
 /** What shows past the ends of an open wall counts this much as a wall in front of the camera does: in your room, and in a doorway, where you stand between two rooms and some of the one behind is always seen. The end of a side
  * wall is this thick, m; and as the camera looks down, the foot of the picture sees further to the sides, by this. */
@@ -397,7 +398,8 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
     full += 1 - Math.min(deep, ...stay.map((b) => wayTo(b, at, d, deep))) / deep;
   }
-  return Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
+  // Into a small room it looks through one wall: past a corner, through two, half the picture is the room next door.
+  return (mouths.length > 1 ? snug : 0) + Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
 }
 
 /**
@@ -421,7 +423,7 @@ function inFront(t: Thing, s: Sight): boolean {
   if (t.hangs.length || Math.max(...t.blocks.map((b) => b.y1)) < FRONT.low) return false;
   const x = t.at[0]![0] - s.cam[0], z = t.at[0]![1] - s.cam[2], sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
   const deep = -(x * sin + z * cos), side = x * cos - z * sin, you = (s.me[0] - s.cam[0]) * cos - (s.me[1] - s.cam[2]) * sin;
-  return deep > -0.2 && deep < s.arm * Math.cos(s.pitch) - FRONT.by && side > Math.max(Math.min(0, you), you - FRONT.lane) - FRONT.side && side < Math.min(Math.max(0, you), you + FRONT.lane) + FRONT.side;
+  return deep > -0.2 && deep < s.arm * Math.cos(s.pitch) - (t.kind === 'fixture' ? FRONT.lamp : FRONT.by) && side > Math.max(Math.min(0, you), you - FRONT.lane) - FRONT.side && side < Math.min(Math.max(0, you), you + FRONT.lane) + FRONT.side;
 }
 
 /** Where you and the camera are: `room` is the one you are in, `on` the camera a moment later (OPEN.soon), `still` how long you have stood still, s. */

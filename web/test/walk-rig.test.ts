@@ -75,18 +75,18 @@ describe('you from frame to frame', () => {
   it('his long soft shadow falls away from the room\'s light, whichever way he faces, and there is none without one', async () => {
     const { rig, frame } = await walking(), [x, z] = rig.pos;
     const shade = rig.root.children.find((o) => (o as THREE.Mesh).material instanceof THREE.MeshBasicMaterial) as THREE.Mesh;
-    /** The middle of the fourth patch from him in the room, and how dark it is. */
+    /** Where the far end of it is from him in the room, where it begins (between his shoes), and how dark it is. */
     const long = (light?: () => [number, number, number]) => {
       rig.tick(1e6, null, rig.view(0, 0).pos, light);
       shade.updateMatrixWorld(true);
-      const p = shade.geometry.getAttribute('position'), mid = new THREE.Vector3();
-      for (let i = 12; i < 16; i++) mid.add(new THREE.Vector3().fromBufferAttribute(p, i));
-      return { at: shade.localToWorld(mid.divideScalar(4)).sub(new THREE.Vector3(x, 0, z)), dark: shade.geometry.getAttribute('color').getW(12) };
+      const { feet, away } = shade.userData as { feet: THREE.Vector4[]; away: THREE.Vector4 }, from = (k: number) => shade.localToWorld(new THREE.Vector3((feet[0]!.x + feet[1]!.x) / 2 + away.x * k, 0, (feet[0]!.y + feet[1]!.y) / 2 + away.y * k)).sub(new THREE.Vector3(x, 0, z));
+      return { at: from(away.z), begins: from(0), dark: away.w, box: shade.geometry.getAttribute('position') };
     };
     frame();
     const right = long(() => [x + 2, 1.5, z]), ahead = long(() => [x, 1.5, z - 2]);
     expect(right.at.x).toBeLessThan(-0.3); expect(right.dark).toBeGreaterThan(0.3);
     expect(ahead.at.z).toBeGreaterThan(0.3); expect(Math.abs(ahead.at.x)).toBeLessThan(0.3);
+    for (const s of [right, ahead]) expect(Math.hypot(s.begins.x, s.begins.z)).toBeLessThan(0.2); // it begins at his shoes
     expect(long().dark).toBe(0);
   });
   it('changing to your own eyes in mid-step, the body you still see walks on: it does not swing round or stand still', async () => {
