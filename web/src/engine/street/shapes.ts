@@ -81,7 +81,7 @@ export function bush(n: number): THREE.BufferGeometry {
   for (let i = 0; i < n; i++) {
     const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = 0.34 + 0.1 * chance(i, 3);
     // Each twig points out and up, and is turned about its own way.
-    const way = d.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.55, 0)).normalize(), side = new THREE.Vector3().crossVectors(way, new THREE.Vector3(Math.cos(i * 1.7), 0.2, Math.sin(i * 1.7))).normalize(), at = d.clone().multiplyScalar(0.27).add(new THREE.Vector3(0, 0.34, 0)), q = Math.floor(chance(i, 9) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, k = 0.45 + 0.55 * Math.max(0, up);
+    const way = d.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.55, 0)).normalize(), side = new THREE.Vector3().crossVectors(way, new THREE.Vector3(Math.cos(i * 1.7), 0.2, Math.sin(i * 1.7))).normalize(), at = d.clone().multiplyScalar(0.27).add(new THREE.Vector3(0, 0.34, 0)), q = Math.floor(chance(i, 9) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, k = 0.72 + 0.4 * Math.max(0, up);
     const v = ([[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const).map(([x, y]) => { const p = at.clone().addScaledVector(side, x * size).addScaledVector(way, y * size); return s.corner(p.x, Math.max(-0.02, p.y), p.z, d.x, Math.max(0.15, d.y), d.z, ...more(k * (0.7 + 0.45 * y)), [u0 + (x + 0.5) * 0.5, v0 + y * 0.5]); });
     s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
   }

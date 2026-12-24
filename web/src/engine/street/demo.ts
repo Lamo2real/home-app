@@ -127,7 +127,7 @@ export function demoStreet(): StreetSpec {
       if (!w.wire && !w.posts) for (let v = -END + 8; v < END - 6; v += 27) if (free(v + (s > 0 ? 0 : 13), 4)) lamps.push({ at: bend(at(v + (s > 0 ? 0 : 13), s * (w.width / 2 - 0.35))), height: 8, kind: 'post', angle: turned(v, 0, dir + (s > 0 ? -90 : 90)) });
     }
     // Round the home stand lower iron posts, now on this side, now on the other: clear of the trees, and nobody parks under one.
-    if (w.posts) for (let v = -END + 8, k = 0; v < END - 6; v += 20.5, k++) {
+    if (w.posts) for (let v = -END + 8, k = 0; v < END - 6; v += 17.25, k++) {
       const s = k % 2 ? 1 : -1, foot = (q: number) => bend(at(q, s * (w.width / 2 + 0.55))), clear = (q: number) => free(q, 4.5) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - foot(q)[0], t.at[1] - foot(q)[1]) > t.crown + 1.3), spot = [0, 1.5, -1.5, 3, -3, 4.5, -4.5].map((d) => v + d).find(clear);
       if (spot === undefined) continue;
       lamps.push({ at: bend(at(spot, s * (w.width / 2 - 0.35))), height: 5.6, kind: 'post', angle: turned(spot, 0, dir + (s > 0 ? -90 : 90)) });

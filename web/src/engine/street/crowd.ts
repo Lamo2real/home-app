@@ -173,6 +173,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     float wide = 1.5 * stMap.z, jit = (stNoise(vStP.xz * 2.7 + vStP.y * 2.1) - 0.5) * 1.6, w = max(stMap.w, 1.3), y = stAt.y + jit; vec2 o = vec2(jit * stMap.z, -jit * stMap.z);
     stLit = 0.2 * (smoothstep(-w, w, y - stDark) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(0.0, wide)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(0.0, wide)).r));
     stLit *= vSelf;
+    stLamps = stLamps * 0.3 + stLamp * 0.03 * stFlat; // a lamp's light falls on the few leaves next to it, not on a whole crown
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
@@ -181,7 +182,6 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       vec3 to = directionalLights[0].direction; float away = max(0.0, -dot(normal, to)), through = pow(max(0.0, dot(normalize(vViewPosition), -to)), 3.0);
       stLamps += one * directionalLights[0].color * stLit * (0.1 + 0.34 * away + 0.5 * through) * vec3(1.25, 1.2, 0.5); }
     #endif
-    stLamps += stLamp * 0.09 * stFlat * (1.0 - smoothstep(6.0, 10.0, vStRise));
   }`, rough: 'roughnessFactor = 0.9;',
   });
   const card = (name: 'lime' | 'cherry') => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), light, {
