@@ -409,3 +409,12 @@ it('things that come into view when a panel moves the picture aside are drawn, t
   expect(places()).not.toBe(before);
   s.dispose();
 });
+
+it('a shadow goes with its thing: from too far off to see anybody, nobody throws one', () => {
+  const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'low' }), cam = new THREE.PerspectiveCamera(30, 0.5, 0.1, 2600), crowd = s.group.getObjectByName('street-people-shade')!.parent as THREE.LOD;
+  const on = (h: number) => { cam.position.set(20, h, 20); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true); crowd.update(cam); return [...((crowd.getObjectByName('street-people-shade') as THREE.Mesh).geometry.getAttribute('on').array as Float32Array)].reduce((a, b) => a + b, 0); };
+  expect(on(30)).toBeGreaterThan(0);
+  expect(on(900)).toBe(0);
+  expect(on(30)).toBeGreaterThan(0);
+  s.dispose();
+});
