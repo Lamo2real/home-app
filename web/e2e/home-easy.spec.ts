@@ -49,6 +49,31 @@ test('a lamp’s sheet: the welcome card steps aside, and "Change where it is" o
   expect(await page.evaluate(() => window.__lumenStore!.get().planSelection)).toEqual({ type: 'fixture', id: f.id });
 });
 
+test('phone: the scene shelf shows whole pictures only, its arrow beside them; the lamp sheet leaves half of the home in sight', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a computer has room for every scene');
+  const row = page.locator('.scene-row'), more = page.locator('.scene-more');
+  const whole = () => row.evaluate((el) => {
+    const r = el.getBoundingClientRect(), seen = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.right > r.left + 2 && b.left < r.right - 2);
+    return { n: seen.length, cut: seen.filter((b) => b.left < r.left - 1 || b.right > r.right + 1).length };
+  });
+  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
+  const r = (await row.boundingBox())!, a = (await more.boundingBox())!;
+  expect(a.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
+  expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(48);
+  await more.click();
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
+  const id = await page.evaluate(() => window.__lumenStore!.get().layout.fixtures.find((x) => x.hueLightId)!.hueLightId!);
+  await page.evaluate((id) => window.__lumenStore!.select({ kind: 'light', id }), id);
+  const sheet = page.getByRole('dialog', { name: /controls$/ });
+  await expect(sheet).toBeVisible();
+  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
+  // The exact warmth is there for who wants it, and out of the way until then.
+  await expect(sheet.getByText(/\d{4} K/)).toHaveCount(0);
+  await sheet.getByRole('button', { name: /Details/ }).click();
+  await expect(sheet.getByText(/\d{4} K/)).toBeVisible();
+});
+
 test('with every lamp off, the scene bar shows All off as the one that is on', async ({ page }) => {
   await page.getByRole('button', { name: 'All off' }).click();
   await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().home!.lights.every((l) => !l.on)), { timeout: 15_000 }).toBe(true);

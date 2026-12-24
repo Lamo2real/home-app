@@ -179,6 +179,19 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
     await expect(page.locator('.topbar .tod-pill')).toHaveText(word);
     expect(await cut(), word).toBe(false);
   }
+  // The home in small at the end of that key, the room you are in filled in; the key opens the large map, and shuts it.
+  const mini = await box('.walk-mini'), key = await box('.walk-room'), name = await box('.walk-room .chip-text');
+  expect(mini.width).toBeGreaterThanOrEqual(28);
+  expect(mini.x).toBeGreaterThanOrEqual(name.x + name.width);
+  expect(mini.x + mini.width).toBeLessThanOrEqual(key.x + key.width);
+  await expect(page.locator('.walk-mini [data-here]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Open the map' }).click();
+  await expect(page.locator('.walk-map-box')).toHaveAttribute('data-big', 'true');
+  const large = await box('.walk-map-box');
+  expect(large.y).toBeGreaterThanOrEqual(key.y + key.height);
+  expect(large.x + large.width).toBeLessThanOrEqual(wide);
+  await page.locator('.walk-map-press').click();
+  await expect(page.locator('.walk-map-box')).toHaveCount(0);
   await page.evaluate(() => window.__lumenStore!.setLive());
   await expect(page.locator('.topbar .tod-pill')).toHaveText('Now');
   await expect(page.locator('.walk-set')).toHaveText('More');
