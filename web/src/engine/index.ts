@@ -460,7 +460,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => street.setSky(sky), beforeStill: (i) => mirrors.before('light', !!walkState, i),
+    skyMade: (sky) => street.setSky(sky), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -663,7 +663,7 @@ export async function createHouse(
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     if (building) building.mark.visible = view === 'building' && !tourRun;
-    mirrors.before('screen', !!walkState);
+    mirrors.before('screen', walkState && walkRig.pos);
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -1638,7 +1638,7 @@ export async function createHouse(
     undress();
     walkOpen.warm = true;
     warmFor = key;
-    if (!light.still?.redraw()) { mirrors.before('screen', !!walkState); renderer.render(scene, camera); } // the finished picture stays finished
+    if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
     lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 

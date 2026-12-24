@@ -13,7 +13,7 @@ import { smallScreen } from './light/pace';
 
 /** How fine the reflection is beside the picture round it, and the most points it has each way. */
 const SHARE = { screen: 0.6, light: 0.75 }, MOST = { big: 1024, small: 384 };
-/** A mirror further away than this keeps its plain picture, m; so does one you look at from this far outside its room. */
+/** A mirror further away than this keeps its plain picture, m; so does one when you stand this far outside its room. */
 const NEAR = 6, OUTSIDE = 0.9;
 
 export type Look = keyof typeof SHARE;
@@ -68,20 +68,20 @@ export class Mirrors {
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
 
-  /** Just before a picture is drawn. `walking`: you walk in the home. `turn`: which of the still view's pictures this is. */
-  before(look: Look, walking: boolean, turn = -1) {
+  /** Just before a picture is drawn. `stand`: where you stand on the plan, while you walk in the home. `turn`: which of the still view's pictures this is. */
+  before(look: Look, stand: readonly [number, number] | null, turn = -1) {
     for (const g of glasses.values()) g.uniforms.mrOn.value = 0;
-    if (!walking) { this.free(); return; }
+    if (!stand) { this.free(); return; }
     if (!glasses.size) return;
     const { camera } = this;
     camera.updateMatrixWorld();
-    const best = this.nearest();
+    const best = this.nearest(stand);
     if (best) this.draw(best[0], best[1], look, turn);
   }
 
-  /** The glass you stand before: seen from its front, near, and from its own room or its doorway. */
-  private nearest(): [THREE.Mesh, Glass] | null {
-    const eye = new THREE.Vector3();
+  /** The glass before you: seen from its front, near, and you are in its own room or its doorway (the camera may be further back). */
+  private nearest(stand: readonly [number, number]): [THREE.Mesh, Glass] | null {
+    const eye = new THREE.Vector3(), me = new THREE.Vector3();
     let best: [THREE.Mesh, Glass] | null = null, gap = NEAR;
     for (const [o, g] of glasses) {
       let top: THREE.Object3D = o, seen = o.visible;
@@ -89,8 +89,9 @@ export class Mirrors {
       if (!seen || top !== this.scene) continue;
       o.updateWorldMatrix(true, false);
       o.worldToLocal(eye.setFromMatrixPosition(this.camera.matrixWorld));
+      o.worldToLocal(me.set(stand[0], 0, stand[1]));
       const { room } = g, d = eye.length();
-      if (d >= gap || eye.z < 0.05 || eye.z > room.deep + OUTSIDE || eye.x < room.x0 - OUTSIDE || eye.x > room.x1 + OUTSIDE) continue;
+      if (d >= gap || eye.z < 0.05 || me.z < 0 || me.z > room.deep + OUTSIDE || me.x < room.x0 - OUTSIDE || me.x > room.x1 + OUTSIDE) continue;
       if (!covers(this.camera, o.matrixWorld, g.w, g.h)) continue;
       best = [o, g]; gap = d;
     }
@@ -143,7 +144,7 @@ export class Mirrors {
       depthBuffer: true, stencilBuffer: true, samples: screen ? (this.most > 512 ? 4 : 2) : 0, colorSpace: screen ? THREE.SRGBColorSpace : THREE.NoColorSpace,
     });
     // three then draws into it just as onto the canvas, with the very same shaders (the tone curve and the screen's colours in them).
-    if (screen) (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    if (screen) { t.texture.internalFormat = 'RGBA8'; (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true; }
     return (this.made[look] = t);
   }
 
