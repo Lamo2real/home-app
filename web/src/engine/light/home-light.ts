@@ -87,15 +87,15 @@ const EYE = 9;
  */
 const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.15, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.98, 1.02, 1.03], MOON_ABOVE: Readonly<Rgb> = [1.16, 1.05, 0.86];
+const LEAST_ABOVE = 0.15, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [1.0, 1.0, 1.03], MOON_ABOVE: Readonly<Rgb> = [1.16, 1.05, 0.86];
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 0.9, NIGHT_COOL: Readonly<Rgb> = [0.93, 1.01, 1.08];
+const NIGHT_PANE = 0.9, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
 const ROUND_NIGHT = 0.34, ROUND_DIM = 0.36;
 /** What comes round has been on white paint again and again and the eye is used to it: so much of the lamps' yellow is gone from it. A lamp's own pool stays warm; a coloured lamp keeps its colour everywhere. */
-const ROUND_WHITE = 0.45;
+const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
@@ -114,7 +114,7 @@ const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
 const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
 /** What a photographer takes out of lamplight on top of its warmth: a little green. */
-const LAMP_GREEN: Readonly<Rgb> = [0.02, -0.045, 0.05];
+const LAMP_GREEN: Readonly<Rgb> = [0.015, -0.042, 0.03];
 /** Pictures in the still view. */
 const STILL = { high: 128, low: 48 } as const;
 
@@ -604,7 +604,7 @@ export class HomeLight {
       const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
       // With its lamps on a room needs none of the moon: that would be one flat grey over their pools.
-      const lamps = smoothstep(1, 3, (own * lum(c)) / Math.max(1e-6, floor)), base = floor * (1 - 0.5 * evening * lamps), far = own * (1 + (ROUND_DIM + (ROUND_NIGHT - ROUND_DIM) * lamps - 1) * evening);
+      const lamps = smoothstep(1, 3, (own * lum(c)) / Math.max(1e-6, floor)), base = floor * (1 - 0.75 * evening * lamps), far = own * (1 + (ROUND_DIM + (ROUND_NIGHT - ROUND_DIM) * lamps - 1) * evening);
       const l = far * lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);

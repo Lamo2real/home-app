@@ -124,7 +124,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 1.0, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.64, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }

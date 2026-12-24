@@ -134,6 +134,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const tourRef = useRef<HTMLButtonElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const houseRef = useRef<House | null>(null);
+  /** Lets the photographs begin: after the home's first picture, or at once on a page where the home is out of sight and draws none. */
+  const photosMay = useRef<(() => void) | null>(null);
   const hotspotRefs = useRef(new Map<string, HTMLElement>());
   const anchorsRef = useRef<Record<string, Anchor>>({});
   const [failed, setFailed] = useState<string | null>(null);
@@ -203,7 +205,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         if (h.ui) setHomeHeading(h.ui.heading);
-        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { const off = h.on('frame', () => { off(); setTimeout(ok, 0); }); }));
+        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { photosMay.current = ok; const off = h.on('frame', () => { off(); setTimeout(ok, 0); }); }));
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
         setMarked(h.view === 'building');
@@ -355,6 +357,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   useEffect(() => { if (!visible) houseRef.current?.leaveWalk(); }, [visible, ready]);
   useEffect(() => {
     const onVis = () => houseRef.current?.setActive(visible && document.visibilityState === 'visible');
+    if (!visible) photosMay.current?.();
     onVis();
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);

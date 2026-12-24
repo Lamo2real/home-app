@@ -35,7 +35,7 @@ export class FloorContact {
           s += k * vec2(texture2D(t, vUv + near * x).r, texture2D(t, vUv + wide * x).g); n += k;
         }
         s /= n;
-        gl_FragColor = last > 0.5 ? vec4(min(0.95, 1.25 * s.x + 1.45 * s.y), 0.0, 0.0, 1.0) : vec4(s, 0.0, 1.0);
+        gl_FragColor = last > 0.5 ? vec4(min(0.8, 0.95 * s.x + 1.3 * s.y), 0.0, 0.0, 1.0) : vec4(s, 0.0, 1.0);
       }`,
   });
 
