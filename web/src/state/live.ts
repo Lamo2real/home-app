@@ -172,7 +172,9 @@ export function liveView(site: Site, sky: SkyResponse | null, now: Date, opts: {
     summary = 'Sun below the horizon all day';
   }
 
-  const short = up ? summary : sunrise ? `Sun down · up ${t(sunrise)}` : 'Sun down all day';
+  // One short line for a phone, in words a child knows: no numbers, no compass.
+  const height = sun.altitudeDeg < 15 ? 'sun low' : sun.altitudeDeg < 40 ? 'sun halfway up' : 'sun high up';
+  const short = up && direct ? (cond ? `${cond} · ${height}` : `S${height.slice(1)}`) : up ? summary : sunrise ? `Sun down · up ${t(sunrise)}` : 'Sun down all day';
 
   return {
     sun, compass, up, direct, short,

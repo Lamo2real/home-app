@@ -134,6 +134,12 @@ describe('liveView: what the readout says and what the engine gets', () => {
     expect(low.summary).toBe('Sun on the horizon in the south-west');
   });
 
+  it('on a phone the line is short and plain: no numbers, no compass', () => {
+    const v = liveView(STOCKHOLM, sky({ condition: 'clear', cloudCover: 2, directRadiation: 600 }), MIDDAY, opts);
+    expect(v.short).toBe('Sunny · sun high up');
+    expect(liveView(STOCKHOLM, null, new Date('2026-12-10T11:00:00Z'), opts).short).toBe('Sun low');
+  });
+
   it('a clear sky with no measured beam is "Clear", never "Sunny · no direct sun"', () => {
     const v = liveView(STOCKHOLM, sky({ condition: 'clear', cloudCover: 2, directRadiation: 5 }), MIDDAY, opts);
     expect(v.sun.altitudeDeg).toBeGreaterThan(40);

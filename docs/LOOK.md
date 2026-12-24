@@ -101,9 +101,10 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 ## Home
 
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
-Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: Move, Whole
-home and Whole building are in a short list under **More** (`ui/MoreKey.tsx`), and while you move things **Done** is a key of
-its own. Its shelf shows whole cards only and never rests between two; a small arrow says there are more.
+Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: **Building**
+goes out to the whole building, and Move, Whole home and Tour are in a short list under **More** (`ui/MoreKey.tsx`).
+While you move things **Done** is a key of its own. The shelf has the
+same margin at both ends; where there is more, the next card fades out under a small arrow.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -202,18 +203,22 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. The room's own photos open from a key on its photograph.
+  the photograph beside the lamps on a tablet. Two plates side by side end on one line: the lamps of the shorter one share
+  its height, and a room's only lamp is a larger row. The room's own photos open from a key on its photograph.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
+  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Make your own**
+  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`). On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
 ## Settings
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
-questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds.
+questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
+a quiet colour of its own. In "Your lamps now" a small glass before the names shows whether they are lit, in their own light. On a
+tall screen the rows stand further apart.
 
 ## Maps
 
@@ -282,7 +287,9 @@ home's own first picture and is then done one room at a time, between frames.
 - The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
 - A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
   small lamp, so its picture is of that lamp, all of it, in the bathroom (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
-  drawn stronger, or it would vanish before a white door.
+  drawn stronger, or it would vanish before a white door, and a lamp's light on walls and floors is nearly lost in daylight
+  (`lampShare`), as when you walk there.
+- A TV's backlight shines on the wall round the TV (`halo` in `engine/photo/set.ts`), with the fall-off the 3D view's paint has.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
 - 1080 by 720 on a computer, 780 by 520 on a phone.

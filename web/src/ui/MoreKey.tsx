@@ -1,16 +1,17 @@
 /**
- * Home on a phone held upright (docs/LOOK.md "Home"): the keys for the view are one key, More, so the 3D home keeps the
- * screen. It opens a short list with everything they do; a tap anywhere else, or Escape, closes it.
+ * Home on a phone held upright (docs/LOOK.md "Home"): the way out to the whole building is a key of its own, and the rest
+ * is under one key, More, so the 3D home keeps the screen. More opens a short list with everything they do; a tap
+ * anywhere else, or Escape, closes it.
  */
-import { Building2, Check, Ellipsis, Hand, Maximize2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Building2, Check, Ellipsis, Hand, Maximize2, Play } from 'lucide-react';
+import { useState, type RefObject } from 'react';
 import { useEscape } from './context';
 
-type Do = { arranging: boolean; onArrange: () => void; onHome: () => void; /** Only for a home with a building. */ onBuilding?: () => void };
+type Do = { arranging: boolean; onArrange: () => void; onHome: () => void; /** The home tour, while there is one to take. */ onTour?: () => void };
 
-export function MoreKey({ arranging, onArrange, onHome, onBuilding }: Do) {
+/** `keyRef`: the More key itself; the keyboard comes back to it after the tour. `onBuilding`: only for a home with a building. */
+export function MoreKey({ arranging, onArrange, onHome, onTour, onBuilding, keyRef: key }: Do & { onBuilding?: () => void; keyRef: RefObject<HTMLButtonElement | null> }) {
   const [open, setOpen] = useState(false);
-  const key = useRef<HTMLButtonElement>(null);
   const close = () => { setOpen(false); key.current?.focus({ preventScroll: true }); };
   const pick = (go: () => void) => () => { close(); go(); };
   return (
@@ -21,18 +22,23 @@ export function MoreKey({ arranging, onArrange, onHome, onBuilding }: Do) {
           <Check size={20} strokeWidth={1.9} aria-hidden="true" /><span className="chip-text">Done</span>
         </button>
       )}
+      {onBuilding && (
+        <button className="chip glass labelled whole-building" onClick={onBuilding} aria-label="Show the whole building" title="See it from outside">
+          <Building2 size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text"><span className="sr-only">Whole </span>building</span>
+        </button>
+      )}
       <div className="more">
-        <button ref={key} className="chip glass labelled more-key" aria-expanded={open} aria-label="More: move things, see it all" title="More" onClick={() => setOpen(!open)}>
+        <button ref={key} className="chip glass labelled more-key" aria-expanded={open} aria-label="More: move things, see it all, take a tour" title="More" onClick={() => setOpen(!open)}>
           <Ellipsis size={20} strokeWidth={2.2} aria-hidden="true" /><span className="chip-text">More</span>
         </button>
         {open && <div className="tod-scrim" aria-hidden="true" onClick={close} />}
-        {open && <MoreList {...{ arranging, onArrange, onHome, onBuilding, pick, close }} />}
+        {open && <MoreList {...{ arranging, onArrange, onHome, onTour, pick, close }} />}
       </div>
     </>
   );
 }
 
-function MoreList({ arranging, onArrange, onHome, onBuilding, pick, close }: Do & { pick: (go: () => void) => () => void; close: () => void }) {
+function MoreList({ arranging, onArrange, onHome, onTour, pick, close }: Do & { pick: (go: () => void) => () => void; close: () => void }) {
   useEscape(close);
   const row = (Icon: typeof Hand, name: string, says: string, label: string, go: () => void) => (
     <button className="tod-row" aria-label={label} onClick={pick(go)}>
@@ -44,7 +50,7 @@ function MoreList({ arranging, onArrange, onHome, onBuilding, pick, close }: Do 
     <div className="tod-menu glass more-list" role="group" aria-label="More">
       {!arranging && row(Hand, 'Move things', 'Drag lamps and furniture', 'Arrange lamps and furniture', onArrange)}
       {row(Maximize2, 'Whole home', 'See every room', 'Show the whole home', onHome)}
-      {onBuilding && row(Building2, 'Whole building', 'See it from outside', 'Show the whole building', onBuilding)}
+      {onTour && row(Play, 'Tour', 'Lumen shows you round', 'Take a tour of your home', onTour)}
     </div>
   );
 }

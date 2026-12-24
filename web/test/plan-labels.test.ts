@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dimBox, findLabelSpot, labelBox, overlaps, placeDoorTag, placeLabel } from '../src/ui/plan/labels';
+import { dimBox, findLabelSpot, labelBox, overlaps, doorTagOutside, placeDoorTag, placeLabel } from '../src/ui/plan/labels';
 import type { Point } from '../src/lib/layout-edit';
 
 const room: Point[] = [[0, 0], [300, 0], [300, 200], [0, 200]];
@@ -104,5 +104,27 @@ describe('the front door\'s tag stands level on the floor just inside the door',
   });
   it('says nothing where not even two short lines fit', () => {
     expect(placeDoorTag([10, 5], [-1, 0], [[0, 0], [10, 0], [10, 10], [0, 10]], { rects: [], circles: [] }, sizes)).toBeNull();
+  });
+});
+
+describe('the front door\'s tag stands outside by its arrow, where there is room', () => {
+  const sizes = [{ half: 32, high: 18, lines: 1 }, { half: 18, high: 28, lines: 2 }] as const, screen = { l: 0, t: 0, r: 400, b: 400 };
+  it('past the arrow\'s tail on one line', () => {
+    const t = doorTagOutside([200, 100], [1, 0], 6, screen, [], sizes)!;
+    expect(t.lines).toBe(1);
+    expect(t.at[0] - t.half).toBeGreaterThan(200 + 6 + 15);
+    expect(t.at[1]).toBe(100);
+  });
+  it('on two lines beside the arrow near the edge of a phone, clear of the arrow and of a wall length', () => {
+    const dim = { l: 370, r: 390, t: 60, b: 90 };
+    const t = doorTagOutside([353, 100], [1, 0], 5, screen, [dim], sizes)!, b = { l: t.at[0] - t.half, r: t.at[0] + t.half, t: t.at[1] - t.high / 2, b: t.at[1] + t.high / 2 };
+    expect(t.lines).toBe(2);
+    expect(b.r).toBeLessThanOrEqual(400);
+    expect(b.l).toBeGreaterThan(358);
+    expect(Math.abs(t.at[1] - 100) - t.high / 2).toBeGreaterThan(9);
+    expect(overlaps(b, dim)).toBe(false);
+  });
+  it('none where there is no room out there', () => {
+    expect(doorTagOutside([390, 100], [1, 0], 5, screen, [], sizes)).toBeNull();
   });
 });

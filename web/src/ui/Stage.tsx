@@ -569,7 +569,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     return () => { ro.disconnect(); root.removeProperty('--topbar-h'); root.removeProperty('--below-bar'); };
   }, [visible, ready]);
 
-  // Leaving the tour puts the keyboard back on the Tour button (docs/TOUR.md "Controls").
+  // Leaving the tour puts the keyboard back on the Tour button, or on More, which holds it on a phone (docs/TOUR.md "Controls").
   const wasTouring = useRef(touring);
   useEffect(() => {
     if (wasTouring.current && !touring) requestAnimationFrame(() => tourRef.current?.focus({ preventScroll: true }));
@@ -650,8 +650,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const canWalk = !!focusName && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
+  const startTour = () => { store.select(null); navigate('/tour'); };
   const tourChip = (
-    <button ref={tourRef} className="chip glass labelled tour-chip" onClick={() => { store.select(null); navigate('/tour'); }}
+    <button ref={tourRef} className="chip glass labelled tour-chip" onClick={startTour}
       aria-label="Take a tour of your home" title="Take a tour of your home">
       <Play size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Tour</span>
     </button>
@@ -662,7 +663,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
-  const statusText = statusFull.length > BRIDGE_NAME_MAX ? 'Hue Bridge' : statusFull;
+  // On a phone held upright one short word, whole, is all there is room for.
+  const statusText = tallPhone ? (mode === 'demo' ? 'Demo' : notLinked ? 'Connect' : 'Hue') : statusFull.length > BRIDGE_NAME_MAX ? 'Hue Bridge' : statusFull;
 
   // ----- edit-mode dragging on the hotspot itself -----
   const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
@@ -803,8 +805,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         )}
         {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
         <div className="views" data-fold={tallPhone || undefined}>
-          {canTour && tourChip}
-          {tallPhone ? <MoreKey arranging={editMode} onArrange={arrange} onHome={wholeHome} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
+          {canTour && !tallPhone && tourChip}
+          {tallPhone ? <MoreKey keyRef={tourRef} arranging={editMode} onArrange={arrange} onHome={wholeHome} onTour={canTour ? startTour : undefined} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
           <button
             className="chip glass labelled" aria-pressed={editMode} onClick={arrange}
             title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}

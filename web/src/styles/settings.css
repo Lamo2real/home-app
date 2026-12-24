@@ -20,6 +20,27 @@
 .set-list > li:has(> [aria-current='page']) + li { box-shadow: none; }
 @media (hover: hover) { .set-row-btn:not([aria-current='page']):hover { background: var(--groove-lit); } }
 .set-row-icon { width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); color: var(--ink); }
+/* Each has a colour of its own, quiet as painted metal, so a row is found again without reading. */
+.set-row-icon[data-screen] { background: linear-gradient(calc(180deg - var(--lx, 0) * 30deg), color-mix(in srgb, var(--own) 88%, #fff), var(--own)); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(0, 0, 0, 0.16), 0 1px 2px rgba(0, 0, 0, 0.22); }
+.set-row-icon { --own: #6b6258; }
+.set-row-icon[data-screen='start'] { --own: #2f6f4f; }
+.set-row-icon[data-screen='lights'] { --own: #a8690f; }
+.set-row-icon[data-screen='home'] { --own: #a5503a; }
+.set-row-icon[data-screen='sun'] { --own: #2f7191; }
+.set-row-icon[data-screen='building'] { --own: #7d6546; }
+.set-row-icon[data-screen='app'] { --own: #2b559f; }
+.set-row-icon[data-screen='people'] { --own: #3d7550; }
+.set-row-icon[data-screen='me'] { --own: #71558a; }
+.set-row-icon[data-screen='help'] { --own: #4f6270; }
+.set-row-icon[data-screen='credits'] { --own: #a1465c; }
+/* A tall screen has the room: the rows stand further apart, and the plates fill more of the wall. */
+@media (min-width: 768px) and (min-height: 880px) {
+  .set-row-btn { min-height: 80px; }
+  .set-row-icon { width: 46px; height: 46px; }
+  .lamps-now-rooms { gap: 0; }
+  .lamps-now-rooms > div { align-items: center; row-gap: 6px; padding: 14px 0; }
+  .lamps-now-rooms > div + div { box-shadow: var(--sh-row); }
+}
 .set-row-text { display: grid; gap: 2px; min-width: 0; }
 .set-row-name { font-size: var(--fs-l); font-weight: 600; line-height: 1.25; }
 .set-row-text .set-status { min-width: 0; }
@@ -61,8 +82,10 @@
 .lamps-now-rooms { display: grid; gap: 13px; margin: 0; font-size: var(--fs-m); line-height: 1.4; }
 .lamps-now-rooms > div { display: grid; grid-template-columns: minmax(96px, 24%) minmax(0, 1fr); column-gap: 20px; }
 .lamps-now-rooms dt { font-weight: 600; }
-.lamps-now-rooms dd { grid-column: 2; display: flex; justify-content: space-between; gap: 24px; margin: 0; }
-.lamps-now-rooms dd > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.lamps-now-rooms dd { grid-column: 2; display: flex; align-items: center; gap: 10px; margin: 0; }
+/* Lit or not, seen before it is read: the lamp's own light in a small glass. */
+.lamps-now-rooms .opal { flex: none; width: 13px; height: 13px; }
+.lamps-now-rooms dd > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lamps-now-rooms .num { flex: none; color: var(--ink-2); }
 .lamps-now .btn { justify-self: start; margin-top: 4px; }
 

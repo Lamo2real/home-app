@@ -24,7 +24,7 @@ import { doorSwings, type DoorSwing } from '../../engine/furniture/wall-plan';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, PlanBackdrop, UnderLayer } from './look';
 import { lowEnd } from '../media';
 import { frontDoors, gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
-import { dimBox, labelBox, overlaps, placeDoorTag, placeLabel, type DoorTag, type Rect } from './labels';
+import { dimBox, doorTagOutside, labelBox, overlaps, placeDoorTag, placeLabel, type DoorTag, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtLen, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
@@ -1201,14 +1201,16 @@ export function PlanCanvas(p: Props) {
     });
   });
   const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
-  // The way in is named first, on the floor just inside it; the room's own name has the rest of the room to go to.
+  // The way in is named first: outside by its arrow, or, with no room there, on the floor just inside it.
   const doorTags = new Map<string, DoorTag>();
   if (!layers.hidden.includes('openings')) for (const { wall, index, out } of frontDoors(layout)) {
     const w = layout.walls[wall]!, len = wallLength(w), at = pointOnWall(w, w.openings![index]!.at);
     const into: Point = [((w.b[1] - w.a[1]) / len) * out, (-(w.b[0] - w.a[0]) / len) * out];
     const room = layout.rooms.find((r) => pointInPolygon([at[0] + into[0] * 0.4, at[1] + into[1] * 0.4], r.polygon));
     if (!room) continue;
-    const tag = placeDoorTag(S(at), into, room.polygon.map(S), { rects: [...cover, ...standing], circles: lampCircles }, phone ? [{ half: 32, high: 18, lines: 1 }, { half: 18, high: 27, lines: 2 }] : [{ half: 40, high: 22, lines: 1 }, { half: 24, high: 34, lines: 2 }]);
+    const sizes = phone ? [{ half: 32, high: 17, lines: 1 }, { half: 18, high: 28, lines: 2 }] as const : [{ half: 40, high: 22, lines: 1 }, { half: 24, high: 34, lines: 2 }] as const;
+    const tag = doorTagOutside(S(at), [-into[0], -into[1]], wallPx(w, s) / 2, { l: 2, t: 2, r: size.w - 2, b: size.h - 2 }, [...cover, ...dimBoxes], sizes)
+      ?? placeDoorTag(S(at), into, room.polygon.map(S), { rects: [...cover, ...standing], circles: lampCircles }, sizes);
     if (!tag) continue;
     doorTags.set(`${wall}-${index}`, tag);
     placedLabels.push({ l: tag.at[0] - tag.half, r: tag.at[0] + tag.half, t: tag.at[1] - tag.high / 2, b: tag.at[1] + tag.high / 2 });

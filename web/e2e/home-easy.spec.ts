@@ -98,13 +98,14 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   expect(await page.evaluate(() => window.__lumen!.house!.view)).toBe('home');
   expect(await page.evaluate(() => window.__lumen!.house!.groundGrid.shown)).toBe(false);
 
-  // The Tour chip is in the top bar at every size, with its word "Tour" on a phone too (plain words, not a bare icon).
-  const tour = page.getByRole('button', { name: 'Take a tour of your home' });
+  // The Tour key is in the top bar, and on a phone held upright in the list under More, with its word "Tour" (plain words, not a bare icon).
+  const tour = await viewKey(page, 'Take a tour of your home');
   await expect(tour).toBeVisible();
-  await expect(tour.locator('.chip-text')).toBeVisible();
+  await expect(tour.locator('.chip-text, .tod-row-name')).toBeVisible();
   await expect(tour).toContainText('Tour');
   const tb = (await tour.boundingBox())!;
   expect(Math.min(tb.width, tb.height)).toBeGreaterThanOrEqual(48);
+  if (phone) await page.keyboard.press('Escape');
 
   // Room names: every room's, as it is called, on a plate nothing shines through.
   const rooms = await page.evaluate(() => window.__lumenStore!.get().layout.rooms.map((r) => r.name));

@@ -24,7 +24,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** A town at night: its street lamps warm the sky a little. */
 const NIGHT = { zenith: [0.0078, 0.0072, 0.0068], horizon: [0.026, 0.022, 0.018], ground: [0.02, 0.014, 0.007], amb: [0.03, 0.024, 0.017] } as const;
-const DAY = { zenith: [9, 12, 17], horizon: [9.6, 10.8, 12], ground: [4.2, 4, 3.4], amb: [1.2, 1.18, 1.13] } as const;
+const DAY = { zenith: [9, 12, 17], horizon: [9.6, 10.8, 12], ground: [4.2, 4, 3.4], amb: [0.6, 0.59, 0.565] } as const;
 /** Below this the whole night is one light, degrees. */
 export const NIGHT_BELOW = -6;
 
@@ -56,7 +56,12 @@ export function photoSky(s: SkyIn): PhotoSky {
 }
 
 /** How bright a room comes out by day: as the 3D home itself does, whose white walls are white. */
-export const DAY_LOOK = 0.52;
+export const DAY_LOOK = 0.72;
+/**
+ * What is left of a lamp's light on walls and floors next to the light of the sky: by day hardly a tint, as when you walk
+ * there (engine/light/moods.ts `walk.lamp`); a room full of warm lamps came out pink all over. After dark all of it.
+ */
+export const lampShare = (day: number): number => 1 - 0.88 * day;
 /**
  * How much the picture is lifted, from its average brightness: a bright scene stays brighter, a night light stays dim.
  * `lit`: 1 with a lamp of the room itself on, 0.5 with only a light from the next room, 0 with none: after dark a room
@@ -65,7 +70,7 @@ export const DAY_LOOK = 0.52;
 export function exposure(average: number, day: number, lit = 1, dim = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.72 * dim);
   return Math.exp(dark * (1 - day) + (Math.log(DAY_LOOK) - a) * day);
 }
 /**

@@ -114,7 +114,28 @@ export function placeLabel(
 /** The words "Front door" on their tag, on one line or on two: half its width and its height, px. */
 export type DoorTag = { at: Point; half: number; high: number; lines: 1 | 2 };
 /**
- * Where a front door's tag stands, always level: on the floor just inside it, clear of lamps, furniture, walls and the
+ * A front door's tag outside the home, by the arrow that shows the way in: past its tail, or else beside it along the wall,
+ * as near as it can be to clear of wall lengths and of what floats over the plan. `out`: the way out; `gap`: from the
+ * middle of the wall to its outer face, px; `screen`: what can be seen. Null: no room out there.
+ */
+export function doorTagOutside(door: Point, out: Point, gap: number, screen: Rect, rects: Rect[], sizes: readonly Omit<DoorTag, 'at'>[]): DoorTag | null {
+  const tail = gap + 16, beside = gap + 4, u: Point = [-out[1], out[0]];
+  for (const s of sizes) {
+    // Half of the tag as seen going out, and as seen going along the wall.
+    const deep = Math.abs(out[0]) * s.half + Math.abs(out[1]) * (s.high / 2), wide = Math.abs(u[0]) * s.half + Math.abs(u[1]) * (s.high / 2);
+    const spots: [number, number][] = [[tail + deep, 0]];
+    for (let more = 0; more <= 30; more += 6) for (const k of [1, -1]) spots.push([beside + deep, k * (wide + 13 + more)]);
+    for (const [o, a] of spots) {
+      const at: Point = [door[0] + out[0] * o + u[0] * a, door[1] + out[1] * o + u[1] * a];
+      const box: Rect = { l: at[0] - s.half, r: at[0] + s.half, t: at[1] - s.high / 2, b: at[1] + s.high / 2 };
+      if (box.l < screen.l || box.r > screen.r || box.t < screen.t || box.b > screen.b || rects.some((r) => overlaps(box, r))) continue;
+      return { ...s, at };
+    }
+  }
+  return null;
+}
+/**
+ * Where a front door's tag stands when there is no room outside, always level: on the floor just inside it, clear of lamps, furniture, walls and the
  * open door. On one line where that fits, else on two; in a room too small for either, over what stands there. Null: no
  * room to say it at all (the plan seen from far away).
  */
