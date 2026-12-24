@@ -65,13 +65,15 @@ describe('the roof next door', () => {
 
 describe('the house\'s own roof round the open home', () => {
   const layout = demoHomeLayout(), rooms = layout.rooms.map((r) => r.polygon as P2[]), place = seatHouse(DEMO_HOUSE, DEMO_BUILDING, DEMO_SITE.northDeg)!;
-  const low = lowRoof(DEMO_HOUSE, place, rooms)!, { pos, index, mat } = low.solid;
+  const low = { ...lowRoof(DEMO_HOUSE, place, rooms)!, home: buildHouse(DEMO_HOUSE, place).rings[0]! }, { pos, index, mat } = low.solid;
   it('is the same metal, top and chimneys, let down low, and nothing of it lies over the rooms', () => {
     const names = Object.keys(DEMO_HOUSE.materials), used = new Set(Array.from({ length: mat.length / 4 }, (_, i) => names[mat[i * 4]!]));
     for (const m of ['roof', 'sheet', 'lid', 'brick']) expect(used, m).toContain(m);
     for (let t = 0; t < index.length; t += 3) {
       const at = [0, 1, 2].map((k) => index[t + k]! * 3), x = at.reduce((s, i) => s + pos[i]!, 0) / 3, z = at.reduce((s, i) => s + pos[i + 2]!, 0) / 3;
       expect(rooms.every((r) => outsideBy([x, z], r) > 0.2), `${x},${z}`).toBe(true);
+      // Nor before their fronts, where the roof's edge reached out over the wall: the home ends clean.
+      expect(rooms.some((r) => outsideBy([x, z], r) < 0.55) && insideBy([x, z], low.home.outline, low.home.holes) === 0, `${x},${z}`).toBe(false);
       // Next to the home only the low roof itself: no chimney hides a room.
       if (rooms.some((r) => outsideBy([x, z], r) < 1.2)) expect(Math.max(...at.map((i) => pos[i + 1]!))).toBeLessThan(LOW_RISE + 0.25);
     }

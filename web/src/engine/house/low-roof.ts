@@ -52,20 +52,39 @@ function halves(shape: Corner[], a: HousePoint, b: HousePoint): [Corner[], Corne
 }
 
 const area2 = (r: readonly HousePoint[]) => r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]!; return t + p[0] * q[1] - q[0] * p[1]; }, 0);
-/** The rooms out to the far side of their walls; where a front runs right before them, on past it: no strip of roof stays on its edge. `inFrom`: how far a point is in from the fronts. */
-const wideRooms = (rooms: readonly HousePoint[][], inFrom: (p: HousePoint) => number): HousePoint[][] => rooms.filter((r) => r.length > 2).map((r) => {
-  const out = area2(r) > 0 ? -1 : 1;
-  const front = (a: HousePoint, b: HousePoint) => [0, 0.25, 0.5, 0.75, 1].every((t) => inFrom([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) < 0.95);
-  return insetRing(r, r.map((a, i) => out * (front(a, r[(i + 1) % r.length]!) ? 1.4 : SKIN)));
-});
-
+/** The rooms out to the far side of their walls. */
+const wideRooms = (rooms: readonly HousePoint[][]): HousePoint[][] => rooms.filter((r) => r.length > 2).map((r) => insetRing(r, r.map(() => (area2(r) > 0 ? -SKIN : SKIN))));
+/** A room's wall is a front where the house ends this near behind it. */
+const FRONT = 0.95;
+/** Where a front runs right before the rooms, all from their walls out past it: no strip of the roof's edge stays on the home. */
+function before(rooms: readonly HousePoint[][], inFrom: (p: HousePoint) => number): HousePoint[][] {
+  const out: HousePoint[][] = [];
+  for (const r of rooms) if (r.length > 2) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 0.1);
+    if (l < 1e-6) return;
+    const u: HousePoint = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], k = area2(r) > 0 ? 1 : -1, w: HousePoint = [u[1] * k, -u[0] * k];
+    const at = (x: number, y: number): HousePoint => [a[0] + u[0] * x + w[0] * y, a[1] + u[1] * x + w[1] * y];
+    // Straight out of the room the house has ended by then.
+    const front = (x: number) => inFrom(at(x, FRONT)) === 0 && inFrom(at(x, 0)) < FRONT;
+    for (let from = -1, q = 0; q <= n; q++) {
+      const is = q < n && front(((q + 0.5) * l) / n);
+      if (is && from < 0) from = q;
+      if (is || from < 0) continue;
+      // At a corner of the house on round it; where the house goes on, only as far as the home's own wall.
+      const x0 = (from * l) / n - (from ? 0 : inFrom(at(-0.5, 0)) ? SKIN : 0.7), x1 = (q * l) / n + (q < n ? 0 : inFrom(at(l + 0.5, 0)) ? SKIN : 0.7);
+      out.push([at(x0, 0), at(x1, 0), at(x1, 1.4), at(x0, 1.4)]);
+      from = -1;
+    }
+  });
+  return out;
+}
 const size = (s: Corner[]) => Math.hypot(...s.slice(1, -1).reduce((t, c, i): V3 => { const n = cross(sub(c.p, s[0]!.p), sub(s[i + 2]!.p, s[0]!.p)); return [t[0] + n[0], t[1] + n[1], t[2] + n[2]]; }, [0, 0, 0] as V3));
 
 /** `from` without what lies over the rooms, closed towards them with an upright side as high as the roof is there (`height`, engine y; null off the roof). */
 export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p: HousePoint) => number, height: (p: HousePoint) => number | null, mat: number): Solid {
-  const out = new Solid(), wide = wideRooms(rooms, inFrom);
+  const out = new Solid(), wide = wideRooms(rooms), fronts = before(rooms, inFrom);
   // Every room in triangles that all go round the same way: a triangle is taken out of a shape side by side.
-  const cutters = wide.flatMap((r) => THREE.ShapeUtils.triangulateShape(r.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => {
+  const cutters = [...wide, ...fronts].flatMap((r) => THREE.ShapeUtils.triangulateShape(r.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => {
     const [a, b, c] = t.map((i) => r[i!]!) as [HousePoint, HousePoint, HousePoint];
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? [a, b, c] : [a, c, b];
   }));
@@ -95,7 +114,7 @@ export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p
     if (outsideBy([(a[0] + b[0]) / 2 + away[0] * 0.03, (a[1] + b[1]) / 2 + away[1] * 0.03], r) === 0) away = [-away[0], -away[1]];
     const top = (k: number): number | null => {
       const p: HousePoint = [a[0] + (u[0] * l * k) / n + away[0] * 0.02, a[1] + (u[1] * l * k) / n + away[1] * 0.02];
-      return wide.some((q) => insideBy(p, q) > 0.01) ? null : height(p);
+      return [...wide, ...fronts].some((q) => insideBy(p, q) > 0.01) ? null : height(p);
     };
     for (let k = 0; k < n; k++) {
       const h0 = top(k), h1 = top(k + 1);
