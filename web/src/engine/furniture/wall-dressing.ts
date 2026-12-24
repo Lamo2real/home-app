@@ -118,12 +118,16 @@ const TILE = 0.15;
 const JOINT = 0.0026, BEVEL = 0.0022;
 /** The joints' own light grey, against the tiles' white. */
 const GROUT = 0.56;
-/** How much less light gets to a spot on a wall because of what stands or hangs close to it: most right at it, and under it. */
+/**
+ * How much less light gets to a spot on a wall because of what stands or hangs close to it: most right at it, reaching furthest
+ * down below it (the day and the lamps come from above) and least up over it, one running into the other round its corners.
+ */
 function shaded(by: readonly Near[], x: number, y: number): number {
   let k = 1;
   for (const b of by) {
-    const dx = Math.max(b.x0 - x, x - b.x1, 0), up = y - b.y1, down = b.y0 - y, d = Math.hypot(dx, Math.max(up, down, 0));
-    k *= 1 - (down > 0 ? 0.42 * Math.exp(-d / 0.11) : up > 0 ? 0.34 * Math.exp(-d / 0.06) : 0.42 * Math.exp(-d / 0.08));
+    const dx = Math.max(b.x0 - x, x - b.x1, 0), up = Math.max(y - b.y1, 0), down = Math.max(b.y0 - y, 0), d = Math.hypot(dx, up + down);
+    const under = d ? down / d : 0, over = d ? up / d : 0;
+    k *= 1 - (0.38 + 0.12 * under - 0.08 * over) * Math.exp(-d / (0.12 + 0.05 * under - 0.05 * over));
   }
   return k;
 }
@@ -146,7 +150,7 @@ function tileFaces(i: { x0: number; x1: number; y0: number; y1: number }, z: num
     const own = [l > l0 + 1e-4 ? 0 : 1, r < l0 + TILE - 1e-4 ? 0 : 1, d > d0 + 1e-4 ? 0 : 1, u < d0 + TILE - 1e-4 ? 0 : 1] as const;
     const L = l + h * own[0], R = r - h * own[1], D = d + h * own[2], U = u - h * own[3];
     if (R - L < 0.004 || U - D < 0.004) continue;
-    const near = by.filter((q) => l < q.x1 + 0.25 && r > q.x0 - 0.25 && d < q.y1 + 0.2 && u > q.y0 - 0.35);
+    const near = by.filter((q) => l < q.x1 + 0.36 && r > q.x0 - 0.36 && d < q.y1 + 0.2 && u > q.y0 - 0.5);
     const put = (x: number, y: number, zz: number, tx: number, ty: number, m: number) => {
       const lit = m * (near.length ? shaded(near, x, y) : 1);
       pos.push(x, y, zz); nor.push(nx + tx, ny + ty, s); col.push(lit * (1 + warm), lit, lit * (1 - warm));
