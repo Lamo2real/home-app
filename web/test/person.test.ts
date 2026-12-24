@@ -134,6 +134,19 @@ describe('the person', () => {
     }
   });
 
+  it('says where his shoes are, for the shade under them: under him when he stands, one off the floor when he walks', async () => {
+    const a = await person(), sole = skins(a.object).filter((s) => s.name === 'sole');
+    a.setPose(pose()); a.tick(10);
+    const feet = a.soles!(), all = points(sole);
+    feet.forEach((f, i) => {
+      const mine = all.filter((p) => (i ? p.x > 0 : p.x < 0)), mid = (k: 'x' | 'z') => (Math.max(...mine.map((p) => p[k])) + Math.min(...mine.map((p) => p[k]))) / 2;
+      expect(Math.hypot(f.x - mid('x'), f.z - mid('z'))).toBeLessThan(0.02);
+      expect(Math.abs(f.up)).toBeLessThan(0.005);
+    });
+    let high = 0;
+    for (let k = 0; k < 40; k++) { a.setPose(pose({ pos: [0, -k * 0.0233], speed: 1.4, phase: (k / 60) % 1, anim: 'walk' })); a.tick(1 / 60); high = Math.max(high, ...a.soles!().map((f) => f.up)); }
+    expect(high).toBeGreaterThan(0.05);
+  });
   it('looks where you look with his head, a little with his shoulders, and his feet stay', async () => {
     const a = await person(), way = (n: string) => new THREE.Vector3(0, 0, 1).applyQuaternion(a.object.getObjectByName(n)!.getWorldQuaternion(new THREE.Quaternion()));
     const at = (yaw: number) => { a.setPose(pose({ look: { yaw, pitch: 0 } })); a.tick(10); return { head: way('Head'), chest: way('spine_03'), feet: ['foot_l', 'foot_r'].map((n) => bone(a.object, n)) }; };

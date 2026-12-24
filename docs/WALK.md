@@ -181,19 +181,26 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
-  his feet is a soft patch of shade, so he stands on the floor also where there is no sun.
+  him is a wide soft patch of shade and a darker one right under each shoe, which goes with that shoe and is gone when it
+  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh): so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair, so you see him
   from head to foot at night with every lamp off.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
-- **At ease** he stands on his right leg, the left one a little out, one arm bent more than the other. His neck, the slope of
-  his shoulders and his collar are put right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the skin
-  under his hair is darker, thinning out down the neck.
+- **At ease** he stands on his right leg, the left one a little out, his shoulders tipped the other way, his left arm bent
+  with the hand in front of him, the right one hanging looser. His neck, the slope of his shoulders and his collar are put
+  right as the file comes in (`NECK` in `web/src/engine/person.ts`).
+- **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
+  pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds at the elbow, over the
+  cuff, under the arm and over the hem. His hair is short and thins out down the neck as a barber leaves it: painted on
+  the skin, single hairs at the bottom, so it has no hard lower edge.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
-- **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code
-  walks: the same height and the same steps, 18 bones, about 31,000 triangles, no download. If the person comes later,
-  he walks the next time.
+- **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
+  then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for
+  again after 3 s, then 6, 12 and so on up to a minute, only while you walk seen from behind, and when you next walk in.
+  The figure built from code (18 bones, about 31,000 triangles, no download) walks only where `createHouse` is not told
+  `walkPerson`.
 - **Another character** can take his place: `Avatar` in `web/src/engine/avatar.ts` has `load`, `setPose`, `tick` and
   `dispose`. Its feet are at the origin and it faces −z, and `Legs` in `gait.ts` says how long its legs are. A recorded
   walk fits only the speed it was made for; one that is played anyway has to be at `Figure.phase` (0: the left heel

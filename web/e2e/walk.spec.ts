@@ -855,7 +855,7 @@ test('a real person walks in front of you, from his own file, under the live sit
   // Never before the first picture.
   const early = await page.evaluate(() => (window as unknown as { __early: { file: string; pictures: number }[] }).__early);
   expect(early.every((e) => e.pictures > 0)).toBe(true);
-  // A slow machine may still be busy with him: then the figure built from code walks this once, and he the next time.
+  // A slow machine may still be busy with him.
   await expect(async () => {
     await page.evaluate(() => window.__lumen!.house!.leaveWalk());
     await settled(page);
@@ -863,17 +863,21 @@ test('a real person walks in front of you, from his own file, under the live sit
     await settled(page);
     expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
   }).toPass({ timeout: 60_000 });
-  expect(early.map((e) => e.file)).toEqual([isPhone(info) ? '/assets/person/person-1-small.bin' : '/assets/person/person-1.bin']);
+  expect(early.map((e) => e.file)).toEqual([isPhone(info) ? '/assets/person/person-2-small.bin' : '/assets/person/person-2.bin']);
   expect(await refused()).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/walk-person-${info.project.name}.png` });
 });
 
-test('without his file the figure built from code walks, and nothing else is missing', async ({ page }) => {
+test('while his file can’t be had you walk without a figure, never with a cruder one; once it can he comes in by himself', async ({ page }) => {
   await page.route('**/assets/person/**', (r) => r.fulfill({ status: 404, body: '' }));
   await reopen(page);
+  const asked = page.waitForResponse((r) => r.url().includes('/assets/person/'));
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
-  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown), { timeout: 30_000 }).toBe(1);
-  expect(await figure(page)).toMatchObject({ person: false, shown: 1, camera: 'third' });
+  await asked;
+  await settled(page);
+  expect(await figure(page)).toMatchObject({ person: false, shown: 0, camera: 'third' });
+  await page.unroute('**/assets/person/**');
+  await expect.poll(() => figure(page), { timeout: 60_000 }).toMatchObject({ person: true, shown: 1 });
 });
 
 /** Half a metre from the reading lamp, with it in front of you but not under the dot. */

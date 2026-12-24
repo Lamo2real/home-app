@@ -17,7 +17,7 @@ import {
 import { distance, type Point } from '../lib/layout-edit';
 import { clampPitch, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
 import { openWorld, type WalkWalls } from '../lib/walk-walls';
-import { makeAvatar, type Avatar, type AvatarPose } from './avatar';
+import { makeAvatar, type Avatar, type AvatarPose, type Sole } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
 export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch: number; aspect: number; dt: number };
@@ -28,9 +28,9 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-1.bin', small: '/assets/person/person-1-small.bin' } as const;
-/** You walk in and the person's file is not here yet: this much longer, ms; then the figure built from code walks this once. */
-const WAIT_MS = 1500;
+export const PERSON_FILE = { full: '/assets/person/person-2.bin', small: '/assets/person/person-2-small.bin' } as const;
+/** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
+const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
 const FADE_S = 0.14;
 const HEAD = { some: 0.3, all: 0.2 } as const;
@@ -42,14 +42,19 @@ const CUT_FROM = 0.3;
 const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
 const OWN_PITCH = -0.06;
-/** The patch of shade under the feet: m across and along, m over the floor (over a rug and the lamps' pools of light), and how dark. */
-const SHADE = { w: 0.62, d: 0.5, y: 0.018, dark: 0.42 } as const;
+/**
+ * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
+ * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
+ */
+const SHADE = { y: 0.018, wide: [0.66, 0.62, 0.34], shoe: { wide: 0.17, long: 0.37, dark: 0.62, off: 0.09 } } as const;
+/** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
+const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
 const sameBody = (a: Figure, b: Figure | null) =>
   !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
 
-/** A soft round patch: dark in the middle, nothing at the edge. */
-function makeShade(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+/** Three soft round patches in one mesh, dark in the middle, nothing at the edge: `underFoot` puts them where they belong. */
+function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const N = 32, data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const r2 = ((i + 0.5) / N - 0.5) ** 2 * 4 + ((j + 0.5) / N - 0.5) ** 2 * 4;
@@ -58,10 +63,35 @@ function makeShade(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const map = new THREE.DataTexture(data, N, N);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(SHADE.w, SHADE.d), new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2;
+  const g = new THREE.BufferGeometry(), at = (n: number, all: number[]) => new THREE.Float32BufferAttribute(all, n);
+  g.setAttribute('position', at(3, new Array(36).fill(0)));
+  g.setAttribute('color', at(4, new Array(48).fill(0)));
+  g.setAttribute('uv', at(2, [0, 1, 2].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
+  g.setIndex([0, 1, 2].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false }));
+  m.frustumCulled = false; // it moves inside its own mesh
   m.renderOrder = 1; // after the floor's pools of light
   return m;
+}
+
+/** Puts the patches under two shoes. */
+function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[]) {
+  const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute, dark = m.geometry.getAttribute('color') as THREE.BufferAttribute;
+  const lay = (k: number, x: number, z: number, wide: number, long: number, turn: number, much: number) => {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b], n) => {
+      const u = (a! * wide) / 2, v = (b! * long) / 2;
+      pos.setXYZ(k * 4 + n, x + u * c + v * s, 0, z - u * s + v * c);
+      dark.setXYZW(k * 4 + n, 0, 0, 0, much);
+    });
+  };
+  const [l, r] = soles as [Sole, Sole], [wide, long, much] = SHADE.wide, { shoe } = SHADE;
+  lay(0, (l.x + r.x) / 2, (l.z + r.z) / 2, wide, long + Math.abs(l.z - r.z) * 0.6, 0, much);
+  soles.forEach((f, i) => {
+    const down = 1 - Math.min(1, Math.max(0, f.up) / shoe.off);
+    lay(i + 1, f.x, f.z, shoe.wide, shoe.long, f.turn, shoe.dark * down * down);
+  });
+  pos.needsUpdate = dark.needsUpdate = true;
 }
 
 export class WalkRig {
@@ -87,10 +117,10 @@ export class WalkRig {
   /** Through your own eyes there is no body to go by: how far into a stride you are. */
   private stride = 0;
   private avatar: Avatar | null = null;
-  /** The person on his way from his file, and he himself when he came too late for this walk. */
+  /** The person on his way from his file; and when his file could not be had, what asks for it again and after how long. */
   private coming: Promise<void> | null = null;
-  private late: Avatar | null = null;
-  private wait = 0;
+  private again = 0;
+  private wait: number = AGAIN_MS.first;
   private gone = false;
   private readonly shade = makeShade();
   private ready = false;
@@ -150,7 +180,6 @@ export class WalkRig {
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
     if (!fades) this.shown = 1;
     else if (!there) this.shown = 0; // changing eyes on the way in, you stand there already
-    if (this.late && !this.shown) { this.drop(); this.put(this.late); this.late = null; }
     if (this.eyes === 'third') this.dress();
     this.avatar?.setPose(this.pose());
     this.avatar?.tick(10); // standing, not on its way to it
@@ -274,7 +303,8 @@ export class WalkRig {
       this.avatar.setPose(this.pose());
       moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
-      this.shade.rotation.z = this.fig.heading;
+      this.shade.rotation.y = this.fig.heading;
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
@@ -296,9 +326,8 @@ export class WalkRig {
 
   dispose() {
     this.gone = true;
-    clearTimeout(this.wait);
+    clearTimeout(this.again);
     this.drop();
-    this.late?.dispose();
     this.shade.geometry.dispose();
     this.shade.material.map?.dispose();
     this.shade.material.dispose();
@@ -323,26 +352,27 @@ export class WalkRig {
 
   /**
    * The figure is made the first time someone walks seen from behind, and comes in once it can be drawn without holding up
-   * the camera on its way.
+   * the camera on its way. While the person's file is on its way nobody is drawn: a cruder figure that is then swapped for
+   * him looks worse than none, and he fades in as soon as he is there.
    */
   private dress() {
     if (this.avatar) return;
-    if (!this.file) { this.put(makeAvatar()); return; }
-    void this.fetch();
-    this.wait ||= window.setTimeout(() => { if (!this.avatar && !this.gone) this.put(makeAvatar()); }, WAIT_MS);
+    if (this.file) void this.fetch(); else void this.put(makeAvatar());
   }
 
-  /** The person from his file, once. Too late for this walk he walks the next one; without him the figure built from code does. */
+  /** The person from his file, once. Could it not be had, it is asked for again: a little later while you walk, or when you next walk in. */
   private fetch(): Promise<void> {
     return this.coming ??= import('./person').then((m) => m.loadPerson(this.file!)).then(async (a) => {
       this.fade(a, 1);
       await this.prepare(a.object);
-      if (this.gone) a.dispose();
-      else if (this.avatar) this.late = a;
-      else await this.put(a);
+      if (this.gone) a.dispose(); else await this.put(a);
     }).catch((e: unknown) => {
-      console.warn('Lumen: the person did not load, so the figure built from code walks.', e);
-      if (!this.avatar && !this.gone) return this.put(makeAvatar());
+      console.warn('Lumen: the person did not load; he is asked for again.', e);
+      this.coming = null;
+      clearTimeout(this.again);
+      if (this.gone) return;
+      this.again = window.setTimeout(() => { if (this.on && this.eyes === 'third') this.dress(); }, this.wait);
+      this.wait = Math.min(this.wait * 2, AGAIN_MS.last);
     });
   }
 
@@ -378,7 +408,7 @@ export class WalkRig {
    * Hair cut out of a picture (alphaTest) stays a cut-out, gone half-way: its soft edges would be grainy for good.
    */
   private fade(a = this.avatar, shown = this.shown) {
-    if (a === this.avatar) { this.faded = shown; this.shade.material.opacity = shown * SHADE.dark; }
+    if (a === this.avatar) { this.faded = shown; this.shade.material.opacity = shown; }
     a?.object.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const x of Array.isArray(m) ? m : m ? [m] : []) { x.alphaHash = !x.alphaTest; x.opacity = shown; }

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { AT_REST, hipsUp, moveOn, tipOf, type BodyPose, type Legs } from '../lib/gait';
-import { STANDING, type Avatar, type AvatarPose } from './avatar';
+import { STANDING, type Avatar, type AvatarPose, type Sole } from './avatar';
 import { readPerson, type PersonFile } from './person-file';
 import { reachTo, type Arm } from './person-reach';
 
@@ -35,8 +35,6 @@ const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] 
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.03, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
-/** Under his hair the skin is this much darker, and that thins out down the neck: a barber's soft edge, not the end of a wig. */
-const STUBBLE = { dark: 0.62, full: 0.775, none: 0.725, behind: -0.02 } as const;
 const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
 
 /** Where a point of him goes for that. `cloth`: of his sweater or its ribs, else of his skin and hair. */
@@ -70,12 +68,6 @@ function shape(m: THREE.SkinnedMesh) {
   }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
-  const shade = g.getAttribute('color');
-  if (name !== 'skin' || !shade) return;
-  for (let i = 0; i < from.count; i++) {
-    const k = 1 - STUBBLE.dark * smooth(from.getY(i), STUBBLE.none, STUBBLE.full) * (1 - smooth(from.getZ(i), STUBBLE.behind - 0.03, STUBBLE.behind));
-    if (k < 1) shade.setXYZ(i, shade.getX(i) * k, shade.getY(i) * k * (0.94 + 0.06 * k), shade.getZ(i) * k * (0.88 + 0.12 * k));
-  }
 }
 
 /** Too small to see in his shadow. */
@@ -190,7 +182,7 @@ export class Person implements Avatar {
       set(`thigh_${s}`, hip); set(`calf_${s}`, knee); set(`foot_${s}`, foot); set(`ball_${s}`, foot.clone().multiply(about(AHEAD, l.toes)));
     });
     b.arms.forEach((a, i) => {
-      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, 0, 'ZXY'));
+      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, a.out, 'ZXY'));
       set(`upperarm_${s}`, shoulder); set(`lowerarm_${s}`, shoulder.clone().multiply(about(AHEAD, a.elbow)));
     });
     // His hands go along with his arms, loosely.
@@ -206,6 +198,15 @@ export class Person implements Avatar {
     }
     // The skin follows here and now (avatar.ts says why).
     this.skeleton.update();
+  }
+
+  soles(): readonly Sole[] {
+    const { ankle, heel, toe, joint = 0 } = PERSON_LEGS, middle = (heel + toe) / 2;
+    return ['l', 'r'].map((s) => {
+      const [a, b] = ['foot', 'ball'].map((n) => this.object.worldToLocal(this.bones[`${n}_${s}`]!.getWorldPosition(new THREE.Vector3()))) as [V, V];
+      const far = Math.hypot(b.x - a.x, b.z - a.z) || 1, x = (b.x - a.x) / far, z = (b.z - a.z) / far;
+      return { x: a.x + x * middle, z: a.z + z * middle, up: (a.y - ankle + b.y - joint) / 2, turn: Math.atan2(-x, -z) };
+    });
   }
 
   dispose() {
