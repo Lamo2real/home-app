@@ -201,7 +201,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   there). For the whole home each shows in the room it is made for (`ROOM_OF`: work in the office, dinner at the table),
   the rest in the living room. A room that is not on the plan has no picture.
 - While you walk, the shelf shows the room you stand in: one camera for a room, only the light changes. A card never keeps
-  the picture of the room you left: until its own is ready it is a plain mount. On a phone these are 330 by 220.
+  the picture of the room you left: until its own is ready it is a plain mount,
+  and one finished after you left waits until you are back. On a phone these are 330 by 220.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
   power sign (`SceneMark`). A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,

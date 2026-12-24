@@ -169,6 +169,8 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
+At night roofs take a grey moonlight, not a blue one, and the light over a yard is low, so that a lit room is always
+brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`).
 
 ## The fly-in
 
