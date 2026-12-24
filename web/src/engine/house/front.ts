@@ -17,7 +17,7 @@ const NEAR = 1.05, PAST = 0.2;
 const CAP = 0.34;
 /** The walls stand on the cut under them: from this far below the home's floor, so no gap shows. */
 const FOOT = -0.12;
-/** And, at their foot alone, a hair before it (more than the section's cap, section.ts LIP), so the two never fight for a pixel where they overlap. */
+/** And, at their foot alone, a hair before it (more than the roof's edge, section.ts LIP), so the two never fight for a pixel where they overlap. */
 const PROUD = 0.014;
 /** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
 const TOP = 1000;

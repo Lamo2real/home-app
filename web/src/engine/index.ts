@@ -1378,7 +1378,6 @@ export async function createHouse(
     setView('home');
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
-    building.markToward(markAhead()[0]!); // the mark moves once, as the flight starts, if its window would be seen from the side on the way
     fadeTo(0, true);
     flyTo(to, FLY_IN_MS, { via: null });
   }
@@ -2048,8 +2047,8 @@ export async function createHouse(
     }
     // On the way in the mark stays on the home until its own floor lifts off.
     if (building && !tourRun && !walkState && (view === 'building' || fade > 0.3)) {
-      out['building:home'] = project(building.markToward(camera.position, !!fadeTween, markAhead));
-      out['building:roof'] = project(building.overHome());
+      const at = building.markToward(camera.position, !!fadeTween, markAhead);
+      if (!fadeTween || building.markShows(camera.position)) { out['building:home'] = project(at); out['building:roof'] = project(building.overHome()); }
     }
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
     if (tourRun) {
