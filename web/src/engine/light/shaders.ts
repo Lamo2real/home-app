@@ -163,13 +163,13 @@ const SOFT = /* glsl */ `
 const SHADOW = /* glsl */ `
 			// (A lamp's own shadow has a wider radius: it is not this light.)
 			if ( ltShade.x > 0.0 && ltShade.z > 0.0 && shadowRadius < 2.0 ) {
-				// This light stands for a whole piece of the sky. Three rays into that piece, others at every pixel and every
+				// This light stands for a whole piece of the sky. Five rays into that piece, others at every pixel and every
 				// picture: how far off is what lies that way, and is it still in the way where the ray passes it? So a shadow is
 				// sharp at a thing's foot and soft far from it, and no single direction leaves a mark on a wall.
 				float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( ltShade.x, 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
 				float gap = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy ) ), s = 0.0;
-				for ( int k = 0; k < 3; k ++ ) {
-					float r = sqrt( fract( ( float( k ) + 0.5 ) / 3.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
+				for ( int k = 0; k < 5; k ++ ) {
+					float r = sqrt( fract( ( float( k ) + 0.5 ) / 5.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
 					vec2 u = vec2( cos( b ), sin( b ) ) * r * ltShade.z;
 					if ( gap > 0.0 ) d = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + u * gap ) );
 					else {
@@ -187,7 +187,7 @@ const SHADOW = /* glsl */ `
 					#endif
 					s += lit;
 				}
-				return mix( 1.0, s / 3.0, shadowIntensity );
+				return mix( 1.0, s / 5.0, shadowIntensity );
 			}
 			if ( ltShade.x > 0.0 ) {
 				// The sun itself: a small disc of taps, turned a little further at every pixel and every picture.

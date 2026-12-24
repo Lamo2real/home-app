@@ -110,7 +110,8 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
+  real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim. At night a small glow stands at each lamp's
+  head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight.
