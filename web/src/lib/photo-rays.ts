@@ -106,34 +106,54 @@ export function cast(w: PhotoWorld, o: P3, d: P3, far = 30, lamps = false): Hit 
     const t = (w.top - o[1]) / d[1];
     if (t < best.t) best = { t, what: 'ceiling', id: -1, n: [0, -1, 0], albedo: CEILING_ALBEDO };
   }
-  for (const b of lamps ? [...w.blocks, ...w.lamps] : w.blocks) {
-    const px = o[0] - b.x, pz = o[2] - b.z;
-    const lx = px * b.ax[0] + pz * b.ax[1], lz = px * b.az[0] + pz * b.az[1];
-    const dx = d[0] * b.ax[0] + d[2] * b.ax[1], dz = d[0] * b.az[0] + d[2] * b.az[1];
-    let t0 = 0, t1 = best.t, face = -1, sign = 1;
-    let miss = false;
-    const slab = (p: number, v: number, lo: number, hi: number, axis: number) => {
-      if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) miss = true; return; }
-      let a = (lo - p) / v, c = (hi - p) / v, s = -1;
-      if (a > c) { [a, c] = [c, a]; s = 1; }
-      if (a > t0) { t0 = a; face = axis; sign = s; }
+  // Thousands of these choose where a camera stands: no lists, functions or answers are made on the way, only for the block that is met.
+  const ox = o[0], oy = o[1], oz = o[2], vx = d[0], vy = d[1], vz = d[2], up = Math.abs(vy) >= 1e-9, { blocks } = w, solid = blocks.length, all = solid + (lamps ? w.lamps.length : 0);
+  let near = best.t, met: Block | null = null, met0 = -1, metSign = 1, metWhat: HitKind = 'out';
+  for (let i = 0; i < all; i++) {
+    const b = i < solid ? blocks[i]! : w.lamps[i - solid]!, ax = b.ax, az = b.az, px = ox - b.x, pz = oz - b.z;
+    let t0 = 0, t1 = near, face = -1, sign = 1;
+    // Along the block, through it, and up: when the line comes in and when it goes out again.
+    const lx = px * ax[0] + pz * ax[1], dx = vx * ax[0] + vz * ax[1], hw = b.hw;
+    if (dx < 1e-9 && dx > -1e-9) { if (lx < -hw || lx > hw) continue; }
+    else {
+      let a = (-hw - lx) / dx, c = (hw - lx) / dx, s = -1;
+      if (a > c) { const q = a; a = c; c = q; s = 1; }
+      if (a > t0) { t0 = a; face = 0; sign = s; }
       if (c < t1) t1 = c;
-      if (t0 > t1) miss = true;
-    };
-    slab(lx, dx, -b.hw, b.hw, 0);
-    if (!miss) slab(lz, dz, -b.hd, b.hd, 2);
-    if (!miss) slab(o[1], d[1], b.y0, b.y1, 1);
-    if (miss || t0 >= best.t) continue;
+      if (t0 > t1) continue;
+    }
+    const lz = px * az[0] + pz * az[1], dz = vx * az[0] + vz * az[1], hd = b.hd;
+    if (dz < 1e-9 && dz > -1e-9) { if (lz < -hd || lz > hd) continue; }
+    else {
+      let a = (-hd - lz) / dz, c = (hd - lz) / dz, s = -1;
+      if (a > c) { const q = a; a = c; c = q; s = 1; }
+      if (a > t0) { t0 = a; face = 2; sign = s; }
+      if (c < t1) t1 = c;
+      if (t0 > t1) continue;
+    }
+    if (!up) { if (oy < b.y0 || oy > b.y1) continue; }
+    else {
+      let a = (b.y0 - oy) / vy, c = (b.y1 - oy) / vy, s = -1;
+      if (a > c) { const q = a; a = c; c = q; s = 1; }
+      if (a > t0) { t0 = a; face = 1; sign = s; }
+      if (c < t1) t1 = c;
+      if (t0 > t1) continue;
+    }
+    if (t0 >= near) continue;
     let what: HitKind = b.what;
     if (b.holes) {
       // Through a door or a window: judged in the middle of the wall.
-      const tm = Math.abs(dz) > 1e-6 ? Math.max(0, -lz / dz) : t0, s = lx + dx * tm, y = o[1] + d[1] * tm;
+      const tm = Math.abs(dz) > 1e-6 ? Math.max(0, -lz / dz) : t0, s = lx + dx * tm, y = oy + vy * tm;
       const hole = b.holes.find((h) => s > h.from && s < h.to && y > h.y0 && y < h.y1);
       if (hole && !hole.glass) continue;
       if (hole) what = 'window';
     }
-    const n: P3 = face === 1 ? [0, sign, 0] : face === 2 ? [b.az[0] * sign, 0, b.az[1] * sign] : face === 0 ? [b.ax[0] * sign, 0, b.ax[1] * sign] : [-d[0], -d[1], -d[2]];
-    best = { t: t0, what, id: b.id, n, albedo: b.albedo, roomId: b.roomId };
+    near = t0; met = b; met0 = face; metSign = sign; metWhat = what;
+  }
+  if (met) {
+    const { ax, az } = met, sign = metSign;
+    const n: P3 = met0 === 1 ? [0, sign, 0] : met0 === 2 ? [az[0] * sign, 0, az[1] * sign] : met0 === 0 ? [ax[0] * sign, 0, ax[1] * sign] : [-vx, -vy, -vz];
+    best = { t: near, what: metWhat, id: met.id, n, albedo: met.albedo, roomId: met.roomId };
   }
   if (best.what === 'floor') {
     const p: [number, number] = [o[0] + d[0] * best.t, o[2] + d[2] * best.t];

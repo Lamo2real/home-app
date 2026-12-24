@@ -82,6 +82,9 @@ export function roomView(l: HomeLayout, roomId: string, ofLamps = false): RoomVi
   return v;
 }
 
+/** Whether that is worked out already: choosing a spot takes a while, so it is done between two frames, one room at a time. */
+export const viewKnown = (l: HomeLayout, v: PhotoRoom) => !!views.get(l)?.has(`${v.roomId}${v.ofLamps ? '|lamps' : ''}`);
+
 /** The lamps that show in a picture or light something in it: the room's own, and others through an open door. */
 export function lampsInReach(l: HomeLayout, w: PhotoWorld, roomId: string, spot: PhotoSpot): Set<string> {
   const seen: P3[] = [];
@@ -112,27 +115,36 @@ export type PlanInput = {
 /** A room of the layout and the Hue room it stands for. */
 const inRoom = (l: HomeLayout, h: HomeState, roomId: string) => ({ roomId, hueRoomId: [...matchRooms(l, h)].find(([, r]) => r.id === roomId)?.[0] ?? null });
 
+/** A name's parts, and the room picked for it: the one the card names, the whole home (''), or else the one picked on Home. */
+function parts(name: string, s: PlanInput) {
+  const cut = name.indexOf(':'), id = name.slice(cut + 1), [kind, room] = name.slice(0, cut).split('@');
+  return { kind, id, into: room === undefined ? s.picked : room ? inRoom(s.layout, s.home, decodeURIComponent(room)) : null };
+}
+export type PhotoRoom = { roomId: string; ofLamps: boolean };
+/** Which room the photograph called `name` is taken in; null when there is none. */
+export function photoRoom(name: string, s: PlanInput): PhotoRoom | null {
+  const { kind, id, into } = parts(name, s);
+  const roomId = kind === 'room' ? (s.layout.rooms.some((r) => r.id === id) ? id : null) : into?.roomId ?? sceneRoom(s.layout, `${kind}:${id}`);
+  return roomId ? { roomId, ofLamps: OF_LAMPS.has(`${kind}:${id}`) } : null;
+}
+
 /** What the photograph called `name` (photoName in photo-store.ts) shows now, or null when there is nothing to show. */
 export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
-  const cut = name.indexOf(':'), id = name.slice(cut + 1), [kind, room] = name.slice(0, cut).split('@');
-  // The room the card names, the whole home (''), or else the one picked on Home.
-  const into = room === undefined ? s.picked : room ? inRoom(s.layout, s.home, decodeURIComponent(room)) : null;
+  const { kind, id, into } = parts(name, s), at = photoRoom(name, s), roomId = at?.roomId ?? null;
   const lamps = new Map<string, LampShown>();
-  let roomId: string | null, sky: ReturnType<typeof skyStep>;
+  let sky: ReturnType<typeof skyStep>;
   if (kind === 'room') {
-    roomId = s.layout.rooms.some((r) => r.id === id) ? id : null;
     sky = skyStep(s.sky);
     for (const l of s.home.lights) if (l.on && l.reachable) lamps.set(l.id, shown(l, l.brightness));
   } else {
     const idea = kind === 'idea' ? SUGGESTIONS.find((x) => x.key === id) : undefined;
     const scene = idea ? suggestionScene(idea, s.home, s.layout, 'idea') : kind === 'scene' ? s.scenes.find((x) => x.id === id) : undefined;
     if (!scene) return null;
-    roomId = into?.roomId ?? sceneRoom(s.layout, `${kind}:${id}`);
     sky = skyStep({ altitude: -20, dir: [0, 1, 0], direct: 0 });
     const by = new Map(s.home.lights.map((l) => [l.id, l]));
     for (const [lid, t] of planScene(scene, s.home, into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
   }
-  const ofLamps = OF_LAMPS.has(`${kind}:${id}`), view = roomId ? roomView(s.layout, roomId, ofLamps) : null;
+  const ofLamps = !!at?.ofLamps, view = roomId ? roomView(s.layout, roomId, ofLamps) : null;
   if (!roomId || !view) return null;
   for (const lid of [...lamps.keys()]) if (!view.reach.has(lid)) lamps.delete(lid);
   const lit = [...lamps].map(([lid, l]) => `${lid}=${l.level.toFixed(2)},${l.rgb.map((v) => v.toFixed(2)).join()}`).sort().join(';');
