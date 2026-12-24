@@ -101,13 +101,14 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on, of which the picture shows 60 %). By day about a fifth of that: the outside outshines it.
+  seventh of the light straight on, of which the picture shows 36 %, so the yard stays the clearer of the two). By day it is as
+  much of a room that is much darker than the outside, so only a slant shows it.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass. It finds the room's walls, floor and ceiling; the furniture as
   soft boxes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
-  lamp that is on, as a soft shade of its real size where it really hangs; and you, as a soft figure where you stand.
+  lamp that is on, as a dim shade of its real size and shape where it really hangs; and you, as a soft figure where you stand.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
-- **No glints:** a lamp in the glass is a soft shade, never a bright spot, and nothing in it moves unless you do.
+- **No glints:** a lamp in the glass is a dim shade, never a bright spot, and nothing in it moves unless you do.
 - **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
   still view (docs/LIVE-SUN.md "A still view gets better") puts those lights away and brings its own: read from there, the
   lamps went out in the glass the moment you stood still.

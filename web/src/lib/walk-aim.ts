@@ -37,3 +37,29 @@ export function lampsByDot(lamps: readonly Lamp[], from: Vec3, yaw: number, pitc
     return { l, far, off: Math.acos(Math.max(-1, Math.min(1, (d[0] * look[0] + d[1] * look[1] + d[2] * look[2]) / (far || 1)))) };
   }).filter((x) => x.far < CLOSE_TO_DOT.far && x.off < CLOSE_TO_DOT.angle).sort((a, b) => a.off - b.off).map((x) => x.l);
 }
+
+/** A box on the screen, px. */
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+export type Side = 'left' | 'right' | 'over' | 'under';
+/** How far the words stand from the lamp, px, and how much more another side must be worth to go there. */
+const CARD = { gap: 14, stay: 900 } as const;
+const shared = (a: Box, b: Box) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+/**
+ * Where a lamp's words go: beside the lamp, never on it, and as little as can be on you and on what else shows. `area` is
+ * the view, `was` the side they are on now: they keep it while it is about as good.
+ */
+export function wordsBeside([w, h]: readonly [number, number], lamp: Box, you: Box | null, area: Box, taken: readonly Box[], was: Side | null = null): { x: number; y: number; side: Side } {
+  const mid = (lamp.x0 + lamp.x1) / 2, clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+  const level = clamp(lamp.y0 + Math.min((lamp.y1 - lamp.y0) / 2, 40) - h / 2, area.y0, area.y1 - h), middle = clamp(mid - w / 2, area.x0, area.x1 - w);
+  const away: Side[] = you && (you.x0 + you.x1) / 2 < mid ? ['right', 'left'] : ['left', 'right'];
+  let best = { x: middle, y: level, side: 'over' as Side }, least = Infinity;
+  for (const [i, side] of ([...away, 'over', 'under'] as Side[]).entries()) {
+    const x = side === 'left' ? lamp.x0 - CARD.gap - w : side === 'right' ? lamp.x1 + CARD.gap : middle;
+    const y = side === 'over' ? lamp.y0 - CARD.gap - h : side === 'under' ? lamp.y1 + CARD.gap : level;
+    const at = { x: clamp(x, area.x0, area.x1 - w), y: clamp(y, area.y0, area.y1 - h) }, box = { x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + h };
+    const bad = shared(box, lamp) * 3 + (you ? shared(box, you) : 0) + taken.reduce((n, b) => n + shared(box, b) * 2, 0) + i - (side === was ? CARD.stay : 0);
+    if (bad < least) { least = bad; best = { ...at, side }; }
+  }
+  return best;
+}

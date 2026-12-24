@@ -68,3 +68,15 @@ export function exposure(average: number, day: number, lit = 1): number {
 }
 /** What counts as white: lamplight after dark, daylight by day. */
 export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];
+/** Where the eye pulls a very warm lamp to after dark. */
+const SOFT_WHITE: RGB3 = [1, 0.55, 0.26];
+/**
+ * A lamp's colour (linear) as you see it in a dark room: the eye gets used to warm light, the more the warmer it is. So
+ * a night light is a soft amber and not an orange fog, and white tiles stay tiles. Coloured and white lamps keep theirs.
+ */
+export function seenLamp(rgb: RGB3, day: number): RGB3 {
+  const [r, g, b] = rgb;
+  if (!(r >= g && g >= b && g > 0.18 * r)) return rgb;
+  const k = clamp((0.55 - g / r) * 2.2, 0, 0.65) * (1 - day);
+  return [r, g + (SOFT_WHITE[1] * r - g) * k, b + (Math.max(b, SOFT_WHITE[2] * r) - b) * k];
+}

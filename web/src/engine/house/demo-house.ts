@@ -57,12 +57,12 @@ const dormers = (edge: number, x: number[], top: number, round = true) => ({
 });
 const slopes = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 1.1, up: 2.5, material: 'roof' }, { in: 1.45, up: 0.55, material: 'roof' }];
 /** The front house's roof is lower and its dormers small: from the home's windows one sees over it to the sky. */
-const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 0.9, up: 1.3, material: 'roof' }, { in: 1.65, up: 0.2, material: 'roof' }];
-const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.14, window: 'attic', width: 1.15, height: 1.1, back: 0.38, deep: 1.1 });
+const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'sheet' }, { in: 0.8, up: 1.5, material: 'sheet' }, { in: 1.75, up: 0.18, material: 'sheet' }];
+const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.1, window: 'attic', width: 1.2, height: 1.32, back: 0.2, deep: 1.9, material: 'sheetside', roof: 'sheet', top: 'gable' as const });
 /** A window of the yard house: its stone band is plain, or has a hood on the first floor. */
 const flat = (width: number, height: number, parts: number, hood = false): HouseWindow => ({
-  kind: 'window', width, height, parts, ...(height > 1.2 ? { transom: Math.round(height * 68) / 100 } : {}), colour: '#ece6d8', reveal: 0.16,
-  surround: { material: 'cream', width: 0.12, out: 0.045, ...(hood ? { top: 'hood' as const } : {}) }, sill: { material: 'cream', out: 0.09, height: 0.09 },
+  kind: 'window', width, height, parts, ...(height > 1.2 ? { transom: Math.round(height * 68) / 100 } : {}), colour: '#ece6d8', reveal: 0.22,
+  surround: { material: 'cream', width: 0.12, out: 0.045, ...(hood ? { top: 'hood' as const } : {}) }, sill: { material: 'cream', out: 0.12, height: 0.09 },
 });
 
 /** The front house's window axes on the main street and on the side street. */
@@ -80,8 +80,14 @@ export const DEMO_HOUSE: HouseSpec = {
     blocks: { kind: 'blocks', colour: '#c2b496' },
     granite: { kind: 'granite', colour: '#6f6a66' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
-    yard: { kind: 'render', colour: '#dccfb0' },
-    roof: { kind: 'seam', colour: '#5a5b5c', rough: 0.72 },
+    yard: { kind: 'render', colour: '#cdc1a6' },
+    roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
+    // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
+    sheet: { kind: 'seam', colour: '#61463c', rough: 0.7 },
+    sheetside: { kind: 'plain', colour: '#573e35', rough: 0.75 },
+    pipe: { kind: 'plain', colour: '#8b8577', rough: 0.55 },
+    patch: { kind: 'render', colour: '#c1b69d' },
+    plank: { kind: 'plain', colour: '#4f4a43', rough: 0.9 },
     lid: { kind: 'felt', colour: '#4b4d4f' },
     copper: { kind: 'seam', colour: '#8b9a86', tile: [1.8, 1.8], rough: 0.78 },
     dormer: { kind: 'plain', colour: '#5d5e5f', rough: 0.75 },
@@ -102,12 +108,13 @@ export const DEMO_HOUSE: HouseSpec = {
     bayside: { kind: 'window', width: 0.66, height: 1.9, parts: 1, transom: 1.3, colour: '#ece6d8', reveal: 0.12, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'cream', out: 0.06, height: 0.08 } },
     shop: { kind: 'shop', width: 2.35, height: 2.7, head: 'segment', rise: 0.4, parts: 3, transom: 1.95, colour: '#2c3a34', reveal: 0.32, sill: { material: 'granite', out: 0.06, height: 0.14 } },
     portal: { kind: 'door', width: 1.9, height: 3.05, head: 'round', parts: 2, transom: 2.15, bars: [1, 3], colour: '#4a2f1c', reveal: 0.42, frame: 0.08, surround: { material: 'cream', width: 0.3, out: 0.12, top: 'key' } },
-    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.15, sill: { material: 'cap', out: 0.05, height: 0.04 } },
+    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.26, sill: { material: 'slab', out: 0.11, height: 0.08 } },
     yarddoor: { kind: 'door', width: 1.05, height: 2.2, parts: 1, bars: [1, 3], colour: '#3f4f47', reveal: 0.2 },
-    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.15, sill: { material: 'cap', out: 0.03, height: 0.04 } },
+    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.26, sill: { material: 'slab', out: 0.05, height: 0.05 } },
     french: { kind: 'window', width: 1.3, height: 2.35, parts: 2, transom: 1.72, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' } },
-    attic: { kind: 'window', width: 0.85, height: 0.85, parts: 2, colour: '#ece6d8', reveal: 0.06 },
-    dormer: { kind: 'window', width: 0.95, height: 1.25, parts: 2, transom: 0.86, colour: '#ece6d8', reveal: 0.06 },
+    vent: { kind: 'louvre', width: 0.3, height: 0.3, colour: '#8b8577', reveal: 0.03 },
+    attic: { kind: 'window', width: 0.9, height: 1.05, parts: 2, transom: 0.72, colour: '#ece6d8', reveal: 0.08, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'sheet', out: 0.05, height: 0.05 } },
+    dormer: { kind: 'window', width: 0.95, height: 1.25, parts: 2, transom: 0.86, colour: '#ece6d8', reveal: 0.09, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'roof', out: 0.05, height: 0.05 } },
   },
   bodies: [
     {
@@ -129,7 +136,11 @@ export const DEMO_HOUSE: HouseSpec = {
           ],
         },
         { edges: [1], walls: street, windows: [{ window: 'h12', x: [1.6, 4.5, 7.4, 10.3, 13.2, 16.2], z: on(LOW, UP.slice(0, 1)) }, { window: 'w12', x: [1.6, 4.5, 7.4, 10.3, 13.2, 16.2], z: on(LOW, UP.slice(1)) }, { window: 'shop', x: [3, 6.8, 11, 15], z: [0.62] }] },
-        { edges: [2], walls: yardWalls },
+        {
+          // Against the front house, and bare above it: a mended strip where a chimney once stood, small windows at the top.
+          edges: [2], walls: yardWalls, panels: [{ x: [3.1, 4.7], z: [10.2, 16.05], material: 'patch' }],
+          windows: [{ window: 'bath', x: [1.7, 6.3], z: on(BATH, [13.24]) }, { window: 'vent', x: [2.6, 5.4], z: [15.3] }],
+        },
         {
           edges: [3], walls: yardWalls,
           windows: [{ window: 'w12', x: [1.7, 9.8, 12.4], z: on(LOW) }, { window: 'balcony', x: [4.4, 7.2], z: on(0.1) }, { window: 'plain', x: [1.7, 4.4, 9.8, 12.4], z: [1.45] }, { window: 'yarddoor', x: [7.2], z: [0.05] }],
@@ -139,10 +150,14 @@ export const DEMO_HOUSE: HouseSpec = {
         { edges: [4], walls: yardWalls, windows: [{ window: 'stairs', x: [1.7], z: on(1.05) }, { window: 'yarddoor', x: [1.7], z: [0.05] }] },
         { edges: [5], walls: yardWalls, windows: [{ window: 'side', x: [2.7], z: [1.45, ...on(HIGH)] }] },
         { edges: [6], walls: yardWalls, windows: [{ window: 'kitchen', x: [1.2], z: [1.45, ...on(HIGH)] }, { window: 'w14', x: [3.6], z: [1.2, ...on(LOW)] }, { window: 'w16', x: [6.7], z: [1.2, ...on(LOW)] }, { window: 'w18', x: [9], z: [1.2, ...on(LOW)] }] },
-        { edges: [7], walls: yardWalls, windows: [{ window: 'w10', x: [4.15], z: [1.2, ...on(LOW)] }, { window: 'w11', x: [6.95], z: on(LOW) }] },
+        { edges: [7], walls: yardWalls, windows: [{ window: 'w10', x: [4.15], z: [1.2, ...on(LOW)] }, { window: 'w11', x: [6.95], z: on(LOW) }, { window: 'vent', x: [1.9], z: on(2.35) }] },
       ],
       trims: [cornice(TOP, [0, 1]), course(16.09, 0.24, 0.5, [2, 3, 4, 5, 6, 7], 'slab'), course(3.94, 0.17, 0.32, [0, 1]), course(3.8, 0.07, 0.16, [3, 4, 5, 6, 7]), plinth([0, 1])],
       quoins: [{ edges: [0, 1], material: 'cream', z: [4.34, 15.84], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
+      pipes: [
+        { edge: 0, x: 9.9, z: [0.35, 15.75], material: 'pipe' }, { edge: 1, x: 8.85, z: [0.35, 15.75], material: 'pipe' }, { edge: 2, x: 7.55, z: [10.8, 15.95], material: 'pipe' }, { edge: 3, x: 14.05, z: [0.3, 15.95], material: 'pipe' },
+        { edge: 5, x: 0.4, z: [0.3, 15.95], material: 'pipe' }, { edge: 6, x: 10.45, z: [0.3, 15.95], material: 'pipe' }, { edge: 7, x: 0.45, z: [0.3, 15.95], material: 'pipe' },
+      ],
       roof: { material: 'lid', slopes, dormers: [dormers(0, [2.2, 5.7, 11.9, 16.5, 20.2], TOP), dormers(1, [3, 7.4, 11.7, 16], TOP), dormers(3, [3, 7.2, 11.4], TOP, false), dormers(6, [1.9, 5.4, 8.9], TOP, false)] },
       things: [
         { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap' },
@@ -151,7 +166,8 @@ export const DEMO_HOUSE: HouseSpec = {
         { kind: 'hatch', at: [12.6, 4.6], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [2.4, -0.4], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'cowl', at: [13.4, 6.8], size: [0.42, 0.42, 0.85], material: 'cap' },
-        { kind: 'pipe', at: [-2.9, -0.5], size: [0.16, 0.16, 0.9], material: 'cap' },
+        { kind: 'pipe', at: [-2.9, -0.5], size: [0.16, 0.16, 0.9], material: 'cap' }, { kind: 'pipe', at: [5.2, 0.4], size: [0.14, 0.14, 0.7], material: 'cap' }, { kind: 'pipe', at: [12.4, 3], size: [0.14, 0.14, 0.7], material: 'cap' },
+        { kind: 'box', at: [13.6, 1.8], size: [0.8, 1, 0.5], material: 'lift', cap: 'cap' },
       ],
     },
     {
@@ -183,6 +199,10 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
       quoins: [{ edges: [0, 3, 4, 5], material: 'cream', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
+      pipes: [
+        { edge: 4, x: 12.3, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 21.7, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
+        { edge: 1, x: 12.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 8.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 19.4, z: [0.3, 9.95], material: 'pipe' },
+      ],
       roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },
       things: [
         { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
@@ -192,7 +212,10 @@ export const DEMO_HOUSE: HouseSpec = {
         { kind: 'hatch', at: [-1.6, 18.4], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [8.4, 17.6], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'cowl', at: [-13.8, 11], size: [0.42, 0.42, 0.85], material: 'cap' },
-        { kind: 'pipe', at: [0.6, 17.5], size: [0.16, 0.16, 0.9], material: 'cap' },
+        { kind: 'pipe', at: [0.6, 17.5], size: [0.16, 0.16, 0.9], material: 'cap' }, { kind: 'pipe', at: [-10.4, 17.4], size: [0.14, 0.14, 0.7], material: 'cap' }, { kind: 'pipe', at: [-14.6, 8.2], size: [0.14, 0.14, 0.7], material: 'cap' },
+        // The sweep's boards from chimney to chimney, an air box, a hatch and a vent.
+        { kind: 'hatch', at: [-2, 17.4], size: [7, 0.26, 0.12], material: 'plank' }, { kind: 'hatch', at: [8, 17.4], size: [5.4, 0.26, 0.12], material: 'plank' },
+        { kind: 'box', at: [10, 18.7], size: [0.95, 0.75, 0.5], material: 'lift', cap: 'cap' }, { kind: 'hatch', at: [-5, 18.8], size: [0.8, 1.1, 0.3], material: 'cap' }, { kind: 'cowl', at: [-9.6, 19], size: [0.34, 0.34, 0.6], material: 'cap' },
       ],
     },
     {

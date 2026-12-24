@@ -51,7 +51,8 @@ Only real changes animate, and each plays once:
 - **Idle costs nothing.** All of it is CSS transitions and one-shot keyframes; the 3D view still draws
   no frames when nothing changes. The engine's own lamp fade (450 ms) is unchanged.
 - **Reduced motion.** With *Reduce motion* on, the app-wide rule in `base.css` makes every animation and
-  transition instant: highlights jump, blooms and entrances don't play. The tour cuts from step to step
+  transition instant: highlights jump, blooms and entrances don't play. Only a part that declares a transition has
+  one: left at `all` for everything, Safari hands a new letter colour down the page one element a frame. The tour cuts from step to step
   (one 3D frame each), nothing counts, charts appear drawn, no wash and no blur, and each step holds 6 s. Colour and state still change,
   because they carry meaning.
 

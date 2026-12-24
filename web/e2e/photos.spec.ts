@@ -4,7 +4,7 @@
  * them changes, and nothing is drawn once they are ready. Other specs leave them out (e2e/test.ts).
  */
 import { expect, test, type Page } from './test';
-import { SHOTS, storeReady, watchErrors } from './helpers';
+import { isPhone, SHOTS, storeReady, watchErrors } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('lumen.photos', 'quick'));
@@ -85,6 +85,9 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   const enter = (room: string) => page.evaluate((r) => window.__lumen!.house!.walk(r), room);
   const taken = () => expect.poll(async () => { const s = await strip(); return s.length > 5 && s.every(Boolean); }, { timeout: LONG, intervals: [300] }).toBe(true);
   await enter('bath');
+  // On a phone held upright the shelf is folded into its button while you walk (docs/WALK.md "On a phone").
+  const unfold = async () => { if (isPhone(info)) await page.locator('.walk-scenes[aria-expanded="false"]').click(); };
+  await unfold();
   await expect(page.locator('.scene-for')).toHaveText('For Bathroom');
   await taken();
   const bath = await strip();
@@ -101,6 +104,7 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   // Another room: the old pictures go at once, its own come.
   await page.evaluate(() => window.__lumen!.house!.leaveWalk());
   await enter('kitchen');
+  await unfold();
   await expect(page.locator('.scene-for')).toHaveText('For Kitchen');
   await expect.poll(async () => (await strip()).some((s) => s && bath.includes(s)), { timeout: 5000 }).toBe(false);
   await taken();

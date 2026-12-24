@@ -55,7 +55,6 @@
 }
 /* A phone on its side: the stick stands beside the hint (its 16 + 120 px and 8 more, left free on both sides). */
 @media (pointer: coarse) and (max-height: 500px) { .walk-hint { max-width: min(460px, calc(100% - 288px)); } }
-@media (max-width: 479px) { .walk-help { right: var(--gutter-p); } }
 /* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */
 .walk-stick {
   position: absolute; left: max(16px, env(safe-area-inset-left)); z-index: 11;

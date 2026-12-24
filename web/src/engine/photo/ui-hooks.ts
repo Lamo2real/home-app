@@ -26,6 +26,8 @@ export type UiHooks = {
   sight(): Sight | null;
   /** How far down the keys at the top of Home reach, px from the canvas's top: the home stands clear of them. */
   bar(px: number): void;
+  /** The lamp whose panel is open (a fixture's id): by day its light is drawn stronger, so what the panel does can be seen. */
+  lamp(id: string | null): void;
   /** The camera without the move, for framing. */
   plain(): THREE.PerspectiveCamera;
 };
@@ -51,8 +53,11 @@ export function uiHooks(e: {
   taken: () => 'tour' | 'walk' | null;
   redraw: () => void;
   bar?: (px: number) => void;
+  lamp?: (id: string | null) => void;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
   steady?: (c: THREE.PerspectiveCamera) => void;
+  /** Ends a still view that is half made: it would put the camera's old frame back over the new one. */
+  halt?: () => void;
 }): UiHooks {
   let at: Move | null = null;
   const still = () => {
@@ -76,6 +81,7 @@ export function uiHooks(e: {
     get heading() { return e.heading(); },
     get moved() { return at; },
     bar: (px) => e.bar?.(px),
+    lamp: (id) => e.lamp?.(id),
     plain: () => (at && !e.taken() ? still() : e.camera),
     sight() {
       const { w, h } = e.size();
@@ -100,6 +106,7 @@ export function uiHooks(e: {
       const { w, h } = e.size();
       // The tour has an offset of its own; a walk has none.
       if (e.taken() === 'tour' || !w || !h) { at = null; return; }
+      e.halt?.();
       at = e.taken() ? null : m;
       if (!at || !m) e.camera.clearViewOffset();
       else {

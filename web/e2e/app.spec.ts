@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { seeRooms } from '../src/lib/room-sight';
-import { goTo, isPhone, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
+import { goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -90,7 +90,7 @@ test('every scene lands on every light', async ({ page }) => {
 test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Evening' }).click();
   await lampsSettled(page);
-  const lamp = page.locator('.hotspot[data-on="true"]').first();
+  const lamp = await litLamp(page, isPhone(info));
   await lamp.click();
   const card = page.getByRole('dialog');
   await expect(card).toBeVisible();

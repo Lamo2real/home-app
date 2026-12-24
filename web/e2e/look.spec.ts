@@ -4,7 +4,7 @@
  * (that is /tour's, tour.spec.ts), and one light for the whole page. Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
+import { isPhone, litLamp, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
@@ -188,6 +188,31 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
   await inEveryLight(page, 'mode', tag(info), '[role="dialog"]');
 });
 
+test('Reduce Motion: when the light changes every word has its new colour at once, not one part of the page after another', async ({ page }) => {
+  await page.goto('/scenes?demo=1');
+  await storeReady(page);
+  await page.getByRole('button', { name: 'New scene' }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  for (const sky of ['night', 'afternoon', 'night'] as const) {
+    const late = await page.evaluate(async (sky) => {
+      const words = [...document.querySelectorAll('[role="dialog"] *')];
+      const colours = () => words.map((e) => getComputedStyle(e).color);
+      const frames = async (n: number) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
+      const before = colours();
+      window.__lumenStore!.setTimeOfDay(sky);
+      const want = sky === 'night' ? 'night' : 'day';
+      for (let i = 0; i < 300 && document.documentElement.dataset.light !== want; i++) await frames(1);
+      await frames(2); // a part that fades by itself may take one more
+      const soon = colours();
+      await frames(40);
+      const end = colours();
+      return { late: soon.filter((c, i) => c !== end[i]).length, changed: before.filter((c, i) => c !== end[i]).length };
+    }, sky);
+    expect(late.late, sky).toBe(0);
+    if (sky === 'afternoon') expect(late.changed).toBeGreaterThan(20);
+  }
+});
+
 test('Settings: every page of it', async ({ page }, info) => {
   test.setTimeout(process.env.CI ? 300_000 : 120_000);
   for (const at of ['', '/me', '/lights', '/sun', '/home', '/building', '/app', '/people', '/help', '/credits', '/start&new=1']) {
@@ -229,7 +254,7 @@ test('Home: the keys, the lamp panel, the room plate and the sky menu', async ({
   await openHome(page);
   await settled(page);
   await inEveryLight(page, 'home', tag(info), '#root');
-  await page.locator('.hotspot[data-on="true"]').first().click();
+  await (await litLamp(page, isPhone(info))).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await settled(page);
   await inEveryLight(page, 'lamp', tag(info), '#root');
@@ -276,4 +301,14 @@ test('light changes softly, and at once with Reduce motion', async ({ page }) =>
   expect(await fades()).toBeLessThan(0.01);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(fades).toBe(0.6);
+});
+
+test('the plan has its size with its first picture, without waiting for the browser to report one', async ({ page }) => {
+  await page.addInitScript(() => { window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
+  await page.goto('/plan?demo=1');
+  const plan = page.getByRole('application', { name: /Floor plan/ });
+  await expect(plan).toBeVisible();
+  const box = (await plan.boundingBox())!;
+  expect(box.width).toBeGreaterThan(300);
+  expect(box.height).toBeGreaterThan(300);
 });

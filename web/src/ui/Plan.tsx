@@ -42,6 +42,8 @@ const TOOLS: ToolDef[] = [
 ];
 /** Tools that put one thing down and hand back to Select, with it selected (a room too, once it is closed). */
 const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
+/** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
+const PHONE_PAD = 24;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
@@ -148,8 +150,8 @@ export function PlanPage() {
   }, [phone]);
   const fit = useCallback(() => {
     if (!size.w || !size.h) return;
-    setView(fitView(layoutBounds(store.get().layout), size, insets()));
-  }, [size, insets, store]);
+    setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
+  }, [size, insets, phone, store]);
 
   // First frame with a size: frame the whole home.
   useEffect(() => { if (!view && size.w && size.h) fit(); }, [view, size, fit]);
@@ -482,7 +484,7 @@ export function PlanPage() {
     setConfirm(null);
     setDraft(null);
     store.setPlanSelection(null);
-    if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets()));
+    if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
   };
 
   // The magnet's card: under its button, inside the screen; a press anywhere else puts it away.
@@ -499,8 +501,11 @@ export function PlanPage() {
     const away = (e: PointerEvent) => {
       if (!magnetCard.current?.contains(e.target as Node) && !magnetRef.current?.contains(e.target as Node)) setMagnet(null);
     };
+    // Heard by the page, not the card: Safari puts no focus on a pressed button, so the card would hear no key.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMagnet(null); magnetRef.current?.focus(); } };
     addEventListener('pointerdown', away, true);
-    return () => removeEventListener('pointerdown', away, true);
+    addEventListener('keydown', esc, true);
+    return () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc, true); };
   }, [magnet]);
   const toggleStick = () => {
     const on = !stick;
@@ -681,8 +686,7 @@ export function PlanPage() {
           )}
         </div>
         {magnet !== null && (
-          <div className="plan-magnet-card glass" role="dialog" aria-label="Magnet" ref={magnetCard} style={{ left: magnet.x, top: magnet.y }}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openMagnet(false); magnetRef.current?.focus(); } }}>
+          <div className="plan-magnet-card glass" role="dialog" aria-label="Magnet" ref={magnetCard} style={{ left: magnet.x, top: magnet.y }}>
             <button type="button" className="plan-magnet-row" role="switch" aria-checked={stick} onClick={toggleStick} aria-label="Jump to walls and corners">
               <span>Jump to walls and corners</span><span className="switch" aria-hidden="true" data-on={stick} />
             </button>

@@ -9,10 +9,10 @@ import type { Box, Spot } from '../../lib/hotspots';
 export type NameSize = Spot & { w: number; h: number };
 export type Placed = { x: number; y: number; w: number; h: number; clear: boolean };
 
-/** How far from a lamp's middle a name must stay, px: the ball and its rim. */
+/** How far from a lamp's middle a name must stay, px: its ring and rim. */
 export const LAMP_CLEAR = 18;
-/** The same for a lamp that is off: its glass is a little smaller and has no glow. */
-export const OFF_CLEAR = 11;
+/** The same for a lamp that is off: a small dot. */
+export const OFF_CLEAR = 9;
 const STEP = 6, FAR = 120, TURNS = 16;
 
 /** `last`: each name's step aside last time: kept while it still is a free place, so no name jumps as the home turns. */

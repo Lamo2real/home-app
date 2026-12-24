@@ -98,7 +98,7 @@ is flat.
   filled up to every limit, with every model loaded.
 - **When there is too much**, houses lose balconies, sills and roof windows first, then become plain blocks; trees,
   cars and small things get plainer far away first (`levels.ts`), and are left out before the limit is ever crossed.
-- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is three flat pictures.
+- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs (a bare one three flat pictures).
 - The street has no real lamps and no shadow pass of its own, and the home's lamps are left out of its materials.
 
 ## Light
@@ -111,14 +111,14 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim. At night a small glow stands at each lamp's
+  real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
-- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene it is thin (`AIR`
-  in `in-home.ts`).
+- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
+  none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
@@ -131,7 +131,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Wheels wear it pale, old trenches lie darker in it, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, fine nets of hair cracks show from close by, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -157,6 +157,9 @@ Shops have wide panes on the ground floor, a name board, and some an awning. Thr
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
 behind it are worked out for every pixel too.
 
+**Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
+Sheet metal has its standing seams drawn by the shader.
+
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
@@ -168,13 +171,19 @@ the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and sh
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
 comes back when it hides less than a twentieth. It fades in a quarter of a second as a fine grain; with Reduce Motion it
 is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
-wires fade out when you look down on them, and beyond 80 m.
+wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 
 ## Trees, cars and small things
 
-`crowd.ts`, `shapes.ts`. Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
+`crowd.ts`, `trees.ts`, `shapes.ts`. **A tree in leaf** is grown by code: a trunk, limbs, and a clump of leafy twigs at the end of
+each limb, with gaps between the clumps. Near, further off and far away are the same tree with fewer and bigger twigs. A leaf takes the
+light the way its clump and its crown face, the sun gets dimmer on its way through the crown, some of it comes through the leaves, and
+a house's shadow creeps over a crown softly. The picture of the leaves is drawn by code too. Bare winter trees come from a file, and far
+off they are three flat pictures.
+
+Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
 lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
-posts, or are low ones for a park.
+iron posts with a bell-shaped head, or are low ones for a park. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away
 

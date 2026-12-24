@@ -142,6 +142,8 @@ export type HouseThing = {
   material: string;
   cap?: string;
 };
+/** A rain pipe down a wall: where along it, from and to which height. */
+export type HousePipe = { edge: number; x: number; z: HouseSpan; material: string };
 export type HouseBody = {
   name: string;
   outline: HousePoint[];
@@ -154,6 +156,7 @@ export type HouseBody = {
   fronts: HouseFront[];
   trims?: HouseTrim[];
   quoins?: HouseQuoins[];
+  pipes?: HousePipe[];
   roof: HouseRoof;
   things?: HouseThing[];
 };
@@ -406,6 +409,10 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
     quoins: maybe(b.quoins, (l) => list(l, `${at}.quoins`, 20).map((t, i) => {
       const c = bag(t, `${at}.quoins[${i}]`), q = `${at}.quoins[${i}]`;
       return { edges: edgeList(c.edges, `${q}.edges`), material: names.material(c.material, `${q}.material`), z: span(c.z, `${q}.z`), long: num(c.long, `${q}.long`, 0.1, 3), short: num(c.short, `${q}.short`, 0.1, 3), height: num(c.height, `${q}.height`, 0.1, 2), out: num(c.out, `${q}.out`, 0.005, 0.5) };
+    })),
+    pipes: maybe(b.pipes, (l) => list(l, `${at}.pipes`, 80).map((t, i) => {
+      const c = bag(t, `${at}.pipes[${i}]`), q = `${at}.pipes[${i}]`;
+      return { edge: edge(c.edge, `${q}.edge`), x: num(c.x, `${q}.x`, 0, M), z: span(c.z, `${q}.z`), material: names.material(c.material, `${q}.material`) };
     })),
     roof,
     things: maybe(b.things, (l) => list(l, `${at}.things`, 200).map((t, i) => {

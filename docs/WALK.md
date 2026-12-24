@@ -17,6 +17,24 @@ that room. When it is the middle that can't be stood on, as in an L-shaped room,
 one of its doorways. Seen from behind, you also face a way that leaves the camera room behind you. Walking is not offered
 while arranging (Move), and not on a home with no walls.
 
+## Which room is yours
+
+One rule for everything that is about "your room" (the name in the top bar, whose scenes they are, which lamps you can switch,
+the map's words): **the room you stand in; but in a doorway, the room you look into.** Turn round in the doorway and it is the
+other one. It is the same with your own eyes. (`roomOfWalk` in `web/src/lib/walk-walls.ts`. What you hear underfoot is always
+the floor you stand on.)
+
+## On a phone
+
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. The last
+two have their picture over their word, and the weather is only in the menu, so the room's name is never cut short. At the
+bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
+shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
+own eyes or from behind, how to walk, and the walk's settings. Whether the lamps are connected shows on top only when one did
+not answer. By your left thumb is the stick, with "Push to walk" over it until it has been pushed once (`lumen.walkStick`, on
+this device); by your right thumb, while there is a lamp to switch, **Turn off** or **Turn on**. All are at least 48 px.
+On its side a phone has the layout of a computer, with the stick.
+
 ## Moving
 
 | | Computer | Phone and tablet |
@@ -142,9 +160,11 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
-- **In a doorway** it has a picture of its own (`THIRD.doorway`, `through` in `openWorld`): from 1.3 m before a door you look
-  through, until 0.45 m behind it, it comes close over your shoulder (1.05 m behind you), turned in past you and tipped
-  4° down. You see the room you go into, not the wall round its door. It goes there and back softly as you walk.
+- **In a doorway** the wall round the door goes too, from corner to corner, at once: from 0.75 m before a door you look through
+  until 0.45 m behind it (`lookThrough` in `web/src/lib/walk-walls.ts`). You stand in the room you go into and that room fills
+  the picture, not a frame with your back in it. The camera comes a little nearer (1.65 m, `THIRD.doorway`), turned in past you
+  and all but level, so what stands upright looks upright, over the shoulder where the walls that stay fill least of the
+  picture. It goes there and back softly as you walk. Looking along the wall, or at the wall beside the door, nothing opens.
 - **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
   when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`).
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
@@ -157,7 +177,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
   there. The camera looks a moment ahead: what it is about to go through is gone by then, and only your own side of it.
 - **Light and shadow stay.** What has gone still keeps the sun out and still throws its shadow, so no light comes in
-  through an open wall.
+  through an open wall. Furniture that has gone takes its shadow and the dark at its foot with it: a shadow of nothing looks wrong.
 - What is open can't be tapped or be under the dot. With your own eyes, and on Home, nothing is open.
 - **Walls open for you**, in Walk settings, turns it off (`lumen.walkWalls`: `open` or `solid`, on this device): walls
   then stop the camera, as "Seen from behind" says.
@@ -165,7 +185,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 ## The figure
 
 **A person** of 1.75 m in a sweater, jeans and shoes, and nobody in particular. He comes from a file of the app's own
-(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 49,000 triangles). All of him is
+(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 50,000 triangles). All of him is
 free of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every
 browser unpacks by itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home
 is at rest, or as you walk in, never before the first view, and is not kept by the service worker.
@@ -181,19 +201,26 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
-  his feet is a soft patch of shade, so he stands on the floor also where there is no sun.
+  him is a wide soft patch of shade and a darker one right under each shoe, which goes with that shoe and is gone when it
+  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh): so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair, so you see him
   from head to foot at night with every lamp off.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
-- **At ease** he stands on his right leg, the left one a little out, one arm bent more than the other. His neck, the slope of
-  his shoulders and his collar are put right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the skin
-  under his hair is darker, thinning out down the neck.
+- **At ease** he stands on his right leg, the left one a little out, his shoulders tipped the other way, his left arm bent
+  with the hand in front of him, the right one hanging looser. His neck, the slope of his shoulders and his collar are put
+  right as the file comes in (`NECK` in `web/src/engine/person.ts`).
+- **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
+  pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds at the elbow, over the
+  cuff, under the arm and over the hem. His hair is short and thins out down the neck as a barber leaves it: painted on
+  the skin, single hairs at the bottom, so it has no hard lower edge.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
-- **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code
-  walks: the same height and the same steps, 18 bones, about 31,000 triangles, no download. If the person comes later,
-  he walks the next time.
+- **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
+  then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for
+  again after 3 s, then 6, 12 and so on up to a minute, only while you walk seen from behind, and when you next walk in.
+  The figure built from code (18 bones, about 31,000 triangles, no download) walks only where `createHouse` is not told
+  `walkPerson`.
 - **Another character** can take his place: `Avatar` in `web/src/engine/avatar.ts` has `load`, `setPose`, `tick` and
   `dispose`. Its feet are at the origin and it faces −z, and `Legs` in `gait.ts` says how long its legs are. A recorded
   walk fits only the speed it was made for; one that is played anyway has to be at `Figure.phase` (0: the left heel
@@ -211,7 +238,7 @@ Hue light behind them, and only in your room.
 
 **What you see.** A thin light line comes round it in 0.12 s, 2 px wide near and far, with a dark one outside it so it
 shows on a white wall too. It stands still: no pulse, no glow. Where you or a chair stand in front of the lamp there is
-no line: it would look printed on your back. Under the dot (on a phone on its side at the top, beside you) stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
+no line: it would look printed on your back. Beside the lamp, on the side you are not on (on a phone on its side at the top, beside you), stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
 click", with a controller "A", on a phone "tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this
 lamp".
 
@@ -221,7 +248,7 @@ has, as everywhere in the app: in the demo about a second and a half after you p
 side and you stand still, you turn to it first; a ceiling lamp, or one across the room, you point at; walking away from
 it you leave your hand down. For a lamp Hue can't reach, with your own eyes, and with Reduce Motion the hand stays down.
 
-A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a round button (64 px)
+A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a button (56 px high) that says **Turn off** or **Turn on**
 by your right thumb switches the lamp with the line.
 
 ## Steps you hear
@@ -262,7 +289,7 @@ While one is there the words say A instead of E, and Walk settings lists its but
 
 ## Walk settings
 
-The button beside or under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
+The button beside or under the **?** (on a phone held upright, behind **More**): Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
 in the account. There are no goals, no points and no badges: walking is for looking at your lamps.
 
 ## Cheap

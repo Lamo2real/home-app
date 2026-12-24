@@ -216,7 +216,7 @@ const WALL_COLOR = /* glsl */ `
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
       vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
-      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day);
+      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * 0.45);
       // Curtains, a net or a blind just behind the glass.
       vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw;
       float cloth = max(1.0 - smoothstep(-hw + drawn - pw.x, -hw + drawn + pw.x, cp.x), smoothstep(hw - drawn - pw.x, hw - drawn + pw.x, cp.x)) * step(0.01, drawn);
@@ -225,9 +225,12 @@ const WALL_COLOR = /* glsl */ `
       vec3 dye = mix(vec3(0.74, 0.72, 0.67), mix(vec3(0.55, 0.47, 0.37), vec3(0.42, 0.46, 0.49), s1), step(0.62, s4)) * (0.82 + 0.18 * sin(cp.x * 46.0 + s1 * 9.0) * close);
       vec3 behind = mix(room, dye * (lamp * 0.62 + day * 0.34), cloth);
       // ---- what the glass mirrors; no two panes hang quite true
-      float cosv = clamp(vz, 0.0, 1.0), F = clamp(0.05 + 1.5 * pow(1.0 - cosv, 5.0), 0.0, 0.92);
-      vec3 pn = normalize(N + (T * (s3 - 0.5) + vec3(0.0, s4 - 0.5, 0.0)) * 0.025), R = reflect(V, pn);
+      float cosv = clamp(vz, 0.0, 1.0), F = clamp(mix(0.17 + 0.83 * pow(1.0 - cosv, 3.6), 0.05 + 1.5 * pow(1.0 - cosv, 5.0), stNight), 0.0, 0.92);
+      vec3 pn = normalize(N + (T * (s3 - 0.5) + vec3(0.0, s4 - 0.5, 0.0)) * mix(0.055, 0.025, stNight)), R = reflect(V, pn);
       float seen = mix(0.35, 0.8, clamp(v / 22.0, 0.0, 1.0)); vec3 mirror = stSkyTo(R, seen);
+      // An old pane is never quite flat: some of the sky lies in every one by day, more near its top.
+      float sheen = smoothstep(0.1, 1.15, (g.y - y0) / (y1 - y0) + 0.9 * (stH2(cell + step(0.0, g.x) * 3.3 + 23.0) - 0.5) + 0.35 * clamp(v / 18.0, 0.0, 1.0)) * (1.0 - stNight);
+      mirror = mix(mirror, mix(stHaze, stZenith, 0.35 + 0.4 * abs(R.y)), 0.7 * sheen);
       stGlow = glass * ((1.0 - F) * behind + F * mirror); stGlass = glass;
       // ---- frame, reveal
       vec3 fc = kind > 1.5 ? mix(vec3(0.14, 0.075, 0.04), vec3(0.05, 0.09, 0.075), step(0.5, stH2(vec2(seed * 77.0, 1.0)))) : kind > 0.5 ? vec3(0.06, 0.06, 0.065) : frameC;
@@ -344,7 +347,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       vertex: CLEAR.vertex('who') + 'vCover = cover; vTone = tone.rgb; vOwn = tone.a; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
       fragmentHead: CLEAR.fragmentHead + 'varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
       color: CLEAR.color + /* glsl */ `
-  { vec2 q = vCover.xy * stSkinSize; vec3 c = texture2D(stSkin, q).rgb * stSkinInv * vTone; stBump = texture2D(stSkinBump, q).xyz * 2.0 - 1.0; ${reliefZ('stBump')} stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
+  { vec2 q = vCover.xy * stSkinSize, qx = dFdx(q), qy = dFdy(q);
+    ${look === 'clay' ? '// The picture is eight tiles by eight: every tile on the roof takes one of the 64 by lot, so nothing repeats.\n    { vec2 one = floor(q * 8.0); q += floor(8.0 * vec2(stHash(one + 0.5), stHash(one + 19.5))) / 8.0; }' : ''}
+    vec3 c = textureGrad(stSkin, q, qx, qy).rgb * stSkinInv * vTone; stBump = textureGrad(stSkinBump, q, qx, qy).xyz * 2.0 - 1.0; ${reliefZ('stBump')} stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
     float n = stNoise(vStP.xz * 0.45), m = stNoise(vStP.xz * 0.09 + 7.0), o = stNoise(vStP.xz * 2.1 + 3.0); c *= 0.84 + 0.12 * n + 0.18 * m + 0.08 * o;
     float flatK = smoothstep(0.93, 0.99, vStN.y);
     { // Weather and mending: welded lengths, patches, puddle rims and grit on a flat roof; soot, moss and paler sheets on a slope.
@@ -352,7 +357,10 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       float weld = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.x / 1.05) - 0.5) * 1.05), cross2 = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.y / 7.0 + sheet) - 0.5) * 7.0);
       vec2 pq = floor(r / vec2(3.1, 2.3)); float patch2 = step(0.86, stHash(pq + 5.0)) * step(0.12, fract(r.x / 3.1)) * step(0.2, fract(r.y / 2.3));
       vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);
-      vec3 slope2 = c * (0.9 + 0.2 * stHash(floor(r / vec2(0.6, 1.4)))) * (1.0 - 0.24 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
+      vec3 slope2 = c * ${look === 'clay' ? '1.0' : '(0.9 + 0.2 * stHash(floor(r / vec2(0.6, 1.4))))'} * (1.0 - 0.24 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
+      ${look === 'seam' ? `// Sheet metal: a standing seam every 60 cm, light on one side and with its shade on the other; every length its own age.
+      { float lane = floor(r.x / 0.6), to = (fract(r.x / 0.6 + 0.5) - 0.5) * 0.6, a = fwidth(r.x) * 0.6, own = stHash(vec2(lane, 5.0)), seen = 1.0 - smoothstep(0.1, 0.3, a), rib = 1.0 - smoothstep(0.014, 0.016 + a, abs(to)), under = smoothstep(0.012 - a, 0.012 + a, to) * (1.0 - smoothstep(0.075 - a, 0.075 + a, to));
+        slope2 *= (0.88 + 0.2 * own) * (1.0 + seen * (0.4 * rib - 0.45 * under * (1.0 - rib))); stBump.x += (1.0 - flatK) * 0.05 * (own - 0.5); }` : ''}
       c = mix(slope2, level, flatK);
     }
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;

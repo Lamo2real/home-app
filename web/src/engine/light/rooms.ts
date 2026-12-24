@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../../shared/contract';
 import { lum, type Rgb } from './moods';
 import { NO_HOME, planHome, type Home, type Space } from './plan-map';
-import { clearRooms, MAX_POINTS, put, setPlanMap } from './shared';
+import { clearRooms, MAX_POINTS, put, roomLamps, setPlanMap } from './shared';
 
 export type RoomWindow = { at: THREE.Vector3; normal: THREE.Vector3; w: number; h: number; deep: number };
 export type RoomShape = Space & {
@@ -32,7 +32,7 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 const HIGH = 2.6;
 
 /** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
-const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
+const WINDOW_KEY = { night: 1.08, day: 6 } as const;
 export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
 
 /** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
@@ -75,6 +75,35 @@ export function roomShapes(layout: HomeLayout): Rooms {
   return { list, at, home };
 }
 
+/** A sun that comes into a room: how far to the side of the window's own way, and how high, radians. Its patch lies long and slanting on the floor. */
+const SUN_IN = { aside: 0.66, up: 0.75, enough: 0.6 } as const;
+/**
+ * Turns a fixed mood's sun so that it shines into this room by its windows (Live's never moves: it is the real one). It keeps
+ * its place when enough comes in already, and goes no further round than it must. `to`: toward the sun, changed in place.
+ */
+export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3) {
+  const comes = (x: number, z: number) => room.windows.reduce((s, w) => s + w.w * w.h * Math.max(0, -(w.normal.x * x + w.normal.z * z)), 0);
+  const flat = Math.hypot(to.x, to.z) || 1, x0 = to.x / flat, z0 = to.z / flat;
+  let best = comes(x0, z0) / SUN_IN.enough, x = x0, z = z0;
+  for (const w of room.windows) for (const side of [1, -1]) {
+    const c = Math.cos(SUN_IN.aside), s = side * Math.sin(SUN_IN.aside), a = -w.normal.x * c + w.normal.z * s, b = -w.normal.z * c - w.normal.x * s;
+    // Of two that light the room as well, the one nearer to where it stood.
+    const in_ = comes(a, b) * (1 + 0.1 * (a * x0 + b * z0));
+    if (in_ > best + 1e-6) { best = in_; x = a; z = b; }
+  }
+  if (x === x0 && z === z0) return;
+  const up = Math.min(Math.asin(THREE.MathUtils.clamp(to.y, 0, 1)), SUN_IN.up);
+  to.set(x * Math.cos(up), Math.sin(up), z * Math.cos(up));
+}
+
+/** How squarely the sun stands before a room's windows, 0 (behind the house, or no window) .. 1. */
+export function sunShare(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3): number {
+  const flat = Math.hypot(to.x, to.z) || 1;
+  let sum = 0, all = 0;
+  for (const w of room.windows) { sum += w.w * w.h * Math.max(0, -(w.normal.x * to.x + w.normal.z * to.z) / flat); all += w.w * w.h; }
+  return all ? sum / all : 0;
+}
+
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
 const ROUND = 1.35;
 /** That much more in a room of white tiles. */
@@ -107,12 +136,15 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     o[0] += as[0]; o[1] += as[1]; o[2] += as[2];
     m[0]! += x * w; m[1]! += y * w; m[2]! += z * w; m[3]! += w;
   };
+  roomLamps.value.fill(0);
   for (const { source, light: l } of lamps) {
     if (!l || !(l.intensity > 0)) continue;
     const i = roomOf(source.x, source.z);
     if (i < 0) continue;
     const spot = (l as THREE.SpotLight).isSpotLight ? 2 * Math.PI * (1 - Math.cos((l as THREE.SpotLight).angle)) : 4 * Math.PI;
-    const k = l.intensity * spot * 0.8, t = (l.userData.own as THREE.Color | undefined) ?? l.color;
+    const k = l.intensity * spot * 0.8, each = (k * ROUND) / rooms[i]!.area;
+    ([l.color.r, l.color.g, l.color.b] as const).forEach((v, c) => { roomLamps.value[i * 3 + c]! += v * each; });
+    const t = (l.userData.own as THREE.Color | undefined) ?? l.color;
     add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z, [t.r * k, t.g * k, t.b * k]);
   }
   rooms.forEach((r, i) => {

@@ -95,8 +95,8 @@ to `/settings`.
    - A big **← Settings** back button sits at the top of every sub-screen.
    - On desktop the list stays on the left and the chosen screen shows on the right.
    - On a phone it is list → screen → back.
-3. **Status in colour and words**, never colour alone: "● Your lights are connected" (green), or
-   "● Not connected yet — tap to connect" (amber).
+3. **Status in words**: "Your lights are connected". A small amber dot stands beside the words only where something still
+   needs you ("● Not connected yet"), so a dot always means the same.
 4. **You can't break it by accident.**
    - Anything that removes or disconnects asks first, in a dialog that names what will happen.
    - In that dialog the safe choice (Cancel / Keep) is the big, focused button.

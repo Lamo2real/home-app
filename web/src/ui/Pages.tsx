@@ -3,7 +3,7 @@
  * per scene, each with a photograph taken from the person's own 3D home.
  */
 import { Check, Images, Pencil, Plus, Power } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppScene, Room } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import {
@@ -15,7 +15,7 @@ import { activeScene, goesDark, intendedHome } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
-import { useWave } from './motion';
+import { markMore, useWave } from './motion';
 import { useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
 import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
@@ -35,7 +35,7 @@ export function RoomsPage() {
   return (
     <div className="page">
       <div className="page-inner">
-        <header className="page-head">
+        <header className="page-head rooms-head">
           <div>
             <h1 className="page-title">Rooms</h1>
             {home && <p className="page-sub num">{onCount} of {home.lights.length} lights on</p>}
@@ -91,7 +91,14 @@ function RoomPanel({ room }: { room: Room }) {
 
   return (
     <section className="plate room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined} data-print={!!layoutRoomId}>
-      {layoutRoomId && <Photo of={{ kind: 'room', id: layoutRoomId }} className="room-print" />}
+      {layoutRoomId && (
+        <div className="room-print" data-on={anyOn}>
+          <Photo of={{ kind: 'room', id: layoutRoomId }} />
+          {roomPhotosSupported(layoutRoomId) && (
+            <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={18} aria-hidden="true" /> Photos</button>
+          )}
+        </div>
+      )}
       <div className="room-panel-body">
         <div className="room-panel-head">
           <div>
@@ -107,11 +114,6 @@ function RoomPanel({ room }: { room: Room }) {
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
-        {roomPhotosSupported(layoutRoomId) && (
-          <div className="room-panel-foot">
-            <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={18} aria-hidden="true" /> Photos</button>
-          </div>
-        )}
       </div>
     </section>
   );
@@ -145,6 +147,18 @@ export function ScenesPage() {
   const builtIn = scenes.filter((s) => s.builtIn);
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
   const activeName = scenes.find((s) => s.id === active)?.name;
+  // The room chooser scrolls sideways on a phone: its ends fade where there is more, and the room picked is wholly in sight.
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = rowRef.current, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row) return;
+    if (on && row.scrollWidth > row.clientWidth) row.scrollTo?.({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: 'instant' });
+    markMore(row);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => markMore(row));
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [scope, home?.rooms.length]);
   const hueScenes = (home?.hueScenes ?? []).filter((s) => !scope || s.roomId === scope);
   const scopeName = scope ? home?.rooms.find((r) => r.id === scope)?.name : 'Whole home';
   // The photographs show the room picked here, or the living room for the whole home. A room that is not on the plan has none.
@@ -168,6 +182,7 @@ export function ScenesPage() {
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
         <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={dark ? DARK : s.swatch}><SceneMark scene={s} dark={dark} /></Photo>
+        {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>}
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
@@ -188,7 +203,7 @@ export function ScenesPage() {
           <div>
             <h1 className="page-title">Scenes</h1>
             <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
-            <p className="page-sub mode-now" role="status">{activeName ? `Showing now: ${activeName}` : ''}</p>
+            <p className="page-sub mode-now" role="status">{!hasLights ? '' : activeName ? `Showing now: ${activeName}` : 'No scene is on right now'}</p>
           </div>
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
@@ -198,10 +213,12 @@ export function ScenesPage() {
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">
+          <div className="scope-row" ref={rowRef} onScroll={(e) => markMore(e.currentTarget)}>
           <button className="chip" aria-pressed={!scope} onClick={() => setScope(null)}>Whole home</button>
           {home?.rooms.map((r) => (
             <button key={r.id} className="chip" aria-pressed={scope === r.id} onClick={() => setScope(r.id)}>{r.name}</button>
           ))}
+          </div>
         </div>
 
         {naming !== null && (

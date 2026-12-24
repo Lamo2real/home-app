@@ -9,7 +9,9 @@
  */
 import * as THREE from 'three';
 import { glasses, type Glass } from './furniture/mirror';
+import { SHADOW_LAYER } from './build';
 import { smallScreen } from './light/pace';
+import { M } from './materials/palette';
 
 /** How fine the reflection is beside the picture round it, and the most points it has each way. */
 const SHARE = { screen: 0.6, light: 0.75 }, MOST = { big: 1024, small: 384 };
@@ -63,6 +65,9 @@ export class Mirrors {
   private readonly away = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
   private readonly made: Partial<Record<Look, THREE.WebGLRenderTarget>> = {};
   private readonly size = new THREE.Vector2();
+  /** What a phone leaves out of this mirror, until the plan changes. */
+  private apart: { glass: THREE.Mesh; list: THREE.Mesh[] } | null = null;
+  private readonly small = smallScreen();
   private readonly most = smallScreen() ? MOST.small : MOST.big;
 
   /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
@@ -70,7 +75,9 @@ export class Mirrors {
     /** The windows of the room you are in, and what is out of them: that is drawn only when one of them is in the mirror. */
     private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[],
     /** What only throws a shadow: nothing of it shows, so once the shadows are made it is left out. */
-    private readonly unseen: () => (THREE.Object3D | null)[] = () => []) {
+    private readonly unseen: () => (THREE.Object3D | null)[] = () => [],
+    /** The home: on a phone a bathroom's mirror shows only what is in that room. */
+    private readonly home: () => THREE.Object3D | null = () => null) {
     this.away.position.set(0, -1e5, 0);
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
@@ -132,10 +139,12 @@ export class Mirrors {
       renderer.setRenderTarget(to);
       renderer.render(scene, this.away);
     }
-    const out = [...shut, ...this.unseen()].filter((q) => q?.visible) as THREE.Object3D[];
+    // (What only throws a shadow is on a layer of its own.)
+    cam.layers.disable(SHADOW_LAYER);
+    this.whole(true);
+    const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : [])].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
     o.visible = false;
-    this.whole(true);
     try {
       renderer.setRenderTarget(to);
       renderer.render(scene, cam);
@@ -143,12 +152,42 @@ export class Mirrors {
       mrOn.value = 1;
       this.drawn++;
     } finally {
-      this.whole(false);
       for (const q of out) q.visible = true;
       o.visible = true;
+      this.whole(false);
       renderer.setRenderTarget(was);
     }
   }
+
+  /**
+   * On a phone, for a room tiled all round with its door shut: everything that is not in it, not on the walls round it, or
+   * behind the tiles. The mirror is small there and each thing in it is drawn a second time.
+   */
+  private elsewhere(o: THREE.Mesh, g: Glass): THREE.Mesh[] {
+    if (this.apart?.glass === o) return this.apart.list;
+    const list: THREE.Mesh[] = [], { room } = g, into = o.matrixWorld.clone().invert(), box = new THREE.Box3(), at = new THREE.Matrix4();
+    const look = (q: THREE.Object3D, wall: boolean) => {
+      wall ||= !!q.userData.wall;
+      const m = q as THREE.Mesh;
+      if (m.isMesh && m !== o) {
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        q.updateWorldMatrix(true, false);
+        box.copy(m.geometry.boundingBox!).applyMatrix4(at.multiplyMatrices(into, m.matrixWorld));
+        const e = wall ? 0.14 : -0.1, x = Math.min(box.max.x, room.x1 + e) - Math.max(box.min.x, room.x0 - e), z = Math.min(box.max.z, room.deep + e) - Math.max(box.min.z, -e);
+        // A wall that only meets the room at a corner is another room's; so is all that lies on the mirror's own wall out of its sight.
+        const here = x > 0 && z > 0 && (!wall || (Math.max(x, z) > 0.4 && box.max.z > 0.2 && m.material !== M.wall));
+        if (!here && !m.children.length) list.push(m); // (one that carries others, a light say, stays: they would go with it)
+      }
+      for (const c of q.children) look(c, wall);
+    };
+    const home = this.home();
+    if (home) look(home, false);
+    this.apart = { glass: o, list };
+    return list;
+  }
+
+  /** The plan changed, or what stands for it while you walk. */
+  forget() { this.apart = null; }
 
   private target(look: Look, w: number, h: number): THREE.WebGLRenderTarget {
     let t = this.made[look];
@@ -167,6 +206,7 @@ export class Mirrors {
 
   /** You left the walk: its pictures go. */
   free() {
+    this.apart = null;
     for (const k of Object.keys(this.made) as Look[]) { this.made[k]!.dispose(); delete this.made[k]; }
     for (const g of glasses.values()) { g.uniforms.mrMap.value = null; g.uniforms.mrOn.value = 0; }
   }

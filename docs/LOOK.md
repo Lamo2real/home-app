@@ -103,7 +103,7 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
 Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 
-- Every lamp is an opal you can press, 48 px, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
+- Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
 - The home stands in the middle of the free part, not of the screen, when it can be bigger there (`fitHome` in
   `engine/camera-fit.ts`): on a short phone, and on one held sideways.
@@ -118,14 +118,20 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
 as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
-the home, with a thin line to its room. While the home turns, a name keeps its place as long as it can, so names do not
-jump.
+the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
+name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
+of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
+lamps, so it should not be missing. While the home turns, a name keeps its place as long as it can, so names do not jump.
 
 ### Lamps
 
-A lamp's button stands in the middle of its own shade or glass (`FixtureView.middleDelta`, measured from the drawn parts).
-One that is on is a ball in its own light; one that is off is grey glass in a light rim, nearly as big, so it is found as
-easily on a pale wall and in a dark room. When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
+The lamp itself is what you see; its button lies round it (`FixtureView.middleDelta`, measured from the drawn parts). One
+that is on has a thin ring in its own light's colour, hollow. One that is off is a small quiet dot. Its name shows while the
+pointer or the keyboard is on it, and once it is pressed: then the ring is blue, and by day its light is drawn stronger
+(`house.ui.lamp`), so what the panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
+On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
+when some are on; come closer or go to the room, and each lamp has its button.
+ When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
 the low walls on your side are looked through), its button comes out just over that wall, on a short stem down to the lamp.
 Buttons nudged 48 px apart get the same stem when they end up more than 14 px from their lamp. While you move things (Move)
 every button stands on its lamp. Lines, stems and end dots are light with a thin dark edge, by day and after dark.
@@ -159,7 +165,8 @@ played (docs/BUILDING.md "The fly-in").
 
 `pages.css`, `ui/Pages.tsx`.
 
-- **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
+- **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
+  the photograph beside the lamps on a tablet. The room's own photos open from a key on its photograph.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
   there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
@@ -220,8 +227,12 @@ the desk, the worktop, the bath, the bench in the hallway) stands whole in it, a
 - Every scene is then only a sum of those layers, each times its colour and brightness. Fifteen scenes cost hardly more
   than one.
 - The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 50 to 100 kB.
-- Out of the windows stands the real street (docs/STREET.md), lent for a few drawings (`StreetHost.lend`) and lit as it is
-  now, or as at night for a scene. Phones, and homes without a street, have a made-up yard instead (`yard` in `prints.ts`).
+- Out of the windows stands what you see when you walk there: the home's own building round its yard (`BuildingView.lend`),
+  and behind it the real street (docs/STREET.md) and the sky, all lent for a few drawings (`StreetHost.lend`) and lit as
+  they are now, or as at night for a scene. A phone has the building without the street; where that leaves a gap, and for a
+  home without a building, there is a made-up yard (`yard` in `prints.ts`).
+- After dark the eye gets used to warm lamps, the more the warmer they are (`seenLamp` in `lib/photo-sky.ts`): a night light
+  is a soft amber, never an orange fog. Coloured lamps keep their colour.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
 - 1080 by 720 on a computer, 660 by 440 on a phone.

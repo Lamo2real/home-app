@@ -377,11 +377,11 @@ describe('what the dot and a tap reach', () => {
 describe('the figure and the sun', () => {
   /** The sample home with a wide window low in the west, so a broad patch of evening sun lies on open floor. */
   const layout: HomeLayout = { ...demo as unknown as HomeLayout, walls: (demo as unknown as HomeLayout).walls.map((w) => ({ ...w, ...(w.openings ? { openings: w.openings.map((o) => (o.id === 'win-10' ? { ...o, at: 5.4, width: 1.6 } : o)) } : {}) })) };
-  /** Toward the sun as the engine draws it: a mood's own stands where it lights a wall you see (docs/LIVE-SUN.md "The moods"). */
+  /** Toward the sun as the engine draws it while you walk: a mood's own then comes in at the windows of the room you walked into (docs/LIVE-SUN.md "The moods"). */
   let sun: Vec3 = [0, 1, 0];
   const lit = (p: readonly [number, number]) => inSun(layout, [...p], sun);
   async function findSun() {
-    const { h } = await house({ timeOfDay: 'sunset', layout });
+    const { h } = await walking([-2, -1.6], WEST, THIRD.pitch, { timeOfDay: 'sunset', layout });
     settle();
     const s = renders.at(-1)!.scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
     sun = s.position.clone().sub(s.target.position).normalize().toArray() as Vec3;

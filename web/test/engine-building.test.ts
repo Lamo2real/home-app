@@ -263,6 +263,21 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     none.dispose();
   });
 
+  it('the Your home mark ends on one of the home\'s own windows that the camera sees, and stays there', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), own = v.house.ownWindows;
+    expect(own.length).toBeGreaterThan(4);
+    const at = v.markToward(new THREE.Vector3(0, 30, 60)), one = own.find((w) => w.at === at)!;
+    expect(one).toBeTruthy();
+    expect(one.n[0] * -at.x + one.n[1] * (60 - at.z)).toBeGreaterThan(0); // it faces the camera
+    // A small step, or a flight to the other side: the same window. Once there, one that shows from there.
+    expect(v.markToward(new THREE.Vector3(1, 31, 60))).toBe(at);
+    const back = new THREE.Vector3(0, 40, -60).setX(at.x);
+    expect(v.markToward(back, true)).toBe(at);
+    const next = v.markToward(back), two = own.find((w) => w.at === next)!;
+    expect(two.n[0] * (back.x - next.x) + two.n[1] * (back.z - next.z)).toBeGreaterThan(0);
+    v.dispose();
+  });
+
   it('has an opening before every window of the demo home, as wide, as high and in the same place', () => {
     const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, 180, { house: DEMO_HOUSE }), g = mesh(v, 'home-floor-windows').geometry, pos = g.getAttribute('position'), info = g.getAttribute('hsInfo');
     const holes = Array.from({ length: pos.count / 4 }, (_, i) => new THREE.Box3().setFromPoints([0, 1, 2, 3].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i * 4 + k)))).filter((_, i) => info.getW(i * 4) & 1);
@@ -443,5 +458,18 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     const high = new BuildingView({ ...DEMO_BUILDING, levels: 30, floor: 25 }, rooms, 1, 180, { house: DEMO_HOUSE });
     expect(high.house.heights.ground).toBeCloseTo(-DEMO_HOUSE.bodies[0]!.floors.at(-1)!);
     high.dispose();
+  });
+
+  it('stands whole round the rooms for a photograph, with lit windows at night, and is as it was right after', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1), u = uni(v), plate = mesh(v, 'ground');
+    v.stays = true; v.setGlow(0, 1, 2); v.setFade(0); v.root.visible = false;
+    const now = () => ({ out: u.hsOut.value, lit: u.hsLit.value, gain: u.hsGain.value, cut: u.hsCut.value, seen: v.root.visible, plate: plate.layers.mask, look: v.lookOut });
+    const was = now();
+    const night = v.lend(true, true, now), day = v.lend(false, false, now);
+    expect(night).toMatchObject({ out: 1, seen: true, plate: 0 }); expect(night.lit).toBeGreaterThan(0.9);
+    expect(day).toMatchObject({ out: 1, seen: true, plate: 1, lit: was.lit });
+    expect(now()).toEqual(was);
+    expect(() => v.lend(true, true, () => { throw new Error('no'); })).toThrow('no'); expect(now()).toEqual(was);
+    v.dispose();
   });
 });

@@ -8,7 +8,9 @@ import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
 import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
-import { navigate, useApp, useAppStore } from '../context';
+import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
+import { useMediaQuery, WIDE_QUERY } from '../media';
+import { Opal, useGlow } from '../parts/lamp';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
@@ -22,11 +24,11 @@ import { SoundSettings } from './Sounds';
 export type SettingsProps = { email?: string; onSignOut?: () => void; onSignIn?: () => void };
 export type Tone = 'ok' | 'warn' | 'idle' | 'info';
 
-/** A status in colour and words (§2 rule 3): the dot is never the only thing that says it. */
+/** A status in words. Only what still needs the owner has a dot beside it (§2 rule 3), so a dot always means the same. */
 export function StatusText({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span className="set-status" data-tone={tone}>
-      <span className="set-status-dot" aria-hidden="true" />
+      {tone === 'warn' && <span className="set-status-dot" aria-hidden="true" />}
       <span>{children}</span>
     </span>
   );
@@ -102,6 +104,40 @@ function NextStep() {
   );
 }
 
+/** On a computer there is room beside the list: every lamp Lumen knows, room by room, and what it does now. */
+function LampsNow() {
+  const wide = useMediaQuery(WIDE_QUERY);
+  const home = useApp((s) => s.home);
+  const pending = useApp((s) => s.pending);
+  const failed = useApp((s) => s.failed);
+  const glow = useGlow();
+  const H = useHeading();
+  if (!wide || !home?.lights.length) return null;
+  const known = new Set(home.rooms.map((r) => r.id));
+  const rooms = [...home.rooms, { id: '', name: 'No room' }]
+    .map((r) => ({ ...r, lamps: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))) })).filter((r) => r.lamps.length);
+  return (
+    <section className="lamps-now" aria-labelledby="lamps-now-h">
+      <H className="set-sub" id="lamps-now-h">Your lamps now</H>
+      <div className="lamps-now-rooms">
+        {rooms.map((r) => (
+          <div key={r.id} className="lamps-now-room">
+            <p className="set-label">{r.name}</p>
+            <ul>
+              {r.lamps.map((l) => {
+                const v = viewLight({ home, pending, failed }, l.id)!, on = v.shown.on && l.reachable;
+                return (
+                  <li key={l.id}><Opal on={on} glow={on ? glow(v.shown) : undefined} /><span className="lamps-now-name">{l.name}</span><span className="lamps-now-is num">{describeLamp(v)}</span></li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function LightsScreen({ onSignIn }: SettingsProps) {
   const store = useAppStore();
   const me = useApp((s) => s.me);
@@ -161,6 +197,7 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
         <StatusText tone="info">These are pretend lights, so you can try Lumen</StatusText>
         <p className="set-lead">To use your own lights, sign in first. Then you can connect your {BRIDGE}.</p>
         {onSignIn && <div className="set-actions"><button className="btn primary large" onClick={onSignIn}><LogIn size={18} /> Sign in</button></div>}
+        <LampsNow />
       </>
     );
   }
@@ -187,6 +224,7 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
             {me.hue.linkedAt ? ` · connected on ${new Date(me.hue.linkedAt).toLocaleDateString()}` : ''}
           </p>
         </div>
+        <LampsNow />
 
         <H className="set-sub">Add more lights</H>
         <ol className="steps big">

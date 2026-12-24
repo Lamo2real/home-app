@@ -9,6 +9,7 @@ import type { BuildingView } from '../building';
 import { lampPower, lampsRound } from '../house';
 import { plainGround } from '../house/material';
 import { clamp01 } from './ease';
+import { capNight } from '../materials/palette';
 import { registerMaterial } from './materials';
 import { drawsPlain } from './no-card';
 import { cutPlane, MAX_STREET_LAMPS, put, type StreetLamps } from './shared';
@@ -219,6 +220,7 @@ export class Surfaces {
     // The house adds its lamps up itself: with what the lit street sends back up its walls.
     this.building?.setLamps(near);
     this.building?.setGlow(0.9 * lit, ROOM_LIGHT / Math.max(0.2, exposure), street * STREET_LAMP);
+    capNight.value = (lit * 0.24 * ROOM_LIGHT) / Math.max(0.2, exposure);
   }
 
   dispose() {

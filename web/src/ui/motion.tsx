@@ -92,3 +92,9 @@ export function Indicator({ box, still, className, style }: { box: Box | null; s
     />
   );
 }
+
+/** Which ends of a row that scrolls sideways have more behind them: those fade out instead of cutting a picture or a word in two. */
+export function markMore(row: HTMLElement) {
+  row.toggleAttribute('data-more-l', row.scrollLeft > 4);
+  row.toggleAttribute('data-more-r', row.scrollLeft < row.scrollWidth - row.clientWidth - 4);
+}
