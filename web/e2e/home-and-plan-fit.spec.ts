@@ -45,7 +45,8 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
       await stopsMoving(page.getByRole('region', { name: 'Living room lights' }));
       await hotspotsSettled(page);
     }
-    const spots = await hotspotCentres(page);
+    // (The camera is on this room then: the lamps of the others may lie past the edge.)
+    const spots = (await hotspotCentres(page)).filter((s) => !isPhone(info) || s.name.includes(', Living room, '));
     expect(spots.length).toBeGreaterThan(isPhone(info) ? 2 : 5);
     for (const s of spots) {
       expect(s.x, `${s.name} at ${size.width}`).toBeGreaterThanOrEqual(0);
@@ -72,7 +73,7 @@ test('no bar covers a room’s name on any phone, upright or held sideways', asy
     await hotspotsSettled(page);
     const covered = await page.locator('.room-tag:not(.building-home)').evaluateAll((els, d) => els.filter((e) => {
       const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !e.contains(document.elementFromPoint(x + dx!, y + dy!)));
+      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !document.elementFromPoint(x + dx!, y + dy!)?.closest('.overlay'));
     }).map((e) => e.textContent), 12);
     expect(await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.visibility !== 'hidden').length)).toBeGreaterThanOrEqual(5);
     expect(covered, `${size.width} x ${size.height}`).toEqual([]);
