@@ -40,9 +40,10 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
-import { noCard } from './light/no-card';
+import { drawPlain, noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
 import { squeezeFor } from './pictures/squeeze';
+import { Mirrors } from './mirrors';
 import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
@@ -355,7 +356,9 @@ export async function createHouse(
   const newRenderer = (antialias: boolean) => new THREE.WebGLRenderer({ antialias, alpha: true, stencil: true, powerPreference: 'high-performance' });
   let made = newRenderer(true);
   // Without a graphics card (docs/LIVE-SUN.md) smooth edges cost as much as the picture: another one, without them.
-  if (noCard(made.getContext?.() as WebGL2RenderingContext | undefined)) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
+  const plainly = noCard(made.getContext?.() as WebGL2RenderingContext | undefined);
+  if (plainly) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
+  drawPlain(plainly); // before the home is built: its mirrors stay plain pictures there
   const renderer = made;
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -454,6 +457,8 @@ export async function createHouse(
     compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
   });
   scene.add(street.root);
+  const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); },
+    () => light.windowsHere(), () => [street.root, building?.root ?? null], () => [model.wallShadows, model.roof]);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root,
@@ -461,7 +466,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => street.setSky(sky),
+    skyMade: (sky) => street.setSky(sky), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -664,6 +669,7 @@ export async function createHouse(
       return;
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
+    mirrors.before('screen', walkState && walkRig.pos);
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -1642,7 +1648,7 @@ export async function createHouse(
     undress();
     walkOpen.warm = true;
     warmFor = key;
-    if (!light.still?.redraw()) renderer.render(scene, camera); // the finished picture stays finished
+    if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
     lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 
@@ -3486,6 +3492,7 @@ export async function createHouse(
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       stopRooms(rooms);
       light.dispose();
+      mirrors.free();
       model.dispose();
       if (groundGrid) disposeObject(groundGrid);
       if (ring) disposeObject(ring);

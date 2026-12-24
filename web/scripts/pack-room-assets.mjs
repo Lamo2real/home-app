@@ -78,6 +78,27 @@ export function pair(dir, id, slot, large, small) {
   return [across(small) >= l && across(large) > l ? shrink(small, l) : shrink(large, l), little];
 }
 
+/**
+ * A glazed tile's relief with its faces quite flat: the slight waves in a picture of it have only a step or two of 255, and in
+ * a glossy tile each step showed as a square. The joints and the rounded edges stay. (`dwebp` and `cwebp`, Homebrew: webp.)
+ */
+export function calm(b) {
+  const dir = mkdtempSync(join(tmpdir(), 'room-')), from = join(dir, 'a.webp'), mid = join(dir, 'a.ppm'), to = join(dir, 'b.webp');
+  writeFileSync(from, b);
+  execFileSync('dwebp', ['-quiet', '-ppm', from, '-o', mid]);
+  const px = readFileSync(mid), [head] = /^P6\s+\d+\s+\d+\s+255\s/.exec(px.toString('latin1', 0, 40));
+  for (let i = head.length; i < px.length; i += 3) {
+    const x = px[i] - 128, y = px[i + 1] - 128, far = Math.hypot(x, y), k = far < 1 ? 0 : Math.max(0, Math.min(1, (far - 9) / 22)), s = k * k * (3 - 2 * k);
+    px[i] = Math.round(128 + x * s); px[i + 1] = Math.round(128 + y * s);
+    px[i + 2] = Math.round(127.5 + 127.5 * Math.sqrt(Math.max(0, 1 - ((x * s) / 127.5) ** 2 - ((y * s) / 127.5) ** 2)));
+  }
+  writeFileSync(mid, px);
+  execFileSync('cwebp', ['-quiet', '-metadata', 'none', '-m', '6', '-lossless', mid, '-o', to]);
+  const out = readFileSync(to);
+  rmSync(dir, { recursive: true });
+  return out;
+}
+
 // ---------- the container (read by src/engine/furniture/pack.ts) ----------
 
 const zig = (n) => (n < 0 ? -n * 2 - 1 : n * 2);
@@ -191,6 +212,7 @@ async function main() {
   for (const [id, maps] of Object.entries(SURFACES)) {
     const m = found.find((x) => x.id === id);
     const both = maps.map((k) => [k, pair('room', id, k, ...['indoor', 's/indoor'].map((dir) => readFileSync(join(materials, dir, `${id}_${k}.webp`))))]);
+    if (id === 'tile_wall') for (const [k, b] of both) if (k === 'normal') b.forEach((x, i) => { b[i] = calm(x); });
     const files = (i, end) => Object.fromEntries(both.map(([k, b]) => [k, put(room, `${id}-${k}${end}`, 'webp', b[i])]));
     surfaces[id] = { size: m.sizeMetres[0], mean: m.meanColour ?? '#ffffff', ...(m.tintMean ? { tint: m.tintMean } : {}), large: files(0, ''), small: files(1, '-s') };
   }

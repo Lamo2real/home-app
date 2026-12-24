@@ -22,7 +22,7 @@ Three rules hold everywhere:
 | `web/src/engine/furniture/models.ts`, `pack.ts` | The real models and their file format |
 | `web/src/engine/furniture/context.ts` | What stands round a piece |
 | `web/src/engine/furniture/wall-plan.ts`, `wall-dressing.ts` | What is on the walls: where, and how it looks |
-| `web/src/engine/furniture/mirror.ts` | What a mirror shows |
+| `web/src/engine/furniture/mirror.ts`, `web/src/engine/mirrors.ts` | What a mirror shows: a plain picture of the room, and the real reflection |
 | `web/src/engine/furniture/lamps.ts` | The eleven light types |
 | `web/public/assets/room`, `web/public/assets/furniture` | The files, with `CREDITS.txt` |
 
@@ -145,11 +145,23 @@ and the made room is never built (`RoomHost.lit`).
 
 ## Mirrors
 
-A mirror shows the room it hangs in: the walls and their tiles, the doorways, the windows and the furniture, each as a
-plain box in its own colour (`sceneOf`), in the light of the wall it hangs on. What you see in it is where a real
-reflection has it, and moves as you walk. The processor works the small picture out (112 by 128 dots), and only when your
-eye has moved and is within 5 m; the graphics card would have to draw the home twice. People are not in it. A mirror on
-the plan, whose room is not looked up, shows an ordinary room.
+While you walk, the mirror before you shows the real room and you (`engine/mirrors.ts`): the home is drawn once more from
+behind the glass, just before the picture. It costs as little as it can:
+
+- only the nearest mirror, only when you stand in its room or its doorway, on its front side and within 6 m;
+- only the piece of the picture the glass covers, at 0.6 of its fineness while you move, 1024 dots each way at most, 384 on a phone;
+- the street and the building only when a window of the room is in the mirror: that is half of what there is to draw;
+- only when the picture itself is drawn: at rest there are no frames;
+- with the same shaders as the picture, so none is built for it. The moving view's reflection is a finished picture, like the
+  canvas; the still view's is plain light, one for each of its pictures, so it gets the same soft shadows and clean edges.
+
+A wall that is open for the camera behind you stands in the mirror as it is, and so do you when you look through your own eyes (once
+you have been seen from behind: before that your figure has not been fetched).
+
+Everywhere else (the home from above, the photographs of rooms) and always without a graphics card, a mirror shows the room as
+plain boxes, each in its own colour (`sceneOf`), in the light of the wall it hangs on. The processor works that small picture
+out (112 by 128 dots), and only when your eye has moved and is within 5 m. A mirror on the plan, whose room is not looked up,
+shows an ordinary room, and shows the real one while you walk.
 
 ## Made by code
 

@@ -134,6 +134,8 @@ export class Kit {
   private details: Kit | null = null;
   /** Shifts the picture from part to part, so two boards never show the same grain. */
   private n = 0;
+  /** What is added now belongs to whatever stands at this place along the wall, and is never cut (walk-open.ts `cutPiece`). */
+  with: number | null = null;
   /** `whole`: the tour shows the piece as one box, so its details need no meshes of their own. */
   constructor(seed = 0, private readonly whole = false) { this.n = seed % 97; }
 
@@ -157,6 +159,7 @@ export class Kit {
       this.plain.add(mat);
       mat = M.trim;
     }
+    if (this.with !== null) geo.userData.with = this.with;
     let list = this.parts.get(mat);
     if (!list) this.parts.set(mat, (list = []));
     list.push(geo);
@@ -213,7 +216,7 @@ export class Kit {
       if (same.length > 1 || mixed) for (const g of new Set([...list, ...same])) if (g !== geo) g.dispose();
       const m = new THREE.Mesh(geo, mat);
       // Where each part begins, for a wall that is cut while you walk (walk-open.ts `cutPiece`).
-      if (same.length > 1) { let at = 0; geo.userData = { ...geo.userData, parts: same.map((g) => { const was = at; at += sizes.get(g)!; return was; }) }; }
+      if (same.length > 1) { let at = 0; geo.userData = { ...geo.userData, parts: same.map((g) => { const was = at; at += sizes.get(g)!; return was; }), with: list.map((g) => (g.userData.with as number | undefined) ?? null) }; }
       m.castShadow = kind === M.trim ? plain.some((q) => !this.quiet.has(q)) : !this.quiet.has(mat);
       m.receiveShadow = true;
       into.add(m);

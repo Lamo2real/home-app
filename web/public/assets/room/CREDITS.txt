@@ -2,7 +2,7 @@ The rooms' surfaces (docs/MATERIALS.md)
 
 All of them are CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No credit is
 needed; we name the makers because their work deserves it. The pictures were resized, packed again and in
-part made grey, so the app can give them the home's own colours.
+part made grey, so the app can give them the home's own colours; the faces of the glazed tiles were made flat.
 
 3D assets from Poly Haven: https://polyhaven.com
 Created using assets from ambientCG.com: https://ambientcg.com

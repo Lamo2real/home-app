@@ -36,12 +36,12 @@ export const SURFACE_FILES = {
     mean: '#ecebe8',
     large: {
       color: 'tile_wall-color.f262c405.webp',
-      normal: 'tile_wall-normal.60d22b90.webp',
+      normal: 'tile_wall-normal.dd5cf441.webp',
       orm: 'tile_wall-orm.7795c2e1.webp'
     },
     small: {
       color: 'tile_wall-color-s.dc2f1313.webp',
-      normal: 'tile_wall-normal.60d22b90.webp',
+      normal: 'tile_wall-normal.dd5cf441.webp',
       orm: 'tile_wall-orm.7795c2e1.webp'
     }
   },

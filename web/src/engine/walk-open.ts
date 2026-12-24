@@ -70,14 +70,22 @@ export function cutPiece(geometry: THREE.BufferGeometry, into: THREE.Matrix4, lo
   const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), way = new THREE.Vector3(1, 0, 0);
   // A part of its own that is wholly past the cut (a door's frame, another picture) belongs to the other piece: pushed onto the
   // cut it would stand there as a thin upright line.
-  const starts = (geometry.userData as { parts?: number[] }).parts ?? [];
+  // An open door's leaf lies over the wall beside its doorway, past a corner even: all of it goes with the doorway (`with`), or
+  // a slice of the door would stay behind.
+  const { parts: starts = [], with: goes = [] } = geometry.userData as { parts?: number[]; with?: (number | null)[] }, uncut: [number, number][] = [];
   starts.forEach((from, n) => {
-    const to = starts[n + 1] ?? pos.count;
+    const to = starts[n + 1] ?? pos.count, own = goes[n] ?? null;
+    if (own !== null) {
+      if (own >= lo && own < hi) uncut.push([from, to]);
+      else for (let i = from + 1; i < to; i++) pos.setXYZ(i, pos.getX(from), pos.getY(from), pos.getZ(from));
+      return;
+    }
     let a = Infinity, b = -Infinity;
     for (let i = from; i < to; i++) { const { x } = v[0]!.fromBufferAttribute(pos, i).applyMatrix4(into); a = Math.min(a, x); b = Math.max(b, x); }
     if (a >= hi || b <= lo) for (let i = from + 1; i < to; i++) pos.setXYZ(i, pos.getX(from), pos.getY(from), pos.getZ(from));
   });
   for (let i = 0; i + 2 < pos.count; i += 3) {
+    if (uncut.some(([a, b]) => i >= a && i < b)) continue;
     v.forEach((p, k) => p.fromBufferAttribute(pos, i + k).applyMatrix4(into));
     const moves = v.map((p) => THREE.MathUtils.clamp(p.x, lo, hi) - p.x);
     if (!moves.some(Boolean)) continue;
@@ -192,6 +200,11 @@ export class WalkOpen {
       if (f) return f.rest < OPEN.hold;
     }
     return false;
+  }
+
+  /** For a mirror (engine/mirrors.ts): the walls and things that are open for the camera stand in it as they are; `false`: open again. */
+  whole(on: boolean) {
+    for (const item of [...this.stretches, ...this.things]) if (item.now < 1) this.show(item, on ? 1 : item.now);
   }
 
   /** Everything in its fading look, for the engine to compile and draw once; `false`: as it was. */

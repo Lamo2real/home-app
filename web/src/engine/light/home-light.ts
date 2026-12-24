@@ -57,6 +57,8 @@ export type LightHost = {
   reducedMotion(): boolean;
   /** Another sky: what the street outside is lit by (engine/street). */
   skyMade?(sky: StreetSky): void;
+  /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
+  beforeStill?(i: number): void;
 };
 
 /** Nearly straight up: the sky's colour overhead. */
@@ -226,7 +228,7 @@ export class HomeLight {
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), lid: () => h.model.roof,
-      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
@@ -389,6 +391,9 @@ export class HomeLight {
   private here() { const id = this.h.walkRoom(); return id ? this.rooms.list.find((r) => r.ids.includes(id)) : undefined; }
 
   // ---------- the plan and the building ----------
+
+  /** The windows of the room you walk in (engine/mirrors.ts: is there an outside to see in this mirror?). */
+  windowsHere() { return this.here()?.windows ?? []; }
 
   /** The plan changed. `structure`: walls or rooms, not only a lamp. */
   layoutChanged(layout: HomeLayout, structure: boolean) {

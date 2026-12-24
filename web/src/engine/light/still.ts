@@ -44,6 +44,8 @@ export type StillHost = {
   /** No fading in: the finished picture takes the plain one's place at once. */
   reducedMotion(): boolean;
   warmer: Warmer;
+  /** Just before picture `i` is drawn, with its lights set: what a mirror in it shows (engine/mirrors.ts). */
+  before?(i: number): void;
 };
 
 /** Evenly spread points in the unit square (the R2 sequence), and on a line. */
@@ -544,6 +546,7 @@ export class StillView {
     if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
     if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);
     renderer.shadowMap.needsUpdate = true;
+    this.h.before?.(i);
     renderer.setRenderTarget(this.sample);
     this.clear();
     renderer.render(scene, camera);
