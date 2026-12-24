@@ -179,18 +179,28 @@ vec3 stMirrored(vec2 from, vec3 d) {
   bool stRoadHere = vLevel < 0.5;
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
-    float patchy = step(0.72, stHash(floor(stG * vec2(0.11, 0.17) + 3.0))) * step(0.3, stN1);
-    stC *= 0.9 + 0.2 * stN2 + 0.1 * (stN3 - 0.5);
-    stC *= mix(1.0, 0.82, patchy * 0.8);
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(1.1, 1.06, 1.0); // dry and grey, not blue
-    // Where wheels run it is worn smooth and pale, between them dark with oil; cracks, and the tar they are mended with.
-    float wheel = 1.0 - smoothstep(0.1, 0.42, abs(abs(along - 3.35) - 0.78)); stC *= 1.0 + 0.2 * wheel * (0.55 + 0.7 * stN1) - 0.13 * (1.0 - smoothstep(0.1, 0.5, abs(along - 3.35)));
-    float vein = abs(stNoise(stG * 0.42 + 1.4 * stN3 * 0.35 + 40.0) - 0.5), tar = step(0.52, stN2 * 0.6 + 0.4 * stNoise(stG * 0.12 + 2.0));
-    stC *= 1.0 - 0.3 * tar * (1.0 - smoothstep(0.003, 0.009 + stPxm * 0.2, vein)) * (1.0 - smoothstep(0.02, 0.09, stPxm)); // only from close by: from above they would be scribbles
+    stC *= vec3(1.1, 1.06, 1.0) * (0.92 + 0.14 * stN2 + 0.08 * (stN3 - 0.5)); // dry and grey, not blue
+    // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
+    vec2 stLay = stG * vec2(0.094, 0.137) + vec2(3.3, 7.1), stLayF = fract(stLay), stLayId = floor(stLay);
+    float laid = step(0.6, stHash(stLayId + 5.0)), a0 = 0.12 + 0.3 * stHash(stLayId), b0 = 0.1 + 0.35 * stHash(stLayId + 31.0), a1 = a0 + 0.2 + 0.32 * stHash(stLayId + 13.0), b1 = b0 + 0.18 + 0.3 * stHash(stLayId + 17.0);
+    vec2 stIn2 = min(stLayF - vec2(a0, b0), vec2(a1, b1) - stLayF) / vec2(0.094, 0.137); float inLay = min(stIn2.x, stIn2.y);
+    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.7 ? -0.17 : 0.1);
+    stC *= 1.0 - 0.22 * laid * (1.0 - smoothstep(0.02, 0.035 + stPxm, abs(inLay))) * (1.0 - smoothstep(0.03, 0.09, stPxm));
+    // Where wheels run it is polished smooth and pale, between them dark with oil, and none of it is even along the way.
+    float worn = 0.55 + 0.75 * stNoise(stG * 0.16 + 21.0), wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
+    stC *= 1.0 + 0.2 * wheel * worn - 0.15 * oil * worn;
+    // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
+    float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));
+    if (tired > 0.01) {
+      vec2 net = stG * 2.3 + 1.1 * vec2(stN3, stNoise(stG * 2.4 + 9.0)), cell = floor(net); float near1 = 9.0, near2 = 9.0;
+      for (int gy = -1; gy <= 1; gy++) for (int gx = -1; gx <= 1; gx++) { vec2 c = cell + vec2(float(gx), float(gy)), w = c + vec2(stHash(c), stHash(c + 57.0)) - net; float l = length(w); if (l < near1) { near2 = near1; near1 = l; } else near2 = min(near2, l); }
+      float hair = 1.0 - smoothstep(0.012, 0.04 + stPxm * 2.3, near2 - near1); // each piece of it fades in and out
+      stC *= 1.0 - 0.26 * tired * hair * smoothstep(0.3, 0.6, stNoise(stG * 1.3 + 70.0));
+    }
     // Trenches that were dug and closed again: long, straight, darker, with a seam round them.
     vec2 stCut = stG * vec2(0.055, 0.31) + 9.0, stCutF = fract(stCut); float stTrench = step(0.84, stHash(floor(stCut))) * stSpan2(stCutF.y, 0.2, 0.62, stPxm * 0.31) * stSpan2(stCutF.x, 0.1, 0.8, stPxm * 0.06);
-    stC *= 1.0 - 0.24 * stTrench;
+    stC *= 1.0 - 0.14 * stTrench;
     stC *= 1.0 - 0.16 * smoothstep(0.45, 0.65, stN1) * smoothstep(0.4, 1.0, along) * (1.0 - smoothstep(1.4, 2.1, along));
     stC = mix(stC, stC * vec3(1.16, 1.1, 1.0), (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
   } else {
@@ -199,7 +209,12 @@ vec3 stMirrored(vec2 from, vec3 d) {
     if (stA == 4) {
       // A lawn: greener and paler by patches; in winter straw-coloured, with bare earth where people walk.
       float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.5, 1.2, 0.62), mix(0.0, 0.55, stBare) + mix(0.16, 0.3, stBare) * smoothstep(0.35, 0.8, stN1));
-      stC *= 0.82 + 0.36 * stNoise(stG * 0.8 + 3.0);
+      // Nothing that grows is one green: yellow where it is dry, blue-green where clover took over, tufts, and thin places that show the earth.
+      float wide = stNoise(stG * 0.28 + 3.0), mid = stNoise(stG * 0.85 + 13.0), tuft = stNoise(stG * 3.7 + 23.0), blade = stNoise(stG * 11.0 + 2.0), dry = smoothstep(0.42, 0.85, 0.55 * wide + 0.45 * mid), clover = smoothstep(0.56, 0.7, 0.4 * stNoise(stG * 0.5 + 51.0) + 0.6 * stNoise(stG * 1.5 + 61.0));
+      stC *= mix(vec3(1.0, 1.02, 0.98), vec3(1.42, 1.24, 1.02), dry);
+      stC = mix(stC, stC * vec3(0.82, 0.93, 0.95), 0.7 * clover);
+      stC *= (0.82 + 0.36 * tuft) * (0.84 + 0.32 * blade) * (0.92 + 0.16 * mid);
+      stC = mix(stC, vec3(0.15, 0.118, 0.078) * (0.7 + 0.6 * tuft), 0.45 * (1.0 - stBare) * smoothstep(0.7, 0.88, 0.6 * stNoise(stG * 0.62 + 81.0) + 0.4 * tuft));
       stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
     }
   }

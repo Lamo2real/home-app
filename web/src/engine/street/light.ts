@@ -124,7 +124,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.76, 0.52).multiplyScalar(5.6 * night * own);
+    u.stLamp.value.setRGB(1, 0.71, 0.44).multiplyScalar(5.6 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -222,6 +222,9 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec2 stUv = (vec2(stAt.x, -stAt.z) - stMap.xy) * stMap.z;
   float stDark = texture2D(stSunMap, stUv).${p.cars ? 'g' : 'r'};
   float stLit = smoothstep(-stMap.w, stMap.w, stAt.y - stDark);
+  ${p.cars ? `// On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it.
+  { vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
+    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }` : ''}
   vec4 stS = texture2D(stStill, stUv);
   float stLift = clamp(vStRise / 24.0, 0.0, 1.0);
   float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift)), stSide = 1.0 - abs(vStN.y);

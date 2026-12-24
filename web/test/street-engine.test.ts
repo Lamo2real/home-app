@@ -7,6 +7,7 @@ import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
+import { leafSheet, leafyTree } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
 import { isShipped, listed, serveShipped, shipped } from './street-files';
@@ -159,7 +160,7 @@ describe('light without shadow passes', () => {
 
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
-    for (const name of ['car-1', 'things-1', 'trees-bare-1', 'trees-leaf-1']) {
+    for (const name of ['car-1', 'things-1', 'trees-bare-1']) {
       const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
       expect(all.size, name).toBeGreaterThan(0);
       for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }
@@ -216,6 +217,34 @@ describe('the ground', () => {
     const { s, over } = lies(['grass', 'gravel'], 'high');
     expect(over.image.width).toBe(1);
     s.dispose();
+  });
+});
+
+describe('trees in leaf', () => {
+  it('are the same tree from near and from far: one height, one crown, ever fewer triangles', () => {
+    for (const [name, high, wide] of [['lime', 14.9, 4.2], ['cherry', 5.4, 2.8]] as const) {
+      const all = ([0, 1, 2, 3] as const).map((fine) => { const g = leafyTree(name, fine); g.computeBoundingBox(); return { tris: g.index!.count / 3, b: g.boundingBox! }; });
+      expect(all[0]!.tris).toBeLessThan(9000); expect(all[1]!.tris).toBeLessThan(2100); expect(all[2]!.tris).toBeLessThan(260); expect(all[3]!.tris).toBeLessThan(all[2]!.tris);
+      for (const { b } of all) { expect(b.min.y).toBeLessThanOrEqual(0); expect(Math.abs(b.max.y - high) / high, name).toBeLessThan(0.15); expect(b.max.x).toBeGreaterThan(wide * 0.75); expect(b.max.x).toBeLessThan(wide * 1.45); }
+    }
+  });
+  it('keep as much leaf in every smaller size of their picture, so a far crown does not thin out', () => {
+    const t = leafSheet(), share = (d: Uint8Array) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]! > 0.42 * 255) n++; return (n * 4) / d.length; };
+    const all = (t.mipmaps as { data: Uint8Array; width: number }[]).filter((m) => m.width >= 16).map((m) => share(m.data));
+    expect(all[0]).toBeGreaterThan(0.35);
+    for (const s of all) expect(Math.abs(s - all[0]!)).toBeLessThan(0.06);
+  });
+});
+
+describe('the sample street’s lamps', () => {
+  it('stand clear of trees, and nobody parks under one round the home', () => {
+    const s = demoStreet(), posts = s.lamps.filter((l) => l.kind === 'post' && l.height < 7);
+    expect(posts.length).toBeGreaterThan(20);
+    for (const l of posts) {
+      const w = (l.angle * Math.PI) / 180, foot: P2 = [l.at[0] - Math.sin(w) * 0.9, l.at[1] - Math.cos(w) * 0.9];
+      for (const t of s.trees) if (t.kind !== 'bush') expect(Math.hypot(t.at[0] - foot[0], t.at[1] - foot[1]), 'a tree').toBeGreaterThan(t.crown);
+      for (const c of s.cars) expect(Math.hypot(c.at[0] - l.at[0], c.at[1] - l.at[1]), 'a car').toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
