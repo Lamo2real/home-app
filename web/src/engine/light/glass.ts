@@ -163,7 +163,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     light += c * max(0.0, dot(qn, v)) * inversesqrt(d2) / d2;
     // The lamp itself: its shade, narrower at the top, brightest in the middle, soft at its edge and never a hard spark; and a breath of light round it.
     float along = dot(lgLamp[i].xyz - P, R); vec3 o = P + R * clamp(along, 0.0, run + 0.3) - lgLamp[i].xyz;
-    vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), d = vec2(length(o.xz), abs(o.y)) - size * vec2(1.0 - 0.2 * clamp(o.y / max(size.y, 0.01), -1.0, 1.0), 1.0);
+    vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), d = vec2(length(o.xz), abs(o.y)) - size * vec2(1.0 - 0.08 * clamp(o.y / max(size.y, 0.01), -1.0, 1.0), 1.0);
     float in_ = smoothstep(0.03, -0.03, length(max(d + 0.03, 0.0)) - 0.03 + min(max(d.x, d.y) + 0.03, 0.0)) * step(0.01, size.x);
     lamps += c * (2.6 * in_ * (1.0 - 0.35 * smoothstep(0.0, 1.0, abs(o.y) / max(size.y, 0.01))) + 0.012 / (0.08 + dot(o, o))) * RECIPROCAL_PI;
   }
@@ -189,6 +189,9 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
       #endif`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
       #ifdef LT_LIT
+      // Laid over a finished picture a dim light counts for more, and its colour too, than added up as light: evened out, so
+      // that nothing changes in the glass when the still view comes in.
+      if (ltShare >= 0.0 && ltBack.w < 0.5) gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.7) * mix(1.0, 0.25, ltHaze.w);
       if (ltShare >= 0.0) gl_FragColor.a = ltBack.w > 0.5 ? ltShare : max(0.5 * ltShare, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.9);
       else gl_FragColor.rgb *= gl_FragColor.a;
       #else
