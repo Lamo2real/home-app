@@ -32,6 +32,7 @@ import {
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
 } from './blueprint';
 import { BuildingView } from './building';
+import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
@@ -473,7 +474,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), walkedInto: () => walkState?.back ?? null, gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => street.setSky(sky), gone: () => walkOpen.gone(), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
+    skyMade: (sky) => { street.setSky(sky); setHouseBounce(sky); }, gone: () => walkOpen.gone(), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
