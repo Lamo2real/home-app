@@ -12,9 +12,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the top bar buttons have words, and the home name opens the lights settings', async ({ page }, info) => {
-  await expect(await viewKey(page, 'Arrange lamps and furniture')).toContainText('Move');
-  await expect(await viewKey(page, 'Show the whole home')).toContainText('Whole home');
-  await expect(await viewKey(page, 'Show the whole building')).toContainText('Whole building');
+  await expect(await viewKey(page, 'Arrange lamps and furniture')).toContainText('Move things');
+  // On a computer one switch says which view is on; a phone has the one button that leads outside.
+  await expect(await viewKey(page, 'Show the whole home')).toContainText(isPhone(info) ? 'All rooms' : 'Inside');
+  await expect(await viewKey(page, 'Show the whole building')).toContainText('Outside');
+  if (!isPhone(info)) {
+    await expect(await viewKey(page, 'Show the whole home')).toHaveAttribute('aria-pressed', 'true');
+    await expect(await viewKey(page, 'Show the whole building')).toHaveAttribute('aria-pressed', 'false');
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   if (isPhone(info)) {
@@ -42,6 +47,31 @@ test('a lamp’s sheet: the welcome card steps aside, and "Change where it is" o
   await sheet.getByRole('button', { name: 'Change where it is' }).click();
   await expect(page).toHaveURL(/\/plan$/);
   expect(await page.evaluate(() => window.__lumenStore!.get().planSelection)).toEqual({ type: 'fixture', id: f.id });
+});
+
+test('phone: the scene shelf shows whole pictures only, its arrow beside them; the lamp sheet leaves half of the home in sight', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a computer has room for every scene');
+  const row = page.locator('.scene-row'), more = page.locator('.scene-more');
+  const whole = () => row.evaluate((el) => {
+    const r = el.getBoundingClientRect(), seen = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.right > r.left + 2 && b.left < r.right - 2);
+    return { n: seen.length, cut: seen.filter((b) => b.left < r.left - 1 || b.right > r.right + 1).length };
+  });
+  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
+  const r = (await row.boundingBox())!, a = (await more.boundingBox())!;
+  expect(a.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
+  expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(48);
+  await more.click();
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
+  const id = await page.evaluate(() => window.__lumenStore!.get().layout.fixtures.find((x) => x.hueLightId)!.hueLightId!);
+  await page.evaluate((id) => window.__lumenStore!.select({ kind: 'light', id }), id);
+  const sheet = page.getByRole('dialog', { name: /controls$/ });
+  await expect(sheet).toBeVisible();
+  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
+  // The exact warmth is there for who wants it, and out of the way until then.
+  await expect(sheet.getByText(/\d{4} K/)).toHaveCount(0);
+  await sheet.getByRole('button', { name: /Details/ }).click();
+  await expect(sheet.getByText(/\d{4} K/)).toBeVisible();
 });
 
 test('with every lamp off, the scene bar shows All off as the one that is on', async ({ page }) => {

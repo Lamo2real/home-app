@@ -3,7 +3,7 @@
  * is under one key, More, so the 3D home keeps the screen. More opens a short list with everything they do; a tap
  * anywhere else, or Escape, closes it.
  */
-import { Building2, Check, Ellipsis, Hand, Maximize2, Play } from 'lucide-react';
+import { Building2, Check, Ellipsis, Hand, House, Play } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import { useEscape } from './context';
 
@@ -23,8 +23,8 @@ export function MoreKey({ arranging, onArrange, onHome, onTour, onBuilding, keyR
         </button>
       )}
       {onBuilding && (
-        <button className="chip glass labelled whole-building" onClick={onBuilding} aria-label="Show the whole building" title="See it from outside">
-          <Building2 size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text"><span className="sr-only">Whole </span>building</span>
+        <button className="chip glass labelled whole-building" onClick={onBuilding} aria-label="Outside: show the whole building" title="See it from outside">
+          <Building2 size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Outside</span>
         </button>
       )}
       <div className="more">
@@ -49,7 +49,7 @@ function MoreList({ arranging, onArrange, onHome, onTour, pick, close }: Do & { 
   return (
     <div className="tod-menu glass more-list" role="group" aria-label="More">
       {!arranging && row(Hand, 'Move things', 'Drag lamps and furniture', 'Arrange lamps and furniture', onArrange)}
-      {row(Maximize2, 'Whole home', 'See every room', 'Show the whole home', onHome)}
+      {row(House, 'All rooms', 'See your whole home', 'Show the whole home', onHome)}
       {onTour && row(Play, 'Tour', 'Lumen shows you round', 'Take a tour of your home', onTour)}
     </div>
   );

@@ -60,7 +60,7 @@
   <div class="tb-row tb-id">
     <div class="tb-cell"><div class="big">Walk inside a room</div><div class="scope">3D view while walking · centre dot, lamp name card, hint, help button, top bar chips, phone stick · sheet 2: mouse look (the mouse locked to the view; edge bands where it can't be), the wall sheet · sheet 3: seen from behind (the camera on its arm, the figure, the camera button) · sheet 4: walls that open, what to press, the line round a lamp, the small map, walk settings</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-WK-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">E · 2026-12-23</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">F · 2026-12-24</div></div>
     <div class="tb-cell"><div class="lab">Sheets</div><div class="val">4</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · m on sheets 3 and 4</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
@@ -81,6 +81,7 @@
       <li>Rev C (2026-12-17): on a computer the mouse is locked to the view while walking: the arrow hides, the centre dot is the pointer, every move turns by LD, a click acts under the dot, Esc frees the mouse and Esc again leaves (sheet 2, view A0). The edge bands of view A are now the fallback, where the browser won't lock it.</li>
       <li>Rev D (2026-12-23): walking is seen from behind until you choose your own eyes (sheet 3). Sheet 1: the camera button, the help button one row under it on a computer, the hint at its new length, R2 at the token's 6.</li>
       <li>Rev E (2026-12-23): walls, furniture and lamps in the way of the camera open (sheet 4, views A and B); sheet 3, view C, holds for an outer wall and with “Walls open for you” off. What to press in the lamp card, the line round a lamp, the hand button, the small map and Walk settings (sheet 4, views C to F).</li>
+      <li>Rev F (2026-12-24): the small map is the home's own shape, the room you are in filled in, its name under it, and big at a press (sheet 4, view D). Phone: it lies in the room's own key in the top row, and that key opens the large one (sheets 1 and 4). The phone stick has four arrows and a raised knob (detail B).</li>
     </ol>
   </div></div>
   <div class="tb-row tb-vars">
@@ -90,7 +91,7 @@
     <div class="tb-cell"><b>ZA</b> · aimed dot = 1.5·z1 = 15</div>
     <div class="tb-cell"><b>HA</b> · lamp card = 2·s11 + 2·b + ln + s13 + ls</div>
     <div class="tb-cell"><b>HH</b> · hint = 2·s14 + 2·b + n·ln</div>
-    <div class="tb-cell"><b>KT</b> · knob travel = (z2 − z3) ÷ 2 = 34</div>
+    <div class="tb-cell"><b>KT</b> · knob travel 34</div>
   </div>
 </div>
 
@@ -101,7 +102,7 @@
 <div class="frame"><svg id="s3" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div class="foot"><span>2026-12-23 | UI component reference</span><span>Walk inside a room, seen from behind | 3</span></div>
 <div class="frame"><svg id="s4" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
-<div class="foot"><span>2026-12-23 | UI component reference</span><span>Walk inside a room, walls that open, lamps, map and settings | 4</span></div>
+<div class="foot"><span>2026-12-24 | UI component reference</span><span>Walk inside a room, walls that open, lamps, map and settings | 4</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -217,7 +218,7 @@ notes(30, 72, 392, [
   [3, 'Hint: top = TH + S5 + S4 (76), centred, ≤ MW. Shown 6 s, then the help button. In a window ≤ 1040 it goes one row down (132), so it never lies under the camera button.'],
   [4, 'Phone: the hint takes W − 2·S2ᴾ = 378 at 402 vw, under the one row. On its side (height ≤ 500) it is ≤ 100% − 288, so it stands beside the stick.'],
   [5, 'Help (computer): H3 × H3, I2 centred (H3 − I2) ÷ 2 = 15, right S2, one row under the camera button (sheet 3). Phone: the camera button, the help and the settings are all behind MORE.'],
-  [6, 'Top bar while walking: STATUS · ROOM (HUG) · FLEX · TIME · LEAVE. Phone: ROOM (FILL) · TIME · LEAVE; STATUS only when a lamp did not answer.'],
+  [6, 'Top bar while walking: STATUS · ROOM (HUG) · FLEX · TIME · LEAVE. Phone: ROOM (FILL, the small map at its end; a press opens the large one, sheet 4) · TIME · LEAVE; STATUS only when a lamp did not answer.'],
   [7, 'Stick: shown for a coarse pointer (not by width). "Push to walk" until first pushed. Left S16 = max(16, safe-left). Dead 0.12, hurry at 0.92 of the ring.'],
 ]);
 
@@ -291,7 +292,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   rect(X(0), Y(0), W * kp, H * kp, 0, 'obj');
   // measured on the running build, 402 × 874: the room fills what the time and Leave leave
   const ch = (x, y, w, lab, h = 48, cls = 'hug') => { rect(X(x), Y(y), w * kp, h * kp, 11 * kp, cls); if (lab) txt(X(x + w / 2), Y(y + h / 2) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); };
-  ch(12, 12, 172, 'ROOM · FILL'); ch(192, 12, 94, 'TIME'); ch(294, 12, 96, 'LEAVE');
+  ch(12, 12, 222, ''); txt(X(24), Y(36) + 3, 'ROOM · FILL', 'sl', { style: 'font-size:7px' }); rect(X(171), Y(17), 51 * kp, 38 * kp, 1, 'objf'); rect(X(171), Y(17), 28 * kp, 22 * kp, 0, '', { fill: '#555' }); ch(242, 12, 80, 'TIME'); ch(330, 12, 60, 'LEAVE');
   ch(12, 72, 378, 'HINT · 6 S, OR FROM MORE', 60, 'phantom');
   line(X(201), Y(0) + 4, X(201), Y(H) - 4, 'cl'); line(X(0) + 4, Y(405), X(W) - 4, Y(405), 'cl');
   circ(X(201), Y(405), 5 * kp * 1.4, 'objf', { 'stroke-width': 1 });
@@ -299,7 +300,8 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   ch(168, 370, 38, '', 26, 'ghost'); ch(12, 385, 136, 'LAMP CARD', 50, 'inset');
   // stick and hand
   ch(26, 588, 100, 'PUSH…', 23, 'inset');
-  circ(X(76), Y(674.1), 60 * kp, 'inset'); circ(X(76), Y(674.1), 26 * kp, 'hug');
+  circ(X(76), Y(674.1), 60 * kp, 'inset'); circ(X(76), Y(674.1), 28 * kp, 'hug');
+  for (const a of [0, 90, 180, 270]) el('path', { d: 'M-6 -42L0 -49L6 -42', class: 'obj', transform: `translate(${X(76)} ${Y(674.1)}) rotate(${a}) scale(${kp})` });
   ch(273, 676.1, 117, 'TURN OFF', 56);
   // the one row at the bottom
   ch(12, 750.1, 266, 'SCENES · ROOM · NAME'); ch(286, 750.1, 104, 'MORE');
@@ -408,13 +410,14 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
 // ---- DETAIL B: phone stick 1.25:1
 {
   const x = 990, y = 852, s = 1.25;
-  title(x, y, 'Detail B · phone stick', 'Scale 1.25:1 · knob at rest');
+  title(x, y, 'Detail B · phone stick', 'Scale 1.25:1 · knob at rest, raised · four arrows');
   const cx = x + 110, cy = y + 108, R = 60 * s;
-  circ(cx, cy, R, 'inset'); circ(cx, cy, 26 * s, 'hug');
+  circ(cx, cy, R, 'inset'); circ(cx, cy, 28 * s, 'hug'); circ(cx, cy, 17 * s, 'thin');
+  for (const a of [0, 90, 180, 270]) el('path', { d: 'M-6 -42L0 -49L6 -42', class: 'obj', transform: `translate(${cx} ${cy}) rotate(${a}) scale(${s})`, 'stroke-width': 2.4 });
   circ(cx, cy, 34 * s, 'phantom'); circ(cx, cy, 0.12 * 60 * s, 'ghost'); circ(cx, cy, 0.92 * 60 * s, 'ghost');
   line(cx - R - 8, cy, cx + R + 8, cy, 'cl'); line(cx, cy - R - 8, cx, cy + R + 8, 'cl');
   dimV(cy - R, cy + R, cx - R - 18, cx, cx, 'Z2 120', { side: 'l' });
-  dimH(cx - 26 * s, cx + 26 * s, cy + 26 * s + 14, cy + 26 * s, cy + 26 * s, 'Z3 52', { below: true });
+  dimH(cx - 28 * s, cx + 28 * s, cy + 28 * s + 14, cy + 28 * s, cy + 28 * s, 'Z3 56', { below: true });
   dimH(cx, cx + 34 * s, cy - 26 * s - 10, null, null, 'KT', {});
   callout(cx + 0.92 * 60 * s * 0.71, cy - 0.92 * 60 * s * 0.71, cx + R + 24, cy - 52, 'HURRY ≥ 0.92·R');
   callout(cx + 0.12 * 60 * s, cy, cx + R + 24, cy - 14, 'DEAD 0.12·R · NO STEP');
@@ -486,8 +489,8 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
     ['HH', 'hint', '78.55 D · 59.7 P'],
     ['MW', 'hint max', 'min(460, 100vw − 32)'],
     ['Z2', 'stick ring', '120'],
-    ['Z3', 'knob', '52'],
-    ['KT', 'knob travel', '(Z2−Z3) ÷ 2 = 34'],
+    ['Z3', 'knob', '56'],
+    ['KT', 'knob travel', '34'],
   ], [40, 116, 124]);
   y = table(x, y, 'Radius', [
     ['R1', 'chips, help = H3 ÷ 2', '999 → 24'],
@@ -899,7 +902,7 @@ notes(30, 72, 392, [
   [4, 'What has gone still keeps the sun out and throws its shadow. It can’t be tapped.'],
   [5, 'Lamp name card (sheet 1, detail A), with what to press: a key cap on a computer, "tap" on a phone, the button’s letter with a controller. Beside a lamp the dot stays empty: the line shows which lamp.'],
   [6, 'The line is drawn after the picture and does not move: L1 light, L2 dark outside it, just as wide near and far. Behind you or a chair it goes on, at LB.'],
-  [7, 'Small map: a square, the home with 0.35 m of air round it. It takes no clicks. Rooms with a lamp on are tinted, their lamps filled. Phone: hidden until asked for.'],
+  [7, 'Small map: the shape of the home itself, the room you are in filled (blue in the app), its name under it. Rooms with a lamp on are tinted. A press makes it big: then the lamps show too, filled when on. Phone: a still one in the room’s key, with no arrow; that key opens the big one under the top row, and a press closes it.'],
   [8, 'The hand button shows only while there is a lamp to switch, and says TURN OFF or TURN ON: by the right thumb, over the bottom row; on a phone on its side beside it.'],
   [9, 'Walk settings: its button under the help button, once the hint has gone. Phone held upright: MORE, with two rows first: MY EYES (or FROM BEHIND) and HOW TO WALK. Esc or × closes only the card.'],
 ]);
@@ -965,17 +968,34 @@ notes(30, 72, 392, [
 
 // ---- D: the small map
 {
-  const s = 1.6, x = 516, y = 526, M = 148 * s, p = 7 * s, u = (134 * s) / 100;
-  title(470, 480, 'D · Small map', 'Scale 1.6:1 · computer 148 · phone 112');
-  rect(x, y, M, M, 10 * s, 'inset'); rect(x + p, y + p, M - 2 * p, M - 2 * p, 0, 'phantom');
-  const mx = (v) => x + M / 2 + (v / 11.1) * 100 * u, my = (v) => y + M / 2 + (v / 11.1) * 100 * u;
-  const room = (a, b, c, d, lit) => (lit ? rect(mx(a), my(b), mx(c) - mx(a), my(d) - my(b), 0, 'hug') : rect(mx(a), my(b), mx(c) - mx(a), my(d) - my(b), 0, 'objf'));
-  room(-5.2, -3.8, 5.2, 0.8, true); room(-5.2, 0.8, -1.2, 3.8); room(-1.2, 0.8, 1.8, 3.8); room(1.8, 0.8, 5.2, 3.8);
-  for (const [a, b, on] of [[-3.8, -2.4, 1], [0.4, -1.6, 1], [3.6, -2.2, 0], [-3.2, 2.6, 0], [0.3, 2.4, 0], [3.4, 2.4, 0]]) circ(mx(a), my(b), 1.9 * u, on ? '' : 'thin', on ? { fill: '#000' } : {});
-  const ax = mx(-1.6), ay = my(-0.6); el('path', { d: `M0 ${-5.4 * u}L${3.9 * u} ${4.2 * u}L0 ${2 * u}L${-3.9 * u} ${4.2 * u}Z`, class: 'objf', transform: `translate(${ax} ${ay}) rotate(40)` });
-  dimH(x, x + M, y - 14, y, y, 'MS'); dimV(y, y + p, x - 14, x, x + p, 'MP', { side: 'l' });
-  callout(ax, ay, x + M + 16, y + 74, 'YOU, AND THE WAY\nYOU LOOK'); callout(mx(0.4), my(-1.6), x + M + 16, y + 34, 'A LAMP THAT IS ON'); callout(mx(3.4), my(2.4), x + M + 16, y + 196, 'OFF'); callout(mx(-4.6), my(-3.2), x + M + 16, y + 6, 'A LIT ROOM');
-  nb(x + M + 14, y + M - 8, 7); txt(x, y + M + 20, 'M SHOWS AND HIDES IT · KEPT ON THE DEVICE', 'sl');
+  const s = 1.6;
+  title(470, 480, 'D · Small map', 'Scale 1.6:1 · computer 120, big 236 · phone in the room’s key, big 222');
+  // The demo home, 10.4 × 7.6: its outer shape and the walls between the rooms.
+  const plan = (x, y, w, here, marks) => {
+    const f = w / 10.4, mx = (v) => x + (v + 5.2) * f, my = (v) => y + (v + 3.8) * f;
+    const room = (a, b, c, d, cls, o = {}) => rect(mx(a), my(b), (c - a) * f, (d - b) * f, 0, cls, o);
+    room(-5.2, -3.8, 0.4, 0.8, here ? '' : 'objf', here ? { fill: '#555', stroke: '#000' } : {}); room(0.4, -3.8, 5.2, 0.8, 'hug');
+    room(-5.2, 0.8, -1.2, 3.8, 'objf'); room(-1.2, 0.8, 1.8, 3.8, 'objf'); room(1.8, 0.8, 5.2, 3.8, 'objf');
+    if (marks) for (const [a, b, on] of marks) circ(mx(a), my(b), 0.019 * w, on ? '' : 'thin', on ? { fill: '#000' } : {});
+    return { mx, my, h: 7.6 * f };
+  };
+  const you = (x, y, u) => el('path', { d: `M0 ${-6.6 * u}L${5 * u} ${5.2 * u}L0 ${2.6 * u}L${-5 * u} ${5.2 * u}Z`, class: 'objf', transform: `translate(${x} ${y}) rotate(40)` });
+  // small, on a computer
+  const x = 500, y = 526, M = 120 * s, p = 8 * s, a = plan(x + p, y + p, M - 2 * p, true), foot = 23 * s, H = a.h + p + foot + 5 * s;
+  el('rect', { x, y, width: M, height: H, rx: 10 * s, class: 'phantom' }); you(a.mx(-2.4), a.my(-1.2), (106 * s) / 72);
+  slot(x + p, y + p + a.h + 5 * s, 78 * s, 17 * s, 'ROOM · FILL'); xbox(x + M - p - 14 * s, y + p + a.h + 6.5 * s, 14 * s, 14 * s);
+  dimH(x, x + M, y - 14, y, y, 'MS'); dimV(y, y + p, x - 12, x, x + p, 'MP', { side: 'l' });
+  dimV(y, y + H, x + M + 14, x + M, x + M, 'HUG', { side: 'r' });
+  nb(x + M - 6, y - 2, 7); txt(x, y + H + 16, 'M SHOWS AND HIDES IT · KEPT ON THE DEVICE', 'sl'); txt(x, y + H + 28, 'THE ARROW IS YOU · PRESS: BIG, MB 236', 'sl');
+  // in the phone's top row
+  const kx = 742, ky = 562; txt(kx, ky - 24, 'PHONE · THE ROOM’S KEY · 1:1', 'sl');
+  rect(kx, ky, 172, 48, 11, 'hug'); slot(kx + 12, ky + 15, 84, 18, 'ROOM'); const m = plan(kx + 109, ky + 5, 52, true);
+  dimV(ky + 5, ky + 5 + m.h, kx + 184, kx + 161, kx + 161, 'MK', { side: 'r' }); dimH(kx, kx + 172, ky + 64, ky + 48, ky + 48, 'ROOM · FILL (REF 222)', { below: true });
+  txt(kx, ky + 100, 'NO ARROW, NO LAMPS', 'sl'); txt(kx, ky + 112, 'THE WHOLE KEY OPENS IT', 'sl');
+  // the big one, with its lamps, 0.55:1
+  const bx = 742, by = 688, b = 236 * 0.45; el('rect', { x: bx, y: by, width: b, height: 0.73 * b + 16, rx: 5, class: 'phantom' });
+  const g = plan(bx + 5, by + 5, b - 10, true, [[-3.8, -2.4, 1], [-0.6, -2.6, 1], [3.6, -2.2, 0], [-3.2, 2.6, 0], [0.3, 2.4, 0], [3.4, 2.4, 0]]); you(g.mx(-2.4), g.my(-0.9), 1);
+  slot(bx + 5, by + 8 + g.h, 66, 8, ''); txt(bx + b + 8, by + 14, 'BIG · 0.45:1', 'sl'); callout(g.mx(3.4), g.my(2.4), bx + b + 6, by + 66, 'OFF'); callout(g.mx(-0.6), g.my(-2.6), bx + b + 6, by + 34, 'ON');
 }
 
 // ---- E: Walk settings
@@ -997,7 +1017,7 @@ notes(30, 72, 392, [
   {
     const k = 0.2, ox = 486, oy = 836, W = 1224, H = 982, X = (v) => ox + v * k, Y = (v) => oy + v * k;
     rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom');
-    rect(X(14), Y(76), 148 * k, 148 * k, 2, 'inset'); txt(X(88), Y(150) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(14), Y(768), 120 * k, 110 * k, 2, 'inset'); txt(X(74), Y(823) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
     rect(X(1107.2), Y(76), 102.8 * k, 48 * k, 24 * k, 'slot'); circ(X(1186), Y(156), 24 * k, 'slot'); circ(X(1186), Y(212), 24 * k, 'hug');
     rect(X(1210 - 340), Y(H - 92 - CARD.h), 340 * k, CARD.h * k, 2, 'inset'); txt(X(1040), Y(H - 92 - CARD.h / 2) + 3, 'SETTINGS', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
     circ(X(612), Y(491), 2.5, 'objf'); rect(X(264), Y(910), 696 * k, 60 * k, 30 * k, 'slot');
@@ -1006,7 +1026,7 @@ notes(30, 72, 392, [
   {
     const k = 0.24, ox = 816, oy = 836, W = 402, H = 810, X = (v) => ox + v * k, Y = (v) => oy + v * k;
     rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom');
-    rect(X(12), Y(72), 112 * k, 112 * k, 2, 'inset'); txt(X(68), Y(128) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(12), Y(12), 222 * k, 48 * k, 11 * k, 'hug'); rect(X(171), Y(17), 51 * k, 38 * k, 1, 'objf'); rect(X(12), Y(68), 222 * k, 196 * k, 2, 'phantom'); txt(X(123), Y(160) + 3, 'BIG MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
     circ(X(76), Y(674), 60 * k, 'slot'); rect(X(273), Y(678), 117 * k, 56 * k, 28 * k, 'hug'); rect(X(12), Y(750), 266 * k, 48 * k, 11 * k, 'slot'); rect(X(286), Y(750), 104 * k, 48 * k, 11 * k, 'hug');
     circ(X(201), Y(405), 2.5, 'objf');
     dimV(Y(734), Y(H), X(W) + 14, X(390), X(W), 'HP', { side: 'r' });
@@ -1014,7 +1034,7 @@ notes(30, 72, 392, [
   {
     const k = 0.42, ox = 1000, oy = 880, W = 667, H = 311, X = (v) => ox + v * k, Y = (v) => oy + v * k;
     rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom');
-    circ(X(76), Y(159), 60 * k, 'slot'); rect(X(148), Y(76), 112 * k, 112 * k, 3, 'inset'); txt(X(204), Y(132) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    circ(X(76), Y(159), 60 * k, 'slot'); rect(X(148), Y(68), 104 * k, 98 * k, 3, 'inset'); txt(X(200), Y(117) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
     circ(X(629), Y(100), 24 * k, 'slot'); circ(X(573), Y(100), 24 * k, 'hug'); rect(X(552), Y(171), 103 * k, 48 * k, 24 * k, 'slot'); rect(X(389), Y(163), 116 * k, 56 * k, 28 * k, 'hug');
     rect(X(12), Y(239), 640 * k, 60 * k, 30 * k, 'slot'); circ(X(333.5), Y(155.5), 2.5, 'objf');
     txt(X(0), Y(H) + 16, 'ON ITS SIDE: MAP BESIDE THE STICK, HAND BESIDE THE EYES', 'sl');
@@ -1063,12 +1083,13 @@ title(30, 560, 'Behaviour', 'docs/WALK.md "Lamps", "The small map", "A game cont
     ['HP', 'its bottom, phone', '12+48+16 = 76'],
   ], w);
   y = table(x, y, 'Small map (px)', [
-    ['MS', 'side', '148 · phone 112'],
-    ['MP', 'border + pad', '1 + 6 · phone 1 + 5'],
-    ['MW', 'walls', '1.5 % of its width'],
-    ['ML', 'lamp', 'Ø 3.8 % of its width'],
-    ['MY', 'you', '7.8 × 9.6 %, white edge'],
-    ['MT', 'top · left', 'TH+S5+S4 · S2'],
+    ['MS', 'width · big MB', '120 · 236, phone 222'],
+    ['MP', 'border + pad', '1 + 7'],
+    ['MK', 'in the phone’s key', '38 high, ≤ 62 wide'],
+    ['MW', 'walls', '1.9 % · big 1.4 %'],
+    ['ML', 'lamp, big only', 'Ø 3.8 % of its width'],
+    ['MY', 'you', '14 × 16 % · big 10 × 12 %'],
+    ['MT', 'left · over scenes', 'S2 · 26'],
   ], w);
   y = table(x, y, 'Walk settings (px)', [
     ['SW', 'width', '340 · phone FILL 378'],

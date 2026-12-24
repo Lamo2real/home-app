@@ -57,6 +57,21 @@ describe('room names stand on their own rooms', () => {
     expect(inside / all).toBeGreaterThan(0.5);
   });
 
+  it('stands wholly on its own room where the room has the space: never out over the street', () => {
+    let whole = 0, all = 0;
+    const s = SCREENS[0]!, spots = (map: ReturnType<typeof seeRooms> & object, p: { x: number; y: number }, n: { w: number; h: number }) => {
+      const got = new Set<number>();
+      for (let x = p.x - n.w / 2; x <= p.x + n.w / 2; x += 2) for (let y = p.y - n.h / 2; y <= p.y + n.h / 2; y += 2) got.add(map.at[Math.floor((y - map.t) / map.cell) * map.cols + Math.floor((x - map.l) / map.cell)]!);
+      return got;
+    };
+    for (let turn = 0; turn < 8; turn++) {
+      const sight = sightOf(cameraAt(s.w, s.h, (turn * Math.PI) / 4 + 0.3, 0.7, s.far), s.w, s.h), map = seeRooms(layout, sight, s.w, s.h)!, list = names(s.pill);
+      const placed = standNames(list, map, homeOutline(layout, sight), [], [], { l: 8, t: 8, r: s.w - 8, b: s.h - 8 });
+      for (const n of list) { const p = placed.get(n.id); if (!p || p.tip) continue; all++; const on = spots(map, p, n); if (on.size === 1 && on.has(map.ids.indexOf(n.id))) whole++; }
+    }
+    expect(whole / all).toBeGreaterThan(0.85);
+  });
+
   it('stands off the furniture where the room has a free spot', () => {
     const sight = sightOf(cameraAt(1224, 982, 0.7, 0.7, 17), 1224, 982), map = seeRooms(layout, sight, 1224, 982)!, list = names(0.8);
     const covered = (m: typeof map) => {

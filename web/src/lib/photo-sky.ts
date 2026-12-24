@@ -70,7 +70,7 @@ export const lampShare = (day: number): number => 1 - 0.88 * day;
 export function exposure(average: number, day: number, lit = 1, dim = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.72 * dim);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim);
   return Math.exp(dark * (1 - day) + (Math.log(DAY_LOOK) - a) * day);
 }
 /**
@@ -82,7 +82,7 @@ export const dimness = (level: number): number => (level > 0 ? 1 - smooth(0.08, 
  * What counts as white: daylight by day; after dark only half way to lamplight, so a warm scene is golden, reading light is
  * nearly white and work light is cool, side by side.
  */
-export const whiteBalance = (day: number, dim = 0): RGB3 => { const k = dim * (1 - day); return [0.78 + 0.25 * day + 0.18 * k, 1, 1.6 - 0.64 * day - 0.25 * k]; };
+export const whiteBalance = (day: number, dim = 0): RGB3 => { const k = dim * (1 - day); return [0.78 + 0.25 * day + 0.1 * k, 1, 1.6 - 0.64 * day - 0.12 * k]; };
 /** Where the eye pulls a very warm lamp to after dark. */
 const SOFT_WHITE: RGB3 = [1, 0.55, 0.26];
 /**

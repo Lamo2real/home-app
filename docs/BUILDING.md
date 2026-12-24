@@ -5,7 +5,7 @@ with brick, plaster and stone, a roof with chimneys, and windows with rooms behi
 home and the camera flies into it. Code comments cite this file as `docs/BUILDING.md`.
 
 **Drawing:** `docs/drawings/building.html` (UI-BD-001: the building view on a computer and a phone, the
-**Your home** button and **Go inside** chip, the **Whole building** chip, and the Settings → Your building
+**Your home** button and **Inside** and **Outside** switch, and the Settings → Your building
 screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in). They show the screens
 and the buttons; the house itself is drawn there in its first, plain look.
 
@@ -14,14 +14,14 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Where | What |
 |---|---|
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
-| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Go inside** in the top bar | The fly-in (below), ending in the 3D home |
-| **Whole building** in the top bar, inside your home | The same flight backwards |
+| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** (a phone: **Go inside**) in the top bar | The fly-in (below), ending in the 3D home |
+| **Outside** in the top bar, inside your home | The same flight backwards |
 | Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
 Without a chosen building nothing changes: the Home tab opens on your home exactly as before, and there is no
-**Whole building** chip.
+**Outside** end of the switch.
 
-In the building view the lamps' buttons, the room names, **Move**, **Walk in** and **Whole home** are hidden
+In the building view the lamps' buttons, the room names, **Move things** and **Walk in** are hidden
 (they belong inside); the time of day, Live and the scene bar stay (a scene still lights the whole home).
 Choosing a room from the Rooms page while the building shows flies straight into that room.
 
@@ -350,8 +350,8 @@ is never laid on the roof.
 
 ## Words
 
-- Building view: **Your home** (the button over your floor), **Go inside** (top bar).
-- Inside: **Whole building** (top bar).
+- Building view: **Your home** (the button over your floor), **Inside** (top bar).
+- Inside: **Outside** (top bar).
 - Settings row: **Your building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
 
 ## Files
