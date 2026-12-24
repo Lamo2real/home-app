@@ -86,7 +86,7 @@ const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
 /** The outside at night from a lit room: bluer. */
-const NIGHT_OUT: Readonly<Rgb> = [0.84, 0.96, 1.18];
+const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
 /** Pictures in the still view. */
 const STILL = { high: 128, low: 48 } as const;
 
