@@ -81,7 +81,7 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   const errors = watchErrors(page);
   await page.goto('/?demo=1');
   await storeReady(page);
-  // A scene that leaves this room dark shows its own light and says so, no photograph of a dark room (docs/LOOK.md).
+  // A scene that leaves this room dark shows the room with its lamps off, the same picture as All off, and says so (docs/LOOK.md).
   const chips = page.locator('.scenebar .scene-chip');
   const strip = () => page.locator('.scenebar .photo:not(.photo-mood)').evaluateAll((els) => els.map((e) => e.querySelector<HTMLImageElement>('img:last-of-type')?.src ?? null));
   const enter = (room: string) => page.evaluate((r) => window.__lumen!.house!.walk(r), room);
@@ -96,7 +96,9 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await page.screenshot({ path: `${SHOTS}/photos-walk-${info.project.name}.png` });
   // Two that leave the room dark say so; All off has its own sign.
   await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('Goes dark');
-  await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-mood img')).toHaveCount(0);
+  const src = (name: string) => page.locator('.scene-chip', { hasText: name }).locator('img').last().getAttribute('src');
+  await expect.poll(() => src('Movie')).not.toBeNull();
+  expect(await src('Movie')).toBe(await src('All off'));
   await expect(page.locator('.scenebar .photo-mood')).toHaveCount(2);
   await expect(page.locator('.scene-chip', { hasText: 'Night light' }).locator('.photo-dark')).toHaveCount(0);
   await expect(page.locator('.scene-chip', { hasText: 'All off' }).locator('.photo-off')).toBeVisible();

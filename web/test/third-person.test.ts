@@ -930,12 +930,12 @@ describe('standing in the sun', () => {
 
 describe('the lens', () => {
   it('narrower from behind you, most of all on a wide screen, and as wide as your own eyes in a tight corner', () => {
-    expect(lensFor(DESKTOP, THIRD.arm)).toBe(44);
-    expect(lensFor(2.4, THIRD.openUp)).toBe(44);
+    expect(lensFor(DESKTOP, THIRD.arm)).toBe(48);
+    expect(lensFor(2.4, THIRD.openUp)).toBe(48);
     expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(60, 0);
-    expect(lensFor(1, THIRD.arm)).toBeCloseTo(51.1, 1);
+    expect(lensFor(1, THIRD.arm)).toBeCloseTo(53.3, 1);
     expect(lensFor(DESKTOP, 0)).toBe(WALK.fov);
-    expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(51.1, 1);
+    expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(53.3, 1);
     // More room behind you, a narrower lens; never a jump.
     for (let arm = 0; arm < 2.2; arm += 0.05) {
       const d = lensFor(DESKTOP, arm) - lensFor(DESKTOP, arm + 0.05);
@@ -945,7 +945,7 @@ describe('the lens', () => {
   });
 
   it('settles with the camera, and is your own eyes’ in first person', () => {
-    expect(settled([3, 3], UP).lens).toBe(44);
+    expect(settled([3, 3], UP).lens).toBe(48);
     let r = settled([3, 3], UP);
     for (let i = 0; i < 90; i++) {
       const n = moveRig(world, ground, r, [3, 3], UP, 0, { camera: 'first', aspect: DESKTOP, dt: 1 / 60 });

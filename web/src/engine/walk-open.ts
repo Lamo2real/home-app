@@ -6,6 +6,8 @@
  *   past the corner is cut there while you walk (`split`); the plan's own meshes come back as they were when you leave.
  * - The uppermost strip of a wall between two rooms stays, as a beam across the ceiling (`BEAM`): each room has its own light, and
  *   without it their two ceilings would meet in a bare line.
+ * - A small room is looked into as through a wide opening in one plain wall (`WING`): what would show past its side walls' ends, the hall
+ *   and the backs of those walls, is behind plaster that stands in line with the open wall.
  * - The walls' shadows stay: the sun is stopped by their shadow-only twins (build.ts). Furniture that has gone is still
  *   there without a colour (`M.shadowOnly`); its shadow goes with it, and an open door's too (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
@@ -15,7 +17,7 @@
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
-import { allShut, moveOpen, OPEN, openPlan, type OpenPlan, type OpenState, type Sight, type Stretch } from '../lib/walk-walls';
+import { allShut, isSmall, mouthOf, moveOpen, OPEN, openPlan, type OpenPlan, type OpenState, type Sight, type Stretch } from '../lib/walk-walls';
 import { M } from './build';
 import { leafKey } from './light/caster';
 import { mesh as drawn, paint } from './materials/shapes';
@@ -34,6 +36,8 @@ type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are 
 
 /** How much of an open wall stays under the ceiling, m. */
 const BEAM = 0.12;
+/** How far that plaster goes on past each end of the open wall, m: out of the picture. */
+const WING = 5;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
 const LEAF = { goes: 0.2, back: 0.14 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
@@ -154,6 +158,8 @@ export class WalkOpen {
   private stretches: Item[] = [];
   private things: Item[] = [];
   private leaves: Leaf[] = [];
+  /** The plaster on both sides of a small room's open wall, by its face; how much of it is there. */
+  private wings: { face: number; mesh: THREE.Mesh; mat: THREE.Material; fade: THREE.Material; shown: number }[] = [];
   /** Pieces that were cut, and what stands in for them. */
   private cut: { mesh: THREE.Mesh; copies: THREE.Mesh[] }[] = [];
   private readonly stretchOf = new Map<THREE.Object3D, number>();
@@ -165,6 +171,7 @@ export class WalkOpen {
   private spare: THREE.Material[] = [];
   /** What was open when it was last taken off. */
   private was: OpenState | null = null;
+  private wasWings: { face: number; shown: number }[] = [];
   private last = 0;
   private readonly v = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
@@ -196,6 +203,7 @@ export class WalkOpen {
       return item;
     });
     if (was && was.stretches.length === this.state.stretches.length && was.things.length === this.state.things.length && was.faces.length === this.state.faces.length) this.state = was;
+    this.makeWings(plan, parts.walls, this.state === was ? this.wasWings : []);
     this.last = 0;
     this.apply();
   }
@@ -208,6 +216,9 @@ export class WalkOpen {
       this.show(item, 1);
       if (item.beam) { item.beam.removeFromParent(); item.beam.geometry.dispose(); }
     }
+    this.wasWings = this.wings.map(({ face, shown }) => ({ face, shown }));
+    for (const { mesh } of this.wings) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+    this.wings = [];
     for (const { mesh, copies } of this.cut) {
       mesh.visible = true;
       for (const c of copies) { c.removeFromParent(); c.geometry.dispose(); }
@@ -240,6 +251,13 @@ export class WalkOpen {
         if (l.shown !== to) more = true;
       }
     }
+    const mouth = s && this.wings.length ? mouthOf(this.plan, this.state, s) : -1;
+    for (const w of this.wings) {
+      const to = w.face === mouth ? 1 : 0, by = instant || !this.warm ? 1 : dt / OPEN.fade;
+      w.shown = to ? Math.min(1, w.shown + by) : Math.max(0, w.shown - by);
+      if (w.shown !== to) more = true;
+      this.showWing(w, w.shown);
+    }
     this.last = more ? now : 0;
     this.apply();
     return more;
@@ -247,7 +265,7 @@ export class WalkOpen {
 
   /** Nothing is open and nothing is on its way. */
   get shut(): boolean {
-    return !this.state || ([...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity) && this.leaves.every((l) => l.shown === 1));
+    return !this.state || ([...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity) && this.leaves.every((l) => l.shown === 1) && this.wings.every((w) => w.shown === 0));
   }
 
   /** This is open, or opening: you see past it, and it can't be aimed at. */
@@ -268,11 +286,13 @@ export class WalkOpen {
   /** For a mirror (engine/mirrors.ts): the walls and things that are open for the camera stand in it as they are; `false`: open again. */
   whole(on: boolean) {
     for (const item of this.items()) if (item.now < 1) this.show(item, on ? 1 : item.now);
+    for (const w of this.wings) this.showWing(w, on ? 0 : w.shown);
   }
 
   /** Everything in its fading look, for the engine to compile and draw once; `false`: as it was. */
   wear(on: boolean) {
     for (const item of this.items()) this.show(item, on ? 0.5 : item.now, on);
+    for (const w of this.wings) this.showWing(w, on ? 0.5 : w.shown);
   }
 
   /** All of it has been drawn: one look of each shader is kept from now on, the rest may go. `props`: the renderer's, to tell which is which. */
@@ -299,6 +319,35 @@ export class WalkOpen {
       walls: [...new Set(plan.stretches.filter((_, i) => state.stretches[i]!.shown < 1).map((s) => s.wall))],
       things: plan.things.filter((_, i) => state.things[i]!.shown < 1).map((t) => t.id),
     };
+  }
+
+  /** (They wear the wall's own paint, as the beam does, and the fading look every wall has.) */
+  private makeWings(plan: OpenPlan, walls: THREE.Object3D | null, were: readonly { face: number; shown: number }[]) {
+    if (!walls) return;
+    plan.faces.forEach((f, face) => {
+      if (![...f.rooms].some((id) => isSmall(plan, id)) || !f.stretches.length) return;
+      const top = plan.stretches[f.stretches[0]!]!.top, g = new THREE.BufferGeometry(), pos: number[] = [], uv: number[] = [], normal: number[] = [];
+      for (const [from, to] of [[f.from - WING, f.from], [f.to, f.to + WING]] as const) for (const [t, y] of [[from, 0], [to, 0], [to, top], [from, 0], [to, top], [from, top]] as const) {
+        pos.push(f.a[0] + f.u[0] * t - f.n[0] * f.r, y, f.a[1] + f.u[1] * t - f.n[1] * f.r);
+        normal.push(-f.n[0], 0, -f.n[1]); uv.push(t, y);
+      }
+      // Seen from outside the room: turned over where the wall runs the other way.
+      if (f.u[0] * f.n[1] - f.u[1] * f.n[0] > 0) for (const [list, k] of [[pos, 3], [uv, 2], [normal, 3]] as const) for (let i = 0; i < list.length; i += 3 * k) for (let j = 0; j < k; j++) { const x = list[i + k + j]!; list[i + k + j] = list[i + 2 * k + j]!; list[i + 2 * k + j] = x; }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      const mesh = drawn(paint(g, WALL_COLOR.inside), M.wall, false, [0, 0, 0]), mat = mesh.material as THREE.Material, fade = fading(mat);
+      this.clones.add(fade);
+      mesh.visible = false; mesh.raycast = () => {}; mesh.name = 'open-wing';
+      walls.add(mesh); // `walls` stands in the home's own metres
+      const w = { face, mesh, mat, fade, shown: were.find((x) => x.face === face)?.shown ?? 0 };
+      this.wings.push(w);
+      this.showWing(w, w.shown);
+    });
+  }
+
+  private showWing(w: (typeof this.wings)[number], shown: number) {
+    w.mesh.visible = shown > 0;
+    w.mesh.material = shown < 1 ? w.fade : w.mat;
+    if (shown < 1) setFading(w.fade, w.mat, shown);
   }
 
   private items(): Item[] { return [...this.stretches, ...this.things, ...this.leaves.map((l) => l.item)]; }
