@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../shared/contract';
+import { drawsPlain } from './light/no-card';
 import { floorMaterial, M } from './materials/palette';
 import { dressing, Kit } from './materials/shapes';
 
@@ -35,10 +36,10 @@ export function floorJoints(rooms: readonly Pick<LayoutRoom, 'polygon' | 'floor'
   return out;
 }
 
-/** All of the home's strips, one draw; null when every room has the same floor. */
+/** All of the home's strips, one draw; null when every room has the same floor, and without a graphics card, where nothing is added. */
 export function buildThresholds(rooms: readonly LayoutRoom[]): THREE.Object3D | null {
   const joints = floorJoints(rooms), k = new Kit(5), { wide, high, sunk } = STRIP;
-  if (!joints.length) return null;
+  if (!joints.length || drawsPlain()) return null;
   for (const { a, b } of joints) {
     // Half its width on past each end, so two that meet at a corner close it.
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + wide, w = wide / 2, h = high;

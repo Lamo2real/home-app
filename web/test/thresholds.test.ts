@@ -31,6 +31,9 @@ describe('thresholds', () => {
     expect(box.max.y).toBeCloseTo(0.009, 3);
     expect(box.min.y).toBeLessThan(0);
     expect(new THREE.Box3().setFromObject(floors.getObjectByName('slab')!).max.x).toBeGreaterThan(box.max.x);
+    drawPlain(true);
+    expect(buildFloors(demo.rooms as unknown as LayoutRoom[]).getObjectByName('thresholds')).toBeUndefined();
+    drawPlain(false);
   });
 });
 
