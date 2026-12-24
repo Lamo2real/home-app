@@ -478,7 +478,7 @@ export async function createHouse(
   });
   scene.add(street.root);
   const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); walkHide.whole(on); },
-    () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world);
+    () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world, farShapes);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
@@ -730,7 +730,7 @@ export async function createHouse(
     // What throws the walls' shadows for them is in the home's one shadow now (light/caster.ts): here it would only be drawn for nothing.
     const idle = !plain && !!twins?.visible && !twins.children[0]?.children.some((o) => o.castShadow);
     if (idle) twins.visible = false;
-    if (!plain && walkState && !poseTween) walkHide.veil(model.walls, camera.position, walkOpen.open.walls);
+    if (!plain && walkState && !poseTween) { camera.updateMatrixWorld(); walkHide.veil(model.walls, camera.position, walkOpen.open.walls, camera); }
     if (!plain && !walkState && !poseTween && farShapes.far(camera, renderer.domElement.height, camera.position.distanceTo(model.bounds.getCenter(mid)))) farShapes.on();
     try { renderer.render(scene, camera); } finally {
       farShapes.off();
@@ -1737,7 +1737,7 @@ export async function createHouse(
   function dressOpen(keep = false) {
     if (walkRig.walls !== 'open') return;
     walkOpen.dress(model.layout, { walls: model.walls, doors: ceiling?.getObjectByName('shut-doors') ?? null, objectFor: (ref) => model.objectFor(ref) }, keep);
-    mirrors.forget();
+    mirrors.forget(); farShapes.reset();
   }
 
   /** One drawn frame of it; true while there is more to draw. */

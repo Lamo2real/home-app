@@ -11,6 +11,7 @@ import { groundMaterial, houseUniforms, LAMPS, STACKS, paneMaterial, shadowMater
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
+import { bySector } from '../sectors';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
@@ -99,6 +100,10 @@ export class HouseModel {
     };
     for (const p of PIECES) if (built.solid[p].triangles) add(p, built.solid[p].geometry(), p === 'below' ? walls : over.walls, PIECE_NAMES[p]);
     for (const p of ['below', 'home', 'above'] as const) if (built.panes[p].triangles) add(p, built.panes[p].geometry(), p === 'below' ? panes : over.panes, `${PIECE_NAMES[p]}-windows`);
+    if (!drawsPlain()) {
+      const at = o.rooms?.flat() ?? [], mid = (k: 0 | 1) => at.reduce((a, p) => a + p[k], 0) / Math.max(1, at.length);
+      for (const { mesh } of this.meshes) if (!/windows$/.test(mesh.name)) bySector(mesh, mid(0), mid(1));
+    }
     const glass = built.panes.home;
     // The home's own openings: where the Your home mark may point.
     for (let t = 0, last = -1; t < glass.index.length; t += 3) {

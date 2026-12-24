@@ -14,6 +14,16 @@ type Inside = Omit<THREE.WebGLRenderer, 'properties'> & { properties?: { get(o: 
 /** Sees nothing: drawing with it draws the shadows alone. */
 const blind = () => { const c = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); c.position.y = -1e4; c.lookAt(0, -2e4, 0); return c; };
 
+/**
+ * The scene's shadows alone, with a camera that sees nothing. What is never left out by where it stands (you, the street) would
+ * still be drawn once more, into nothing: once the shadows are made, the camera is on no layer at all.
+ */
+export function drawShadows(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera) {
+  const map = r.shadowMap as THREE.WebGLShadowMap & { render?: (...a: unknown[]) => void }, own = map.render, { mask } = eye.layers;
+  if (own) map.render = (...a) => { own.apply(map, a); eye.layers.mask = 0; };
+  try { r.render(scene, eye); } finally { if (own) map.render = own; eye.layers.mask = mask; }
+}
+
 export class FigureShadow {
   private readonly nowhere = blind();
   private readonly depths = new WeakMap<THREE.Material, THREE.MeshDepthMaterial>();
@@ -57,7 +67,7 @@ export class FigureShadow {
     nowhere.layers.mask = camera.layers.mask;
     this.figure.visible = false;
     r.shadowMap.needsUpdate = true;
-    r.render(this.scene, nowhere);
+    drawShadows(r, this.scene, nowhere);
     this.figure.visible = was;
     const map = sun.shadow.map;
     if (!map || r.shadowMap.needsUpdate) return false;

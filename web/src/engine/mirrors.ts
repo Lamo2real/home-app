@@ -13,6 +13,8 @@ import { SHADOW_LAYER } from './build';
 import { smallScreen } from './light/pace';
 import { jitter } from './light/still';
 import { M } from './materials/palette';
+import type { FarShapes } from './lod';
+import { drawShadows } from './person-shadow';
 
 /** How fine the reflection is beside the picture round it, and the most points it has each way. */
 const SHARE = { screen: 0.6, light: 0.75 }, MOST = { big: 1024, small: 384 };
@@ -21,7 +23,13 @@ const NEAR = 6, OUTSIDE = 0.9;
 /** A TV is large, and seen from across a living room by a camera behind you: a little further, m. */
 const NEAR_TV = 8;
 
+/** What is smaller in a mirror than this is left out of it, dots from its middle to its edge: nobody can see it, and in a dark screen's soft, faint picture more is lost. */
+const TINY = { mirror: 0.8, faint: 7 };
+/** A corner of a thing may be this far off in a mirror, dots (engine/lod.ts). */
+const OFF = 1.5;
+
 export type Look = keyof typeof SHARE;
+type Round = { m: THREE.Mesh; g: THREE.BufferGeometry | null; tall: number; ball: THREE.Sphere; box: THREE.Box3 };
 const flip = new THREE.Matrix4().makeScale(-1, 1, 1), HALF = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
 /** A camera as the mirror has it: as far behind the plane through `at` facing `n`, turned round, right and left changed over. */
@@ -82,8 +90,11 @@ export class Mirrors {
     /** What only throws a shadow: nothing of it shows, so once the shadows are made it is left out. */
     private readonly unseen: () => (THREE.Object3D | null)[] = () => [],
     /** The home: on a phone a bathroom's mirror shows only what is in that room. */
-    private readonly home: () => THREE.Object3D | null = () => null) {
+    private readonly home: () => THREE.Object3D | null = () => null,
+    /** Simpler shapes for what is small in it. */
+    private readonly simpler: FarShapes | null = null) {
     this.away.position.set(0, -1e5, 0);
+    this.cam.userData.mirror = true;
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
 
@@ -147,14 +158,15 @@ export class Mirrors {
     if (renderer.shadowMap?.needsUpdate) {
       this.away.layers.mask = cam.layers.mask;
       renderer.setRenderTarget(to);
-      renderer.render(scene, this.away);
+      drawShadows(renderer, scene, this.away);
     }
     // (What only throws a shadow is on a layer of its own.)
     cam.layers.disable(SHADOW_LAYER);
     this.whole(true);
-    const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : [])].filter((q) => q?.visible) as THREE.Object3D[];
+    const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees)].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
     o.visible = false;
+    this.simpler?.on((m) => this.simpler!.cell * this.dots(this.ballOf.get(m), h) < OFF);
     try {
       renderer.setRenderTarget(to);
       renderer.render(scene, cam);
@@ -164,11 +176,53 @@ export class Mirrors {
       this.drawn++;
       this.kept = look === 'light' && !!g.faint;
     } finally {
+      this.simpler?.off();
       for (const q of out) q.visible = true;
       o.visible = true;
       this.whole(false);
       renderer.setRenderTarget(was);
     }
+  }
+
+  /** Each thing of the home, and the ball and the box round it where it stands. */
+  private round: Round[] | null = null;
+  private readonly ballOf = new WeakMap<THREE.Mesh, THREE.Sphere>();
+  private readonly eye = new THREE.Vector3();
+
+  /** How many dots of the mirror's picture, `h` high, a metre is at the nearest point of `ball`. */
+  private dots(ball: THREE.Sphere | undefined, h: number): number {
+    return ball ? (this.cam.projectionMatrix.elements[5]! * h) / 2 / Math.max(0.1, ball.center.distanceTo(this.eye) - ball.radius) : Infinity;
+  }
+
+  /** What is smaller than `least` dots in a picture `h` high, or beside it: a long wall's box says more than the ball round it. */
+  private lost(h: number, least: number, sees: THREE.Frustum): THREE.Mesh[] {
+    this.eye.setFromMatrixPosition(this.cam.matrixWorld);
+    if (!this.round) {
+      const list: Round[] = this.round = [];
+      this.home()?.traverse((q) => {
+        const m = q as THREE.Mesh;
+        if (!m.isMesh || m.children.length || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+        const ball = new THREE.Sphere();
+        list.push({ m, g: null, tall: 0, ball, box: new THREE.Box3() });
+        this.ballOf.set(m, ball);
+      });
+    }
+    const out: THREE.Mesh[] = [];
+    for (const r of this.round) {
+      const { m, ball, box } = r, g = m.geometry;
+      if (!m.visible) continue;
+      // Once for each shape: a wall may have been cut open or lowered when it was last looked at.
+      if (r.g !== g || r.tall !== m.matrixWorld.elements[5]) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        if (!g.boundingBox) g.computeBoundingBox();
+        m.updateWorldMatrix(true, false);
+        ball.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
+        box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld);
+        r.g = g; r.tall = m.matrixWorld.elements[5]!;
+      }
+      if (ball.radius * this.dots(ball, h) < least || !sees.intersectsBox(box)) out.push(m);
+    }
+    return out;
   }
 
   /**
@@ -199,7 +253,7 @@ export class Mirrors {
   }
 
   /** The plan changed, or what stands for it while you walk. */
-  forget() { this.apart = null; this.kept = false; }
+  forget() { this.apart = null; this.round = null; this.kept = false; }
 
   private target(look: Look, w: number, h: number): THREE.WebGLRenderTarget {
     let t = this.made[look];
@@ -219,7 +273,7 @@ export class Mirrors {
   /** You left the walk: its pictures go. */
   free() {
     this.kept = false;
-    this.apart = null;
+    this.apart = this.round = null;
     for (const k of Object.keys(this.made) as Look[]) { this.made[k]!.dispose(); delete this.made[k]; }
     for (const g of glasses.values()) { g.uniforms.mrMap.value = null; g.uniforms.mrOn.value = 0; }
   }

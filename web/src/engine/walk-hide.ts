@@ -39,8 +39,13 @@ export class WalkHide {
   private readonly veiled: THREE.Mesh[] = [];
   private readonly boxes = new WeakMap<THREE.BufferGeometry, THREE.Box3>();
 
+  private readonly sees = new THREE.Frustum();
+  private readonly view = new THREE.Matrix4();
+
   /** What hangs on walls you cannot see goes, just for this picture: `unveil` right after it. After `update`. */
-  veil(walls: THREE.Object3D | null, eye: THREE.Vector3, open: readonly number[]) {
+  veil(walls: THREE.Object3D | null, eye: THREE.Vector3, open: readonly number[], camera: THREE.Camera | null = null) {
+    // A long wall's box says more than the ball round it: what of it is behind you, or beside the picture, goes too.
+    if (camera) this.sees.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const c = [eye.x, eye.z] as const, solid = open.length ? this.walls.filter((w) => !open.includes(w.wall)) : this.walls;
     if (!walls || !(eye.y < WALL_HEIGHT) || !clearOfWalls(c, this.walls)) return;
     for (const wall of walls.children) for (const group of wall.children) if (group.name === 'dressing') group.traverse((o) => {
@@ -52,7 +57,7 @@ export class WalkHide {
         if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
         this.boxes.set(m.geometry, (b = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).expandByScalar(0.03)));
       }
-      if (!b.isEmpty() && hidden(c, solid, { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z })) { m.visible = false; this.veiled.push(m); }
+      if (!b.isEmpty() && ((camera && !this.sees.intersectsBox(b)) || hidden(c, solid, { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z }))) { m.visible = false; this.veiled.push(m); }
     });
   }
   unveil() { for (const m of this.veiled) m.visible = true; this.veiled.length = 0; }
