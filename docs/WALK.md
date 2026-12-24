@@ -31,7 +31,7 @@ two have their picture over their word, and the weather is only in the menu, so 
 bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
 shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
 own eyes or from behind, how to walk, and the walk's settings. Whether the lamps are connected shows on top only when one did
-not answer. By your left thumb is the stick, with "Push to walk" over it until it has been pushed once (`lumen.walkStick`, on
+not answer. By your left thumb is the stick, a dark dish with a light rim, a white knob and four small arrows, seen over white walls and dark floors alike, with "Push to walk" over it until it has been pushed once (`lumen.walkStick`, on
 this device); by your right thumb, while there is a lamp to switch, **Turn off** or **Turn on**. All are at least 48 px.
 On its side a phone has the layout of a computer, with the stick; there, and in any window to 1040 px wide, the keys on top have
 their picture over their word too, so all four stand in one row.
@@ -125,6 +125,11 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
   side it looks past the left one. Walking up to a door it moves in behind you before the frame is beside you.
+- Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
+  the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
+- **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`),
+  made for the clear part between the keys on top and the scenes: the lens is 11° wider (4° on a phone), it is tipped down less,
+  and on a phone it is turned in past you a little. So the window over your head, the mirror and the bath are whole. It changes softly as you walk in.
 - You start looking 8° down, and the camera is tipped down 13° more (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 44° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
@@ -279,9 +284,10 @@ Walk settings turns them off alone (`lumen.footsteps`, on this device). Made by 
 
 ## The small map
 
-The home from above, top left under the room's name (124 px; 112 px on a phone, and beside the stick when it lies on its
-side): the rooms, the walls with their doors open, each lamp as a dot, and you as an arrow. A room with a lamp on is
-warm, and so is the lamp's dot. North is as on the Plan. It takes no clicks: you look round through it. **M**, or
+The home from above, in the top row beside the room's name and as high as a key, so it lies over no TV, mirror or window; on a
+phone and in a narrow window, where that row is full, small under it (beside the stick when a phone lies on its side). Pressed it
+opens under the row, 220 px (160 px on a phone), with the lamps, and pressed again it is small. With the mouse locked to the view, Esc frees it for that. It shows the rooms, the walls with their doors open, each lamp as a dot (the big one), and you as an arrow. A room with a lamp on is
+warm, and so is the lamp's dot. North is as on the Plan. **M**, or
 **Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on
 this device). To a screen reader it says which room you are in and which rooms are lit (`web/src/lib/walk-map.ts`,
 `web/src/ui/WalkMap.tsx`).
