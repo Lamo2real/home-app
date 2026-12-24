@@ -180,7 +180,7 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
     const i0 = Math.max(0, Math.floor(ci - r)), i1 = Math.min(n - 1, Math.ceil(ci + r)), j0 = Math.max(0, Math.floor(cj - r)), j1 = Math.min(n - 1, Math.ceil(cj + r));
     if (i0 > i1 || j0 > j1) continue;
     const foot = ground[Math.min(n - 1, Math.max(0, Math.round(cj))) * n + Math.min(n - 1, Math.max(0, Math.round(ci)))]!, top = foot + l.height;
-    const power = l.kind === 'park' ? l.height * l.height : 64;
+    const power = l.kind === 'park' ? l.height * l.height : Math.min(64, 1.35 * l.height * l.height);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = (ci - i) * a.cell, dy = (cj - j) * a.cell, d2 = dx * dx + dy * dy;
       if (d2 > reach * reach) continue;

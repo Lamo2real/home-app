@@ -23,15 +23,15 @@ function hill(e: number, n: number): number {
   return k * (7.5 * Math.sin((n - e) / 260) + 3 * Math.sin(e / 97 + n / 141) - 0.5);
 }
 
-type Way = { along: 'n' | 'e'; at: number; width: number; walk: number; wire: boolean; lanes: boolean; trees: 'lime' | 'cherry' | null };
+type Way = { along: 'n' | 'e'; at: number; width: number; walk: number; wire: boolean; posts?: boolean; lanes: boolean; trees: 'lime' | 'cherry' | null };
 /** Streets that run north (`at`: metres east) and east (`at`: metres north). The four round the home come first. */
 const NORTH: Way[] = [
-  { along: 'n', at: -29.5, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'n', at: 19.5, width: 9, walk: 3, wire: true, lanes: false, trees: null },
+  { along: 'n', at: -29.5, width: 9, walk: 3, wire: false, posts: true, lanes: false, trees: null }, { along: 'n', at: 19.5, width: 9, walk: 3, wire: false, posts: true, lanes: false, trees: null },
   { along: 'n', at: 103, width: 15, walk: 4.5, wire: false, lanes: true, trees: 'lime' }, { along: 'n', at: -118, width: 10, walk: 3, wire: true, lanes: false, trees: 'cherry' },
   { along: 'n', at: 186, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'n', at: -198, width: 12, walk: 3.5, wire: false, lanes: true, trees: null },
 ];
 const EAST: Way[] = [
-  { along: 'e', at: -13, width: 12, walk: 3, wire: true, lanes: false, trees: 'cherry' }, { along: 'e', at: 29.5, width: 9, walk: 3, wire: true, lanes: false, trees: null },
+  { along: 'e', at: -13, width: 12, walk: 3, wire: false, posts: true, lanes: false, trees: 'cherry' }, { along: 'e', at: 29.5, width: 9, walk: 3, wire: false, posts: true, lanes: false, trees: null },
   { along: 'e', at: -98, width: 10, walk: 3, wire: true, lanes: false, trees: null }, { along: 'e', at: 108, width: 13, walk: 4, wire: false, lanes: true, trees: 'lime' },
   { along: 'e', at: 184, width: 9, walk: 3, wire: true, lanes: false, trees: null }, { along: 'e', at: -182, width: 12, walk: 3.5, wire: false, lanes: true, trees: null },
 ];
@@ -124,7 +124,13 @@ export function demoStreet(): StreetSpec {
         if (r(4) < 0.3) things.push({ at: bend(at(v + 4, s * kerb)), angle: a, kind: 'bin' });
         if (r(5) < 0.5) things.push({ at: bend(at(v - 3, s * kerb)), angle: turned(v, 0, dir), kind: 'sign' });
       }
-      if (!w.wire) for (let v = -END + 8; v < END - 6; v += 27) if (free(v + (s > 0 ? 0 : 13), 4)) lamps.push({ at: bend(at(v + (s > 0 ? 0 : 13), s * (w.width / 2 - 0.35))), height: 8, kind: 'post', angle: turned(v, 0, dir + (s > 0 ? -90 : 90)) });
+      if (!w.wire && !w.posts) for (let v = -END + 8; v < END - 6; v += 27) if (free(v + (s > 0 ? 0 : 13), 4)) lamps.push({ at: bend(at(v + (s > 0 ? 0 : 13), s * (w.width / 2 - 0.35))), height: 8, kind: 'post', angle: turned(v, 0, dir + (s > 0 ? -90 : 90)) });
+    }
+    // Round the home stand lower iron posts, now on this side, now on the other: clear of the trees, and nobody parks under one.
+    if (w.posts) for (let v = -END + 8, k = 0; v < END - 6; v += 20.5, k++) {
+      const s = k % 2 ? 1 : -1, foot = (q: number) => bend(at(q, s * (w.width / 2 + 0.55))), clear = (q: number) => free(q, 4.5) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - foot(q)[0], t.at[1] - foot(q)[1]) > t.crown + 1.3), spot = [0, 1.5, -1.5, 3, -3, 4.5, -4.5].map((d) => v + d).find(clear);
+      if (spot === undefined) continue;
+      lamps.push({ at: bend(at(spot, s * (w.width / 2 - 0.35))), height: 5.6, kind: 'post', angle: turned(spot, 0, dir + (s > 0 ? -90 : 90)) });
     }
     if (w.wire) for (let v = -END + 4; v < END; v += 25.5) lamps.push({ at: bend(at(v + 3.5, 0)), height: 8.4, kind: 'wire', angle: turned(v + 3.5, 0, dir + 90) });
     for (const c of cross) for (const s of [1, -1] as const) {
@@ -134,6 +140,7 @@ export function demoStreet(): StreetSpec {
       for (const o of [1, -1] as const) if (w.lanes || c.lanes) things.push({ at: bend(at(v + s * 2, o * (w.width / 2 + 0.6))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)), kind: w.lanes && c.lanes ? 'signal' : 'sign' });
     }
   });
+  for (const l of lamps) if (l.kind === 'post' && l.height < 7) for (let i = cars.length; i--;) if (Math.hypot(cars[i]!.at[0] - l.at[0], cars[i]!.at[1] - l.at[1]) < 3) cars.splice(i, 1);
   things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
   // ---------- the town further out
   const far: StreetSpec['far'] = [];
