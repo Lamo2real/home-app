@@ -234,6 +234,10 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
+  // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
+  #ifdef LT_LIT
+  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.3, 0.2, 0.11) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.07));
+  #endif
   ${p.light ?? ''}
   ${lights}`)
       // The street's lamps are in the maps already: a scene that adds some to everything outside leaves these out.

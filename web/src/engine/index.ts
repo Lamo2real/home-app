@@ -453,7 +453,7 @@ export async function createHouse(
   scene.add(street.root);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
-    renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root,
+    renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
     building: () => building, standing: () => (openForStill ? 0 : fade), facing: () => homeAngles().azimuth,
     walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
