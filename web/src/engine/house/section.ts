@@ -23,8 +23,8 @@ const FLAT = 10, APART = 1.25;
 /** How far the edge stands out over the wall under it: enough to close the joint. */
 const LIP = 0.008;
 
-/** `mine`: the home's rooms on the plan; the roof leaves them their own floor. */
-export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): THREE.BufferGeometry | null {
+/** `mine`: the home's rooms on the plan; the roof leaves them their own floor. `roofed`: which rings wear their own roof, let down (low-roof.ts): they get none here. */
+export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], roofed: readonly boolean[] = []): THREE.BufferGeometry | null {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], kind: number[] = [], index: number[] = [], c = new THREE.Color();
   const low = SECTION_Y - ROOF_DEEP;
   const quad = (p: readonly (readonly [number, number, number])[], n: [number, number, number], colour: string, k = 0, shade: readonly number[] = [1, 1, 1, 1]) => {
@@ -51,8 +51,9 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
   rings.forEach((body, which) => {
     if (body.top < 0 || body.outline.length < 3) return;
     const outline = facing(body.outline, false), holes = body.holes.map((h) => facing(h, true));
+    const own = !!roofed[which];
     // The edge: a hair proud of the wall under it, and its inner side down to the roof.
-    for (const q of [outline, ...holes]) {
+    if (!own) for (const q of [outline, ...holes]) {
       const inner = offsetRing(q, -EDGE), lip = offsetRing(q, LIP), y3 = (v: P2): [number, number, number] => [v[0], SECTION_Y, v[1]];
       q.forEach((_, i) => {
         const j = (i + 1) % q.length, p = inner[i]!, r = inner[j]!, l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1, n: P2 = [(r[1] - p[1]) / l, -(r[0] - p[0]) / l];
@@ -62,7 +63,7 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
         quad([y3(lip[i]!), y3(lip[j]!), y3(r), y3(p)], [0, 1, 0], STONE, KIND.edge);
       });
     }
-    flat(outline, holes, low, ROOF, KIND.roof);
+    if (!own) flat(outline, holes, low, ROOF, KIND.roof);
     // Along its longest side and across it: every corner of the outline begins a new part of the house; a long part is two flats or more.
     let far = 0, u: P2 = [1, 0];
     outline.forEach((a, i) => { const b = outline[(i + 1) % outline.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > far) { far = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
@@ -88,8 +89,8 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
         from = NaN;
       }
     };
-    for (const k of S.slice(1, -1)) line(false, k, T[0]!, T.at(-1)!);
-    for (const k of T.slice(1, -1)) line(true, k, S[0]!, S.at(-1)!);
+    if (!own) for (const k of S.slice(1, -1)) line(false, k, T[0]!, T.at(-1)!);
+    if (!own) for (const k of T.slice(1, -1)) line(true, k, S[0]!, S.at(-1)!);
     // On each flat's piece of roof one low rooflight and a pipe, all under the edge's height and clear of it, the lines and the home.
     const box = (s: number, t: number, w: number, d: number, y1: number, colour: string, top: string, frame: number) => {
       const q = ([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([i, j]) => at(s + i / 2, t + j / 2));
@@ -100,7 +101,7 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
       quad(up(q, y1), [0, 1, 0], colour);
       if (frame) quad(up(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => at(s + i * (w / 2 - frame), t + j * (d / 2 - frame))), y1 + 0.004), [0, 1, 0], top);
     };
-    for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < T.length; j++) {
+    if (!own) for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < T.length; j++) {
       const w = S[i + 1]! - S[i]!, d = T[j + 1]! - T[j]!, h = hash32(which + 11, i, j);
       if (w < 3 || d < 3) continue;
       const s = S[i]! + w * (0.3 + 0.4 * ((h % 97) / 97)), t = T[j]! + d * (0.35 + 0.3 * (((h >>> 9) % 97) / 97));

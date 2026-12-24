@@ -1,12 +1,15 @@
 /** The open house's roof (src/engine/house/section.ts, docs/BUILDING.md "The fly-in"). */
 import { describe, expect, it } from 'vitest';
 import { KIND, ROOF_DEEP, SECTION_Y, sectionGeometry } from '../src/engine/house/section';
-import { buildHouse } from '../src/engine/house/build';
+import { buildHouse, lowRoof } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { FRONTS, frontTops, homeFront } from '../src/engine/house/front';
+import { LOW_RISE } from '../src/engine/house/low-roof';
 import { insideBy, outsideBy } from '../src/lib/facade';
 import { seatHouse } from '../src/lib/house-spec';
 import { DEMO_BUILDING, DEMO_SITE } from '../src/providers/demo';
+
+import { demoHomeLayout } from '../src/providers/demo';
 
 type P2 = [number, number];
 const outline: P2[] = [[0, 0], [30, 0], [30, 24], [0, 24]], hole: P2[] = [[9, 8], [21, 8], [21, 16], [9, 16]], home: P2[] = [[1, 1], [8, 1], [8, 7], [1, 7]];
@@ -57,6 +60,29 @@ describe('the roof next door', () => {
       for (const end of [c[0]!, c[1]!]) expect(insideBy(end, outline, [hole]) < 0.5 || outsideBy(end, home) < 0.5, String(end)).toBe(true);
     }
     expect(lines).toBeGreaterThan(2);
+  });
+});
+
+describe('the house\'s own roof round the open home', () => {
+  const layout = demoHomeLayout(), rooms = layout.rooms.map((r) => r.polygon as P2[]), place = seatHouse(DEMO_HOUSE, DEMO_BUILDING, DEMO_SITE.northDeg)!;
+  const low = lowRoof(DEMO_HOUSE, place, rooms)!, { pos, index, mat } = low.solid;
+  it('is the same metal, top and chimneys, let down low, and nothing of it lies over the rooms', () => {
+    const names = Object.keys(DEMO_HOUSE.materials), used = new Set(Array.from({ length: mat.length / 4 }, (_, i) => names[mat[i * 4]!]));
+    for (const m of ['roof', 'sheet', 'lid', 'brick']) expect(used, m).toContain(m);
+    for (let t = 0; t < index.length; t += 3) {
+      const at = [0, 1, 2].map((k) => index[t + k]! * 3), x = at.reduce((s, i) => s + pos[i]!, 0) / 3, z = at.reduce((s, i) => s + pos[i + 2]!, 0) / 3;
+      expect(rooms.every((r) => outsideBy([x, z], r) > 0.2), `${x},${z}`).toBe(true);
+      // Next to the home only the low roof itself: no chimney hides a room.
+      if (rooms.some((r) => outsideBy([x, z], r) < 1.2)) expect(Math.max(...at.map((i) => pos[i + 1]!))).toBeLessThan(LOW_RISE + 0.25);
+    }
+    expect(index.length / 3).toBeLessThan(6000);
+  });
+  it('takes the place of the plain one; a house with a flat roof keeps that', () => {
+    const rings = buildHouse(DEMO_HOUSE, place).rings, all = sectionGeometry(rings, rooms)!, own = sectionGeometry(rings, rooms, low.wears)!;
+    expect(own.getIndex()!.count).toBeLessThan(all.getIndex()!.count / 3);
+    expect([...own.getAttribute('hsKind').array]).not.toContain(KIND.roof);
+    const flat = { ...DEMO_HOUSE, bodies: DEMO_HOUSE.bodies.map((b) => ({ ...b, roof: { material: 'lid' } })) };
+    expect(lowRoof(flat, place, rooms)).toBeNull();
   });
 });
 

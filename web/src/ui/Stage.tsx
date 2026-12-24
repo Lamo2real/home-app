@@ -578,7 +578,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
   useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
-  const hinting = hint && !!home && view === 'home' && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
+  const hinting = hint && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
