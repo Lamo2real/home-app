@@ -4,6 +4,8 @@
  *
  * - A wall opens from corner to corner, with its lintels, window frames, glass and shut doors. A drawn piece that runs on
  *   past the corner is cut there while you walk (`split`); the plan's own meshes come back as they were when you leave.
+ * - The uppermost hand of a wall between two rooms stays, as a beam across the ceiling (`BEAM`): each room has its own light, and
+ *   without it their two ceilings would meet in a bare line.
  * - The walls' shadows stay: the sun is stopped by their shadow-only twins (build.ts). Furniture that has gone is still
  *   there without a colour (`M.shadowOnly`); its shadow goes with it (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
@@ -15,6 +17,8 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
 import { allShut, moveOpen, OPEN, openPlan, type OpenPlan, type OpenState, type Sight, type Stretch } from '../lib/walk-walls';
 import { M } from './build';
+import { mesh as drawn, paint } from './materials/shapes';
+import { WALL_COLOR } from './materials/palette';
 
 /** Where the drawn home is: its walls, the doors that are shut only while you walk, and each piece of furniture and lamp. */
 export type OpenParts = {
@@ -25,8 +29,10 @@ export type OpenParts = {
 type Mats = THREE.Material | THREE.Material[];
 /** One mesh that opens, and what it wears when it has not. */
 type Part = { mesh: THREE.Mesh; mat: Mats; fades?: Mats; /** gone as soon as it starts: glass, whose photo would hang in the air. */ glass: boolean };
-type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are seen by. */ glows: THREE.Object3D[]; wall: boolean; now: number };
+type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are seen by. */ glows: THREE.Object3D[]; wall: boolean; now: number; /** What stays of a wall while it is open. */ beam?: THREE.Mesh };
 
+/** How much of an open wall stays under the ceiling, m. */
+const BEAM = 0.2;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
 const LEAF = { goes: 0.2, back: 0.14 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
@@ -197,7 +203,10 @@ export class WalkOpen {
   undress() {
     if (!this.plan) return;
     this.was = this.state;
-    for (const item of this.items()) this.show(item, 1);
+    for (const item of this.items()) {
+      this.show(item, 1);
+      if (item.beam) { item.beam.removeFromParent(); item.beam.geometry.dispose(); }
+    }
     for (const { mesh, copies } of this.cut) {
       mesh.visible = true;
       for (const c of copies) { c.removeFromParent(); c.geometry.dispose(); }
@@ -325,6 +334,15 @@ export class WalkOpen {
   }
 
   private takeWall(wall: THREE.Object3D, mine: { s: Stretch; i: number }[]) {
+    // (A little thinner than the wall: while that fades, it is the wall you see.)
+    for (const { s, i } of mine) if (s.rooms[0].length && s.rooms[1].length && s.to - s.from > 0.1) {
+      // Its underside has a shallow ridge: each half of it is lit by its own room, and the light changes at an edge that is there.
+      const r = s.r - 0.002, side = 0.015 - BEAM, shape = new THREE.Shape(([[-r, 0], [-r, side], [0, -BEAM], [r, side], [r, 0]] as const).map(([z, y]) => new THREE.Vector2(z, y)));
+      const g = new THREE.ExtrudeGeometry(shape, { depth: s.to - s.from, bevelEnabled: false }).rotateY(Math.PI / 2).translate(s.from, s.top, 0);
+      const beam = drawn(paint(g, WALL_COLOR.inside), M.wall, false, [s.wall * 1.37, 0, s.wall * 0.71]);
+      beam.visible = false; beam.raycast = () => {}; beam.name = 'open-beam';
+      this.stretches[i]!.beam = beam;
+    }
     const into = wall.matrixWorld.clone().invert(), found: THREE.Mesh[] = [];
     wall.traverse((o) => { if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh); });
     for (const drawn of found) {
@@ -341,6 +359,7 @@ export class WalkOpen {
       m.visible = false;
       this.cut.push({ mesh: m, copies });
     }
+    for (const { i } of mine) { const { beam } = this.stretches[i]!; if (beam) wall.add(beam); }
   }
 
   /** A door that is shut only while you walk stands in a wall, and opens with it. */
@@ -372,6 +391,7 @@ export class WalkOpen {
 
   /** This much of an item: all of it as the plan drew it, none of it but its shadow, or in between. `all`: glass too (for the warm-up). */
   private show(item: Item, shown: number, all = false) {
+    if (item.beam) item.beam.visible = shown < 1;
     for (const p of item.parts) {
       const { mesh, mat } = p;
       if (shown >= 1) { mesh.material = mat; if (item.wall) mesh.visible = true; continue; }

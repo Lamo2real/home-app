@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { CELLS } from './plan-map';
-import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
+import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
 const PLACE = /* glsl */ `
 #if defined( STANDARD ) && defined( USE_ENVMAP )
@@ -27,6 +27,7 @@ uniform vec4 ltRoomBox[${MAX_ROOMS}];
 uniform vec4 ltRoomAmb[${MAX_ROOMS}];
 uniform vec4 ltRoomFrom[${MAX_ROOMS}];
 uniform vec4 ltLampRoom[${MAX_POINTS}];
+uniform vec4 ltDoor[${MAX_DOORS}];
 uniform vec4 ltMapBox;
 uniform sampler2D ltPlanMap;
 uniform sampler2D ltFloorMap;
@@ -36,12 +37,43 @@ uniform vec4 ltOut;
 uniform vec4 ltHaze;
 uniform vec4 ltFill;
 vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
-// The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of that one, 0 .. 0.5.
+// The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of what comes round there
+// gets to it through that doorway, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
 // What the furniture over it leaves of the light on the floor.
 float ltUnder = 1.0;
 // How any lamp's light arrives here, and whose: 1 every lamp's; else those of the space, and some of the next one's.
 vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0);
+// The nearest doorway: its middle at half its height, the way it runs and the way through it, as the camera sees them; half its size; how near (0: far off).
+vec3 ltDoorAt = vec3(0.0); vec3 ltDoorU = vec3(1.0, 0.0, 0.0); vec3 ltDoorN = vec3(0.0, 0.0, 1.0); vec2 ltDoorSize = vec2(0.0); float ltNear = 0.0;
+vec3 ltEdge(vec3 a, vec3 b) {
+  float x = dot(a, b), y = abs(x), t = (0.8543985 + (0.4965155 + 0.0145206 * y) * y) / (3.4175940 + (4.1616724 + y) * y);
+  return cross(a, b) * (x > 0.0 ? t : 0.5 * inversesqrt(max(1.0 - x * x, 1e-7)) - t);
+}
+// How much of what a spot can see is the doorway: the light that comes round next door gets in by it and by nothing else. The
+// wall over the door keeps it off the ceiling beside it, and the wall the door is in gets none.
+float ltDoorway(vec3 d, float way) {
+  float c = cos(way), s = sin(way);
+  vec2 q = vec2(d.x * c + d.z * s, d.z * c - d.x * s);
+  // Always a hand in front of it: right in the doorway half of what you see is next door.
+  float side = q.y < 0.0 ? -1.0 : 1.0, far = max(abs(q.y), 0.05);
+  vec3 n = vec3(ltWn.x * c + ltWn.z * s, ltWn.y, (ltWn.z * c - ltWn.x * s) * side);
+  vec2 lo = -ltDoorSize - vec2(q.x, d.y), hi = ltDoorSize - vec2(q.x, d.y);
+  vec3 a = normalize(vec3(lo, -far)), b = normalize(vec3(hi.x, lo.y, -far)), e = normalize(vec3(hi, -far)), g = normalize(vec3(lo.x, hi.y, -far));
+  vec3 f = ltEdge(a, b) + ltEdge(b, e) + ltEdge(e, g) + ltEdge(g, a);
+  if (f.z > 0.0) f = -f;
+  float l = length(f);
+  return clamp((l * l + dot(f, n)) / (l + 1.0), 0.0, 0.5);
+}
+// Whether a lamp next door (seen from the camera) shines on this spot through the doorway: soft at its edges, as a lamp is no point.
+float ltThrough(vec3 lamp, vec3 at) {
+  vec3 to = lamp - at, d = ltDoorAt - at;
+  float along = dot(to, ltDoorN), t = clamp(dot(d, ltDoorN) / (abs(along) > 1e-4 ? along : 1e-4), 0.0, 1.0);
+  vec3 h = to * t - d;
+  vec2 g = abs(vec2(dot(h, ltDoorU), dot(h, viewMatrix[1].xyz))), soft_ = vec2(0.03 + 0.12 * t);
+  vec2 k = 1.0 - smoothstep(ltDoorSize - soft_, ltDoorSize + soft_, g);
+  return ltNear * k.x * k.y;
+}
 // Where this spot is in the world, a little in front of its surface; ltIn: in the home; ltFar: outside it.
 void ltPlace(vec3 viewPos, vec3 viewNormal) {
   ltWn = viewNormal * mat3(viewMatrix);
@@ -56,19 +88,29 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
   if (ltIn > 0.5) {
     vec2 uv = clamp((ltW.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999);
     vec4 t = floor(texelFetch(ltPlanMap, ivec2(uv * ${CELLS}.0), 0) * 255.0 + 0.5);
-    if (t.r < 250.0) ltSpace = vec3(t.r, t.b, texture2D(ltPlanMap, uv).a);
+    if (t.r < 250.0) ltSpace = vec3(t.r, t.b, 0.0);
+    if (t.r < 250.0 && t.g > 0.5) {
+      vec4 door = ltDoor[int(t.g) - 1];
+      ltDoorSize = vec2(floor(door.w) * 0.01, fract(door.w) * 5.0);
+      vec3 d = ltW - vec3(door.x, ltDoorSize.y, door.y);
+      ltNear = min(1.0, 5.0 * texture2D(ltPlanMap, uv).a);
+      ltSpace.z = ltNear * ltDoorway(d, door.z);
+      ltDoorAt = (viewMatrix * vec4(door.x, ltDoorSize.y, door.y, 1.0)).xyz;
+      ltDoorU = mat3(viewMatrix) * vec3(cos(door.z), 0.0, sin(door.z));
+      ltDoorN = mat3(viewMatrix) * vec3(-sin(door.z), 0.0, cos(door.z));
+    }
     if (ltWn.y > 0.7 && ltW.y < 0.12) ltUnder = 1.0 - texture2D(ltFloorMap, uv).r;
     if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, min(1.0, 2.0 * ltSpace.z));
     // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
     else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
-  // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines a little way through a
-  // doorway. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
+  // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines through a doorway as far
+  // as it can be seen through it. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
   ltLamp = vec3(mix(1.0, ltUnder, 0.7 * step(ltShade.x, 0.5))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
 }
 // All sums, no choices: this is worked out for every lamp there is.
-vec3 ltReach(float room) {
-  return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + ltWhose.w * float(room == ltWhose.z));
+vec3 ltReach(float room, vec3 lamp, vec3 at) {
+  return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0));
 }
 vec3 ltRound(int i) {
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
@@ -142,7 +184,8 @@ float ltCorner() {
   float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
   c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
   // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
-  c = mix(c, c * c, ltHaze.w * ltHome.w);
+  // In the evening it is what the lamps leave of it.
+  c = mix(c, c * c, ltHome.w);
   #ifdef LT_SHEER
     c *= 1.0 + 1.6 * ltInside.y;
   #endif
@@ -219,7 +262,7 @@ const SHADOW = /* glsl */ `
 					float lit = step( d, 0.0 );
 					#ifdef LT_LIT
 					// What stands further off in a room sends light back itself.
-					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, mix( 0.85, 0.6, ltHaze.w ) * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
 					#endif
 					s += lit;
 				}
@@ -280,7 +323,7 @@ const AIR = /* glsl */ `
   }
   #endif
   // By day paint, brick and leaves keep the colour that so much light and the tone curve take from them. (Light in, light out: the still view adds up the same.)
-  if (ltFar > 0.5) gl_FragColor.rgb = max(vec3(0.0), mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 1.0 + 0.14 * ltHaze.w));
+  if (ltFar > 0.5) gl_FragColor.rgb = max(vec3(0.0), mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 1.0 + (0.14 + 0.3 * ltHome.w) * ltHaze.w));
   if (ltOut.w > 0.5 && ltFar > 0.5) gl_FragColor.rgb *= ltOut.rgb;
 #elif defined( LT_OUTSIDE )
   if (ltOut.w > 0.5) gl_FragColor.rgb *= ltOut.rgb;
@@ -423,7 +466,7 @@ export function installLight() {
   swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\n#endif\nIncidentLight directLight;');
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
 		#ifdef LT_LIT
-		directLight.color *= ltReach( ltLampRoom[ i ].x );
+		directLight.color *= ltReach( ltLampRoom[ i ].x, pointLight.position, geometryPosition );
 		#endif`);
   swap(C, 'lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
 		#ifdef LT_LIT

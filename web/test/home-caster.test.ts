@@ -20,3 +20,21 @@ it('leaves out what has faded away for the camera, and has it back afterwards', 
   expect(c.leaveOut([])).toBe(true);
   expect([...pos.array]).toEqual(all);
 });
+
+it('has what hangs on the walls in it, last, and a window\'s own light goes past that', () => {
+  const home = new THREE.Group();
+  const box = (x: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)); m.position.x = x; home.add(m); return m; };
+  const curtain = box(5), chair = box(0);
+  curtain.userData.leans = true; chair.castShadow = true;
+  const c = new HomeCaster(home);
+  c.make([], []);
+  const { geometry } = c.things!, pos = geometry.getAttribute('position'), half = pos.count / 2;
+  expect(pos.getX(0)).toBeLessThan(1);
+  expect(pos.getX(half)).toBeGreaterThan(4);
+  const from = (pane: boolean) => { const cam = new THREE.PerspectiveCamera(); cam.userData.pane = pane; (c.things!.onBeforeShadow as (...a: unknown[]) => void)(null, null, null, cam); return geometry.drawRange.count; };
+  expect(from(true)).toBe(half);
+  expect(from(false)).toBe(Infinity);
+  c.leaveOut([curtain]);
+  expect(pos.getX(0)).not.toBe(0);
+  expect(pos.getX(half)).toBe(0);
+});

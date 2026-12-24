@@ -2,7 +2,9 @@
  * One shadow for the whole home (docs/LIVE-SUN.md "Shadows"): everything in it that throws one, as two colourless meshes
  * drawn in the shadow pass only: the walls, and what stands in the rooms. Drawing the sun's shadow again is then two calls for
  * the home instead of some four hundred, so it can follow the cut of the fly-in, and the still view can draw it for every
- * picture. Made again when the plan changes. The lamps are left out: their shades would shut their own light in.
+ * picture. What hangs on the walls and stands out from them (curtains, radiators, open doors: `userData.leans`) is only in here,
+ * and comes last: a window's own light (`userData.pane` on its shadow's camera) goes past it, as a curtain is no wall to it.
+ * Made again when the plan changes. The lamps are left out: their shades would shut their own light in.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -51,25 +53,27 @@ export class HomeCaster {
     const own = apart.filter((o): o is THREE.Object3D => !!o);
     this.home.updateMatrixWorld(true);
     const inv = this.home.matrixWorld.clone().invert(), at = new THREE.Matrix4();
-    const parts: { things: THREE.BufferGeometry[]; walls: THREE.BufferGeometry[] } = { things: [], walls: [] };
-    let at0 = 0;
+    const parts: Record<'things' | 'leans' | 'walls', THREE.BufferGeometry[]> = { things: [], leans: [], walls: [] }, corners = { things: 0, leans: 0 };
     this.home.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.castShadow || own.some((a) => under(m, a))) return;
-      m.castShadow = false;
-      m.userData.casts = true; // a photograph has a scene of its own and asks each part (photo/set.ts)
-      this.off.push(m);
+      if (!m.isMesh || !(m.castShadow || m.userData.leans) || own.some((a) => under(m, a))) return;
+      if (m.castShadow) {
+        m.castShadow = false;
+        m.userData.casts = true; // a photograph has a scene of its own and asks each part (photo/set.ts)
+        this.off.push(m);
+      }
       if (skip.has(m)) return;
       const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
       if (src !== m.geometry) src.dispose();
-      const wall = standIn(m), n = g.getAttribute('position').count;
-      if (!wall) { this.spans.set(m, [at0, n]); at0 += n; }
-      parts[wall ? 'walls' : 'things'].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
+      const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
+      if (kind !== 'walls') { this.spans.set(m, [corners[kind], n]); corners[kind] += n; }
+      parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
     });
-    this.things = this.merged('home-things', parts.things, () => true);
-    this.walls = this.merged('home-shadow', parts.walls, (from) => !(this.wallsRest && (from as THREE.OrthographicCamera).isOrthographicCamera));
+    for (const [m, span] of this.spans) if (m.userData.leans) span[0] += corners.things;
+    this.things = this.merged('home-things', [...parts.things, ...parts.leans], (from) => (from.userData.pane ? corners.things : Infinity));
+    this.walls = this.merged('home-shadow', parts.walls, (from) => !(this.wallsRest && (from as THREE.OrthographicCamera).isOrthographicCamera) ? Infinity : 0);
     return true;
   }
 
@@ -94,7 +98,7 @@ export class HomeCaster {
     return true;
   }
 
-  private merged(name: string, parts: THREE.BufferGeometry[], casts: (from: THREE.Camera) => boolean): THREE.Mesh | null {
+  private merged(name: string, parts: THREE.BufferGeometry[], casts: (from: THREE.Camera) => number): THREE.Mesh | null {
     if (!parts.length) return null;
     const all = mergeGeometries(parts);
     for (const g of parts) g.dispose();
@@ -109,7 +113,7 @@ export class HomeCaster {
     mesh.raycast = () => {};
     // three asks the main camera's layers in the shadow pass, so it is in the main pass too: there it draws nothing.
     mesh.onBeforeRender = () => all.setDrawRange(0, 0);
-    mesh.onBeforeShadow = (_r, _o, _c, from) => all.setDrawRange(0, casts(from) ? Infinity : 0);
+    mesh.onBeforeShadow = (_r, _o, _c, from) => all.setDrawRange(0, casts(from));
     this.home.add(mesh);
     return mesh;
   }

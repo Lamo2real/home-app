@@ -296,10 +296,25 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(steps[4]).toBeLessThan(60);
   });
 
+  it('every spot near a doorway knows which one lights it, and the shaders know where that is', () => {
+    const { data } = home.map, [ax, az, bx, bz] = home.map.box;
+    expect(home.doors).toHaveLength(5);
+    const at = (x: number, z: number) => data[(Math.floor(((z - az) / (bz - az)) * CELLS) * CELLS + Math.floor(((x - ax) / (bx - ax)) * CELLS)) * 4 + 1]!;
+    // The doorway between the living room and the office, from both sides; the far end of the living room has none.
+    const nth = home.doors.findIndex((d) => Math.hypot(d.at[0] + 0.1, d.at[1] - 0.8) < 0.01) + 1;
+    expect(nth).toBeGreaterThan(0);
+    expect([at(-0.1, 0.5), at(-0.1, 1.2), at(-4.8, -3)]).toEqual([nth, nth, 0]);
+    roomShapes(layout);
+    const [x, z, way, size] = [0, 1, 2, 3].map((i) => lt.ltDoor.value[(nth - 1) * 4 + i]!);
+    expect([x, z]).toEqual([expect.closeTo(-0.1, 4), expect.closeTo(0.8, 4)]);
+    expect(Math.abs(Math.sin(way!))).toBeLessThan(1e-4);
+    expect([Math.floor(size!) / 100, (size! % 1) * 10]).toEqual([0.45, expect.closeTo(2.1, 3)]);
+  });
+
   it('no room is seen darker than the least there is, a lit one stays as it is, and at night what is added is cool', () => {
     const lift = (HomeLight.prototype as unknown as { lift(least: number, day: number): void }).lift;
     put('ltRoomFrom', 1, 1, 1, 0.6, 0); put('ltRoomFrom', 1, 1, 1, 0.6, 1);
-    lift.call({ light: { own: [], round: [[0, 0, 0], [2, 2, 2]] }, eye: [1, 1, 1] }, 0.2, 0);
+    lift.call({ light: { own: [], round: [[0, 0, 0], [2, 2, 2]] }, eye: [1, 1, 1], shut: 0 }, 0.2, 0);
     const [r, g, b, , r2] = lt.ltRoomAmb.value;
     expect(lum([r!, g!, b!])).toBeCloseTo(0.2, 1);
     expect(b).toBeGreaterThan(r!);

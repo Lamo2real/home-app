@@ -363,6 +363,7 @@ export function drawDressing(items: readonly Item[], t: number, seed: number): T
     g.add(glass);
   }
   g.name = 'dressing';
-  g.traverse((o) => { o.castShadow = false; });
+  // None of it throws a shadow of its own; what stands out from the wall is in the home's one shadow (light/caster.ts).
+  g.traverse((o) => { o.castShadow = false; const m = (o as THREE.Mesh).material; if (m === M.curtain || m === M.trim) o.userData.leans = true; });
   return dressing(g);
 }

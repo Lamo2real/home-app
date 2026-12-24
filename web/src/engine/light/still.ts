@@ -510,6 +510,7 @@ export class StillView {
       s.angle = e.angle!; s.penumbra = e.penumbra!;
       s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
       s.shadow.camera.far = e.distance || 14;
+      s.shadow.camera.userData.pane = !!e.wide;
       put('ltLampRoom', 0, e.wide ?? 0, 0, 0, 0);
     }
     l.updateMatrixWorld();
