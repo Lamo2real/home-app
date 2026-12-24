@@ -533,7 +533,7 @@
   .plan-rooms::-webkit-scrollbar { display: none; }
   .plan-room-key:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-.plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-cap); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
+.plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
 .plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-room-key > .num { flex: none; color: var(--ink-2); font-weight: 500; font-size: var(--fs-s); }
 .plan-room-key:active { transform: translateY(1px); }

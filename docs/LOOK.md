@@ -110,6 +110,10 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 - On a tall phone it stands straighter and is seen more from above (`homeStance`), so it fills the height there is.
 - A phone held sideways has every bar as low as a finger allows: five small keys at the side, one row of keys, the
   scenes by name, the sky at the right.
+- A very small phone held sideways (narrower than 768 px, not higher than 430) has its keys in two columns, left and right of
+  the home, one row of scenes by name, and words beside the pictures in the bar of tabs. All the height between is the home,
+  so at least five room names fit (`fitInsets` with a bar below 0). The time of day shows the weather there; the sky's own
+  chip steps out.
 - A room's name is a small plate. Press it to go to the room.
 
 ### A name stands in its own room
@@ -173,6 +177,8 @@ played (docs/BUILDING.md "The fly-in").
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. The room's own photos open from a key on its photograph.
+- **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
+  (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
   there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
@@ -225,6 +231,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
 nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
 the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
+A hallway is seen straight down it, at its bench and coats, from about two and a half metres (`downTheHall`): from a corner a
+narrow hallway is only a wall. A picture of its lamps is taken from further off.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
@@ -236,9 +244,12 @@ the desk, the worktop, the bath, the bench in the hallway) stands whole in it, a
 - Out of the windows stands what you see when you walk there: the home's own building round its yard (`BuildingView.lend`),
   and behind it the real street (docs/STREET.md) and the sky, all lent for a few drawings (`StreetHost.lend`) and lit as
   they are now, or as at night for a scene. A phone has the building without the street; where that leaves a gap, and for a
-  home without a building, there is a made-up yard (`yard` in `prints.ts`).
+  home without a building, there is a made-up yard (`yard` in `prints.ts`): a row of houses, each with its own height, colour
+  and roof, under a sky with a few clouds (`air`). The room and what is outside are developed apart and then mixed, so window
+  bars have smooth edges, and the picture is sharpened a little.
 - After dark the eye gets used to warm lamps, the more the warmer they are (`seenLamp` in `lib/photo-sky.ts`): a night light
   is a soft amber, never an orange fog. Coloured lamps keep their colour.
+- The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
 - A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
   small lamp, so its picture is of that lamp (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
   drawn stronger, or it would vanish before a white door.

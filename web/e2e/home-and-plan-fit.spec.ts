@@ -67,7 +67,7 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
 test('no bar covers a room’s name on any phone, upright or held sideways', async ({ page }, info) => {
   test.skip(!isPhone(info), 'phone sizes');
   test.setTimeout(150_000);
-  for (const size of [{ width: 402, height: 874 }, { width: 402, height: 714 }, { width: 375, height: 667 }, { width: 320, height: 568 }, { width: 874, height: 402 }]) {
+  for (const size of [{ width: 402, height: 874 }, { width: 402, height: 714 }, { width: 375, height: 667 }, { width: 320, height: 568 }, { width: 874, height: 402 }, { width: 568, height: 320 }]) {
     await page.setViewportSize(size);
     await page.goto('/?demo=1');
     await hotspotsSettled(page);
