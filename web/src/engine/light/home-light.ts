@@ -20,14 +20,14 @@ import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
-import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
+import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
-import { StillView, SUN_LEAST, type Place } from './still';
+import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
 import { Warmer } from './warm';
 
@@ -86,6 +86,8 @@ const EYE = 9;
  * way through the home into a hall with no window. And the colour of that light at night.
  */
 const LEAST = { night: 0.6, day: 1.4 } as const;
+/** Seen from above, with lit rooms beside them, less of it, and cooler: a dark room is as much in the night as the street is, and what comes in by an open door shows. */
+const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [0.96, 1, 1.03];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays. */
@@ -536,7 +538,10 @@ export class HomeLight {
       put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, w.w, i);
     });
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
-    this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
+    const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
+    this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
+    const moon = Math.pow(MOON_IN, 1 - day);
+    put('ltMoonIn', ...(this.eye.map((v) => moon * Math.pow(Math.max(0.05, v), day - 1)) as Rgb), 1);
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
@@ -550,9 +555,12 @@ export class HomeLight {
 
   /** No room is darker than `least`; one with light of its own hardly gets any more. */
   private lift(least: number, day: number) {
-    const lamps = 1 + (ROUND_NIGHT - 1) * this.shut * (1 - day);
+    const lamps = 1 + (ROUND_NIGHT - 1) * this.shut * (1 - day), cool = MOONLIT.map((v, q) => v + (ABOVE[q]! - v) * (1 - this.shut)) as Rgb;
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
-    this.light!.round.slice(0, MAX_ROOMS).forEach((c, i) => {
+    this.light!.round.slice(0, MAX_ROOMS).forEach((round, i) => {
+      // Seen from above, what only the night sky lights is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
+      const only = (1 - day) * (1 - this.shut) * smoothstep(0, 0.25, 1 - round[0] / Math.max(1e-6, round[2])), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
+      const c = mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only);
       const r = this.rooms?.list[i], base = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, far = own * lamps, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
       const l = far * lum(c), more = Math.hypot(l, base) - l;
@@ -560,7 +568,7 @@ export class HomeLight {
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
       // Where a lamp is on, it has that lamp's colour and not the moon's.
       const lit = (1 - day) * Math.min(1, (1.5 * l) / Math.max(1e-6, base)), hue = 1 / Math.max(1e-6, lum(c));
-      for (let q = 0; q < 3; q++) a[i * 4 + q] = far * c[q]! * warm[q]! + more * (((1 - lit) * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!) + lit * c[q]! * hue);
+      for (let q = 0; q < 3; q++) a[i * 4 + q] = far * c[q]! * warm[q]! + more * (((1 - lit) * (cool[q]! + (1 - cool[q]!) * day)) / Math.max(0.05, this.eye![q]!) + lit * c[q]! * hue);
     });
   }
 

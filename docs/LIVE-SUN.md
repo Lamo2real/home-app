@@ -113,7 +113,7 @@ sharp picture only once you stand in a room (from above there is no sky to see).
 | Afternoon | `day` | high |
 | Sunset | `golden` | low, orange |
 | Blue hour | `blue` | none |
-| Night | `night` | faint moonlight |
+| Night | `night` | a weak, cool moon, with soft shadows |
 | Live, clear, by the sun's height | `night` under -6°, `blue` up to the horizon, `morning` or `golden` up to 3°, `winter` up to 12°, `low` up to 36°, `day` over that | where it is |
 | Live, cloudy | the same, over to `overcast` as the sun is veiled | fades out |
 
@@ -150,7 +150,7 @@ By day an upright wall outside gets more of the sky on the sun's side and less l
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off; by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, and cooler, `LEAST_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
@@ -178,7 +178,7 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
-  so drawing it again costs two calls (none at night: a sun weaker than `SUN_LEAST` counts for nothing and throws no shadow), and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
+  so drawing it again costs two calls (none in Live's night: a sun weaker than `SUN_LEAST` counts for nothing and throws no shadow; the fixed Night's moon does), and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
 - **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`), in the still view too: its shadow maps are too coarse for the last
   hand's width under a sofa or round a pot. How it is made: looked at from below once per plan,
@@ -203,9 +203,11 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
-At night roofs take a grey moonlight, not a blue one, and the light over a yard is low, so that a lit room is always
+**The moon of the fixed Night is a real light**: weak, cool, with shadows, on the house, the street and, a good deal weaker (`MOON_IN`), in the open home.
+It gives roofs, walls and roads their shape. Live does not know where the moon is, so there the sides are only told apart a little (`hsNoMoon`, `stNoMoon`).
+Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
 brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). From blue hour on the
-moon and the lit sky over a town also reach the roofs, the sides of dormers and the chimneys (`hsMoonlit`), so their own
+lit sky over a town also reaches the roofs, most what faces up, the sides of dormers and the chimneys (`hsMoonlit`), and sheet metal mirrors it, so their own
 colour and seams can be read; the houses around get a little less (`stMoonlit` in `street/light.ts`). Pale walls in the sun
 are held back a little, so their plaster shows and does not turn white.
 

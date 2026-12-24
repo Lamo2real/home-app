@@ -48,6 +48,8 @@ export class StreetLight {
     stAcross: { value: new THREE.Color() }, stBounce: { value: new THREE.Color() },
     /** The way to the sun in the street's own axes, and how much of the light on open ground is the sun's. */
     stSunTo: { value: new THREE.Vector3(0, 1, 0) }, stSunPart: { value: 0 },
+    /** 1 while no moon is up as a light of its own (Live does not know its place): the walls' and roofs' side toward it is then a little paler. */
+    stNoMoon: { value: 1 },
     /** 0 by day .. 1 at night; rain on the ground; snow on it. */
     stNight: { value: 0 }, stMoon: { value: 0 }, stWet: { value: 0 }, stSnow: { value: 0 },
     /** 1 in winter: bare ground and pale grass. */
@@ -122,6 +124,7 @@ export class StreetLight {
     u.stMoon.value = THREE.MathUtils.smoothstep(s.lampGain, 0.775, 0.91);
     u.stSunTo.value.copy(d);
     const direct = d.y > 0.005 ? s.sunIntensity * d.y : 0;
+    u.stNoMoon.value = direct > 0.02 ? 0 : 1;
     u.stSunPart.value = direct / Math.max(direct + s.hemiIntensity * 0.7, 1e-4);
     u.stWet.value = s.ground === 'wet' ? 1 : 0;
     u.stSnow.value = s.ground === 'snow' ? 1 : 0;
@@ -188,7 +191,7 @@ export type Patch = {
 const HEAD = /* glsl */ `
 varying vec3 vStP; varying vec3 vStN; varying float vStRise;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
-uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stWet; uniform float stSnow;
+uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
 float stHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float stNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stHash(i), stHash(i + vec2(1.0, 0.0)), f.x), mix(stHash(i + vec2(0.0, 1.0)), stHash(i + 1.0), f.x), f.y); }
 // A pale trim or old copper under a dark sky: the eye has nothing to call it white by, so it stays near the wall it sits on and keeps little of its colour.
@@ -198,7 +201,7 @@ vec3 stHeld(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix
 // c: the roof's own colour. Pale ones are held back, and in the dark the eye sees less colour the further off: the home's own roof stays the clearest.
 vec3 stMoonlit(vec3 c) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return stMoon * stOld(c) * vec3(0.97, 1.0, 1.06) * (0.05 + 0.035 * max(vStN.y, 0.0) + 0.085 * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.5) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
+  return stMoon * stOld(c) * vec3(0.92, 1.0, 1.12) * (0.045 + 0.09 * max(vStN.y, 0.0) + 0.085 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.5) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
 }
 // The sky a surface mirrors in a direction: the houses across below the roofs, the sky above them.
 vec3 stSkyTo(vec3 d, float open) {
@@ -257,12 +260,12 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
   stLamps += stNight * stGlowK * stSide * vec3(0.42, 0.25, 0.13) * (0.3 + 0.7 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise / 4.5);
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
-  stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.012 + 0.075 * max(dot(vStN, stSunTo), 0.0)) * stOpen;
+  stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.03 + 0.075 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * stOpen;
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
   // Open ground between the lamps: what a town's lit sky and all its walls send down. Dark, but a crossing still reads.
-  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.3, 0.27, 0.23);
+  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.42, 0.43, 0.45);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
   stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.3, 0.2, 0.11) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.07));
