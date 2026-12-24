@@ -34,10 +34,10 @@ export const THIRD = {
    * so far that you are in the picture from head to foot through a lens that does not stretch what is at its edges.
    */
   arm: 2.2,
-  back: [2.5, 2.8],
+  back: [3.1, 2.8],
   /** How far beside you it looks past, m: less on a tall, narrow screen; and where walls open, so that you stand about a third of the way in from the side of the picture. */
   shoulder: [0.25, 0.4],
-  third: [0.33, 0.58],
+  third: [0.5, 0.58],
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
   margin: 0.12,
   near: 0.05,
@@ -56,7 +56,9 @@ export const THIRD = {
    * It is tipped down past the way you look by this much, radians: you stand in the picture from
    * head to foot, clear of the scenes, and the room fills it, not the ceiling. Looking up or far down takes it back (`tip`).
    */
-  dip: 0.2,
+  dip: 0.22,
+  /** And this much more where it comes in nearer to you, so your feet are still in the picture. */
+  dipNear: 0.09,
   /** With less room than this behind you the lens opens towards your own eyes' again, m: a tight corner still shows the room. */
   openUp: 1.7,
   /** 1/s: in when something comes between, back out when it has gone, over to the other shoulder, after you, and the lens. */
@@ -71,9 +73,9 @@ export const THIRD = {
   rise: 5,
   /**
    * In a doorway, looking through it, where the wall round the door has gone: this far beside you, m (on a tall and on a
-   * wide screen), and turned in past you towards the room you go into, radians.
+   * wide screen), turned in past you towards the room you go into, and tipped down this much more, for it is higher there, radians.
    */
-  doorway: { shoulder: [0.33, 0.55], toe: [0.04, 0.1], rate: 5 },
+  doorway: { shoulder: [0.4, 0.55], toe: [0.04, 0.1], dip: 0.03, rate: 5 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -88,10 +90,12 @@ const SWAPS = [3.2, 0.6] as const;
 const LEFT = 1.5;
 /** And there, where the picture is narrow, all the way out beside you is worth this much more room behind you, m: the dot is not on your back. */
 const BESIDE = 2;
+/** Nearer in beside you than this, m, the dot lies on your own back or sleeve: where walls open that is as bad as this much less room behind you, m. */
+const ON_YOU = { side: 0.32, cost: 1 } as const;
 /** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
 const CROWDED = 5;
 /** For a clearer picture it also comes in this far, m, in steps; each metre must be worth this much of what is in the front of it, and so much to change what it has. */
-const NEARER = { least: 1.85, steps: 3, worth: 14, stay: 0.25 } as const;
+const NEARER = { least: 1.85, steps: 5, worth: 14, stay: 0.25 } as const;
 /** The places beside you it tries, on each side: all the way out, and nearer in, to look through a door. */
 const SIDES = [1, 0.6, 0.3] as const;
 /** A place is only as good as it is this much further round to either side, radians: not one that a small turn blocks. */
@@ -407,7 +411,7 @@ const beside = (eye: Point, yaw: number, side: number, up = 0): Vec3 => [eye[0] 
 
 /** How far back from one point the camera can be: under the ceiling, not down on the floor, and in front of whatever is behind it. */
 function boom(w: CameraWorld, o: Vec3, d: Vec3): number {
-  let far: number = w.crowd ? THIRD.back[1] : THIRD.arm;
+  let far: number = w.crowd ? Math.max(...THIRD.back) : THIRD.arm;
   if (d[1] > 1e-6) far = Math.min(far, (w.top - THIRD.margin - o[1]) / d[1]);
   if (d[1] < -1e-6) far = Math.min(far, (o[1] - THIRD.low) / -d[1]);
   return free(w.solid, o, d, far);
@@ -430,7 +434,7 @@ const roomBeside = (w: CameraWorld, eye: Point, yaw: number, s: 1 | -1, max: num
 
 /** Only what the camera could meet round here: a home has many walls, and each is asked about many times a frame. */
 function nearby(w: CameraWorld, eye: Point): CameraWorld {
-  return { ...w, solid: w.solid.filter((b) => distance(b.c, eye) < b.hw + b.hd + THIRD.back[1] + 1) };
+  return { ...w, solid: w.solid.filter((b) => distance(b.c, eye) < b.hw + b.hd + Math.max(...THIRD.back) + 1) };
 }
 
 /** The camera behind you. */
@@ -484,10 +488,11 @@ export const turnIn = (aspect: number, side: number) => between(THIRD.doorway.to
 /** How far behind you the camera is on a screen of this shape when walls open and nothing is in the way, m. */
 export const armFor = (aspect: number) => between(THIRD.back, wideness(aspect));
 
-/** How far the camera is tipped down past the way you look, with this much room behind you, radians: nothing in your own eyes, straight up or straight down. */
-export function tip(pitch: number, arm: number): number {
+/** How far the camera is tipped down past the way you look, with this much room behind you, radians: nothing in your own eyes, straight up or straight down. `door`: how much of a doorway's picture it has. */
+export function tip(pitch: number, arm: number, door = 0): number {
   const k = pitch > 0 ? 1 - pitch / 0.6 : 1 + Math.min(0, pitch + 0.25) / 0.8;
-  return THIRD.dip * smooth(k) * smooth(arm / THIRD.openUp);
+  const nearer = clamp((THIRD.back[1] - arm) / (THIRD.back[1] - NEARER.least), 0, 1);
+  return (THIRD.dip + THIRD.doorway.dip * door + THIRD.dipNear * nearer) * smooth(k) * smooth(arm / THIRD.openUp);
 }
 
 /** The lens for a screen of this shape with this much room behind you, degrees up and down. */
@@ -513,7 +518,7 @@ function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pi
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
       const o = beside(eye, yaw, at, w.up), cam = o.map((v, i) => v + back[i]! * arm) as Vec3;
-      const score = arm + (Math.abs(at) / most) * (w.crowd && tall ? BESIDE : 1) - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd && at * now < 0 ? swaps : 0) + (w.crowd && tall && s < 0 ? LEFT : 0) - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
+      const score = arm + (Math.abs(at) / most) * (w.crowd && tall ? BESIDE : 1) - (w.crowd && Math.abs(at) < ON_YOU.side ? ON_YOU.cost : 0) - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd && at * now < 0 ? swaps : 0) + (w.crowd && tall && s < 0 ? LEFT : 0) - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
       if (score > good + 1e-6) { side = at; good = score; }
     }
   }
@@ -637,7 +642,7 @@ export function moveRig(
   // Turned in only as far as it is out beside you: never past you to the other side.
   const toe = turnIn(o.aspect, side) * framed;
   return {
-    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: third || arm ? tip(pitch, arm) : 0, lens, lensV, yaw, rest,
+    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: third || arm ? tip(pitch, arm, framed) : 0, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
     still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && framed === inDoor && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
@@ -755,7 +760,7 @@ export function aimPast(r: Rig, p: Vec3): { yaw: number; pitch: number } {
   for (let i = 0; i < 12 && (r.toe || r.dip); i++) {
     const c = cameraAt(r, yaw, pitch), x = c[0] - p[0], z = c[2] - p[2];
     yaw += turnBetween(yaw + r.toe, Math.atan2(x, z));
-    pitch += Math.atan2(p[1] - c[1], Math.hypot(x, z)) - (pitch - (r.dip && tip(pitch, r.arm)));
+    pitch += Math.atan2(p[1] - c[1], Math.hypot(x, z)) - (pitch - (r.dip && tip(pitch, r.arm, r.door)));
   }
   return { yaw, pitch };
 }

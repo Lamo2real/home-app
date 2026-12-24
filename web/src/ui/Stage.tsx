@@ -859,7 +859,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
-                  <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>
+                  {walking && darkHere(s)
+                    // Several scenes leave one room dark: their pictures would be the same black square.
+                    ? <span className="photo photo-mood" data-empty style={{ ['--light' as string]: s.swatch }}><SceneMark scene={s} dark /></span>
+                    : <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}</span>
                 </button>

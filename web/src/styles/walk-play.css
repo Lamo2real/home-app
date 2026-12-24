@@ -10,7 +10,7 @@
 
 /* The small map: top left under the room's name; it takes no clicks, you look round through it. */
 .walk-map {
-  position: absolute; left: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 5; width: 148px; height: 148px; padding: 6px;
+  position: absolute; left: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 5; width: 124px; height: 124px; padding: 6px;
   border-radius: var(--radius-m); pointer-events: none; animation: walk-aim-in 0.2s var(--ease-glide) backwards;
 }
 .walk-map svg { display: block; width: 100%; height: 100%; }
@@ -21,14 +21,19 @@
 .walk-map-lamp[data-on='true'] { fill: var(--lamp); stroke: color-mix(in srgb, #000 35%, var(--lamp)); }
 .walk-map-you path { fill: var(--accent); stroke: #fff; stroke-linejoin: round; paint-order: stroke; }
 
-/* Walk settings: its button under the "?", its card where a tapped window's card is. */
-.chip.walk-set { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + 2 * (var(--tap) + 8px)); z-index: 6; }
+/* Walking there are as few keys over the room as there can be: where you are, the time, Leave, and More at the end of the same row,
+   with whose eyes, how to walk and the settings behind it. How the lamps are connected shows only when they are not. */
+.stage[data-walk='true'] { --more-w: 108px; }
+.topbar:has(> .walk-room) { padding-right: calc(var(--gutter) + var(--more-w) + 10px); }
+.topbar:has(> .walk-room) > .status:not([data-tone='bad']) { display: none; }
+.chip.walk-set { position: absolute; right: var(--gutter); top: calc(12px + var(--safe-t)); z-index: 6; width: var(--more-w); height: var(--tap); justify-content: center; }
 .walk-settings {
-  position: absolute; right: var(--gutter); z-index: 12; bottom: calc(var(--above-scenes) + 8px);
+  position: absolute; right: var(--gutter); z-index: 13; bottom: calc(var(--above-scenes) + 8px);
   width: min(340px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-m);
   animation: walk-aim-in 0.24s var(--ease-glide) backwards;
 }
-/* Not see-through: the line round a lamp would shine through its words. */
+@media (min-width: 480px) and (min-height: 501px) { .walk-settings { bottom: auto; top: calc(var(--below-bar) + 8px); max-height: calc(100% - var(--below-bar) - 24px); overflow-y: auto; } }
+/* (Over the scenes, where there is no room beside them.) Not see-through: the line round a lamp would shine through its words. */
 .walk-settings.glass { background: linear-gradient(var(--glass-strong), var(--glass-strong)), var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .walk-settings .walk-window-head { padding: 0 0 4px 6px; }
 .walk-row {
@@ -45,9 +50,9 @@
 .walk-pad-help { margin: 4px 6px 2px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.7; }
 .scene-chip[data-pad='true'] { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-/* The hand, by the right thumb, over the button that changes eyes: only while there is a lamp to switch. It says what it does. */
+/* The hand, by the right thumb, only while there is a lamp to switch. It says what it does. */
 .chip.walk-hand {
-  position: absolute; z-index: 11; right: max(var(--gutter-p), env(safe-area-inset-right)); bottom: calc(var(--above-scenes) + 8px + var(--tap) + 14px);
+  position: absolute; z-index: 11; right: max(var(--gutter-p), env(safe-area-inset-right)); bottom: calc(var(--above-scenes) + 16px);
   height: 56px; min-width: 116px; padding: 0 16px 0 13px; border-radius: 28px; gap: 8px; justify-content: center;
 }
 .walk-hand[data-on='false'] svg { color: var(--lamp); }
@@ -57,7 +62,6 @@
 .walk-stick-say { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 3px 10px; border-radius: 7px; font-size: var(--fs-s); font-weight: 600; line-height: 1.4; white-space: nowrap; pointer-events: none; }
 
 @media (pointer: coarse) {
-  .chip.walk-set { top: calc(var(--below-bar) + 8px + var(--tap) + 8px); }
   .walk-map { width: 112px; height: 112px; padding: 5px; left: max(var(--gutter-p), env(safe-area-inset-left)); }
 }
 /* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
@@ -66,39 +70,41 @@
 }
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
-  .chip.walk-set { top: calc(var(--below-bar) + 8px); right: calc(var(--gutter) + var(--tap) + 8px); }
   /* As wide as there is room between the stick and you: you stand a little left of the middle. */
   .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); --map: clamp(76px, calc(42vw - 192px - env(safe-area-inset-left)), 112px); width: var(--map); height: var(--map); }
   /* The lamp's name over the dot, not on your back; the hint is there while it shows. */
   .walk-aim-live:not(:has(~ .walk-hint)) .walk-aim { top: calc(var(--below-bar) + 8px); left: calc(50% - 24px); transform: none; max-width: min(320px, calc(50vw - 110px - env(safe-area-inset-right))); }
-  /* The hand beside the button that changes eyes: over it is the "?". */
-  .chip.walk-hand { bottom: calc(var(--above-scenes) + 8px); right: calc(max(var(--gutter-p), env(safe-area-inset-right)) + 150px); }
+  .chip.walk-hand { bottom: calc(var(--above-scenes) + 8px); }
   /* Below the bar on the smallest phone too. */
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }
 
-/* What the "?" and the sliders are for, in words: beside them on a wide screen, all three buttons as wide as each other. */
-.walk-help .chip-text, .walk-set .chip-text { display: none; }
-@media (pointer: fine) and (min-width: 1041px) {
-  .chip.walk-view, .chip.icon.walk-help, .chip.icon.walk-set { width: 168px; justify-content: flex-start; padding: 0 16px; }
-  .walk-help .chip-text, .walk-set .chip-text { display: block; }
+/* A narrow window, a tablet, a phone on its side: the keys on top have their picture over their word, so all four stand in one row. */
+@media (min-width: 480px) and (max-width: 1040px) {
+  .stage[data-walk='true'] { --more-w: 60px; }
+  .topbar:has(> .walk-room) { flex-wrap: nowrap; padding-right: calc(var(--gutter) + var(--more-w) + 8px); gap: 8px; }
+  .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
+  .topbar:has(> .walk-room) > .walk-room { min-width: 0; }
+  .topbar:has(> .walk-room) .tod { flex: none; }
+  .topbar:has(> .walk-room) :is(.tod-pill, .walk-leave), .chip.walk-set { flex: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 60px; padding: 0 8px; font-size: var(--fs-s); line-height: 1.2; }
 }
+@media (min-width: 768px) and (max-height: 500px) { .chip.walk-set { top: calc(8px + var(--safe-t)); } }
 /* A phone held upright (docs/WALK.md "On a phone"): one row on top (the room, the time, Leave) and one at the bottom (the
    scenes folded into a button, and More). Between them is the room, with the stick and the lamp's button at your thumbs. */
 @media (max-width: 479px) {
   .stage[data-walk='true'] { --above-scenes: calc(12px + var(--tap)); }
   .stage[data-shelf='open'] { --above-scenes: calc(12px + var(--tap) + 8px + 84px); }
-  .topbar:has(> .walk-room) { flex-wrap: nowrap; }
-  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) > .status:not([data-tone='bad']), .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
+  .stage[data-walk='true'] { --more-w: 104px; }
+  .topbar:has(> .walk-room) { flex-wrap: nowrap; padding-right: var(--gutter-p); }
+  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
   .topbar:has(> .walk-room) > .status { flex: none; width: var(--tap); padding: 0; justify-content: center; }
   .topbar:has(> .walk-room) > .status .chip-text { display: none; }
   .topbar:has(> .walk-room) > .walk-room { flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-start; }
   .topbar:has(> .walk-room) .tod { margin-left: 0; flex: none; }
   /* Picture over word, as the keys on Home: the longest time of day still leaves the room its whole name. */
   .topbar:has(> .walk-room) :is(.tod-pill, .walk-leave) { flex: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 60px; padding: 0 8px; font-size: var(--fs-s); line-height: 1.2; }
-  .chip.icon.walk-set { top: auto; right: var(--gutter-p); bottom: 12px; z-index: 13; width: 104px; justify-content: center; }
-  .walk-set .chip-text { display: block; }
+  .chip.walk-set { top: auto; right: var(--gutter-p); bottom: 12px; z-index: 13; }
   .chip.walk-scenes { justify-self: stretch; height: var(--tap); margin-right: 112px; padding: 0 12px; gap: 10px; justify-content: flex-start; text-align: left; }
   .walk-scenes > svg:last-child { margin-left: auto; flex: none; transition: rotate var(--t-state); }
   .walk-scenes[aria-expanded='true'] > svg:last-child { rotate: 180deg; }
@@ -109,7 +115,6 @@
   .stage[data-shelf] .scene-chip .photo { height: 42px; }
   .walk-hint { top: calc(var(--below-bar) + 4px); left: var(--gutter-p); right: var(--gutter-p); transform: none; width: auto; max-width: none; padding: 8px 12px; }
   .walk-map { top: calc(var(--below-bar) + 4px); }
-  .chip.walk-hand { bottom: calc(var(--above-scenes) + 16px); }
   .walk-stick { bottom: calc(var(--above-scenes) + 16px); }
   .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + var(--tap) + 8px); }
 }
@@ -121,7 +126,11 @@
   .stage[data-walk='true'] .scene-chip { display: flex; align-items: center; gap: 8px; width: auto; min-height: var(--tap); padding: 4px 12px 4px 4px; }
   .stage[data-walk='true'] .scene-chip .photo { flex: none; width: 56px; height: 40px; }
   .stage[data-walk='true'] .scene-tick { display: none; }
-  .stage[data-walk='true'] .scene-chip .photo-dark { bottom: 50%; translate: -50% 50%; gap: 0; padding: 4px; font-size: 0; }
   .stage[data-walk='true'] .scenebar-wrap { gap: 6px; }
-  .stage[data-walk='true'] .scenebar-wrap > .scene-for { margin-bottom: 0; }
+  /* Whose scenes they are, over the first of them: in the middle it lay on your shoes. */
+  .stage[data-walk='true'] .scenebar-wrap { justify-content: center; grid-template-columns: fit-content(100%); }
+  .stage[data-walk='true'] .scenebar-wrap > .scene-for { justify-self: start; margin: 0 0 0 6px; }
 }
+/* A scene that leaves this room dark: the scene's own light on the mount, not one more black picture, and a moon in the corner. */
+.scene-chip .photo-dark { left: auto; right: 4px; bottom: 4px; translate: none; gap: 0; padding: 4px; font-size: 0; }
+.scene-chip .photo-mood { filter: brightness(0.86); }
