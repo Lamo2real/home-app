@@ -101,13 +101,14 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on, of which the picture shows 36 %, so the yard stays the clearer of the two). By day it is as
-  much of a room that is much darker than the outside, and the picture shows less of it (14 %): no milky veil over the view.
+  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day it is as
+  much of a room that is much darker than the outside, and the picture shows less of it (30 %): no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass. The eye looks through the pane at what is far off, so the room in
   it is out of focus: light above and dark below, with no line where wall and ceiling meet; the furniture as
   soft shapes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
-  lamp that is on, as a dim shade of its real size and shape where it really hangs; and you, as a soft figure where you stand.
+  lamp that is on, as a soft warm glow of its shade's real size and shape where it really hangs, with its pool of light on the wall
+  behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
 - **No glints:** a lamp in the glass is a dim shade, never a bright spot, and nothing in it moves unless you do.
 - **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
@@ -126,6 +127,11 @@ them: warm, in broad soft patches, more low down, with a little of the town's gr
 `engine/house/material.ts`, the last of `stLamps` in `engine/street/light.ts`). It is there only while you stand inside: from
 outside the houses are lit as docs/BUILDING.md and docs/STREET.md say. The night outside is a little bluer than the room, not navy
 (`NIGHT_OUT` in `engine/light/home-light.ts`).
+
+**What is across by day.** While you look out, the sun's and the sky's shadows are drawn for the home only, so what a cornice, a ledge
+or a balcony keeps off the wall under it is in the house's own corners (`over` in `engine/house/build.ts`), and counts for more while
+you look out (`hsOut` in `engine/house/material.ts`): darker right under them, darker low down in the yard. Walls have rain's broad veils and
+the hand of whoever plastered them. The panes over there are dark, with the sky in their upper part down to the edge of the roofs.
 
 Tested in `web/test/engine-glass.test.ts`.
 

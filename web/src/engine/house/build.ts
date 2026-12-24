@@ -800,6 +800,11 @@ class Builder {
           ...(f.balconies ?? []).flatMap((y) => (y.deep ? y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z, z1: z + (y.tall ?? 2.4) })) : [])),
         ];
         const over = (f.balconies ?? []).flatMap((y) => (y.out > 0.3 ? y.z.map((z): Over => ({ x0: y.x[0], x1: y.x[1], z: z - y.slab.thick, reach: 1.7, k: 0.5, side: 0.08 })) : []));
+        // Under the cornice, and a little under every ledge, a wall sees less of the sky.
+        for (const t of b.trims ?? []) {
+          const out = Math.max(...t.profile.map(([o]) => o));
+          if (out > 0.12 && (!t.edges || t.edges.includes(e))) over.push({ x0: 0, x1: w.length, z: t.z + Math.min(...t.profile.map(([, u]) => u)), reach: 0.3 + 3 * out, k: Math.min(0.55, 0.3 + 0.6 * out), side: 0 });
+        }
         const ring = edges.filter((q) => q.ring === edges[e]!.ring), nook = (a: HouseEdge, c: HouseEdge) => (a.b[0] - a.a[0]) * (c.b[1] - c.a[1]) - (a.b[1] - a.a[1]) * (c.b[0] - c.a[0]) < -0.3 * a.length * c.length && a.length > 3 && c.length > 3;
         const me = edges[e]!, n = ring.length, nooks: [boolean, boolean] = [nook(ring[(me.at + n - 1) % n]!, me), nook(me, ring[(me.at + 1) % n]!)];
         this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, nooks, stains: b.floors.length < 11 });
