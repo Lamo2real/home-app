@@ -68,7 +68,11 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   g.setAttribute('color', at(4, new Array(48).fill(0)));
   g.setAttribute('uv', at(2, [0, 1, 2].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
   g.setIndex([0, 1, 2].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false }));
+  const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false });
+  // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
+  // the still view, laid over light: else it is a black smudge round his shoes while he walks.
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.a = 1.0 - linearToOutputTexel(vec4(vec3(1.0 - gl_FragColor.a), 1.0)).r;'); };
+  const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false; // it moves inside its own mesh
   m.renderOrder = 1; // after the floor's pools of light
   return m;
