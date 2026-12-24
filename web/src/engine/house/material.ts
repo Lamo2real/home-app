@@ -81,7 +81,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
     hsLit: { value: 0 }, hsGain: { value: 1 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
-    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd2a1') },
+    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
     /** Metres to the houses across the street, and how high they stand. */
     hsAcross: { value: new THREE.Vector2(20, 17) },
     /** The photo from above on a flat roof: plan x and z to the picture's u and v; w of `hsPhotoU` is 1 while there is one. */
@@ -110,7 +110,13 @@ vec3 hsStreet(vec3 p, vec3 n) {
   }
   all /= ${LAMPS}.0;
   float high = max(p.y - hsGround, 0.0) / 9.0;
-  return hsLampTint * (e + all * 0.0016 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0042, 0.0045, 0.0051) * (0.6 + 0.6 * n.y);
+  return hsLampTint * (e + all * 0.0016 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
+}
+// After dark the eye sees hardly any colour where no lamp reaches: walls and roofs under the night sky are grey, a little of their own left in them.
+vec3 hsDim(vec3 light, vec3 c, vec3 n) {
+  float moon = 0.0; for (int i = 0; i < ${LAMPS}; i++) moon += hsLamps[i].w;
+  vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00042, 0.00045, 0.0005) * (0.5 + 0.7 * n.y);
+  return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 1.0, 1.06), 0.62 * hsLit);
 }
 // The sky's light on a surface facing n (in the world), whatever makes it here: the light map, the hemisphere light, or both.
 vec3 hsSky(vec3 n) {
@@ -176,7 +182,7 @@ void hsSurface() {
   c *= 1.0 + D.y * (0.24 * (patches - 0.5) + 0.13 * (runs - 0.5));
   // A roof: rain has washed it in long runs down the slope, and it has been mended, sheet by sheet.
   float roof = smoothstep(0.25, 0.5, up) * smoothstep(6.0, 8.0, high);
-  c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.93, 0.98, 1.06), hsNoise(vHsP.xz * 0.23 + 9.0)) * (0.9 + 0.2 * hsHash2(floor(vHsUv / vec2(0.6, 2.4)))), roof * D.y);
+  c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) * (0.9 + 0.2 * hsHash2(floor(vHsUv / vec2(0.6, 2.4)))), roof * D.y);
   float splash = (1.0 - up) * smoothstep(1.1, 0.0, high + 0.35 * patches);
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
   hsRough = clamp(C.z + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
@@ -501,7 +507,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
-reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
+reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN) * hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen * (1.0 - 0.5 * hsLit); reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) * hsOpen;`)
       .replace('#include <opaque_fragment>', FADED);
   };
