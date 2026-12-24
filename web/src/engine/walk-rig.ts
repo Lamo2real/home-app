@@ -324,7 +324,7 @@ export class WalkRig {
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.y = this.fig.heading;
       const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
-      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, this.sunny ? SHADE.dark.sun : at?.[3] ? SHADE.dark.lamp : SHADE.dark.window);
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
