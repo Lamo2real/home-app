@@ -63,8 +63,8 @@ export class Mirrors {
   private readonly size = new THREE.Vector2();
   private readonly most = smallScreen() ? MOST.small : MOST.big;
 
-  /** `you`: the whole of you, or as you were (through your own eyes you are not drawn, but a mirror shows you). */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly you: (whole: boolean) => void) {
+  /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void) {
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
 
@@ -119,7 +119,7 @@ export class Mirrors {
     to.viewport.set(0, 0, w, h);
     const was = renderer.getRenderTarget();
     o.visible = false;
-    this.you(true);
+    this.whole(true);
     try {
       renderer.setRenderTarget(to);
       renderer.render(scene, cam);
@@ -127,7 +127,7 @@ export class Mirrors {
       mrOn.value = 1;
       this.drawn++;
     } finally {
-      this.you(false);
+      this.whole(false);
       o.visible = true;
       renderer.setRenderTarget(was);
     }

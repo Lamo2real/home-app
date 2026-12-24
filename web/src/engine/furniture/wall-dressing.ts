@@ -293,7 +293,10 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
 export function drawDressing(items: readonly Item[], t: number, seed: number): THREE.Group | null {
   if (!items.length) return null;
   const k = new Kit(seed);
-  for (const i of items) draw(k, i, t, seed);
+  for (const i of items) {
+    k.with = i.k === 'leaf' ? (i.hinge === 'x0' ? i.x0 - 0.05 : i.x1 + 0.05) : null;
+    draw(k, i, t, seed);
+  }
   const g = k.build();
   for (const i of items) if (i.k === 'mirror') {
     const glass = mirrorMesh(i.w - 0.016, i.h - 0.016, i.room);

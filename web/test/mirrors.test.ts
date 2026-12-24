@@ -1,0 +1,69 @@
+/** The real reflection in a mirror: engine/mirrors.ts (docs/MATERIALS.md "Mirrors"). */
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { glasses, mirrorMesh, SOME_ROOM } from '../src/engine/furniture/mirror';
+import { behindGlass, covers, Mirrors } from '../src/engine/mirrors';
+
+const eye = (at: [number, number, number], to: [number, number, number]) => {
+  const c = new THREE.PerspectiveCamera(60, 1.5, 0.1, 50);
+  c.position.set(...at); c.lookAt(...to); c.updateMatrixWorld();
+  return c;
+};
+const seen = (c: THREE.PerspectiveCamera, p: THREE.Vector3) => p.clone().applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
+
+afterEach(() => { for (const o of [...glasses.keys()]) o.geometry.dispose(); });
+
+describe('the camera behind the glass', () => {
+  const c = eye([1, 1.6, 2], [-0.2, 1.4, 0]), v = new THREE.PerspectiveCamera(), at = new THREE.Vector3(0, 1.5, 0), n = new THREE.Vector3(0, 0, 1);
+  behindGlass(c, at, n, v);
+  it('stands as far behind it as you stand before it', () => {
+    const p = new THREE.Vector3().setFromMatrixPosition(v.matrixWorld);
+    expect([p.x, p.y, p.z].map((e) => +e.toFixed(6))).toEqual([1, 1.6, -2]);
+    expect(v.matrixWorld.determinant()).toBeCloseTo(1); // no side is turned inside out
+  });
+  it('sees the glass itself where you see it, right and left changed over', () => {
+    for (const [x, y] of [[-0.3, 1.2], [0.3, 1.9]] as const) {
+      const a = seen(c, new THREE.Vector3(x, y, 0)), b = seen(v, new THREE.Vector3(x, y, 0));
+      expect(b.x).toBeCloseTo(-a.x); expect(b.y).toBeCloseTo(a.y);
+    }
+  });
+  it('knows how much of the picture the glass covers, and when it is out of sight', () => {
+    const world = new THREE.Matrix4().makeTranslation(0, 1.5, 0), box = covers(eye([0, 1.5, 2], [0, 1.5, 0]), world, 0.6, 0.6)!;
+    expect(box[0]).toBeCloseTo(-box[1]); expect(box[1]).toBeGreaterThan(0.1); expect(box[1]).toBeLessThan(0.3);
+    expect(covers(eye([0, 1.5, 2], [5, 1.5, 2]), world, 0.6, 0.6)).not.toBeNull(); // a corner beside you: the whole picture
+    expect(covers(eye([0, 1.5, 9], [9, 1.5, 0]), world, 0.6, 0.6)).toBeNull();
+  });
+});
+
+describe('when it is drawn', () => {
+  const set = () => {
+    const scene = new THREE.Scene(), glass = mirrorMesh(0.6, 0.7), camera = eye([0, 0, 2], [0, 0, 0]), whole = vi.fn();
+    scene.add(glass);
+    const renderer = { getDrawingBufferSize: (v: THREE.Vector2) => v.set(1200, 800), getRenderTarget: () => null, setRenderTarget: vi.fn(), render: vi.fn() };
+    return { scene, glass, camera, whole, renderer, m: new Mirrors(renderer as never, scene, camera, whole) };
+  };
+  it('while you stand before it, with all of you in it, and the glass out of its own way', () => {
+    const { m, glass, renderer, whole } = set();
+    renderer.render.mockImplementation(() => { expect(glass.visible).toBe(false); expect(whole).toHaveBeenLastCalledWith(true); });
+    m.before('screen', [0, 1.5]);
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    expect(glasses.get(glass)!.uniforms.mrOn.value).toBe(1);
+    expect(glass.visible).toBe(true);
+    expect(whole).toHaveBeenLastCalledWith(false);
+  });
+  it('never when you do not walk, stand behind it, or in another room', () => {
+    const { m, glass, renderer } = set();
+    m.before('screen', null);
+    m.before('screen', [0, -1]);
+    m.before('screen', [0, SOME_ROOM.deep + 2]);
+    expect(renderer.render).not.toHaveBeenCalled();
+    expect(glasses.get(glass)!.uniforms.mrOn.value).toBe(0);
+  });
+  it('gives its pictures back when you leave the walk', () => {
+    const { m, glass } = set();
+    m.before('light', [0, 1.5], 3);
+    expect(glasses.get(glass)!.uniforms.mrMap.value).not.toBeNull();
+    m.before('screen', null);
+    expect(glasses.get(glass)!.uniforms.mrMap.value).toBeNull();
+  });
+});

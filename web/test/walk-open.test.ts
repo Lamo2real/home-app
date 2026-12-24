@@ -68,14 +68,14 @@ describe('walls', () => {
   it('fade evenly, without grain, and are gone, with lintel, cap and frame, from corner to corner; the wall next to it stays', () => {
     const { model, run } = dressed();
     expect(run(BATH, 100)).toBe(true);
-    // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it.
-    const parts = shown(model, 5).filter((p) => p.from >= 1.2), half = parts.map((p) => p.m.material as THREE.MeshStandardMaterial);
+    // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it. Its open door's leaf lies over that corner, and goes with it.
+    const parts = shown(model, 5).filter((p) => p.to > 1.2), half = parts.map((p) => p.m.material as THREE.MeshStandardMaterial);
     // All of it: the wall with its dark top (one mesh), its tiles, and the frame, lintel and skirting in one.
     expect(half).toHaveLength(3);
     expect(Math.max(...parts.map((p) => new THREE.Box3().setFromObject(p.m).max.y))).toBeCloseTo(2.512, 3);
     for (const m of half) { expect(m.transparent).toBe(true); expect(m.alphaHash).toBe(false); expect(m.depthWrite).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); }
     expect(run(BATH, 150)).toBe(false);
-    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    expect(shown(model, 5).filter((p) => p.to > 1.2)).toHaveLength(0);
     const rest = shown(model, 5);
     expect(rest.length).toBeGreaterThan(0);
     for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.wallCap, M.trim]).toContain(m.material); }
@@ -156,7 +156,7 @@ describe('the whole of it', () => {
     const { model, open, run } = dressed();
     open.warm = false;
     run(BATH, 16);
-    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    expect(shown(model, 5).filter((p) => p.to > 1.2)).toHaveLength(0);
     expect(shown(model, 5).every(({ m }) => !(m.material as THREE.Material).transparent || m.material === M.glass)).toBe(true);
   });
   it('the plan changing under your feet leaves open what is open', () => {
@@ -164,7 +164,7 @@ describe('the whole of it', () => {
     run(BATH, 400);
     open.undress();
     open.dress(layout, { walls: model.walls, doors, objectFor: (r) => model.objectFor(r) }, true);
-    expect(shown(model, 5).filter((p) => p.from >= 1.2)).toHaveLength(0);
+    expect(shown(model, 5).filter((p) => p.to > 1.2)).toHaveLength(0);
     expect(run(BATH, 16)).toBe(false);
   });
   it('is shut again after the walk, with nothing more to draw', () => {
@@ -214,6 +214,25 @@ describe('cutPiece', () => {
     }
     expect(area).toBeGreaterThan(5.9); // the leaf's own part of it, shut at the cut
     expect(deep).toBeCloseTo(0.04, 5);
+  });
+  it('takes an open door with its doorway, all of it: no slice of the leaf stays behind on the other side of the corner', () => {
+    const kit = new Kit();
+    kit.with = 1; // the doorway
+    kit.box(M.trim, 2, 2, 0.04, 0, 0, 0.02, 0);
+    kit.with = null;
+    kit.box(M.trim, 0.07, 2.2, 0.2, 3, 0, 0.1, 0);
+    const m = kit.build().children[0] as THREE.Mesh;
+    const wide = (lo: number, hi: number) => {
+      const pos = cutPiece(m.geometry, new THREE.Matrix4(), lo, hi).getAttribute('position');
+      let area = 0;
+      for (let i = 0; i < pos.count; i += 3) {
+        const t = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]);
+        if (t.a.z < 0.05 && t.b.z < 0.05 && t.c.z < 0.05 && Math.max(t.a.x, t.b.x, t.c.x) < 2) area += t.getArea();
+      }
+      return area;
+    };
+    expect(wide(-Infinity, 0.5)).toBeCloseTo(0, 6);
+    expect(wide(0.5, Infinity)).toBeCloseTo(2 * (2 * 2 + 2 * 0.04 + 2 * 0.04), 4);
   });
   it('works in the frame of the wall, whatever its own', () => {
     const into = new THREE.Matrix4().makeTranslation(3, 0, 0), g = cutPiece(new THREE.BoxGeometry(2, 1, 1), into, -Infinity, 3.25);
