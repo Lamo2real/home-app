@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { isPhone, settled, SHOTS } from './helpers';
+import { drawnAtRest, isPhone, settled, SHOTS } from './helpers';
 import { placeWord } from '../src/ui/look/words';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
@@ -121,9 +121,7 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   expect(await tags.first().evaluate((el) => getComputedStyle(el).cursor)).toBe('default');
 
   // Idle: nothing is drawn.
-  const f0 = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  expect(await drawnAtRest(page, 1200)).toBe(0);
   await page.screenshot({ path: `${SHOTS}/home-look-${info.project.name}.png` });
 
   // The whole building, and back.

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { Building, HomeLayout } from '../../shared/contract';
 import { fromEnu, planToEnu, type P2 } from '../src/lib/building';
-import { homeFor, isPhone, settled, SHOTS, signedIn, TILE } from './helpers';
+import { drawnAtRest, homeFor, isPhone, settled, SHOTS, signedIn, TILE } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -56,9 +56,7 @@ test('the sample home stands in a made-up street: round the building and outside
   expect(files.filter((f) => f.includes(phone ? '/hi/' : '/lo/') && !(!phone && f.endsWith('-n.webp')))).toEqual([]);
   expect(elsewhere).toEqual([]);
   // Standing still draws nothing.
-  const still = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(still);
+  expect(await drawnAtRest(page, 1000)).toBe(0);
   await page.screenshot({ path: `${SHOTS}/street-building-${info.project.name}.png` });
 
   // The tour keeps its navy blueprint.

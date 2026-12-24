@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
+import { drawnAtRest, goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -55,9 +55,7 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   await expect(page.getByRole('button', { name: 'Arrange lamps and furniture' })).toBeHidden();
   await expect(page.getByText('A made-up building (demo)')).toBeVisible();
   // Standing still draws nothing.
-  const still = await page.evaluate(() => window.__lumen!.frames());
-  await settled(page);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(still);
+  expect(await drawnAtRest(page, 600)).toBe(0);
   await page.screenshot({ path: `${SHOTS}/building-whole-${info.project.name}.png` });
 
   await tapHomeOnCanvas(page, phone);
