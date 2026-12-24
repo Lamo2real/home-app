@@ -186,7 +186,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(0.8, 0.8, 0.815) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a cool dark grey, one tone for the whole street
+    stC *= vec3(0.66, 0.67, 0.69) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a cool dark grey, one tone for the whole street
     // Where cars stand the asphalt is older and darker, with drips of oil.
     stC *= 1.0 - 0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3);
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.

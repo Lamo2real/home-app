@@ -40,7 +40,7 @@ const sorts = (q: Quality): Sort[] => {
     tree('lime', q), tree('cherry', q),
     { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(18), upTo: 260 * f }] },
     { name: 'pine', looks: [{ stand: () => pine(12), upTo: 70 * f }, { stand: () => pine(6), upTo: 500 * f }] },
-    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(), upTo: 240, most: 260 }, { stand: () => farCar(true), upTo: 480 * f }] },
+    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(drawsPlain()), upTo: 240, most: 260 }, { stand: () => farCar(true), upTo: 480 * f }] },
     { name: 'wire', looks: [{ file: 'things', mesh: 'lamp', stand: lampStandIn, upTo: 24 * f }, { file: 'things', mesh: 'lamp-far', stand: lampStandIn, upTo: 110 * f }, { stand: lampStandIn, upTo: 420 * f }] },
     { name: 'post', looks: [{ stand: () => post(1), upTo: 420 * f }] },
     { name: 'park', looks: [{ stand: () => parkLamp(3.6), upTo: 260 * f }] },
@@ -52,7 +52,7 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
     { name: 'cafe', looks: [{ stand: cafe, upTo: 260 * f }] },
-    ...(['walk', 'stand', 'phone'] as const).map((p): Sort => ({ name: p === 'stand' ? 'idle' : p, looks: [{ file: 'people', mesh: p, stand: () => farPerson(p === 'walk'), upTo: 42 * f, most: q === 'high' ? 6 : 2 }, { file: 'people', mesh: `${p}-far`, stand: () => farPerson(p === 'walk'), upTo: 120 * f, most: q === 'high' ? 24 : 6 }, { stand: () => farPerson(p === 'walk'), upTo: 260 * f }] })),
+    ...(['walk', 'stand', 'phone'] as const).map((p): Sort => ({ name: p === 'stand' ? 'idle' : p, looks: [...(q === 'high' ? [{ file: 'people', mesh: p, stand: () => farPerson(p === 'walk'), upTo: 42, most: 6 }] : []), { file: 'people', mesh: `${p}-far`, stand: () => farPerson(p === 'walk'), upTo: 120 * f, most: q === 'high' ? 24 : 6 }, { stand: () => farPerson(p === 'walk'), upTo: 260 * f }] })),
   ];
 };
 /** What comes in more than one colour: bicycles, parasols, the coats and jumpers people wear. */
@@ -116,7 +116,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
   });
   const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['walk', 0.42, 0.34], person: ['idle', 0.32, 0.36], caller: ['phone', 0.32, 0.36] };
-  const all = [...spec.things, ...passersBy(spec)];
+  // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
+  const life = (k: ThingKind) => k === 'cafe' || PEOPLE.has(k), all = drawsPlain() ? spec.things.filter((t) => !life(t.kind)) : [...spec.things, ...passersBy(spec)];
   all.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], tall = PEOPLE.has(t.kind) ? 0.93 + 0.14 * chance(i, 6) : 1; add(name, e, y(e, n), n, turn, [tall, tall, tall], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff'); blob(e, n, l, w, turn, 0.75, 0, list[of(name)]!.looks.at(-1)!.upTo); });
 
   // ---------- materials
@@ -188,7 +189,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
     stLamps = stLamps * 0.55 + vec3(0.95, 0.9, 1.05) * stLamp * under * ((0.2 + 0.5 * max(0.0, 0.45 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
     // At night the town's own light finds every crown: from the sky over the roofs on its top, from windows on its sides.
-    stLamps += stNight * stGlowK * (vec3(0.3, 0.32, 0.3) * (0.3 + 0.7 * max(0.0, vStN.y)) * (0.45 + 0.55 * vSelf) + vec3(0.34, 0.25, 0.13) * stSide * (0.35 + 0.65 * (1.0 - stS.r)) * (1.0 - 0.6 * smoothstep(6.0, 16.0, vStRise)));
+    stLamps += stNight * stGlowK * (vec3(0.62, 0.66, 0.6) * (0.3 + 0.7 * max(0.0, vStN.y)) * (0.4 + 0.6 * vSelf) + vec3(0.8, 0.58, 0.3) * stSide * (0.3 + 0.7 * (1.0 - stS.r)) * (1.0 - 0.6 * smoothstep(6.0, 16.0, vStRise)));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
