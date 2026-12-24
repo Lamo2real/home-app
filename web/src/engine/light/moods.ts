@@ -88,7 +88,7 @@ export function lampLight(c: Readonly<Rgb>, wb: Readonly<Rgb>): Rgb {
 export const MOODS: Record<TimeOfDay, Mood> = {
   sunrise: {
     sky: 'morning', sun: linear('#ffc490'), sunE: 1.9, skyE: 0.72, tint: [1, 0.97, 0.98], sat: 0.8,
-    out: { exposure: 1.35, wb: balance([1, 0.86, 0.72], 0.4) },
+    out: { exposure: 1.65, wb: balance([1, 0.86, 0.72], 0.4) },
     home: { exposure: 1.45, lamp: 0.35, wb: balance([1, 0.8, 0.62], 0.5), adapt: 0, sky: 1 },
     walk: { exposure: 9, lamp: 0.1, wb: balance([1, 0.8, 0.62], 0.5), adapt: 0, view: 2 },
     lit: 0.3, street: 0, haze: 0.0016, disc: 0.35,
@@ -102,7 +102,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
   },
   sunset: {
     sky: 'golden', sun: linear('#ffa468'), sunE: 1.7, skyE: 0.62, tint: [1.05, 0.95, 0.95], sat: 0.85,
-    out: { exposure: 1.45, wb: balance([1, 0.8, 0.6], 0.3) },
+    out: { exposure: 1.68, wb: balance([1, 0.8, 0.6], 0.3) },
     home: { exposure: 1.4, lamp: 0.6, wb: balance([1, 0.7, 0.45], 0.45), adapt: 0, sky: 1 },
     walk: { exposure: 5, lamp: 0.22, wb: balance([1, 0.7, 0.45], 0.45), adapt: 0, view: 1.5 },
     lit: 0.55, street: 0.25, haze: 0.0016, disc: 0.35,
@@ -163,7 +163,7 @@ const KEYS: { el: number; mood: (morning: boolean) => Mood }[] = [
   { el: -7, mood: () => MOODS.night },
   { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.115, out: { ...MOODS.blue_hour.out, exposure: 3.4 } }) },
   { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.28, out: { ...MOODS.blue_hour.out, exposure: 2.3 }, lit: 0.8, street: 0.5 }) },
-  { el: 1, mood: (am) => ({ ...(am ? MOODS.sunrise : MOODS.sunset), sunE: 0.5, lit: 0.35, street: 0.1 }) },
+  { el: 1, mood: (am) => { const m = am ? MOODS.sunrise : MOODS.sunset; return { ...m, sunE: 0.5, out: { ...m.out, exposure: 1.4 }, lit: 0.35, street: 0.1 }; } },
   { el: 5, mood: () => opened(1.95, { sky: 'winter', skyE: 0.64, sunE: 1.9, sat: 0.8 }, 2.8) },
   { el: 12, mood: () => opened(1.85, { sky: 'winter', skyE: 0.69, sunE: 3.9, sat: 0.8 }, 2.35) },
   { el: 13, mood: () => opened(1.8, { sky: 'low', skyE: 0.7, sunE: 4, sat: 0.75 }, 2.27) },
