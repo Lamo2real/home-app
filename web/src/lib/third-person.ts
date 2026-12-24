@@ -80,7 +80,7 @@ export const THIRD = {
   doorway: { back: [3.1, 2.8], shoulder: [0.4, 0.55], toe: [0.04, 0.1], dip: 0.03, rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
-   * wide screen, m, and its lens is hardly wider (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
+   * wide screen, m, and its lens is a little narrower (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. `toe`: turned in past you, radians, or a little away
    * from you (less than 0). The rate is slow: it changes as you walk in.
    */

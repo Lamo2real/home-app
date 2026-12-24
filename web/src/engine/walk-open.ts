@@ -265,7 +265,7 @@ export class WalkOpen {
 
   /** Nothing is open and nothing is on its way. */
   get shut(): boolean {
-    return !this.state || ([...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity) && this.leaves.every((l) => l.shown === 1));
+    return !this.state || ([...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity) && this.leaves.every((l) => l.shown === 1) && this.wings.every((w) => w.shown === 0));
   }
 
   /** This is open, or opening: you see past it, and it can't be aimed at. */
