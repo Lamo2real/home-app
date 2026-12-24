@@ -1218,9 +1218,10 @@ export function PlanCanvas(p: Props) {
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
-    if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
     // The name's half width: on phones the name alone in its smaller type, else the wider of name and area.
     const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 30) + 7;
+    // A room too narrow for a name has none; a short name needs less.
+    if (!pts.length || Math.max(...xs) - Math.min(...xs) <= Math.min(64, half * 2 + 3)) continue;
     const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: standing, rugs: rugBoxes }, labelLines);
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
