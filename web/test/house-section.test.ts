@@ -102,6 +102,13 @@ describe('the home\'s own front', () => {
     // No lamp shines in them: the open home shows its own.
     for (let i = 2; i < front.panes.info.length; i += 4) expect(front.panes.info[i]).toBe(255);
   });
+  it('its cut ends inside the home\'s own wall: past it, it was a black line along the room', () => {
+    const inner = (x: number, z: number) => Math.min(5.2 - Math.abs(x), 3.8 - Math.abs(z));
+    let deepest = -Infinity;
+    for (let i = 0; i < front.solid.pos.length; i += 3) if (front.solid.pos[i + 1] === 1000) deepest = Math.max(deepest, inner(front.solid.pos[i]!, front.solid.pos[i + 2]!));
+    expect(deepest).toBeLessThan(0.09); // the wall is 0.2 thick, its middle on the rooms' line
+    expect(deepest).toBeGreaterThan(-0.09); // and no gap before it
+  });
   it('is cut low towards you and whole on the far side; a house without rooms near a wall has none', () => {
     const tops = new Float32Array(FRONTS * 2), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
     frontTops(front.ways, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
