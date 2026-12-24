@@ -747,9 +747,14 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
   float less = mix(1.0, 0.96 - 0.26 * smoothstep(0.62, 0.8, hsPale), k); reflectedLight.indirectSpecular *= 1.0 - 0.6 * k; reflectedLight.directSpecular *= 1.0 - 0.6 * k;
   reflectedLight.directDiffuse = hsTown(reflectedLight.directDiffuse, material.diffuseColor, k) * less; reflectedLight.indirectDiffuse = hsTown(reflectedLight.indirectDiffuse, material.diffuseColor, k) * less; }
 // A roof under the moon is dark, but it is still its own copper, tile or zinc: only its brightness is the night's.
-{ float k = 0.8 * hsLit * (1.0 - hsOut) * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
+// (Out of a room too, where the eye is used to lamps.)
+{ float k = mix(0.8, 0.7, hsOut) * hsLit * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * own, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * own, k);
   reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * mix(vec3(1.0), own, 0.6), k); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * mix(vec3(1.0), own, 0.6), k); }
+// Out of a lit room at night a cap, a gutter or a ledge that faces up is as dark as the roof round it, and grey: it was a bright blue line.
+{ float up = hsOut * hsLit * smoothstep(0.6, 0.95, vHsN.y), dim = 1.0 - 0.6 * up; vec3 w = vec3(0.2126, 0.7152, 0.0722), grey = vec3(1.04, 1.0, 0.94);
+  reflectedLight.directDiffuse = dim * mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * grey, 0.8 * up); reflectedLight.indirectDiffuse = dim * mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * grey, 0.8 * up);
+  reflectedLight.directSpecular = dim * mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * grey, 0.8 * up); reflectedLight.indirectSpecular = dim * mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * grey, 0.8 * up); }
 if (hsLow > 0.5) {
   float k = 0.15 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * warm, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * warm, k);
