@@ -19,6 +19,8 @@ type Turn = THREE.Quaternion;
 
 /** His legs, measured on his skin, m. */
 export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: true };
+/** At ease his head is turned a little to the right of where he faces, and tipped to that side, radians. */
+const EASE = { turn: -0.2, tilt: -0.05 } as const;
 /** From his wrist to where his fingers touch, m. */
 const HAND = 0.15;
 /** His head and neck are held a little further back than the file has them, radians. */
@@ -32,32 +34,67 @@ const OWN = 0.07;
 /** In the home's light everything keeps the same small share of its colour (light/home-light.ts `own`); these this many times that. */
 const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
 /**
- * Fine hairs stand off cloth, skin and hair, and catch the light of the room where you look along them: a soft edge, as bright as the
- * light that falls there, this much of it. So he stands off a dark room too, and no light is added that the room does not have.
+ * The room's light on him (docs/WALK.md "The figure"): all the light that falls on a point is weighed by where it is on his body.
+ * A room's light comes from a side (`ltRoomFrom`: its windows by day, its lamps in the evening), and he stands in his own way: what
+ * faces it gets more of it, the far side and the folds that lean from it much less. `pit`: what his own arms, hem and legs keep off
+ * (`pits`). Cloth has no sheen: looked along it is as dark as it is, no pale line runs round him.
  */
-const FUZZ: Record<string, number> = { sweater: 0.16, rib: 0.16, jeans: 0.12, hair: 0.05, fade: 0.03, skin: 0.1, shoe: 0.04 };
+const SIDES = { far: 0.5, near: 1.3 } as const;
+/** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
+const DEEPER = { folds: 1.35, knit: 1.7 } as const;
+/** How much of a mirror each thing is, looked along. */
+const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
+/** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
+const KNIT = { larger: 1.5, darker: 0.7 } as const;
 /**
- * The folds of his sweater are a relief in the file's occlusion picture: red is how deep a point lies (light from all round only), green
+ * The folds of his sweater are a relief in the file's occlusion picture: red is how deep a point lies, green
  * and blue how the cloth leans there, height by width, right and down the picture. So light draws the folds, from whichever side it comes.
  */
 const FOLDS = `#include <normal_fragment_maps>
   #ifdef USE_AOMAP
-    vec2 leans = ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
+    vec2 leans = folds * ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
+    leans /= sqrt( 1.0 + 3.2 * dot( leans, leans ) ); // no fold so steep that it is a bright line
     mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
-const fuzzy = (m: THREE.MeshStandardMaterial, much: number) => {
+const LIGHT = `#include <aomap_fragment>
+  float kept = vPit;
+  #ifdef USE_AOMAP
+    kept *= mix( 0.5, 1.0, texture2D( aoMap, vAoMapUv ).r );
+  #endif
+  #ifdef LT_LIT
+    if ( ltIn > 0.5 && ltSpace.x >= 0.0 ) {
+      vec4 one = ltRoomFrom[ int( ltSpace.x ) ], two = ltSpace.z > 0.004 ? ltRoomFrom[ int( ltSpace.y ) ] : one;
+      vec3 to = mix( normalize( one.xyz - ltW + 1e-4 ) * step( 1e-4, one.w ), normalize( two.xyz - ltW + 1e-4 ) * step( 1e-4, two.w ), ltSpace.z );
+      kept *= mix( 1.0, mix( ${SIDES.far}, ${SIDES.near}, smoothstep( -0.75, 0.85, dot( ltWn, to ) ) ), min( 1.0, length( to ) ) );
+    }
+  #endif
+  reflectedLight.indirectDiffuse *= kept;
+  reflectedLight.directDiffuse *= kept;
+  reflectedLight.indirectSpecular *= sheen_ * kept;
+  reflectedLight.directSpecular *= sheen_ * kept;`;
+const inTheRoom = (m: THREE.MeshStandardMaterial) => {
+  const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    s.uniforms.fuzz = { value: much };
-    s.fragmentShader = `uniform float fuzz;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+    Object.assign(s.uniforms, { folds: { value: DEEPER.folds }, knit: { value: cloth ? DEEPER.knit : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 } });
+    s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
+    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+    vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+    if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
+    diffuseColor *= sampledDiffuseColor;
+  #endif`)
       // his own light too is the colour painted on his corners: a dark belt stays dark
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= vColor.rgb;\n  #endif')
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-      reflectedLight.indirectDiffuse += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse ) / max( diffuseColor.rgb, vec3( 0.01 ) )
-        * fuzz * pow( 1.0 - saturate( dot( nonPerturbedNormal, normalize( vViewPosition ) ) ), 3.0 );`);
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= vColor.rgb;\n  #endif\n  totalEmissiveRadiance *= vPit;')
+      .replace('#include <aomap_fragment>', LIGHT);
   };
-  m.customProgramCacheKey = () => 'lumen-fuzz';
+  m.customProgramCacheKey = () => 'lumen-person';
 };
+/** What of his keeps light off him, as rounds along his bones [from, to, how thick, m, how far to each side]. */
+const ROUNDS = [
+  ['upperarm_l', 'lowerarm_l', 0.056], ['lowerarm_l', 'hand_l', 0.045], ['upperarm_r', 'lowerarm_r', 0.056], ['lowerarm_r', 'hand_r', 0.045], ['thigh_l', 'calf_l', 0.085], ['calf_l', 'foot_l', 0.06], ['thigh_r', 'calf_r', 0.085], ['calf_r', 'foot_r', 0.06],
+  ['pelvis', 'spine_03', 0.125], ['neck_01', 'Head', 0.06],
+] as const;
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
 /** How much further each finger bends when his hands hang, radians. */
@@ -68,6 +105,7 @@ const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] 
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+const KNITTED = /^(sweater|rib)$/;
 const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
 
 /** Where a point of him goes for that. `cloth`: of his sweater or its ribs, else of his skin and hair. */
@@ -85,7 +123,7 @@ function shaped(x: number, y: number, z: number, cloth: boolean): [number, numbe
 
 /** Puts a mesh of him in that shape, once, as it comes from the file. */
 function shape(m: THREE.SkinnedMesh) {
-  const { name } = m.material as THREE.Material, cloth = /^(sweater|rib)$/.test(name);
+  const { name } = m.material as THREE.Material, cloth = KNITTED.test(name);
   if (!cloth && !/^(skin|hair|fade)$/.test(name)) return;
   const g = m.geometry, from = g.getAttribute('position'), n = g.getAttribute('normal'), to = new Float32Array(from.count * 3), turned = new Float32Array(from.count * 3), e = 1e-3;
   const j = new THREE.Matrix3(), v = new THREE.Vector3();
@@ -166,12 +204,15 @@ export class Person implements Avatar {
       m.castShadow = !NO_SHADOW.test(material.name);
       m.receiveShadow = true;
       m.frustumCulled = false; // its box is that of the file's pose
+      if (KNITTED.test(material.name)) {
+        material.color.multiplyScalar(KNIT.darker);
+        for (const t of [material.map, material.normalMap]) t?.repeat.divideScalar(KNIT.larger);
+      }
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
       material.userData.own = OWN_MORE[material.name];
-      const fuzz = FUZZ[material.name];
-      if (fuzz) fuzzy(material, fuzz);
+      if (material.name !== 'eye') inTheRoom(material);
       material.alphaToCoverage = false; // his hair is cut out: with soft edges light specks showed all over it from a few steps away
     });
     this.skeleton = this.meshes[0]!.skeleton;
@@ -199,6 +240,37 @@ export class Person implements Avatar {
     for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, 0.45)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
     this.hand = Object.entries(file.hand).map(([n, q]) => [bones[n]!, bones[n]!.quaternion.clone(), new THREE.Quaternion(...q)]);
     this.tick(0);
+    this.pits();
+  }
+
+  /** How much of the light each point of him gets past the rest of him, as he stands: less under the arms, between the legs, under the hem and down at the floor. */
+  private pits() {
+    const at = (n: string) => this.bones[n]!.getWorldPosition(new THREE.Vector3()), p = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3();
+    const rounds = ROUNDS.map(([a, b, r]) => ({ line: new THREE.Line3(at(a), at(b)), r }));
+    const placed = (m: THREE.SkinnedMesh, i: number) => {
+      const g = m.geometry;
+      m.applyBoneTransform(i, p.fromBufferAttribute(g.getAttribute('position'), i));
+      m.applyBoneTransform(i, n.fromBufferAttribute(g.getAttribute('normal'), i).multiplyScalar(0.01).add(d.fromBufferAttribute(g.getAttribute('position'), i)));
+      m.localToWorld(p); m.localToWorld(n).sub(p).normalize();
+    };
+    // His hem hangs lower on one side than on the other: in front, behind.
+    const hem = [Infinity, Infinity];
+    for (const m of this.meshes) if ((m.material as THREE.Material).name === 'rib') for (let i = 0; i < m.geometry.getAttribute('position').count; i++) { placed(m, i); if (Math.abs(p.x) < 0.1 && p.y > 0.8) hem[+(p.z > 0)] = Math.min(hem[+(p.z > 0)]!, p.y); }
+    for (const m of this.meshes) {
+      const { name } = m.material as THREE.Material, many = m.geometry.getAttribute('position').count, out = new Float32Array(many).fill(1);
+      if (!/^(hair|fade|eye)$/.test(name)) for (let i = 0; i < many; i++) {
+        placed(m, i);
+        let k = 1;
+        for (const { line, r } of rounds) {
+          line.closestPointToPoint(p, true, d).sub(p);
+          const far = d.length();
+          if (far > r) k *= 1 - 0.85 * Math.max(0, d.dot(n) / far * 0.8 + 0.2) * (r / far) ** 2;
+        }
+        if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
+        out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
+      }
+      m.geometry.setAttribute('pit', new THREE.BufferAttribute(out, 1));
+    }
   }
 
   async load() { /* his file is here */ }
@@ -232,9 +304,10 @@ export class Person implements Avatar {
     bones.pelvis!.position.set(b.hips.x, b.hips.up, 0).sub(this.toHips.clone().applyQuaternion(hips)).applyMatrix4(this.toPelvis);
     set('spine_01', hips.clone().slerp(chest, 0.35)); set('spine_02', hips.clone().slerp(chest, 0.7)); set('spine_03', chest);
     // The head does most of the looking round, the neck and the shoulders the rest; and it stays level when the body leans.
-    const neck = chest.clone().multiply(euler(b.lean * 0.4 + pitch * 0.3 + NECK_BACK * 0.6, (yaw - twist) * 0.4, 0));
+    const ease = 1 - Math.max(this.moving.go[0], this.moving.turn[0]), turned = yaw - twist + EASE.turn * ease;
+    const neck = chest.clone().multiply(euler(b.lean * 0.4 + pitch * 0.3 + NECK_BACK * 0.6, turned * 0.4, 0));
     set('neck_01', neck);
-    set('Head', neck.clone().multiply(euler(b.lean * 0.6 + pitch * 0.7 - NECK_BACK * 0.35, (yaw - twist) * 0.6, -b.bank * 0.6)));
+    set('Head', neck.clone().multiply(euler(b.lean * 0.6 + pitch * 0.7 - NECK_BACK * 0.35, turned * 0.6, -b.bank * 0.6 + EASE.tilt * ease)));
     b.legs.forEach((l, i) => {
       const s = i ? 'r' : 'l', hip = euler(l.swing, 0, l.out, 'ZXY'), knee = hip.clone().multiply(about(AHEAD, -l.knee)), foot = euler(tipOf(l), l.turn, 0, 'YXZ');
       set(`thigh_${s}`, hip); set(`calf_${s}`, knee); set(`foot_${s}`, foot); set(`ball_${s}`, foot.clone().multiply(about(AHEAD, l.toes)));
