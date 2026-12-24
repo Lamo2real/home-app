@@ -52,7 +52,7 @@ export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
 }
 
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
-export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set()): number {
+export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set(), ofLamps = false): number {
   const seen = new Map<string, number>(), middle = new Map<string, number>(), tall = new Map<string, number>(), own = new Set<string>();
   let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0;
   const all = cols * rows;
@@ -98,7 +98,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5
     + 0.7 * clamp(share / 0.05) - 1.2 * clamp((share - 0.3) / 0.3)
-    + 1.1 * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
+    + (ofLamps ? 5 : 1.1) * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
     + 0.4 * (1 - clamp(Math.abs(floor / all - 0.24) / 0.24))
     - 2.4 * clamp((wall - 0.42) / 0.4)
     - 1.6 * clamp((bare - 0.35) / 0.4) // nobody frames a bare wall
@@ -109,13 +109,13 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     - 0.35 * (s.fov - 52) / 14;
 }
 
-/** The best spot for a room; null for one without a shape. */
-export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld = photoWorld(layout)): PhotoSpot | null {
+/** The best spot for a room; null for one without a shape. `ofLamps`: a picture of its lamps, whatever else stands there. */
+export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld = photoWorld(layout), ofLamps = false): PhotoSpot | null {
   const room = layout.rooms.find((r) => r.id === roomId);
   const ring = room?.polygon.filter((p) => p.every(Number.isFinite)) ?? [];
   if (!room || ring.length < 3) return null;
   const lamps = layout.fixtures.filter((f) => f.roomId === roomId).map((f) => lampPoint(f, world.top));
-  const main = mainPieces(layout, roomId), star = [...main].map((i) => layout.furniture[i]!.position);
+  const main = ofLamps ? new Set<number>() : mainPieces(layout, roomId), star = [...main].map((i) => layout.furniture[i]!.position);
   const inside = (x: number, z: number) => pointInPolygon([x, z], ring);
   const things = layout.furniture.filter((f) => f.roomId === roomId).map((f) => f.position);
   const mid = (pts: readonly (readonly number[])[], k: number) => pts.reduce((a, p) => a + p[k]!, 0) / pts.length;
@@ -146,17 +146,17 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
   for (const [x, z] of free) {
     const pos: P3 = [x, EYE, z];
     const to = Math.atan2(-(heart[0] - x), -(heart[1] - z));
-    const aims = star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
-    for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of FOVS) for (const pitch of PITCHES) {
+    const aims = ofLamps && lamps.length ? [to, ...lamps.map((p) => Math.atan2(-(p[0] - x), -(p[2] - z)))] : star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
+    for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of FOVS) for (const pitch of ofLamps ? [2, ...PITCHES] : PITCHES) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
-      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main);
+      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps);
       if (score > -Infinity) tries.push({ s, score });
     }
   }
   tries.sort((a, b) => b.score - a.score);
   let best: { s: PhotoSpot; score: number } | null = null;
   for (const t of tries.slice(0, 12)) {
-    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main);
+    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main, ofLamps);
     if (score > (best?.score ?? -Infinity)) best = { s: t.s, score };
   }
   return best?.s ?? null;

@@ -484,8 +484,9 @@
   .plan-toolbar { right: calc(var(--plan-inset) + var(--safe-r)); flex-wrap: wrap; justify-content: space-between; overflow: visible; row-gap: 4px; }
   /* The same room between every two words, so none touch; from edge to edge in both rows. */
   .plan-tools { flex-wrap: wrap; flex-basis: 100%; justify-content: space-between; }
-  /* The tools fill row 1; Undo starts row 2, so no divider is left dangling at the end of a row. */
-  .plan-tools + .plan-sep { display: none; }
+  /* The tools fill row 1. Row 2: every key as wide as the next, so the gaps are even and none touches the edge. */
+  .plan-toolbar > .plan-sep { display: none; }
+  .plan-toolbar > .plan-tool { flex: 1 1 0; }
   /* The bar keeps its rows: on a phone, "Pick more" in the sheet turns picking many on instead. */
   .plan-tool-many { display: none; }
   .plan-tool { padding: 0 8px; }

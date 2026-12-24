@@ -72,6 +72,10 @@
 .stage .hotspot .opal[data-on='false'] { width: 7px; height: 7px; background: #6b645b; box-shadow: var(--mark), 0 0 0 1.5px var(--lead-ink), 0 0 0 2.25px var(--lead-edge); }
 /* Its lamp is behind a wall, at the end of the stem: then the light is the dot. */
 .stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { width: 11px; height: 11px; background: var(--g-core); }
+/* Too far away to press one by one: only a small mark on each lamp, so a white disc says that it is a lamp. */
+.stage[data-grouped] .hotspot[data-mark] .opal { visibility: visible; pointer-events: none; transition: none; }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 14px; height: 14px; box-shadow: 0 0 0 1.5px var(--g-body), 0 0 0 2.25px var(--lead-edge), 0 0 8px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 5px; height: 5px; box-shadow: 0 0 0 1.25px var(--lead-ink), 0 0 0 2px var(--lead-edge); }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
 @media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } .hotspot:hover:not(:active) .opal[data-on='false'] { scale: 1.6; } }
@@ -112,7 +116,8 @@
 .lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
 .lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
 :is(.room-tag, .hotspot)[data-lead] > .lead { display: block; }
-.hotspot > .lead::after { width: 6px; height: 6px; right: -3px; top: -2px; }
+/* No dot at a lamp's end of the line: the lamp is there, and a second circle would look like a second lamp. */
+.hotspot > .lead::after { display: none; }
 .building-home .lead { background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
@@ -120,7 +125,7 @@
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
 .building-home:disabled { opacity: 1; pointer-events: none; }
 /* A phone: names step aside while a panel is open. */
-@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 4px 9px; font-size: var(--fs-s); } }
+@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 2px 6px; border-radius: 6px; font-size: var(--fs-s); } .tag-lit { width: 8px; height: 8px; margin-right: 5px; } }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -183,6 +188,10 @@
 }
 .scope-note.wrap { padding: 10px 16px; max-width: 560px; }
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
+.tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
+.stage[data-grouped] .tap-hint-far { display: inline; }
+/* No room for a tip on a very small or a low screen. */
+@media (max-height: 640px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .empty-note { display: grid; gap: 8px; justify-items: start; max-width: 470px; padding: 18px 20px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
 .empty-note strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
@@ -234,8 +243,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-power { margin-block: -4px -8px; }
 .insp-foot[data-quiet] { min-height: 0; }
 .insp-place .btn { gap: 7px; padding: 0 12px; }
-.value:has(small) { display: inline-flex; align-items: baseline; gap: 7px; }
-.value small { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+/* What the ends of the warmth slider look like, and the exact number small between them. */
+.warm-ends { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: -2px; font-size: var(--fs-s); color: var(--ink-2); }
+.warm-ends small { font-size: 0.75rem; color: var(--ink-3); }
 .insp-lamp { position: relative; flex: none; display: grid; }
 .insp-title { flex: 1; min-width: 0; }
 .insp-name { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }

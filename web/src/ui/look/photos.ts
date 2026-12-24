@@ -129,9 +129,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     }
   }
 
-  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}.${x.size[0]}`;
+  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}${x.ofLamps ? '|lamps' : ''}.${x.size[0]}`;
   async function make(spec: Todo): Promise<boolean> {
-    const layout = store.get().layout, view = roomView(layout, spec.roomId);
+    const layout = store.get().layout, view = roomView(layout, spec.roomId, spec.ofLamps);
     if (!view) return true;
     const id = sessionId(spec), out = street(), [w, h] = spec.size;
     doubt = false;

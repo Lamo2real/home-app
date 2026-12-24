@@ -358,10 +358,10 @@ function describeScene(id: string) {
   return ({
     reading: 'Bright and neutral where you sit',
     work: 'Cool, clear light for focus',
-    movie: 'Low blue glow, the rest dark',
+    movie: 'Very low light, nearly dark',
     evening: 'Warm white, softly through the home',
     dinner: 'Warm over the table, the rest low',
-    night: 'A faint path to the bathroom',
+    night: 'A small warm light in the hall',
     off: 'Every light off',
   } as Record<string, string>)[id] ?? '';
 }

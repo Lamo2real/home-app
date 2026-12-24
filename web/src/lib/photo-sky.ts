@@ -60,14 +60,19 @@ export function photoSky(s: SkyIn): PhotoSky {
  * `lit`: 1 with a lamp of the room itself on, 0.5 with only a light from the next room, 0 with none: after dark a room
  * with its lamps off has to look like one.
  */
-export function exposure(average: number, day: number, lit = 1): number {
+export function exposure(average: number, day: number, lit = 1, dim = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.62 * dim);
   return Math.exp(dark * (1 - day) + (Math.log(0.4) - a) * day);
 }
+/**
+ * How low a room's own lamps burn, 0 .. 1 (`level`: the strongest of them, 0 .. 1; none on: 0). Low light looks low in its
+ * picture: darker, and as warm as a small flame, where the eye gets used to a bright warm lamp and sees it as white.
+ */
+export const dimness = (level: number): number => (level > 0 ? 1 - smooth(0.08, 0.4, level) : 0);
 /** What counts as white: lamplight after dark, daylight by day. */
-export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];
+export const whiteBalance = (day: number, dim = 0): RGB3 => { const k = dim * (1 - day); return [0.66 + 0.34 * day + 0.3 * k, 1, 2.05 - 1.03 * day - 0.7 * k]; };
 /** Where the eye pulls a very warm lamp to after dark. */
 const SOFT_WHITE: RGB3 = [1, 0.55, 0.26];
 /**

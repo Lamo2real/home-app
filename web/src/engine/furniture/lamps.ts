@@ -87,7 +87,7 @@ function shadeGlow(): THREE.DataTexture {
   const threads = (n: number) => Array.from({ length: n }, () => [rnd(), rnd() * Math.PI * 2, 1 + Math.floor(rnd() * 3)] as const);
   const up = threads(W / 2), across = threads(H / 2);
   for (let j = 0; j < H; j++) {
-    const v = (j + 0.5) / H, near = Math.exp(-(((v - 0.42) / 0.33) ** 2)), hem = v < 0.022 || v > 0.978 ? 0.6 : 1;
+    const v = (j + 0.5) / H, near = Math.exp(-(((v - 0.42) / 0.33) ** 2)), hem = v < 0.022 || v > 0.978 ? 0.22 : 1;
     for (let i = 0; i < W; i++) {
       const [a, p, f] = up[i >> 1]!, [b, q, g] = across[j >> 1]!;
       const warp = a * 0.6 + 0.4 * Math.sin((j / H) * Math.PI * 2 * f + p), weft = b * 0.7 + 0.3 * Math.sin((i / W) * Math.PI * 2 * g + q);
@@ -115,7 +115,7 @@ function shadeMaterial(s: Shade) {
   const glass = GLASS.has(s.style);
   use(M.linen);
   return whole(new THREE.MeshStandardMaterial({
-    color: s.color, roughness: glass ? 0.38 : 0.95, metalness: 0, side: THREE.DoubleSide,
+    color: s.color, vertexColors: true, roughness: glass ? 0.38 : 0.95, metalness: 0, side: THREE.DoubleSide,
     normalMap: M.linen.normalMap, normalScale: RELIEF(glass ? 0 : 0.8),
     emissive: new THREE.Color('#000000'), emissiveIntensity: 0, emissiveMap: shadeGlow(),
   }));
@@ -123,7 +123,7 @@ function shadeMaterial(s: Shade) {
 
 /** The shade itself, with a hem round both openings of a cloth one. */
 function shadeGeometry(s: Shade): THREE.BufferGeometry {
-  const profile = shadeProfile(s.style, s.diameter, s.height), parts: THREE.BufferGeometry[] = [], round = Math.max(1, Math.round((Math.PI * s.diameter) / WEAVE_M));
+  const profile = shadeProfile(s.style, s.diameter, s.height), parts: THREE.BufferGeometry[] = [], bands: number[] = [], round = Math.max(1, Math.round((Math.PI * s.diameter) / WEAVE_M));
   const add = (g: THREE.BufferGeometry, v?: number) => {
     const own = (g.getAttribute('uv') as THREE.BufferAttribute).clone();
     for (let i = 0; i < own.count; i++) own.setXY(i, own.getX(i) * round, v ?? own.getY(i));
@@ -133,9 +133,13 @@ function shadeGeometry(s: Shade): THREE.BufferGeometry {
   };
   add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-3), y)), 40));
   if (!GLASS.has(s.style) && s.height > 0.05) for (const [[r, y], v, side] of [[profile[0]!, 0.01, 1], [profile[profile.length - 1]!, 0.99, -1]] as const) {
-    const t = 0.0022;
+    const t = 0.0022, tall = Math.min(0.012, s.height * 0.07);
     add(new THREE.TorusGeometry(Math.max(r - t * 0.6, t), t, 6, 40).rotateX(Math.PI / 2).translate(0, y + side * t, 0), v);
+    // A woven band sewn round it, darker than the cloth: it draws the shade's edge, also against a white wall or door.
+    add(new THREE.CylinderGeometry(r + 0.0016, r + 0.0016, tall, 40, 1, true).translate(0, y + (side * tall) / 2, 0), v);
+    bands.push(parts.length - 1);
   }
+  for (const [i, p] of parts.entries()) p.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.getAttribute('position').count * 3).fill(bands.includes(i) ? 0.3 : 1), 3));
   if (parts.length === 1) return parts[0]!;
   const g = mergeGeometries(parts)!;
   for (const p of parts) p.dispose();

@@ -42,6 +42,7 @@ import { SetupChip } from './setup/Checklist';
 import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
 import { RoomView } from './RoomView';
+import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
@@ -59,6 +60,9 @@ declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
 }
 
+
+/** Kept once the tip about tapping lamps was seen. */
+const TAP_HINT = 'lumen.home.hint';
 
 /** How long the home must hold still before the names settle, ms. */
 const STILL_MS = 160;
@@ -417,14 +421,17 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       spots.forEach((s, i) => {
         const p = at[i];
         if (!p || !up[i]) return;
-        // The one whose panel is open: its ring stands on the wall's edge, half over the light behind it.
-        const pick = s.id === picked?.id;
-        if (!pick) lifted.add(s.id);
-        s.y = Math.max(s.y - STEM_MAX, Math.min(s.y, spotOf(sight, [p[0], p[1] + up[i]!, p[2]])[1] - (pick ? 4 : 13)));
+        // The one whose panel is open: the wall in front of it goes down (engine/index.ts lowerWalls), its ring stays round it.
+        if (s.id === picked?.id) return;
+        lifted.add(s.id);
+        s.y = Math.max(s.y - STEM_MAX, Math.min(s.y, spotOf(sight, [p[0], p[1] + up[i]!, p[2]])[1] - 13));
       });
     }
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps, undefined, new Set(picked ? [picked.id] : []));
     const lamps: Lamp[] = [];
+    // Far away: a mark on each lamp you can see. One behind a wall has none: it would lie on the wall.
+    const far = sight && grouped.current ? ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && !alone(id)) : [];
+    const gone = far.length ? hiddenBy(plan, sight!, W, H, far.map((id) => seen[id]!.at ?? sight!.eye)) : [], marks = new Set(far.filter((_, i) => !gone[i]));
     for (const id of ids) {
       if (id.startsWith('room:')) continue;
       const el = hotspotRefs.current.get(id)!, a = seen[id];
@@ -437,20 +444,20 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const own = alone(id), shows = own && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
       const r = el.dataset.on === 'true' ? LAMP_CLEAR : OFF_CLEAR;
       if (shows) lamps.push({ x: at.x, y: at.y, r }, { x: a.x, y: a.y, r });
-      // No button, but its light is there to see: a name keeps off it where it can.
-      else if (!own && a.visible && el.dataset.on === 'true') lamps.push({ x: a.x, y: a.y, r: 13, soft: true });
+      // No button, only a small mark that says it is a lamp: a name keeps off it where it can.
+      else if (marks.has(id)) lamps.push({ x: a.x, y: a.y, r: el.dataset.on === 'true' ? 11 : 6, soft: true });
       // On quarters of a pixel, which the browser keeps exactly.
       el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
       // Beside its lamp, it says which one it is.
       const dx = a.x - at.x, dy = a.y - at.y;
-      const far = Math.hypot(dx, dy) > STEM_FROM;
-      setLead(el, !arranging && far && id !== picked?.id ? { x: dx, y: dy } : null);
+      const away = Math.hypot(dx, dy) > STEM_FROM;
+      setLead(el, !arranging && away && id !== picked?.id ? { x: dx, y: dy } : null);
       // Nudged only a little: the ring stays round the lamp itself, inside its 48 px.
-      el.style.setProperty('--ox', !arranging && !far && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
-      el.style.setProperty('--oy', !arranging && !far && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
-      el.toggleAttribute('data-lifted', far || lifted.has(id));
+      el.style.setProperty('--ox', !arranging && !away && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
+      el.style.setProperty('--oy', !arranging && !away && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
+      el.toggleAttribute('data-lifted', away || lifted.has(id));
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
@@ -483,6 +490,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // A name with no free place steps out rather than cover a lamp.
       el.style.visibility = p ? '' : 'hidden';
       setLead(el, p?.tip ? { x: p.tip.x - at.x, y: p.tip.y - at.y } : null);
+    }
+    // A mark under a name is not drawn over its letters.
+    for (const id of ids) if (!id.startsWith('room:')) {
+      const a = seen[id];
+      hotspotRefs.current.get(id)!.toggleAttribute('data-mark', !!a && marks.has(id) && !shown.some((n) => { const p = placed.get(n.id); return !!p && Math.abs(p.x - a.x) < n.w / 2 + 3 && Math.abs(p.y - a.y) < n.h / 2 + 3; }));
     }
     clearTimeout(stillTimer.current);
     if (!settled) stillTimer.current = setTimeout(() => placeHotspots(true), STILL_MS);
@@ -562,6 +574,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     ro.observe(row);
     return () => ro.disconnect();
   }, [barShown, active, visible, isWalking, scenes, shelf]);
+  // The first time on Home: what to tap (docs/LOOK.md "Lamps"). Gone for good once a lamp was opened, or put away.
+  const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
+  const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
+  useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
+  const hinting = hint && !!home && view === 'home' && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
@@ -783,6 +800,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </p>
           ) : focusName ? (
             <p className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
+          ) : hinting ? (
+            <p className="scope-note glass tap-hint" role="status">
+              <span className="tap-hint-near">{coarse ? 'Tap' : 'Click'} a lamp to change its light</span><span className="tap-hint-far">Tap a room, then tap a lamp</span>
+              <button onClick={endHint} aria-label="Close this tip" className="btn icon ghost"><X size={18} aria-hidden="true" /></button>
+            </p>
           ) : null}
           {!editMode && notLinked && (
             <div className="empty-note glass" role="status">

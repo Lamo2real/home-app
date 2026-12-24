@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { exposure, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { dimness, exposure, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { smallScreen } from '../light/pace';
@@ -350,11 +350,12 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             put('amb', S.amb, 1); put('skyZ', S.zenith); put('skyH', S.horizon); put('skyG', S.ground);
             if (S.sun) put('sun', S.sun);
             for (const [id, l] of lamps) {
-              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 6 + 40 * i, c = seenLamp(l.rgb, S.day);
+              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 2 + 47 * i, c = seenLamp(l.rgb, S.day);
               put(`lamp:${id}`, [c[0] * a, c[1] * a, c[2] * a]); put(`glow:${id}`, [c[0] * g, c[1] * g, c[2] * g]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
+          const dim = lit === 1 ? dimness(Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level))) : 0;
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },

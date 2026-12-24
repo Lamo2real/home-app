@@ -54,6 +54,8 @@ export function uiHooks(e: {
   redraw: () => void;
   bar?: (px: number) => void;
   lamp?: (id: string | null) => void;
+  /** The walls lowered to show that lamp. */
+  low?: () => ReadonlySet<number>;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
   steady?: (c: THREE.PerspectiveCamera) => void;
   /** Ends a still view that is half made: it would put the camera's old frame back over the new one. */
@@ -88,7 +90,8 @@ export function uiHooks(e: {
       if (e.taken() || !w || !h) return null;
       const c = e.camera.clone();
       e.steady?.(c);
-      return sightOf(c, w, h);
+      const low = e.low?.();
+      return low?.size ? { ...sightOf(c, w, h), low } : sightOf(c, w, h);
     },
     homeBox() {
       const { w, h } = e.size(), b = e.bounds();
