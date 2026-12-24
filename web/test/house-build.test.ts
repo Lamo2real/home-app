@@ -1,7 +1,7 @@
 /** The house's triangles, made from its HouseSpec (docs/BUILDING.md "How it is built"). Numbers only, no WebGL. */
 import { describe, expect, it } from 'vitest';
 import { autoHouse } from '../src/engine/house/auto';
-import { buildHouse, insetRing, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
+import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import type { Panes, Solid } from '../src/engine/house/mesh';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
@@ -331,5 +331,16 @@ describe('the builder\'s tools', () => {
     const count = DEMO_HOUSE.bodies.map((b) => { const n = b.fronts.reduce((k, f) => k + f.edges.length * houseHoles(f, DEMO_HOUSE.windows).length + (f.bays ?? []).reduce((j, y) => j + Array.from({ length: 3 }, (_, i) => houseHoles(y.faces[Math.min(i, y.faces.length - 1)]!, DEMO_HOUSE.windows).length).reduce((a, c) => a + c, 0), 0), 0); return n + (b.roof.dormers ?? []).reduce((k, d) => k + d.x.length, 0); });
     expect(count.every((n) => n > 0)).toBe(true);
     expect(build(DEMO_HOUSE).windows).toBe(count.reduce((a, n) => a + n, 0));
+  });
+});
+
+describe('what only stands on a roof (the moon reaches it at night, docs/LIVE-SUN.md)', () => {
+  it('is a dormer\'s sides and the chimneys, and nothing a wall is made of', () => {
+    const names = Object.keys(DEMO_HOUSE.materials), up = names.filter((_, i) => onRoofs(DEMO_HOUSE)[i]);
+    expect(up).toEqual(expect.arrayContaining(['dormer', 'sheetside', 'brick', 'cap']));
+    for (const n of ['pipe', 'cream', 'roof', 'copper']) expect(up).not.toContain(n);
+    // The same stone in a wall as well: that wall would shine at night, so it does not count.
+    const wall = { ...DEMO_HOUSE, bodies: DEMO_HOUSE.bodies.map((b, i) => (i ? b : { ...b, pipes: [...(b.pipes ?? []), { edge: 0, x: 1, z: [0, 3] as [number, number], material: 'brick' }] })) };
+    expect(onRoofs(wall)[names.indexOf('brick')]).toBe(false);
   });
 });
