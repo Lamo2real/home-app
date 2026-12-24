@@ -123,8 +123,10 @@ is the nearer one's.
 
 Afternoon's sun stands to one side of the building's front, so one street front is in the sun and the next in shade, and
 the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side;
-a room to the yard has none. On a sunny day the shade outside gets a little light on top of the sky's own (`ltFill`), so sun
-and shade stay clearly apart; under a grey sky it gets none extra. Outside, the still view also smooths small grain between
+a room to the yard has none. The sun gives flat ground about four times the sky's light, as on a real clear day: sunlit
+plaster is nearly white and the shade keeps its colour. In the shade the pavement throws a little warm light up the foot of
+a wall (`ltFill`); under a grey sky there is none of that. By day paint, brick and leaves outside get a little of the colour
+back that the tone curve takes (the end of `AIR` in `shaders.ts`). Outside, the still view also smooths small grain between
 points that look alike (`soft` in `still.ts`); inside it does not.
 
 ## The rooms
