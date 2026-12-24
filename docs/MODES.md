@@ -13,12 +13,12 @@ the Scenes page in `web/src/ui/Pages.tsx`, validation in `api/src/home_api/model
 
 The **Scenes** tab:
 
-- **New scene** opens the editor. **Save how the lights are now** still names the lights as they are in one step.
+- **New scene** opens the editor. **Save how the lights are now** (on a phone **Save lights as they are**) still names the lights as they are in one step.
 - **Showing now: Cinema** under the title, and the mode's card lit up, when the lamps show a mode.
 - **Your scenes** (only once there is one): one card per scene. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
-- **Ideas**: Cinema, Reading, Deep work, Evening work, Late night work, Friends over, Night, Daylight. One tap
-  adds it as a mode (with the success sound); it then leaves Ideas and can be changed like any other.
-- **Ready-made**: Lumen's built-in scenes, as before.
+- **Ready-made**: Lumen's built-in scenes: one tap and they are on. They stand before the ideas.
+- **Ideas**: Cinema, Reading, Deep work, Evening work, Late night work, Friends over, Night, Daylight. One tap on its raised
+  **Add** key adds it as a mode (with the success sound); it then leaves Ideas and can be changed like any other.
 - The room chips at the top still decide where a tap applies: the whole home, or one room's part of the mode.
 
 ## The editor
