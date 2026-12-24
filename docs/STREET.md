@@ -128,7 +128,9 @@ else comes from flat maps seen from above, worked out in the browser:
   light ends in a soft edge about the first floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
 - **Lit windows** glow from dusk on, about a quarter of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
-  none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
+  none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
+  Only seen from outside, and only from about 150 m on, the street lays some air of its own between the houses: paler and cooler with every block, never over the home or the street beside it.
+- **Night's blue** is taken out of the neighbours' plaster and stone, and half of it out of their roofs (`stTown`), as the home's own house has it (`hsTown`): pale and pink walls beside it looked lilac.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
@@ -141,7 +143,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. It has the grain of its stone chips, wheels wear it pale in long streaks along the way (`WORN`; the map of distances to the kerb says which way that is), squares of newer asphalt and old trenches lie in it, dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar, squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -218,8 +220,8 @@ iron posts with a bell-shaped head, or are low ones for a park. One stands on th
 ## Far away
 
 `far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
-first when there is not room for all. The nearer
-blocks have slanted roofs with three chimneys each, on a phone too.
+first when there is not room for all. The nearer long blocks are rows of houses (`buildRow`): every 15.5 m another one, with a height, a colour,
+a roof (ridge, mansard or flat), a chimney and windows of its own size and spacing. Other near blocks have slanted roofs with three chimneys each, on a phone too.
 
 ## Weather and seasons
 
