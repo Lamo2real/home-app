@@ -63,10 +63,10 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 
 ## In 3D
 
-- Round each window with photos stands a curved wall of them, **20 m** out from the window, from 95° to the left to
+- Round each window with photos stands a curved wall of them, **22 m** out from the window, from 95° to the left to
   95° to the right, at eye height (1.6 m). Straight out shows the front photo over 35° either side; past that the
   left and right photos, blended over 10° where they meet. Each photo keeps its own shape (it is not stretched).
-- 20 m is about the other side of a street, so the view moves past the window as the real one does. It was 6 m: then
+- 22 m is about the other side of a street, so the view moves past the window as the real one does. It was 6 m: then
   two windows side by side showed the same strip of the view twice, the more so from behind you, where the camera is
   further back (docs/WALK.md "Seen from behind"). In the demo home that never happens now, wherever you stand, also in a
   doorway with the camera in the next room.
