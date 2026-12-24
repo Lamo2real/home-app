@@ -73,7 +73,7 @@ is flat.
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
 | `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
-| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard) |
+| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard), cafe (a table under a parasol), walker, person, caller (still people: walking, standing, on the phone) |
 | `photos` | Photos of the ground from straight above, with where their edges lie |
 | `credits`, `latitude` | Whom to thank; for the seasons |
 
@@ -98,6 +98,7 @@ is flat.
   filled up to every limit, with every model loaded.
 - **When there is too much**, houses lose balconies, sills and roof windows first, then become plain blocks; trees,
   cars and small things get plainer far away first (`levels.ts`), and are left out before the limit is ever crossed.
+  Only what the camera sees counts.
 - **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs.
 - The street has no real lamps and no shadow pass of its own, and the home's lamps are left out of its materials.
 
@@ -131,7 +132,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, no stains, fine nets of hair cracks show from close by, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, no stains, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -186,11 +187,12 @@ tuft of leafy twigs at the end of each branch, with gaps between them where bran
 far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves.
 A leaf takes the light the way its tuft and its crown face, the sun gets dimmer on its way through the crown, some of it
 comes through the leaves, and a house's shadow creeps over a crown softly. A crown keeps one dull green: the blue of the
-sky is taken off it. At night a street lamp lights the leaves round it. The pictures of the twigs are drawn by code too,
+sky is taken off it. At night a street lamp lights the leaves round it, and the town's sky and windows light every crown a little, so none is a black hole. The pictures of the twigs are drawn by code too,
 and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
-lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
+lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one.
+**People** stand still: walking, standing or on the phone, in many colours of clothes (a street whose data has none gets a few on its pavements, `passersBy`), about 750 triangles each across the street, and a few simple shapes far away. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
 iron posts with a bell-shaped head, or are low ones for a park. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away

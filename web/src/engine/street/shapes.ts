@@ -43,13 +43,72 @@ export class Shape {
 const DARK = linear('#2a2d30'), GREEN = linear('#2f4a3a'), STEEL = linear('#8e9396'), GREY = linear('#9a9c98');
 const WHITE: Tone = [1, 1, 1];
 
-/** A parked car from far away: body, glass, wheels. About sixty triangles. */
-export function farCar(): THREE.BufferGeometry {
-  const s = new Shape();
-  s.side([[-2.12, 0.32], [2.1, 0.3], [2.14, 0.72], [1.05, 0.95], [-2.05, 1.0]], 1.8, 0.04, WHITE, 0.45, LOOK.paint);
-  s.side([[-1.95, 0.98], [0.98, 0.95], [0.25, 1.4], [-1.45, 1.44]], 1.66, 0.12, linear('#14181c'), 0.25, LOOK.glass);
-  s.box(0, 1.43, -0.6, 1.24, 0.05, 1.7, WHITE, 0.45, LOOK.paint);
-  for (const z of [-1.33, 1.33]) s.box(0, 0.3, z, 1.76, 0.6, 0.6, linear('#101112'), 0.9);
+/**
+ * A parked car across a crossing or from the air: a rounded body with a bonnet, a cabin of glass between painted
+ * pillars, a curved roof, wheels in dark arches, lights. As big as the car in the file, for a fifth of its corners.
+ * `plain`: for the far end of the street, where a car is a few points wide.
+ */
+export function farCar(plain = false): THREE.BufferGeometry {
+  const s = new Solid({ tone: 4, look: 4 }), look = (c: Tone, rough: number, kind: number) => [[...c, 1], [rough * 255, 0, kind, 0]];
+  const paint = look(WHITE, 0.4, LOOK.paint), glass = look(linear('#14181c'), 0.2, LOOK.glass), tyre = look(linear('#0f1011'), 0.95, LOOK.wheel), rim = look(linear('#8b9094'), 0.45, LOOK.wheel), under = look(linear('#0c0d0e'), 0.95, LOOK.plain);
+  type P = readonly [number, number, number];
+  const V = (p: P) => new THREE.Vector3(...p);
+  /** A flat piece, turned so that it looks away from the middle of the car. */
+  const flat = (q: readonly P[], m: number[][], from: P = [0, 0.7, 0]) => { const n = V(q[1]!).sub(V(q[0]!)).cross(V(q[2]!).sub(V(q[0]!))); s.face(n.dot(V(q[0]!).sub(V(from))) < 0 ? [...q].reverse() : q, ...m); };
+  /** Rings from the back to the front, each from the car's left to its right: one smooth skin. */
+  const skin = (rings: P[][], m: number[][]) => {
+    const at = (i: number, k: number) => V(rings[Math.min(rings.length - 1, Math.max(0, i))]![Math.min(rings[0]!.length - 1, Math.max(0, k))]!);
+    const v = rings.map((r, i) => r.map((p, k) => { const n = at(i + 1, k).sub(at(i - 1, k)).cross(at(i, k + 1).sub(at(i, k - 1))).normalize(); return s.corner(p[0], p[1], p[2], n.x, n.y, n.z, ...m); }));
+    for (let i = 0; i + 1 < v.length; i++) for (let k = 0; k + 1 < v[0]!.length; k++) { const [a, b, c, d] = [v[i]![k]!, v[i]![k + 1]!, v[i + 1]![k + 1]!, v[i + 1]![k]!]; s.tri(a, d, c); s.tri(a, c, b); }
+  };
+  // Where along the car (z), half its width there, how high its deck lies there.
+  const body: P[] = plain ? [[-2.12, 0.78, 0.86], [-1.7, 0.9, 0.95], [1.1, 0.9, 0.93], [2.14, 0.72, 0.66]] : [[-2.13, 0.72, 0.8], [-2.0, 0.85, 0.92], [-1.3, 0.905, 0.965], [0.2, 0.905, 0.945], [1.15, 0.89, 0.92], [1.8, 0.85, 0.8], [2.05, 0.77, 0.7], [2.16, 0.6, 0.6]];
+  const ring = ([z, w, top]: P): P[] => { const half: [number, number][] = plain ? [[w * 0.96, 0.22], [w, top - 0.12], [w * 0.84, top]] : [[w * 0.95, 0.2], [w, 0.5], [w * 0.985, top - 0.09], [w * 0.87, top]]; return [...half.map(([x, y]): P => [-x, y, z]), [0, top + 0.03, z], ...half.reverse().map(([x, y]): P => [x, y, z])]; };
+  skin(body.map(ring), paint);
+  for (const z of [0, body.length - 1]) flat(ring(body[z]!), paint);
+  // The cabin: glass on four sides, set a little into the painted pillars that carry the roof.
+  const low = 0.95, high = 1.38, back = -1.93, front = 1.12, b2 = -1.5, f2 = 0.28, wl = 0.8, wh = 0.62;
+  for (const x of [-1, 1]) {
+    flat([[x * wl, low, back + 0.12], [x * wl, low, front - 0.2], [x * wh, high, f2 - 0.06], [x * wh, high, b2 + 0.08]], glass);
+    if (plain) continue;
+    const pillar = (a: number, b: number, c: number, d: number) => flat([[x * (wl + 0.012), low, a], [x * (wl + 0.012), low, b], [x * (wh + 0.012), high, d], [x * (wh + 0.012), high, c]], paint);
+    pillar(front - 0.24, front - 0.06, f2 - 0.08, f2 + 0.02); pillar(-0.42, -0.32, -0.42, -0.33); pillar(back + 0.02, back + 0.36, b2 - 0.02, b2 + 0.16);
+    flat([[x * 0.93, 0.93, 0.72], [x * 1.05, 0.95, 0.7], [x * 1.05, 1.06, 0.7], [x * 0.93, 1.06, 0.72]], paint, [0, 1, 3]);
+    flat([[x * 0.93, 1.06, 0.72], [x * 1.05, 1.06, 0.7], [x * 1.04, 1.03, 0.86], [x * 0.93, 1.03, 0.86]], paint);
+  }
+  flat([[-wl, low - 0.02, front], [wl, low - 0.02, front], [wh, high + 0.015, f2], [-wh, high + 0.015, f2]], glass);
+  flat([[-wl, low - 0.02, back], [wl, low - 0.02, back], [wh, high + 0.015, b2], [-wh, high + 0.015, b2]], glass);
+  const roof = (z: number, y: number, w: number): P[] => (plain ? [[-w, y - 0.05, z], [0, y, z], [w, y - 0.05, z]] : [[-w, y - 0.075, z], [-w * 0.84, y - 0.02, z], [0, y, z], [w * 0.84, y - 0.02, z], [w, y - 0.075, z]]);
+  skin(plain ? [roof(b2 - 0.08, 1.44, wh), roof(f2 + 0.03, 1.44, wh)] : [roof(b2 - 0.1, 1.435, wh), roof(-1, 1.475, wh + 0.015), roof(-0.3, 1.48, wh + 0.015), roof(f2 + 0.04, 1.435, wh)], paint);
+  // Wheels: a dark arch, the tyre that reaches the ground, a bright rim.
+  const round = (x: number, z: number, r: number, m: number[][], n: number, y = 0.32) => flat(Array.from({ length: n }, (_, i): P => { const w = (i / n) * Math.PI * 2 + 0.2; return [x, y + Math.sin(w) * r, z + Math.cos(w) * r]; }), m);
+  for (const x of [-1, 1]) for (const z of [-1.33, 1.33]) { round(x * 0.914, z, 0.36, tyre, plain ? 6 : 10, 0.36); if (!plain) round(x * 0.922, z, 0.215, rim, 8); }
+  flat([[-0.8, 0.2, -2.05], [0.8, 0.2, -2.05], [0.8, 0.2, 2.02], [-0.8, 0.2, 2.02]], under);
+  if (!plain) for (const x of [-1, 1]) {
+    flat([[x * 0.5, 0.66, 2.155], [x * 0.74, 0.7, 2.07], [x * 0.75, 0.6, 2.09], [x * 0.55, 0.56, 2.17]], look(linear('#d5dade'), 0.3, LOOK.head));
+    flat([[x * 0.46, 0.8, -2.145], [x * 0.725, 0.8, -2.14], [x * 0.73, 0.64, -2.14], [x * 0.5, 0.66, -2.145]], look(linear('#7d1512'), 0.35, LOOK.tail));
+  }
+  return s.geometry();
+}
+/** Somebody a street away: legs, a coat, arms, a head. The person in the file takes over nearer by. */
+export function farPerson(walking: boolean): THREE.BufferGeometry {
+  const s = new Shape(), step = walking ? 0.17 : 0.02, W: Tone = [1, 1, 1];
+  for (const k of [1, -1]) {
+    s.box(k * 0.09, 0.23, k * step * 1.25, 0.12, 0.46, 0.14, W, 0.9, LOOK.trousers).box(k * 0.09, 0.64, k * step * 0.5, 0.15, 0.42, 0.17, W, 0.9, LOOK.trousers).box(k * 0.09, 0.035, k * step * 1.25 + 0.05, 0.1, 0.07, 0.26, linear('#3a332e'), 0.9);
+    s.box(k * 0.235, 1.12, -k * step * 0.6, 0.09, 0.56, 0.11, W, 0.9, LOOK.cloth);
+  }
+  return s.pole(0, 0.8, 1.2, 0, 0.165, 0.2, W, 8, 0.9, LOOK.cloth, 0, false).pole(0, 1.2, 1.45, 0, 0.2, 0.08, W, 8, 0.9, LOOK.cloth).pole(0, 1.44, 1.62, 0.01, 0.075, 0.09, linear('#cd9e84'), 7, 0.8, LOOK.plain, 0, false).pole(0, 1.6, 1.73, -0.01, 0.1, 0.055, W, 7, 0.9, LOOK.hair).done();
+}
+/** A round table with three chairs under a parasol, as cafés put out in summer. The cloth has the colour of its own. */
+export function cafe(): THREE.BufferGeometry {
+  const s = new Shape(), wood = linear('#9a7450'), iron = linear('#2c2f31'), W: Tone = [1, 1, 1];
+  s.pole(0, 0, 0.06, 0, 0.27, 0.25, linear('#7d7a74'), 10).pole(0, 0.06, 2.62, 0, 0.024, 0.02, linear('#c9c4b8'), 6).pole(0, 0.71, 0.74, 0, 0.36, 0.36, wood, 14);
+  s.pole(0, 2.02, 2.2, 0, 1.33, 1.3, W, 8, 0.95, LOOK.cloth, 0, false).pole(0, 2.2, 2.6, 0, 1.3, 0.12, W, 8, 0.95, LOOK.cloth).pole(0, 2.6, 2.68, 0, 0.13, 0.03, W, 8, 0.95, LOOK.cloth);
+  for (const w of [0.4, 2.5, 4.6]) {
+    const x = Math.cos(w) * 0.74, z = Math.sin(w) * 0.74, bx = Math.cos(w) * 0.94, bz = Math.sin(w) * 0.94, along = Math.abs(Math.cos(w)) > 0.7;
+    s.box(x, 0.45, z, 0.4, 0.035, 0.4, wood, 0.8).box(bx, 0.72, bz, along ? 0.035 : 0.4, 0.26, along ? 0.4 : 0.035, wood, 0.8);
+    for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) s.box(x + a, 0.22, z + b, 0.028, 0.44, 0.028, iron, 0.6);
+  }
   return s.done();
 }
 export function bin(): THREE.BufferGeometry { return new Shape().pole(0, 0.12, 0.92, 0, 0.2, 0.24, GREEN, 12).pole(0, 0.92, 0.97, 0, 0.26, 0.26, DARK, 12).pole(0, 0, 0.12, 0, 0.12, 0.12, DARK, 8).done(); }

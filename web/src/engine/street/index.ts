@@ -70,7 +70,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     yield;
     const limit = STREET_LIMIT[quality], clearing = new Clearing(spec, (i) => bases[i]!), houses = buildHouses(spec, light, quality, limit * HOUSE_SHARE - ground.triangles, clearing);
     yield;
-    const fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
+    const fixed = ground.triangles + houses.triangles + dome.geometry.index!.count / 3, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
     // The crowd is asked before every picture where the camera is: so are the houses in its way.
     const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();

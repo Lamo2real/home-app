@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
 import { demoStreet } from '../src/engine/street/demo';
+import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
-import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
+import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
 import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
@@ -160,7 +161,7 @@ describe('light without shadow passes', () => {
 
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
-    for (const name of ['car-1', 'things-1']) {
+    for (const name of ['car-1', 'things-1', 'people-1']) {
       const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
       expect(all.size, name).toBeGreaterThan(0);
       for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }
@@ -250,6 +251,33 @@ describe('the sample street’s lamps', () => {
   });
 });
 
+describe('the sample street’s life', () => {
+  const s = demoStreet(), people = s.things.filter((t) => t.kind === 'walker' || t.kind === 'person' || t.kind === 'caller');
+  it('fits the format, with people and cafés on the pavements', () => {
+    expect(readStreet(s).lost).toBe(0); expect(people.length).toBeGreaterThan(40); expect(s.things.filter((t) => t.kind === 'cafe').length).toBeGreaterThan(10);
+  });
+  it('nobody stands in a car or in a lamp post, and tables keep off the road', () => {
+    const reach = (p: P2, a: P2, b: P2) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l)); return Math.hypot(a[0] + k * (b[0] - a[0]) - p[0], a[1] + k * (b[1] - a[1]) - p[1]); };
+    const near = (p: P2, all: readonly { at: P2 }[]) => all.reduce((m, o) => Math.min(m, Math.hypot(o.at[0] - p[0], o.at[1] - p[1])), Infinity);
+    expect(Math.min(...people.map((p) => near(p.at, s.cars)))).toBeGreaterThan(1.5);
+    const tables = s.things.filter((t) => t.kind === 'cafe');
+    expect(Math.min(...tables.flatMap((t) => s.streets.flatMap((w) => w.line.slice(1).map((b, i) => reach(t.at, w.line[i]!, b) - w.width / 2))))).toBeGreaterThan(1);
+  });
+  it('puts a few people on the pavements of a street that has none, never in a house, on the road or in a car', () => {
+    const bare = readStreet({ v: 1, streets: [{ line: [[-80, -14], [80, -14]], width: 8, pavement: [3, 3], paving: 'asphalt' }], houses: [{ outline: [[20, -10], [40, -10], [40, 5], [20, 5]] }], cars: [{ at: [0, -17], angle: 90, kind: 'hatch', color: '#223344' }] }).spec, all = passersBy(bare);
+    expect(all.length).toBeGreaterThan(4); expect(passersBy(s)).toEqual([]);
+    for (const p of all) { expect(Math.abs(p.at[1] + 14)).toBeGreaterThan(4.5); expect(p.at[0] > 20 && p.at[0] < 40 && p.at[1] > -10).toBe(false); }
+  });
+  it('paints no line along or under a parked car: only the ends of its place, clear of its body', () => {
+    const street = createStreet({ spec: s, sky: SKY, quality: 'high' }), m = street.group.getObjectByName('street-marks') as THREE.Mesh, p = m.geometry.getAttribute('position'), kind = m.geometry.getAttribute('mark'), near = s.cars.filter((c) => Math.hypot(...c.at) < 90);
+    expect(near.length).toBeGreaterThan(20);
+    let closest = Infinity;
+    for (const c of near) { const w = (c.angle * Math.PI) / 180; for (let i = 0; i < p.count; i++) { if (kind.getZ(i) > 0.5) continue; const e = p.getX(i) - c.at[0], n = -p.getZ(i) - c.at[1], along = Math.abs(e * Math.sin(w) + n * Math.cos(w)), across = Math.abs(e * Math.cos(w) - n * Math.sin(w)); if (across < 1) closest = Math.min(closest, along); } }
+    expect(closest).toBeGreaterThan(2.15);
+    street.dispose();
+  });
+});
+
 describe('small things', () => {
   const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
   it('lets a row of hedges close up: every piece fills its 2.2 m, at each level, and is leafy up close', () => {
@@ -257,7 +285,7 @@ describe('small things', () => {
     expect([...(hedge(210).getAttribute('look').array as Float32Array)].filter((_, i) => i % 4 === 2).filter((k) => k === LOOK.leaf).length).toBe(210 * 4);
   });
   it('makes things as big as people know them, on the ground, facing outward', () => {
-    for (const [g, w, h, d] of [[table(), 1.8, 0.75, 1.5], [shelter(), 3, 2.6, 3], [dome(), 1.24, 0.62, 1.24]] as const) {
+    for (const [g, w, h, d] of [[table(), 1.8, 0.75, 1.5], [shelter(), 3, 2.6, 3], [dome(), 1.24, 0.62, 1.24], [cafe(), 2.66, 2.68, 2.66], [farPerson(false), 0.56, 1.73, 0.31], [farPerson(true), 0.56, 1.73, 0.7], [farCar(), 2.1, 1.48, 4.31], [farCar(true), 1.83, 1.44, 4.26]] as const) {
       const b = box(g), p = g.getAttribute('position'), nrm = g.getAttribute('normal'), i = g.index!;
       expect(b.max.x - b.min.x).toBeCloseTo(w, 0); expect(b.max.y).toBeGreaterThan(h - 0.15); expect(b.max.y).toBeLessThan(h + 0.15); expect(b.max.z - b.min.z).toBeCloseTo(d, 0); expect(b.min.y).toBeGreaterThanOrEqual(-1e-6);
       const v = (k: number) => new THREE.Vector3().fromBufferAttribute(p, i.getX(k)), n = new THREE.Vector3();

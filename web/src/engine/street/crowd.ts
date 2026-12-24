@@ -5,7 +5,7 @@
  * Nothing runs between frames.
  */
 import * as THREE from 'three';
-import { groundAt, ownHouses, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
+import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetSpec, type StreetThing, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { drawsPlain } from '../light/no-card';
@@ -13,7 +13,7 @@ import { registerMaterial } from '../light/materials';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { bin, bollard, bush, cabinet, dome, farCar, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
+import { bin, bollard, bush, cabinet, cafe, dome, farCar, farPerson, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
 import { Solid, chance } from './solid';
 import { CROWN, CUT, grownTree, spraySheet } from './trees';
 
@@ -26,10 +26,12 @@ const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
 /** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
 const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.16, 0.09], van: [1.04, 0.36, 0.06] };
 
+/** Sorts whose every piece brings a colour of its own. */
+const TINTED: ReadonlySet<string> = new Set(['car', 'bike', 'cafe', 'walk', 'idle', 'phone']);
 const FARTHER: Record<Quality, number> = { high: 1, low: 0.62 };
 const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true, looks: [
   { stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
-  { stand: treeStandIn, upTo: q === 'high' ? 95 : 34, most: q === 'high' ? 26 : 7 },
+  { stand: treeStandIn, upTo: q === 'high' ? 125 : 34, most: q === 'high' ? 34 : 7 },
   { stand: treeStandIn, upTo: 900 },
 ] });
 const sorts = (q: Quality): Sort[] => {
@@ -38,7 +40,7 @@ const sorts = (q: Quality): Sort[] => {
     tree('lime', q), tree('cherry', q),
     { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(18), upTo: 260 * f }] },
     { name: 'pine', looks: [{ stand: () => pine(12), upTo: 70 * f }, { stand: () => pine(6), upTo: 500 * f }] },
-    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: farCar, upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: farCar, upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: farCar, upTo: q === 'high' ? 110 : 60, most: q === 'high' ? 90 : 26 }, { stand: farCar, upTo: 480 * f }] },
+    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(drawsPlain()), upTo: 240, most: 260 }, { stand: () => farCar(true), upTo: 480 * f }] },
     { name: 'wire', looks: [{ file: 'things', mesh: 'lamp', stand: lampStandIn, upTo: 24 * f }, { file: 'things', mesh: 'lamp-far', stand: lampStandIn, upTo: 110 * f }, { stand: lampStandIn, upTo: 420 * f }] },
     { name: 'post', looks: [{ stand: () => post(1), upTo: 420 * f }] },
     { name: 'park', looks: [{ stand: () => parkLamp(3.6), upTo: 260 * f }] },
@@ -49,8 +51,12 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
     { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
+    { name: 'cafe', looks: [{ stand: cafe, upTo: 260 * f }] },
+    ...(['walk', 'stand', 'phone'] as const).map((p): Sort => ({ name: p === 'stand' ? 'idle' : p, looks: [...(q === 'high' ? [{ file: 'people', mesh: p, stand: () => farPerson(p === 'walk'), upTo: 42, most: 6 }] : []), { file: 'people', mesh: `${p}-far`, stand: () => farPerson(p === 'walk'), upTo: 120 * f, most: q === 'high' ? 24 : 6 }, { stand: () => farPerson(p === 'walk'), upTo: 260 * f }] })),
   ];
 };
+/** What comes in more than one colour: bicycles, parasols, the coats and jumpers people wear. */
+const CLOTHES = ['#2b3442', '#7c2f2a', '#c9b48f', '#3f5a4a', '#8a8f96', '#e2ddd2', '#1f2124', '#a9713a', '#54688a'], COLOURS: Partial<Record<ThingKind, readonly string[]>> = { bike: ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'], cafe: ['#e9e2d2', '#e9e2d2', '#8e2f2a', '#3c5b4b', '#d9b36a'], walker: CLOTHES, person: CLOTHES, caller: CLOTHES }, PEOPLE: ReadonlySet<ThingKind> = new Set(['walker', 'person', 'caller']);
 function none(): THREE.BufferGeometry { const g = new Solid({ tone: 4, look: 4 }).geometry(); g.setIndex([]); return g; }
 
 /**
@@ -109,8 +115,10 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     } else if (l.kind === 'park') add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height);
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
   });
-  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75] };
-  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75, 0, list[of(name)]!.looks.at(-1)!.upTo); });
+  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['walk', 0.42, 0.34], person: ['idle', 0.32, 0.36], caller: ['phone', 0.32, 0.36] };
+  // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
+  const life = (k: ThingKind) => k === 'cafe' || PEOPLE.has(k), all = drawsPlain() ? spec.things.filter((t) => !life(t.kind)) : [...spec.things, ...passersBy(spec)];
+  all.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], tall = PEOPLE.has(t.kind) ? 0.93 + 0.14 * chance(i, 6) : 1; add(name, e, y(e, n), n, turn, [tall, tall, tall], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff'); blob(e, n, l, w, turn, 0.75, 0, list[of(name)]!.looks.at(-1)!.upTo); });
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -129,6 +137,9 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else if (kind == 4.0) { stMirror = 0.9; }
     else if (kind == 5.0) { stGlow = vec3(1.0, 0.63, 0.32) * stNight * 3.4 * stGlowK; }
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
+    else if (kind == 9.0) { c *= vPaint; } // cloth
+    else if (kind == 10.0) { float w = fract(dot(vPaint, vec3(37.3, 71.9, 19.7))); c *= w < 0.4 ? vec3(0.022, 0.03, 0.055) : w < 0.7 ? vec3(0.02) : w < 0.88 ? vec3(0.2, 0.15, 0.095) : vec3(0.09, 0.1, 0.11); }
+    else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.45 ? vec3(0.02, 0.013, 0.009) : w < 0.75 ? vec3(0.09, 0.05, 0.025) : w < 0.9 ? vec3(0.36, 0.25, 0.12) : vec3(0.32, 0.31, 0.3); }
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
@@ -177,6 +188,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
     float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
     stLamps = stLamps * 0.55 + vec3(0.95, 0.9, 1.05) * stLamp * under * ((0.2 + 0.5 * max(0.0, 0.45 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
+    // At night the town's own light finds every crown: from the sky over the roofs on its top, from windows on its sides.
+    stLamps += stNight * stGlowK * (vec3(0.62, 0.66, 0.6) * (0.3 + 0.7 * max(0.0, vStN.y)) * (0.4 + 0.6 * vSelf) + vec3(0.8, 0.58, 0.3) * stSide * (0.3 + 0.7 * (1.0 - stS.r)) * (1.0 - 0.6 * smoothstep(6.0, 16.0, vStRise)));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
@@ -196,7 +209,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
 
   // ---------- one draw for every kind and level
   type Set1 = { mesh: THREE.InstancedMesh; look: Look; tris: number };
-  const kindOf = Uint8Array.from(items, (i) => i.sort), dist = new Float32Array(items.length), pick = new Uint8Array(items.length), sets: Set1[][] = [], byKind = list.map((_, k) => items.reduce((s, i) => s + (i.sort === k ? 1 : 0), 0));
+  const kindOf = Uint8Array.from(items, (i) => i.sort), dist = new Float32Array(items.length), inView = new Float32Array(items.length), pick = new Uint8Array(items.length), sets: Set1[][] = [], byKind = list.map((_, k) => items.reduce((s, i) => s + (i.sort === k ? 1 : 0), 0));
   const levels: { levels: { tris: number; upTo: number; most?: number }[] }[] = [];
   const dress = (g: THREE.BufferGeometry, n: number, isWood: boolean) => { g.setAttribute('body', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 4), 4)); if (isWood) { g.setAttribute('uv1x', g.getAttribute('uv') ?? new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2)); } return g; };
   list.forEach((s, k) => {
@@ -206,7 +219,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       const g = dress(look.stand(), n, !!s.wood), m = s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
       if (m !== things) drop.push(m);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; mesh.frustumCulled = false; mesh.name = `street-${s.name}-${j}`; mesh.visible = n > 0;
-      if (s.name === 'car' || s.name === 'bike') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+      if (TINTED.has(s.name)) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
       // Only a picture with several points a pixel can hold a soft edge; the still view smooths them its own way.
       if (s.wood) mesh.onBeforeRender = (r) => { const to = r.getRenderTarget(); soft.value = (to ? to.samples > 1 : r.getContext().getContextAttributes()?.antialias) ? 1 : 0; };
       const tris = (g.index?.count ?? 0) / 3;
@@ -271,17 +284,18 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     if (!stale && eye.distanceToSquared(last) < 0.16 && way.dot(lastWay) > 0.9994 && f === fov) return;
     const moved = stale || eye.distanceToSquared(last) >= 0.16;
     stale = false; fov = f; last.copy(eye); lastWay.copy(way);
-    if (moved) { for (let i = 0; i < items.length; i++) dist[i] = Math.max(0, items[i]!.at.distanceTo(eye) - items[i]!.r * 0.4); drawn = pickLevels(kindOf, dist, levels as Kind[], room - still, pick); }
+    if (moved) for (let i = 0; i < items.length; i++) dist[i] = Math.max(0, items[i]!.at.distanceTo(eye) - items[i]!.r * 0.4);
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(lod.matrixWorld);
     frustum.setFromProjectionMatrix(view);
+    // What the camera does not see takes no room from what it does.
+    for (let i = 0; i < items.length; i++) { const it = items[i]!; ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1; inView[i] = frustum.intersectsSphere(ball) ? dist[i]! : Infinity; }
+    drawn = pickLevels(kindOf, inView, levels as Kind[], room - still, pick);
     for (const row of sets) for (const s of row) s.mesh.count = 0;
     // Near to far, so that what is hidden is not worked out.
     const order = [...items.keys()].sort((a, b) => dist[a]! - dist[b]!);
     for (const i of order) {
       const it = items[i]!, l = pick[i]!;
       if (l === HIDDEN) continue;
-      ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1;
-      if (!frustum.intersectsSphere(ball)) continue;
       const s = sets[it.sort]![l]!, k = s.mesh.count++;
       s.mesh.setMatrixAt(k, it.m);
       const b = s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute;
@@ -316,12 +330,33 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   lod.load = async (an) => {
     anis = an;
     await Promise.allSettled([
-      byKind[of('car')] ? fetchMeshes('car', 'car-1') : null, spec.things.length || spec.lamps.length ? fetchMeshes('things', 'things-1') : null, grow(),
+      byKind[of('car')] ? fetchMeshes('car', 'car-1') : null, spec.things.length || spec.lamps.length ? fetchMeshes('things', 'things-1') : null, all.some((t) => PEOPLE.has(t.kind)) ? fetchMeshes('people', 'people-1') : null, grow(),
       byKind[0] || byKind[1] ? tile(`${STREET_FILES}bark-c.webp`, true, an).then((t) => wear(bark, t)) : null,
     ]);
   };
   lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, spray, sheet]) u.value.dispose(); };
   return lod;
+}
+
+/** A real street's data knows no people: a few walk on its pavements, clear of all that stands there. None where the data has its own. */
+export function passersBy(spec: StreetSpec): StreetThing[] {
+  if (spec.things.some((t) => PEOPLE.has(t.kind))) return [];
+  const out: StreetThing[] = [], taken: { at: P2; r: number }[] = [...spec.things.map((t) => ({ at: t.at, r: t.kind === 'hedge' || t.kind === 'table' || t.kind === 'shelter' ? 2 : 1 })), ...spec.lamps.map((l) => ({ at: l.at, r: 0.9 })), ...spec.trees.map((t) => ({ at: t.at, r: t.kind === 'bush' ? t.crown + 0.4 : 0.9 })), ...spec.cars.map((c) => ({ at: c.at, r: 2.4 }))];
+  spec.streets.filter(hasKerb).forEach((s, si) => s.line.slice(1).forEach((b, i) => {
+    const a = s.line[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, way = (Math.atan2(ux, uy) * 180) / Math.PI;
+    for (let t = 3, k = 0; t < l - 2 && out.length < 40; t += 9, k++) for (const e of [1, -1]) {
+      const r = (q: number) => chance(si, i, k, e + 2, q), walk = s.pavement[e > 0 ? 0 : 1], off = e * (s.width / 2 + 0.7 + r(1) * (walk - 1.4)), p: P2 = [a[0] + ux * t - uy * off, a[1] + uy * t + ux * off];
+      if (r(2) > 0.4 || walk < 1.6 || Math.hypot(p[0], p[1]) > 110 || taken.some((o) => Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < o.r)) continue;
+      if (spec.streets.some((o) => o !== s && toLine(o.line, p[0], p[1]).d < o.width / 2 + 0.5) || [...spec.houses.map((h) => h.outline), ...ownHouses(spec).map((o) => o.rings[0]!)].some((ring) => within(ring, p))) continue;
+      out.push({ at: p, kind: r(3) < 0.75 ? 'walker' : r(3) < 0.88 ? 'person' : 'caller', angle: way + (r(4) < 0.5 ? 0 : 180) + (r(5) - 0.5) * 16 }); taken.push({ at: p, r: 1 });
+    }
+  }));
+  return out;
+}
+function within(ring: readonly P2[], p: P2): boolean {
+  let odd = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b = ring[j]!; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; }
+  return odd;
 }
 
 /** Until the leaves' picture has come there are none, rather than green squares. */
