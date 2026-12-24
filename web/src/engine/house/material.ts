@@ -142,8 +142,8 @@ vec3 hsStreet(vec3 p, vec3 n) {
 }
 // What the moon and the sky over a town leave on a roof (n: its face, m: toward the moon): the slopes toward it paler than those away from it, so
 // a roof keeps its own colour, its seams and its shape in the dark. Well under any lit window.
-vec3 hsMoonlit(vec3 n, vec3 m) { return hsMoon * vec3(0.98, 1.0, 1.05) * (0.055 + 0.04 * max(n.y, 0.0) + 0.1 * max(dot(n, m), 0.0)); }
-vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.0, 1.0, 1.02), k); }
+vec3 hsMoonlit(vec3 n, vec3 m) { return hsMoon * mix(vec3(0.98, 1.0, 1.05), vec3(0.9, 1.0, 1.18), hsOut) * (0.055 + 0.04 * max(n.y, 0.0) + 0.1 * max(dot(n, m), 0.0)); }
+vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0, 1.0, 1.02), vec3(0.95, 1.0, 1.1), hsOut * hsLit), k); }
 // A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
 // The night's blue is taken out of it too, and old copper keeps little of its green.
 vec3 hsHeld(vec3 c) {
@@ -231,8 +231,8 @@ void hsSurface() {
   float runs = hsNoise(vec2(vHsUv.x * 3.1, vHsUv.y * 0.16)) * (1.0 - up);
   c *= 1.0 + D.y * (0.3 * (patches - 0.5) + 0.17 * (runs - 0.5));
   // Under a sill, a balcony or a moulding the rain leaves its runs; and here and there the plaster has been mended.
-  float wet = clamp((1.0 - vHsShade) * 3.0, 0.0, 1.0) * (1.0 - up), thin = hsNoise(vec2(vHsUv.x * 8.0, vHsUv.y * 0.4 + 2.0)) * 0.65 + hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.8)) * 0.35;
-  c *= mix(vec3(1.0), vec3(0.6, 0.585, 0.56), D.y * wet * smoothstep(0.36, 0.72, thin));
+  float wet = clamp((1.0 - vHsShade) * 2.0, 0.0, 1.0) * (1.0 - up), thin = hsNoise(vec2(vHsUv.x * 8.0, vHsUv.y * 0.4 + 2.0)) * 0.65 + hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.8)) * 0.35;
+  c *= mix(vec3(1.0), vec3(0.75, 0.735, 0.71), D.y * wet * smoothstep(0.36, 0.72, thin));
   float mend = smoothstep(0.71, 0.73, hsNoise(vHsUv * vec2(0.37, 0.52) + 31.0) + 0.05 * hsNoise(vHsUv * 5.0)) * step(0.9, D.y) * (1.0 - up);
   c *= mix(vec3(1.0), vec3(1.075, 1.07, 1.05), mend);
   // Seen out of a window from a few metres off a wall is never one flat colour: rain has run down it in broad veils, and the
@@ -241,7 +241,7 @@ void hsSurface() {
   if (nearby > 0.0) {
     float veil = hsNoise(vec2(vHsUv.x * 1.15 + 4.0, vHsUv.y * 0.11)) * 0.6 + hsNoise(vec2(vHsUv.x * 5.3, vHsUv.y * 0.23 + 8.0)) * 0.4;
     float hand = hsNoise(vHsUv * vec2(1.9, 2.3) + 15.0) * 0.5 + hsNoise(vHsUv * vec2(6.1, 7.3)) * 0.3 + hsNoise(vHsUv * 23.0) * 0.2;
-    c *= mix(vec3(1.0), vec3(0.74, 0.725, 0.71), nearby * smoothstep(0.42, 0.8, veil)) * (1.0 + nearby * 0.42 * (hand - 0.5));
+    c *= mix(vec3(1.0), vec3(0.84, 0.83, 0.815), nearby * smoothstep(0.42, 0.8, veil)) * (1.0 + nearby * 0.42 * (hand - 0.5));
   }
   // A roof: rain has washed it in long runs down the slope, and it has been mended, sheet by sheet.
   float roof = smoothstep(0.25, 0.5, up) * smoothstep(6.0, 8.0, high);
@@ -439,7 +439,7 @@ Hw hwLook() {
   #ifdef LT_LIT
   look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
-  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.3)) * step(0.02, hsLit);
+  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : mix(0.3, 0.42, hsOut))) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
   vec3 lamp = warm * on * hsGain * look_ * (0.28 + 0.8 * r.y * r.y + 0.25 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
@@ -646,10 +646,10 @@ reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.
 reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, (0.55 + 0.2 * smoothstep(0.15, 0.5, vHsN.y)) * hsLit) * hsHeld(material.diffuseColor); // the moon; and in the still view the sky, a piece at a time
 { // Looking out of the home there is no shadow drawn over there: what a ledge, a balcony or the depth of the yard keeps off is all in here.
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
-  hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.9 * day) * mix(1.0, mix(0.5, 1.08, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
+  hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.5 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.3, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.6 * over) / (1.0 + 6.5 * over); }
+{ float over = max(hsPale - 0.3, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(5.0, 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN)) * hsOpen;
 { vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
