@@ -17,7 +17,14 @@ test('the top bar buttons have words, and the home name opens the lights setting
   await expect(await viewKey(page, 'Show the whole building')).toContainText('Whole building');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  if (isPhone(info)) await page.keyboard.press('Escape'); // the list under More closes
+  if (isPhone(info)) {
+    // The list under More is wholly on the screen, each row a full target; Escape closes it.
+    const list = (await page.locator('.more-list').boundingBox())!, wide = page.viewportSize()!.width;
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(wide);
+    for (const row of await page.locator('.more-list button').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await page.keyboard.press('Escape');
+  }
   await expect(page.locator('.more-list')).toHaveCount(0);
   await page.locator('.topbar .chip.status').click();
   await expect(page).toHaveURL(/\/settings\/lights$/);
