@@ -30,7 +30,7 @@ import { setHomeHeading } from './look/light';
 import { LAMP_CLEAR, placeNames } from './look/places';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
-import { Photo, SceneMark } from './parts/Photo';
+import { DARK, Photo, SceneMark } from './parts/Photo';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
@@ -777,7 +777,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
               {scenes.map((s) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
-                  <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>
+                  <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>
                   <span className="scene-chip-name">{s.name}</span>
                 </button>
               ))}

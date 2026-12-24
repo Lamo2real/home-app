@@ -17,7 +17,7 @@ import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
 import { useWave } from './motion';
 import { useGlow } from './parts/lamp';
-import { Photo, SceneMark } from './parts/Photo';
+import { DARK, Photo, SceneMark } from './parts/Photo';
 import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 
@@ -167,7 +167,7 @@ export function ScenesPage() {
     return (
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={s.swatch}><SceneMark scene={s} dark={dark} /></Photo>
+        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={dark ? DARK : s.swatch}><SceneMark scene={s} dark={dark} /></Photo>
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>

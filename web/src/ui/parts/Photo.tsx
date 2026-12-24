@@ -26,6 +26,8 @@ export function Photo({ of, light, ask = true, className = '', children }: { of:
   );
 }
 
+/** The mount's light for a scene that leaves the room dark, until its picture is there. */
+export const DARK = '#2a2420';
 /** On a scene's picture with no light in it, why: All off has the power sign, a scene that leaves this room dark says so. */
 export function SceneMark({ scene, dark }: { scene: { id: string }; dark: boolean }) {
   if (scene.id === 'off') return <span className="photo-off" aria-hidden="true"><Power /></span>;
