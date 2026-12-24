@@ -156,7 +156,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
   you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
-- **A beam stays** where the wall between two rooms was: its uppermost 0.2 m, across the ceiling (`BEAM` in
+- **A beam stays** where the wall between two rooms was: its uppermost 0.12 m, across the ceiling (`BEAM` in
   `web/src/engine/walk-open.ts`). Each room has its own light; without the beam their two ceilings would meet in a bare line.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,

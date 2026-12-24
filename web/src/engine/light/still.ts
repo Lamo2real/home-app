@@ -467,7 +467,11 @@ export class StillView {
       if ((l as THREE.SpotLight).isSpotLight) {
         const sp = l as THREE.SpotLight;
         this.lamps.spot.push({ spot: true, pos, aim: sp.target.getWorldPosition(new THREE.Vector3()).sub(pos).normalize(), angle: Math.min(sp.angle, 1.35), penumbra: sp.penumbra, color: l.color.clone(), intensity: l.intensity, size: [0.03, 0.03, 0.03], distance: sp.distance });
-      } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
+      } else {
+        // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
+        const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : 0.09;
+        this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance });
+      }
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
     const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
