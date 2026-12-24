@@ -2,7 +2,7 @@
  * One lamp's panel (docs/LOOK.md "The lamp panel"): its glass in its own light, a switch, two dimmers and glass beads.
  * On a computer it stands at the right and the home makes room; on a phone it comes up from below.
  */
-import { AlertTriangle, ChevronDown, MapPin, Move, Sun, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, MapPin, Move, Sun, SunDim, X } from 'lucide-react';
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToXy } from '../lib/color';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
@@ -95,6 +95,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       {light.supports.dimming && (
         <div className="field">
           <div className="field-head"><span>Brightness</span><output className="value" data-off={off || undefined}>{Math.round(brightness)} %</output></div>
+          <div className="warm-row">
+          <SunDim className="dim-end" size={18} strokeWidth={2} aria-hidden="true" />
           <input
             className="slider" type="range" min={1} max={100} step={1} value={level}
             aria-label="Brightness" disabled={!light.reachable} data-off={off} data-waiting={waiting || undefined}
@@ -103,6 +105,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
             onPointerUp={() => setTimeout(() => setDrag((d) => ({ ...d, brightness: undefined })), 900)}
             onBlur={() => setDrag((d) => ({ ...d, brightness: undefined }))}
           />
+          <Sun className="dim-end" size={24} strokeWidth={2} aria-hidden="true" />
+          </div>
         </div>
       )}
 

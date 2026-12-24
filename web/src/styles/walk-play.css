@@ -28,7 +28,7 @@
 .walk-map-walls { fill: none; stroke: color-mix(in srgb, var(--text) 78%, transparent); stroke-linecap: round; }
 .walk-map-lamp { fill: transparent; stroke: color-mix(in srgb, var(--text) 45%, transparent); }
 .walk-map-lamp[data-on='true'] { fill: var(--lamp); stroke: color-mix(in srgb, #000 35%, var(--lamp)); }
-.walk-map-you path { fill: #fff; stroke: #10254f; stroke-linejoin: round; paint-order: stroke; }
+:is(.walk-map-you, .walk-mini-you) path { fill: #fff; stroke: #10254f; stroke-linejoin: round; paint-order: stroke; }
 
 /* Walking there are as few keys over the room as there can be: where you are, the time, Leave, and More at the end of the same row,
    with whose eyes, how to walk and the settings behind it. How the lamps are connected shows only when they are not. */
@@ -74,6 +74,8 @@
 .walk-room:has(> .walk-mini) { position: relative; }
 .walk-room:has(> .walk-mini) > .chip-text { flex: 0 0 auto; max-width: calc(100% - 40px); }
 .walk-room > .walk-mini { flex: 0 1000 auto; min-width: 0; height: 38px; max-width: 62px; margin-left: auto; color: inherit; }
+.walk-room > .walk-mini-sign { flex: none; margin-left: -4px; color: var(--ink-2); }
+@media (max-width: 379px) { .walk-room > .walk-mini-sign { display: none; } }
 .walk-mini-press { position: absolute; inset: 0; border-radius: inherit; }
 .walk-mini-press:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 

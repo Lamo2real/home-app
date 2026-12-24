@@ -1987,6 +1987,16 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
       style={lit ? { fill: r.shade.color } : undefined} data-lit={lit} data-style={r.shade.style} />
   );
+ /** The sign every lamp has on Home too: a small round key with a bulb on it, grey while off, full of light while on. */
+  const sign = (x = c[0], y = c[1]) => {
+    const r = Math.min(10, Math.max(6.5, 0.13 * s)), k = (r * 1.24) / 24;
+    return (
+      <g key="sign" className="pl-sign" data-lit={lit} data-linked={linked} data-warn={warn}>
+        <circle cx={x} cy={y} r={r} />
+        <path transform={`translate(${x - 12 * k} ${y - 12 * k}) scale(${k})`} d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4" />
+      </g>
+    );
+  };
   const glow = lit ? <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={Math.max(14, symbolRadius(f, s) + 6)} data-lit /> : null;
   /** A short tick the way a spot or the track's heads aim, longer the further from straight down. */
   const aim = (x: number, y: number, key: string) => {
@@ -2005,6 +2015,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
             <line className="pl-strip-glow" data-lit={lit} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
             <line {...core} className="pl-strip" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
             <circle className="pl-strip-start" data-lit={lit} cx={A[0]} cy={A[1]} r={3} />
+            {sign((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)}
           </g>
         );
       }
@@ -2018,6 +2029,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
           <line {...core} className="pl-track" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
           {heads.map((h, i) => aim(h[0], h[1], `a${i}`))}
           {heads.map((h, i) => <circle key={i} {...core} className="pl-lamp pl-head" cx={h[0]} cy={h[1]} r={3.5} />)}
+          {sign((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)}
         </g>
       );
     }
@@ -2034,7 +2046,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
           {glow}
           <path {...core} className="pl-lamp pl-wall-lamp" d={`M${A[0]} ${A[1]} A${rad} ${rad} 0 0 ${sweep} ${B[0]} ${B[1]} Z`}
             style={r.shade && lit ? { fill: r.shade.color } : undefined} data-shade={!!r.shade} />
-          <circle className="pl-lamp-dot" cx={c[0] + n[0] * rad * 0.45} cy={c[1] + n[1] * rad * 0.45} r={2.2} data-lit={lit} />
+          {sign(c[0] + n[0] * rad * 0.45, c[1] + n[1] * rad * 0.45)}
         </g>
       );
     }
@@ -2051,6 +2063,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
           {tips.map((q, i) => <line key={`l${i}`} className="pl-arm" x1={c[0]} y1={c[1]} x2={q[0]} y2={q[1]} />)}
           {tips.map((q, i) => (r.shade ? shadeCircle(q[0], q[1], `s${i}`) : <circle key={`s${i}`} className="pl-lamp-dot" cx={q[0]} cy={q[1]} r={2.5} data-lit={lit} />))}
           <circle {...core} cx={c[0]} cy={c[1]} r={5} />
+          {sign()}
         </g>
       );
     }
@@ -2060,7 +2073,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
         <g>
           {glow}
           <circle {...core} className="pl-lamp pl-recessed" cx={c[0]} cy={c[1]} r={rad} />
-          <circle className="pl-recessed-lens" cx={c[0]} cy={c[1]} r={rad * 0.55} />
+          {sign()}
         </g>
       );
     }
@@ -2070,7 +2083,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
           {glow}
           {aim(c[0], c[1], 'aim')}
           <circle {...core} cx={c[0]} cy={c[1]} r={Math.max(5, 0.04 * s)} />
-          <circle className="pl-spot-lens" cx={c[0]} cy={c[1]} r={Math.max(2, 0.02 * s)} />
+          {sign()}
         </g>
       );
     case 'ceiling':
@@ -2078,11 +2091,11 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
         <g>
           {glow}
           <circle {...core} className="pl-lamp pl-ceiling" cx={c[0]} cy={c[1]} r={Math.max(6, 0.15 * s)} />
-          <circle className="pl-lamp-dot" cx={c[0]} cy={c[1]} r={2.5} data-lit={lit} />
+          {sign()}
         </g>
       );
     case 'bulb':
-      return <g>{glow}<circle {...core} cx={c[0]} cy={c[1]} r={5} /></g>;
+      return <g>{glow}<circle {...core} cx={c[0]} cy={c[1]} r={5} />{sign()}</g>;
     default:
       // Pendant, floor lamp and table lamp: the shade's circle round the bulb (or just the bulb).
       return (
@@ -2090,7 +2103,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
           {glow}
           {shadeCircle(c[0], c[1])}
           <circle {...core} cx={c[0]} cy={c[1]} r={r.shade ? 4 : 6} />
-          {f.kind !== 'pendant' && <circle className="pl-base" cx={c[0]} cy={c[1]} r={r.shade ? 1.5 : 2} />}
+          {sign()}
         </g>
       );
   }

@@ -215,6 +215,8 @@ const HANG = 260;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
+/** In a small picture, where a name is as big as a bed: how much each of these counts, px. Furniture and windows most, the bare wall hardly, over the wall's top a little, out past the home more. */
+const SMALL = { cover: 1200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6 };
 /** What the other rooms are known by. */
 const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
@@ -244,6 +246,8 @@ export function standNames(
     return full;
   };
   const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall);
+  // A small picture: a name may stand over the top of its room's outer wall, before it lies on what the room is known by.
+  const tight = CELL < 8 && !!map.busy && !!map.wall, tops = tight ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = tight ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
@@ -275,7 +279,7 @@ export function standNames(
     const good = (x: number, y: number) => own(rect(x, y, n, CELL)) && clear(rect(x, y, n), hard);
     let best: { x: number; y: number } | null = null, far = Infinity;
     const kept = last?.get(n.id), on = (r: Box) => (hung ? over(r, hung) : 0) + (glazed ? over(r, glazed) : 0);
-    for (const w of strict ? [true, false] : [false]) {
+    for (const w of strict && !tight ? [true, false] : [false]) {
       whole = w; hard = false;
       if (best) break;
       if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
@@ -285,8 +289,10 @@ export function standNames(
         if (!best) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
           if (at[j * cols + i] !== id) continue;
           const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
-          if (d >= far || !good(x, y)) continue;
-          const r = rect(x, y, n), cost = d + COVER * (over(r) + (known ? over(r, known) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
+          if (d * (tight ? SMALL.far : 1) >= far || !good(x, y)) continue;
+          const r = rect(x, y, n), cost = tight
+            ? SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
+            : d + COVER * (over(r) + (known ? over(r, known) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
           if (cost < far) { far = cost; best = { x, y }; }
         }
       }

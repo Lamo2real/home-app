@@ -14,7 +14,7 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Where | What |
 |---|---|
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
-| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** (a phone: **Go inside**) in the top bar | The fly-in (below), ending in the 3D home |
+| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** in the top bar | The fly-in (below), ending in the 3D home |
 | **Outside** in the top bar, inside your home | The same flight backwards |
 | Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 

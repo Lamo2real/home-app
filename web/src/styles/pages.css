@@ -60,6 +60,16 @@
   .room-panel-body { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr); }
 }
 
+/* A short card's own scenes, in the height the card beside it needs for its lamps. */
+.room-scenes { display: none; }
+@media (min-width: 1180px) {
+  .room-scenes { display: flex; align-items: center; gap: 8px; min-height: 58px; padding-top: 1px; box-shadow: var(--sh-row); }
+  .room-scenes .chip { flex: 1 1 0; min-width: 0; justify-content: center; }
+  .room-panel-body:has(> .room-scenes) { grid-template-rows: auto auto auto minmax(0, 1fr); row-gap: 0; }
+  .room-panel-body:has(> .room-scenes) > .room-dim { margin: 10px 0; }
+}
+.room-scenes-word { flex: none; margin-right: 6px; font-weight: 580; }
+
 /* Lamps, one line each. */
 .light-rows { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1180px) {
@@ -75,6 +85,19 @@
 .light-row-meta { display: block; font-size: var(--fs-s); color: var(--ink-3); line-height: 1.35; }
 .light-row-meta[data-state='failed'] { color: var(--bad); }
 @media (hover: hover) { .light-row-btn:hover .light-row-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-3); } }
+
+/* A phone: the pictures come before the words about them. */
+.scenes-own { margin-top: 18px; }
+.scenes-own .scene-save { margin: 14px 0 0; }
+@media (max-width: 479px) {
+  .scenes-page .page-head { margin-bottom: 14px; }
+  .scenes-page .mode-now { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scenes-page .scope-picker { margin-bottom: 0; }
+  .scenes-page .section { margin-top: 18px; }
+  .scenes-page .section-head { margin-bottom: 10px; }
+  .scenes-page #ready-made + .section-sub { display: none; }
+  .scenes-own .page-head-actions { display: flex; gap: 10px; }
+}
 
 /* ---------- Scenes: photographs of your own home in each light ---------- */
 .scope-picker { position: relative; margin-bottom: 22px; padding: 4px; max-width: 100%; width: fit-content; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
