@@ -50,6 +50,12 @@ export type StillHost = {
 
 /** Evenly spread points in the unit square (the R2 sequence), and on a line. */
 const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
+/**
+ * How far aside picture `i` is taken, in parts of a point, -0.5 to 0.5 across and down. The sun has every fourth picture and each window or
+ * lamp one in so many: these steps go evenly over the point in any second to eighth picture too. (R2's do not: every fourth
+ * one stands in nearly the same place, and all that the sun lights had stair-stepped edges.)
+ */
+export const jitter = (i: number): [number, number] => [((0.5 + (i + 1) * 0.0438) % 1) - 0.5, ((0.5 + (i + 1) * 0.1061) % 1) - 0.5];
 const r1 = (i: number) => (0.5 + (i + 1) * 0.6180339887498949) % 1;
 
 type Lamp = {
@@ -518,7 +524,7 @@ export class StillView {
   /** One picture: the camera, the sun or one piece of the sky, one lamp of each kind; then into the sum. */
   private one(i: number) {
     const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
-    const [w, h] = this.each, ax = r2(i, 0) - 0.5, ay = r2(i, 1) - 0.5;
+    const [w, h] = this.each, [ax, ay] = jitter(i);
     camera.setViewOffset(...nudged(this.frame, w, h, ax, ay));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
     const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
