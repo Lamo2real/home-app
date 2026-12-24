@@ -212,7 +212,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds at the elbow, over the
-  cuff, under the arm and over the hem. His hair is short and dark: some 2,700 thin locks that each end in a point, lying the
+  cuff, under the arm and over the hem. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
   between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin: no hard lower edge.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.

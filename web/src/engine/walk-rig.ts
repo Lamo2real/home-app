@@ -46,7 +46,7 @@ const OWN_PITCH = -0.06;
  * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
  * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
  */
-const SHADE = { y: 0.018, wide: [0.8, 0.74, 0.4], shoe: { wide: 0.25, long: 0.5, dark: 0.82, off: 0.09 } } as const;
+const SHADE = { y: 0.018, wide: [0.8, 0.74, 0.5], shoe: { wide: 0.25, long: 0.5, dark: 0.95, off: 0.09 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
@@ -58,7 +58,7 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   const N = 32, data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const r2 = ((i + 0.5) / N - 0.5) ** 2 * 4 + ((j + 0.5) / N - 0.5) ** 2 * 4;
-    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 2);
+    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 1.5);
   }
   const map = new THREE.DataTexture(data, N, N);
   map.magFilter = map.minFilter = THREE.LinearFilter;
