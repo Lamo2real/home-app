@@ -236,9 +236,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
+  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), his chest is turned a little and his head more to the left, where the room is beside him (`EASE` in `engine/person.ts`), so you see his cheek. No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
-  right as the file comes in (`NECK` in `web/src/engine/person.ts`).
+  right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds that are each put where cloth is pulled: round the elbows, down from the
   armpits, over the hem, no two sides alike. The folds are not painted: one picture for the whole sweater (the file's
