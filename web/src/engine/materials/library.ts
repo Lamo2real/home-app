@@ -47,6 +47,8 @@ export type Picture = {
   state: 'blank' | 'coming' | 'here' | 'failed';
   /** Something drawn uses it. */
   wanted: boolean;
+  /** Only a frame nobody sees has used it so far (`rehearse`): its coming changes nothing on the screen. */
+  unseen: boolean;
   wait: Promise<boolean> | null;
 };
 
@@ -65,7 +67,8 @@ export async function ask(path: string): Promise<Response> {
 
 // ---------- the queue ----------
 
-type Job = () => Promise<boolean>;
+/** Answers whether furniture must be built again, or that nothing on the screen has changed. */
+type Job = () => Promise<boolean | 'unseen'>;
 const jobs: Job[] = [];
 /** Files on their way at once. */
 const LANES = 4;
@@ -87,8 +90,9 @@ function pump() {
   while (running < LANES && jobs.length) {
     const job = jobs.shift()!;
     running++;
-    job().catch(() => false).then((again) => {
-      running--; news = true; rebuild ||= again;
+    job().catch(() => false as const).then((again) => {
+      running--;
+      if (again !== 'unseen') { news = true; rebuild ||= again; }
       pump();
       show(!running && !jobs.length);
     });
@@ -185,7 +189,7 @@ export function picture(files: readonly [string, string], colour: boolean, stand
   tex.flipY = false;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  p = { tex, files, stand, state: 'blank', wanted: false, wait: null };
+  p = { tex, files, stand, state: 'blank', wanted: false, unseen: false, wait: null };
   pictures.set(files[0], p);
   blank(p);
   return p;
@@ -197,7 +201,7 @@ export function want(p: Picture): Promise<boolean> {
   p.wait ??= new Promise((done) => queue(async () => {
     try { await bring(p); } catch { p.state = 'failed'; }
     done(p.state === 'here');
-    return false;
+    return p.unseen ? 'unseen' : false;
   }));
   return p.wait;
 }
@@ -376,10 +380,21 @@ export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {
   return whole(m);
 }
 
+let rehearsing = false;
+/** Draws what nobody sees (a walk being made ready). What it is first to use is fetched, but the picture on the screen is not drawn again for it. */
+export function rehearse(draw: () => void) {
+  rehearsing = true;
+  try { draw(); } finally { rehearsing = false; }
+}
+
 /** Something made of this material is drawn: its pictures are wanted. */
 export function use(m: THREE.Material) {
   const pics = worn.get(m);
-  if (pics) for (const p of pics) if (!p.wait) void want(p);
+  if (pics) for (const p of pics) {
+    if (!rehearsing) p.unseen = false;
+    else if (!p.wanted) p.unseen = true;
+    if (!p.wait) void want(p);
+  }
 }
 
 /** A made tile pattern (light squares, thin darker joints) that stands in for a tile picture. */

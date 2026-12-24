@@ -161,7 +161,7 @@ describe('light without shadow passes', () => {
 
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
-    for (const name of ['car-1', 'things-1', 'people-1']) {
+    for (const name of ['car-1', 'things-1', 'people-2']) {
       const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
       expect(all.size, name).toBeGreaterThan(0);
       for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }

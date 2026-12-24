@@ -11,8 +11,8 @@ export type PackMesh = {
   look?: Uint8Array;
   uv?: Float32Array;
 };
-/** What a corner belongs to: plain, tinted paint, glass, tail light, head light, lamp that glows, bark, leaves, wheel, a person's clothes and hair. */
-export const LOOK = { plain: 0, paint: 1, glass: 2, tail: 3, head: 4, glow: 5, bark: 6, leaf: 7, wheel: 8, cloth: 9, trousers: 10, hair: 11 } as const;
+/** What a corner belongs to: plain, tinted paint, glass, tail light, head light, lamp that glows, bark, leaves, wheel, a person's clothes, hair, skin and bag. */
+export const LOOK = { plain: 0, paint: 1, glass: 2, tail: 3, head: 4, glow: 5, bark: 6, leaf: 7, wheel: 8, cloth: 9, trousers: 10, hair: 11, skin: 12, bag: 13 } as const;
 
 type Head = { v: number; meshes: { name: string; n: number; i: number; lo: number[]; hi: number[]; P: number; N: number; I: number; C?: number; L?: number; T?: number; uv?: [number, number] }[] };
 
