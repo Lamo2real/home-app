@@ -8,6 +8,7 @@ import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
+import { outlineSheet } from '../src/engine/street/crowd';
 import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
@@ -347,6 +348,24 @@ describe('making a street', () => {
     s.setQuality('low');
     expect(drawn(s, [0, 1.7, 0])).toBeLessThan(fine * 0.6);
     expect(s.group.children.length).toBeGreaterThan(3);
+    s.dispose();
+  });
+});
+
+describe('shadows of what stands on the ground', () => {
+  const named = (s: Street, n: string) => s.group.getObjectByName(n) as THREE.Mesh<THREE.InstancedBufferGeometry> | undefined;
+  it('keeps every person’s outline from eight ways round: feet at the bottom, wider from the side when walking', () => {
+    const t = outlineSheet([farPerson(true), farPerson(false)]), { data, width, height } = t.image as { data: Uint8Array; width: number; height: number }, W = width / 8, H = height / 2;
+    const span = (row: number, way: number) => { let lo = W, hi = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(row * H + y) * width + way * W + x]! > 100) { lo = Math.min(lo, x); hi = Math.max(hi, x); } return hi - lo; };
+    expect(span(0, 2)).toBeGreaterThan(span(1, 2)); // from the side: a step against feet together
+    expect(span(1, 0)).toBeGreaterThan(span(1, 2)); // shoulders are wider than a body is deep
+    for (let way = 0; way < 8; way++) { expect(data.subarray(way * W + 2 * width, way * W + 2 * width + W).some((v) => v > 0)).toBe(true); expect(data[(H - 1) * width + way * W + W / 2]).toBe(0); }
+  });
+  it('gives people, cars and lamps one draw each kind, and stands nobody right under the home', () => {
+    const spec = demoStreet(), s = createStreet({ spec, sky: SKY, quality: 'high' }), folk = spec.things.filter((t) => ['walker', 'person', 'caller'].includes(t.kind));
+    expect(named(s, 'street-people-shade')!.geometry.instanceCount).toBe(folk.length);
+    expect(named(s, 'street-cast')!.geometry.instanceCount).toBeGreaterThan(40);
+    expect(Math.min(...folk.map((t) => Math.hypot(...t.at)))).toBeGreaterThan(13);
     s.dispose();
   });
 });

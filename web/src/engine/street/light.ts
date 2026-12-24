@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
+import { drawsPlain } from '../light/no-card';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
 
 export type Quality = 'high' | 'low';
@@ -57,6 +58,7 @@ export class StreetLight {
   readonly sunArea: Area; readonly stillArea: Area;
   private readonly high: Float32Array; private readonly withCars: Float32Array;
   private readonly shade: Float32Array; private readonly rim: Float32Array; private readonly half: Uint16Array;
+  private carsInMap = false;
   private baked: { x: number; y: number; z: number } | null = null;
 
   constructor(readonly quality: Quality) {
@@ -81,7 +83,9 @@ export class StreetLight {
     const rim = new Float32Array(this.rim.length), high = heightMap(spec, S, ground, houseBase, rim), inTwo = (m: Float32Array) => drawnIn(drawnIn(m, S), S);
     this.high.set(inTwo(high)); this.rim.set(inTwo(rim));
     this.withCars.set(this.high);
-    for (const c of spec.cars) {
+    // With a graphics card cars throw a shadow of their own (crowd.ts); without one it is in the map.
+    this.carsInMap = drawsPlain() && spec.cars.length > 0;
+    if (this.carsInMap) for (const c of spec.cars) {
       const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), box = (l: number, k: number): [number, number] => [c.at[0] + fx * l + fy * k, c.at[1] + fy * l - fx * k];
       const tall = c.kind === 'van' ? 1.9 : c.kind === 'suv' ? 1.45 : 1.2;
       fillRing(S, [[box(2.1, 0.85), box(-2.1, 0.85), box(-2.1, -0.85), box(2.1, -0.85)]], (i) => { this.withCars[i] = Math.max(this.withCars[i]!, ground[i]! + tall); });
@@ -145,7 +149,7 @@ export class StreetLight {
     this.baked = { x: d.x, y: d.y, z: d.z };
     const flat = Math.hypot(d.x, d.z), rise = d.y / Math.max(flat, 1e-3), S = this.sunArea, to: [number, number] = [d.x, -d.z];
     if (d.y <= 0.005) this.half.fill(0x7bff); // the sun is down: everything is in the shade
-    else { toHalf(shadeMap(this.high, S, to, rise, this.shade, this.rim), this.half, 2, 0); toHalf(shadeMap(this.withCars, S, to, rise, this.shade, this.rim), this.half, 2, 1); }
+    else { toHalf(shadeMap(this.high, S, to, rise, this.shade, this.rim), this.half, 2, 0); if (this.carsInMap) toHalf(shadeMap(this.withCars, S, to, rise, this.shade, this.rim), this.half, 2, 1); else for (let i = 0; i < this.half.length; i += 2) this.half[i + 1] = this.half[i]!; }
     // The rim is always in the sun, and beyond the map everything reads the rim.
     const n = S.cells; for (let i = 0; i < n; i++) for (const k2 of [i, (n - 1) * n + i, i * n, i * n + n - 1]) { this.half[k2 * 2] = this.half[k2 * 2 + 1] = d.y <= 0.005 ? 0x7bff : 0xfbff; }
     u.stMap.value.w = Math.min(1.4, 0.12 + rise * S.cell * 0.9);
@@ -176,6 +180,8 @@ export type Patch = {
   cars?: boolean;
   /** Mirrors the sky softly (paint, glass, wet ground): GLSL for how much, 0..1. */
   mirror?: string;
+  /** What it mirrors of the road below it, against what it mirrors of the houses across (1: as much). */
+  road?: number;
   uniforms?: Record<string, THREE.IUniform>;
 };
 
@@ -275,7 +281,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   #include <lights_fragment_end>
   ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen); }` : ''}`)
+    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen)${p.road === undefined ? '' : ` * mix(${p.road.toFixed(2)}, 1.0, smoothstep(-0.55, -0.02, stR.y))`}; }` : ''}`)
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #include <tonemapping_fragment>`);

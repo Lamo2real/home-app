@@ -107,6 +107,11 @@ is flat.
 `light.ts`, `maps.ts`. The street uses the engine's sun and sky, so it always fits the home's own light. Everything
 else comes from flat maps seen from above, worked out in the browser:
 
+- **What stands on the ground throws the sun's shadow** without a shadow pass (crowd.ts). People: each one's outline is
+  kept from eight ways round on one small picture (`outlineSheet`), and the one the sun sees is laid on the ground
+  (`street-people-shade`). Cars, lamp posts, parasols, benches, signs: one or two plain bodies each, and the drawing asks
+  how far the way to the sun runs through them (`street-cast`). One draw call each, none in the shade of a house. A
+  machine without a graphics card has neither: there the cars' shade is in the map, as before.
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
   knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
@@ -193,7 +198,11 @@ and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
 lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one.
-**People** stand still: walking, standing or on the phone, in many colours of clothes (a street whose data has none gets a few on its pavements, `passersBy`), about 750 triangles each across the street, and a few simple shapes far away. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
+**People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
+walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
+hair, skin, bag, height and build differ from one to the next. About 1000 triangles each across the street, a few simple
+shapes far away. A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
+else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
 iron posts with a bell-shaped head, or are low ones for a park. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away

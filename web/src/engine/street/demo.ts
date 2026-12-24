@@ -143,13 +143,13 @@ export function demoStreet(): StreetSpec {
     }
   });
   for (const l of lamps) if (l.kind === 'post' && l.height < 7) for (let i = cars.length; i--;) if (Math.hypot(cars[i]!.at[0] - l.at[0], cars[i]!.at[1] - l.at[1]) < 3) cars.splice(i, 1);
-  // ---------- people, cafés and benches on the pavements round the home; everybody stands still
+  // ---------- people, cafés and benches on the pavements round the home; everybody stands still, and nobody right under the home, where the eye is on its rooms
   const roomy = (p: P2, m: number) => things.every((t) => Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > (t.kind === 'cafe' ? m + 1.2 : m)) && lamps.every((l) => Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) > m) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > m) && cars.every((c) => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) > m + 1.4);
   all.forEach((w, wi) => {
     const cross = w.along === 'n' ? EAST : NORTH, dir = w.along === 'n' ? 0 : 90, at = (along: number, off: number): P2 => bend(w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
     if (Math.abs(w.at) > 125) return;
     for (const s of [1, -1] as const) {
-      const wall = w.width / 2 + w.walk, street = dir + (s > 0 ? -90 : 90), put = (v: number, off: number, kind: StreetThing['kind'], angle: number, m: number) => { const p = at(v, s * off), mid = at(v, 0); if (Math.hypot(p[0] - mid[0], p[1] - mid[1]) > w.width / 2 + (kind === 'cafe' ? 1.4 : 0.5) && Math.hypot(...p) < 135 && roomy(p, m)) things.push({ at: p, angle, kind }); };
+      const wall = w.width / 2 + w.walk, street = dir + (s > 0 ? -90 : 90), put = (v: number, off: number, kind: StreetThing['kind'], angle: number, m: number) => { const p = at(v, s * off), mid = at(v, 0); if (Math.hypot(p[0] - mid[0], p[1] - mid[1]) > w.width / 2 + (kind === 'cafe' ? 1.4 : 0.5) && Math.hypot(...p) < 135 && (kind === 'cafe' || kind === 'bench' || Math.hypot(...p) > 15) && roomy(p, m)) things.push({ at: p, angle, kind }); };
       // The home's own fronts keep their doors clear: tables stand across the street.
       for (let v = -118, k = 0; v < 120; v += 13, k++) {
         const r = (q: number) => chance(wi, s + 8, k, q), own = Math.abs(at(v, s * wall)[0] + 5) < 23 && Math.abs(at(v, s * wall)[1] - 8) < 20;
