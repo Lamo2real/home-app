@@ -87,7 +87,7 @@ const EYE = 9;
  */
 const LEAST = { night: 0.6, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [0.99, 1.02, 1], MOON_ABOVE: Readonly<Rgb> = [1.1, 1.05, 0.76];
+const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [1, 1.03, 1.01], MOON_ABOVE: Readonly<Rgb> = [1.12, 1.1, 0.6];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
