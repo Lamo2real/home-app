@@ -76,18 +76,15 @@
 .stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 24px; height: 24px; }
 /* The pointer is near, the keyboard is on it, its room is chosen, or it has something to say: the mark grows into a bulb. */
 .stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal,
-.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal,
-.stage[data-grouped][data-panel] .hotspot:not([data-mark], [aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
 .stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal svg,
-.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal svg,
-.stage[data-grouped][data-panel] .hotspot:not([data-mark], [aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
 @media (hover: hover) {
   .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
   .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
 }
 .stage .hotspot[data-on='true'] { --bulb: var(--g-core); --bulb-glow: 0 0 10px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
-.stage .hotspot[data-on='true']:not([data-lifted], [aria-pressed='true'], [data-edit='true']):is(:hover, :focus-visible), .stage[data-focus='true'] .hotspot[data-on='true']:not([data-lifted], [data-dim='true'], [aria-pressed='true'], [data-edit='true']),
-.stage[data-grouped][data-panel] .hotspot[data-on='true']:not([data-mark], [data-lifted], [aria-pressed='true'], [data-edit='true']) { --up: 21px; }
+.stage .hotspot[data-on='true']:not([data-lifted], [aria-pressed='true'], [data-edit='true']):is(:hover, :focus-visible), .stage[data-focus='true'] .hotspot[data-on='true']:not([data-lifted], [data-dim='true'], [aria-pressed='true'], [data-edit='true']) { --up: 21px; }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
 @media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } }

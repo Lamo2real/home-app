@@ -234,9 +234,9 @@ export function sashOf(x0: number, x1: number, y: number, t: number, street: 1 |
   for (let i = 0; i < lights; i++) across(x0 + F + each * i, x0 + F + each * (i + 1), -0.014, 0.014, top + 0.001, CUT.pane, 1.15);
   for (let i = 0; i <= lights; i++) {
     const x = i === 0 ? x0 : i === lights ? x1 - F : x0 + F + each * i - F / 2;
-    across(x, x + F, -0.05, 0.05, top + 0.003, CUT.frame, 1.3);
-    if (i) across(x - S, x, -0.034, 0.034, top + 0.002, CUT.frame, 1.12);
-    if (i < lights) across(x + F, x + F + S, -0.034, 0.034, top + 0.002, CUT.frame, 1.12);
+    across(x, x + F, -0.05, 0.05, top + 0.003, CUT.frame, 1.15);
+    if (i) across(x - S, x, -0.034, 0.034, top + 0.002, CUT.frame, 1);
+    if (i < lights) across(x + F, x + F + S, -0.034, 0.034, top + 0.002, CUT.frame, 1);
   }
   return s.made();
 }
