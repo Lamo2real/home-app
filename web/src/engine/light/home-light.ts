@@ -17,10 +17,10 @@ import type { ResolvedSky } from '../sun';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
+import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, type PaceLevel } from './pace';
-import { CELLS } from './plan-map';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
@@ -45,6 +45,8 @@ export type LightHost = {
   shutIn(): THREE.Object3D | null;
   /** The figure you walk as. */
   figure: THREE.Object3D;
+  /** Where that figure stands on the plan while it is seen; null: you look through your own eyes. */
+  stands?(): readonly [number, number] | null;
   /** Which way the home faces you when it has no building round it, radians round the up axis. */
   facing(): number;
   /** The lamps' strength changed: each takes it. */
@@ -84,7 +86,7 @@ const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
 /** The outside at night from a lit room: bluer. */
-const NIGHT_OUT: Readonly<Rgb> = [0.72, 0.94, 1.38];
+const NIGHT_OUT: Readonly<Rgb> = [0.84, 0.96, 1.18];
 /** Pictures in the still view. */
 const STILL = { high: 128, low: 48 } as const;
 
@@ -98,70 +100,6 @@ LID.shadowSide = THREE.DoubleSide;
 /** A cut wall's top: what is inside a wall, in the light of the room. */
 const CUT_WALL = new THREE.Color('#8b857b');
 let capColour: THREE.Color | null = null;
-
-/**
- * Clean glass has no colour of its own: the outside comes through it as it is, and over it lies what it mirrors of the lit
- * room you stand in (one look into the room's box for each point: its walls, floor and ceiling in the light they have, and
- * its lamps as soft lights), little of it straight on and more at a slant. By day the outside outshines nearly all of that.
- * It lies over the picture by "one, and what is left" (see `M.glass`'s blending below): the same for the moving view, whose
- * picture is finished already, and the still view, which adds up light. Switched by a number: the tour keeps its own panes.
- */
-const MIRROR = /* glsl */ `
-vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
-  vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
-  float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.035 + 0.965 * slant * slant * slant * slant * slant;
-  // Two faces of the glass; by day the eye is set for the outside, and hardly sees it.
-  share = 2.0 * f / (1.0 + f) * mix(1.0, 0.45, ltHaze.w);
-  vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
-  vec4 t = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
-  if (t.r > 249.0 || ltHome.w < 0.02) { share *= 0.3; return vec3(0.0); }
-  int room = int(t.r); vec4 b = ltRoomBox[room];
-  vec3 lo = vec3(b.x, 0.0, b.y), hi = vec3(b.z, 2.55, b.w), inv = 1.0 / (abs(R) + 1e-4) * sign(R + 1e-6), far = max((lo - P) * inv, (hi - P) * inv);
-  float run = max(0.0, min(far.x, min(far.y, far.z)));
-  vec3 q = P + R * run;
-  float level = step(far.y, min(far.x, far.z)), low = level * step(R.y, 0.0), across = far.x < far.z ? q.z : q.x;
-  // Furniture stands dark against the walls; the floor is dark wood; it is darker in the corners.
-  float piece = floor(across / 1.3), tall = 0.45 + 1.3 * fract(sin(piece * 12.9 + t.r * 7.1) * 437.5), thing = (1.0 - level) * smoothstep(tall + 0.12, tall - 0.12, q.y) * smoothstep(0.5, 0.3, abs(across / 1.3 - piece - 0.5));
-  vec3 own = mix(vec3(0.7), vec3(0.24, 0.15, 0.09), max(low, thing * 0.7));
-  vec3 e = min(q - lo, hi - q); float corner = min(max(e.x, 3.0 * step(far.x, min(far.y, far.z))), max(e.z, 3.0 * step(far.z, min(far.x, far.y))));
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * RECIPROCAL_PI * 0.6 * (0.55 + 0.45 * smoothstep(0.0, 0.8, corner)), lamps = vec3(0.0);
-  #if NUM_POINT_LIGHTS > 0
-  for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
-    if (ltLampRoom[i].x != float(room + 1)) continue;
-    vec3 L = cameraPosition + pointLights[i].position * mat3(viewMatrix), v = L - q, c = pointLights[i].color * RECIPROCAL_PI;
-    light += c * 0.5 / (0.5 + dot(v, v));
-    float off = length(P + R * clamp(dot(L - P, R), 0.0, run + 0.3) - L);
-    // The shade itself, soft at its edge, and the glow round it.
-    lamps += c * (3.0 * smoothstep(0.26, 0.05, off) + 0.08 / (0.06 + off * off));
-  }
-  #endif
-  return light * own + lamps * 0.6;
-}`;
-function clearGlass(m: THREE.MeshStandardMaterial) {
-  if (m.userData.clear) return;
-  m.userData.clear = true;
-  // What the shader gives is laid over what is left of the outside: exactly as see-through things are drawn else.
-  m.blending = THREE.CustomBlending;
-  m.blendSrc = THREE.OneFactor;
-  m.blendDst = THREE.OneMinusSrcAlphaFactor;
-  m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform vec4 ltBack;\n#ifdef LT_LIT\nfloat ltShare = -1.0;\n#endif')
-      .replace('void main() {', `#ifdef LT_LIT\n${MIRROR}\n#endif\nvoid main() {`)
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-      #ifdef LT_LIT
-      if (ltHome.z > 0.5) ltFar = 0.0, gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare) * ltShare;
-      #endif`)
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      #ifdef LT_LIT
-      if (ltShare >= 0.0) gl_FragColor.a = ltBack.w > 0.5 ? ltShare : max(0.5 * ltShare, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.9);
-      else gl_FragColor.rgb *= gl_FragColor.a;
-      #else
-      gl_FragColor.rgb *= gl_FragColor.a;
-      #endif`);
-  };
-  m.customProgramCacheKey = () => 'lumen-glass';
-}
 
 /** 0 at night .. 1 by day. */
 const daylight = (m: Mood) => smoothstep(0.1, 0.55, m.skyE);
@@ -187,6 +125,9 @@ export class HomeLight {
   readonly backdrop = new THREE.Color();
   private rooms: Rooms = NO_ROOMS;
   private light: RoomsLight | null = null;
+  /** What the window glass can mirror of the plan (glass.ts), and the space it was last written for. */
+  private things: Thing[] = [];
+  private glassFor = -2;
   private points: THREE.PointLight[] | null = null;
   private readonly caster: HomeCaster;
   private readonly contact: FloorContact | null;
@@ -235,6 +176,7 @@ export class HomeLight {
     this.leave = joinEngine({ requestRender: () => h.requestRender(), streetLamps: (at) => { this.surfaces.setLamps(at); if (begun) h.requestRender(); } });
     begun = true;
     this.rooms = roomShapes(layout);
+    if (!this.software) this.things = glassThings(layout, this.rooms);
     this.old(false);
   }
 
@@ -397,7 +339,9 @@ export class HomeLight {
 
   /** The plan changed. `structure`: walls or rooms, not only a lamp. */
   layoutChanged(layout: HomeLayout, structure: boolean) {
+    if (!this.software) this.glassFor = -2;
     if (structure) { this.rooms = roomShapes(layout); this.fitWalls(this.aside); this.surfaces.ceiling = this.h.model.bounds.max.y; }
+    if (!this.software) this.things = glassThings(layout, this.rooms);
     this.points = null;
     this.light = null;
     this.caster.clear();
@@ -522,6 +466,7 @@ export class HomeLight {
     if (!this.light || k !== target || !cut) {
       this.points ??= this.findPoints();
       this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined);
+      this.glassFor = -2;
     }
     if (this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()])) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
@@ -539,6 +484,10 @@ export class HomeLight {
     const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01;
     this.eye = still ? want : eye;
     if (still) this.wide = open;
+    if (k > 0) {
+      if (this.glassFor !== here) { this.glassFor = here; reflect(this.things, this.rooms, model.fixtures.values(), here, this.light.round); }
+      reflectYou(this.h.stands?.() ?? [camera.position.x, camera.position.z]);
+    }
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);

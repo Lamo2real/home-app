@@ -150,6 +150,8 @@ them (`ltWindows`, 8 windows at most). What comes round is less where surfaces m
 and curtains let the day through (`LT_SHEER`). The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
 
+At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
+
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),

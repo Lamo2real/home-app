@@ -93,6 +93,40 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 - The photos come from the private bucket with presigned links (15 minutes). While walking the app reads the
   list again once the links may have run out (every 10 minutes); a photo already loaded is kept.
 
+## The glass itself
+
+`web/src/engine/light/glass.ts`. Every window of the home has it, with photos or without.
+
+Clean glass has no colour of its own. By day you see out through it. At night, in a lit room, it is half a mirror: you see
+the yard and, over it, your own room.
+
+- **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
+  seventh of the light straight on, of which the picture shows 60 %). By day about a fifth of that: the outside outshines it.
+  In a dark room there is nothing to mirror, so the glass is clear.
+- **What:** one look into the room for each point of the glass. It finds the room's walls, floor and ceiling; the furniture as
+  soft boxes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
+  lamp that is on, as a soft shade of its real size where it really hangs; and you, as a soft figure where you stand.
+  It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
+- **No glints:** a lamp in the glass is a soft shade, never a bright spot, and nothing in it moves unless you do.
+- **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
+  still view (docs/LIVE-SUN.md "A still view gets better") puts those lights away and brings its own: read from there, the
+  lamps went out in the glass the moment you stood still.
+- **Over the photos too:** photos of a view are drawn after the glass and would cover what it mirrors, so the glass of such a
+  window is drawn once more over them.
+- **Cost:** no second drawing of the home and no picture kept: some sums for the points of the glass you see, at most
+  18 boxes and 10 lamps of the room you stand in and those next to it. The numbers are written when a lamp, the room or
+  the plan changes, and where you stand on each drawn frame. Standing still is 0 frames, as everywhere. One more draw for each window
+  that shows photos.
+- **Not there:** in the tour, which keeps its blueprint panes, and without a graphics card, where the window is three.js's own pale glass.
+
+**What is across at night.** Seen from a lit room, the walls of the yard and the street get the light of all the windows round
+them: warm, in broad soft patches, more low down, with a little of the town's grey light over it (`hsYard` in
+`engine/house/material.ts`, the last of `stLamps` in `engine/street/light.ts`). It is there only while you stand inside: from
+outside the houses are lit as docs/BUILDING.md and docs/STREET.md say. The night outside is a little bluer than the room, not navy
+(`NIGHT_OUT` in `engine/light/home-light.ts`).
+
+Tested in `web/test/engine-glass.test.ts`.
+
 ## Storage
 
 Like room photos (docs/ROOM-PHOTOS.md "Storage"), in the private import bucket and the one DynamoDB table.
