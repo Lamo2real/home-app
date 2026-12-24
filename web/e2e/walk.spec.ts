@@ -111,7 +111,7 @@ async function lockedMove(page: Page, dx: number, dy: number, buttons = 0) {
   }, [dx, dy, buttons] as const);
 }
 
-/** On a phone held upright the scenes, your eyes and the help are each behind a button at the bottom (docs/WALK.md "On a phone"). */
+/** Your eyes, the help and the settings are behind one key; on a phone held upright the scenes are too (docs/WALK.md "On a phone"). */
 const openScenes = async (page: Page, phone: boolean) => { if (phone) await page.locator('.walk-scenes[aria-expanded="false"]').click(); };
 const openMore = (page: Page) => page.getByRole('button', { name: 'More: walk settings' }).click();
 
@@ -130,10 +130,8 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await expect(page.getByRole('button', { name: 'Leave and see the whole room' })).toBeVisible();
   // The hint shows for 6 s; a slow CI machine may get here after it has gone, and "?" brings it back.
   const help = page.getByRole('button', { name: 'How to walk around' });
-  if (phone) { await openMore(page); await help.click(); } else {
-    await expect(page.locator('.walk-hint').or(help)).toBeVisible();
-    if (await help.isVisible()) await help.click();
-  }
+  await openMore(page);
+  await help.click();
   await expect(page.locator('.walk-hint')).toContainText(phone ? 'Drag to look around' : 'W A S D to walk');
   await expect(page.locator('.overlay')).toBeHidden();
   await expect(page.locator('.walk-stick')).toHaveCount(phone ? 1 : 0);
@@ -255,12 +253,12 @@ test('you see yourself from behind; V or the button shows it through your own ey
   await page.screenshot({ path: `${SHOTS}/walk-behind-${info.project.name}.png` });
 
   const own1 = page.getByRole('button', { name: 'See through my eyes' }), behind = page.getByRole('button', { name: 'See me from behind' });
-  if (phone) await openMore(page);
+  await openMore(page);
   await expect(own1).toBeVisible();
   expect((await own1.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   if (phone) { await own1.click(); await openMore(page); } else await page.keyboard.press('v');
   await expect(behind).toBeVisible();
-  if (phone) await page.getByRole('dialog', { name: 'Walk settings' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog', { name: 'Walk settings' }).getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'You see through your own eyes.' })).toHaveCount(1); // read out
   await settled(page);
   const own = await figure(page);
@@ -645,8 +643,8 @@ test('a computer walking in where the mouse can\'t be locked falls back cleanly:
   expect(mouse).toEqual({ locked: false, supported: false, asking: false });
   expect(await locked(page)).toBe(false);
   await expect(page.locator('.walk-free')).toHaveCount(0);
-  const help = page.getByRole('button', { name: 'How to walk around' });
-  if (await help.isVisible()) await help.click();
+  await openMore(page);
+  await page.getByRole('button', { name: 'How to walk around' }).click();
   await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc to leave.');
   const { x, y } = await middle(page);
   await page.mouse.move(x, y);
@@ -670,8 +668,8 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   expect(await locked(page)).toBe(true);
   expect(await page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: true, supported: true, asking: false });
   await settled(page);
-  const help = page.getByRole('button', { name: 'How to walk around' });
-  if (await help.isVisible()) await help.click();
+  await openMore(page);
+  await page.getByRole('button', { name: 'How to walk around' }).click();
   await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
   // Every move turns by a drag's rate, on and on: no arrow to run out of room.
   const s0 = (await spot(page))!;
@@ -836,28 +834,28 @@ test('the hint keeps clear of the buttons and the stick: in a narrow window, and
   await settled(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   const hint = page.locator('.walk-hint'), help = page.getByRole('button', { name: 'How to walk around' });
-  // The longer of the button's two names reaches further under the hint: both are looked at.
-  for (const button of ['See through my eyes', 'See me from behind']) {
-    await expect(page.getByRole('button', { name: button })).toBeVisible();
-    // The hint goes after 6 s, which a slow machine can use up between two looks: then it is opened again.
-    await expect(async () => {
-      await expect(hint.or(help)).toBeVisible();
-      if (await help.isVisible()) await help.click();
-      await expect(hint).toBeVisible();
-      // All read at one moment: the hint goes after 6 s.
-      expect(await page.evaluate(() => {
-        const box = (e: Element) => e.getBoundingClientRect();
-        const words = document.querySelector('.walk-hint');
-        if (!words) return ['the hint has gone'];
-        const h = box(words);
-        return [...document.querySelectorAll('.stage button, .walk-stick')].filter((e) => {
-          const b = box(e);
-          return b.width > 0 && Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5;
-        }).map((e) => e.getAttribute('aria-label') ?? e.className);
-      })).toEqual([]);
-    }).toPass({ timeout: 60_000 });
-    await page.getByRole('button', { name: button }).click();
-  }
+  // The hint goes after 6 s, which a slow machine can use up between two looks: then it is opened again.
+  await expect(async () => {
+    if (!(await hint.isVisible())) { if (!(await help.isVisible())) await openMore(page); await help.click(); }
+    await expect(hint).toBeVisible();
+    // All read at one moment: the hint goes after 6 s.
+    expect(await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const words = document.querySelector('.walk-hint');
+      if (!words) return ['the hint has gone'];
+      const h = box(words);
+      return [...document.querySelectorAll('.stage button, .walk-stick')].filter((e) => {
+        const b = box(e);
+        return b.width > 0 && Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5;
+      }).map((e) => e.getAttribute('aria-label') ?? e.className);
+    })).toEqual([]);
+  }).toPass({ timeout: 60_000 });
+  // The keys on top stand beside each other, and none is cut off by the edge; both ways to see are behind More.
+  expect(await page.evaluate(() => {
+    const at = [...document.querySelectorAll('.topbar > .walk-room, .topbar .tod-pill, .walk-leave, .walk-set')].map((e) => e.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    return at.every((b, i) => b.right <= innerWidth - 8 && b.height >= 48 && (!i || b.left >= at[i - 1]!.right + 4));
+  })).toBe(true);
+  for (const button of ['See through my eyes', 'See me from behind']) { await openMore(page); await page.getByRole('button', { name: button }).click(); }
 });
 
 /** The live site's security header, out of infra/site.tf: nothing there but the site's own scripts, and no wasm. */

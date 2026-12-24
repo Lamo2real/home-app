@@ -44,15 +44,6 @@
   font-size: var(--fs-s); color: var(--text); text-align: center; line-height: 1.45;
   animation: walk-aim-in 0.3s var(--ease-glide) backwards;
 }
-/* From behind, or through your own eyes, and the "?" under it. On a phone it is by the right thumb, across from the stick. */
-.walk-view { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 6; height: var(--tap); }
-.walk-help { position: absolute; right: var(--gutter); top: calc(var(--below-bar) + 8px + var(--tap) + 8px); z-index: 6; }
-/* A narrow window: the hint would reach under the button, so it goes one row down, where the "?" comes after it. */
-@media (max-width: 1040px) { .walk-hint { top: calc(var(--below-bar) + 8px + var(--tap) + 8px); } }
-@media (pointer: coarse) {
-  .walk-view { top: auto; bottom: calc(var(--above-scenes) + 8px); right: max(var(--gutter-p), env(safe-area-inset-right)); }
-  .walk-help, .walk-hint { top: calc(var(--below-bar) + 8px); }
-}
 /* A phone on its side: the stick stands beside the hint (its 16 + 120 px and 8 more, left free on both sides). */
 @media (pointer: coarse) and (max-height: 500px) { .walk-hint { max-width: min(460px, calc(100% - 288px)); } }
 /* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */

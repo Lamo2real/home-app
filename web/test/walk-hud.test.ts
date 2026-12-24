@@ -163,7 +163,7 @@ describe('a phone held upright', () => {
 });
 
 describe('Walk settings', () => {
-  const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('Walk settings')); };
+  const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('More')); };
   it('while the card is open no lamp is named: on a phone its name would shine through the card', async () => {
     coarse = true;
     await open({ aim: LAMP });
